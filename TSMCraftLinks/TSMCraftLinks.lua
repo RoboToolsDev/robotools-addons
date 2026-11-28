@@ -232,7 +232,7 @@ local function CurrentChat()
   local target, label
   if chatType == "WHISPER" or chatType == "BN_WHISPER" then
     target = editBox:GetAttribute("tellTarget")
-    label = (target or "?") .. " (whisper)"
+    label = "Whisper to " .. (target or "?")
   elseif chatType == "CHANNEL" then
     target = editBox:GetAttribute("channelTarget")
     local _, name = GetChannelName(target or 0)
@@ -315,8 +315,8 @@ local function ShowRowTooltip(row)
   local _, _, label = CurrentChat()
   hoveredRow = row
   GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
-  GameTooltip:AddLine(CraftLabel(q) .. " x" .. q.num)
-  GameTooltip:AddLine("Preview of message to " .. (label or "?"), 1, 0.82, 0, true)
+  GameTooltip:AddLine(CraftLabel(q) .. " x" .. (single and 1 or q.num)) -- x1 while Shift is held
+  GameTooltip:AddLine("Preview of message (" .. (label or "?") .. "):", 1, 0.82, 0, true)
   AddPreview(GameTooltip, q, single)
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine(single and "Release shift for total queued materials" or "Hold shift for single craft materials",
@@ -441,7 +441,7 @@ local function CreateWindow()
   hint:SetJustifyH("LEFT")
   hint:SetWordWrap(true)
   if hint.SetMaxLines then hint:SetMaxLines(0) end -- 0 = no limit
-  hint:SetText("Left-click: Link mats for the queued amount\nShift-Left-click: Link mats for single craft.")
+  hint:SetText("Left-click: Link mats for the queued amount.\nShift-Left-click: Link mats for single craft.")
 
   scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
