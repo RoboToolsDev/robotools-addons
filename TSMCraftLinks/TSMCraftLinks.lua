@@ -314,7 +314,7 @@ local function ShowRowTooltip(row)
   local single = IsShiftKeyDown()
   local _, _, label = CurrentChat()
   hoveredRow = row
-  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
   GameTooltip:AddLine(CraftLabel(q) .. " x" .. q.num)
   if single then
     GameTooltip:AddLine(("Shift-click: puts the mats for 1x in your chat box (%s):"):format(label or "?"),
@@ -361,16 +361,24 @@ local function GetRow(i)
   return row
 end
 
+-- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
+-- refresh and whenever the scroll area resizes or shows; the scroll template re-shows the bar when
+-- the range changes, so that's hooked too. Height 0 = not laid out yet; OnSizeChanged rechecks.
+local function FitScrollBar(sf)
+  local sb, h = sf.ScrollBar, sf:GetHeight()
+  if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
+  local overflow = (sf.contentH or 0) > h + 1
+  sb:SetShown(overflow)
+  if not overflow then sf:SetVerticalScroll(0) end
+end
+
 -- Full width, or a thin strip with just the > button
 local function Layout()
   local collapsed = DB().collapsed
   win:SetWidth(collapsed and STRIP_W or COL_W)
   body:SetShown(not collapsed)
   -- < collapses, > expands. On the strip the button sits centered at the top.
-  local tex = collapsed and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
-    or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-"
-  toggle:SetNormalTexture(tex .. "Up")
-  toggle:SetPushedTexture(tex .. "Down")
+  toggle.glyph:SetText(collapsed and ">" or "<")
   toggle:ClearAllPoints()
   if collapsed then
     toggle:SetPoint("TOP", win, "TOP", 0, -4)
@@ -399,6 +407,8 @@ local function Refresh()
   end
   for i = #queue + 1, #rows do rows[i]:Hide() end
   child:SetHeight(math.max(y, 1))
+  scroll.contentH = y
+  FitScrollBar(scroll)
   emptyText:SetText(#queue == 0 and "The crafting queue is empty." or "")
   summary = #queue == 1 and "1 queued craft" or (#queue .. " queued crafts")
 
@@ -446,15 +456,9 @@ local function CreateWindow()
   child = CreateFrame("Frame", nil, scroll)
   child:SetSize(COL_W - 40, 1)
   scroll:SetScrollChild(child)
-  -- Scrollbar only when the list is taller than the window. Fires when the list or the
-  -- Crafting window's size changes, after the template's own handler.
-  scroll:HookScript("OnScrollRangeChanged", function(self, _, yrange)
-    local sb = self.ScrollBar
-    if type(sb) ~= "table" then return end
-    yrange = yrange or self:GetVerticalScrollRange()
-    sb:SetShown(yrange > 0)
-    if yrange <= 0 then self:SetVerticalScroll(0) end
-  end)
+  scroll:HookScript("OnScrollRangeChanged", FitScrollBar)
+  scroll:HookScript("OnSizeChanged", FitScrollBar)
+  scroll:HookScript("OnShow", FitScrollBar)
 
   emptyText = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   emptyText:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -4)
@@ -466,23 +470,29 @@ local function CreateWindow()
   statusText:SetJustifyH("LEFT")
   statusText:SetJustifyV("BOTTOM")
 
+  -- Plain gold < / > (text, so it shows on every client); white while hovered
   toggle = CreateFrame("Button", nil, win)
   toggle:SetSize(18, 18)
-  toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  toggle.glyph:SetPoint("CENTER", 0, 1)
   toggle:SetScript("OnClick", function(self)
     DB().collapsed = not DB().collapsed
     Layout()
     if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end -- tooltip follows the new state
   end)
   toggle:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    self.glyph:SetTextColor(1, 1, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:AddLine(DB().collapsed and "Expand \"Craft Links\"" or "Collapse \"Craft Links\"")
     GameTooltip:AddLine(summary, 1, 1, 1)
     GameTooltip:AddLine(DB().collapsed and "Click to show the list." or "Click to shrink it to a thin strip.",
       0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
-  toggle:SetScript("OnLeave", GameTooltip_Hide)
+  toggle:SetScript("OnLeave", function(self)
+    self.glyph:SetTextColor(1, 0.82, 0)
+    GameTooltip_Hide()
+  end)
 
   local elapsed = 0
   win:SetScript("OnUpdate", function(_, dt)

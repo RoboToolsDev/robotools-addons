@@ -605,7 +605,7 @@ local function ListRow(col, i)
     row.reason:SetWordWrap(false)
   end
   row:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:SetHyperlink(self.data.link)
     if ignored then
       GameTooltip:AddLine(" ")
@@ -616,6 +616,17 @@ local function ListRow(col, i)
   row:SetScript("OnLeave", GameTooltip_Hide)
   col.rows[i] = row
   return row
+end
+
+-- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
+-- refresh and whenever the scroll area resizes or shows; the scroll template re-shows the bar when
+-- the range changes, so that's hooked too. Height 0 = not laid out yet; OnSizeChanged rechecks.
+local function FitScrollBar(scroll)
+  local sb, h = scroll.ScrollBar, scroll:GetHeight()
+  if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
+  local overflow = (scroll.contentH or 0) > h + 1
+  sb:SetShown(overflow)
+  if not overflow then scroll:SetVerticalScroll(0) end
 end
 
 -- Lays out a column's rows; fill(row, item) sets each row's contents
@@ -632,6 +643,8 @@ local function FillList(col, items, emptyText, fill)
   end
   for i = #items + 1, #col.rows do col.rows[i]:Hide() end
   col.child:SetHeight(math.max(y, 1))
+  col.scroll.contentH = y
+  FitScrollBar(col.scroll)
   col.empty:SetText(#items == 0 and emptyText or "")
 end
 
@@ -682,10 +695,7 @@ local function Layout()
     col:SetWidth(w)
     col.body:SetShown(not collapsed)
     -- < collapses, > expands. On a strip the button sits centered at the top.
-    local tex = collapsed and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
-      or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-"
-    col.toggle:SetNormalTexture(tex .. "Up")
-    col.toggle:SetPushedTexture(tex .. "Down")
+    col.toggle.glyph:SetText(collapsed and ">" or "<")
     col.toggle:ClearAllPoints()
     if collapsed then
       col.toggle:SetPoint("TOP", col, "TOP", 0, -4)
@@ -721,23 +731,29 @@ local function NewColumn(key)
   col.title:SetJustifyH("LEFT")
   col.title:SetWordWrap(false)
 
+  -- Plain gold < / > (text, so it shows on every client); white while hovered
   local toggle = CreateFrame("Button", nil, col)
   toggle:SetSize(18, 18)
-  toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  toggle.glyph:SetPoint("CENTER", 0, 1)
   toggle:SetScript("OnClick", function(self)
     PanelSettings().collapsed[key] = not IsCollapsed(key)
     Refresh()
     if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end -- tooltip follows the new state
   end)
   toggle:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    self.glyph:SetTextColor(1, 1, 1)
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:AddLine((IsCollapsed(key) and "Expand \"%s\"" or "Collapse \"%s\""):format(col.name or "?"))
     if col.summary then GameTooltip:AddLine(col.summary, 1, 1, 1) end
     GameTooltip:AddLine(IsCollapsed(key) and "Click to show this column." or "Click to shrink this column to a thin strip.",
       0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
-  toggle:SetScript("OnLeave", GameTooltip_Hide)
+  toggle:SetScript("OnLeave", function(self)
+    self.glyph:SetTextColor(1, 0.82, 0)
+    GameTooltip_Hide()
+  end)
   col.toggle = toggle
 
   columns[key] = col
@@ -753,16 +769,10 @@ local function AddScrollList(col, top, bottom)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(COL_W - 40, 1)
   scroll:SetScrollChild(child)
-  -- Scrollbar only when the list is taller than the column. Fires when the list or the
-  -- mail window's size changes, after the template's own handler.
-  scroll:HookScript("OnScrollRangeChanged", function(self, _, yrange)
-    local sb = self.ScrollBar
-    if type(sb) ~= "table" then return end
-    yrange = yrange or self:GetVerticalScrollRange()
-    sb:SetShown(yrange > 0)
-    if yrange <= 0 then self:SetVerticalScroll(0) end
-  end)
-  col.child, col.rows = child, {}
+  scroll:HookScript("OnScrollRangeChanged", FitScrollBar)
+  scroll:HookScript("OnSizeChanged", FitScrollBar)
+  scroll:HookScript("OnShow", FitScrollBar)
+  col.scroll, col.child, col.rows = scroll, child, {}
   col.empty = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   col.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 2, -2)
   col.empty:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
@@ -778,7 +788,7 @@ local function CreateSendColumn(kind)
   send:SetPoint("TOPLEFT", 8, -28)
   send:SetScript("OnClick", function() SendBatch(kind) end)
   send:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:AddLine("Send " .. kind.label .. " to " .. (GetAlt(kind) or "|cffff6666no alt set|r"))
     AddSendPreview(GameTooltip, Collect(kind))
     GameTooltip:AddLine(" ")
