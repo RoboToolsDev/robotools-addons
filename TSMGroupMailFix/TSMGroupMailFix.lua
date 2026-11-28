@@ -705,11 +705,13 @@ local function Layout()
     col:SetWidth(w)
     col.body:SetShown(not collapsed)
     -- < collapses, > expands. On a strip the button sits centered at the top.
-    -- Collapsed, the button is the column's short label (AH / DE / DNS) at normal size, as wide as the strip
+    -- Collapsed, the button is the column's short label (AH / DE / DNS) with a > under it, at normal
+    -- size and as wide as the strip
     local toggle = col.toggle
     toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
-    toggle.glyph:SetText(collapsed and col.short or "<")
-    toggle:SetSize(collapsed and STRIP_W - 4 or 18, 18)
+    toggle.glyph:SetJustifyH("CENTER")
+    toggle.glyph:SetText(collapsed and (col.short .. "\n>") or "<")
+    toggle:SetSize(collapsed and STRIP_W - 4 or 18, collapsed and 32 or 18)
     if toggle:IsMouseOver() then toggle.glyph:SetTextColor(1, 1, 1) end -- SetFontObject resets the hover color
     col.toggle:ClearAllPoints()
     if collapsed then
