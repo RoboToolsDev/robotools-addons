@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-28 (even later)
+
+**TSM Group Mail Fix 2.0.2**
+- Collapsed columns now show AH >, DE > and DNS > so you can tell which is which.
+- Collapse tooltips are short: "Collapse Mail to AH alt Panel", "Expand Ignored Items Panel" and so on.
+- The Send AH / Send DE tooltips no longer show the flag source and profile line.
+- Select all is hidden when a column is empty, and the "Nothing flagged" lines line up across all three columns.
+- The note under Ignored Items now sits right under the list: "Type /gmf opt to change Ignored Item rules".
+
+**TSM Craft Links 2.0.2**
+- Cleaner help text at the top: Left-click links mats for the queued amount, Shift-Left-click for a single craft.
+- Hover tooltip says "Preview of message (Guild):" (or whatever chat you're in). Holding Shift switches the preview and the item count to a single craft.
+- Collapse tooltip is just "Collapse Craft Links Panel" / "Expand Craft Links Panel".
+
 ## 2026-11-28 (later)
 
 **TSM Group Mail Fix 2.0.1** and **TSM Craft Links 2.0.1**
