@@ -769,8 +769,10 @@ local function AddScrollList(col, top, bottom)
   scroll:HookScript("OnSizeChanged", FitScrollBar)
   scroll:HookScript("OnShow", FitScrollBar)
   col.scroll, col.child, col.rows = scroll, child, {}
+  -- "Nothing flagged..." sits at the same height in every column (where Select all would be),
+  -- not at the top of each list, since the lists start at different heights
   col.empty = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  col.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 2, -2)
+  col.empty:SetPoint("TOPLEFT", col.body, "TOPLEFT", 10, -60)
   col.empty:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
   col.empty:SetJustifyH("LEFT")
 end
