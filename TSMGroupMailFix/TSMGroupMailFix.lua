@@ -753,6 +753,15 @@ local function AddScrollList(col, top, bottom)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(COL_W - 40, 1)
   scroll:SetScrollChild(child)
+  -- Scrollbar only when the list is taller than the column. Fires when the list or the
+  -- mail window's size changes, after the template's own handler.
+  scroll:HookScript("OnScrollRangeChanged", function(self, _, yrange)
+    local sb = self.ScrollBar
+    if type(sb) ~= "table" then return end
+    yrange = yrange or self:GetVerticalScrollRange()
+    sb:SetShown(yrange > 0)
+    if yrange <= 0 then self:SetVerticalScroll(0) end
+  end)
   col.child, col.rows = child, {}
   col.empty = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   col.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 2, -2)
