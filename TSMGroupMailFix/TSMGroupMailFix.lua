@@ -17,6 +17,7 @@ local KINDS = {
 
 local DEFAULT_DNM_GROUPS = { "DNS" }
 local DEFAULT_OPACITY = 0.75 -- mailbox panel background
+local DEFAULT_COLLAPSED = { ignored = true } -- columns collapsed until you open them
 
 local buttons, pending = {}, false
 local Refresh -- mailbox side panel; defined with the mailbox code
@@ -40,7 +41,8 @@ end
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   schema = 4 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings)
 --   minimap = { hide, minimapPos }  (account-wide)
---   panel = { collapsed = { ah, de, ignored = true }, opacity }  (account-wide, v2.0+)
+--   panel = { collapsed = { ah, de, ignored = true/false }, opacity }  (account-wide, v2.0+;
+--     a column missing from collapsed uses DEFAULT_COLLAPSED)
 -- ============================================================================
 
 local function DB() return TSMGroupMailFixDB end
@@ -112,6 +114,12 @@ local function PanelSettings()
   s.collapsed = s.collapsed or {}
   s.opacity = s.opacity or DEFAULT_OPACITY
   return s
+end
+
+local function IsCollapsed(key)
+  local v = PanelSettings().collapsed[key]
+  if v == nil then return DEFAULT_COLLAPSED[key] or false end
+  return v
 end
 
 -- Each realm + faction uses its own profile ("Horde - Roleplay PvP") unless it was
@@ -538,9 +546,10 @@ local function GroupByItem(list)
   return order
 end
 
+-- "x27 (2 stacks)": shown right-aligned on its own, so a long item name can't push it out of view
 local function CountText(g)
   local stacks = g.stacks > 1 and (" |cff888888(%d stacks)|r"):format(g.stacks) or ""
-  return ("%s x%d%s"):format(g.link, g.count, stacks)
+  return ("x%d%s"):format(g.count, stacks)
 end
 
 -- Why an ignored item isn't mailed. Short for the list, long for its tooltip.
@@ -553,11 +562,6 @@ local function ReasonText(g, long)
   end
   local why = g.why == "dnm" and ("Do Not Mail (%s)"):format(g.group or "?") or "Ungrouped"
   return why .. " - " .. kinds
-end
-
--- "AH" -> "A\nH", for the label on a collapsed strip
-local function Vertical(s)
-  return (s:gsub(".", "%0\n"):gsub("\n$", ""))
 end
 
 -- One list row. Send columns get a tick box; Ignored Items gets a reason line instead.
@@ -582,9 +586,15 @@ local function ListRow(col, i)
     row:SetScript("OnClick", function() row.check:Click() end)
     row.icon:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
   end
+  row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  if ignored then
+    row.count:SetPoint("RIGHT", row, "TOPRIGHT", 0, -10) -- level with the icon
+  else
+    row.count:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  end
   row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-  row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   if ignored then
@@ -628,31 +638,34 @@ end
 local function UpdateSendColumn(col, list)
   local kind, alt = col.kind, GetAlt(col.kind)
   local items, allTicked = GroupByItem(list), true
-  local numTicked = #Ticked(list)
+  local numTicked, tickedItems = #Ticked(list), 0 -- stacks (button count), items (tooltip)
   col.title:SetText(("Mail to %s alt %s"):format(kind.label,
     alt and ("|cff888888(" .. alt .. ")|r") or "|cffff6666(no alt set)|r"))
   FillList(col, items, "Nothing flagged in your bags.", function(row, g)
     row.check:SetChecked(g.ticked)
     row.icon:SetTexture(ItemIcon(g.link))
-    row.text:SetText(CountText(g))
+    row.text:SetText(g.link)
+    row.count:SetText(CountText(g))
     row.text:SetAlpha(g.ticked and 1 or 0.45)
-    if not g.ticked then allTicked = false end
+    row.count:SetAlpha(g.ticked and 1 or 0.45)
+    if g.ticked then tickedItems = tickedItems + 1 else allTicked = false end
   end)
   col.allBox:SetChecked(#items > 0 and allTicked)
   col.allBox:SetEnabled(#items > 0)
   col.send:SetText(("Send %s (%d)"):format(kind.label, numTicked))
   col.send:SetEnabled(not pending and alt ~= nil)
-  col.stripText:SetText(Vertical(kind.label) .. "\n\n" .. numTicked)
+  col.summary = ("%d of %d items ticked to send"):format(tickedItems, #items)
 end
 
 local function UpdateIgnoredColumn(col, ignored)
   local items = GroupByItem(ignored)
   FillList(col, items, "Nothing flagged is being held back.", function(row, g)
     row.icon:SetTexture(ItemIcon(g.link))
-    row.text:SetText(CountText(g))
+    row.text:SetText(g.link)
+    row.count:SetText(CountText(g))
     row.reason:SetText(ReasonText(g))
   end)
-  col.stripText:SetText(Vertical("IGN") .. "\n\n" .. #items)
+  col.summary = #items == 1 and "1 item held back" or (#items .. " items held back")
 end
 
 -- Columns left to right; collapsed ones shrink to a strip. Also applies the opacity setting.
@@ -661,17 +674,24 @@ local function Layout()
   local x = 0
   for _, key in ipairs(columnOrder) do
     local col = columns[key]
-    local collapsed = s.collapsed[key] and true or false
+    local collapsed = IsCollapsed(key)
     local w = collapsed and STRIP_W or COL_W
     col:ClearAllPoints()
     col:SetPoint("TOPLEFT", content, "TOPLEFT", x, 0)
     col:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", x, 0)
     col:SetWidth(w)
     col.body:SetShown(not collapsed)
-    col.stripText:SetShown(collapsed)
-    local tex = collapsed and "Interface\\Buttons\\UI-PlusButton-" or "Interface\\Buttons\\UI-MinusButton-"
+    -- < collapses, > expands. On a strip the button sits centered at the top.
+    local tex = collapsed and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
+      or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-"
     col.toggle:SetNormalTexture(tex .. "Up")
     col.toggle:SetPushedTexture(tex .. "Down")
+    col.toggle:ClearAllPoints()
+    if collapsed then
+      col.toggle:SetPoint("TOP", col, "TOP", 0, -4)
+    else
+      col.toggle:SetPoint("TOPRIGHT", col, "TOPRIGHT", -3, -4)
+    end
     if col.SetBackdropColor then col:SetBackdropColor(0, 0, 0, s.opacity) end
     x = x + w + COL_GAP
   end
@@ -686,8 +706,8 @@ Refresh = function()
   Layout()
 end
 
--- A column: backdrop, title, -/+ collapse button, and a strip label shown while collapsed.
--- Everything shown while expanded lives in col.body.
+-- A column: backdrop, title and a </> collapse button. Collapsed, it's a thin strip with
+-- just the button. Everything shown while expanded lives in col.body.
 local function NewColumn(key)
   local col = CreateFrame("Frame", nil, content, BACKDROP_TEMPLATE)
   col.key = key
@@ -700,21 +720,21 @@ local function NewColumn(key)
   col.title:SetPoint("RIGHT", col, "RIGHT", -26, 0)
   col.title:SetJustifyH("LEFT")
   col.title:SetWordWrap(false)
-  col.stripText = col:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  col.stripText:SetPoint("TOP", col, "TOP", 0, -28)
 
   local toggle = CreateFrame("Button", nil, col)
-  toggle:SetSize(16, 16)
-  toggle:SetPoint("TOPRIGHT", col, "TOPRIGHT", -4, -6)
-  toggle:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
-  toggle:SetScript("OnClick", function()
-    local collapsed = PanelSettings().collapsed
-    collapsed[key] = (not collapsed[key]) or nil
+  toggle:SetSize(18, 18)
+  toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  toggle:SetScript("OnClick", function(self)
+    PanelSettings().collapsed[key] = not IsCollapsed(key)
     Refresh()
+    if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end -- tooltip follows the new state
   end)
   toggle:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(PanelSettings().collapsed[key] and "Expand" or "Collapse")
+    GameTooltip:AddLine((IsCollapsed(key) and "Expand \"%s\"" or "Collapse \"%s\""):format(col.name or "?"))
+    if col.summary then GameTooltip:AddLine(col.summary, 1, 1, 1) end
+    GameTooltip:AddLine(IsCollapsed(key) and "Click to show this column." or "Click to shrink this column to a thin strip.",
+      0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   toggle:SetScript("OnLeave", GameTooltip_Hide)
@@ -742,7 +762,7 @@ end
 
 local function CreateSendColumn(kind)
   local col = NewColumn(kind.key)
-  col.kind = kind
+  col.kind, col.name = kind, ("Mail to %s alt"):format(kind.label)
 
   local send = CreateFrame("Button", nil, col.body, "UIPanelButtonTemplate")
   send:SetSize(COL_W - 16, 22)
@@ -779,7 +799,8 @@ end
 
 local function CreateIgnoredColumn()
   local col = NewColumn("ignored")
-  col.title:SetText("Ignored Items")
+  col.name = "Ignored Items"
+  col.title:SetText(col.name)
   AddScrollList(col, -30, 32)
   local note = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetPoint("BOTTOMLEFT", 8, 8)
