@@ -508,7 +508,7 @@ end
 -- ============================================================================
 
 local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
-local COL_W, STRIP_W, COL_GAP, ROW_H, IGN_ROW_H = 260, 24, 2, 20, 30
+local COL_W, STRIP_W, COL_GAP, ROW_H, IGN_ROW_H = 260, 32, 2, 20, 30 -- strip fits "DNS"
 local content -- holds the columns; hidden while no mail window shows
 local columns, columnOrder = {}, {} -- columns[key]: KINDS keys, then "ignored"
 
@@ -705,7 +705,12 @@ local function Layout()
     col:SetWidth(w)
     col.body:SetShown(not collapsed)
     -- < collapses, > expands. On a strip the button sits centered at the top.
-    col.toggle.glyph:SetText(collapsed and ">" or "<")
+    -- Collapsed, the button is the column's short label (AH / DE / DNS) at normal size, as wide as the strip
+    local toggle = col.toggle
+    toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
+    toggle.glyph:SetText(collapsed and col.short or "<")
+    toggle:SetSize(collapsed and STRIP_W - 4 or 18, 18)
+    if toggle:IsMouseOver() then toggle.glyph:SetTextColor(1, 1, 1) end -- SetFontObject resets the hover color
     col.toggle:ClearAllPoints()
     if collapsed then
       col.toggle:SetPoint("TOP", col, "TOP", 0, -4)
@@ -790,7 +795,7 @@ end
 
 local function CreateSendColumn(kind)
   local col = NewColumn(kind.key)
-  col.kind, col.name = kind, ("Mail to %s alt"):format(kind.label)
+  col.kind, col.name, col.short = kind, ("Mail to %s alt"):format(kind.label), kind.label
 
   local send = CreateFrame("Button", nil, col.body, "UIPanelButtonTemplate")
   send:SetSize(COL_W - 16, 22)
@@ -826,7 +831,7 @@ end
 
 local function CreateIgnoredColumn()
   local col = NewColumn("ignored")
-  col.name = "Ignored Items"
+  col.name, col.short = "Ignored Items", "DNS"
   col.title:SetText(col.name)
   AddScrollList(col, -30, 8)
   -- Sits right under the last item (in the list, so it scrolls with it); placed by UpdateIgnoredColumn.
