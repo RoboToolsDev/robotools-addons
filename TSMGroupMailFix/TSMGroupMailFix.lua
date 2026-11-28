@@ -664,7 +664,8 @@ local function UpdateSendColumn(col, list)
     if not g.ticked then allTicked = false end
   end)
   col.allBox:SetChecked(#items > 0 and allTicked)
-  col.allBox:SetEnabled(#items > 0)
+  col.allBox:SetShown(#items > 0) -- no Select all on an empty list
+  col.allText:SetShown(#items > 0)
   col.send:SetText(("Send %s (%d)"):format(kind.label, numTicked))
   col.send:SetEnabled(not pending and alt ~= nil)
 end
@@ -786,8 +787,6 @@ local function CreateSendColumn(kind)
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     GameTooltip:AddLine("Send " .. kind.label .. " to " .. (GetAlt(kind) or "|cffff6666no alt set|r"))
     AddSendPreview(GameTooltip, Collect(kind))
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(GetFlag(kind) .. " = 1  |  Profile: " .. ProfileName(), 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
   send:SetScript("OnLeave", GameTooltip_Hide)
@@ -800,6 +799,7 @@ local function CreateSendColumn(kind)
   local allText = col.body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   allText:SetPoint("LEFT", allBox, "RIGHT", 2, 0)
   allText:SetText("Select all")
+  col.allText = allText
   allBox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
     local _, all = Collect(kind)
