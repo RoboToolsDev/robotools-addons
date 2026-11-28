@@ -13,7 +13,6 @@ local win, body, scroll, child, emptyText, statusText, toggle
 local rows = {}
 local anchorFrame -- TSM's Crafting window while it's open
 local hoveredRow -- row whose tooltip is showing (re-drawn when item info arrives)
-local summary = "" -- "3 queued crafts", for the collapse button's tooltip
 local queueSig -- the queue as of the last refresh; a change resets the pending parts
 local pendingParts, pendingKey, pendingIndex = nil, nil, 0
 
@@ -400,7 +399,6 @@ local function Refresh()
   scroll.contentH = y
   FitScrollBar(scroll)
   emptyText:SetText(#queue == 0 and "The crafting queue is empty." or "")
-  summary = #queue == 1 and "1 queued craft" or (#queue .. " queued crafts")
 
   local sig = table.concat(sigParts, ",")
   if sig ~= queueSig then -- queue changed: start any multi-part message over
@@ -477,10 +475,7 @@ local function CreateWindow()
   toggle:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(1, 1, 1)
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-    GameTooltip:AddLine(DB().collapsed and "Expand \"Craft Links\"" or "Collapse \"Craft Links\"")
-    GameTooltip:AddLine(summary, 1, 1, 1)
-    GameTooltip:AddLine(DB().collapsed and "Click to show the list." or "Click to shrink it to a thin strip.",
-      0.6, 0.6, 0.6)
+    GameTooltip:AddLine(DB().collapsed and "Expand Craft Links Panel" or "Collapse Craft Links Panel")
     GameTooltip:Show()
   end)
   toggle:SetScript("OnLeave", function(self)
