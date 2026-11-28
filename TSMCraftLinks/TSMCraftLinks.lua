@@ -1,16 +1,20 @@
--- TSM Craft Links: a "Link Mats" button on TSM's Crafting window.
--- Pick a queued craft (or all of them) and its mats go into the chat box as links with counts.
--- Nothing is sent for you: you press Enter. Long lists are split into 255-character parts.
+-- TSM Craft Links: a side window on TSM's Crafting window listing every queued craft.
+-- Click a craft: its mats for the queued amount go into the chat box as links with counts.
+-- Shift-click: the same for 1x of the craft. Nothing is sent for you: you press Enter.
+-- Long lists are split into 255-character parts; click again for each part.
 
 local TITLE = "TSM Craft Links"
 local MAX_CHAT = 255
-local MAX_ROWS = 20
-local ROW_H = 18
-local ALL_KEY = "ALL"
+local COL_W, STRIP_W, ROW_H = 280, 24, 20
+local BG_ALPHA = 0.75 -- see-through background, like Mail Fix's panel
+local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 
-local button, popup, statusText
+local win, body, scroll, child, emptyText, statusText, toggle
 local rows = {}
-local anchorFrame
+local anchorFrame -- TSM's Crafting window while it's open
+local hoveredRow -- row whose tooltip is showing (re-drawn when item info arrives)
+local summary = "" -- "3 queued crafts", for the collapse button's tooltip
+local queueSig -- the queue as of the last refresh; a change resets the pending parts
 local pendingParts, pendingKey, pendingIndex = nil, nil, 0
 
 local function Print(msg)
@@ -23,6 +27,23 @@ end
 
 local function ResetPending()
   pendingParts, pendingKey, pendingIndex = nil, nil, 0
+end
+
+-- ============================================================================
+-- Saved settings (TSMCraftLinksDB), account-wide
+--   schema = 1
+--   collapsed = true while the side window is collapsed to a strip
+-- ============================================================================
+
+local function DB() return TSMCraftLinksDB end
+
+local function MigrateSchema()
+  TSMCraftLinksDB = TSMCraftLinksDB or {}
+  local db = TSMCraftLinksDB
+  if not db.schema then -- v2.0: first saved settings
+    db.collapsed = db.collapsed or false
+    db.schema = 1
+  end
 end
 
 -- ============================================================================
@@ -41,6 +62,12 @@ local function GetQueue()
   end)
   if not ok then return {} end
   return list
+end
+
+local function FindQueued(recipe)
+  for _, q in ipairs(GetQueue()) do
+    if q.recipe == recipe then return q end
+  end
 end
 
 local function ItemName(itemString)
@@ -64,6 +91,16 @@ local function CraftLabel(q)
   return RecipeName(q.recipe) or q.recipe
 end
 
+-- The crafted item's icon, or the recipe's spell icon (enchants)
+local function CraftIcon(q)
+  local id = q.item and tonumber(q.item:match("^i:(%d+)"))
+  if id and C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(id) end
+  if id and GetItemIcon then return GetItemIcon(id) end
+  local spellID = tonumber(q.recipe:match("^r:(%d+)"))
+  if spellID and C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(spellID) end
+  if spellID and GetSpellTexture then return GetSpellTexture(spellID) end
+end
+
 local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
 
@@ -79,49 +116,40 @@ local function ChatLink(itemString)
   return nil, nil, true
 end
 
--- "Mats for [Item] x3: " (the craft count only when it's more than 1).
+-- "Mats for [Item]x3: " (the craft count only when it's more than 1).
 -- Enchants have no item, so they use the recipe name. Second return: item info still loading.
-local function MessagePrefix(key, entries)
-  if key == ALL_KEY then return "Mats for all queued crafts: " end
-  local q = entries[1]
+local function MessagePrefix(q, num)
   local label, loading
   if q.item then
     local link, name, isLoading = ChatLink(q.item)
     label, loading = link or name, isLoading
   end
   label = label or RecipeName(q.recipe) or "this craft"
-  local count = q.num > 1 and ("x" .. q.num) or ""
+  local count = num > 1 and ("x" .. num) or ""
   return "Mats for " .. label .. count .. ": ", loading
 end
 
--- Total mats for the given queue entries (everything needed, regardless of what you own).
+-- Total mats for `num` crafts of a queued recipe (everything needed, regardless of what you own).
 -- Second return is true if some item info is still loading (try again in a moment).
-local function CollectMats(entries)
-  local need = {}
-  for _, q in ipairs(entries) do
-    local mats = {}
-    if pcall(TSM_API.GetCraftingQueueItemMaterials, q.recipe, mats) then
-      for itemString, qty in pairs(mats) do
-        need[itemString] = (need[itemString] or 0) + qty * q.num
-      end
-    end
-  end
+local function CollectMats(q, num)
+  local mats = {}
+  if not pcall(TSM_API.GetCraftingQueueItemMaterials, q.recipe, mats) then return {}, false end
   local out, loading = {}, false
-  for itemString, num in pairs(need) do
-    num = math.ceil(num)
-    if num > 0 then
+  for itemString, qty in pairs(mats) do
+    local n = math.ceil(qty * num)
+    if n > 0 then
       local link, name, isLoading = ChatLink(itemString)
       if isLoading then loading = true end
       name = name or ItemName(itemString)
       -- Unlinkable (not a normal item): plain text, which chat always accepts
-      out[#out + 1] = { link = link or name, name = name, num = num }
+      out[#out + 1] = { link = link or name, name = name, num = n }
     end
   end
   table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
   return out, loading
 end
 
--- Text you'd actually see in chat: link codes stripped, "[Black Pearl] x1"
+-- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
 local function VisibleText(s)
   s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
   s = s:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
@@ -152,7 +180,7 @@ local function Fits(text, visibleLimit, rawLimit)
   return #text <= rawLimit and #VisibleText(text) <= visibleLimit
 end
 
--- "Mats for [Item] x3: [Mat] x4, [Mat] x1" split into chat-sized parts.
+-- "Mats for [Item]x3: [Mat]x4, [Mat]x1" split into chat-sized parts.
 -- Every mat shows its count, even x1. Later parts start with "(cont.)".
 local function BuildParts(mats, prefix)
   local visibleLimit, rawLimit = ChatLimits()
@@ -171,14 +199,24 @@ local function BuildParts(mats, prefix)
   return parts
 end
 
+-- The chat-sized parts for one queued craft: the queued amount, or 1x when single.
+-- Returns nil, "loading" while item info is still coming from the server; nil, "none" if no mats.
+local function BuildMessage(q, single)
+  local num = single and 1 or q.num
+  local mats, loading = CollectMats(q, num)
+  local prefix, prefixLoading = MessagePrefix(q, num)
+  if loading or prefixLoading then return nil, "loading" end
+  if #mats == 0 then return nil, "none" end
+  return BuildParts(mats, prefix)
+end
+
 -- ============================================================================
--- Chat
+-- Chat box (never sends: you check it and press Enter)
 -- ============================================================================
 
 local GetActiveChat = ChatEdit_GetActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetActiveWindow)
 local GetLastChat = ChatEdit_GetLastActiveWindow or (ChatFrameUtil and ChatFrameUtil.GetLastActiveWindow)
 local OpenChat = ChatFrame_OpenChat or (ChatFrameUtil and ChatFrameUtil.OpenChat)
-local SendChat = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
 
 local CHAT_LABELS = {
   SAY = "Say", YELL = "Yell", EMOTE = "Emote", PARTY = "Party", RAID = "Raid",
@@ -205,7 +243,7 @@ local function CurrentChat()
   return chatType, target, label
 end
 
--- Fallback: drop the text in the chat box and let you press Enter
+-- Drop the text in the chat box (opening it if needed) and let you press Enter
 local function PutInChatBox(text)
   local editBox = GetActiveChat and GetActiveChat()
   if editBox then
@@ -217,56 +255,32 @@ local function PutInChatBox(text)
   end
 end
 
--- Posts to your current channel. Returns a short description of where it went.
--- Must run from a click (hardware event): Say/Yell/Emote/channels require one.
-local function Post(text, toChatBox)
-  local chatType, target, label = CurrentChat()
-  local canSend = SendChat and chatType and chatType ~= "BN_WHISPER"
-    and not ((chatType == "WHISPER" or chatType == "CHANNEL") and not target)
-  if toChatBox or not canSend then
-    PutInChatBox(text)
-    return nil
-  end
-  SendChat(text, chatType, nil, target)
-  return label
-end
-
-local function LinkFor(key, toChatBox)
-  local queue = GetQueue()
-  local entries = {}
-  if key == ALL_KEY then
-    entries = queue
-  else
-    for _, q in ipairs(queue) do
-      if q.recipe == key then entries[1] = q end
-    end
-  end
-  if #entries == 0 then
+-- Click on a craft: the next part of its message goes into the chat box.
+-- Queued amount and 1x (single) keep separate parts, so they never mix.
+local function LinkFor(recipe, single)
+  local q = FindQueued(recipe)
+  if not q then
     SetStatus("|cffff6666That's no longer in the queue.|r")
     ResetPending()
     return
   end
 
+  local key = recipe .. (single and ":1x" or ":queued")
   if pendingKey ~= key or not pendingParts or pendingIndex >= #pendingParts then
-    local mats, loading = CollectMats(entries)
-    local prefix, prefixLoading = MessagePrefix(key, entries)
-    if loading or prefixLoading then
-      SetStatus("Loading item info from the server. Click again in a second.")
+    local parts, why = BuildMessage(q, single)
+    if not parts then
+      SetStatus(why == "loading" and "Loading item info from the server. Click again in a second."
+        or "No materials found.")
       ResetPending()
       return
     end
-    if #mats == 0 then
-      SetStatus("No materials found.")
-      ResetPending()
-      return
-    end
-    pendingParts, pendingKey, pendingIndex = BuildParts(mats, prefix), key, 0
+    pendingParts, pendingKey, pendingIndex = parts, key, 0
   end
 
   pendingIndex = pendingIndex + 1
-  local where = Post(pendingParts[pendingIndex], toChatBox)
-  local total = #pendingParts
-  local done = where and ("Posted to " .. where) or "In the chat box. Press Enter to send"
+  PutInChatBox(pendingParts[pendingIndex])
+  local total, what = #pendingParts, single and "1x" or ("x" .. q.num)
+  local done = "In the chat box (" .. what .. "). Press Enter to send"
   if total == 1 then
     SetStatus(done .. ".")
   elseif pendingIndex < total then
@@ -277,143 +291,213 @@ local function LinkFor(key, toChatBox)
 end
 
 -- ============================================================================
--- Popup
+-- Side window
 -- ============================================================================
+
+-- Preview of what a click puts in the chat box: part 1, plus the part count if it's split
+local function AddPreview(tt, q, single)
+  local parts, why = BuildMessage(q, single)
+  if not parts then
+    tt:AddLine(why == "loading" and "Loading item info..." or "No materials found.", 0.7, 0.7, 0.7)
+    return
+  end
+  tt:AddLine(parts[1], 1, 1, 1, true)
+  if #parts > 1 then
+    tt:AddLine(("(%d parts: click again for each)"):format(#parts), 0.7, 0.7, 0.7)
+  end
+end
+
+local function ShowRowTooltip(row)
+  local q = row.q
+  local _, _, label = CurrentChat()
+  hoveredRow = row
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:AddLine(CraftLabel(q) .. " x" .. q.num)
+  GameTooltip:AddLine(("Click: puts the mats for x%d in your chat box (%s):"):format(q.num, label or "?"),
+    1, 0.82, 0, true)
+  AddPreview(GameTooltip, q, false)
+  GameTooltip:AddLine(" ")
+  GameTooltip:AddLine("Shift-click: the same for 1x of the craft.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Nothing is sent until you press Enter.", 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
 
 local function GetRow(i)
   if rows[i] then return rows[i] end
-  local row = CreateFrame("Button", nil, popup)
-  row:SetHeight(ROW_H)
-  row:SetPoint("TOPLEFT", popup, "TOPLEFT", 10, -56 - (i - 1) * ROW_H)
-  row:SetPoint("RIGHT", popup, "RIGHT", -10, 0)
+  local row = CreateFrame("Button", nil, child)
+  row:SetSize(COL_W - 40, ROW_H)
   row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(16, 16)
+  row.icon:SetPoint("LEFT", 2, 0)
+  row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.count:SetPoint("RIGHT", -2, 0)
   row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  row.text:SetPoint("LEFT", 4, 0)
-  row.text:SetPoint("RIGHT", -4, 0)
+  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+  row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   row:SetScript("OnClick", function(self)
-    if self.key then LinkFor(self.key, IsShiftKeyDown()) end
+    if self.q then LinkFor(self.q.recipe, IsShiftKeyDown()) end
+  end)
+  row:SetScript("OnEnter", ShowRowTooltip)
+  row:SetScript("OnLeave", function()
+    hoveredRow = nil
+    GameTooltip_Hide()
   end)
   rows[i] = row
   return row
 end
 
-local function RefreshPopup()
-  ResetPending()
+-- Full width, or a thin strip with just the > button
+local function Layout()
+  local collapsed = DB().collapsed
+  win:SetWidth(collapsed and STRIP_W or COL_W)
+  body:SetShown(not collapsed)
+  -- < collapses, > expands. On the strip the button sits centered at the top.
+  local tex = collapsed and "Interface\\Buttons\\UI-SpellbookIcon-NextPage-"
+    or "Interface\\Buttons\\UI-SpellbookIcon-PrevPage-"
+  toggle:SetNormalTexture(tex .. "Up")
+  toggle:SetPushedTexture(tex .. "Down")
+  toggle:ClearAllPoints()
+  if collapsed then
+    toggle:SetPoint("TOP", win, "TOP", 0, -4)
+  else
+    toggle:SetPoint("TOPRIGHT", win, "TOPRIGHT", -3, -4)
+  end
+end
+
+-- One row per queued craft. Runs twice a second while the window shows (TSM has no queue event).
+local function Refresh()
+  if not win then return end
   local queue = GetQueue()
-  local shown = 0
-  local function AddRow(text, key)
-    shown = shown + 1
-    local row = GetRow(shown)
-    row.text:SetText(text)
-    row.key = key
-    row:SetEnabled(key ~= nil)
+  local sigParts = {}
+  local y = 0
+  for i, q in ipairs(queue) do
+    sigParts[i] = q.recipe .. "=" .. q.num
+    local row = GetRow(i)
+    row.q = q
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+    row.icon:SetTexture(CraftIcon(q))
+    row.text:SetText(CraftLabel(q))
+    row.count:SetText("x" .. q.num)
     row:Show()
+    y = y + ROW_H
   end
+  for i = #queue + 1, #rows do rows[i]:Hide() end
+  child:SetHeight(math.max(y, 1))
+  emptyText:SetText(#queue == 0 and "The crafting queue is empty." or "")
+  summary = #queue == 1 and "1 queued craft" or (#queue .. " queued crafts")
 
-  if #queue == 0 then
-    AddRow("|cff888888The crafting queue is empty.|r", nil)
-  else
-    if #queue > 1 then
-      AddRow(("|cffffd100All queued items (%d crafts)|r"):format(#queue), ALL_KEY)
-    end
-    for i, q in ipairs(queue) do
-      if shown >= MAX_ROWS then
-        AddRow(("|cff888888+%d more (use All queued items)|r"):format(#queue - i + 1), nil)
-        break
-      end
-      AddRow(CraftLabel(q) .. "  x" .. q.num, q.recipe)
-    end
+  local sig = table.concat(sigParts, ",")
+  if sig ~= queueSig then -- queue changed: start any multi-part message over
+    queueSig = sig
+    ResetPending()
+    SetStatus("")
   end
-  for i = shown + 1, #rows do rows[i]:Hide() end
-
-  popup:SetHeight(56 + shown * ROW_H + 44)
-  local _, _, label = CurrentChat()
-  popup.sub:SetText("Click: post to your current chat (" .. (label or "?") .. "). Shift-click: chat box only.")
-  SetStatus("")
+  Layout()
 end
 
-local function CreatePopup()
-  popup = CreateFrame("Frame", "TSMCraftLinksPopup", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  popup:SetSize(380, 120)
-  popup:SetFrameStrata("DIALOG")
-  popup:SetClampedToScreen(true)
-  popup:EnableMouse(true)
-  popup:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = true, tileSize = 16, edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-  })
-  popup:SetBackdropColor(0, 0, 0, 0.92)
-  popup:Hide()
-  tinsert(UISpecialFrames, "TSMCraftLinksPopup") -- Esc closes it
+local function CreateWindow()
+  win = CreateFrame("Frame", nil, UIParent, BACKDROP_TEMPLATE)
+  win:SetWidth(COL_W)
+  if win.SetBackdrop then
+    win:SetBackdrop({
+      bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12,
+      insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    win:SetBackdropColor(0, 0, 0, BG_ALPHA)
+    win:SetBackdropBorderColor(0.6, 0.6, 0.6)
+  end
+  win:EnableMouse(true) -- don't click through to the world
+  win:Hide()
 
-  local title = popup:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 12, -10)
-  title:SetText("Link mats (full list for the queued amount)")
+  body = CreateFrame("Frame", nil, win) -- everything but the collapse button
+  body:SetAllPoints()
 
-  local close = CreateFrame("Button", nil, popup, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", 0, 0)
+  local title = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 8, -8)
+  title:SetText("Craft Links")
 
-  local sub = popup:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-  sub:SetPoint("RIGHT", popup, "RIGHT", -12, 0)
-  sub:SetJustifyH("LEFT")
-  popup.sub = sub
+  local hint = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+  hint:SetPoint("RIGHT", win, "RIGHT", -8, 0)
+  hint:SetJustifyH("LEFT")
+  hint:SetText("Click: mats for the queued amount. Shift-click: 1x. Goes in the chat box; you press Enter.")
 
-  statusText = popup:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  statusText:SetPoint("BOTTOMLEFT", 12, 12)
-  statusText:SetPoint("BOTTOMRIGHT", -12, 12)
+  scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -56)
+  scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 40)
+  child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(COL_W - 40, 1)
+  scroll:SetScrollChild(child)
+  -- Scrollbar only when the list is taller than the window. Fires when the list or the
+  -- Crafting window's size changes, after the template's own handler.
+  scroll:HookScript("OnScrollRangeChanged", function(self, _, yrange)
+    local sb = self.ScrollBar
+    if type(sb) ~= "table" then return end
+    yrange = yrange or self:GetVerticalScrollRange()
+    sb:SetShown(yrange > 0)
+    if yrange <= 0 then self:SetVerticalScroll(0) end
+  end)
+
+  emptyText = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  emptyText:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -4)
+
+  statusText = body:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  statusText:SetPoint("BOTTOMLEFT", 8, 8)
+  statusText:SetPoint("BOTTOMRIGHT", -8, 8)
+  statusText:SetHeight(28)
   statusText:SetJustifyH("LEFT")
+  statusText:SetJustifyV("BOTTOM")
 
-  popup:SetScript("OnShow", RefreshPopup)
-end
-
-local function TogglePopup()
-  if popup:IsShown() then popup:Hide() return end
-  popup:ClearAllPoints()
-  if anchorFrame then
-    popup:SetPoint("TOPLEFT", anchorFrame, "TOPRIGHT", 4, 0)
-  else
-    popup:SetPoint("CENTER")
-  end
-  popup:Show()
-end
-
--- ============================================================================
--- Button on TSM's Crafting window
--- ============================================================================
-
-local function CreateButton()
-  button = CreateFrame("Button", nil, UIParent, "UIPanelButtonTemplate")
-  button:SetSize(100, 22)
-  button:SetText("Link Mats")
-  button:SetScript("OnClick", TogglePopup)
-  button:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine(TITLE)
-    GameTooltip:AddLine("Post the mats for a queued craft to your current chat.", 1, 1, 1)
+  toggle = CreateFrame("Button", nil, win)
+  toggle:SetSize(18, 18)
+  toggle:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+  toggle:SetScript("OnClick", function(self)
+    DB().collapsed = not DB().collapsed
+    Layout()
+    if GameTooltip:IsOwned(self) then self:GetScript("OnEnter")(self) end -- tooltip follows the new state
+  end)
+  toggle:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(DB().collapsed and "Expand \"Craft Links\"" or "Collapse \"Craft Links\"")
+    GameTooltip:AddLine(summary, 1, 1, 1)
+    GameTooltip:AddLine(DB().collapsed and "Click to show the list." or "Click to shrink it to a thin strip.",
+      0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
-  button:SetScript("OnLeave", GameTooltip_Hide)
-  button:Hide()
+  toggle:SetScript("OnLeave", GameTooltip_Hide)
+
+  local elapsed = 0
+  win:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed < 0.5 then return end
+    elapsed = 0
+    Refresh()
+  end)
 end
 
 -- TSM calls this with (true, frame) when its Crafting window opens and (false) when it closes.
+-- The window docks to its right edge, top to bottom, so its height follows TSM's window.
 local function OnCraftingUI(shown, frame)
   if shown and frame then
     anchorFrame = frame
-    button:ClearAllPoints()
-    button:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -8, 2)
-    button:SetFrameStrata(frame:GetFrameStrata())
-    button:SetFrameLevel(frame:GetFrameLevel() + 20)
-    button:Show()
+    win:ClearAllPoints()
+    win:SetPoint("TOPLEFT", frame, "TOPRIGHT", 2, 0)
+    win:SetPoint("BOTTOMLEFT", frame, "BOTTOMRIGHT", 2, 0)
+    win:SetFrameStrata(frame:GetFrameStrata())
+    win:SetFrameLevel(frame:GetFrameLevel() + 20)
+    win:Show()
+    Refresh()
   else
     anchorFrame = nil
-    button:Hide()
-    popup:Hide()
+    win:Hide()
+    ResetPending()
+    SetStatus("")
   end
 end
 
@@ -423,12 +507,18 @@ end
 
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
-f:SetScript("OnEvent", function(self)
-  self:UnregisterEvent("PLAYER_LOGIN") -- one-time setup
-  CreatePopup()
-  CreateButton()
-  local ok, err = pcall(TSM_API.RegisterUICallback, "CRAFTING", "TSMCraftLinks:LinkMatsButton", OnCraftingUI)
-  if not ok then Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
+f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+f:SetScript("OnEvent", function(self, event)
+  if event == "PLAYER_LOGIN" then
+    self:UnregisterEvent("PLAYER_LOGIN") -- one-time setup
+    MigrateSchema()
+    CreateWindow()
+    local ok, err = pcall(TSM_API.RegisterUICallback, "CRAFTING", "TSMCraftLinks:SideWindow", OnCraftingUI)
+    if not ok then Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
+  elseif event == "GET_ITEM_INFO_RECEIVED" then
+    -- A hovered craft's preview said "Loading": redraw it now that the item is in
+    if hoveredRow and GameTooltip:IsOwned(hoveredRow) then ShowRowTooltip(hoveredRow) end
+  end
 end)
 
 SLASH_TSMCRAFTLINKS1 = "/tcl"
@@ -442,5 +532,10 @@ SlashCmdList.TSMCRAFTLINKS = function(msg)
         tostring(Call("GetMaxLetters")), visible, raw))
     return
   end
-  if popup then TogglePopup() end
+  if not anchorFrame then
+    Print("Open TSM's Crafting window first. The Craft Links list sits on its right.")
+    return
+  end
+  DB().collapsed = not DB().collapsed
+  Layout()
 end

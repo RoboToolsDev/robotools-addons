@@ -1,8 +1,9 @@
 ## Interface: 120105, 50504, 20506, 16001, 11509
 ## Title: TSM Craft Links
-## Notes: Adds a Link Mats button to TSM's Crafting window: posts the mats for a queued craft to your current chat.
+## Notes: Side window on TSM's Crafting window: click a queued craft to put its mats in your chat box as links.
 ## Author: MrSKROBOT
-## Version: 1.2.2
+## Version: 2.0.0
 ## RequiredDeps: TradeSkillMaster
+## SavedVariables: TSMCraftLinksDB
 
 TSMCraftLinks.lua
