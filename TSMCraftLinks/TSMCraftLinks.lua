@@ -444,14 +444,17 @@ local function CreateWindow()
   title:SetPoint("TOPLEFT", 8, -8)
   title:SetText("Craft Links")
 
+  -- Fixed width + word wrap so it wraps instead of cutting off with "..."; the list starts below it
   local hint = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-  hint:SetPoint("RIGHT", win, "RIGHT", -8, 0)
+  hint:SetWidth(COL_W - 16)
   hint:SetJustifyH("LEFT")
+  hint:SetWordWrap(true)
+  if hint.SetMaxLines then hint:SetMaxLines(0) end -- 0 = no limit
   hint:SetText("Click: mats for the queued amount. Shift-click: 1x. Goes in the chat box; you press Enter.")
 
   scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -56)
+  scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
   scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 40)
   child = CreateFrame("Frame", nil, scroll)
   child:SetSize(COL_W - 40, 1)
@@ -467,6 +470,7 @@ local function CreateWindow()
   statusText:SetPoint("BOTTOMLEFT", 8, 8)
   statusText:SetPoint("BOTTOMRIGHT", -8, 8)
   statusText:SetHeight(28)
+  statusText:SetWordWrap(true)
   statusText:SetJustifyH("LEFT")
   statusText:SetJustifyV("BOTTOM")
 

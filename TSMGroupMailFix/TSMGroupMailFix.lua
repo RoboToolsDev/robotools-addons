@@ -821,10 +821,13 @@ local function CreateIgnoredColumn()
   col.name = "Ignored Items"
   col.title:SetText(col.name)
   AddScrollList(col, -30, 32)
+  -- Fixed width + word wrap so it wraps (up to 2 lines fit above the list) instead of cutting off
   local note = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetPoint("BOTTOMLEFT", 8, 8)
-  note:SetPoint("BOTTOMRIGHT", -8, 8)
+  note:SetWidth(COL_W - 16)
   note:SetJustifyH("LEFT")
+  note:SetWordWrap(true)
+  if note.SetMaxLines then note:SetMaxLines(0) end -- 0 = no limit
   note:SetText("Flagged, but held back. Change the rules in /gmf opt.")
 end
 
