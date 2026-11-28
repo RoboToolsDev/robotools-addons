@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 (later)
+
+**TSM Group Mail Fix 2.0.1** and **TSM Craft Links 2.0.1**
+- Tooltips now show up at your mouse instead of over the top of the panel.
+- The scrollbar only shows when the list is actually too long to fit.
+- The collapse button is now a clear < (collapse) / > (expand).
+- Craft Links: the help text at the top wraps instead of getting cut off. Same for the note under Ignored Items in Mail Fix.
+
 ## 2026-11-28
 
 **TSM Group Mail Fix 2.0.0**
