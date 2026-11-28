@@ -16,10 +16,11 @@ local KINDS = {
 }
 
 local DEFAULT_DNM_GROUPS = { "DNS" }
+local DEFAULT_OPACITY = 0.75 -- mailbox panel background
 
 local buttons, pending = {}, false
-local Refresh -- mailbox buttons + item list; defined with the mailbox code
-local bar, mailOpen = nil, false -- bar holds the Send buttons; follows whichever mail UI is showing
+local Refresh -- mailbox side panel; defined with the mailbox code
+local bar, mailOpen = nil, false -- bar holds the side panel; follows whichever mail UI is showing
 local settingsCategory, optionsPanel, minimapIcon
 local ReloadOptions -- set once the panel exists
 
@@ -37,8 +38,9 @@ end
 -- Saved settings (TSMGroupMailFixDB)
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de}, dnmGroups = {...}, skipUngrouped }
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
---   schema = 2 (v1.7+: profiles follow realm + faction, not character)
+--   schema = 4 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings)
 --   minimap = { hide, minimapPos }  (account-wide)
+--   panel = { collapsed = { ah, de, ignored = true }, opacity }  (account-wide, v2.0+)
 -- ============================================================================
 
 local function DB() return TSMGroupMailFixDB end
@@ -101,6 +103,15 @@ local function FillProfile(p)
   p.dnmGroups = p.dnmGroups or Copy(DEFAULT_DNM_GROUPS)
   if p.skipUngrouped == nil then p.skipUngrouped = false end
   return p
+end
+
+-- Mailbox side panel settings, shared by every profile
+local function PanelSettings()
+  local s = DB().panel or {}
+  DB().panel = s
+  s.collapsed = s.collapsed or {}
+  s.opacity = s.opacity or DEFAULT_OPACITY
+  return s
 end
 
 -- Each realm + faction uses its own profile ("Horde - Roleplay PvP") unless it was
@@ -260,6 +271,11 @@ local function MigrateSchema()
     end
     db.schema = 3
   end
+  -- v2.0: account-wide settings for the mailbox side panel (collapsed columns, opacity)
+  if db.schema == 3 then
+    PanelSettings()
+    db.schema = 4
+  end
 end
 
 -- ============================================================================
@@ -287,7 +303,7 @@ local function ToItemString(link)
   return id and ("i:" .. id)
 end
 
--- False, "dnm" if the item is in a Do Not Mail group (or a subgroup of one);
+-- False, "dnm", group if the item is in a Do Not Mail group (or a subgroup of one);
 -- false, "ungrouped" if it's in no group while "Skip ungrouped items" is on.
 -- TSM group paths use ` between levels, e.g. "Farming`DNS"
 local function PassesGroupRules(itemString, profile)
@@ -299,7 +315,7 @@ local function PassesGroupRules(itemString, profile)
   end
   for level in path:gmatch("[^`]+") do
     for _, dnm in ipairs(profile.dnmGroups) do
-      if level == dnm then return false, "dnm" end
+      if level == dnm then return false, "dnm", dnm end
     end
   end
   return true
@@ -317,8 +333,9 @@ local function LastBag()
   return NUM_BAG_SLOTS + reagent
 end
 
--- Items unticked in the mailbox list: unticked[kind.key][itemString] = true.
--- Not saved: cleared every time the mailbox opens (and by /reload).
+-- Items unticked in the mailbox lists: unticked[kind.key][itemString] = true.
+-- Memory only, never saved: an unticked item stays unticked across mailbox visits
+-- until you log out or /reload.
 local unticked = {}
 
 local function IsTicked(kind, itemString)
@@ -330,15 +347,15 @@ local function SetTicked(kind, itemString, on)
   unticked[kind.key][itemString] = (not on) or nil
 end
 
--- Every unbound, unlocked bag slot whose flag is 1, in one pass over the bags for all the given kinds.
+-- Every unbound, unlocked bag slot flagged for one of the given kinds, in one pass over the bags.
 --   lists[kind.key] = { {bag, slot, link, count, item, ticked}, ... }  (passes the group rules)
---   ungrouped[kind.key] = same shape: flagged, but held back by "Skip ungrouped items"
---   numUngrouped = bag slots held back that way (a slot flagged for both kinds counts once)
+--   ignored = { {bag, slot, link, count, item, why, group, kinds}, ... }  flagged but held back:
+--     why = "dnm" (group = the Do Not Mail group it matched) or "ungrouped";
+--     kinds = labels it's flagged for ({"AH"}, {"AH", "DE"}). One entry per slot.
 local function Scan(kinds)
-  local lists, ungrouped, flags, profile = {}, {}, {}, Profile()
-  local numUngrouped = 0
+  local lists, ignored, flags, profile = {}, {}, {}, Profile()
   for _, kind in ipairs(kinds) do
-    lists[kind.key], ungrouped[kind.key], flags[kind.key] = {}, {}, GetFlag(kind)
+    lists[kind.key], flags[kind.key] = {}, GetFlag(kind)
   end
   for bag = 0, LastBag() do
     for slot = 1, (GetNumSlots(bag) or 0) do
@@ -346,19 +363,21 @@ local function Scan(kinds)
       if link and not locked and not bound then
         local itemString = ToItemString(link)
         if itemString then
-          local passes, why -- group rules only checked once, and only for flagged items
+          local passes, why, group, held -- group rules only checked once, and only for flagged items
           for _, kind in ipairs(kinds) do
             if IsFlagged(itemString, flags[kind.key]) then
-              if passes == nil then
-                passes, why = PassesGroupRules(itemString, profile)
-                if why == "ungrouped" then numUngrouped = numUngrouped + 1 end
-              end
-              local entry = { bag, slot, link = link, count = count or 1, item = itemString }
+              if passes == nil then passes, why, group = PassesGroupRules(itemString, profile) end
               if passes then
-                entry.ticked = IsTicked(kind, itemString)
-                lists[kind.key][#lists[kind.key] + 1] = entry
-              elseif why == "ungrouped" then
-                ungrouped[kind.key][#ungrouped[kind.key] + 1] = entry
+                local list = lists[kind.key]
+                list[#list + 1] = { bag, slot, link = link, count = count or 1, item = itemString,
+                  ticked = IsTicked(kind, itemString) }
+              else
+                if not held then
+                  held = { bag, slot, link = link, count = count or 1, item = itemString,
+                    why = why, group = group, kinds = {} }
+                  ignored[#ignored + 1] = held
+                end
+                held.kinds[#held.kinds + 1] = kind.label
               end
             end
           end
@@ -366,7 +385,7 @@ local function Scan(kinds)
       end
     end
   end
-  return lists, ungrouped, numUngrouped
+  return lists, ignored
 end
 
 local function Ticked(list)
@@ -384,230 +403,8 @@ local function Collect(kind)
 end
 
 -- ============================================================================
--- Mailbox buttons
+-- Sending
 -- ============================================================================
-
-local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
-local PICK_W, ROW_H, HEAD_H, PICK_MAX_H = 260, 20, 18, 300
-local content, picker, ungroupedBox -- built in CreateButtons
-
-local function SetBox(frame, bg, border)
-  if not frame.SetBackdrop then return end
-  frame:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-  })
-  frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
-  frame:SetBackdropBorderColor(border[1], border[2], border[3])
-end
-
-local function ItemIcon(link)
-  if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(link) end
-  if GetItemIcon then return GetItemIcon(link) end
-end
-
--- Flagged items for each kind, one line per item (stacks added up), in bag order
-local function GroupByItem(list)
-  local order, byItem = {}, {}
-  for _, e in ipairs(list) do
-    local g = byItem[e.item]
-    if not g then
-      g = { item = e.item, link = e.link, count = 0, stacks = 0, ticked = e.ticked }
-      byItem[e.item] = g
-      order[#order + 1] = g
-    end
-    g.count = g.count + e.count
-    g.stacks = g.stacks + 1
-  end
-  return order
-end
-
-local function PickerRow(i)
-  local row = picker.rows[i]
-  if row then return row end
-  row = CreateFrame("Button", nil, picker.child)
-  row:SetSize(PICK_W - 40, ROW_H)
-  row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  row.check:SetSize(20, 20)
-  row.check:SetPoint("LEFT", 0, 0)
-  row.icon = row:CreateTexture(nil, "ARTWORK")
-  row.icon:SetSize(16, 16)
-  row.icon:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
-  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
-  row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-  row.text:SetJustifyH("LEFT")
-  row.text:SetWordWrap(false)
-  row.check:SetScript("OnClick", function(self)
-    SetTicked(row.kind, row.data.item, self:GetChecked() and true or false)
-    Refresh()
-  end)
-  row:SetScript("OnClick", function() row.check:Click() end)
-  row:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetHyperlink(self.data.link)
-    GameTooltip:Show()
-  end)
-  row:SetScript("OnLeave", GameTooltip_Hide)
-  picker.rows[i] = row
-  return row
-end
-
-local function PickerHeader(i)
-  local fs = picker.headers[i]
-  if not fs then
-    fs = picker.child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    fs:SetJustifyH("LEFT")
-    picker.headers[i] = fs
-  end
-  return fs
-end
-
--- The tick-box list under the Send buttons. Hidden when nothing is flagged.
-local function UpdatePicker(lists)
-  local y, nRows, nHeads, allTicked, any = 0, 0, 0, true, false
-  for _, kind in ipairs(KINDS) do
-    local items = GroupByItem(lists[kind.key])
-    if #items > 0 then
-      any = true
-      nHeads = nHeads + 1
-      local head = PickerHeader(nHeads)
-      head:ClearAllPoints()
-      head:SetPoint("TOPLEFT", picker.child, "TOPLEFT", 2, -y - 4)
-      head:SetText(("%s to %s"):format(kind.label, GetAlt(kind) or "|cffff6666no alt set|r"))
-      head:Show()
-      y = y + HEAD_H
-      for _, g in ipairs(items) do
-        nRows = nRows + 1
-        local row = PickerRow(nRows)
-        row.kind, row.data = kind, g
-        row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", picker.child, "TOPLEFT", 0, -y)
-        row.check:SetChecked(g.ticked)
-        row.icon:SetTexture(ItemIcon(g.link))
-        local stacks = g.stacks > 1 and (" |cff888888(%d stacks)|r"):format(g.stacks) or ""
-        row.text:SetText(("%s x%d%s"):format(g.link, g.count, stacks))
-        row.text:SetAlpha(g.ticked and 1 or 0.45)
-        row:Show()
-        if not g.ticked then allTicked = false end
-        y = y + ROW_H
-      end
-    end
-  end
-  for i = nRows + 1, #picker.rows do picker.rows[i]:Hide() end
-  for i = nHeads + 1, #picker.headers do picker.headers[i]:Hide() end
-  if not any then picker:Hide() return end
-  picker.child:SetHeight(math.max(y, 1))
-  picker:SetHeight(math.min(y, PICK_MAX_H) + 40)
-  picker.all:SetChecked(allTicked)
-  picker:Show()
-end
-
-local function CreatePicker(parent)
-  picker = CreateFrame("Frame", nil, parent, BACKDROP_TEMPLATE)
-  picker:SetWidth(PICK_W)
-  SetBox(picker, { 0, 0, 0, 0.85 }, { 0.6, 0.6, 0.6 })
-  picker:EnableMouse(true)
-
-  local all = CreateFrame("CheckButton", nil, picker, "UICheckButtonTemplate")
-  all:SetSize(22, 22)
-  all:SetPoint("TOPLEFT", 8, -6)
-  local allText = picker:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  allText:SetPoint("LEFT", all, "RIGHT", 2, 0)
-  allText:SetText("Select all")
-  -- Ticks or unticks everything in the list, both buttons
-  all:SetScript("OnClick", function(self)
-    local on = self:GetChecked() and true or false
-    local lists = Scan(KINDS)
-    for _, kind in ipairs(KINDS) do
-      for _, e in ipairs(lists[kind.key]) do SetTicked(kind, e.item, on) end
-    end
-    Refresh()
-  end)
-
-  local scroll = CreateFrame("ScrollFrame", nil, picker, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", all, "BOTTOMLEFT", 0, -2)
-  scroll:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -28, 8)
-  local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(PICK_W - 40, 1)
-  scroll:SetScrollChild(child)
-
-  picker.all, picker.child, picker.rows, picker.headers = all, child, {}, {}
-  picker:Hide()
-end
-
--- Info box (not a button): flagged items held back by "Skip ungrouped items"
-local function AddUngroupedTooltip(tt)
-  local _, ungrouped, n = Scan(KINDS)
-  tt:AddLine("Ungrouped items in bags", 0.55, 0.8, 1)
-  if n == 0 then
-    tt:AddLine("Nothing flagged is being held back.", 0.7, 0.7, 0.7)
-  end
-  for _, kind in ipairs(KINDS) do
-    local items = GroupByItem(ungrouped[kind.key])
-    if #items > 0 then
-      tt:AddLine(" ")
-      tt:AddLine(("Would go to %s (%s):"):format(kind.label, GetAlt(kind) or "no alt set"), 1, 0.82, 0)
-      for _, g in ipairs(items) do
-        local stacks = g.stacks > 1 and (" |cff888888(%d stacks)|r"):format(g.stacks) or ""
-        tt:AddLine(("%s x%d%s"):format(g.link, g.count, stacks), 1, 1, 1)
-      end
-    end
-  end
-  tt:AddLine(" ")
-  tt:AddLine("Not mailed because \"Skip ungrouped items\" is on. Put them in a TSM group, " ..
-    "or turn it off with /gmf ungrouped off.", 0.6, 0.6, 0.6, true)
-end
-
-local function CreateUngroupedBox(parent)
-  ungroupedBox = CreateFrame("Frame", nil, parent, BACKDROP_TEMPLATE)
-  ungroupedBox:SetSize(120, 22)
-  SetBox(ungroupedBox, { 0.05, 0.12, 0.2, 0.9 }, { 0.3, 0.55, 0.8 })
-  ungroupedBox.text = ungroupedBox:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  ungroupedBox.text:SetPoint("CENTER")
-  ungroupedBox:EnableMouse(true)
-  ungroupedBox:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    AddUngroupedTooltip(GameTooltip)
-    GameTooltip:Show()
-  end)
-  ungroupedBox:SetScript("OnLeave", GameTooltip_Hide)
-  ungroupedBox:Hide()
-end
-
-Refresh = function()
-  if not mailOpen or not bar then return end
-  local lists, _, numUngrouped = Scan(KINDS)
-  for _, kind in ipairs(KINDS) do
-    local btn = buttons[kind.key]
-    if btn then
-      btn:SetText(("Send %s (%d)"):format(kind.label, #Ticked(lists[kind.key])))
-      btn:SetEnabled(not pending and GetAlt(kind) ~= nil)
-    end
-  end
-
-  -- Stack below the buttons: ungrouped info box (only while the option is on), then the list
-  local below = buttons[KINDS[#KINDS].key]
-  if Profile().skipUngrouped then
-    ungroupedBox:ClearAllPoints()
-    ungroupedBox:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -4)
-    ungroupedBox.text:SetText(("Ungrouped (%d)"):format(numUngrouped))
-    if numUngrouped > 0 then
-      ungroupedBox.text:SetTextColor(0.55, 0.8, 1)
-    else
-      ungroupedBox.text:SetTextColor(0.5, 0.5, 0.5)
-    end
-    ungroupedBox:Show()
-    below = ungroupedBox
-  else
-    ungroupedBox:Hide()
-  end
-  picker:ClearAllPoints()
-  picker:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -6)
-  UpdatePicker(lists)
-end
 
 local function ShowSendTab()
   if MailFrameTab_OnClick then
@@ -697,6 +494,300 @@ local function AddSendPreview(tt, list, all)
   end
 end
 
+-- ============================================================================
+-- Mailbox side panel: one column per Send button, then Ignored Items.
+-- Docked to the right of whichever mail window is showing (Blizzard's or TSM's).
+-- ============================================================================
+
+local BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+local COL_W, STRIP_W, COL_GAP, ROW_H, IGN_ROW_H = 260, 24, 2, 20, 30
+local content -- holds the columns; hidden while no mail window shows
+local columns, columnOrder = {}, {} -- columns[key]: KINDS keys, then "ignored"
+
+local function SetBox(frame, bg, border)
+  if not frame.SetBackdrop then return end
+  frame:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+  })
+  frame:SetBackdropColor(bg[1], bg[2], bg[3], bg[4])
+  frame:SetBackdropBorderColor(border[1], border[2], border[3])
+end
+
+local function ItemIcon(link)
+  if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(link) end
+  if GetItemIcon then return GetItemIcon(link) end
+end
+
+-- One line per item (stacks added up), in bag order
+local function GroupByItem(list)
+  local order, byItem = {}, {}
+  for _, e in ipairs(list) do
+    local g = byItem[e.item]
+    if not g then
+      g = { item = e.item, link = e.link, count = 0, stacks = 0, ticked = e.ticked,
+        why = e.why, group = e.group, kinds = e.kinds }
+      byItem[e.item] = g
+      order[#order + 1] = g
+    end
+    g.count = g.count + e.count
+    g.stacks = g.stacks + 1
+  end
+  return order
+end
+
+local function CountText(g)
+  local stacks = g.stacks > 1 and (" |cff888888(%d stacks)|r"):format(g.stacks) or ""
+  return ("%s x%d%s"):format(g.link, g.count, stacks)
+end
+
+-- Why an ignored item isn't mailed. Short for the list, long for its tooltip.
+local function ReasonText(g, long)
+  local kinds = table.concat(g.kinds or {}, ", ")
+  if long then
+    local why = g.why == "dnm" and ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
+      or "It's not in any TSM group and \"Skip ungrouped items\" is on."
+    return why .. " Flagged for " .. kinds .. "."
+  end
+  local why = g.why == "dnm" and ("Do Not Mail (%s)"):format(g.group or "?") or "Ungrouped"
+  return why .. " - " .. kinds
+end
+
+-- "AH" -> "A\nH", for the label on a collapsed strip
+local function Vertical(s)
+  return (s:gsub(".", "%0\n"):gsub("\n$", ""))
+end
+
+-- One list row. Send columns get a tick box; Ignored Items gets a reason line instead.
+local function ListRow(col, i)
+  local row = col.rows[i]
+  if row then return row end
+  local ignored = col.kind == nil
+  row = CreateFrame("Button", nil, col.child)
+  row:SetSize(COL_W - 40, ignored and IGN_ROW_H or ROW_H)
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(16, 16)
+  if ignored then
+    row.icon:SetPoint("TOPLEFT", 2, -2)
+  else
+    row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+    row.check:SetSize(20, 20)
+    row.check:SetPoint("LEFT", 0, 0)
+    row.check:SetScript("OnClick", function(self)
+      SetTicked(col.kind, row.data.item, self:GetChecked() and true or false)
+      Refresh()
+    end)
+    row:SetScript("OnClick", function() row.check:Click() end)
+    row.icon:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
+  end
+  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+  if ignored then
+    row.reason = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    row.reason:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -3)
+    row.reason:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+    row.reason:SetJustifyH("LEFT")
+    row.reason:SetWordWrap(false)
+  end
+  row:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetHyperlink(self.data.link)
+    if ignored then
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Not mailed. " .. ReasonText(self.data, true), 1, 0.82, 0, true)
+    end
+    GameTooltip:Show()
+  end)
+  row:SetScript("OnLeave", GameTooltip_Hide)
+  col.rows[i] = row
+  return row
+end
+
+-- Lays out a column's rows; fill(row, item) sets each row's contents
+local function FillList(col, items, emptyText, fill)
+  local y, rowH = 0, col.kind and ROW_H or IGN_ROW_H
+  for i, g in ipairs(items) do
+    local row = ListRow(col, i)
+    row.data = g
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", col.child, "TOPLEFT", 0, -y)
+    fill(row, g)
+    row:Show()
+    y = y + rowH
+  end
+  for i = #items + 1, #col.rows do col.rows[i]:Hide() end
+  col.child:SetHeight(math.max(y, 1))
+  col.empty:SetText(#items == 0 and emptyText or "")
+end
+
+local function UpdateSendColumn(col, list)
+  local kind, alt = col.kind, GetAlt(col.kind)
+  local items, allTicked = GroupByItem(list), true
+  local numTicked = #Ticked(list)
+  col.title:SetText(("Mail to %s alt %s"):format(kind.label,
+    alt and ("|cff888888(" .. alt .. ")|r") or "|cffff6666(no alt set)|r"))
+  FillList(col, items, "Nothing flagged in your bags.", function(row, g)
+    row.check:SetChecked(g.ticked)
+    row.icon:SetTexture(ItemIcon(g.link))
+    row.text:SetText(CountText(g))
+    row.text:SetAlpha(g.ticked and 1 or 0.45)
+    if not g.ticked then allTicked = false end
+  end)
+  col.allBox:SetChecked(#items > 0 and allTicked)
+  col.allBox:SetEnabled(#items > 0)
+  col.send:SetText(("Send %s (%d)"):format(kind.label, numTicked))
+  col.send:SetEnabled(not pending and alt ~= nil)
+  col.stripText:SetText(Vertical(kind.label) .. "\n\n" .. numTicked)
+end
+
+local function UpdateIgnoredColumn(col, ignored)
+  local items = GroupByItem(ignored)
+  FillList(col, items, "Nothing flagged is being held back.", function(row, g)
+    row.icon:SetTexture(ItemIcon(g.link))
+    row.text:SetText(CountText(g))
+    row.reason:SetText(ReasonText(g))
+  end)
+  col.stripText:SetText(Vertical("IGN") .. "\n\n" .. #items)
+end
+
+-- Columns left to right; collapsed ones shrink to a strip. Also applies the opacity setting.
+local function Layout()
+  local s = PanelSettings()
+  local x = 0
+  for _, key in ipairs(columnOrder) do
+    local col = columns[key]
+    local collapsed = s.collapsed[key] and true or false
+    local w = collapsed and STRIP_W or COL_W
+    col:ClearAllPoints()
+    col:SetPoint("TOPLEFT", content, "TOPLEFT", x, 0)
+    col:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", x, 0)
+    col:SetWidth(w)
+    col.body:SetShown(not collapsed)
+    col.stripText:SetShown(collapsed)
+    local tex = collapsed and "Interface\\Buttons\\UI-PlusButton-" or "Interface\\Buttons\\UI-MinusButton-"
+    col.toggle:SetNormalTexture(tex .. "Up")
+    col.toggle:SetPushedTexture(tex .. "Down")
+    if col.SetBackdropColor then col:SetBackdropColor(0, 0, 0, s.opacity) end
+    x = x + w + COL_GAP
+  end
+  bar:SetWidth(x - COL_GAP)
+end
+
+Refresh = function()
+  if not mailOpen or not bar then return end
+  local lists, ignored = Scan(KINDS)
+  for _, kind in ipairs(KINDS) do UpdateSendColumn(columns[kind.key], lists[kind.key]) end
+  UpdateIgnoredColumn(columns.ignored, ignored)
+  Layout()
+end
+
+-- A column: backdrop, title, -/+ collapse button, and a strip label shown while collapsed.
+-- Everything shown while expanded lives in col.body.
+local function NewColumn(key)
+  local col = CreateFrame("Frame", nil, content, BACKDROP_TEMPLATE)
+  col.key = key
+  SetBox(col, { 0, 0, 0, DEFAULT_OPACITY }, { 0.6, 0.6, 0.6 })
+  col:EnableMouse(true) -- don't click through to the world
+  col.body = CreateFrame("Frame", nil, col)
+  col.body:SetAllPoints()
+  col.title = col.body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  col.title:SetPoint("TOPLEFT", 8, -8)
+  col.title:SetPoint("RIGHT", col, "RIGHT", -26, 0)
+  col.title:SetJustifyH("LEFT")
+  col.title:SetWordWrap(false)
+  col.stripText = col:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  col.stripText:SetPoint("TOP", col, "TOP", 0, -28)
+
+  local toggle = CreateFrame("Button", nil, col)
+  toggle:SetSize(16, 16)
+  toggle:SetPoint("TOPRIGHT", col, "TOPRIGHT", -4, -6)
+  toggle:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight", "ADD")
+  toggle:SetScript("OnClick", function()
+    local collapsed = PanelSettings().collapsed
+    collapsed[key] = (not collapsed[key]) or nil
+    Refresh()
+  end)
+  toggle:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(PanelSettings().collapsed[key] and "Expand" or "Collapse")
+    GameTooltip:Show()
+  end)
+  toggle:SetScript("OnLeave", GameTooltip_Hide)
+  col.toggle = toggle
+
+  columns[key] = col
+  columnOrder[#columnOrder + 1] = key
+  return col
+end
+
+-- Scrolling list area inside a column, from `top` down to `bottom` px above the column's bottom
+local function AddScrollList(col, top, bottom)
+  local scroll = CreateFrame("ScrollFrame", nil, col.body, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", col.body, "TOPLEFT", 8, top)
+  scroll:SetPoint("BOTTOMRIGHT", col.body, "BOTTOMRIGHT", -28, bottom)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(COL_W - 40, 1)
+  scroll:SetScrollChild(child)
+  col.child, col.rows = child, {}
+  col.empty = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  col.empty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 2, -2)
+  col.empty:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
+  col.empty:SetJustifyH("LEFT")
+end
+
+local function CreateSendColumn(kind)
+  local col = NewColumn(kind.key)
+  col.kind = kind
+
+  local send = CreateFrame("Button", nil, col.body, "UIPanelButtonTemplate")
+  send:SetSize(COL_W - 16, 22)
+  send:SetPoint("TOPLEFT", 8, -28)
+  send:SetScript("OnClick", function() SendBatch(kind) end)
+  send:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Send " .. kind.label .. " to " .. (GetAlt(kind) or "|cffff6666no alt set|r"))
+    AddSendPreview(GameTooltip, Collect(kind))
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(GetFlag(kind) .. " = 1  |  Profile: " .. ProfileName(), 0.6, 0.6, 0.6)
+    GameTooltip:Show()
+  end)
+  send:SetScript("OnLeave", GameTooltip_Hide)
+  buttons[kind.key], col.send = send, send
+
+  -- Ticks or unticks everything in this column
+  local allBox = CreateFrame("CheckButton", nil, col.body, "UICheckButtonTemplate")
+  allBox:SetSize(22, 22)
+  allBox:SetPoint("TOPLEFT", 6, -54)
+  local allText = col.body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  allText:SetPoint("LEFT", allBox, "RIGHT", 2, 0)
+  allText:SetText("Select all")
+  allBox:SetScript("OnClick", function(self)
+    local on = self:GetChecked() and true or false
+    local _, all = Collect(kind)
+    for _, e in ipairs(all) do SetTicked(kind, e.item, on) end
+    Refresh()
+  end)
+  col.allBox = allBox
+
+  AddScrollList(col, -80, 8)
+end
+
+local function CreateIgnoredColumn()
+  local col = NewColumn("ignored")
+  col.title:SetText("Ignored Items")
+  AddScrollList(col, -30, 32)
+  local note = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetPoint("BOTTOMLEFT", 8, 8)
+  note:SetPoint("BOTTOMRIGHT", -8, 8)
+  note:SetJustifyH("LEFT")
+  note:SetText("Flagged, but held back. Change the rules in /gmf opt.")
+end
+
 -- TSM's Mailing window. TSM has no API callback for it, but every TSM window registers
 -- itself in UISpecialFrames (so Esc closes it) and has a resize button.
 local function FindTSMMailFrame()
@@ -711,9 +802,9 @@ local function FindTSMMailFrame()
   end
 end
 
--- Park the buttons next to whichever mail window is showing (Blizzard's or TSM's).
--- Runs a few times a second while the mailbox is open, since you can switch UIs.
--- currentAnchor = false means "not placed yet" (forces the first placement).
+-- Dock the panel to whichever mail window is showing, top to bottom, so its height follows
+-- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
+-- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
 local currentAnchor
 local function UpdateAnchor()
   -- Already attached to a window that's still up: nothing to do (Blizzard's wins if both show)
@@ -726,7 +817,8 @@ local function UpdateAnchor()
     currentAnchor = target
     if target then
       bar:ClearAllPoints()
-      bar:SetPoint("TOPLEFT", target, "TOPRIGHT", 4, -30)
+      bar:SetPoint("TOPLEFT", target, "TOPRIGHT", 2, 0)
+      bar:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", 2, 0)
       bar:SetFrameStrata(target:GetFrameStrata())
       bar:SetFrameLevel(target:GetFrameLevel() + 20)
     end
@@ -734,11 +826,11 @@ local function UpdateAnchor()
   end
 end
 
-local function CreateButtons()
+local function CreatePanel()
   bar = CreateFrame("Frame", nil, UIParent)
-  bar:SetSize(120, 22 * #KINDS + 4 * (#KINDS - 1))
+  bar:SetSize(COL_W, 400)
   bar:Hide()
-  content = CreateFrame("Frame", nil, bar) -- buttons, info box and list; hidden while no mail window shows
+  content = CreateFrame("Frame", nil, bar)
   content:SetAllPoints()
   content:Hide()
   local elapsed = 0
@@ -748,31 +840,8 @@ local function CreateButtons()
     elapsed = 0
     UpdateAnchor()
   end)
-
-  local prev
-  for _, kind in ipairs(KINDS) do
-    local btn = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
-    btn:SetSize(120, 22)
-    if prev then
-      btn:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -4)
-    else
-      btn:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
-    end
-    btn:SetScript("OnClick", function() SendBatch(kind) end)
-    btn:SetScript("OnEnter", function(self)
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:AddLine("Send " .. kind.label .. " to " .. (GetAlt(kind) or "|cffff6666no alt set|r"))
-      AddSendPreview(GameTooltip, Collect(kind))
-      GameTooltip:AddLine(" ")
-      GameTooltip:AddLine(GetFlag(kind) .. " = 1  |  Profile: " .. ProfileName(), 0.6, 0.6, 0.6)
-      GameTooltip:Show()
-    end)
-    btn:SetScript("OnLeave", GameTooltip_Hide)
-    buttons[kind.key] = btn
-    prev = btn
-  end
-  CreateUngroupedBox(content)
-  CreatePicker(content)
+  for _, kind in ipairs(KINDS) do CreateSendColumn(kind) end
+  CreateIgnoredColumn()
 end
 
 -- ============================================================================
@@ -934,6 +1003,54 @@ local function CheckRow(parent, anchor, label, getter, setter)
   return holder, { Load = function() cb:SetChecked(getter()) end }
 end
 
+-- Label + slider + value text. Built by hand (no template) so it looks the same on every client.
+local function SliderRow(parent, anchor, label, minV, maxV, step, getter, setter)
+  local text = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
+  text:SetWidth(170)
+  text:SetJustifyH("LEFT")
+  text:SetText(label)
+
+  local slider = CreateFrame("Slider", nil, parent, BACKDROP_TEMPLATE)
+  slider:SetOrientation("HORIZONTAL")
+  slider:SetSize(180, 17)
+  slider:SetPoint("LEFT", text, "RIGHT", 8, 0)
+  if slider.SetBackdrop then
+    slider:SetBackdrop({
+      bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+      edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+      tile = true, tileSize = 8, edgeSize = 8,
+      insets = { left = 3, right = 3, top = 6, bottom = 6 },
+    })
+  end
+  slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+  slider:SetMinMaxValues(minV, maxV)
+  slider:SetValueStep(step)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  slider:EnableMouseWheel(true)
+
+  local value = parent:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  value:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+
+  local loading = false
+  slider:SetScript("OnValueChanged", function(_, v)
+    v = math.floor(v / step + 0.5) * step
+    value:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
+    if loading then return end
+    setter(v)
+    Refresh()
+  end)
+  slider:SetScript("OnMouseWheel", function(self, delta)
+    self:SetValue(self:GetValue() + delta * step)
+  end)
+  return text, { Load = function()
+    loading = true
+    slider:SetValue(getter())
+    value:SetText(("%d%%"):format(math.floor(getter() * 100 + 0.5)))
+    loading = false
+  end }
+end
+
 -- Profile names other than the active one (for Copy From and Delete)
 local function OtherProfiles()
   local list, current = {}, ProfileName()
@@ -1066,11 +1183,12 @@ local function CreateOptions()
   desc:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
   desc:SetWidth(600)
   desc:SetJustifyH("LEFT")
-  desc:SetText("Adds Send buttons to the mailbox. Each click mails up to " .. MAX_ATTACH ..
+  desc:SetText("Adds a panel next to the mailbox with a Send button per alt. Each click mails up to " .. MAX_ATTACH ..
     " bag items whose TSM flag source returns 1 to that button's alt. Soulbound items are never sent. " ..
     "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
-    "Esc undoes typing; checkboxes and profile changes save instantly. " ..
-    "At the mailbox, untick items in the list to keep them out of the mail until you close the mailbox.")
+    "Esc undoes typing; checkboxes, the slider and profile changes save instantly. " ..
+    "At the mailbox, untick items to keep them in your bags until you log out or /reload. " ..
+    "Ignored Items lists flagged items held back by the rules below.")
 
   -- Save button + state text
   local saveBtn = SmallButton(outer, "Save", 90)
@@ -1151,6 +1269,9 @@ local function CreateOptions()
   anchor = Add(CheckRow(panel, anchor, "Hide minimap button",
     function() return DB().minimap.hide end,
     SetMinimapHidden))
+  anchor = Add(SliderRow(panel, anchor, "Mailbox panel background", 0.2, 1, 0.05,
+    function() return PanelSettings().opacity end,
+    function(v) PanelSettings().opacity = v end))
 
   -- Profile, laid out like the Ace3 profile panel most addons use: one column,
   -- a short description above each control.
@@ -1320,9 +1441,8 @@ f:SetScript("OnEvent", function(_, event, arg1)
     CreateMinimapButton()
     C_Timer.After(3, FirstTimeSetup) -- let the login screen settle first
   elseif event == "MAIL_SHOW" then
-    if not bar then CreateButtons() end
-    mailOpen = true
-    unticked = {} -- every flagged item starts ticked again
+    if not bar then CreatePanel() end
+    mailOpen = true -- unticked items stay unticked (session only, see `unticked`)
     currentAnchor = false
     bar:Show()
     UpdateAnchor() -- TSM's window appears a frame later; the bar's OnUpdate catches it
