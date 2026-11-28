@@ -307,17 +307,29 @@ local function AddPreview(tt, q, single)
   end
 end
 
+-- Previews what a click would do right now: the queued amount, or 1x while Shift is held.
+-- Redrawn when Shift is pressed or released (MODIFIER_STATE_CHANGED).
 local function ShowRowTooltip(row)
   local q = row.q
+  local single = IsShiftKeyDown()
   local _, _, label = CurrentChat()
   hoveredRow = row
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:AddLine(CraftLabel(q) .. " x" .. q.num)
-  GameTooltip:AddLine(("Click: puts the mats for x%d in your chat box (%s):"):format(q.num, label or "?"),
-    1, 0.82, 0, true)
-  AddPreview(GameTooltip, q, false)
+  if single then
+    GameTooltip:AddLine(("Shift-click: puts the mats for 1x in your chat box (%s):"):format(label or "?"),
+      1, 0.82, 0, true)
+  else
+    GameTooltip:AddLine(("Click: puts the mats for x%d in your chat box (%s):"):format(q.num, label or "?"),
+      1, 0.82, 0, true)
+  end
+  AddPreview(GameTooltip, q, single)
   GameTooltip:AddLine(" ")
-  GameTooltip:AddLine("Shift-click: the same for 1x of the craft.", 0.6, 0.6, 0.6, true)
+  if single then
+    GameTooltip:AddLine(("Let go of Shift for the queued amount (x%d)."):format(q.num), 0.6, 0.6, 0.6, true)
+  else
+    GameTooltip:AddLine("Hold Shift to see the 1x version; shift-click puts that in instead.", 0.6, 0.6, 0.6, true)
+  end
   GameTooltip:AddLine("Nothing is sent until you press Enter.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
@@ -508,6 +520,7 @@ end
 local f = CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+f:RegisterEvent("MODIFIER_STATE_CHANGED")
 f:SetScript("OnEvent", function(self, event)
   if event == "PLAYER_LOGIN" then
     self:UnregisterEvent("PLAYER_LOGIN") -- one-time setup
@@ -515,8 +528,9 @@ f:SetScript("OnEvent", function(self, event)
     CreateWindow()
     local ok, err = pcall(TSM_API.RegisterUICallback, "CRAFTING", "TSMCraftLinks:SideWindow", OnCraftingUI)
     if not ok then Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
-  elseif event == "GET_ITEM_INFO_RECEIVED" then
-    -- A hovered craft's preview said "Loading": redraw it now that the item is in
+  elseif event == "GET_ITEM_INFO_RECEIVED" or event == "MODIFIER_STATE_CHANGED" then
+    -- Redraw a hovered craft's preview: Shift switched it between queued and 1x,
+    -- or it said "Loading" and the item info is in now
     if hoveredRow and GameTooltip:IsOwned(hoveredRow) then ShowRowTooltip(hoveredRow) end
   end
 end)
