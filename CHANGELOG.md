@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-28
+
+**TSM Group Mail Fix 2.0.0**
+- New side panel next to the mailbox (Blizzard's or TSM's) with three columns: Mail to AH alt, Mail to DE alt, and Ignored Items.
+- Each column has its own Send button, Select all, and tick boxes.
+- Unticked items now stay unticked until you log out or /reload, so you don't have to untick them every mailbox visit.
+- Ignored Items lists flagged items that aren't being mailed and why: in a Do Not Mail group, or ungrouped with "Skip ungrouped items" on. It starts collapsed.
+- Collapse any column with the < button, expand it with >. Remembered between logins.
+- New "Mailbox panel background" slider in /gmf opt to make the panel more or less see-through.
+
+**TSM Craft Links 2.0.0**
+- The Link Mats button and popup are replaced by a side window on TSM's Crafting window, listing every queued craft. It collapses with < / >, also remembered between logins.
+- Click a craft: its mats for the queued amount go in your chat box. Shift-click: the mats for 1x.
+- Nothing posts on its own anymore. You check it and press Enter.
+- Hover a craft to see exactly what goes in the chat box and which chat it's headed to. Hold Shift to see the 1x version.
+- The "All queued items" option is gone; one craft at a time.
+
 ## 2026-11-27
 
 **TSM Group Mail Fix 1.9.0**
