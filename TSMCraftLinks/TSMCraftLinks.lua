@@ -232,7 +232,7 @@ local function CurrentChat()
   local target, label
   if chatType == "WHISPER" or chatType == "BN_WHISPER" then
     target = editBox:GetAttribute("tellTarget")
-    label = "whisper to " .. (target or "?")
+    label = (target or "?") .. " (whisper)"
   elseif chatType == "CHANNEL" then
     target = editBox:GetAttribute("channelTarget")
     local _, name = GetChannelName(target or 0)
@@ -280,7 +280,7 @@ local function LinkFor(recipe, single)
   pendingIndex = pendingIndex + 1
   PutInChatBox(pendingParts[pendingIndex])
   local total, what = #pendingParts, single and "1x" or ("x" .. q.num)
-  local done = "In the chat box (" .. what .. "). Press Enter to send"
+  local done = "In the chat box (" .. what .. ")"
   if total == 1 then
     SetStatus(done .. ".")
   elseif pendingIndex < total then
@@ -316,21 +316,11 @@ local function ShowRowTooltip(row)
   hoveredRow = row
   GameTooltip:SetOwner(row, "ANCHOR_CURSOR")
   GameTooltip:AddLine(CraftLabel(q) .. " x" .. q.num)
-  if single then
-    GameTooltip:AddLine(("Shift-click: puts the mats for 1x in your chat box (%s):"):format(label or "?"),
-      1, 0.82, 0, true)
-  else
-    GameTooltip:AddLine(("Click: puts the mats for x%d in your chat box (%s):"):format(q.num, label or "?"),
-      1, 0.82, 0, true)
-  end
+  GameTooltip:AddLine("Preview of message to " .. (label or "?"), 1, 0.82, 0, true)
   AddPreview(GameTooltip, q, single)
   GameTooltip:AddLine(" ")
-  if single then
-    GameTooltip:AddLine(("Let go of Shift for the queued amount (x%d)."):format(q.num), 0.6, 0.6, 0.6, true)
-  else
-    GameTooltip:AddLine("Hold Shift to see the 1x version; shift-click puts that in instead.", 0.6, 0.6, 0.6, true)
-  end
-  GameTooltip:AddLine("Nothing is sent until you press Enter.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine(single and "Release shift for total queued materials" or "Hold shift for single craft materials",
+    0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -451,7 +441,7 @@ local function CreateWindow()
   hint:SetJustifyH("LEFT")
   hint:SetWordWrap(true)
   if hint.SetMaxLines then hint:SetMaxLines(0) end -- 0 = no limit
-  hint:SetText("Click: mats for the queued amount. Shift-click: 1x. Goes in the chat box; you press Enter.")
+  hint:SetText("Left-click: Link mats for the queued amount\nShift-Left-click: Link mats for single craft.")
 
   scroll = CreateFrame("ScrollFrame", nil, body, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
