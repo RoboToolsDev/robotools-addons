@@ -651,7 +651,7 @@ end
 local function UpdateSendColumn(col, list)
   local kind, alt = col.kind, GetAlt(col.kind)
   local items, allTicked = GroupByItem(list), true
-  local numTicked, tickedItems = #Ticked(list), 0 -- stacks (button count), items (tooltip)
+  local numTicked = #Ticked(list) -- stacks, for the button count
   col.title:SetText(("Mail to %s alt %s"):format(kind.label,
     alt and ("|cff888888(" .. alt .. ")|r") or "|cffff6666(no alt set)|r"))
   FillList(col, items, "Nothing flagged in your bags.", function(row, g)
@@ -661,13 +661,12 @@ local function UpdateSendColumn(col, list)
     row.count:SetText(CountText(g))
     row.text:SetAlpha(g.ticked and 1 or 0.45)
     row.count:SetAlpha(g.ticked and 1 or 0.45)
-    if g.ticked then tickedItems = tickedItems + 1 else allTicked = false end
+    if not g.ticked then allTicked = false end
   end)
   col.allBox:SetChecked(#items > 0 and allTicked)
   col.allBox:SetEnabled(#items > 0)
   col.send:SetText(("Send %s (%d)"):format(kind.label, numTicked))
   col.send:SetEnabled(not pending and alt ~= nil)
-  col.summary = ("%d of %d items ticked to send"):format(tickedItems, #items)
 end
 
 local function UpdateIgnoredColumn(col, ignored)
@@ -678,7 +677,6 @@ local function UpdateIgnoredColumn(col, ignored)
     row.count:SetText(CountText(g))
     row.reason:SetText(ReasonText(g))
   end)
-  col.summary = #items == 1 and "1 item held back" or (#items .. " items held back")
 end
 
 -- Columns left to right; collapsed ones shrink to a strip. Also applies the opacity setting.
@@ -744,10 +742,7 @@ local function NewColumn(key)
   toggle:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(1, 1, 1)
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-    GameTooltip:AddLine((IsCollapsed(key) and "Expand \"%s\"" or "Collapse \"%s\""):format(col.name or "?"))
-    if col.summary then GameTooltip:AddLine(col.summary, 1, 1, 1) end
-    GameTooltip:AddLine(IsCollapsed(key) and "Click to show this column." or "Click to shrink this column to a thin strip.",
-      0.6, 0.6, 0.6)
+    GameTooltip:AddLine((IsCollapsed(key) and "Expand %s Panel" or "Collapse %s Panel"):format(col.name or "?"))
     GameTooltip:Show()
   end)
   toggle:SetScript("OnLeave", function(self)
