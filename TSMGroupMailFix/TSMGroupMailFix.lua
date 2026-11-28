@@ -678,6 +678,17 @@ local function UpdateIgnoredColumn(col, ignored)
     row.count:SetText(CountText(g))
     row.reason:SetText(ReasonText(g))
   end)
+  -- The /gmf opt note goes right after the last item, or under "Nothing flagged..." when empty
+  col.note:ClearAllPoints()
+  if #items > 0 then
+    local y = #items * IGN_ROW_H + 4
+    col.note:SetPoint("TOPLEFT", col.child, "TOPLEFT", 2, -y)
+    col.child:SetHeight(y + 24)
+    col.scroll.contentH = y + 24 -- room for the note (2 lines if it wraps)
+    FitScrollBar(col.scroll)
+  else
+    col.note:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
+  end
 end
 
 -- Columns left to right; collapsed ones shrink to a strip. Also applies the opacity setting.
@@ -817,15 +828,16 @@ local function CreateIgnoredColumn()
   local col = NewColumn("ignored")
   col.name = "Ignored Items"
   col.title:SetText(col.name)
-  AddScrollList(col, -30, 32)
-  -- Fixed width + word wrap so it wraps (up to 2 lines fit above the list) instead of cutting off
-  local note = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("BOTTOMLEFT", 8, 8)
-  note:SetWidth(COL_W - 16)
+  AddScrollList(col, -30, 8)
+  -- Sits right under the last item (in the list, so it scrolls with it); placed by UpdateIgnoredColumn.
+  -- Fixed width + word wrap so it wraps instead of cutting off.
+  local note = col.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetWidth(COL_W - 40)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   if note.SetMaxLines then note:SetMaxLines(0) end -- 0 = no limit
-  note:SetText("Flagged, but held back. Change the rules in /gmf opt.")
+  note:SetText("Type /gmf opt to change Ignored Item rules")
+  col.note = note
 end
 
 -- TSM's Mailing window. TSM has no API callback for it, but every TSM window registers
