@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-29 (latest)
+
+**RoboTools TSM Suite 1.0.1**
+- Group Mail Fix: Do Not Send rows are one line now. The gray line under each item is gone; hover an item to see why it's held back.
+- Group Mail Fix: rows just show the total (x40), no more "(2 stacks)", so the counts line up.
+- Group Mail Fix: Do Not Send gets a bit more of the window.
+
 ## 2026-11-29 (even later)
 
 **RoboTools TSM Suite 1.0.0** (replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0)
