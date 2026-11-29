@@ -1,5 +1,6 @@
 -- RoboToolsCore, part 3 of 4: cursor tooltip and UI widgets (side panel, rows, tabs, lists).
--- Every module builds its windows from these, so they all look and act the same.
+-- Every module builds its windows from these, so they all look and act the same. Clicks, tooltips and
+-- window updates in these widgets run through Core.SafeCall (Errors.lua), so errors land in the log.
 
 local _, ns = ...
 local Core = ns.Core
@@ -17,7 +18,7 @@ local ttOwner, ttBuild, ttOpts
 
 local function DrawTooltip()
   GameTooltip:SetOwner(ttOwner, "ANCHOR_CURSOR")
-  ttBuild(GameTooltip)
+  Core.SafeCall(ttOpts.module, ttOpts.context or "showing a tooltip", ttBuild, GameTooltip)
   GameTooltip:Show()
 end
 
@@ -36,7 +37,8 @@ local function OnTooltipEvent()
   DrawTooltip()
 end
 
--- build(tooltip) adds the lines; opts = { modifier = true, items = true }
+-- build(tooltip) adds the lines; opts = { modifier = true, items = true, module = M (for error messages),
+-- context = "previewing a craft's message" (default "showing a tooltip") }
 function Tooltip.Show(owner, build, opts)
   ttOwner, ttBuild, ttOpts = owner, build, opts or {}
   StopTooltipEvents()
@@ -113,14 +115,17 @@ function UI.SetListHeight(scroll, child, h)
 end
 
 -- Small gold text button (+, -, <, >), white while hovered. tipText(button) gives its cursor tooltip.
-function UI.GlyphButton(parent, size, tipText)
+-- module = M, for error messages.
+function UI.GlyphButton(parent, size, tipText, module)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size, size)
   b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   b.glyph:SetPoint("CENTER", 0, 1)
   b:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(1, 1, 1)
-    if tipText then Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end) end
+    if tipText then
+      Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end, { module = module })
+    end
   end)
   b:SetScript("OnLeave", function(self)
     self.glyph:SetTextColor(1, 0.82, 0)
@@ -132,7 +137,8 @@ end
 -- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
 -- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
 -- for its tooltip); opts.top = icon and count on the top line (room for a second line under the text);
--- opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover.
+-- opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover;
+-- opts.module = M, for error messages.
 function UI.ListRow(parent, width, height, opts)
   opts = opts or {}
   local inset = opts.inset or 0
@@ -142,7 +148,7 @@ function UI.ListRow(parent, width, height, opts)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(16, 16)
   if opts.action then
-    row.action = UI.GlyphButton(row, 18, opts.actionTip)
+    row.action = UI.GlyphButton(row, 18, opts.actionTip, opts.module)
     row.action.row = row
     if opts.top then row.action:SetPoint("TOPLEFT", 0, 0) else row.action:SetPoint("LEFT", 0, 0) end
     row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
@@ -167,18 +173,19 @@ end
 
 -- Plain gold < / > collapse button (text, so it shows on every client); white while hovered.
 -- tipText() gives its tooltip line; onClick(self) flips the state; the tooltip follows the new state.
-function UI.CollapseToggle(parent, tipText, onClick)
+-- module = M, for error messages.
+function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent)
   toggle:SetSize(18, 18)
   toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   toggle.glyph:SetPoint("CENTER", 0, 1)
   toggle:SetScript("OnClick", function(self)
-    onClick(self)
+    Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(1, 1, 1)
-    Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end)
+    Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
     self.glyph:SetTextColor(1, 0.82, 0)
@@ -217,14 +224,15 @@ function UI.DockRight(f, target)
   f:SetFrameLevel(target:GetFrameLevel() + 20)
 end
 
--- Run fn every `seconds` while f is shown
-function UI.Throttle(f, seconds, fn)
+-- Run fn every `seconds` while f is shown. module + context ("updating the craft list") name it in
+-- error messages; an error is logged once and chat hears about it once, not every tick.
+function UI.Throttle(f, seconds, fn, module, context)
   local elapsed = 0
   f:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < seconds then return end
     elapsed = 0
-    fn()
+    Core.SafeCall(module, context or "updating its window", fn)
   end)
 end
 
@@ -243,8 +251,8 @@ end
 -- ============================================================================
 -- Side panel: the window every module docks next to a TSM or Blizzard window.
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
--- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), width, stripWidth (24),
--- collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional, after a click) }.
+-- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
+-- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional) }.
 -- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
 -- collapsed state and opacity.
 -- ============================================================================
@@ -273,7 +281,7 @@ function UI.SidePanel(opts)
       opts.setCollapsed(not opts.collapsed())
       p:Layout()
       if opts.onToggle then opts.onToggle() end
-    end)
+    end, opts.module)
 
   function p:Dock(target)
     if target then
@@ -296,13 +304,64 @@ function UI.RelayoutPanels()
 end
 
 -- ============================================================================
+-- Copy window: a movable box with read-only-ish text you can select and copy (Ctrl+A, Ctrl+C).
+-- Used for the error report. UI.ShowCopyWindow(title, text).
+-- ============================================================================
+
+local copyWin
+function UI.ShowCopyWindow(title, text)
+  if not copyWin then
+    copyWin = CreateFrame("Frame", "RoboToolsCopyWindow", UIParent, UI.BACKDROP_TEMPLATE)
+    copyWin:SetSize(620, 420)
+    copyWin:SetPoint("CENTER")
+    copyWin:SetFrameStrata("DIALOG")
+    UI.Box(copyWin, 0.95)
+    copyWin:EnableMouse(true)
+    copyWin:SetMovable(true)
+    copyWin:RegisterForDrag("LeftButton")
+    copyWin:SetScript("OnDragStart", copyWin.StartMoving)
+    copyWin:SetScript("OnDragStop", copyWin.StopMovingOrSizing)
+    if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsCopyWindow") end -- Esc closes it
+
+    copyWin.title = copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    copyWin.title:SetPoint("TOPLEFT", 12, -10)
+    local hint = copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    hint:SetPoint("TOPRIGHT", -36, -12)
+    hint:SetText("Ctrl+A then Ctrl+C to copy")
+    local close = CreateFrame("Button", nil, copyWin, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", 0, 0)
+
+    local scroll = CreateFrame("ScrollFrame", nil, copyWin, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 12, -32)
+    scroll:SetPoint("BOTTOMRIGHT", -32, 12)
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject("ChatFontNormal")
+    box:SetWidth(570)
+    box:SetScript("OnEscapePressed", function() copyWin:Hide() end)
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(copyWin.text or "") end end)
+    scroll:SetScrollChild(box)
+    copyWin.box = box
+  end
+  copyWin.text = text
+  copyWin.title:SetText(title)
+  copyWin.box:SetText(text)
+  copyWin:Show()
+  copyWin.box:SetFocus()
+  copyWin.box:HighlightText()
+  return copyWin
+end
+
+-- ============================================================================
 -- Tabs and sectioned lists
 -- ============================================================================
 
 -- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... };
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
 -- onSelect. The tabs share the bar's width evenly; anchor the bar's left and right edges.
-function UI.TabBar(parent, tabs, onSelect)
+-- module = M, for error messages.
+function UI.TabBar(parent, tabs, onSelect, module)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(22)
   bar.buttons = {}
@@ -314,13 +373,15 @@ function UI.TabBar(parent, tabs, onSelect)
     b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(tab.label)
-    b:SetScript("OnClick", function(self) onSelect(self.key) end)
+    b:SetScript("OnClick", function(self)
+      Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
+    end)
     b:SetScript("OnEnter", function(self)
       if not self.selected then self.text:SetTextColor(1, 1, 1) end
       if tab.tip then
         Tooltip.Show(self, function(tt)
           tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
-        end)
+        end, { module = module })
       end
     end)
     b:SetScript("OnLeave", function()

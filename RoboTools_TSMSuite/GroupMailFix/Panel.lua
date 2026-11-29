@@ -103,15 +103,16 @@ local function RowTooltip(row)
       tt:AddLine(" ")
       tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", 1, 0.82, 0, true)
     end
-  end)
+  end, { module = M, context = "showing an item's tooltip" })
 end
 
 -- rowType "send": - button, one line. "held": + button, a reason line under the name.
 local function MakeRow(rowType, child)
   local held = rowType == "held"
-  local row = UI.ListRow(child, LIST_W, held and HELD_ROW_H or ROW_H, { action = true, top = held, actionTip = ActionTip })
+  local row = UI.ListRow(child, LIST_W, held and HELD_ROW_H or ROW_H,
+    { action = true, top = held, actionTip = ActionTip, module = M })
   row.action.glyph:SetText(held and "+" or "-")
-  row.action:SetScript("OnClick", OnAction)
+  row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
   if held then
     row.reason = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     row.reason:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -3)
@@ -178,6 +179,7 @@ end
 local function CreateWindow()
   panel = UI.SidePanel({
     name = "Group Mail Fix",
+    module = M,
     width = WIN_W,
     collapsed = function() return M.Panel().collapsed end,
     setCollapsed = function(v) M.Panel().collapsed = v end,
@@ -192,7 +194,7 @@ local function CreateWindow()
   tabs = UI.TabBar(body, tabList, function(key)
     M.Panel().tab = key
     M.Redraw()
-  end)
+  end, M)
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -6)
   tabs:SetPoint("RIGHT", body, "RIGHT", -26, 0) -- room for the collapse button
 
@@ -205,14 +207,14 @@ local function CreateWindow()
   send = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
   send:SetSize(WIN_W - 16, 22)
   send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
-  send:SetScript("OnClick", function() M.SendBatch(M.OpenKind()) end)
+  send:SetScript("OnClick", Core.Guard(M, "sending a mail", function() M.SendBatch(M.OpenKind()) end))
   send:SetScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
       local kind = M.OpenKind()
       local view = M.View()
       tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or "|cffff6666no alt set|r"))
       M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
-    end)
+    end, { module = M, context = "previewing the next mail" })
   end)
   send:SetScript("OnLeave", Tooltip.Hide)
 
@@ -269,7 +271,7 @@ local function CreatePanel()
   watcher:SetSize(1, 1)
   watcher:Hide()
   CreateWindow()
-  UI.Throttle(watcher, 0.2, UpdateAnchor)
+  UI.Throttle(watcher, 0.2, UpdateAnchor, M, "docking its window to the mailbox")
 end
 
 -- ============================================================================
@@ -288,9 +290,10 @@ function M.EnablePanel()
     currentAnchor = false
     watcher:Show()
     UpdateAnchor() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
-    M:RegisterEvent("BAG_UPDATE_DELAYED", M.Refresh) -- bag changes only matter while the mailbox is open
+    -- bag changes only matter while the mailbox is open
+    M:RegisterEvent("BAG_UPDATE_DELAYED", M.Refresh, "updating the mailbox window after your bags changed")
     M.Refresh()
-  end)
+  end, "opening the mailbox window")
 
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending = false, false
@@ -298,8 +301,8 @@ function M.EnablePanel()
     M.Invalidate()
     if watcher then watcher:Hide() end
     if panel then panel:Dock(nil) end
-  end)
+  end, "closing the mailbox window")
 
-  M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone)
-  M:RegisterEvent("MAIL_FAILED", MailDone)
+  M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone, "updating after a mail was sent")
+  M:RegisterEvent("MAIL_FAILED", MailDone, "updating after a mail failed to send")
 end

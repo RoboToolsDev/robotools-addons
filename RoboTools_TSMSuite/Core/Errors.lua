@@ -1,0 +1,161 @@
+-- RoboToolsCore: error capture. Every way into our code (events, startup, clicks, tooltips, window
+-- updates, options, slash commands) runs through Core.SafeCall, so a Lua error never fails silently:
+--   * it's saved to the error log (RoboTools_TSMSuiteDB.errors, last MAX_SAVED, repeats counted),
+--     with the time, versions, what the module was doing, the message and the stack;
+--   * chat gets one red line the first time each error happens in a session, naming the module and
+--     what it was doing, and pointing at /robotools errors (a copyable report for bug reports);
+--   * the game's error handler still gets it (BugSack / BugGrabber, or Blizzard's popup if
+--     "Display Lua Errors" is on), a few times per session at most.
+-- TSM API problems (a function missing or TSM throwing) are logged too, without chat lines.
+
+local _, ns = ...
+local Core = ns.Core
+
+local Errors = {}
+Core.Errors = Errors
+
+local MAX_SAVED = 20 -- errors kept in the saved log
+local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
+local seen = {} -- this session: key -> times seen
+local pending = {} -- errors from before the saved settings were ready (saved once they are)
+
+local function Now()
+  local fn = date or (os and os.date)
+  return fn and fn("%Y-%m-%d %H:%M:%S") or "?"
+end
+
+local function Meta(addon, field)
+  local fn = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return fn and fn(addon, field) or nil
+end
+
+-- Versions for the report header
+function Errors.Versions()
+  local wow = "?"
+  if GetBuildInfo then
+    local version, build = GetBuildInfo()
+    wow = tostring(version) .. " (" .. tostring(build) .. ")"
+  end
+  return Meta(Core.ADDON_NAME, "Version") or "?", wow, Meta("TradeSkillMaster", "Version") or "?"
+end
+
+-- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
+local function OwnerName(owner)
+  if type(owner) == "table" and owner.title then return owner.title end
+  if type(owner) == "string" then return owner end
+  return "RoboTools TSM Suite"
+end
+
+-- The saved log (a list, newest first); nil until the saved settings are loaded
+local function Log()
+  local root = Core.root
+  if not root then return nil end
+  root.errors = root.errors or {}
+  return root.errors
+end
+
+local function Save(entry)
+  local log = Log()
+  if not log then
+    pending[#pending + 1] = entry
+    return
+  end
+  for i, e in ipairs(log) do
+    if e.key == entry.key then -- same error again: count it, move it to the top
+      e.count, e.time = (e.count or 1) + 1, entry.time
+      table.remove(log, i)
+      table.insert(log, 1, e)
+      return
+    end
+  end
+  table.insert(log, 1, entry)
+  while #log > MAX_SAVED do table.remove(log) end
+end
+
+-- Called once the saved settings exist: anything caught earlier goes into the log
+function Errors.Flush()
+  local early = pending
+  pending = {}
+  for _, entry in ipairs(early) do Save(entry) end
+end
+
+-- Records an error. owner = the module (or a label); context = what it was doing, in plain words
+-- ("sending a mail"); message = the Lua error; stack = debugstack text; quiet = no chat line.
+function Errors.Record(owner, context, message, stack, quiet)
+  message = tostring(message or "?")
+  local name = OwnerName(owner)
+  local key = name .. "|" .. tostring(context) .. "|" .. message
+  local count = (seen[key] or 0) + 1
+  seen[key] = count
+  local version = Errors.Versions()
+  Save({ key = key, time = Now(), version = version, module = name, context = context,
+    message = message, stack = stack, count = 1 })
+  if count == 1 and not quiet then
+    print(("|cffff5555%s hit an error while %s.|r It's saved: type |cffffd100/robotools errors|r to see or copy it.")
+      :format(name, context or "running"))
+  end
+  return count
+end
+
+local function Stack()
+  return debugstack and debugstack(3, 12, 4) or ""
+end
+
+-- Runs fn(...) and catches any error. Returns fn's results, or nothing if it failed.
+-- owner = module (or a label) and context = what it was doing ("sending a mail"), for the message.
+function Core.SafeCall(owner, context, fn, ...)
+  local n, args = select("#", ...), { ... }
+  local results = { xpcall(function() return fn(unpack(args, 1, n)) end, function(err)
+    local count = Errors.Record(owner, context, err, Stack())
+    if count <= MAX_FORWARD and geterrorhandler then
+      local handler = geterrorhandler()
+      if handler then pcall(handler, err) end -- BugSack / BugGrabber / Blizzard's popup
+    end
+    return err
+  end) }
+  if results[1] then return unpack(results, 2, table.maxn(results)) end
+end
+
+-- fn wrapped in Core.SafeCall, for SetScript and callbacks
+function Core.Guard(owner, context, fn)
+  return function(...) return Core.SafeCall(owner, context, fn, ...) end
+end
+
+-- ============================================================================
+-- The report (/robotools errors): plain text to copy into a bug report
+-- ============================================================================
+
+function Errors.List()
+  return Log() or pending
+end
+
+function Errors.Clear()
+  local log = Log()
+  if log then for i = #log, 1, -1 do log[i] = nil end end
+  pending, seen = {}, {}
+end
+
+function Errors.Report()
+  local list = Errors.List()
+  local version, wow, tsm = Errors.Versions()
+  local lines = {
+    ("RoboTools TSM Suite %s error log: %d saved"):format(version, #list),
+    ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
+    "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: github.com/RoboToolsDev/robotools-addons/issues",
+  }
+  if #list == 0 then
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "No errors saved."
+  end
+  for i, e in ipairs(list) do
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(i, e.time or "?", e.module or "?",
+      e.context or "running", (e.count or 1) > 1 and ("  x" .. e.count) or "", e.version or "?")
+    lines[#lines + 1] = "Error: " .. tostring(e.message)
+    if e.stack and e.stack ~= "" then
+      lines[#lines + 1] = "Stack:"
+      for line in tostring(e.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+    end
+  end
+  return table.concat(lines, "\n")
+end

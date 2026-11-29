@@ -117,7 +117,7 @@ end
 local function FirstTimeSetup()
   if M.IsSetUp(M.db.profile) then return end
   if InCombatLockdown() then
-    M:RegisterEvent("PLAYER_REGEN_ENABLED", FirstTimeSetup)
+    M:RegisterEvent("PLAYER_REGEN_ENABLED", FirstTimeSetup, "opening first-time setup after combat")
     return
   end
   M:UnregisterEvent("PLAYER_REGEN_ENABLED")
@@ -128,5 +128,5 @@ end
 function M:OnEnable()
   CreateOptions()
   M.EnablePanel()
-  C_Timer.After(3, FirstTimeSetup) -- let the login screen settle first
+  C_Timer.After(3, Core.Guard(M, "opening first-time setup", FirstTimeSetup)) -- let the login screen settle first
 end

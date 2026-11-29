@@ -8,6 +8,7 @@
 ## SavedVariables: RoboTools_TSMSuiteDB
 
 Core\Core.lua
+Core\Errors.lua
 Core\TSM.lua
 Core\UI.lua
 Core\Options.lua

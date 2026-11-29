@@ -15,6 +15,11 @@ Core.Options = Options
 local Page = {}
 Page.__index = Page
 
+-- Every save / click on a page runs through Core.SafeCall, named for the page's module
+local function Safe(page, context, fn, ...)
+  return Core.SafeCall(page.M, context, fn, ...)
+end
+
 function Options.SmallButton(parent, text, width)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, 22)
@@ -54,12 +59,14 @@ function Options.NewPage(M, opts)
     saveState:SetPoint("RIGHT", saveBtn, "LEFT", -8, 0)
     page.saveBtn, page.saveState, page.justSaved = saveBtn, saveState, false
     saveBtn:SetScript("OnClick", function()
-      for _, row in ipairs(page.rows) do
-        if row.Commit then row.Commit() end
-      end
+      Safe(page, "saving its options", function()
+        for _, row in ipairs(page.rows) do
+          if row.Commit then row.Commit() end
+        end
+      end)
       page.justSaved = true
       page:Reload() -- also refreshes the Save state, now showing "Saved"
-      page.onChange()
+      Safe(page, "applying its options", page.onChange)
       C_Timer.After(3, function() -- "Saved" fades back to nothing
         page.justSaved = false
         page:UpdateSaveState()
@@ -69,6 +76,12 @@ function Options.NewPage(M, opts)
 
   outer:SetScript("OnShow", function() page:Reload() end)
   return page
+end
+
+-- Fills every row with its saved value
+function Page:Reload()
+  for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  self:UpdateSaveState()
 end
 
 function Page:UpdateSaveState()
@@ -88,11 +101,6 @@ function Page:UpdateSaveState()
   else
     self.saveState:SetText("")
   end
-end
-
-function Page:Reload()
-  for _, row in ipairs(self.rows) do row.Load() end
-  self:UpdateSaveState()
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
@@ -162,13 +170,13 @@ function Page:EditRow(anchor, label, getter, setter, check)
     return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
   end
   function row.Commit()
-    if row.IsDirty() then setter(box:GetText()) end
+    if row.IsDirty() then Safe(page, "saving " .. label, setter, box:GetText()) end
     row.Load()
   end
   box:SetScript("OnEnterPressed", function(b)
     row.Commit()
     b:ClearFocus()
-    page.onChange()
+    Safe(page, "applying " .. label, page.onChange)
     page:UpdateSaveState()
   end)
   box:SetScript("OnEscapePressed", function(b)
@@ -196,9 +204,13 @@ function Page:CheckRow(anchor, label, getter, setter, after)
   text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
   text:SetText(label)
   holder.label = text
+  local page = self
   cb:SetScript("OnClick", function(b)
-    setter(b:GetChecked() and true or false)
-    after()
+    local on = b:GetChecked() and true or false
+    Safe(page, "saving " .. label, function()
+      setter(on)
+      after()
+    end)
   end)
   return self:Add(holder, { Load = function() cb:SetChecked(getter()) end })
 end
@@ -235,13 +247,15 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after)
   local value = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
   value:SetPoint("LEFT", slider, "RIGHT", 10, 0)
 
-  local loading = false
+  local loading, page = false, self
   slider:SetScript("OnValueChanged", function(_, v)
     v = math.floor(v / step + 0.5) * step
     value:SetText(("%d%%"):format(math.floor(v * 100 + 0.5)))
     if loading then return end
-    setter(v)
-    after()
+    Safe(page, "saving " .. label, function()
+      setter(v)
+      after()
+    end)
   end)
   slider:SetScript("OnMouseWheel", function(s, delta)
     s:SetValue(s:GetValue() + delta * step)
@@ -322,10 +336,12 @@ function Page:ProfileSection(anchor)
     whileDead = true,
     hideOnEscape = true,
     OnAccept = function(_, source)
-      local target = db():GetProfileName()
-      db():CopyProfile(source)
-      M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
-      Done()
+      Safe(page, "copying a profile", function()
+        local target = db():GetProfileName()
+        db():CopyProfile(source)
+        M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
+        Done()
+      end)
     end,
   }
   StaticPopupDialogs[prefix .. "_RESET_PROFILE"] = {
@@ -336,9 +352,11 @@ function Page:ProfileSection(anchor)
     whileDead = true,
     hideOnEscape = true,
     OnAccept = function(_, name)
-      db():ResetProfile(name)
-      M:Print(("Reset profile \"%s\" to the defaults."):format(name))
-      Done()
+      Safe(page, "resetting a profile", function()
+        db():ResetProfile(name)
+        M:Print(("Reset profile \"%s\" to the defaults."):format(name))
+        Done()
+      end)
     end,
   }
   StaticPopupDialogs[prefix .. "_DELETE_PROFILE"] = {
@@ -349,10 +367,12 @@ function Page:ProfileSection(anchor)
     whileDead = true,
     hideOnEscape = true,
     OnAccept = function(_, name)
-      if db():DeleteProfile(name) then
-        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
-      end
-      Done()
+      Safe(page, "deleting a profile", function()
+        if db():DeleteProfile(name) then
+          M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
+        end
+        Done()
+      end)
     end,
   }
 
@@ -390,13 +410,15 @@ function Page:ProfileSection(anchor)
     b:SetText("")
     b:ClearFocus()
     if name == "" then return end
-    if db():HasProfile(name) then
-      M:Print("Switched to existing profile \"" .. name .. "\".")
-    else
-      M:Print("Created profile \"" .. name .. "\". " .. Core.RealmFaction() .. " now uses it.")
-    end
-    db():UseProfile(name)
-    Done()
+    Safe(page, "switching profiles", function()
+      if db():HasProfile(name) then
+        M:Print("Switched to existing profile \"" .. name .. "\".")
+      else
+        M:Print("Created profile \"" .. name .. "\". " .. Core.RealmFaction() .. " now uses it.")
+      end
+      db():UseProfile(name)
+      Done()
+    end)
   end)
   newBox:SetScript("OnEscapePressed", function(b) b:SetText(""); b:ClearFocus() end)
   page.newProfileBox = newBox
@@ -405,7 +427,7 @@ function Page:ProfileSection(anchor)
   local activeDD, activeUpdate, ddX = Options.ProfileDropdown(panel, WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
-    function(name) db():UseProfile(name); Done() end)
+    function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
   activeDD:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Copy From
