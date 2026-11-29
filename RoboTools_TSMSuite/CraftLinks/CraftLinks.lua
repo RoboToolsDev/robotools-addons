@@ -9,8 +9,7 @@ local Core, S = ns.Core, ns.Suite
 local TSM, Item, UI, Tooltip = Core.TSM, Core.Item, Core.UI, Core.Tooltip
 
 -- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.CraftLinks; imported once from the
--- old addon's TSMCraftLinksDB, which has the same shape)
+-- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.CraftLinks)
 --   schema = 2 (1: v2.0 first saved settings; 2: v2.1 shared core layout)
 --   global.collapsed = true while the side window is collapsed to a strip
 --   profiles / assign: per realm + faction profiles (none used yet)

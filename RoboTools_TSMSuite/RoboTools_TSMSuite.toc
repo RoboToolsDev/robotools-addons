@@ -2,9 +2,8 @@
 ## Title: RoboTools TSM Suite
 ## Notes: QOL fixes for TradeSkillMaster: Group Mail Fix, Craft Links. /robotools opt for options.
 ## Author: MrSKROBOT
-## Version: 1.0.1
+## Version: 1.0.2
 ## RequiredDeps: TradeSkillMaster
-## OptionalDeps: TSMGroupMailFix, TSMCraftLinks
 ## SavedVariables: RoboTools_TSMSuiteDB
 
 Core\Core.lua

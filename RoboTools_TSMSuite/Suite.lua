@@ -1,6 +1,6 @@
 -- RoboTools TSM Suite: QOL fixes for TradeSkillMaster, one module per fix (GroupMailFix/, CraftLinks/).
 -- This file is the Suite itself: its options page (module on/off + settings shared by every module),
--- the minimap button, /robotools, and the one-time import from the old standalone addons.
+-- the minimap button and /robotools.
 -- It loads before the modules, so it's the first module the core sets up at login.
 
 local _, ns = ...
@@ -15,28 +15,26 @@ local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 -- Root migrations are only for the file's own layout; each module migrates its own settings.
 Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 
--- The standalone addons each module came from (2.x). Their saved settings are imported once.
-local OLD = {
-  MailFix = { addon = "TSMGroupMailFix", sv = "TSMGroupMailFixDB" },
-  CraftLinks = { addon = "TSMCraftLinks", sv = "TSMCraftLinksDB" },
-}
-
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
---   global.imported[module name] = true once the old addon's settings were looked for
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
+--   schema = 2 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 1,
-  defaults = { global = { enabled = {}, imported = {}, minimap = { hide = false }, opacity = 0.75 }, profile = {} },
+  schema = 2,
+  migrations = {
+    [2] = function(sv)
+      if sv.global then sv.global.imported = nil end
+    end,
+  },
+  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = 0.75 }, profile = {} },
 })
 ns.Suite = S
-S.OLD = OLD
 Core.SetProfileOwner(S)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
@@ -57,9 +55,6 @@ end
 -- Why a module isn't running this session, or nil if it is
 local function OffMessage(M)
   if M.enabled then return end
-  if S.oldLoaded and S.oldLoaded[M.name] then
-    return ("%s is waiting: the old %s addon is still on. Turn it off and /reload."):format(M.title, OLD[M.name].addon)
-  end
   return ("%s is turned off. /robotools opt to turn it on."):format(M.title)
 end
 S.OffMessage = OffMessage
@@ -112,39 +107,11 @@ end)
 -- Which modules run this session
 -- ============================================================================
 
--- A module runs unless it's turned off, or its old standalone addon is still loaded
--- (that addon is already showing its own panel this session).
+-- A module runs unless it's turned off
 Core.SetEnabledCheck(function(M)
   if M == S then return true end
-  if S.oldLoaded[M.name] then return false end
   return S.db.global.enabled[M.name] ~= false
 end)
-
--- ============================================================================
--- One-time import from the old standalone addons (TSMGroupMailFix / TSMCraftLinks 2.x).
--- Their saved settings are only in memory while they're loaded (OptionalDeps in the TOC loads them
--- first). They're copied as-is; the module's own migrations upgrade them. Never writes to the old ones.
--- ============================================================================
-
-local function ImportOldSettings()
-  local g, modules = S.db.global, Core.root.modules
-  S.oldLoaded, S.importedNow = {}, {}
-  local frozen = Core.newerSettings or S.newerSettings -- saved by a newer version: never import over it
-  for key, old in pairs(OLD) do
-    S.oldLoaded[key] = Core.IsAddOnLoaded(old.addon)
-    if not g.imported[key] and not frozen then
-      local data = _G[old.sv]
-      if type(data) == "table" and next(data) then
-        modules[key] = Core.Copy(data)
-        modules[key].fromOldAddon = true -- the module's migrations hand shared settings to the Suite
-        S.importedNow[key] = true
-        S:Print(("Imported your %s settings. Turn off or delete the old %s folder and /reload."):format(
-          key == "MailFix" and "Group Mail Fix" or "Craft Links", old.addon))
-      end
-      g.imported[key] = true
-    end
-  end
-end
 
 -- ============================================================================
 -- Minimap button (uses the LibDataBroker/LibDBIcon copies TSM already loads; none if missing)
@@ -214,7 +181,7 @@ local function CreateOptions()
   local function UpdateReload()
     local changed = false
     for _, M in ipairs(Core.moduleOrder) do
-      if M ~= S and not S.oldLoaded[M.name] and (S.db.global.enabled[M.name] ~= false) ~= M.enabled then
+      if M ~= S and (S.db.global.enabled[M.name] ~= false) ~= M.enabled then
         changed = true
       end
     end
@@ -274,20 +241,9 @@ local function CreateOffPage(M)
   page:Register()
 end
 
--- Runs right after the Suite's own settings load, before any module's: their imported settings
--- are then migrated like any other
-function S:OnSettingsLoaded()
-  ImportOldSettings()
-end
-
 function S:OnEnable()
   CreateOptions()
   CreateMinimapButton()
-  -- Old addon still on after the import session: say why the Suite's module is waiting
-  for key, loaded in pairs(S.oldLoaded) do
-    local M = Core:GetModule(key)
-    if loaded and M and not S.importedNow[key] then S:Print(OffMessage(M)) end
-  end
 end
 
 -- After every module had its turn at login: child pages for the ones that are off
