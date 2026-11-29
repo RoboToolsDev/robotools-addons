@@ -163,9 +163,22 @@ function Module:RegisterSlash(key, commands, fn)
   SlashCmdList[key] = fn
 end
 
--- The SavedVariables global that holds every module's settings: root.modules[module name]
-function Core.SetSavedRoot(svName)
-  Core.rootName = svName
+-- The SavedVariables global that holds every module's settings: root.modules[module name].
+-- The root has its own schema too, for changes to the file's layout itself (not a module's settings):
+-- spec = { schema = N, migrations = { [n] = fn(root) } }.
+function Core.SetSavedRoot(svName, spec)
+  Core.rootName, Core.rootSpec = svName, spec or {}
+end
+
+-- Runs migrations[n] for every schema after sv.schema up to `latest`, in order.
+-- Returns false (and changes nothing) if sv is from a newer version than this code knows.
+local function Migrate(sv, latest, migrations)
+  if (sv.schema or 0) > latest then return false end
+  for n = (sv.schema or 0) + 1, latest do
+    if migrations and migrations[n] then migrations[n](sv) end
+    sv.schema = n
+  end
+  return true
 end
 
 -- Decides at login whether a module runs this session: fn(M) -> true/false (default: all on)
@@ -187,10 +200,7 @@ DB.__index = DB
 local function NewDB(M, sv)
   local spec = M.spec
   sv.profiles = sv.profiles or {}
-  for n = (sv.schema or 0) + 1, spec.schema or 0 do
-    if spec.migrations and spec.migrations[n] then spec.migrations[n](sv) end
-    sv.schema = n
-  end
+  if not Migrate(sv, spec.schema or 0, spec.migrations) then return end
   sv.global = Core.Fill(sv.global or {}, spec.defaults and spec.defaults.global)
   sv.assign = sv.assign or {}
   local db = setmetatable({ sv = sv, module = M, global = sv.global,
@@ -291,12 +301,27 @@ frame:SetScript("OnEvent", function(_, event, ...)
   elseif event == "PLAYER_LOGIN" then
     local root = _G[Core.rootName] or {}
     _G[Core.rootName] = root
+    local rootSpec = Core.rootSpec or {}
+    if not Migrate(root, rootSpec.schema or 0, rootSpec.migrations) then
+      -- Saved by a newer version (an older copy was installed over it): leave it alone, run on defaults
+      root = { modules = {} }
+      Core.newerSettings = true
+      print("|cff33ff99" .. Core.ADDON_NAME .. "|r: your settings are from a newer version. Update the addon; "
+        .. "until then it runs on defaults and leaves your saved settings alone.")
+    end
     root.modules = root.modules or {}
     Core.root = root
     -- In load order, so an earlier module (the Suite) can prepare later modules' settings
     for _, M in ipairs(Core.moduleOrder) do
       root.modules[M.name] = root.modules[M.name] or {}
       M.db = NewDB(M, root.modules[M.name])
+      if not M.db then
+        -- This module's settings are from a newer version: same as above, for just this module
+        M.newerSettings = true
+        M.db = NewDB(M, {})
+        M:Print("these settings are from a newer version. Update the addon; until then this module runs on "
+          .. "defaults and leaves your saved settings alone.")
+      end
       M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
       if M.enabled and M.OnEnable then M:OnEnable() end
     end
