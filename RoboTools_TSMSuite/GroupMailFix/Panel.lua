@@ -23,20 +23,18 @@ local function GroupByItem(list)
   for _, e in ipairs(list) do
     local g = byItem[e.item]
     if not g then
-      g = { item = e.item, link = e.link, count = 0, stacks = 0, why = e.why, group = e.group, kinds = e.kinds }
+      g = { item = e.item, link = e.link, count = 0, why = e.why, group = e.group, kinds = e.kinds }
       byItem[e.item] = g
       order[#order + 1] = g
     end
     g.count = g.count + e.count
-    g.stacks = g.stacks + 1
   end
   return order
 end
 
--- "x27 (2 stacks)": shown right-aligned on its own, so a long item name can't push it out of view
+-- "x27" (every stack added up): shown right-aligned on its own, so a long item name can't push it out of view
 local function CountText(g)
-  local stacks = g.stacks > 1 and (" |cff888888(%d stacks)|r"):format(g.stacks) or ""
-  return ("x%d%s"):format(g.count, stacks)
+  return "x" .. g.count
 end
 
 local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail" }
