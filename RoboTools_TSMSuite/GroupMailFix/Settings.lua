@@ -32,8 +32,7 @@ local function IsSetUp(p)
 end
 
 -- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.MailFix; imported once from the old
--- addon's TSMGroupMailFixDB, which has the same shape)
+-- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.MailFix)
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de}, dnmGroups = {...}, skipUngrouped }
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }

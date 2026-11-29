@@ -89,12 +89,6 @@ function Core.CharKey()
   return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
 end
 
--- True if another addon (by folder name) is loaded this session
-function Core.IsAddOnLoaded(name)
-  local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  return fn ~= nil and fn(name) and true or false
-end
-
 -- ============================================================================
 -- Events: one frame for the whole core. Owners (modules, the tooltip helper) register
 -- handlers; the game event is only registered while someone listens.
@@ -228,7 +222,6 @@ local function NewDB(M, sv)
   local spec = M.spec
   sv.profiles = sv.profiles or {}
   if not Migrate(sv, spec.schema or 0, spec.migrations) then return end
-  sv.fromOldAddon = nil -- set by the Suite's import for this login's migrations only
   sv.global = Core.Fill(sv.global or {}, spec.defaults and spec.defaults.global)
   sv.assign = sv.assign or {}
   local db = setmetatable({ sv = sv, module = M, global = sv.global,
@@ -344,7 +337,7 @@ function DB:DeleteProfile(name)
 end
 
 -- At login: a module's own profile names and realm + faction assignments (from before profiles were
--- shared, e.g. imported from the old Mail Fix addon) move to the owner. An assignment the owner already
+-- shared) move to the owner. An assignment the owner already
 -- has wins. Names are added, never removed, so no settings are lost.
 local function MergeIntoOwner(db)
   local o = Core.profileOwner and Core.profileOwner.db
@@ -414,7 +407,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     Core.root = root
     Core.Errors.Flush() -- anything caught before the saved settings were ready
     -- 1. Every module's settings, in load order, so an earlier module (the Suite) can prepare later
-    --    modules' settings in M:OnSettingsLoaded (the import from the old addons)
+    --    modules' settings in M:OnSettingsLoaded
     for _, M in ipairs(Core.moduleOrder) do
       root.modules[M.name] = root.modules[M.name] or {}
       M.db = LoadModuleSettings(M, root.modules[M.name])
