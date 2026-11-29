@@ -10,7 +10,9 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = "RoboTools TSM Suite"
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 
-Core.SetSavedRoot("RoboTools_TSMSuiteDB")
+-- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings } }.
+-- Root migrations are only for the file's own layout; each module migrates its own settings.
+Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 
 -- The standalone addons each module came from (2.x). Their saved settings are imported once.
 local OLD = {
@@ -112,9 +114,10 @@ end)
 local function ImportOldSettings()
   local g, modules = S.db.global, Core.root.modules
   S.oldLoaded, S.importedNow = {}, {}
+  local frozen = Core.newerSettings or S.newerSettings -- saved by a newer version: never import over it
   for key, old in pairs(OLD) do
     S.oldLoaded[key] = Core.IsAddOnLoaded(old.addon)
-    if not g.imported[key] then
+    if not g.imported[key] and not frozen then
       local data = _G[old.sv]
       if type(data) == "table" and next(data) then
         modules[key] = Core.Copy(data)
