@@ -1,0 +1,157 @@
+-- RoboToolsCore, part 2 of 4: TSM calls and item / chat helpers.
+
+local _, ns = ...
+local Core = ns.Core
+
+-- ============================================================================
+-- TSM (every call pcall-wrapped: TSM can be mid-load or change its API)
+-- ============================================================================
+
+local TSM = {}
+Core.TSM = TSM
+
+local function Call(name, ...)
+  local fn = TSM_API and TSM_API[name]
+  if not fn then return false, "TSM_API." .. name .. " missing" end
+  return pcall(fn, ...)
+end
+
+-- TSM's item string for a link, or "i:<id>" if TSM can't make one
+function TSM.ItemString(link)
+  local ok, itemString = Call("ToItemString", link)
+  if ok and itemString then return itemString end
+  local id = type(link) == "string" and link:match("item:(%d+)")
+  return id and ("i:" .. id)
+end
+
+function TSM.PriceValue(source, itemString)
+  local ok, value = Call("GetCustomPriceValue", source, itemString)
+  return ok and type(value) == "number" and value or nil
+end
+
+-- true, or false + TSM's error message
+function TSM.IsPriceValid(source)
+  local ok, valid, err = Call("IsCustomPriceValid", source)
+  if not ok then return false, tostring(valid) end
+  return valid, err
+end
+
+function TSM.GroupPath(itemString)
+  local ok, path = Call("GetGroupPathByItem", itemString)
+  return ok and path or nil
+end
+
+function TSM.GroupPaths()
+  local ok, paths = Call("GetGroupPaths", {})
+  return ok and type(paths) == "table" and paths or {}
+end
+
+-- TSM group paths use ` between levels: "Farming`DNS" -> { "Farming", "DNS" }
+function TSM.GroupLevels(path)
+  local levels = {}
+  for level in (path or ""):gmatch("[^`]+") do levels[#levels + 1] = level end
+  return levels
+end
+
+local function ReadQueue(list)
+  for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
+    if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
+      list[#list + 1] = { recipe = recipeString, item = type(itemString) == "string" and itemString or nil, num = num }
+    end
+  end
+end
+
+-- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, num = 3 }, ... }
+function TSM.Queue()
+  local list = {}
+  if not (TSM_API and TSM_API.CraftingQueueIterator) or not pcall(ReadQueue, list) then return {} end
+  return list
+end
+
+-- Mats for one craft: { [itemString] = quantity }, or nil if TSM failed
+function TSM.QueueMats(recipe)
+  local mats = {}
+  if not Call("GetCraftingQueueItemMaterials", recipe, mats) then return nil end
+  return mats
+end
+
+function TSM.ItemName(itemString)
+  local ok, name = Call("GetItemName", itemString)
+  return ok and name or nil
+end
+
+-- TSM's hand-built link: fine in UI, but chat drops it (use Core.Item.ChatLink for chat)
+function TSM.ItemLink(itemString)
+  local ok, link = Call("GetItemLink", itemString)
+  return ok and link or nil
+end
+
+function TSM.IsUIVisible(ui)
+  local ok, visible = Call("IsUIVisible", ui)
+  return ok and visible or false
+end
+
+-- ok, err
+function TSM.RegisterUICallback(ui, name, fn)
+  return Call("RegisterUICallback", ui, name, fn)
+end
+
+-- ============================================================================
+-- Items + chat
+-- ============================================================================
+
+local Item = {}
+Core.Item = Item
+
+local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
+local MAX_CHAT = 255
+
+-- Icon for an item ID, link or "i:123" item string
+function Item.Icon(item)
+  if type(item) == "string" then
+    local id = item:match("^i:(%d+)")
+    if id then item = tonumber(id) end
+  end
+  if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(item) end
+  if GetItemIcon then return GetItemIcon(item) end
+end
+
+-- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
+-- which look fine in UI but the chat server silently drops messages containing them.
+-- Returns link, name; or nil, nil, true while the client is still loading the item.
+function Item.ChatLink(itemString)
+  local id = tonumber(itemString:match("^i:(%d+)"))
+  if not id then return nil end
+  local name, link = GetInfo(id)
+  if link then return link, name end
+  if RequestLoad then RequestLoad(id) end
+  return nil, nil, true
+end
+
+-- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
+function Item.VisibleText(s)
+  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
+  s = s:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
+  return s
+end
+
+-- Limits from the real chat box, so a message is exactly what you could type yourself.
+-- Modern clients cap the *visible* text at 255 and allow more raw bytes for links.
+function Item.ChatLimits()
+  local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
+  local visible, raw = MAX_CHAT, MAX_CHAT
+  if editBox then
+    local v = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
+    if v and v > 0 then
+      visible = v
+      local b = editBox.GetMaxBytes and editBox:GetMaxBytes()
+      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
+      raw = (b and b > 0 and b - 1) or (l and l > 0 and l) or 1000
+    else
+      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
+      if l and l > 0 then visible, raw = l, l end
+    end
+  end
+  return visible, raw
+end
