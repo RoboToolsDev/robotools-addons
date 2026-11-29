@@ -136,8 +136,7 @@ end
 
 -- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
 -- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
--- for its tooltip); opts.top = icon and count on the top line (room for a second line under the text);
--- opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover;
+-- for its tooltip); opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover;
 -- opts.module = M, for error messages.
 function UI.ListRow(parent, width, height, opts)
   opts = opts or {}
@@ -150,19 +149,13 @@ function UI.ListRow(parent, width, height, opts)
   if opts.action then
     row.action = UI.GlyphButton(row, 18, opts.actionTip, opts.module)
     row.action.row = row
-    if opts.top then row.action:SetPoint("TOPLEFT", 0, 0) else row.action:SetPoint("LEFT", 0, 0) end
+    row.action:SetPoint("LEFT", 0, 0)
     row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
-  elseif opts.top then
-    row.icon:SetPoint("TOPLEFT", 2, -2)
   else
     row.icon:SetPoint("LEFT", inset, 0)
   end
   row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  if opts.top then
-    row.count:SetPoint("RIGHT", row, "TOPRIGHT", 0, -10) -- level with the icon
-  else
-    row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
-  end
+  row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
   row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
