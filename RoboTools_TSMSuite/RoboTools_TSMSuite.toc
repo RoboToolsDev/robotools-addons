@@ -1,0 +1,20 @@
+## Interface: 120105, 50504, 20506, 16001, 11509
+## Title: RoboTools TSM Suite
+## Notes: QOL fixes for TradeSkillMaster: Group Mail Fix, Craft Links. /robotools opt for options.
+## Author: MrSKROBOT
+## Version: 3.0.0
+## RequiredDeps: TradeSkillMaster
+## OptionalDeps: TSMGroupMailFix, TSMCraftLinks
+## SavedVariables: RoboTools_TSMSuiteDB
+
+Core\Core.lua
+Core\TSM.lua
+Core\UI.lua
+Core\Options.lua
+Suite.lua
+GroupMailFix\Settings.lua
+GroupMailFix\Mail.lua
+GroupMailFix\Panel.lua
+GroupMailFix\Options.lua
+CraftLinks\CraftLinks.lua
+CraftLinks\Options.lua

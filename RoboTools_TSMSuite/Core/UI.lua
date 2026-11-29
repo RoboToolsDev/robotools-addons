@@ -1,0 +1,434 @@
+-- RoboToolsCore, part 3 of 4: cursor tooltip and UI widgets (side panel, rows, tabs, lists).
+-- Every module builds its windows from these, so they all look and act the same.
+
+local _, ns = ...
+local Core = ns.Core
+local TSM = Core.TSM
+
+-- ============================================================================
+-- Tooltip at the cursor. Show() remembers the owner and redraws while it still owns
+-- GameTooltip: on Shift/Ctrl/Alt changes (modifier = true) and when item info arrives
+-- (items = true). The events are only registered while such a tooltip is up.
+-- ============================================================================
+
+local Tooltip = {}
+Core.Tooltip = Tooltip
+local ttOwner, ttBuild, ttOpts
+
+local function DrawTooltip()
+  GameTooltip:SetOwner(ttOwner, "ANCHOR_CURSOR")
+  ttBuild(GameTooltip)
+  GameTooltip:Show()
+end
+
+local function StopTooltipEvents()
+  Core.UnregisterEvent(Tooltip, "MODIFIER_STATE_CHANGED")
+  Core.UnregisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED")
+end
+
+local function OnTooltipEvent()
+  if not ttOwner then return end
+  if not GameTooltip:IsOwned(ttOwner) then
+    ttOwner, ttBuild = nil, nil
+    StopTooltipEvents()
+    return
+  end
+  DrawTooltip()
+end
+
+-- build(tooltip) adds the lines; opts = { modifier = true, items = true }
+function Tooltip.Show(owner, build, opts)
+  ttOwner, ttBuild, ttOpts = owner, build, opts or {}
+  StopTooltipEvents()
+  DrawTooltip()
+  if ttOpts.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
+  if ttOpts.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
+end
+
+-- Redraw now (after a click changed what it says), if owner's tooltip is still up
+function Tooltip.Refresh(owner)
+  if ttOwner == owner and GameTooltip:IsOwned(owner) then DrawTooltip() end
+end
+
+function Tooltip.Hide()
+  ttOwner, ttBuild = nil, nil
+  StopTooltipEvents()
+  GameTooltip_Hide()
+end
+
+-- ============================================================================
+-- UI widgets
+-- ============================================================================
+
+local UI = {}
+Core.UI = UI
+UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+
+-- Background opacity for every side panel. The Suite points this at its setting.
+function UI.Opacity()
+  return 0.75
+end
+
+-- See-through tooltip-style box (black background at `alpha`, grey border)
+function UI.Box(f, alpha)
+  if not f.SetBackdrop then return end
+  f:SetBackdrop({
+    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+    edgeSize = 12,
+    insets = { left = 3, right = 3, top = 3, bottom = 3 },
+  })
+  f:SetBackdropColor(0, 0, 0, alpha)
+  f:SetBackdropBorderColor(0.6, 0.6, 0.6)
+end
+
+-- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
+-- list update and whenever the scroll area resizes or shows; the scroll template re-shows the bar when
+-- the range changes, so that's hooked too. Height 0 = not laid out yet; OnSizeChanged rechecks.
+function UI.FitScrollBar(sf)
+  local sb, h = sf.ScrollBar, sf:GetHeight()
+  if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
+  local overflow = (sf.contentH or 0) > h + 1
+  sb:SetShown(overflow)
+  if not overflow then sf:SetVerticalScroll(0) end
+end
+
+-- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame.
+function UI.ScrollList(parent, width)
+  local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(width, 1)
+  scroll:SetScrollChild(child)
+  scroll:HookScript("OnScrollRangeChanged", UI.FitScrollBar)
+  scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
+  scroll:HookScript("OnShow", UI.FitScrollBar)
+  return scroll, child
+end
+
+-- Content height of a list, then show or hide its scrollbar
+function UI.SetListHeight(scroll, child, h)
+  child:SetHeight(math.max(h, 1))
+  scroll.contentH = h
+  UI.FitScrollBar(scroll)
+end
+
+-- Small gold text button (+, -, <, >), white while hovered. tipText(button) gives its cursor tooltip.
+function UI.GlyphButton(parent, size, tipText)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(size, size)
+  b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  b.glyph:SetPoint("CENTER", 0, 1)
+  b:SetScript("OnEnter", function(self)
+    self.glyph:SetTextColor(1, 1, 1)
+    if tipText then Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end) end
+  end)
+  b:SetScript("OnLeave", function(self)
+    self.glyph:SetTextColor(1, 0.82, 0)
+    Tooltip.Hide()
+  end)
+  return b
+end
+
+-- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
+-- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
+-- for its tooltip); opts.top = icon and count on the top line (room for a second line under the text);
+-- opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover.
+function UI.ListRow(parent, width, height, opts)
+  opts = opts or {}
+  local inset = opts.inset or 0
+  local row = CreateFrame("Button", nil, parent)
+  row:SetSize(width, height)
+  if opts.highlight then row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
+  row.icon = row:CreateTexture(nil, "ARTWORK")
+  row.icon:SetSize(16, 16)
+  if opts.action then
+    row.action = UI.GlyphButton(row, 18, opts.actionTip)
+    row.action.row = row
+    if opts.top then row.action:SetPoint("TOPLEFT", 0, 0) else row.action:SetPoint("LEFT", 0, 0) end
+    row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
+  elseif opts.top then
+    row.icon:SetPoint("TOPLEFT", 2, -2)
+  else
+    row.icon:SetPoint("LEFT", inset, 0)
+  end
+  row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  if opts.top then
+    row.count:SetPoint("RIGHT", row, "TOPRIGHT", 0, -10) -- level with the icon
+  else
+    row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
+  end
+  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
+  row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+  return row
+end
+
+-- Plain gold < / > collapse button (text, so it shows on every client); white while hovered.
+-- tipText() gives its tooltip line; onClick(self) flips the state; the tooltip follows the new state.
+function UI.CollapseToggle(parent, tipText, onClick)
+  local toggle = CreateFrame("Button", nil, parent)
+  toggle:SetSize(18, 18)
+  toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  toggle.glyph:SetPoint("CENTER", 0, 1)
+  toggle:SetScript("OnClick", function(self)
+    onClick(self)
+    Tooltip.Refresh(self)
+  end)
+  toggle:SetScript("OnEnter", function(self)
+    self.glyph:SetTextColor(1, 1, 1)
+    Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end)
+  end)
+  toggle:SetScript("OnLeave", function(self)
+    self.glyph:SetTextColor(1, 0.82, 0)
+    Tooltip.Hide()
+  end)
+  return toggle
+end
+
+-- Full width with body shown, or a thin strip with just the toggle, centered at the top.
+-- < collapses, > expands. With a label the strip's button reads "DNS >" at normal size, as wide as the strip.
+function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
+  f:SetWidth(collapsed and stripWidth or width)
+  body:SetShown(not collapsed)
+  if label then
+    toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
+    toggle.glyph:SetText(collapsed and (label .. " >") or "<")
+    toggle:SetSize(collapsed and stripWidth - 4 or 18, 18)
+    if toggle:IsMouseOver() then toggle.glyph:SetTextColor(1, 1, 1) end -- SetFontObject resets the hover color
+  else
+    toggle.glyph:SetText(collapsed and ">" or "<")
+  end
+  toggle:ClearAllPoints()
+  if collapsed then
+    toggle:SetPoint("TOP", f, "TOP", 0, -4)
+  else
+    toggle:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -4)
+  end
+end
+
+-- Dock f to the right edge of target, top to bottom, so its height follows target's
+function UI.DockRight(f, target)
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", target, "TOPRIGHT", 2, 0)
+  f:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", 2, 0)
+  f:SetFrameStrata(target:GetFrameStrata())
+  f:SetFrameLevel(target:GetFrameLevel() + 20)
+end
+
+-- Run fn every `seconds` while f is shown
+function UI.Throttle(f, seconds, fn)
+  local elapsed = 0
+  f:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed < seconds then return end
+    elapsed = 0
+    fn()
+  end)
+end
+
+-- A TSM window that has no API callback (e.g. "MAILING"). Every TSM window registers itself
+-- in UISpecialFrames (so Esc closes it) and has a resize button.
+function UI.FindTSMWindow(ui)
+  if not TSM.IsUIVisible(ui) then return end
+  for _, name in ipairs(UISpecialFrames) do
+    local f = _G[name]
+    if type(f) == "table" and f.resizeBtn and f.resizeIcon and f.IsShown and f:IsShown() then
+      return f
+    end
+  end
+end
+
+-- ============================================================================
+-- Side panel: the window every module docks next to a TSM or Blizzard window.
+-- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
+-- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), width, stripWidth (24),
+-- collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional, after a click) }.
+-- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
+-- collapsed state and opacity.
+-- ============================================================================
+
+local panels = {}
+
+function UI.SidePanel(opts)
+  local p = { opts = opts }
+  local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  win:SetWidth(opts.width)
+  UI.Box(win, UI.Opacity())
+  win:EnableMouse(true) -- don't click through to the world
+  win:Hide()
+  local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
+  body:SetAllPoints()
+  p.win, p.body = win, body
+
+  function p:Layout()
+    UI.ApplyCollapsed(win, body, p.toggle, opts.collapsed(), opts.width, opts.stripWidth or 24)
+    if win.SetBackdropColor then win:SetBackdropColor(0, 0, 0, UI.Opacity()) end
+  end
+
+  p.toggle = UI.CollapseToggle(win,
+    function() return (opts.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(opts.name) end,
+    function()
+      opts.setCollapsed(not opts.collapsed())
+      p:Layout()
+      if opts.onToggle then opts.onToggle() end
+    end)
+
+  function p:Dock(target)
+    if target then
+      UI.DockRight(win, target)
+      win:Show()
+      p:Layout()
+    else
+      win:Hide()
+    end
+  end
+
+  panels[#panels + 1] = p
+  p:Layout()
+  return p
+end
+
+-- After a shared look setting changed (opacity): re-apply it to every side panel
+function UI.RelayoutPanels()
+  for _, p in ipairs(panels) do p:Layout() end
+end
+
+-- ============================================================================
+-- Tabs and sectioned lists
+-- ============================================================================
+
+-- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... };
+-- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
+-- onSelect. The tabs share the bar's width evenly; anchor the bar's left and right edges.
+function UI.TabBar(parent, tabs, onSelect)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetHeight(22)
+  bar.buttons = {}
+  local n = #tabs
+  for i, tab in ipairs(tabs) do
+    local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+    b.key = tab.key
+    b:SetHeight(22)
+    b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", 0, 0)
+    b.text:SetText(tab.label)
+    b:SetScript("OnClick", function(self) onSelect(self.key) end)
+    b:SetScript("OnEnter", function(self)
+      if not self.selected then self.text:SetTextColor(1, 1, 1) end
+      if tab.tip then
+        Tooltip.Show(self, function(tt)
+          tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
+        end)
+      end
+    end)
+    b:SetScript("OnLeave", function()
+      bar:Select(bar.selected)
+      Tooltip.Hide()
+    end)
+    bar.buttons[i] = b
+  end
+  local function Place()
+    local w = bar:GetWidth()
+    if type(w) ~= "number" or w <= 0 then return end
+    local each = (w - (n - 1) * 2) / n
+    for i, b in ipairs(bar.buttons) do
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * (each + 2), 0)
+      b:SetWidth(each)
+    end
+  end
+  bar:SetScript("OnSizeChanged", Place)
+
+  function bar:Select(key)
+    Place() -- in case the bar got its width before OnSizeChanged was hooked
+    self.selected = key
+    for _, b in ipairs(self.buttons) do
+      b.selected = b.key == key
+      UI.Box(b, b.selected and 0.9 or 0.35)
+      if b.SetBackdropBorderColor then
+        if b.selected then b:SetBackdropBorderColor(1, 0.82, 0) else b:SetBackdropBorderColor(0.4, 0.4, 0.4) end
+      end
+      if b.selected then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(0.6, 0.6, 0.6) end
+    end
+  end
+  return bar
+end
+
+-- A scroll list in sections, each with a small header that hides when the section is empty.
+-- list:Set(sections, emptyText) where sections = { { title, items, rowType, rowHeight, fill(row, item) }, ... };
+-- makeRow(rowType, child) builds a row of that type (rows are pooled per type).
+-- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
+-- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
+function UI.SectionList(parent, width, makeRow)
+  local scroll, child = UI.ScrollList(parent, width)
+  local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
+  list.empty = child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
+  list.empty:SetWidth(width - 4)
+  list.empty:SetJustifyH("LEFT")
+
+  local function Header(i)
+    local h = list.headers[i]
+    if not h then
+      h = child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      h:SetJustifyH("LEFT")
+      list.headers[i] = h
+    end
+    return h
+  end
+
+  function list:Set(sections, emptyText)
+    local used, y, total = {}, 0, 0
+    self.shown = {}
+    for i, section in ipairs(sections) do
+      local h = Header(i)
+      local items = section.items or {}
+      if #items > 0 then
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+        h:SetText(section.title)
+        h:Show()
+        y = y + 16
+        local pool = self.pools[section.rowType] or {}
+        self.pools[section.rowType] = pool
+        for _, item in ipairs(items) do
+          used[section.rowType] = (used[section.rowType] or 0) + 1
+          local n = used[section.rowType]
+          local row = pool[n]
+          if not row then
+            row = makeRow(section.rowType, child)
+            pool[n] = row
+          end
+          row.data, row.section = item, section
+          row:ClearAllPoints()
+          row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+          section.fill(row, item)
+          row:Show()
+          self.shown[#self.shown + 1] = row
+          y = y + section.rowHeight
+        end
+        total = total + #items
+        y = y + 4
+      else
+        h:Hide()
+      end
+    end
+    for i = #sections + 1, #self.headers do self.headers[i]:Hide() end
+    for rowType, pool in pairs(self.pools) do
+      for n = (used[rowType] or 0) + 1, #pool do pool[n]:Hide() end
+    end
+    self.empty:SetText(total == 0 and (emptyText or "") or "")
+    if total == 0 then y = 20 end
+    if self.footer then
+      self.footer:ClearAllPoints()
+      self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+      y = y + 24 -- room for the footer (2 lines if it wraps)
+    end
+    UI.SetListHeight(scroll, child, y)
+    self.count = total
+    return total
+  end
+  return list
+end
