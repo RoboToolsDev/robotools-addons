@@ -8,7 +8,7 @@ local Core, M = ns.Core, ns.MailFix
 local UI, Item, Tooltip = Core.UI, Core.Item, Core.Tooltip
 local KINDS = M.KINDS
 
-local WIN_W, ROW_H, HELD_ROW_H = 280, 20, 30
+local WIN_W, ROW_H = 280, 20
 local LIST_W = WIN_W - 44 -- room for the scrollbar
 local BOTTOM_SHARE = 0.3 -- Do Not Send gets this much of the list space
 local watcher -- shown while the mailbox is open; checks which mail window to dock to
@@ -41,23 +41,17 @@ end
 
 local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail" }
 
--- Why an item is in Do Not Send. Short for the list, long for its tooltip.
-local function ReasonText(g, long)
-  local kinds = table.concat(g.kinds or {}, ", ")
-  if long then
-    local why
-    if g.why == "dnm" then
-      why = ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
-    elseif g.why == "ungrouped" then
-      why = "It's not in any TSM group and \"Skip ungrouped items\" is on."
-    else
-      why = "You held it back with -."
-    end
-    return why .. " Flagged for " .. kinds .. "."
+-- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
+local function ReasonText(g)
+  local why
+  if g.why == "dnm" then
+    why = ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
+  elseif g.why == "ungrouped" then
+    why = "It's not in any TSM group and \"Skip ungrouped items\" is on."
+  else
+    why = "You held it back with -."
   end
-  local why = g.why == "dnm" and ("Do Not Mail (%s)"):format(g.group or "?")
-    or g.why == "ungrouped" and "Ungrouped" or "Held back"
-  return why .. " - " .. kinds
+  return why .. " Flagged for " .. table.concat(g.kinds or {}, ", ") .. "."
 end
 
 -- What the row's + / - does, for its tooltip
@@ -98,7 +92,7 @@ local function RowTooltip(row)
     local g, section = row.data, row.section
     if section.list == "held" then
       tt:AddLine(" ")
-      tt:AddLine("Not mailed. " .. ReasonText(g, true), 1, 0.82, 0, true)
+      tt:AddLine("Not mailed. " .. ReasonText(g), 1, 0.82, 0, true)
     elseif section.key == "additional" then
       tt:AddLine(" ")
       tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", 1, 0.82, 0, true)
@@ -106,20 +100,11 @@ local function RowTooltip(row)
   end, { module = M, context = "showing an item's tooltip" })
 end
 
--- rowType "send": - button, one line. "held": + button, a reason line under the name.
+-- rowType "send": - button. "held": + button. Both one line (the reason is in the tooltip).
 local function MakeRow(rowType, child)
-  local held = rowType == "held"
-  local row = UI.ListRow(child, LIST_W, held and HELD_ROW_H or ROW_H,
-    { action = true, top = held, actionTip = ActionTip, module = M })
-  row.action.glyph:SetText(held and "+" or "-")
+  local row = UI.ListRow(child, LIST_W, ROW_H, { action = true, actionTip = ActionTip, module = M })
+  row.action.glyph:SetText(rowType == "held" and "+" or "-")
   row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
-  if held then
-    row.reason = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-    row.reason:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -3)
-    row.reason:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-    row.reason:SetJustifyH("LEFT")
-    row.reason:SetWordWrap(false)
-  end
   row:SetScript("OnEnter", RowTooltip)
   row:SetScript("OnLeave", Tooltip.Hide)
   return row
@@ -129,12 +114,11 @@ local function FillRow(row, g)
   row.icon:SetTexture(Item.Icon(g.link))
   row.text:SetText(g.link)
   row.count:SetText(CountText(g))
-  if row.reason then row.reason:SetText(ReasonText(g)) end
 end
 
-local function Section(list, key, title, items, rowType, rowHeight)
+local function Section(list, key, title, items, rowType)
   return { list = list, key = key, title = title, items = GroupByItem(items), rowType = rowType,
-    rowHeight = rowHeight, fill = FillRow }
+    rowHeight = ROW_H, fill = FillRow }
 end
 
 -- Do Not Send gets the bottom ~30% of the list space; Items to Send the rest
@@ -159,13 +143,13 @@ function M.Redraw()
   send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
   send:SetEnabled(not M.pending and alt ~= nil)
   sendList:Set({
-    Section("send", "grouped", "Grouped Items", tab.grouped, "send", ROW_H),
-    Section("send", "additional", "Additional Items", tab.additional, "send", ROW_H),
+    Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
+    Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, "Nothing to send in this tab.")
   heldList:Set({
-    Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held", HELD_ROW_H),
-    Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held", HELD_ROW_H),
-    Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held", HELD_ROW_H),
+    Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held"),
+    Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held"),
+    Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held"),
   }, "Nothing is being held back.")
   panel:Layout()
 end
