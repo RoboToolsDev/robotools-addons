@@ -6,4 +6,8 @@
 ## RequiredDeps: TradeSkillMaster
 ## SavedVariables: TSMGroupMailFixDB
 
-TSMGroupMailFix.lua
+Libs\RoboToolsCore.lua
+Settings.lua
+Mail.lua
+Panel.lua
+Options.lua
