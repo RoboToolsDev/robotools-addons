@@ -4,7 +4,7 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 | Addon | Version | What it does |
 | --- | --- | --- |
-| **TSM Group Mail Fix** | 2.1.0 | Adds a side panel to the mailbox (Blizzard's or TSM's) with Send AH and Send DE columns. Each click mails up to 12 bag items that your TSM flag sources (`zpostaucnow`, `zdenow` by default) mark, to your AH or DE alt. Untick anything you want to keep. Skips soulbound items and anything in a Do Not Mail group; the Ignored Items column shows what's held back and why. |
+| **TSM Group Mail Fix** | 2.2.0 | Adds a window to the mailbox (Blizzard's or TSM's) with Mail to AH alt and Mail to DE alt tabs. Each Send click mails up to 12 bag items that your TSM flag sources (`zpostaucnow`, `zdenow` by default) mark, to that tab's alt. Hit - on anything you want to keep, or + to send something that's held back. Skips soulbound items and anything in a Do Not Mail group; Do Not Send shows what's held back and why. |
 | **TSM Craft Links** | 2.1.0 | Adds a side window to TSM's Crafting window listing your queued crafts. Click one and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box; shift-click for 1x. Nothing is sent until you press Enter. |
 
 ## Install

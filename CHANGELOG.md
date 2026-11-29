@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-29 (later)
+
+**TSM Group Mail Fix 2.2.0**
+- The mailbox panel is now one window with tabs: Mail to AH alt and Mail to DE alt.
+- Items to Send is on top, Do Not Send (Ignored items) is underneath, and each one scrolls on its own.
+- Every row has a - or a +. Hit - to hold something back, + to send it anyway. A + on something from Ungrouped or Do Not Mail adds it to the tab you have open. Every stack of the item moves.
+- Tick boxes and Select all are gone. Send mails everything in the open tab.
+- Moves last until you log out or /reload. It remembers which tab you used last.
+- One collapse button for the whole window now. If you had every column collapsed it starts collapsed, otherwise open.
+
 ## 2026-11-29
 
 **TSM Group Mail Fix 2.1.0** and **TSM Craft Links 2.1.0**
