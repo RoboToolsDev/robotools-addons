@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-29
+
+**TSM Group Mail Fix 2.1.0** and **TSM Craft Links 2.1.0**
+- Behind-the-scenes cleanup, nothing looks different. Both addons now share the same core code, which sets up the bigger RoboTools addon down the road.
+- Lighter on your game: Mail Fix doesn't rescan your bags every time you hover, tick, or drag the opacity slider, and Craft Links only redraws when your queue actually changes.
+- Your settings carry over on their own.
+- The addon folders have a few more files now (including a Libs folder). Delete your old TSMGroupMailFix and TSMCraftLinks folders before copying the new ones in.
+
 ## 2026-11-28 (even later)
 
 **TSM Group Mail Fix 2.0.2**
