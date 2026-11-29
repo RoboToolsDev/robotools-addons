@@ -53,51 +53,47 @@ local function LastBag()
   return NUM_BAG_SLOTS + reagent
 end
 
--- Items unticked in the mailbox lists: unticked[kind.key][itemString] = true.
--- Memory only, never saved: an unticked item stays unticked across mailbox visits
--- until you log out or /reload.
-local unticked = {}
+-- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
+--   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
+--   moves[itemString] = "ah" / "de"  a held-back item (Ungrouped / Do Not Mail) moved into that tab with +
+-- Memory only, never saved: moves last across mailbox visits until you log out or /reload.
+-- A move for an item that left the bags is dropped on the next full scan.
+local moves = {}
 
-function M.IsTicked(kind, itemString)
-  return not (unticked[kind.key] and unticked[kind.key][itemString])
+function M.GetMove(itemString)
+  return moves[itemString]
 end
 
-function M.SetTicked(kind, itemString, on)
-  unticked[kind.key] = unticked[kind.key] or {}
-  unticked[kind.key][itemString] = (not on) or nil
+function M.SetMove(itemString, move)
+  moves[itemString] = move
 end
 
--- Every unbound, unlocked bag slot flagged for one of the given kinds, in one pass over the bags.
---   lists[kind.key] = { {bag, slot, link, count, item, ticked}, ... }  (passes the group rules)
---   ignored = { {bag, slot, link, count, item, why, group, kinds}, ... }  flagged but held back:
---     why = "dnm" (group = the Do Not Mail group it matched) or "ungrouped";
---     kinds = labels it's flagged for ({"AH"}, {"AH", "DE"}). One entry per slot.
-function M.Scan(kinds)
-  local lists, ignored, flags, profile = {}, {}, {}, M.db.profile
-  for _, kind in ipairs(kinds) do
-    lists[kind.key], flags[kind.key] = {}, M.GetFlag(kind)
-  end
+-- Every unbound, unlocked, flagged bag slot, in one pass over the bags:
+--   { bag, slot, link, count, item, flagged = { ah = true, ... }, kinds = { "AH", ... }, why, group }
+--   why = nil (passes the group rules), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
+-- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
+function M.Scan()
+  local entries, seen, flags, profile = {}, {}, {}, M.db.profile
+  for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
   for bag = 0, LastBag() do
     for slot = 1, (GetNumSlots(bag) or 0) do
       local link, locked, bound, count = GetSlotInfo(bag, slot)
-      if link and not locked and not bound then
+      if link and not bound then
         local itemString = TSM.ItemString(link)
         if itemString then
-          local passes, why, group, held -- group rules only checked once, and only for flagged items
-          for _, kind in ipairs(kinds) do
-            if IsFlagged(itemString, flags[kind.key]) then
-              if passes == nil then passes, why, group = PassesGroupRules(itemString, profile) end
-              if passes then
-                local list = lists[kind.key]
-                list[#list + 1] = { bag, slot, link = link, count = count or 1, item = itemString,
-                  ticked = M.IsTicked(kind, itemString) }
-              else
-                if not held then
-                  held = { bag, slot, link = link, count = count or 1, item = itemString,
-                    why = why, group = group, kinds = {} }
-                  ignored[#ignored + 1] = held
+          seen[itemString] = true
+          if not locked then
+            local e
+            for _, kind in ipairs(M.KINDS) do
+              if IsFlagged(itemString, flags[kind.key]) then
+                if not e then -- group rules only checked once, and only for flagged items
+                  local passes, why, group = PassesGroupRules(itemString, profile)
+                  e = { bag, slot, link = link, count = count or 1, item = itemString, flagged = {}, kinds = {},
+                    why = not passes and why or nil, group = group }
+                  entries[#entries + 1] = e
                 end
-                held.kinds[#held.kinds + 1] = kind.label
+                e.flagged[kind.key] = true
+                e.kinds[#e.kinds + 1] = kind.label
               end
             end
           end
@@ -105,48 +101,74 @@ function M.Scan(kinds)
       end
     end
   end
-  return lists, ignored
+  return entries, seen
 end
 
-function M.Ticked(list)
-  local out = {}
-  for _, e in ipairs(list) do
-    if e.ticked then out[#out + 1] = e end
+-- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
+--   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
+--   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, dnm = {...} }
+function M.Sort(entries)
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {} } }
+  for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
+  for _, e in ipairs(entries) do
+    local move = moves[e.item]
+    if e.why then -- held back by the rules, unless moved into a tab with +
+      local tab = move and view.send[move]
+      if tab then
+        tab.additional[#tab.additional + 1] = e
+        tab.all[#tab.all + 1] = e
+      else
+        local list = view.ignored[e.why]
+        list[#list + 1] = e
+      end
+    elseif move == "ignored" then
+      view.ignored.grouped[#view.ignored.grouped + 1] = e
+    else
+      for key in pairs(e.flagged) do
+        local tab = view.send[key]
+        tab.grouped[#tab.grouped + 1] = e
+        tab.all[#tab.all + 1] = e
+      end
+    end
   end
-  return out
+  return view
 end
 
--- What a click on this kind's button would mail (ticked items only), plus the full flagged list.
--- Always a fresh scan: this is what SendBatch mails.
+-- What a click on this kind's Send button mails: its tab's Items to Send.
+-- Always a fresh scan.
 function M.Collect(kind)
-  local all = M.Scan({ kind })[kind.key]
-  return M.Ticked(all), all
+  return M.Sort((M.Scan())).send[kind.key].all
 end
 
--- The last full scan, reused by redraws that don't change the bags or the rules (ticking,
--- Select all, collapsing, the Send button preview). M.Invalidate() = rescan next time: on bag
--- changes, mailbox open, sends, and any settings change. Sending never uses it.
+-- The last full scan, reused by redraws that don't change the bags or the rules (+ / -, tabs,
+-- collapsing, the Send button preview). M.Invalidate() = rescan next time: on bag changes,
+-- mailbox open, sends, and any settings change. Sending never uses it.
 local cached
 
 function M.Invalidate()
   cached = nil
 end
 
-function M.ScanAll()
+function M.View()
   if not cached then
-    local lists, ignored = M.Scan(M.KINDS)
-    cached = { lists = lists, ignored = ignored }
+    local entries, seen = M.Scan()
+    if not M.pending then -- items sitting in an unsent mail come back if it fails, so keep their moves
+      for item in pairs(moves) do
+        if not seen[item] then moves[item] = nil end
+      end
+    end
+    cached = entries
   end
-  for _, kind in ipairs(M.KINDS) do -- ticks change without a rescan
-    for _, e in ipairs(cached.lists[kind.key]) do e.ticked = M.IsTicked(kind, e.item) end
-  end
-  return cached.lists, cached.ignored
+  return M.Sort(cached)
 end
 
--- Collect from the last scan, for previews and Select all
-function M.CachedCollect(kind)
-  local all = (M.ScanAll())[kind.key]
-  return M.Ticked(all), all
+-- Stacks of this kind's items sent to Grouped items ignored with -
+function M.HeldCount(view, kind)
+  local n = 0
+  for _, e in ipairs(view.ignored.grouped) do
+    if e.flagged[kind.key] then n = n + 1 end
+  end
+  return n
 end
 
 -- ============================================================================
@@ -181,9 +203,9 @@ function M.SendBatch(kind)
     end
   end
 
-  local list, all = M.Collect(kind)
+  local list = M.Collect(kind)
   if #list == 0 then
-    M:Print(#all > 0 and ("Nothing ticked for " .. kind.label .. ".") or ("Nothing flagged for " .. kind.label .. "."))
+    M:Print("Nothing to send for " .. kind.label .. ".")
     return
   end
 
@@ -212,13 +234,8 @@ function M.SendBatch(kind)
     left > 0 and (" %d left, click again."):format(left) or ""))
 end
 
--- Tooltip list of what the next click mails (first MAX_ATTACH stacks), grouped by item
-function M.AddSendPreview(tt, list, all)
-  local skipped = #all - #list
-  if #list == 0 then
-    tt:AddLine(skipped > 0 and "Everything flagged is unticked." or "Nothing flagged in your bags.", 0.7, 0.7, 0.7)
-    return
-  end
+-- What the next click mails (first MAX_ATTACH stacks), grouped by item
+local function AddBatchLines(tt, list)
   local batch = math.min(#list, MAX_ATTACH)
   local order, totals, stacks = {}, {}, {}
   for i = 1, batch do
@@ -236,7 +253,16 @@ function M.AddSendPreview(tt, list, all)
   if left > 0 then
     tt:AddLine(("+%d more stacks on the next click(s)"):format(left), 0.7, 0.7, 0.7)
   end
-  if skipped > 0 then
-    tt:AddLine(("%d unticked stacks stay in your bags"):format(skipped), 0.7, 0.7, 0.7)
+end
+
+-- Send button tooltip: this mail, plus how many of this kind's stacks are held back with -
+function M.AddSendPreview(tt, list, held)
+  if #list == 0 then
+    tt:AddLine("Nothing to send in this tab.", 0.7, 0.7, 0.7)
+  else
+    AddBatchLines(tt, list)
+  end
+  if held > 0 then
+    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), 0.7, 0.7, 0.7)
   end
 end
