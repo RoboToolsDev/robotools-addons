@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-29 (even later)
+
+**RoboTools TSM Suite 1.0.0** (replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0)
+- Both addons are now one addon, RoboTools TSM Suite, with Group Mail Fix and Craft Links inside it as modules. More fixes will join it the same way.
+- All the settings live under Options > AddOns > RoboTools TSM Suite. Click the + for each module's page. You can turn a module on or off there too.
+- The panel background slider and the minimap button are on the Suite page now and apply to both modules. Craft Links follows the background setting too.
+- One command for everything: /robotools (or /rts). /robotools opt opens the options. /gmf and /tcl are gone, and so are the typed setting commands like /gmf ah; use the options page instead.
+- If something breaks, chat tells you once and saves the details. Type /robotools errors to copy them into a bug report.
+- Your settings come over on their own: keep the old TSMGroupMailFix and TSMCraftLinks folders for your first login with the Suite, then turn them off or delete them and /reload.
+
 ## 2026-11-29 (later)
 
 **TSM Group Mail Fix 2.2.0**
