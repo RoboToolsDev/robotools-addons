@@ -24,9 +24,10 @@ end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
 
--- Minimap tooltip line
-S.statusLine = function()
-  if M.enabled then return "Group Mail Fix profile: " .. M.db:GetProfileName() end
+-- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
+function M:OnProfileChanged()
+  M.Refresh()
+  if page and page.outer:IsVisible() then page:Reload() end
 end
 
 -- ============================================================================
@@ -58,18 +59,20 @@ local function CreateOptions()
   page = Options.NewPage(M, {
     parent = S.page,
     onChange = function() M.Refresh() end,
-    popupPrefix = "ROBOTOOLS_MAILFIX",
-    profileText = {
-      copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its alts and settings.",
-      reset = "Reset profile \"%s\" to the defaults? This clears its alts.",
-    },
   })
   M.optionsPage = page
 
-  local desc = page:Text(page.title, "Adds a window next to the mailbox with a tab per alt. Each Send click mails up to " ..
+  -- Which profile these settings belong to (picked on the Suite page, shared by every module)
+  local profileLine = page:Text(page.title, "", "GameFontNormal", -6)
+  page:Loader(function()
+    profileLine:SetText(("Profile: |cffffffff%s|r  |cff888888(change it on the RoboTools TSM Suite page)|r")
+      :format(M.db:GetProfileName()))
+  end)
+
+  local desc = page:Text(profileLine, "Adds a window next to the mailbox with a tab per alt. Each Send click mails up to " ..
     MAX_ATTACH .. " bag items whose TSM flag source returns 1 to that tab's alt. Soulbound items are never sent. " ..
     "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
-    "Esc undoes typing; checkboxes and profile changes save instantly. " ..
+    "Esc undoes typing; checkboxes save instantly. " ..
     "At the mailbox, - holds an item back and + sends a held-back one, until you log out or /reload. " ..
     "Do Not Send lists flagged items held back by the rules below.")
 
@@ -106,9 +109,8 @@ local function CreateOptions()
       function(fs) CheckFlag(fs, M.GetFlag(kind)) end)
   end
   anchor = page:Note(anchor, "Any TSM custom source that returns 1 to send. Leave blank to reset to the default. " ..
-    "The panel background and minimap button are on the RoboTools TSM Suite page.")
+    "Profiles, the panel background and the minimap button are on the RoboTools TSM Suite page.")
 
-  page:ProfileSection(anchor)
   page:Register()
 end
 

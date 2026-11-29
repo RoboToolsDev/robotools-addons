@@ -26,16 +26,18 @@ local OLD = {
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.imported[module name] = true once the old addon's settings were looked for
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
+--   profiles / assign: the profile list and which realm + faction uses which, for every module
+--     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
   schema = 1,
-  profiles = false,
-  defaults = { global = { enabled = {}, imported = {}, minimap = { hide = false }, opacity = 0.75 } },
+  defaults = { global = { enabled = {}, imported = {}, minimap = { hide = false }, opacity = 0.75 }, profile = {} },
 })
 ns.Suite = S
 S.OLD = OLD
+Core.SetProfileOwner(S)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
 
@@ -176,10 +178,7 @@ local function CreateMinimapButton()
     OnTooltipShow = function(tt)
       tt:AddLine(TITLE)
       tt:AddLine(Core.RealmFaction(), 0.7, 0.7, 0.7)
-      if S.statusLine then
-        local line = S.statusLine()
-        if line then tt:AddLine(line, 0.7, 0.7, 0.7) end
-      end
+      tt:AddLine("Profile: " .. S.db:GetProfileName(), 0.7, 0.7, 0.7)
       tt:AddLine("Left-click: options", 1, 1, 1)
       tt:AddLine("Right-click: Group Mail Fix status", 1, 1, 1)
     end,
@@ -193,7 +192,15 @@ end
 -- ============================================================================
 
 local function CreateOptions()
-  local page = Options.NewPage(S, { noSave = true })
+  local page = Options.NewPage(S, {
+    noSave = true,
+    popupPrefix = "ROBOTOOLS",
+    profileText = {
+      copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
+        .. "like Group Mail Fix's alts.",
+      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, like Group Mail Fix's alts.",
+    },
+  })
   S.page = page
   local anchor = page:Text(page.title, "Quality-of-life fixes for TradeSkillMaster. Each module has its own " ..
     "settings page: click the + next to RoboTools TSM Suite in this list.")
@@ -236,6 +243,11 @@ local function CreateOptions()
     function() return S.db.global.minimap.hide end,
     SetMinimapHidden, function() end)
 
+  -- One profile for every module: each module's per-realm settings (like Group Mail Fix's alts)
+  -- follow the profile picked here
+  anchor = page:ProfileSection(anchor, "Every module's realm-specific settings (like Group Mail Fix's alts and " ..
+    "Do Not Mail groups) follow this profile.")
+
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Type /robotools (or /rts) for commands. Found a bug? Report it at " ..
     "github.com/RoboToolsDev/robotools-addons/issues and paste in the error log below.")
@@ -262,8 +274,13 @@ local function CreateOffPage(M)
   page:Register()
 end
 
-function S:OnEnable()
+-- Runs right after the Suite's own settings load, before any module's: their imported settings
+-- are then migrated like any other
+function S:OnSettingsLoaded()
   ImportOldSettings()
+end
+
+function S:OnEnable()
   CreateOptions()
   CreateMinimapButton()
   -- Old addon still on after the import session: say why the Suite's module is waiting

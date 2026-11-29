@@ -317,8 +317,9 @@ end
 
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
--- with confirm popups, all driven by M.db.
-function Page:ProfileSection(anchor)
+-- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
+-- intro = an extra sentence for the description.
+function Page:ProfileSection(anchor, intro)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
   local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
@@ -456,7 +457,8 @@ function Page:ProfileSection(anchor)
   self:Loader(function()
     curText:SetText(("Current Profile: |cffffd100%s|r"):format(db():GetProfileName()))
     profNote:SetText(("Each realm and faction gets its own profile automatically, shared by all your characters there " ..
-      "(you're on %s). Reset Profile puts the active profile back to its defaults."):format(Core.RealmFaction()))
+      "(you're on %s). Reset Profile puts the active profile back to its defaults."):format(Core.RealmFaction())
+      .. (intro and (" " .. intro) or ""))
     activeUpdate()
     copyUpdate()
     delUpdate()
