@@ -142,7 +142,8 @@ local function CreateOptions()
     SetMinimapHidden)
   anchor = page:SliderRow(anchor, "Mailbox panel background", 0.2, 1, 0.05,
     function() return M.Panel().opacity end,
-    function(v) M.Panel().opacity = v end)
+    function(v) M.Panel().opacity = v end,
+    function() M.Layout() end) -- just the background, no bag rescan
 
   page:ProfileSection(anchor)
   page:Register()

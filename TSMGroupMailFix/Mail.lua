@@ -116,9 +116,36 @@ function M.Ticked(list)
   return out
 end
 
--- What a click on this kind's button would mail (ticked items only), plus the full flagged list
+-- What a click on this kind's button would mail (ticked items only), plus the full flagged list.
+-- Always a fresh scan: this is what SendBatch mails.
 function M.Collect(kind)
   local all = M.Scan({ kind })[kind.key]
+  return M.Ticked(all), all
+end
+
+-- The last full scan, reused by redraws that don't change the bags or the rules (ticking,
+-- Select all, collapsing, the Send button preview). M.Invalidate() = rescan next time: on bag
+-- changes, mailbox open, sends, and any settings change. Sending never uses it.
+local cached
+
+function M.Invalidate()
+  cached = nil
+end
+
+function M.ScanAll()
+  if not cached then
+    local lists, ignored = M.Scan(M.KINDS)
+    cached = { lists = lists, ignored = ignored }
+  end
+  for _, kind in ipairs(M.KINDS) do -- ticks change without a rescan
+    for _, e in ipairs(cached.lists[kind.key]) do e.ticked = M.IsTicked(kind, e.item) end
+  end
+  return cached.lists, cached.ignored
+end
+
+-- Collect from the last scan, for previews and Select all
+function M.CachedCollect(kind)
+  local all = (M.ScanAll())[kind.key]
   return M.Ticked(all), all
 end
 

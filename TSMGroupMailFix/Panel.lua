@@ -62,7 +62,7 @@ local function ListRow(col, i)
   else
     row.check:SetScript("OnClick", function(self)
       M.SetTicked(col.kind, row.data.item, self:GetChecked() and true or false)
-      M.Refresh()
+      M.Redraw()
     end)
     row:SetScript("OnClick", function() row.check:Click() end)
   end
@@ -157,12 +157,19 @@ local function Layout()
 end
 M.Layout = Layout
 
-function M.Refresh()
+-- Redraw from the last bag scan (ticks, Select all, collapsing)
+function M.Redraw()
   if not mailOpen or not bar then return end
-  local lists, ignored = M.Scan(KINDS)
+  local lists, ignored = M.ScanAll()
   for _, kind in ipairs(KINDS) do UpdateSendColumn(columns[kind.key], lists[kind.key]) end
   UpdateIgnoredColumn(columns.ignored, ignored)
   Layout()
+end
+
+-- Rescan the bags and redraw (bags, settings or a send changed what's flagged)
+function M.Refresh()
+  M.Invalidate()
+  M.Redraw()
 end
 
 -- A column: backdrop, title and a </> collapse button. Collapsed, it's a thin strip with
@@ -184,7 +191,7 @@ local function NewColumn(key)
     function() return (M.IsCollapsed(key) and "Expand %s Panel" or "Collapse %s Panel"):format(col.name or "?") end,
     function()
       M.Panel().collapsed[key] = not M.IsCollapsed(key)
-      M.Refresh()
+      M.Redraw()
     end)
 
   columns[key] = col
@@ -217,7 +224,7 @@ local function CreateSendColumn(kind)
   send:SetScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
       tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or "|cffff6666no alt set|r"))
-      M.AddSendPreview(tt, M.Collect(kind))
+      M.AddSendPreview(tt, M.CachedCollect(kind))
     end)
   end)
   send:SetScript("OnLeave", Tooltip.Hide)
@@ -233,9 +240,9 @@ local function CreateSendColumn(kind)
   col.allText = allText
   allBox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
-    local _, all = M.Collect(kind)
+    local _, all = M.CachedCollect(kind)
     for _, e in ipairs(all) do M.SetTicked(kind, e.item, on) end
-    M.Refresh()
+    M.Redraw()
   end)
   col.allBox = allBox
 
@@ -298,11 +305,14 @@ M:RegisterEvent("MAIL_SHOW", function()
   currentAnchor = false
   bar:Show()
   UpdateAnchor() -- TSM's window appears a frame later; the bar's OnUpdate catches it
+  M:RegisterEvent("BAG_UPDATE_DELAYED", M.Refresh) -- bag changes only matter while the mailbox is open
   M.Refresh()
 end)
 
 M:RegisterEvent("MAIL_CLOSED", function()
   mailOpen, M.pending = false, false
+  M:UnregisterEvent("BAG_UPDATE_DELAYED")
+  M.Invalidate()
   if bar then bar:Hide() end
 end)
 
@@ -312,4 +322,3 @@ local function MailDone()
 end
 M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone)
 M:RegisterEvent("MAIL_FAILED", MailDone)
-M:RegisterEvent("BAG_UPDATE_DELAYED", function() M.Refresh() end)

@@ -36,7 +36,8 @@ local BG_ALPHA = 0.75 -- see-through background, like Mail Fix's panel
 local win, body, scroll, child, emptyText, statusText, toggle
 local rows = {}
 local anchorFrame -- TSM's Crafting window while it's open
-local queueSig -- the queue as of the last refresh; a change resets the pending parts
+local queueSig -- the queue as of the last refresh; a change resets the pending parts and redraws the rows
+local labelsDirty = false -- item info arrived while the window shows: redraw the rows once
 local pendingParts, pendingKey, pendingIndex = nil, nil, 0
 M.rows = rows
 
@@ -230,9 +231,16 @@ end
 -- Side window
 -- ============================================================================
 
--- Preview of what a click puts in the chat box: part 1, plus the part count if it's split
-local function AddPreview(tt, q, single)
-  local parts, why = BuildMessage(q, single)
+-- Preview of what a click puts in the chat box: part 1, plus the part count if it's split.
+-- cache holds the built message per mode for one hover, so the redraws while item info pours in
+-- (it floods during AH scans) don't rebuild it; only a "loading" result is rebuilt.
+local function AddPreview(tt, q, single, cache)
+  local mode = single and "1x" or "queued"
+  local parts, why = cache[mode], nil
+  if not parts then
+    parts, why = BuildMessage(q, single)
+    cache[mode] = parts
+  end
   if not parts then
     tt:AddLine(why == "loading" and "Loading item info..." or "No materials found.", 0.7, 0.7, 0.7)
     return
@@ -251,7 +259,7 @@ local function BuildRowTooltip(tt, row)
   local _, _, label = CurrentChat()
   tt:AddLine(CraftLabel(q) .. " x" .. (single and 1 or q.num)) -- x1 while Shift is held
   tt:AddLine("Preview of message (" .. (label or "?") .. "):", 1, 0.82, 0, true)
-  AddPreview(tt, q, single)
+  AddPreview(tt, q, single, row.preview)
   tt:AddLine(" ")
   tt:AddLine(single and "Release shift for total queued materials" or "Hold shift for single craft materials",
     0.6, 0.6, 0.6, true)
@@ -264,6 +272,7 @@ local function GetRow(i)
     if self.q then LinkFor(self.q.recipe, IsShiftKeyDown()) end
   end)
   row:SetScript("OnEnter", function(self)
+    self.preview = {} -- fresh message on every hover
     Tooltip.Show(self, function(tt) BuildRowTooltip(tt, self) end, { modifier = true, items = true })
   end)
   row:SetScript("OnLeave", Tooltip.Hide)
@@ -275,14 +284,25 @@ local function Layout()
   UI.ApplyCollapsed(win, body, toggle, M.db.global.collapsed, COL_W, STRIP_W)
 end
 
--- One row per queued craft. Runs twice a second while the window shows (TSM has no queue event).
-local function Refresh()
+-- One row per queued craft. Checked twice a second while the window shows (TSM has no queue event);
+-- the rows are only redrawn when the queue changed, item info arrived, or force is set.
+local function Refresh(force)
   if not win then return end
   local queue = TSM.Queue()
   local sigParts = {}
+  for i, q in ipairs(queue) do sigParts[i] = q.recipe .. "=" .. q.num end
+  local sig = table.concat(sigParts, ",")
+  if sig ~= queueSig then -- queue changed: start any multi-part message over
+    queueSig = sig
+    ResetPending()
+    SetWindowStatus("")
+  elseif not force and not labelsDirty then
+    return
+  end
+  labelsDirty = false
+
   local y = 0
   for i, q in ipairs(queue) do
-    sigParts[i] = q.recipe .. "=" .. q.num
     local row = GetRow(i)
     row.q = q
     row:ClearAllPoints()
@@ -296,16 +316,9 @@ local function Refresh()
   for i = #queue + 1, #rows do rows[i]:Hide() end
   UI.SetListHeight(scroll, child, y)
   emptyText:SetText(#queue == 0 and "The crafting queue is empty." or "")
-
-  local sig = table.concat(sigParts, ",")
-  if sig ~= queueSig then -- queue changed: start any multi-part message over
-    queueSig = sig
-    ResetPending()
-    SetWindowStatus("")
-  end
   Layout()
 end
-M.Refresh = Refresh
+M.Refresh = function() Refresh(true) end
 
 local function CreateWindow()
   win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -352,7 +365,7 @@ local function CreateWindow()
       Layout()
     end)
 
-  UI.Throttle(win, 0.5, Refresh)
+  UI.Throttle(win, 0.5, function() Refresh(false) end)
   M.frames = { win = win, body = body, toggle = toggle, status = statusText, empty = emptyText, scroll = scroll }
 end
 
@@ -363,9 +376,12 @@ local function OnCraftingUI(shown, frame)
     anchorFrame = frame
     UI.DockRight(win, frame)
     win:Show()
-    Refresh()
+    -- Item names/links can arrive after the rows are drawn; redraw once they do (only while shown)
+    M:RegisterEvent("GET_ITEM_INFO_RECEIVED", function() labelsDirty = true end)
+    Refresh(true)
   else
     anchorFrame = nil
+    M:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
     win:Hide()
     ResetPending()
     SetWindowStatus("")
