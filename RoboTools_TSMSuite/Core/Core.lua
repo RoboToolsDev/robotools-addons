@@ -203,6 +203,7 @@ local function NewDB(M, sv)
   local spec = M.spec
   sv.profiles = sv.profiles or {}
   if not Migrate(sv, spec.schema or 0, spec.migrations) then return end
+  sv.fromOldAddon = nil -- set by the Suite's import for this login's migrations only
   sv.global = Core.Fill(sv.global or {}, spec.defaults and spec.defaults.global)
   sv.assign = sv.assign or {}
   local db = setmetatable({ sv = sv, module = M, global = sv.global,
