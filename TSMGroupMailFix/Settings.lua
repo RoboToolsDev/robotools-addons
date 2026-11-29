@@ -1,0 +1,206 @@
+-- TSM Group Mail Fix: one click at the mailbox = one mail of flagged items to the right alt.
+-- The flag logic lives in TSM. Retune your sources there and this follows along.
+-- /gmf for commands, /gmf opt for the options panel.
+--
+-- Files (load order): Settings.lua (this: saved settings), Mail.lua (bag scan + sending),
+-- Panel.lua (mailbox side panel), Options.lua (options page, minimap button, slash commands).
+
+local _, ns = ...
+local Core = ns.Core
+
+-- One row per Send button. flag is the default TSM source (changeable per profile).
+-- Add a row here to mail another flag to another alt.
+local KINDS = {
+  { key = "ah", label = "AH", flag = "zpostaucnow" },
+  { key = "de", label = "DE", flag = "zdenow" },
+}
+
+local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
+local DEFAULT_OPACITY = 0.75 -- mailbox panel background
+local DEFAULT_COLLAPSED = { ignored = true } -- columns collapsed until you open them
+local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { "DNS" }, skipUngrouped = false }
+
+local function FillProfile(p)
+  return Core.Fill(p, DEFAULT_PROFILE)
+end
+
+-- Set up = at least one alt filled in
+local function IsSetUp(p)
+  for _, kind in ipairs(KINDS) do
+    if p.alts[kind.key] and p.alts[kind.key] ~= "" then return true end
+  end
+  return false
+end
+
+-- ============================================================================
+-- Saved settings (TSMGroupMailFixDB), through M.db (see RoboToolsCore)
+--   profiles[name] = { alts = {ah, de}, flags = {ah, de}, dnmGroups = {...}, skipUngrouped }
+--   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
+--   global.minimap = { hide, minimapPos }
+--   global.panel = { collapsed = { ah, de, ignored = true/false }, opacity }
+--     (a column missing from collapsed uses DEFAULT_COLLAPSED)
+--   schema = 5 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
+--     5: v2.1 account-wide settings under global)
+-- ============================================================================
+
+-- v1.1/1.2: profiles[realm - faction] = { ah, de } plus account-wide flags/skipGroups
+local function MigrateOldSettings(db)
+  for key, p in pairs(db.profiles) do
+    if not p.alts then
+      db.profiles[key] = FillProfile({
+        alts = { ah = p.ah, de = p.de },
+        flags = Core.Copy(db.flags),
+        dnmGroups = db.skipGroups and Core.Copy(db.skipGroups) or nil,
+      })
+    end
+  end
+  db.flags, db.skipGroups = nil, nil
+end
+
+-- v1.1-1.3 named profiles after "<realm> - <faction>" (v1.3.0 with a blank realm).
+-- Rename this character's old profile to "Default" so the saved alts carry over.
+local function MigrateToDefaultProfile(db)
+  if db.assign == nil then return end
+  if not db.profiles[LEGACY_PROFILE] then
+    local faction = UnitFactionGroup("player") or "?"
+    local candidates = {}
+    for _, key in ipairs({ Core.RealmName() .. " - " .. faction, " - " .. faction }) do
+      if db.assign[key] then candidates[#candidates + 1] = db.assign[key] end
+      candidates[#candidates + 1] = key
+    end
+    local source
+    for _, name in ipairs(candidates) do
+      if db.profiles[name] then source = name break end
+    end
+    if not source then -- fall back to any profile that has an alt set
+      for name, p in pairs(db.profiles) do
+        if p.alts and (p.alts.ah or p.alts.de) then source = name break end
+      end
+    end
+    if source then
+      db.profiles[LEGACY_PROFILE], db.profiles[source] = db.profiles[source], nil
+    end
+  end
+  -- Drop leftover blank-realm profiles from v1.3.0 (" - Horde")
+  for name in pairs(db.profiles) do
+    if name:match("^ %- ") then db.profiles[name] = nil end
+  end
+  db.assign = nil
+end
+
+local migrations = {
+  -- v1.4-1.6 kept profiles per character (charProfile) with a shared "Default".
+  -- v1.7 keys them by realm + faction: point this realm + faction at what this
+  -- character was using, so existing setups carry over with no first-time popup.
+  [2] = function(db)
+    MigrateOldSettings(db)
+    if db.assign then MigrateToDefaultProfile(db) end -- pre-1.4 data (sets assign to nil)
+    db.assign = {}
+    local name = db.charProfile and db.charProfile[Core.CharKey()] or LEGACY_PROFILE
+    if db.profiles[name] then db.assign[Core.RealmFaction()] = name end
+    db.charProfile = nil
+  end,
+  -- v1.8.2: the carried-over "Default" takes this realm + faction's name, so it matches
+  -- the auto-naming. Only when nothing else uses "Default" and the realm's own profile is unused.
+  [3] = function(db)
+    local users = {}
+    for key, name in pairs(db.assign) do
+      if name == LEGACY_PROFILE then users[#users + 1] = key end
+    end
+    local home = users[1]
+    local own = home and db.profiles[home]
+    if #users == 1 and db.profiles[LEGACY_PROFILE] and not (own and IsSetUp(FillProfile(own))) then
+      db.profiles[home], db.profiles[LEGACY_PROFILE] = db.profiles[LEGACY_PROFILE], nil
+      db.assign[home] = nil
+    end
+  end,
+  -- v2.0: account-wide settings for the mailbox side panel (collapsed columns, opacity)
+  [4] = function(db)
+    db.panel = Core.Fill(db.panel or {}, { collapsed = {}, opacity = DEFAULT_OPACITY })
+  end,
+  -- v2.1: account-wide settings move under global. Also moves the v1.0 global AH/DE alt into
+  -- this realm + faction's profile (2.0.2 and older did that at every login).
+  [5] = function(db)
+    local home = Core.RealmFaction()
+    local name = db.assign[home] and db.profiles[db.assign[home]] and db.assign[home] or home
+    for _, kind in ipairs(KINDS) do
+      local old = db[kind.key]
+      if type(old) == "string" then
+        old = strtrim(old)
+        local p = FillProfile(db.profiles[name] or {})
+        db.profiles[name] = p
+        if old ~= "" and not (p.alts[kind.key] and p.alts[kind.key] ~= "") then p.alts[kind.key] = old end
+        db[kind.key] = nil
+      end
+    end
+    db.global = db.global or {}
+    db.global.minimap = db.minimap
+    db.global.panel = db.panel
+    db.minimap, db.panel = nil, nil
+  end,
+}
+
+local M = Core:NewModule("MailFix", {
+  title = "TSM Group Mail Fix",
+  svName = "TSMGroupMailFixDB",
+  schema = 5,
+  migrations = migrations,
+  defaults = {
+    global = { minimap = { hide = false }, panel = { collapsed = {}, opacity = DEFAULT_OPACITY } },
+    profile = DEFAULT_PROFILE,
+  },
+})
+ns.MailFix = M
+
+M.ADDON_NAME = "TSMGroupMailFix"
+M.ICON = "Interface\\Icons\\INV_Letter_15"
+M.MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
+M.KINDS = KINDS
+M.IsSetUp = IsSetUp
+
+-- ============================================================================
+-- Getters + setters (active profile)
+-- ============================================================================
+
+function M.GetAlt(kind)
+  local alt = M.db.profile.alts[kind.key]
+  if alt and alt ~= "" then return alt end
+end
+
+function M.SetAlt(kind, name)
+  name = strtrim(name or "")
+  M.db.profile.alts[kind.key] = name ~= "" and name or nil
+end
+
+function M.GetFlag(kind)
+  return M.db.profile.flags[kind.key] or kind.flag
+end
+
+function M.SetFlag(kind, v)
+  v = strtrim(v or "")
+  M.db.profile.flags[kind.key] = (v ~= "" and v ~= kind.flag) and v or nil
+end
+
+function M.DnmText()
+  return table.concat(M.db.profile.dnmGroups, ", ")
+end
+
+function M.SetDnm(text)
+  local list = {}
+  for name in (text or ""):gmatch("[^,]+") do
+    name = strtrim(name)
+    if name ~= "" then list[#list + 1] = name end
+  end
+  M.db.profile.dnmGroups = list
+end
+
+-- Mailbox side panel settings, shared by every profile
+function M.Panel()
+  return M.db.global.panel
+end
+
+function M.IsCollapsed(key)
+  local v = M.db.global.panel.collapsed[key]
+  if v == nil then return DEFAULT_COLLAPSED[key] or false end
+  return v
+end
