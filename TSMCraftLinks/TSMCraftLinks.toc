@@ -6,4 +6,5 @@
 ## RequiredDeps: TradeSkillMaster
 ## SavedVariables: TSMCraftLinksDB
 
+Libs\RoboToolsCore.lua
 TSMCraftLinks.lua
