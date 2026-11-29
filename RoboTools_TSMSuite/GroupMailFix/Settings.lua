@@ -39,7 +39,7 @@ end
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
 --   schema = 7 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
---     7: Suite 3.0 minimap button and panel opacity move to the Suite)
+--     7: Suite 1.0 minimap button and panel opacity move to the Suite)
 -- ============================================================================
 
 -- v1.1/1.2: profiles[realm - faction] = { ah, de } plus account-wide flags/skipGroups
@@ -148,7 +148,7 @@ local migrations = {
     panel.collapsed = (old.ah == true and old.de == true and ignored) and true or false
     panel.tab = "ah"
   end,
-  -- Suite 3.0: the minimap button and the panel background are Suite settings now (shared by every
+  -- Suite 1.0: the minimap button and the panel background are Suite settings now (shared by every
   -- module). Settings imported from the old addon hand theirs over; the Suite runs first, so its
   -- settings exist already.
   [7] = function(db)
