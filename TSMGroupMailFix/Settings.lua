@@ -17,7 +17,6 @@ local KINDS = {
 
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local DEFAULT_OPACITY = 0.75 -- mailbox panel background
-local DEFAULT_COLLAPSED = { ignored = true } -- columns collapsed until you open them
 local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { "DNS" }, skipUngrouped = false }
 
 local function FillProfile(p)
@@ -37,10 +36,9 @@ end
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de}, dnmGroups = {...}, skipUngrouped }
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.minimap = { hide, minimapPos }
---   global.panel = { collapsed = { ah, de, ignored = true/false }, opacity }
---     (a column missing from collapsed uses DEFAULT_COLLAPSED)
---   schema = 5 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
---     5: v2.1 account-wide settings under global)
+--   global.panel = { collapsed = true/false (the whole window), opacity, tab = "ah" / "de" (last tab used) }
+--   schema = 6 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
+--     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window)
 -- ============================================================================
 
 -- v1.1/1.2: profiles[realm - faction] = { ah, de } plus account-wide flags/skipGroups
@@ -138,15 +136,26 @@ local migrations = {
     db.global.panel = db.panel
     db.minimap, db.panel = nil, nil
   end,
+  -- v2.2: one tabbed window instead of three columns. It starts collapsed only if every column
+  -- was (Ignored Items counted as collapsed when never touched, its old default).
+  [6] = function(db)
+    local panel = db.global and db.global.panel
+    if not panel then return end
+    local old = type(panel.collapsed) == "table" and panel.collapsed or {}
+    local ignored = old.ignored
+    if ignored == nil then ignored = true end
+    panel.collapsed = (old.ah == true and old.de == true and ignored) and true or false
+    panel.tab = "ah"
+  end,
 }
 
 local M = Core:NewModule("MailFix", {
   title = "TSM Group Mail Fix",
   svName = "TSMGroupMailFixDB",
-  schema = 5,
+  schema = 6,
   migrations = migrations,
   defaults = {
-    global = { minimap = { hide = false }, panel = { collapsed = {}, opacity = DEFAULT_OPACITY } },
+    global = { minimap = { hide = false }, panel = { collapsed = false, opacity = DEFAULT_OPACITY, tab = "ah" } },
     profile = DEFAULT_PROFILE,
   },
 })
@@ -199,8 +208,11 @@ function M.Panel()
   return M.db.global.panel
 end
 
-function M.IsCollapsed(key)
-  local v = M.db.global.panel.collapsed[key]
-  if v == nil then return DEFAULT_COLLAPSED[key] or false end
-  return v
+-- The kind for the open tab (the last one used)
+function M.OpenKind()
+  local key = M.db.global.panel.tab
+  for _, kind in ipairs(KINDS) do
+    if kind.key == key then return kind end
+  end
+  return KINDS[1]
 end

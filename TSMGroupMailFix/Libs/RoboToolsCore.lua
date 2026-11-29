@@ -542,10 +542,28 @@ function UI.SetListHeight(scroll, child, h)
   UI.FitScrollBar(scroll)
 end
 
+-- Small gold text button (+, -, <, >), white while hovered. tipText() gives its cursor tooltip.
+function UI.GlyphButton(parent, size, tipText)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(size, size)
+  b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  b.glyph:SetPoint("CENTER", 0, 1)
+  b:SetScript("OnEnter", function(self)
+    self.glyph:SetTextColor(1, 1, 1)
+    if tipText then Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end) end
+  end)
+  b:SetScript("OnLeave", function(self)
+    self.glyph:SetTextColor(1, 0.82, 0)
+    Tooltip.Hide()
+  end)
+  return b
+end
+
 -- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
--- opts.check = tick box on the left; opts.top = icon and count on the top line (room for a
--- second line under the text); opts.inset = icon/count distance from the edges (default 0);
--- opts.highlight = highlight on mouseover.
+-- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
+-- for its tooltip);
+-- opts.top = icon and count on the top line (room for a second line under the text);
+-- opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover.
 function UI.ListRow(parent, width, height, opts)
   opts = opts or {}
   local inset = opts.inset or 0
@@ -554,11 +572,11 @@ function UI.ListRow(parent, width, height, opts)
   if opts.highlight then row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(16, 16)
-  if opts.check then
-    row.check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-    row.check:SetSize(20, 20)
-    row.check:SetPoint("LEFT", 0, 0)
-    row.icon:SetPoint("LEFT", row.check, "RIGHT", 2, 0)
+  if opts.action then
+    row.action = UI.GlyphButton(row, 18, opts.actionTip)
+    row.action.row = row
+    if opts.top then row.action:SetPoint("TOPLEFT", 0, 0) else row.action:SetPoint("LEFT", 0, 0) end
+    row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
   elseif opts.top then
     row.icon:SetPoint("TOPLEFT", 2, -2)
   else
@@ -598,6 +616,141 @@ function UI.CollapseToggle(parent, tipText, onClick)
     Tooltip.Hide()
   end)
   return toggle
+end
+
+-- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... }; onSelect(key) runs on a
+-- click. bar:Select(key) shows which one is open (bright box) without calling onSelect.
+-- The tabs share the bar's width evenly; anchor the bar's left and right edges.
+function UI.TabBar(parent, tabs, onSelect)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetHeight(22)
+  bar.buttons = {}
+  local n = #tabs
+  for i, tab in ipairs(tabs) do
+    local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+    b.key = tab.key
+    b:SetHeight(22)
+    b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    b.text:SetPoint("CENTER", 0, 0)
+    b.text:SetText(tab.label)
+    b:SetScript("OnClick", function(self) onSelect(self.key) end)
+    b:SetScript("OnEnter", function(self)
+      if not self.selected then self.text:SetTextColor(1, 1, 1) end
+      if tab.tip then
+        Tooltip.Show(self, function(tt)
+          tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
+        end)
+      end
+    end)
+    b:SetScript("OnLeave", function(self)
+      bar:Select(bar.selected)
+      Tooltip.Hide()
+    end)
+    bar.buttons[i] = b
+  end
+  local function Place()
+    local w = bar:GetWidth()
+    if type(w) ~= "number" or w <= 0 then return end
+    local each = (w - (n - 1) * 2) / n
+    for i, b in ipairs(bar.buttons) do
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * (each + 2), 0)
+      b:SetWidth(each)
+    end
+  end
+  bar:SetScript("OnSizeChanged", Place)
+  bar.Place = Place
+
+  function bar:Select(key)
+    Place() -- in case the bar got its width before OnSizeChanged was hooked
+    self.selected = key
+    for _, b in ipairs(self.buttons) do
+      b.selected = b.key == key
+      UI.Box(b, b.selected and 0.9 or 0.35)
+      if b.SetBackdropBorderColor then
+        if b.selected then b:SetBackdropBorderColor(1, 0.82, 0) else b:SetBackdropBorderColor(0.4, 0.4, 0.4) end
+      end
+      if b.selected then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(0.6, 0.6, 0.6) end
+    end
+  end
+  return bar
+end
+
+-- A scroll list in sections, each with a small header that hides when the section is empty.
+-- list:Set(sections, emptyText) where sections = { { title, items, rowType, rowHeight, fill(row, item) }, ... };
+-- makeRow(rowType, child) builds a row of that type (rows are pooled per type).
+-- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
+-- Returns the list; list.scroll / list.child are the frames (anchor list.scroll).
+function UI.SectionList(parent, width, makeRow)
+  local scroll, child = UI.ScrollList(parent, width)
+  local list = { scroll = scroll, child = child, pools = {}, headers = {} }
+  list.empty = child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
+  list.empty:SetWidth(width - 4)
+  list.empty:SetJustifyH("LEFT")
+
+  local function Header(i)
+    local h = list.headers[i]
+    if not h then
+      h = child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      h:SetJustifyH("LEFT")
+      list.headers[i] = h
+    end
+    return h
+  end
+
+  function list:Set(sections, emptyText)
+    local used, y, total = {}, 0, 0
+    self.shown = {} -- shown rows, top to bottom
+    for i, section in ipairs(sections) do
+      local h = Header(i)
+      local items = section.items or {}
+      if #items > 0 then
+        h:ClearAllPoints()
+        h:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+        h:SetText(section.title)
+        h:Show()
+        y = y + 16
+        local pool = self.pools[section.rowType] or {}
+        self.pools[section.rowType] = pool
+        for _, item in ipairs(items) do
+          used[section.rowType] = (used[section.rowType] or 0) + 1
+          local n = used[section.rowType]
+          local row = pool[n]
+          if not row then
+            row = makeRow(section.rowType, child)
+            pool[n] = row
+          end
+          row.data, row.section = item, section
+          row:ClearAllPoints()
+          row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+          section.fill(row, item)
+          row:Show()
+          self.shown[#self.shown + 1] = row
+          y = y + section.rowHeight
+        end
+        total = total + #items
+        y = y + 4
+      else
+        h:Hide()
+      end
+    end
+    for i = #sections + 1, #self.headers do self.headers[i]:Hide() end
+    for rowType, pool in pairs(self.pools) do
+      for n = (used[rowType] or 0) + 1, #pool do pool[n]:Hide() end
+    end
+    self.empty:SetText(total == 0 and (emptyText or "") or "")
+    if total == 0 then y = 20 end
+    if self.footer then
+      self.footer:ClearAllPoints()
+      self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+      y = y + 24 -- room for the footer (2 lines if it wraps)
+    end
+    UI.SetListHeight(scroll, child, y)
+    self.count = total
+    return total
+  end
+  return list
 end
 
 -- Full width with body shown, or a thin strip with just the toggle, centered at the top.

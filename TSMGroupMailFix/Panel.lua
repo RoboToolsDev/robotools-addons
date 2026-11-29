@@ -1,16 +1,20 @@
--- TSM Group Mail Fix: mailbox side panel. One column per Send button, then Ignored Items.
--- Docked to the right of whichever mail window is showing (Blizzard's or TSM's).
+-- TSM Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to AH alt /
+-- Mail to DE alt): Items to Send on top (~70%), Do Not Send (Ignored items) below (~30%).
+-- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
+-- mail window is showing (Blizzard's or TSM's).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
 local UI, Item, Tooltip = Core.UI, Core.Item, Core.Tooltip
 local KINDS = M.KINDS
 
-local COL_W, STRIP_W, COL_GAP, ROW_H, IGN_ROW_H = 260, 44, 2, 20, 30 -- strip fits "DNS >"
-local bar, content -- bar holds the side panel and follows whichever mail UI is showing; content holds the columns
+local WIN_W, STRIP_W, ROW_H, HELD_ROW_H = 280, 24, 20, 30
+local LIST_W = WIN_W - 44 -- room for the scrollbar
+local BOTTOM_SHARE = 0.3 -- Do Not Send gets this much of the list space
+local bar, win, body -- bar holds the window and follows whichever mail UI is showing
+local tabs, altText, send, sendList, heldHeader, heldList, toggle
 local mailOpen = false
-local columns, columnOrder = {}, {} -- columns[key]: KINDS keys, then "ignored"
-M.columns = columns
+M.frames = {}
 
 -- One line per item (stacks added up), in bag order
 local function GroupByItem(list)
@@ -18,8 +22,7 @@ local function GroupByItem(list)
   for _, e in ipairs(list) do
     local g = byItem[e.item]
     if not g then
-      g = { item = e.item, link = e.link, count = 0, stacks = 0, ticked = e.ticked,
-        why = e.why, group = e.group, kinds = e.kinds }
+      g = { item = e.item, link = e.link, count = 0, stacks = 0, why = e.why, group = e.group, kinds = e.kinds }
       byItem[e.item] = g
       order[#order + 1] = g
     end
@@ -35,134 +38,143 @@ local function CountText(g)
   return ("x%d%s"):format(g.count, stacks)
 end
 
--- Why an ignored item isn't mailed. Short for the list, long for its tooltip.
+local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail" }
+
+-- Why an item is in Do Not Send. Short for the list, long for its tooltip.
 local function ReasonText(g, long)
   local kinds = table.concat(g.kinds or {}, ", ")
   if long then
-    local why = g.why == "dnm" and ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
-      or "It's not in any TSM group and \"Skip ungrouped items\" is on."
+    local why
+    if g.why == "dnm" then
+      why = ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
+    elseif g.why == "ungrouped" then
+      why = "It's not in any TSM group and \"Skip ungrouped items\" is on."
+    else
+      why = "You held it back with -."
+    end
     return why .. " Flagged for " .. kinds .. "."
   end
-  local why = g.why == "dnm" and ("Do Not Mail (%s)"):format(g.group or "?") or "Ungrouped"
+  local why = g.why == "dnm" and ("Do Not Mail (%s)"):format(g.group or "?")
+    or g.why == "ungrouped" and "Ungrouped" or "Held back"
   return why .. " - " .. kinds
 end
 
--- One list row. Send columns get a tick box; Ignored Items gets a reason line instead.
-local function ListRow(col, i)
-  local row = col.rows[i]
-  if row then return row end
-  local ignored = col.kind == nil
-  row = UI.ListRow(col.child, COL_W - 40, ignored and IGN_ROW_H or ROW_H, { check = not ignored, top = ignored })
-  if ignored then
+-- What the row's + / - does, for its tooltip
+local function ActionTip(button)
+  local row = button.row
+  local g, section = row.data, row.section
+  if not g or not section then return "" end
+  if section.list == "send" then
+    if section.key == "grouped" then return "Don't send: move to Grouped items ignored." end
+    return "Don't send: move back to " .. (SECTION_NAMES[g.why] or "Do Not Send") .. "."
+  end
+  if section.key == "grouped" then
+    return "Send again: back to Grouped Items under " .. table.concat(g.kinds or {}, " and ") .. "."
+  end
+  return ("Send with %s: move to Additional Items in this tab."):format(M.OpenKind().label)
+end
+
+-- + / - clicked: move every stack of the item, then redraw from the last scan (no rescan)
+local function OnAction(button)
+  local row = button.row
+  local g, section = row.data, row.section
+  if not g or not section then return end
+  if section.list == "send" then
+    M.SetMove(g.item, section.key == "grouped" and "ignored" or nil)
+  elseif section.key == "grouped" then
+    M.SetMove(g.item, nil) -- back to its own tab(s)
+  else
+    M.SetMove(g.item, M.OpenKind().key)
+  end
+  Tooltip.Hide()
+  M.Redraw()
+end
+
+-- Item tooltip at the cursor; Do Not Send rows add why it's held back
+local function RowTooltip(row)
+  Tooltip.Show(row, function(tt)
+    tt:SetHyperlink(row.data.link)
+    local g, section = row.data, row.section
+    if section.list == "held" then
+      tt:AddLine(" ")
+      tt:AddLine("Not mailed. " .. ReasonText(g, true), 1, 0.82, 0, true)
+    elseif section.key == "additional" then
+      tt:AddLine(" ")
+      tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", 1, 0.82, 0, true)
+    end
+  end)
+end
+
+-- rowType "send": - button, one line. "held": + button, a reason line under the name.
+local function MakeRow(rowType, child)
+  local held = rowType == "held"
+  local row = UI.ListRow(child, LIST_W, held and HELD_ROW_H or ROW_H, { action = true, top = held, actionTip = ActionTip })
+  row.action.glyph:SetText(held and "+" or "-")
+  row.action:SetScript("OnClick", OnAction)
+  if held then
     row.reason = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     row.reason:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -3)
     row.reason:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     row.reason:SetJustifyH("LEFT")
     row.reason:SetWordWrap(false)
-  else
-    row.check:SetScript("OnClick", function(self)
-      M.SetTicked(col.kind, row.data.item, self:GetChecked() and true or false)
-      M.Redraw()
-    end)
-    row:SetScript("OnClick", function() row.check:Click() end)
   end
-  row:SetScript("OnEnter", function(self)
-    Tooltip.Show(self, function(tt)
-      tt:SetHyperlink(self.data.link)
-      if ignored then
-        tt:AddLine(" ")
-        tt:AddLine("Not mailed. " .. ReasonText(self.data, true), 1, 0.82, 0, true)
-      end
-    end)
-  end)
+  row:SetScript("OnEnter", RowTooltip)
   row:SetScript("OnLeave", Tooltip.Hide)
-  col.rows[i] = row
   return row
 end
 
--- Lays out a column's rows; fill(row, item) sets each row's contents
-local function FillList(col, items, emptyText, fill)
-  local y, rowH = 0, col.kind and ROW_H or IGN_ROW_H
-  for i, g in ipairs(items) do
-    local row = ListRow(col, i)
-    row.data = g
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", col.child, "TOPLEFT", 0, -y)
-    fill(row, g)
-    row:Show()
-    y = y + rowH
-  end
-  for i = #items + 1, #col.rows do col.rows[i]:Hide() end
-  UI.SetListHeight(col.scroll, col.child, y)
-  col.empty:SetText(#items == 0 and emptyText or "")
+local function FillRow(row, g)
+  row.icon:SetTexture(Item.Icon(g.link))
+  row.text:SetText(g.link)
+  row.count:SetText(CountText(g))
+  if row.reason then row.reason:SetText(ReasonText(g)) end
 end
 
-local function UpdateSendColumn(col, list)
-  local kind, alt = col.kind, M.GetAlt(col.kind)
-  local items, allTicked = GroupByItem(list), true
-  local numTicked = #M.Ticked(list) -- stacks, for the button count
-  col.title:SetText(("Mail to %s alt %s"):format(kind.label,
-    alt and ("|cff888888(" .. alt .. ")|r") or "|cffff6666(no alt set)|r"))
-  FillList(col, items, "Nothing flagged in your bags.", function(row, g)
-    row.check:SetChecked(g.ticked)
-    row.icon:SetTexture(Item.Icon(g.link))
-    row.text:SetText(g.link)
-    row.count:SetText(CountText(g))
-    row.text:SetAlpha(g.ticked and 1 or 0.45)
-    row.count:SetAlpha(g.ticked and 1 or 0.45)
-    if not g.ticked then allTicked = false end
-  end)
-  col.allBox:SetChecked(#items > 0 and allTicked)
-  col.allBox:SetShown(#items > 0) -- no Select all on an empty list
-  col.allText:SetShown(#items > 0)
-  col.send:SetText(("Send %s (%d)"):format(kind.label, numTicked))
-  col.send:SetEnabled(not M.pending and alt ~= nil)
+local function Section(list, key, title, items, rowType, rowHeight)
+  return { list = list, key = key, title = title, items = GroupByItem(items), rowType = rowType,
+    rowHeight = rowHeight, fill = FillRow }
 end
 
-local function UpdateIgnoredColumn(col, ignored)
-  local items = GroupByItem(ignored)
-  FillList(col, items, "Nothing flagged is being held back.", function(row, g)
-    row.icon:SetTexture(Item.Icon(g.link))
-    row.text:SetText(g.link)
-    row.count:SetText(CountText(g))
-    row.reason:SetText(ReasonText(g))
-  end)
-  -- The /gmf opt note goes right after the last item, or under "Nothing flagged..." when empty
-  col.note:ClearAllPoints()
-  if #items > 0 then
-    local y = #items * IGN_ROW_H + 4
-    col.note:SetPoint("TOPLEFT", col.child, "TOPLEFT", 2, -y)
-    UI.SetListHeight(col.scroll, col.child, y + 24) -- room for the note (2 lines if it wraps)
-  else
-    col.note:SetPoint("TOPLEFT", col.empty, "BOTTOMLEFT", 0, -6)
-  end
+-- Do Not Send gets the bottom ~30% of the list space; Items to Send the rest
+local function PlaceSplit()
+  local h = body and body:GetHeight()
+  if type(h) ~= "number" or h <= 0 then return end
+  local top = 112 -- tabs, alt line, Send button and the Items to Send header
+  local bottom = math.floor((h - top - 8) * BOTTOM_SHARE)
+  heldHeader:ClearAllPoints()
+  heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 10, 8 + bottom + 4)
 end
 
--- Columns left to right; collapsed ones shrink to a strip ("AH >"). Also applies the opacity setting.
+-- Collapsed = a thin strip with just the > button. Also applies the opacity setting.
 local function Layout()
   if not bar then return end
-  local opacity = M.Panel().opacity
-  local x = 0
-  for _, key in ipairs(columnOrder) do
-    local col = columns[key]
-    local collapsed = M.IsCollapsed(key)
-    col:ClearAllPoints()
-    col:SetPoint("TOPLEFT", content, "TOPLEFT", x, 0)
-    col:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", x, 0)
-    UI.ApplyCollapsed(col, col.body, col.toggle, collapsed, COL_W, STRIP_W, col.short)
-    if col.SetBackdropColor then col:SetBackdropColor(0, 0, 0, opacity) end
-    x = x + (collapsed and STRIP_W or COL_W) + COL_GAP
-  end
-  bar:SetWidth(x - COL_GAP)
+  local panel = M.Panel()
+  UI.ApplyCollapsed(win, body, toggle, panel.collapsed, WIN_W, STRIP_W)
+  if win.SetBackdropColor then win:SetBackdropColor(0, 0, 0, panel.opacity) end
+  bar:SetWidth(panel.collapsed and STRIP_W or WIN_W)
 end
 M.Layout = Layout
 
--- Redraw from the last bag scan (ticks, Select all, collapsing)
+-- Redraw from the last bag scan (+ / -, tabs, collapsing)
 function M.Redraw()
   if not mailOpen or not bar then return end
-  local lists, ignored = M.ScanAll()
-  for _, kind in ipairs(KINDS) do UpdateSendColumn(columns[kind.key], lists[kind.key]) end
-  UpdateIgnoredColumn(columns.ignored, ignored)
+  local view = M.View()
+  local kind = M.OpenKind()
+  local tab = view.send[kind.key]
+  local alt = M.GetAlt(kind)
+  tabs:Select(kind.key)
+  altText:SetText(alt and ("|cff888888To|r " .. alt) or "|cffff6666No alt set: /gmf opt|r")
+  send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
+  send:SetEnabled(not M.pending and alt ~= nil)
+  sendList:Set({
+    Section("send", "grouped", "Grouped Items", tab.grouped, "send", ROW_H),
+    Section("send", "additional", "Additional Items", tab.additional, "send", ROW_H),
+  }, "Nothing to send in this tab.")
+  heldList:Set({
+    Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held", HELD_ROW_H),
+    Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held", HELD_ROW_H),
+    Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held", HELD_ROW_H),
+  }, "Nothing is being held back.")
   Layout()
 end
 
@@ -172,97 +184,84 @@ function M.Refresh()
   M.Redraw()
 end
 
--- A column: backdrop, title and a </> collapse button. Collapsed, it's a thin strip with
--- just the button. Everything shown while expanded lives in col.body.
-local function NewColumn(key)
-  local col = CreateFrame("Frame", nil, content, UI.BACKDROP_TEMPLATE)
-  col.key = key
-  UI.Box(col, M.Panel().opacity)
-  col:EnableMouse(true) -- don't click through to the world
-  col.body = CreateFrame("Frame", nil, col)
-  col.body:SetAllPoints()
-  col.title = col.body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  col.title:SetPoint("TOPLEFT", 8, -8)
-  col.title:SetPoint("RIGHT", col, "RIGHT", -26, 0)
-  col.title:SetJustifyH("LEFT")
-  col.title:SetWordWrap(false)
+local function CreateWindow()
+  win = CreateFrame("Frame", nil, bar, UI.BACKDROP_TEMPLATE)
+  win:SetPoint("TOPLEFT")
+  win:SetPoint("BOTTOMLEFT")
+  UI.Box(win, M.Panel().opacity)
+  win:EnableMouse(true) -- don't click through to the world
+  win:Hide()
+  body = CreateFrame("Frame", nil, win) -- everything but the collapse button
+  body:SetAllPoints()
 
-  col.toggle = UI.CollapseToggle(col,
-    function() return (M.IsCollapsed(key) and "Expand %s Panel" or "Collapse %s Panel"):format(col.name or "?") end,
-    function()
-      M.Panel().collapsed[key] = not M.IsCollapsed(key)
-      M.Redraw()
-    end)
+  local tabList = {}
+  for _, kind in ipairs(KINDS) do
+    tabList[#tabList + 1] = { key = kind.key, label = ("Mail to %s alt"):format(kind.label),
+      tip = function() return ("Items for your %s alt (%s)"):format(kind.label, M.GetAlt(kind) or "no alt set") end }
+  end
+  tabs = UI.TabBar(body, tabList, function(key)
+    M.Panel().tab = key
+    M.Redraw()
+  end)
+  tabs:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -6)
+  tabs:SetPoint("RIGHT", body, "RIGHT", -26, 0) -- room for the collapse button
 
-  columns[key] = col
-  columnOrder[#columnOrder + 1] = key
-  return col
-end
+  altText = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  altText:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 2, -6)
+  altText:SetPoint("RIGHT", body, "RIGHT", -8, 0)
+  altText:SetJustifyH("LEFT")
+  altText:SetWordWrap(false)
 
--- Scrolling list area inside a column, from `top` down to `bottom` px above the column's bottom
-local function AddScrollList(col, top, bottom)
-  local scroll, child = UI.ScrollList(col.body, COL_W - 40)
-  scroll:SetPoint("TOPLEFT", col.body, "TOPLEFT", 8, top)
-  scroll:SetPoint("BOTTOMRIGHT", col.body, "BOTTOMRIGHT", -28, bottom)
-  col.scroll, col.child, col.rows = scroll, child, {}
-  -- "Nothing flagged..." sits at the same height in every column (where Select all would be),
-  -- not at the top of each list, since the lists start at different heights
-  col.empty = col.body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  col.empty:SetPoint("TOPLEFT", col.body, "TOPLEFT", 10, -60)
-  col.empty:SetPoint("RIGHT", scroll, "RIGHT", 0, 0)
-  col.empty:SetJustifyH("LEFT")
-end
-
-local function CreateSendColumn(kind)
-  local col = NewColumn(kind.key)
-  col.kind, col.name, col.short = kind, ("Mail to %s alt"):format(kind.label), kind.label
-
-  local send = CreateFrame("Button", nil, col.body, "UIPanelButtonTemplate")
-  send:SetSize(COL_W - 16, 22)
-  send:SetPoint("TOPLEFT", 8, -28)
-  send:SetScript("OnClick", function() M.SendBatch(kind) end)
+  send = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+  send:SetSize(WIN_W - 16, 22)
+  send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
+  send:SetScript("OnClick", function() M.SendBatch(M.OpenKind()) end)
   send:SetScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
+      local kind = M.OpenKind()
+      local view = M.View()
       tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or "|cffff6666no alt set|r"))
-      M.AddSendPreview(tt, M.CachedCollect(kind))
+      M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
     end)
   end)
   send:SetScript("OnLeave", Tooltip.Hide)
-  col.send = send
 
-  -- Ticks or unticks everything in this column
-  local allBox = CreateFrame("CheckButton", nil, col.body, "UICheckButtonTemplate")
-  allBox:SetSize(22, 22)
-  allBox:SetPoint("TOPLEFT", 6, -54)
-  local allText = col.body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  allText:SetPoint("LEFT", allBox, "RIGHT", 2, 0)
-  allText:SetText("Select all")
-  col.allText = allText
-  allBox:SetScript("OnClick", function(self)
-    local on = self:GetChecked() and true or false
-    local _, all = M.CachedCollect(kind)
-    for _, e in ipairs(all) do M.SetTicked(kind, e.item, on) end
-    M.Redraw()
-  end)
-  col.allBox = allBox
+  local sendHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  sendHeader:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 2, -8)
+  sendHeader:SetText("Items to Send")
 
-  AddScrollList(col, -80, 8)
-end
+  heldHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 10, 130) -- until the window has a height
+  heldHeader:SetText("Do Not Send (Ignored items)")
 
-local function CreateIgnoredColumn()
-  local col = NewColumn("ignored")
-  col.name, col.short = "Ignored Items", "DNS"
-  col.title:SetText(col.name)
-  AddScrollList(col, -30, 8)
-  -- Sits right under the last item (in the list, so it scrolls with it); placed by UpdateIgnoredColumn.
+  sendList = UI.SectionList(body, LIST_W, MakeRow)
+  sendList.scroll:SetPoint("TOPLEFT", sendHeader, "BOTTOMLEFT", -2, -4)
+  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", WIN_W - 38, 6)
+
+  heldList = UI.SectionList(body, LIST_W, MakeRow)
+  heldList.scroll:SetPoint("TOPLEFT", heldHeader, "BOTTOMLEFT", -2, -4)
+  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 8)
+  -- Sits right under the last held-back item (in the list, so it scrolls with it).
   -- Fixed width + word wrap so it wraps instead of cutting off.
-  local note = col.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetWidth(COL_W - 40)
+  local note = heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetWidth(LIST_W - 4)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   if note.SetMaxLines then note:SetMaxLines(0) end -- 0 = no limit
   note:SetText("Type /gmf opt to change Ignored Item rules")
-  col.note = note
+  heldList.footer = note
+
+  body:HookScript("OnSizeChanged", PlaceSplit)
+
+  toggle = UI.CollapseToggle(win,
+    function() return M.Panel().collapsed and "Expand Mail Fix Panel" or "Collapse Mail Fix Panel" end,
+    function()
+      M.Panel().collapsed = not M.Panel().collapsed
+      M.Redraw()
+    end)
+
+  M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = send, sendList = sendList,
+    heldList = heldList, note = note, toggle = toggle }
 end
 
 -- Dock the panel to whichever mail window is showing, top to bottom, so its height follows
@@ -279,20 +278,16 @@ local function UpdateAnchor()
   if target ~= currentAnchor then
     currentAnchor = target
     if target then UI.DockRight(bar, target) end
-    content:SetShown(target ~= nil)
+    win:SetShown(target ~= nil)
   end
 end
 
 local function CreatePanel()
   bar = CreateFrame("Frame", nil, UIParent)
-  bar:SetSize(COL_W, 400)
+  bar:SetSize(WIN_W, 400)
   bar:Hide()
-  content = CreateFrame("Frame", nil, bar)
-  content:SetAllPoints()
-  content:Hide()
+  CreateWindow()
   UI.Throttle(bar, 0.2, UpdateAnchor)
-  for _, kind in ipairs(KINDS) do CreateSendColumn(kind) end
-  CreateIgnoredColumn()
 end
 
 -- ============================================================================
@@ -301,7 +296,7 @@ end
 
 M:RegisterEvent("MAIL_SHOW", function()
   if not bar then CreatePanel() end
-  mailOpen = true -- unticked items stay unticked (session only, see M.SetTicked)
+  mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
   currentAnchor = false
   bar:Show()
   UpdateAnchor() -- TSM's window appears a frame later; the bar's OnUpdate catches it

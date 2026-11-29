@@ -98,8 +98,8 @@ local function CreateOptions()
     MAX_ATTACH .. " bag items whose TSM flag source returns 1 to that button's alt. Soulbound items are never sent. " ..
     "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
     "Esc undoes typing; checkboxes, the slider and profile changes save instantly. " ..
-    "At the mailbox, untick items to keep them in your bags until you log out or /reload. " ..
-    "Ignored Items lists flagged items held back by the rules below.")
+    "At the mailbox, - holds an item back and + sends a held-back one, until you log out or /reload. " ..
+    "Do Not Send lists flagged items held back by the rules below.")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
