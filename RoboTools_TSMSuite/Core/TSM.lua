@@ -10,10 +10,29 @@ local Core = ns.Core
 local TSM = {}
 Core.TSM = TSM
 
+-- Each TSM_API function that's missing or throws is logged once per session (no chat line: the
+-- callers fall back quietly), so a TSM update that changes its API shows up clearly in the error log.
+local reported = {}
+
+local function Report(name, message)
+  if reported[name] then return end
+  reported[name] = true
+  Core.Errors.Record("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
+end
+
 local function Call(name, ...)
   local fn = TSM_API and TSM_API[name]
-  if not fn then return false, "TSM_API." .. name .. " missing" end
-  return pcall(fn, ...)
+  if not fn then
+    local why = ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
+      .. "(this was built for TSM 4.15)."):format(name)
+    Report(name, why)
+    return false, why
+  end
+  local results = { pcall(fn, ...) }
+  if not results[1] then
+    Report(name, ("TSM_API.%s raised an error: %s"):format(name, tostring(results[2])))
+  end
+  return unpack(results, 1, table.maxn(results))
 end
 
 -- TSM's item string for a link, or "i:<id>" if TSM can't make one
@@ -64,7 +83,16 @@ end
 -- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, num = 3 }, ... }
 function TSM.Queue()
   local list = {}
-  if not (TSM_API and TSM_API.CraftingQueueIterator) or not pcall(ReadQueue, list) then return {} end
+  if not (TSM_API and TSM_API.CraftingQueueIterator) then
+    Report("CraftingQueueIterator", "TSM_API.CraftingQueueIterator is missing: TradeSkillMaster isn't loaded, "
+      .. "or an update changed its API (this was built for TSM 4.15).")
+    return {}
+  end
+  local ok, err = pcall(ReadQueue, list)
+  if not ok then
+    Report("CraftingQueueIterator", "Reading TSM's crafting queue failed: " .. tostring(err))
+    return {}
+  end
   return list
 end
 

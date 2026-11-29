@@ -102,17 +102,19 @@ end
 
 local frame = CreateFrame("Frame")
 Core.frame = frame
-local handlers = {} -- handlers[event][owner] = fn(event, ...)
+local handlers = {} -- handlers[event][owner] = { fn = fn(event, ...), context = "opening the mailbox" }
 local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true }
 
-function Core.RegisterEvent(owner, event, fn)
+-- context = what the handler does, in plain words, for error messages ("opening the mailbox");
+-- defaults to "reacting to EVENT_NAME"
+function Core.RegisterEvent(owner, event, fn, context)
   local list = handlers[event]
   if not list then
     list = {}
     handlers[event] = list
   end
   if not next(list) and not LIFECYCLE[event] then frame:RegisterEvent(event) end
-  list[owner] = fn
+  list[owner] = { fn = fn, context = context or ("reacting to " .. event) }
 end
 
 function Core.UnregisterEvent(owner, event)
@@ -150,7 +152,7 @@ function Core:GetModule(name)
   return self.modules[name]
 end
 
-function Module:RegisterEvent(event, fn) Core.RegisterEvent(self, event, fn) end
+function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event, fn, context) end
 function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
 
 function Module:Print(msg)
@@ -293,10 +295,40 @@ end
 
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
+-- Defaults-only settings for this session, not saved: already at the latest schema, so no migration runs
+local function DefaultsDB(M)
+  return NewDB(M, { schema = M.spec.schema or 0 })
+end
+
+-- Settings for one module at login, migrated and filled. A failed migration (a bug) is logged; the module
+-- then runs on defaults this session and its saved settings stay at the last step that worked, so the
+-- next login tries again after a fix.
+local function LoadModuleSettings(M, sv)
+  local ok, db = true, nil
+  db = Core.SafeCall(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
+    ok = false
+    local result = NewDB(M, sv)
+    ok = true
+    return result
+  end)
+  if not ok then
+    M.brokenSettings = true
+    return DefaultsDB(M)
+  end
+  if not db then
+    -- Settings from a newer version (an older copy was installed over it): leave them alone
+    M.newerSettings = true
+    M:Print("these settings are from a newer version. Update the addon; until then this module runs on "
+      .. "defaults and leaves your saved settings alone.")
+    return DefaultsDB(M)
+  end
+  return db
+end
+
 frame:SetScript("OnEvent", function(_, event, ...)
   if event == "ADDON_LOADED" and ... == ADDON_NAME then
     for _, M in ipairs(Core.moduleOrder) do
-      if M.OnInitialize then M:OnInitialize() end
+      if M.OnInitialize then Core.SafeCall(M, "loading", M.OnInitialize, M) end
     end
   elseif event == "PLAYER_LOGIN" then
     local root = _G[Core.rootName] or {}
@@ -311,23 +343,17 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
     root.modules = root.modules or {}
     Core.root = root
+    Core.Errors.Flush() -- anything caught before the saved settings were ready
     -- In load order, so an earlier module (the Suite) can prepare later modules' settings
     for _, M in ipairs(Core.moduleOrder) do
       root.modules[M.name] = root.modules[M.name] or {}
-      M.db = NewDB(M, root.modules[M.name])
-      if not M.db then
-        -- This module's settings are from a newer version: same as above, for just this module
-        M.newerSettings = true
-        M.db = NewDB(M, {})
-        M:Print("these settings are from a newer version. Update the addon; until then this module runs on "
-          .. "defaults and leaves your saved settings alone.")
-      end
+      M.db = LoadModuleSettings(M, root.modules[M.name])
       M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
-      if M.enabled and M.OnEnable then M:OnEnable() end
+      if M.enabled and M.OnEnable then Core.SafeCall(M, "starting up", M.OnEnable, M) end
     end
   end
   local list = handlers[event]
   if list then
-    for _, fn in pairs(list) do fn(event, ...) end
+    for owner, h in pairs(list) do Core.SafeCall(owner, h.context, h.fn, event, ...) end
   end
 end)

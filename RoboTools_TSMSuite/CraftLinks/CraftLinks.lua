@@ -269,13 +269,14 @@ end
 
 local function GetRow(i)
   if rows[i] then return rows[i] end
-  local row = UI.ListRow(child, COL_W - 40, ROW_H, { inset = 2, highlight = true })
-  row:SetScript("OnClick", function(self)
+  local row = UI.ListRow(child, COL_W - 40, ROW_H, { inset = 2, highlight = true, module = M })
+  row:SetScript("OnClick", Core.Guard(M, "putting a craft's mats in the chat box", function(self)
     if self.q then LinkFor(self.q.recipe, IsShiftKeyDown()) end
-  end)
+  end))
   row:SetScript("OnEnter", function(self)
     self.preview = {} -- fresh message on every hover
-    Tooltip.Show(self, function(tt) BuildRowTooltip(tt, self) end, { modifier = true, items = true })
+    Tooltip.Show(self, function(tt) BuildRowTooltip(tt, self) end,
+      { modifier = true, items = true, module = M, context = "previewing a craft's message" })
   end)
   row:SetScript("OnLeave", Tooltip.Hide)
   rows[i] = row
@@ -326,6 +327,7 @@ M.Refresh = function() Refresh(true) end
 local function CreateWindow()
   panel = UI.SidePanel({
     name = "Craft Links",
+    module = M,
     width = COL_W,
     collapsed = function() return M.db.global.collapsed end,
     setCollapsed = function(v) M.db.global.collapsed = v end,
@@ -360,7 +362,7 @@ local function CreateWindow()
   statusText:SetJustifyH("LEFT")
   statusText:SetJustifyV("BOTTOM")
 
-  UI.Throttle(win, 0.5, function() Refresh(false) end)
+  UI.Throttle(win, 0.5, function() Refresh(false) end, M, "updating the craft list")
   M.frames = { win = win, body = body, toggle = panel.toggle, status = statusText, empty = emptyText, scroll = scroll }
 end
 
@@ -371,7 +373,7 @@ local function OnCraftingUI(shown, frame)
     anchorFrame = frame
     panel:Dock(frame)
     -- Item names/links can arrive after the rows are drawn; redraw once they do (only while shown)
-    M:RegisterEvent("GET_ITEM_INFO_RECEIVED", function() labelsDirty = true end)
+    M:RegisterEvent("GET_ITEM_INFO_RECEIVED", function() labelsDirty = true end, "updating craft names")
     Refresh(true)
   else
     anchorFrame = nil
@@ -388,7 +390,8 @@ end
 
 function M.EnableWindow()
   CreateWindow()
-  local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:CraftLinks", OnCraftingUI)
+  local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:CraftLinks",
+    Core.Guard(M, "opening or closing with TSM's Crafting window", OnCraftingUI))
   if not ok then M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
 end
 

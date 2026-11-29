@@ -10,7 +10,8 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = "RoboTools TSM Suite"
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 
--- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings } }.
+-- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings },
+--   errors = { the error log, newest first (Core/Errors.lua) } }.
 -- Root migrations are only for the file's own layout; each module migrates its own settings.
 Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 
@@ -73,11 +74,23 @@ local function OpenOptions()
   if S.page then S.page:Open() end
 end
 
+-- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" empties it
+local function ShowErrors(rest)
+  if strtrim(rest or ""):lower() == "clear" then
+    Core.Errors.Clear()
+    S:Print("Error log cleared.")
+    return
+  end
+  UI.ShowCopyWindow("RoboTools TSM Suite: error log", Core.Errors.Report())
+end
+S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
+  ShowErrors)
+
 S:RegisterSlash("ROBOTOOLS", { "/robotools", "/rts" }, function(msg)
   local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
   cmd = (cmd or ""):lower()
   if cmd == "opt" or cmd == "options" then
-    OpenOptions()
+    Core.SafeCall(S, "opening the options", OpenOptions)
     return
   end
   local c = S.commands[cmd]
@@ -89,7 +102,7 @@ S:RegisterSlash("ROBOTOOLS", { "/robotools", "/rts" }, function(msg)
   if off then
     S:Print(off)
   else
-    c.fn(rest)
+    Core.SafeCall(c.module, "running /robotools " .. cmd, c.fn, rest)
   end
 end)
 
@@ -157,7 +170,7 @@ local function CreateMinimapButton()
       if button == "RightButton" and S.commands.status then
         SlashCmdList.ROBOTOOLS("status")
       else
-        OpenOptions()
+        Core.SafeCall(S, "opening the options", OpenOptions)
       end
     end,
     OnTooltipShow = function(tt)
@@ -225,7 +238,16 @@ local function CreateOptions()
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Type /robotools (or /rts) for commands. Found a bug? Report it at " ..
-    "github.com/RoboToolsDev/robotools-addons/issues")
+    "github.com/RoboToolsDev/robotools-addons/issues and paste in the error log below.")
+  local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
+  errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
+  local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  errorsText:SetPoint("LEFT", errorsBtn, "RIGHT", 10, 0)
+  page:Loader(function()
+    local n = #Core.Errors.List()
+    errorsText:SetText(n == 0 and "No errors saved." or (n == 1 and "1 error saved." or (n .. " errors saved.")))
+  end)
 
   page:Loader(UpdateReload)
   page:Register()
@@ -256,4 +278,4 @@ S:RegisterEvent("PLAYER_LOGIN", function()
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and not M.enabled then CreateOffPage(M) end
   end
-end)
+end, "adding pages for turned-off modules")
