@@ -2,7 +2,7 @@
 ## Title: TSM Group Mail Fix
 ## Notes: Mails flagged bag items (TSM custom sources) to your alts. /gmf for commands.
 ## Author: MrSKROBOT
-## Version: 2.0.2
+## Version: 2.1.0
 ## RequiredDeps: TradeSkillMaster
 ## SavedVariables: TSMGroupMailFixDB
 
