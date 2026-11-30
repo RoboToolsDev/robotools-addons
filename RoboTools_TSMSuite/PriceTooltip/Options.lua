@@ -1,13 +1,15 @@
 -- Price Tooltip: options page (a child of the Suite's page).
--- Your lines (ticked, in tooltip order) with their label, format, color and up / down; under them every
--- other TSM source, ready to tick. Line and heading edits stay a draft until Save; Show saves right away.
+-- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
+-- - and + move a row between the two lists (like Group Mail Fix); drag a row to reorder it, or drag it
+-- between the lists. Line and heading edits stay a draft until Save; Show saves right away.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
-local Options, TSM = Core.Options, Core.TSM
+local Options, UI, TSM = Core.Options, Core.UI, Core.TSM
 
 local FORMAT_NAMES = { gold = "Gold", percent = "Percent", number = "Count", flag = "Flag" }
 local ROW_H, SOURCE_H = 26, 22
+local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
 
 local page, editor
@@ -40,41 +42,172 @@ end
 -- Draft edits
 -- ============================================================================
 
--- Swap a line with the next ticked line above (dir -1) or below (dir 1)
-local function Move(entry, dir)
-  local list = draft.lines
-  local i
-  for k, l in ipairs(list) do if l == entry then i = k end end
-  if not i then return end
-  local j = i + dir
-  while list[j] and not list[j].on do j = j + dir end
-  if not list[j] then return end
-  list[i], list[j] = list[j], list[i]
+local function OnLines()
+  local on = {}
+  for _, l in ipairs(draft.lines) do if l.on then on[#on + 1] = l end end
+  return on
 end
 
--- Tick a source: its remembered line (or a new one) goes to the bottom of your lines
-local function AddSource(src)
-  local list = draft.lines
-  local entry
-  for i, l in ipairs(list) do
-    if (l.source or ""):lower() == src.key then
-      entry = table.remove(list, i)
+-- Puts a line at slot in your lines (before the slot-th one; past the end = the bottom)
+local function PlaceAt(entry, slot)
+  local target = OnLines()[slot]
+  if target == entry then return end
+  for i, l in ipairs(draft.lines) do
+    if l == entry then
+      table.remove(draft.lines, i)
       break
     end
   end
-  entry = entry or M.NewLine(src)
   entry.on = true
+  if target then
+    for i, l in ipairs(draft.lines) do
+      if l == target then
+        table.insert(draft.lines, i, entry)
+        return
+      end
+    end
+  end
   local last = 0
-  for i, l in ipairs(list) do if l.on then last = i end end
-  table.insert(list, last + 1, entry)
+  for i, l in ipairs(draft.lines) do if l.on then last = i end end
+  table.insert(draft.lines, last + 1, entry)
 end
 
--- Untick a line: it's remembered (label, format, color) if it was saved, dropped if it's brand new
+-- Adds a source to your lines at slot (default the bottom): its remembered line, or a new one
+local function AddSource(src, slot)
+  local entry
+  for _, l in ipairs(draft.lines) do
+    if (l.source or ""):lower() == src.key then entry = l end
+  end
+  PlaceAt(entry or M.NewLine(src), slot or (#OnLines() + 1))
+end
+
+-- Takes a line out of your lines: remembered (label, format, color) if it was saved, dropped if brand new
 local function RemoveLine(entry)
   entry.on = false
   if SavedLine(entry.source or "") then return end
   for i, l in ipairs(draft.lines) do
-    if l == entry then table.remove(draft.lines, i) return end
+    if l == entry then
+      table.remove(draft.lines, i)
+      return
+    end
+  end
+end
+
+-- ============================================================================
+-- Drag and drop. dy = distance below the editor's top.
+-- ============================================================================
+
+local drag -- { entry = line } or { src = source } while a row is being dragged
+local dragFrame, ghost, marker
+
+-- Where a drop at dy lands: a slot in your lines (1 = top, count + 1 = bottom), or "add" (the add list)
+local function DropTarget(dy)
+  if dy >= editor.addTop - 9 then return "add" end
+  local slot = math.floor((dy - LINES_TOP) / ROW_H + 0.5) + 1
+  return math.max(1, math.min(slot, editor.count + 1))
+end
+
+-- Drops item ({ entry } or { src }) at dy
+function M.Drop(item, dy)
+  if type(dy) ~= "number" then return end
+  local target = DropTarget(dy)
+  if target == "add" then
+    if item.entry then RemoveLine(item.entry) end
+  elseif item.entry then
+    PlaceAt(item.entry, target)
+  else
+    AddSource(item.src, target)
+  end
+  Redraw()
+end
+
+-- The cursor: x, y in UIParent units, and dy for the editor (nil when the frames aren't laid out)
+local function Cursor()
+  if not GetCursorPosition then return end
+  local x, y = GetCursorPosition()
+  local scale = UIParent:GetEffectiveScale()
+  if type(x) ~= "number" or type(scale) ~= "number" then return end
+  x, y = x / scale, y / scale
+  local top, editorScale = editor:GetTop(), editor:GetEffectiveScale()
+  if type(top) ~= "number" or type(editorScale) ~= "number" then return x, y end
+  return x, y, top - y * scale / editorScale
+end
+
+local function EndDrag()
+  drag = nil
+  if dragFrame then
+    ghost:Hide()
+    marker:Hide()
+    dragFrame:Hide()
+    editor.addHeader:SetTextColor(1, 0.82, 0)
+  end
+  if ResetCursor then ResetCursor() end
+end
+
+-- Follows the cursor: the ghost row, the gold drop line, and scrolling near the page's top / bottom edge
+local function DragUpdate()
+  if not drag then return end
+  local x, y, dy = Cursor()
+  if not x then return end
+  ghost:ClearAllPoints()
+  ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x + 16, y)
+  local target = dy and DropTarget(dy)
+  if type(target) == "number" then
+    marker:ClearAllPoints()
+    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(LINES_TOP + (target - 1) * ROW_H) + 1)
+    marker:Show()
+  else
+    marker:Hide()
+  end
+  if target == "add" and drag.entry then
+    editor.addHeader:SetTextColor(1, 1, 1)
+  else
+    editor.addHeader:SetTextColor(1, 0.82, 0)
+  end
+  local sf = page.scroll
+  local top, bottom, sfScale = sf:GetTop(), sf:GetBottom(), sf:GetEffectiveScale()
+  if type(top) ~= "number" or type(bottom) ~= "number" or type(sfScale) ~= "number" then return end
+  local sy = y * UIParent:GetEffectiveScale() / sfScale -- the cursor in the scroll frame's units
+  local cur, range = sf:GetVerticalScroll(), sf:GetVerticalScrollRange()
+  if sy > top - 30 then
+    sf:SetVerticalScroll(math.max(0, cur - 12))
+  elseif sy < bottom + 30 then
+    sf:SetVerticalScroll(math.min(range, cur + 12))
+  end
+end
+
+local function CreateDragFrames()
+  dragFrame = CreateFrame("Frame", nil, page.outer)
+  dragFrame:Hide()
+  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", DragUpdate))
+  ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  ghost:SetSize(220, 22)
+  ghost:SetFrameStrata("TOOLTIP")
+  UI.Box(ghost, 0.9)
+  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  ghost.text:SetPoint("LEFT", 8, 0)
+  ghost:Hide()
+  marker = editor:CreateTexture(nil, "OVERLAY")
+  marker:SetColorTexture(1, 0.82, 0)
+  marker:SetSize(560, 2)
+  marker:Hide()
+  page.outer:HookScript("OnHide", EndDrag)
+end
+
+local function StartDrag(item, text)
+  drag = item
+  ghost.text:SetText(text)
+  ghost:Show()
+  dragFrame:Show()
+  if SetCursor then SetCursor("UI_MOVE_CURSOR") end
+end
+
+local function StopDrag()
+  local item = drag
+  EndDrag()
+  if item then
+    local _, _, dy = Cursor()
+    M.Drop(item, dy)
   end
 end
 
@@ -82,35 +215,50 @@ end
 -- Rows
 -- ============================================================================
 
-local function ArrowButton(parent, dir)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(22, 22)
-  local base = "Interface\\ChatFrame\\UI-ChatIcon-Scroll" .. (dir < 0 and "Up" or "Down")
-  b:SetNormalTexture(base .. "-Up")
-  b:SetPushedTexture(base .. "-Down")
-  b:SetDisabledTexture(base .. "-Disabled")
-  b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-  return b
+-- Three grey bars: "grab here"
+local function Grip(parent)
+  local g = CreateFrame("Frame", nil, parent)
+  g:SetSize(12, 14)
+  for i = 0, 2 do
+    local t = g:CreateTexture(nil, "ARTWORK")
+    t:SetColorTexture(0.6, 0.6, 0.6)
+    t:SetSize(12, 2)
+    t:SetPoint("TOP", 0, -2 - i * 5)
+  end
+  return g
 end
 
--- One of your lines: [x] [label box] source [format] [color] [up] [down]
+-- A row you can drag (anywhere but its box, dropdown and buttons)
+local function Draggable(row, start)
+  row:EnableMouse(true)
+  row:RegisterForDrag("LeftButton")
+  row:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
+  row:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
+end
+
+-- One of your lines: [-] grip [label box] source [format] [color]
 local function LineRow(i)
   if lineRows[i] then return lineRows[i] end
   local row = CreateFrame("Frame", nil, editor)
-  row:SetSize(620, ROW_H)
+  row:SetSize(560, ROW_H)
+  Draggable(row, function()
+    StartDrag({ entry = row.entry }, row.entry.label ~= "" and row.entry.label or row.entry.source)
+  end)
 
-  local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  check:SetSize(24, 24)
-  check:SetPoint("LEFT", 0, 0)
-  check:SetScript("OnClick", Core.Guard(M, "turning off a tooltip line", function()
+  local action = UI.GlyphButton(row, 18, function() return "Take off the tooltip" end, M)
+  action.glyph:SetText("-")
+  action:SetPoint("LEFT", 0, 0)
+  action:SetScript("OnClick", Core.Guard(M, "taking a line off the tooltip", function()
     RemoveLine(row.entry)
     Redraw()
   end))
-  row.check = check
+  row.action = action
+  local grip = Grip(row)
+  grip:SetPoint("LEFT", action, "RIGHT", 4, 0)
 
   local label = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
   label:SetSize(170, 20)
-  label:SetPoint("LEFT", check, "RIGHT", 8, 0)
+  label:SetPoint("LEFT", grip, "RIGHT", 12, 0)
   label:SetAutoFocus(false)
   label:SetScript("OnTextChanged", Core.Guard(M, "renaming a tooltip line", function(box, userInput)
     if not userInput then return end
@@ -156,56 +304,42 @@ local function LineRow(i)
   color:SetPoint("LEFT", formatDD, "RIGHT", 10, 0)
   row.color = color
 
-  local up = ArrowButton(row, -1)
-  up:SetPoint("LEFT", color, "RIGHT", 10, 0)
-  up:SetScript("OnClick", Core.Guard(M, "moving a tooltip line", function()
-    Move(row.entry, -1)
-    Redraw()
-  end))
-  local down = ArrowButton(row, 1)
-  down:SetPoint("LEFT", up, "RIGHT", 2, 0)
-  down:SetScript("OnClick", Core.Guard(M, "moving a tooltip line", function()
-    Move(row.entry, 1)
-    Redraw()
-  end))
-  row.up, row.down = up, down
-
   lineRows[i] = row
   return row
 end
 
-local function FillLineRow(row, entry, i, count)
+local function FillLineRow(row, entry)
   row.entry = entry
-  row.check:SetChecked(true)
   row.label:SetText(entry.label or "")
   row.label:SetCursorPosition(0)
   local src = entry.source or ""
   row.source:SetText(IsValid(src) and src or ("|cffff5555" .. src .. " (not in TSM)|r"))
   row.formatUpdate()
   row.color.Update()
-  row.up:SetEnabled(i > 1)
-  row.down:SetEnabled(i < count)
 end
 
--- One source you can add: [ ] name  TSM's description
+-- One source you can add: [+] grip name  TSM's description
 local function SourceRow(i)
   if sourceRows[i] then return sourceRows[i] end
   local row = CreateFrame("Frame", nil, editor)
-  row:SetSize(620, SOURCE_H)
-  local check = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  check:SetSize(24, 24)
-  check:SetPoint("LEFT", 0, 0)
-  check:SetScript("OnClick", Core.Guard(M, "adding a tooltip line", function()
+  row:SetSize(560, SOURCE_H)
+  Draggable(row, function() StartDrag({ src = row.src }, row.src.key) end)
+  local action = UI.GlyphButton(row, 18, function() return "Add to the tooltip" end, M)
+  action.glyph:SetText("+")
+  action:SetPoint("LEFT", 0, 0)
+  action:SetScript("OnClick", Core.Guard(M, "adding a line to the tooltip", function()
     AddSource(row.src)
     Redraw()
   end))
-  row.check = check
+  row.action = action
+  local grip = Grip(row)
+  grip:SetPoint("LEFT", action, "RIGHT", 4, 0)
   local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  name:SetPoint("LEFT", check, "RIGHT", 4, 0)
+  name:SetPoint("LEFT", grip, "RIGHT", 12, 0)
   row.name = name
   local desc = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   desc:SetPoint("LEFT", name, "RIGHT", 10, 0)
-  desc:SetWidth(380)
+  desc:SetWidth(340)
   desc:SetJustifyH("LEFT")
   desc:SetWordWrap(false)
   row.desc = desc
@@ -241,9 +375,7 @@ end
 -- ============================================================================
 
 function Redraw()
-  local y = -24 -- under "Your lines"
-  local count = 0
-  for _, l in ipairs(draft.lines) do if l.on then count = count + 1 end end
+  local y = -LINES_TOP
   local n = 0
   for _, entry in ipairs(draft.lines) do
     if entry.on then
@@ -251,12 +383,13 @@ function Redraw()
       local row = LineRow(n)
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
-      FillLineRow(row, entry, n, count)
+      FillLineRow(row, entry)
       row:Show()
       y = y - ROW_H
     end
   end
   for i = n + 1, #lineRows do lineRows[i]:Hide() end
+  editor.count = n
   editor.empty:SetShown(n == 0)
   if n == 0 then
     editor.empty:ClearAllPoints()
@@ -265,6 +398,7 @@ function Redraw()
   end
 
   y = y - 18
+  editor.addTop = -y
   editor.addHeader:ClearAllPoints()
   editor.addHeader:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
   y = y - 26
@@ -272,7 +406,6 @@ function Redraw()
   for i, item in ipairs(list) do
     local row = SourceRow(i)
     row.src = item.src
-    row.check:SetChecked(false)
     row.name:SetText(item.src.key)
     row.desc:SetText(item.desc)
     row:ClearAllPoints()
@@ -302,8 +435,8 @@ local function CreateOptions()
   M.optionsPage = page
   local panel = page.panel
 
-  local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and put " ..
-    "them in order. Account-wide.")
+  local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
+    "them into order. Account-wide.")
   anchor = page:Note(anchor, "Turn off the custom source lines in TSM's own tooltip settings " ..
     "(/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
@@ -370,7 +503,7 @@ local function CreateOptions()
   end))
   M.resetButton = resetBtn
   editor.empty = editor:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  editor.empty:SetText("No lines yet: tick sources below.")
+  editor.empty:SetText("No lines yet: add sources below.")
 
   editor.addHeader = editor:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   editor.addHeader:SetText("Add sources")
@@ -395,9 +528,12 @@ local function CreateOptions()
   M.searchBox = searchBox
   editor.noSources = editor:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   editor.noSources:SetText("No sources found.")
+  CreateDragFrames()
+  M.dragFrame = dragFrame
 
   page:Add(editor, {
     Load = function()
+      EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
         lines = M.CopyLines(M.Lines()) }
       sources, valid = M.AllSources(), {}
