@@ -9,6 +9,7 @@
 Core\Core.lua
 Core\Errors.lua
 Core\TSM.lua
+Core\Theme.lua
 Core\UI.lua
 Core\Options.lua
 Suite.lua

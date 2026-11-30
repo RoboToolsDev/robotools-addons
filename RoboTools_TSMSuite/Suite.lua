@@ -19,6 +19,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
+--   global.matchTheme = false when "Match TSM's theme" is off (missing = on; came after 1.1.1, no schema bump)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 2 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons)
@@ -38,6 +39,7 @@ ns.Suite = S
 Core.SetProfileOwner(S)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
+Core.Theme.Enabled = function() return not (S.db and S.db.global.matchTheme == false) end
 
 -- ============================================================================
 -- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
@@ -191,7 +193,9 @@ local function CreateOptions()
     if M ~= S then
       anchor = page:CheckRow(anchor, M.title,
         function() return S.db.global.enabled[M.name] ~= false end,
-        function(v) S.db.global.enabled[M.name] = v and nil or false end,
+        function(v) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
+          if v then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
+        end,
         UpdateReload)
       anchor = page:Note(anchor, M.spec.description or "")
     end
@@ -206,6 +210,15 @@ local function CreateOptions()
     function() return S.db.global.opacity end,
     function(v) S.db.global.opacity = v end,
     UI.RelayoutPanels)
+  anchor = page:CheckRow(anchor, "Match TSM's theme (colors and fonts)",
+    function() return S.db.global.matchTheme ~= false end,
+    function(v) -- on = nothing saved
+      if v then S.db.global.matchTheme = nil else S.db.global.matchTheme = false end
+    end,
+    function()
+      Core.Theme.Refresh()
+      UI.RelayoutPanels()
+    end)
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
     SetMinimapHidden, function() end)

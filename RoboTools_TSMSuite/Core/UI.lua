@@ -65,23 +65,69 @@ end
 local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+local Theme = Core.Theme
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
   return 0.75
 end
 
--- See-through tooltip-style box (black background at `alpha`, grey border)
-function UI.Box(f, alpha)
+-- TSM-style flat box with a 1px border while matching TSM's theme; Blizzard's tooltip box otherwise
+local FLAT_BACKDROP = {
+  bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
+  insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+local TOOLTIP_BACKDROP = {
+  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+  edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+
+local function ApplyBox(f, box)
+  local themed = Theme.Enabled() and true or false
+  if f.rtThemedBox ~= themed then -- only swap the backdrop when the style changes
+    f:SetBackdrop(themed and FLAT_BACKDROP or TOOLTIP_BACKDROP)
+    f.rtThemedBox = themed
+  end
+  local r, g, b = Theme.Color(box.fill)
+  f:SetBackdropColor(r, g, b, box.alpha)
+  f:SetBackdropBorderColor(Theme.Color(box.edge))
+end
+Theme.ApplyBoxes = function()
+  for f, box in pairs(Theme.boxes) do ApplyBox(f, box) end
+end
+
+-- See-through box: background in the theme's `fill` color (default the window background) at `alpha`,
+-- border in `edge` (default the border color). Follows theme changes (Core.Theme.Refresh).
+function UI.Box(f, alpha, fill, edge)
   if not f.SetBackdrop then return end
-  f:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-  })
-  f:SetBackdropColor(0, 0, 0, alpha)
-  f:SetBackdropBorderColor(0.6, 0.6, 0.6)
+  local box = { alpha = alpha, fill = fill or "bg", edge = edge or "border" }
+  Theme.boxes[f] = box
+  ApplyBox(f, box)
+end
+
+-- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
+-- hovered, dim text while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
+-- OnLeave so the hover look stays.
+function UI.Button(parent, width, height)
+  local b = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
+  b:SetSize(width, height or 22)
+  local label = b:CreateFontString(nil, "ARTWORK")
+  Theme.Text(label, "title")
+  label:SetPoint("CENTER", 0, 0)
+  b:SetFontString(label)
+  b.label = label
+  local function Paint(hover)
+    local enabled = b:IsEnabled()
+    UI.Box(b, 1, hover and enabled and "boxHigh" or "box", "border")
+    label:SetTextColor(Theme.Color(enabled and (Theme.Enabled() and "text" or "accent") or "textDim"))
+  end
+  b:SetScript("OnEnter", function() Paint(true) end)
+  b:SetScript("OnLeave", function() Paint(false) end)
+  b:SetScript("OnEnable", function() Paint(false) end)
+  b:SetScript("OnDisable", function() Paint(false) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  return b
 end
 
 -- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
@@ -121,14 +167,15 @@ function UI.GlyphButton(parent, size, tipText, module)
   b:SetSize(size, size)
   b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   b.glyph:SetPoint("CENTER", 0, 1)
+  b.glyph:SetTextColor(Theme.Color("accent"))
   b:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(1, 1, 1)
+    self.glyph:SetTextColor(Theme.Color("text"))
     if tipText then
       Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end, { module = module })
     end
   end)
   b:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(1, 0.82, 0)
+    self.glyph:SetTextColor(Theme.Color("accent"))
     Tooltip.Hide()
   end)
   return b
@@ -154,9 +201,9 @@ function UI.ListRow(parent, width, height, opts)
   else
     row.icon:SetPoint("LEFT", inset, 0)
   end
-  row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
   row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
-  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
@@ -172,16 +219,17 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   toggle:SetSize(18, 18)
   toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   toggle.glyph:SetPoint("CENTER", 0, 1)
+  toggle.glyph:SetTextColor(Theme.Color("accent"))
   toggle:SetScript("OnClick", function(self)
     Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(1, 1, 1)
+    self.glyph:SetTextColor(Theme.Color("text"))
     Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(1, 0.82, 0)
+    self.glyph:SetTextColor(Theme.Color("accent"))
     Tooltip.Hide()
   end)
   return toggle
@@ -196,7 +244,8 @@ function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
     toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
     toggle.glyph:SetText(collapsed and (label .. " >") or "<")
     toggle:SetSize(collapsed and stripWidth - 4 or 18, 18)
-    if toggle:IsMouseOver() then toggle.glyph:SetTextColor(1, 1, 1) end -- SetFontObject resets the hover color
+    -- SetFontObject resets the color
+    toggle.glyph:SetTextColor(Theme.Color(toggle:IsMouseOver() and "text" or "accent"))
   else
     toggle.glyph:SetText(collapsed and ">" or "<")
   end
@@ -265,7 +314,7 @@ function UI.SidePanel(opts)
 
   function p:Layout()
     UI.ApplyCollapsed(win, body, p.toggle, opts.collapsed(), opts.width, opts.stripWidth or 24)
-    if win.SetBackdropColor then win:SetBackdropColor(0, 0, 0, UI.Opacity()) end
+    UI.Box(win, UI.Opacity())
   end
 
   p.toggle = UI.CollapseToggle(win,
@@ -278,6 +327,7 @@ function UI.SidePanel(opts)
 
   function p:Dock(target)
     if target then
+      Theme.Refresh() -- picks up a theme switched in TSM since the last time
       UI.DockRight(win, target)
       win:Show()
       p:Layout()
@@ -316,9 +366,9 @@ function UI.ShowCopyWindow(title, text)
     copyWin:SetScript("OnDragStop", copyWin.StopMovingOrSizing)
     if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsCopyWindow") end -- Esc closes it
 
-    copyWin.title = copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    copyWin.title = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
     copyWin.title:SetPoint("TOPLEFT", 12, -10)
-    local hint = copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local hint = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
     hint:SetPoint("TOPRIGHT", -36, -12)
     hint:SetText("Ctrl+A then Ctrl+C to copy")
     local close = CreateFrame("Button", nil, copyWin, "UIPanelCloseButton")
@@ -363,14 +413,14 @@ function UI.TabBar(parent, tabs, onSelect, module)
     local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
     b.key = tab.key
     b:SetHeight(22)
-    b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    b.text = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(tab.label)
     b:SetScript("OnClick", function(self)
       Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
     end)
     b:SetScript("OnEnter", function(self)
-      if not self.selected then self.text:SetTextColor(1, 1, 1) end
+      if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
       if tab.tip then
         Tooltip.Show(self, function(tt)
           tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
@@ -400,13 +450,12 @@ function UI.TabBar(parent, tabs, onSelect, module)
     self.selected = key
     for _, b in ipairs(self.buttons) do
       b.selected = b.key == key
-      UI.Box(b, b.selected and 0.9 or 0.35)
-      if b.SetBackdropBorderColor then
-        if b.selected then b:SetBackdropBorderColor(1, 0.82, 0) else b:SetBackdropBorderColor(0.4, 0.4, 0.4) end
-      end
-      if b.selected then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(0.6, 0.6, 0.6) end
+      -- open tab: brighter box with a gold border and gold text; the others dim
+      UI.Box(b, b.selected and 0.9 or 0.35, b.selected and "boxHigh" or "box", b.selected and "accent" or "border")
+      b.text:SetTextColor(Theme.Color(b.selected and "accent" or "textDim"))
     end
   end
+  Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
   return bar
 end
 
@@ -418,7 +467,7 @@ end
 function UI.SectionList(parent, width, makeRow)
   local scroll, child = UI.ScrollList(parent, width)
   local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
-  list.empty = child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  list.empty = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
@@ -426,7 +475,7 @@ function UI.SectionList(parent, width, makeRow)
   local function Header(i)
     local h = list.headers[i]
     if not h then
-      h = child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      h = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
       h:SetJustifyH("LEFT")
       list.headers[i] = h
     end

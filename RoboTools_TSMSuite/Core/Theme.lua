@@ -1,0 +1,229 @@
+-- RoboToolsCore: TSM's look for our windows. Reads the player's TSM theme (TSM > Settings > Appearance >
+-- Themes) and uses TSM's fonts, so our side panels match TSM's windows next to them. Read-only: TSM's saved
+-- settings are never written, and TSM's font files are used from its own folder, never copied.
+--
+-- TSM 4.15 builds every theme color from three OKLCH ramps (Neutral / Primary / Secondary: a hue and a
+-- chroma each), and each UI role is a lightness step on one ramp (LibTSMApp Service/ThemeColorSets.lua).
+-- The OKLCH -> RGB math is ported from LibTSMUtil (Source/UI/OKLCH.lua, MIT license, TradeSkillMaster),
+-- which implements Bjorn Ottosson's OKLab, so our colors come out exactly like TSM's.
+--
+-- Theme.Text(fontString, role) and UI.Box(frame, ...) register what they style; Theme.Refresh() re-applies
+-- the current theme to all of it (side panels call it each time they show, so a theme switch in TSM shows
+-- up without a /reload). The Suite's "Match TSM's theme" setting turns it off (Theme.Enabled).
+
+local _, ns = ...
+local Core = ns.Core
+
+local Theme = {}
+Core.Theme = Theme
+
+-- Pointed at by the Suite's setting; on until it says otherwise
+function Theme.Enabled()
+  return true
+end
+
+-- ============================================================================
+-- OKLCH -> sRGB (ported from LibTSMUtil UI/OKLCH.lua)
+-- ============================================================================
+
+local DEG_TO_RAD = math.pi / 180
+local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
+
+local function FromLinear(c)
+  if c > 0.0031308 then return 1.055 * (c ^ (1 / 2.4)) - 0.055 end
+  return 12.92 * c
+end
+
+local function OKLabToLinearRGB(L, A, B)
+  local l = L + 0.3963377774 * A + 0.2158037573 * B
+  local m = L - 0.1055613458 * A - 0.0638541728 * B
+  local s = L - 0.0894841775 * A - 1.2914855480 * B
+  l, m, s = l * l * l, m * m * m, s * s * s
+  return 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+end
+
+local function LCHToLinearRGB(l, c, h)
+  local hrad = h * DEG_TO_RAD
+  return OKLabToLinearRGB(l, c * math.cos(hrad), c * math.sin(hrad))
+end
+
+local function InGamut(r, g, b)
+  return r >= -GAMUT_EPSILON and r <= 1 + GAMUT_EPSILON and g >= -GAMUT_EPSILON and g <= 1 + GAMUT_EPSILON
+    and b >= -GAMUT_EPSILON and b <= 1 + GAMUT_EPSILON
+end
+
+local function MaxChroma(l, h)
+  if l <= 0 or l >= 100 then return 0 end
+  local low, high = 0, MAX_CHROMA
+  for _ = 1, GAMUT_ITERATIONS do
+    local mid = (low + high) / 2
+    if InGamut(LCHToLinearRGB(l / 100, mid, h)) then low = mid else high = mid end
+  end
+  return low
+end
+
+local function Channel(v)
+  return math.floor(FromLinear(math.min(math.max(v, 0), 1)) * 255 + 0.5)
+end
+
+-- Lightness 0-100, chroma, hue in degrees -> r, g, b from 0 to 255 (chroma capped to the RGB gamut)
+function Theme.ToRGB(l, c, h)
+  if l <= 0 then return 0, 0, 0 end
+  if l >= 100 then return 255, 255, 255 end
+  c = math.min(c, MaxChroma(l, h))
+  local r, g, b = LCHToLinearRGB(l / 100, c, h)
+  return Channel(r), Channel(g), Channel(b)
+end
+
+-- ============================================================================
+-- TSM's themes and the roles we use
+-- ============================================================================
+
+-- Hue and chroma of each built-in theme's ramps (TSM's ThemeColorSets.lua)
+local THEMES = {
+  default = { neutral = { 196.9, 0.008 }, primary = { 197.0, 0.007 }, secondary = { 253.0, 0.022 } },
+  dalaran = { neutral = { 286.9, 0.063 }, primary = { 286.9, 0.063 }, secondary = { 286.9, 0.063 } },
+  swampOfSorrows = { neutral = { 169.7, 0.029 }, primary = { 169.7, 0.029 }, secondary = { 169.7, 0.029 } },
+  orgrimmar = { neutral = { 32.8, 0.081 }, primary = { 32.8, 0.081 }, secondary = { 32.8, 0.081 } },
+  stormwind = { neutral = { 219.1, 0.017 }, primary = { 219.1, 0.017 }, secondary = { 219.1, 0.017 } },
+}
+Theme.THEMES = THEMES
+local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
+
+-- Our roles -> TSM's color token (ramp, lightness step)
+local ROLES = {
+  bg = { "neutral", 18 },      -- surface/main: window background
+  box = { "neutral", 22 },     -- container/low: tabs, buttons
+  boxHigh = { "neutral", 30 }, -- container/high: the open tab, a hovered button
+  border = { "neutral", 40 },  -- outline/variant
+  text = { "neutral", 96 },    -- on/surface
+  textDim = { "neutral", 80 }, -- on/surface/low
+  accent = { ACCENT, 80 },     -- accent/main
+}
+
+-- The look with the theme turned off: Blizzard's tooltip-style boxes and gold / white / grey text
+local CLASSIC = {
+  bg = { 0, 0, 0 }, box = { 0, 0, 0 }, boxHigh = { 0.15, 0.15, 0.15 }, border = { 0.6, 0.6, 0.6 },
+  text = { 1, 1, 1 }, textDim = { 0.6, 0.6, 0.6 }, accent = { 1, 0.82, 0 },
+}
+Theme.CLASSIC = CLASSIC
+
+local KEY_THEME = "g@ @appearanceOptions@activeThemeKey"
+local KEY_CUSTOM = "g@ @appearanceOptions@customThemeRamps"
+
+local function Ramp(v)
+  if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
+end
+
+-- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
+-- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
+function Theme.TSMTheme()
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
+  local key = db and db[KEY_THEME]
+  if key == "custom" then
+    local c = type(db[KEY_CUSTOM]) == "table" and db[KEY_CUSTOM] or {}
+    local d = THEMES.default
+    return { neutral = Ramp(c.surface) or d.neutral, primary = Ramp(c.primary) or d.primary,
+      secondary = Ramp(c.secondary) or d.secondary }, "custom"
+  end
+  if type(key) == "string" and THEMES[key] then return THEMES[key], key end
+  return THEMES.default, "default"
+end
+
+local palette, paletteSig
+
+-- { role = { r, g, b } (0-1) } for the active TSM theme, or the classic look when matching is off
+function Theme.Palette()
+  if not Theme.Enabled() then return CLASSIC end
+  local ramps = Theme.TSMTheme()
+  local sig = table.concat({ ramps.neutral[1], ramps.neutral[2], ramps.primary[1], ramps.primary[2],
+    ramps.secondary[1], ramps.secondary[2] }, ",")
+  if sig ~= paletteSig then
+    palette = {}
+    for role, spec in pairs(ROLES) do
+      local ramp = type(spec[1]) == "table" and spec[1] or ramps[spec[1]]
+      local r, g, b = Theme.ToRGB(spec[2], ramp[2], ramp[1])
+      palette[role] = { r / 255, g / 255, b / 255 }
+    end
+    paletteSig = sig
+  end
+  return palette
+end
+
+-- r, g, b (0-1) for a role
+function Theme.Color(role)
+  local c = Theme.Palette()[role]
+  return c[1], c[2], c[3]
+end
+
+-- ============================================================================
+-- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
+-- ============================================================================
+
+local FONT_DIR = "Interface\\AddOns\\TradeSkillMaster\\Media\\Fonts\\"
+-- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font and color
+-- role used when matching is off (or TSM's file can't be loaded)
+local TEXT_ROLES = {
+  title = { "Montserrat\\Montserrat-SemiBold.ttf", 13, "text", "GameFontNormal", "accent" },        -- body/medium/small
+  header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall", "accent" }, -- body/medium/x-small
+  text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall", "text" },     -- body/regular/x-small
+  dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall", "textDim" },
+  number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall", "text" },        -- numeric/regular/x-small
+}
+Theme.TEXT_ROLES = TEXT_ROLES
+
+local fonts = {} -- role -> our font object, or false if TSM's file couldn't be loaded
+
+local function TSMFont(role)
+  if fonts[role] == nil then
+    local spec = TEXT_ROLES[role]
+    local f = CreateFont and CreateFont("RoboToolsFont_" .. role)
+    local ok = false
+    if f then
+      ok = f:SetFont(FONT_DIR .. spec[1], spec[2], "") ~= false and f:GetFont() ~= nil
+    end
+    fonts[role] = ok and f or false
+  end
+  return fonts[role] or nil
+end
+
+-- Font object for a role: TSM's font while matching, else the Blizzard one
+function Theme.Font(role)
+  local spec = TEXT_ROLES[role]
+  return Theme.Enabled() and TSMFont(role) or _G[spec[4]]
+end
+
+-- ============================================================================
+-- Styling + refresh
+-- ============================================================================
+
+local texts = setmetatable({}, { __mode = "k" }) -- FontString -> role
+local refreshers = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
+Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/UI.lua fills it)
+
+local function ApplyText(fs, role)
+  local spec = TEXT_ROLES[role]
+  local font = Theme.Font(role)
+  if font then fs:SetFontObject(font) end
+  fs:SetTextColor(Theme.Color(Theme.Enabled() and spec[3] or spec[5]))
+end
+
+-- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh
+function Theme.Text(fs, role)
+  texts[fs] = role
+  ApplyText(fs, role)
+  return fs
+end
+
+function Theme.OnRefresh(fn)
+  refreshers[#refreshers + 1] = fn
+end
+
+-- Re-applies the current theme to everything styled (cheap; a few dozen font strings and frames)
+function Theme.Refresh()
+  for fs, role in pairs(texts) do ApplyText(fs, role) end
+  if Theme.ApplyBoxes then Theme.ApplyBoxes() end
+  for _, fn in ipairs(refreshers) do fn() end
+end

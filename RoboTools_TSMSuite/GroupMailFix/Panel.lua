@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
-local UI, Item, Tooltip = Core.UI, Core.Item, Core.Tooltip
+local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 local KINDS = M.KINDS
 
 local WIN_W, ROW_H = 280, 20
@@ -194,17 +194,16 @@ local function CreateWindow()
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -6)
   tabs:SetPoint("RIGHT", body, "RIGHT", -26, 0) -- room for the collapse button
 
-  altText = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  altText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   altText:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 2, -6)
   altText:SetPoint("RIGHT", body, "RIGHT", -8, 0)
   altText:SetJustifyH("LEFT")
   altText:SetWordWrap(false)
 
-  send = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
-  send:SetSize(WIN_W - 16, 22)
+  send = UI.Button(body, WIN_W - 16, 22)
   send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
   send:SetScript("OnClick", Core.Guard(M, "sending a mail", function() M.SendBatch(M.OpenKind()) end))
-  send:SetScript("OnEnter", function(self)
+  send:HookScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
       local kind = M.OpenKind()
       local view = M.View()
@@ -212,13 +211,13 @@ local function CreateWindow()
       M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
     end, { module = M, context = "previewing the next mail" })
   end)
-  send:SetScript("OnLeave", Tooltip.Hide)
+  send:HookScript("OnLeave", Tooltip.Hide)
 
-  local sendHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  local sendHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   sendHeader:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 2, -8)
   sendHeader:SetText("Items to Send")
 
-  heldHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  heldHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 10, 130) -- until the window has a height
   heldHeader:SetText("Do Not Send (Ignored items)")
 
@@ -231,7 +230,7 @@ local function CreateWindow()
   heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 8)
   -- Sits right under the last held-back item (in the list, so it scrolls with it).
   -- Fixed width + word wrap so it wraps instead of cutting off.
-  local note = heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local note = Theme.Text(heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   note:SetWidth(LIST_W - 4)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
