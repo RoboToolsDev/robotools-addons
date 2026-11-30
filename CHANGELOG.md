@@ -2,6 +2,16 @@
 
 ## 2026-11-29 (latest)
 
+**RoboTools TSM Suite 1.1.0**
+- New module: Price Tooltip. Puts whatever TSM sources you want on item tooltips, in your order, with your own names. Gold shows with coin icons, percents use TSM's colors, and flags like zpostaucnow just show a green "Suggest: Post Auction" line when they're on.
+- Set it up under Options > AddOns > RoboTools TSM Suite > Price Tooltip. + adds a source, - takes it off, and drag the grip on the right to reorder. Each line gets its own format and color, and you can rename the heading. Hit Save when you're done.
+- Show it all the time, or only while Shift, Ctrl or Alt is held.
+- Turn off the Custom Sources lines in TSM's tooltip settings (/tsm > Settings > Tooltip Settings) so they don't show twice.
+- Fixed: options pages opened blank the first time you clicked on them.
+- The error log cleans up after itself now. Errors older than 7 days drop off at login, and /robotools errors shows this session's errors first.
+
+## 2026-11-29 (later yet)
+
 **RoboTools TSM Suite 1.0.2**
 - Removed the one-time settings import from the old TSM Group Mail Fix and TSM Craft Links addons. If you still have those folders, delete them; the Suite ignores them now.
 
