@@ -26,6 +26,15 @@ end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
 
+-- Getting started step on the Suite page: done once this realm + faction's profile has an alt
+S.AddSetupStep(M, "Set your AH and DE alts", function() return M.IsSetUp(M.db.profile) end,
+  function() if page then page:Open() end end, 2)
+
+-- Opens this page (the mailbox window's "Set up alts" button)
+function M.OpenOptions()
+  if page then page:Open() end
+end
+
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
   M.Refresh()
@@ -129,21 +138,9 @@ local function CreateOptions()
   page:Register()
 end
 
--- First login on a realm + faction with no alts set: open this page so the user can fill them in.
--- Waits until out of combat (the settings panel is protected).
-local function FirstTimeSetup()
-  if M.IsSetUp(M.db.profile) then return end
-  if InCombatLockdown() then
-    M:RegisterEvent("PLAYER_REGEN_ENABLED", FirstTimeSetup, "opening first-time setup after combat")
-    return
-  end
-  M:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  M:Print(("First-time setup for %s: enter your AH and DE alts, then click Save."):format(Core.RealmFaction()))
-  page:Open()
-end
-
+-- No alts on a realm + faction: the mailbox window offers "Set up alts" (Panel.lua) instead of opening this
+-- page at login, so players who never mail aren't interrupted
 function M:OnEnable()
   CreateOptions()
   M.EnablePanel()
-  C_Timer.After(3, Core.Guard(M, "opening first-time setup", FirstTimeSetup)) -- let the login screen settle first
 end

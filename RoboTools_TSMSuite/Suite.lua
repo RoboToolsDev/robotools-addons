@@ -20,20 +20,27 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   global.matchTheme = false when "Match TSM's theme" is off (missing = on; came after 1.1.1, no schema bump)
+--   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 2 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons)
+--   schema = 3 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--     3: 1.3.0 welcome on a new install: existing settings count as already welcomed)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 2,
+  schema = 3,
   migrations = {
     [2] = function(sv)
       if sv.global then sv.global.imported = nil end
     end,
+    -- A new install has no global table yet here (it's filled with defaults after migrating), so only
+    -- people who already had the Suite are marked welcomed
+    [3] = function(sv)
+      if sv.global then sv.global.welcomed = true end
+    end,
   },
-  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = 0.75 }, profile = {} },
+  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = 0.75, welcomed = false }, profile = {} },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
@@ -53,6 +60,15 @@ S.devCommands, S.devOrder = {}, {}
 function S.AddCommand(name, M, help, fn)
   S.commands[name] = { module = M, help = help, fn = fn }
   S.commandOrder[#S.commandOrder + 1] = name
+end
+
+-- Getting started: steps a new player does once, listed on the Suite page with a button and a ✓.
+-- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
+-- order = where it goes in the list (lowest first).
+S.setupSteps = {}
+function S.AddSetupStep(M, label, isDone, open, order)
+  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99 }
+  table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
 -- Troubleshooting commands: /robotools dev <name>, kept out of the normal help list
@@ -199,6 +215,29 @@ local function CreateOptions()
   local anchor = page:Text(page.title, "Quality-of-life fixes for TradeSkillMaster. Each module has its own " ..
     "settings page: click the + next to RoboTools TSM Suite in this list.")
 
+  -- Getting started: one row per step (modules that are on), a ✓ when done
+  anchor = page:Header(anchor, "Getting started")
+  local stepRows = {}
+  for i, step in ipairs(S.setupSteps) do
+    -- (the Suite page is built before the other modules start, so ask the on / off setting itself)
+    if S.db.global.enabled[step.module.name] ~= false then
+      local btn = Options.SmallButton(page.panel, step.label, 300)
+      btn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, i == 1 and -8 or -6)
+      btn:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
+      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+      mark:SetPoint("LEFT", btn, "RIGHT", 8, 0)
+      stepRows[#stepRows + 1] = { step = step, button = btn, mark = mark }
+      anchor = btn
+    end
+  end
+  page.setupRows = stepRows
+  page:Loader(function()
+    for _, r in ipairs(stepRows) do
+      local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
+      r.mark:SetText(done and "|cff4ff720Done|r" or "|cff999999To do|r")
+    end
+  end)
+
   -- Modules: on/off (takes effect after /reload)
   anchor = page:Header(anchor, "Modules")
   local reloadBtn = Options.SmallButton(page.panel, "Reload UI", 120)
@@ -289,9 +328,33 @@ function S:OnEnable()
   CreateMinimapButton()
 end
 
--- After every module had its turn at login: child pages for the ones that are off
+-- A new install's first login: one popup offering to set things up (never again, whatever they pick).
+-- Waits for the login screen to settle and for combat to end (the settings panel is protected).
+S.WELCOME_DELAY = 3
+StaticPopupDialogs.ROBOTOOLS_WELCOME = {
+  text = "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the RoboTools Preferred TSM " ..
+    "Settings and set your mail alts.",
+  button1 = "Set up", button2 = "Later", timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function() Core.SafeCall(S, "opening the setup", OpenOptions) end,
+}
+
+function S.Welcome()
+  if S.db.global.welcomed then return end
+  if InCombatLockdown() then
+    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.Welcome, "welcoming a new player after combat")
+    return
+  end
+  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  S.db.global.welcomed = true
+  StaticPopup_Show("ROBOTOOLS_WELCOME")
+end
+
+-- After every module had its turn at login: child pages for the ones that are off; the welcome on a new install
 S:RegisterEvent("PLAYER_LOGIN", function()
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and not M.enabled then CreateOffPage(M) end
+  end
+  if not S.db.global.welcomed then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
   end
 end, "adding pages for turned-off modules")

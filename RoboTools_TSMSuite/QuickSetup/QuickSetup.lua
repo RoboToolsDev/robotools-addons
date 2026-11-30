@@ -637,6 +637,15 @@ end
 -- Start up
 -- ============================================================================
 
+-- Getting started step on the Suite page: done once the Preferred settings were applied (or TSM already matches)
+ns.Suite.AddSetupStep(M, "Apply RoboTools Preferred TSM Settings",
+  function()
+    if M.db.global.applied then return true end
+    local data = M.UpgradeSnapshot(ns.QuickSetupData)
+    return data ~= nil and M.Check() and M.Preview(data).total == 0
+  end,
+  function() if M.page then M.page:Open() end end, 1)
+
 ns.Suite.AddCommand("setup", M, "Quick Setup: open its page",
   function() if M.page then M.page:Open() end end)
 
