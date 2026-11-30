@@ -9,7 +9,7 @@ local FORMAT_NAMES = { gold = "gold", percent = "%", number = "count", flag = "f
 -- One text line per tooltip line, in order (grey when off)
 local function LinesText()
   local out = {}
-  for i, line in ipairs(M.db.global.lines) do
+  for i, line in ipairs(M.Lines()) do
     local text = ("%d. %s  |cff888888(%s, %s)|r"):format(i, line.label, line.source, FORMAT_NAMES[line.format] or "?")
     out[#out + 1] = line.on and text or ("|cff666666" .. text .. " - off|r")
   end
@@ -56,7 +56,15 @@ local function CreateOptions()
   page:Loader(function() list:SetText(LinesText()) end)
   M.linesText = list
   anchor = page:Note(list, "Lines whose value is 0 or missing are hidden, and so are sources you don't have in TSM. " ..
-    "Flags (like Post to AH) only show when they're on.")
+    "Flags (like Suggest: Post Auction) only show when they're on.")
+
+  local resetBtn = Options.SmallButton(panel, "Reset lines to defaults", 200)
+  resetBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  resetBtn:SetScript("OnClick", Core.Guard(M, "resetting the tooltip lines", function()
+    M.ResetLines()
+    page:Reload()
+  end))
+  M.resetButton = resetBtn
 
   page:Register()
 end
