@@ -72,35 +72,110 @@ function UI.Opacity()
   return 0.75
 end
 
--- TSM-style flat box with a 1px border while matching TSM's theme; Blizzard's tooltip box otherwise
-local FLAT_BACKDROP = {
-  bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1,
-  insets = { left = 1, right = 1, top = 1, bottom = 1 },
-}
+-- Blizzard's tooltip box, for when the theme match is off
 local TOOLTIP_BACKDROP = {
   bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
   edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
 }
 
+-- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
+-- WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
+-- see-through color stays even). rr:SetRadius(r), rr:SetColor(r, g, b, a), rr:SetShown(v).
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle, part of the game
+local CORNERS = { -- point, texcoords of that quarter of the circle, x / y direction into the frame
+  { "TOPLEFT", 0, 0.5, 0, 0.5, 1, -1 }, { "TOPRIGHT", 0.5, 1, 0, 0.5, -1, -1 },
+  { "BOTTOMLEFT", 0, 0.5, 0.5, 1, 1, 1 }, { "BOTTOMRIGHT", 0.5, 1, 0.5, 1, -1, 1 },
+}
+
+local RoundRect = {}
+RoundRect.__index = RoundRect
+
+local function NewRoundRect(f, sublevel, inset)
+  local rr = setmetatable({ f = f, inset = inset, corners = {}, bands = {} }, RoundRect)
+  for i, c in ipairs(CORNERS) do
+    local t = f:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    t:SetTexture(CIRCLE)
+    t:SetTexCoord(c[2], c[3], c[4], c[5])
+    t:SetPoint(c[1], f, c[1], c[6] * inset, c[7] * inset)
+    rr.corners[i] = t
+  end
+  for i = 1, 3 do rr.bands[i] = f:CreateTexture(nil, "BACKGROUND", nil, sublevel) end
+  return rr
+end
+
+function RoundRect:SetRadius(r)
+  if self.radius == r then return end
+  self.radius = r
+  local f, i = self.f, self.inset
+  for _, t in ipairs(self.corners) do t:SetSize(r, r) end
+  local top, bottom, middle = self.bands[1], self.bands[2], self.bands[3]
+  top:ClearAllPoints()
+  top:SetPoint("TOPLEFT", f, "TOPLEFT", i + r, -i)
+  top:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -i - r, -i - r)
+  bottom:ClearAllPoints()
+  bottom:SetPoint("TOPLEFT", f, "BOTTOMLEFT", i + r, i + r)
+  bottom:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i - r, i)
+  middle:ClearAllPoints()
+  middle:SetPoint("TOPLEFT", f, "TOPLEFT", i, -i - r)
+  middle:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i + r)
+end
+
+function RoundRect:SetColor(r, g, b, a)
+  for _, t in ipairs(self.corners) do t:SetVertexColor(r, g, b, a) end
+  for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
+end
+
+function RoundRect:SetShown(shown)
+  for _, t in ipairs(self.corners) do t:SetShown(shown) end
+  for _, t in ipairs(self.bands) do t:SetShown(shown) end
+end
+
 local function ApplyBox(f, box)
   local themed = Theme.Enabled() and true or false
   if f.rtThemedBox ~= themed then -- only swap the backdrop when the style changes
-    f:SetBackdrop(themed and FLAT_BACKDROP or TOOLTIP_BACKDROP)
+    f:SetBackdrop(not themed and TOOLTIP_BACKDROP or nil)
     f.rtThemedBox = themed
   end
+  local rr = f.rtRound
+  if not themed then
+    if rr then
+      rr.outer:SetShown(false)
+      rr.inner:SetShown(false)
+    end
+    local r, g, b = Theme.Color(box.fill)
+    f:SetBackdropColor(r, g, b, box.alpha)
+    f:SetBackdropBorderColor(Theme.Color(box.edge or "border"))
+    return
+  end
+  if not rr then
+    rr = { outer = NewRoundRect(f, -8, 0), inner = NewRoundRect(f, -7, 1) }
+    f.rtRound = rr
+  end
   local r, g, b = Theme.Color(box.fill)
-  f:SetBackdropColor(r, g, b, box.alpha)
-  f:SetBackdropBorderColor(Theme.Color(box.edge))
+  rr.outer:SetRadius(box.radius)
+  rr.outer:SetShown(true)
+  if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
+    rr.outer:SetColor(Theme.Color(box.edge))
+    rr.inner:SetRadius(box.radius - 1)
+    rr.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
+    rr.inner:SetShown(true)
+  else
+    rr.outer:SetColor(r, g, b, box.alpha)
+    rr.inner:SetShown(false)
+  end
 end
 Theme.ApplyBoxes = function()
   for f, box in pairs(Theme.boxes) do ApplyBox(f, box) end
 end
 
--- See-through box: background in the theme's `fill` color (default the window background) at `alpha`,
--- border in `edge` (default the border color). Follows theme changes (Core.Theme.Refresh).
-function UI.Box(f, alpha, fill, edge)
+-- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
+-- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
+-- the border color; false = no outline, like TSM's windows). Blizzard's tooltip box when the theme match
+-- is off. Follows theme changes (Core.Theme.Refresh).
+function UI.Box(f, alpha, fill, edge, radius)
   if not f.SetBackdrop then return end
-  local box = { alpha = alpha, fill = fill or "bg", edge = edge or "border" }
+  if edge == nil then edge = "border" end
+  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or 4 }
   Theme.boxes[f] = box
   ApplyBox(f, box)
 end
@@ -254,51 +329,44 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
--- Plain gold < / > collapse button (text, so it shows on every client); white while hovered.
--- tipText() gives its tooltip line; onClick(self) flips the state; the tooltip follows the new state.
--- module = M, for error messages.
+-- < / > collapse button: bold and white like TSM's close X (gold while hovered); gold, white on hover,
+-- with the theme match off. tipText() gives its tooltip line; onClick(self) flips the state; the
+-- tooltip follows the new state. module = M, for error messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(16, 28)
-  UI.Box(toggle, 1, "box", "border") -- a small handle, like a tab on the window's edge
-  toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  toggle.glyph:SetPoint("CENTER", 0, 1)
-  toggle.glyph:SetTextColor(Theme.Color("accent"))
+  toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
+  toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
     Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("text"))
+    self.glyph:SetTextColor(Theme.Color(Theme.Enabled() and "accent" or "text"))
     Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(Theme.Color("accent"))
+    Theme.Text(self.glyph, "glyph")
     Tooltip.Hide()
   end)
   return toggle
 end
 
+-- Where TSM's close X sits: centered 20px below the top of its window (8px margin + a 24px title row).
+-- The toggle lines up with it, since side panels dock top to top with TSM's window.
+local TOGGLE_Y = -20
+
 -- Full width with body shown (the toggle is a handle on the outside of the right edge, so the window's
--- content doesn't have to make room for it), or a thin strip with just the toggle, centered at the top.
--- < collapses, > expands. With a label the strip's button reads "DNS >" at normal size, as wide as the strip.
-function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
+-- content doesn't have to make room for it), or a thin strip with just the toggle. < collapses, > expands.
+function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
   f:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
-  if label then
-    toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
-    toggle.glyph:SetText(collapsed and (label .. " >") or "<")
-    toggle:SetSize(collapsed and stripWidth - 4 or 18, 18)
-    -- SetFontObject resets the color
-    toggle.glyph:SetTextColor(Theme.Color(toggle:IsMouseOver() and "text" or "accent"))
-  else
-    toggle.glyph:SetText(collapsed and ">" or "<")
-  end
+  toggle.glyph:SetText(collapsed and ">" or "<")
   toggle:ClearAllPoints()
   if collapsed then
-    toggle:SetPoint("TOP", f, "TOP", 0, -4)
+    toggle:SetPoint("CENTER", f, "TOP", 0, TOGGLE_Y)
   else
-    toggle:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -6) -- overlaps the window's 1px border
+    toggle:SetPoint("LEFT", f, "TOPRIGHT", 0, TOGGLE_Y)
   end
 end
 
@@ -350,16 +418,19 @@ function UI.SidePanel(opts)
   local p = { opts = opts }
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
-  UI.Box(win, UI.Opacity())
   win:EnableMouse(true) -- don't click through to the world
   win:Hide()
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
   p.win, p.body = win, body
 
+  -- Like TSM's windows: 6px rounded corners and no outline. The toggle's handle (outside the right edge
+  -- while open) gets the same background; collapsed it sits inside the strip with none of its own.
   function p:Layout()
-    UI.ApplyCollapsed(win, body, p.toggle, opts.collapsed(), opts.width, opts.stripWidth or 24)
-    UI.Box(win, UI.Opacity())
+    local collapsed = opts.collapsed()
+    UI.ApplyCollapsed(win, body, p.toggle, collapsed, opts.width, opts.stripWidth or 24)
+    UI.Box(win, UI.Opacity(), "bg", false, 6)
+    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, 4)
   end
 
   p.toggle = UI.CollapseToggle(win,

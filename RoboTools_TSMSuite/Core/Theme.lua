@@ -173,6 +173,7 @@ local TEXT_ROLES = {
   text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall", "text" },     -- body/regular/x-small
   dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall", "textDim" },
   number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall", "text" },        -- numeric/regular/x-small
+  glyph = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "text", "GameFontNormalLarge", "accent" },  -- the < / > collapse button
 }
 Theme.TEXT_ROLES = TEXT_ROLES
 
