@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30
+
+**RoboTools TSM Suite 1.1.1**
+- Price Tooltip: hold Shift on a stack and the gold lines show the whole stack's worth (Min Buyout x20 and so on), same as TSM's own tooltip. Works in your bags, bank, reagent bag and the mailbox. Let go of Shift and it's back to per item.
+- %, counts and the Suggest lines don't change with Shift.
+
 ## 2026-11-29 (latest)
 
 **RoboTools TSM Suite 1.1.0**
