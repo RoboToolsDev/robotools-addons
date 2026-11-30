@@ -126,6 +126,7 @@ function Lang.Parse(text)
         local node = { kind = "call", value = tok.v, raw = tok.v, args = {}, pos = tok.pos }
         if Peek() and Peek().t == ")" then Fail(("%s() needs something inside"):format(tok.v), Peek()) end
         while true do
+          if not Peek() then Fail(("%s( is missing its )"):format(tok.v), tok) end
           node.args[#node.args + 1] = Expr(1)
           local sep = Peek()
           if not sep then Fail(("%s( is missing its )"):format(tok.v), tok) end
@@ -318,8 +319,10 @@ end
 
 -- The node as lines: { text, depth, node (whose value shows on the line), cond (a comparison segment),
 -- guards = { { node = if/first node, branch = n }, ... } (the line only counts when those branches are taken) }
+-- Second return: chains[ifNode] = every comparison segment shown under that node, flattened chains included,
+-- in branch order (branch n = segment n; the else is #segments + 1)
 function Python.Lines(root)
-  local lines = {}
+  local lines, chains = {}, {}
   local function Add(text, depth, node, guards, cond)
     lines[#lines + 1] = { text = text, depth = depth, node = node, guards = guards, cond = cond }
     return lines[#lines]
@@ -343,9 +346,12 @@ function Python.Lines(root)
       Add(prefix .. "(", depth, node, guards)
       local current, branch = node, 0
       local fits = function(n, extra) return #Python.Inline(n) + #extra + (depth + 1) * 2 <= Python.width end
+      local all = {}
+      chains[node] = all
       while true do
         local segs, elseNode = Lang.Chain(current)
         for j, seg in ipairs(segs) do
+          all[#all + 1] = seg
           branch = branch + 1
           Emit(seg.value, depth + 1, "", "", With(guards, { node = node, branch = branch }), "if")
           Add(("if %s %s %s"):format(Python.Inline(seg.left, "cond"), seg.op, Python.Inline(seg.right, "cond")),
@@ -391,7 +397,7 @@ function Python.Lines(root)
     end
   end
   Emit(root, 0, "", "", {})
-  return lines
+  return lines, chains
 end
 
 Lang.LANGUAGES = { Python }

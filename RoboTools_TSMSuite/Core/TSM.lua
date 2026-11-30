@@ -85,6 +85,42 @@ function TSM.CustomSources()
   return out
 end
 
+-- The player's TSM custom sources with their strings: { [name] = "string" } (read-only copy; {} if TSM
+-- stores them differently)
+function TSM.CustomSourceStrings()
+  local out = {}
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  local sources = db and db[CUSTOM_KEY]
+  if type(sources) ~= "table" then return out end
+  for name, text in pairs(sources) do
+    if type(name) == "string" and type(text) == "string" then out[name] = text end
+  end
+  return out
+end
+
+-- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
+-- TSM only reads it at load, so a write takes a /reload to show up in TSM.
+function TSM.WritableSources()
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  local sources = db[CUSTOM_KEY]
+  if type(sources) ~= "table" then
+    return nil, "TSM doesn't keep its custom sources where this version expects (built for TSM 4.15). Nothing was changed."
+  end
+  return sources
+end
+
+-- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
+function TSM.Money(copper)
+  local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
+  if ok and type(text) == "string" then return text end
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
+  if s > 0 then return ("%ds %dc"):format(s, c) end
+  return ("%dc"):format(c)
+end
+
 function TSM.GroupPath(itemString)
   local ok, path = Call("GetGroupPathByItem", itemString)
   return ok and path or nil
