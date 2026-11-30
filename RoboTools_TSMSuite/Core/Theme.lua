@@ -98,6 +98,7 @@ local ROLES = {
   box = { "neutral", 22 },     -- container/low: tabs, buttons
   boxHigh = { "neutral", 30 }, -- container/high: the open tab, a hovered button
   border = { "neutral", 40 },  -- outline/variant
+  outline = { "neutral", 70 }, -- outline/main: scrollbar thumbs
   text = { "neutral", 96 },    -- on/surface
   textDim = { "neutral", 80 }, -- on/surface/low
   accent = { ACCENT, 80 },     -- accent/main
@@ -106,6 +107,7 @@ local ROLES = {
 -- The look with the theme turned off: Blizzard's tooltip-style boxes and gold / white / grey text
 local CLASSIC = {
   bg = { 0, 0, 0 }, box = { 0, 0, 0 }, boxHigh = { 0.15, 0.15, 0.15 }, border = { 0.6, 0.6, 0.6 },
+  outline = { 0.45, 0.45, 0.45 },
   text = { 1, 1, 1 }, textDim = { 0.6, 0.6, 0.6 }, accent = { 1, 0.82, 0 },
 }
 Theme.CLASSIC = CLASSIC
