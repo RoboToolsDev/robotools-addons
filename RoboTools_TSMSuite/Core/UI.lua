@@ -130,24 +130,67 @@ function UI.Button(parent, width, height)
   return b
 end
 
--- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
--- list update and whenever the scroll area resizes or shows; the scroll template re-shows the bar when
--- the range changes, so that's hooked too. Height 0 = not laid out yet; OnSizeChanged rechecks.
+-- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
+-- as the share of the list you can see. Checked on every list update and whenever the scroll area
+-- resizes or shows. Height 0 = not laid out yet; OnSizeChanged rechecks.
 function UI.FitScrollBar(sf)
   local sb, h = sf.ScrollBar, sf:GetHeight()
   if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
-  local overflow = (sf.contentH or 0) > h + 1
+  local content = sf.contentH or 0
+  local overflow = content > h + 1
   sb:SetShown(overflow)
-  if not overflow then sf:SetVerticalScroll(0) end
+  if not overflow then
+    sf:SetVerticalScroll(0)
+    return
+  end
+  local range = content - h
+  sb:SetMinMaxValues(0, range)
+  if sb.thumb then sb.thumb:SetHeight(math.max(20, h * h / content)) end
+  local v = sb:GetValue()
+  if type(v) == "number" and v > range then sb:SetValue(range) end
 end
 
--- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame.
+local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows
+
+-- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
+-- ~10px on its right for the scrollbar. TSM-style scrollbar: a thin thumb in the theme's outline color
+-- (lighter while hovered); the mouse wheel scrolls.
 function UI.ScrollList(parent, width)
-  local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(width, 1)
   scroll:SetScrollChild(child)
-  scroll:HookScript("OnScrollRangeChanged", UI.FitScrollBar)
+
+  local bar = CreateFrame("Slider", nil, scroll)
+  bar:SetOrientation("VERTICAL")
+  bar:SetWidth(SCROLLBAR_WIDTH)
+  bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 4, 0)
+  bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 4, 0)
+  bar:SetHitRectInsets(-6, -6, 0, 0) -- easier to grab than 4px
+  bar:SetValueStep(1)
+  if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+  local thumb = bar:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(SCROLLBAR_WIDTH, 20)
+  bar:SetThumbTexture(thumb)
+  bar.thumb = thumb
+  local function Paint(hover)
+    thumb:SetColorTexture(Theme.Color(hover and "textDim" or "outline"))
+  end
+  bar:SetScript("OnEnter", function() Paint(true) end)
+  bar:SetScript("OnLeave", function() Paint(false) end)
+  bar:SetScript("OnValueChanged", function(_, v) scroll:SetVerticalScroll(v) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  bar:Hide()
+  scroll.ScrollBar = bar
+
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local sb = self.ScrollBar
+    if not sb:IsShown() then return end
+    local _, max = sb:GetMinMaxValues()
+    sb:SetValue(math.min(math.max(sb:GetValue() - delta * SCROLL_STEP, 0), max or 0))
+  end)
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
   return scroll, child
@@ -215,8 +258,9 @@ end
 -- tipText() gives its tooltip line; onClick(self) flips the state; the tooltip follows the new state.
 -- module = M, for error messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
-  local toggle = CreateFrame("Button", nil, parent)
-  toggle:SetSize(18, 18)
+  local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
+  toggle:SetSize(16, 28)
+  UI.Box(toggle, 1, "box", "border") -- a small handle, like a tab on the window's edge
   toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   toggle.glyph:SetPoint("CENTER", 0, 1)
   toggle.glyph:SetTextColor(Theme.Color("accent"))
@@ -235,7 +279,8 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   return toggle
 end
 
--- Full width with body shown, or a thin strip with just the toggle, centered at the top.
+-- Full width with body shown (the toggle is a handle on the outside of the right edge, so the window's
+-- content doesn't have to make room for it), or a thin strip with just the toggle, centered at the top.
 -- < collapses, > expands. With a label the strip's button reads "DNS >" at normal size, as wide as the strip.
 function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
   f:SetWidth(collapsed and stripWidth or width)
@@ -253,7 +298,7 @@ function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
   if collapsed then
     toggle:SetPoint("TOP", f, "TOP", 0, -4)
   else
-    toggle:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -4)
+    toggle:SetPoint("TOPLEFT", f, "TOPRIGHT", -1, -6) -- overlaps the window's 1px border
   end
 end
 

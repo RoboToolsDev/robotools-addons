@@ -33,6 +33,7 @@ local M = Core:NewModule("CraftLinks", {
 ns.CraftLinks = M
 
 local COL_W, ROW_H = 280, 20
+local LIST_W = COL_W - 24 -- 8px padding left, then the list, its thin scrollbar and 8px on the right
 
 local panel, win, body, scroll, child, emptyText, statusText -- panel = the side panel (Core.UI.SidePanel)
 local rows = {}
@@ -268,7 +269,7 @@ end
 
 local function GetRow(i)
   if rows[i] then return rows[i] end
-  local row = UI.ListRow(child, COL_W - 40, ROW_H, { inset = 2, highlight = true, module = M })
+  local row = UI.ListRow(child, LIST_W, ROW_H, { inset = 2, highlight = true, module = M })
   row:SetScript("OnClick", Core.Guard(M, "putting a craft's mats in the chat box", function(self)
     if self.q then LinkFor(self.q.recipe, IsShiftKeyDown()) end
   end))
@@ -346,9 +347,9 @@ local function CreateWindow()
   if hint.SetMaxLines then hint:SetMaxLines(0) end -- 0 = no limit
   hint:SetText("Left-click: Link mats for the queued amount.\nShift-Left-click: Link mats for single craft.")
 
-  scroll, child = UI.ScrollList(body, COL_W - 40)
+  scroll, child = UI.ScrollList(body, LIST_W)
   scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
-  scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 40)
+  scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -16, 40)
 
   emptyText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   emptyText:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -4)

@@ -10,7 +10,7 @@ local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 local KINDS = M.KINDS
 
 local WIN_W, ROW_H = 280, 20
-local LIST_W = WIN_W - 44 -- room for the scrollbar
+local LIST_W = WIN_W - 24 -- 8px padding left, then the list, its thin scrollbar and 8px on the right
 local BOTTOM_SHARE = 0.35 -- Do Not Send gets this much of the list space
 local watcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)
@@ -192,7 +192,7 @@ local function CreateWindow()
     M.Redraw()
   end, M)
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -6)
-  tabs:SetPoint("RIGHT", body, "RIGHT", -26, 0) -- room for the collapse button
+  tabs:SetPoint("RIGHT", body, "RIGHT", -8, 0) -- lines up with the Send button
 
   altText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   altText:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 2, -6)
@@ -223,11 +223,11 @@ local function CreateWindow()
 
   sendList = UI.SectionList(body, LIST_W, MakeRow)
   sendList.scroll:SetPoint("TOPLEFT", sendHeader, "BOTTOMLEFT", -2, -4)
-  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", WIN_W - 38, 6)
+  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", WIN_W - 26, 6)
 
   heldList = UI.SectionList(body, LIST_W, MakeRow)
   heldList.scroll:SetPoint("TOPLEFT", heldHeader, "BOTTOMLEFT", -2, -4)
-  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 8)
+  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -16, 8)
   -- Sits right under the last held-back item (in the list, so it scrolls with it).
   -- Fixed width + word wrap so it wraps instead of cutting off.
   local note = Theme.Text(heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
