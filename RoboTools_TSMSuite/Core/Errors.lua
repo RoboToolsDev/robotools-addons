@@ -1,7 +1,9 @@
 -- RoboToolsCore: error capture. Every way into our code (events, startup, clicks, tooltips, window
 -- updates, options, slash commands) runs through Core.SafeCall, so a Lua error never fails silently:
 --   * it's saved to the error log (RoboTools_TSMSuiteDB.errors, last MAX_SAVED, repeats counted),
---     with the time, versions, what the module was doing, the message and the stack;
+--     with the time, versions, what the module was doing, the message and the stack. The log survives
+--     closing the game; at login anything older than KEEP_DAYS drops off, and the report shows this
+--     session's errors first, so it never needs clearing by hand;
 --   * chat gets one red line the first time each error happens in a session, naming the module and
 --     what it was doing, and pointing at /robotools errors (a copyable report for bug reports);
 --   * the game's error handler still gets it (BugSack / BugGrabber, or Blizzard's popup if
@@ -15,9 +17,12 @@ local Errors = {}
 Core.Errors = Errors
 
 local MAX_SAVED = 20 -- errors kept in the saved log
+local KEEP_DAYS = 7 -- older saved errors drop off at login
 local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
 local seen = {} -- this session: key -> times seen
 local pending = {} -- errors from before the saved settings were ready (saved once they are)
+local Time = time or (os and os.time)
+Errors.KEEP_DAYS = KEEP_DAYS
 
 local function Now()
   local fn = date or (os and os.date)
@@ -62,7 +67,7 @@ local function Save(entry)
   end
   for i, e in ipairs(log) do
     if e.key == entry.key then -- same error again: count it, move it to the top
-      e.count, e.time = (e.count or 1) + 1, entry.time
+      e.count, e.time, e.t, e.version = (e.count or 1) + 1, entry.time, entry.t, entry.version
       table.remove(log, i)
       table.insert(log, 1, e)
       return
@@ -72,8 +77,21 @@ local function Save(entry)
   while #log > MAX_SAVED do table.remove(log) end
 end
 
--- Called once the saved settings exist: anything caught earlier goes into the log
+-- Drops saved errors older than KEEP_DAYS (and ones from before errors had a timestamp)
+local function Prune(log)
+  local now = Time and Time()
+  if not now then return end
+  for i = #log, 1, -1 do
+    local t = log[i].t
+    if type(t) ~= "number" or now - t > KEEP_DAYS * 86400 then table.remove(log, i) end
+  end
+end
+
+-- Called once at login, when the saved settings exist: old errors drop off, and anything caught
+-- before then goes into the log
 function Errors.Flush()
+  local log = Log()
+  if log then Prune(log) end
   local early = pending
   pending = {}
   for _, entry in ipairs(early) do Save(entry) end
@@ -88,8 +106,8 @@ function Errors.Record(owner, context, message, stack, quiet)
   local count = (seen[key] or 0) + 1
   seen[key] = count
   local version = Errors.Versions()
-  Save({ key = key, time = Now(), version = version, module = name, context = context,
-    message = message, stack = stack, count = 1 })
+  Save({ key = key, time = Now(), t = Time and Time() or nil, version = version, module = name,
+    context = context, message = message, stack = stack, count = 1 })
   if count == 1 and not quiet then
     print(("|cffff5555%s hit an error while %s.|r It's saved: type |cffffd100/robotools errors|r to see or copy it.")
       :format(name, context or "running"))
@@ -125,8 +143,18 @@ end
 -- The report (/robotools errors): plain text to copy into a bug report
 -- ============================================================================
 
+-- Every saved error, newest first
 function Errors.List()
   return Log() or pending
+end
+
+-- The saved errors split into this session's and earlier ones (both newest first)
+function Errors.Split()
+  local now, earlier = {}, {}
+  for _, e in ipairs(Errors.List()) do
+    if seen[e.key] then now[#now + 1] = e else earlier[#earlier + 1] = e end
+  end
+  return now, earlier
 end
 
 function Errors.Clear()
@@ -136,26 +164,36 @@ function Errors.Clear()
 end
 
 function Errors.Report()
-  local list = Errors.List()
+  local now, earlier = Errors.Split()
   local version, wow, tsm = Errors.Versions()
   local lines = {
-    ("RoboTools TSM Suite %s error log: %d saved"):format(version, #list),
+    ("RoboTools TSM Suite %s error log: %d this session, %d earlier (last %d days)"):format(version, #now,
+      #earlier, KEEP_DAYS),
     ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: github.com/RoboToolsDev/robotools-addons/issues",
   }
-  if #list == 0 then
+  local n = 0
+  local function Section(title, list)
+    if #list == 0 then return end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "== " .. title .. " =="
+    for _, e in ipairs(list) do
+      n = n + 1
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(n, e.time or "?", e.module or "?",
+        e.context or "running", (e.count or 1) > 1 and ("  x" .. e.count) or "", e.version or "?")
+      lines[#lines + 1] = "Error: " .. tostring(e.message)
+      if e.stack and e.stack ~= "" then
+        lines[#lines + 1] = "Stack:"
+        for line in tostring(e.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+      end
+    end
+  end
+  if #now + #earlier == 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "No errors saved."
   end
-  for i, e in ipairs(list) do
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(i, e.time or "?", e.module or "?",
-      e.context or "running", (e.count or 1) > 1 and ("  x" .. e.count) or "", e.version or "?")
-    lines[#lines + 1] = "Error: " .. tostring(e.message)
-    if e.stack and e.stack ~= "" then
-      lines[#lines + 1] = "Stack:"
-      for line in tostring(e.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
-    end
-  end
+  Section("This session", now)
+  Section("Earlier", earlier)
   return table.concat(lines, "\n")
 end

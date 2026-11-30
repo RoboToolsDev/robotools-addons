@@ -224,8 +224,13 @@ local function CreateOptions()
   local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   errorsText:SetPoint("LEFT", errorsBtn, "RIGHT", 10, 0)
   page:Loader(function()
-    local n = #Core.Errors.List()
-    errorsText:SetText(n == 0 and "No errors saved." or (n == 1 and "1 error saved." or (n .. " errors saved.")))
+    local now, earlier = Core.Errors.Split()
+    local text = #now == 0 and "No errors this session." or
+      (#now == 1 and "1 error this session." or (#now .. " errors this session."))
+    if #earlier > 0 then
+      text = text .. (" |cff888888(%d from the last %d days)|r"):format(#earlier, Core.Errors.KEEP_DAYS)
+    end
+    errorsText:SetText(text)
   end)
 
   page:Loader(UpdateReload)
