@@ -131,7 +131,10 @@ function Options.NewPage(M, opts)
     end)
   end
 
+  -- Fills in the saved values each time the page opens. Frames start shown, so hide it now, or the
+  -- first open isn't a hidden -> shown change and OnShow wouldn't run (the page would open empty).
   outer:SetScript("OnShow", function() page:Reload() end)
+  outer:Hide()
   return page
 end
 
