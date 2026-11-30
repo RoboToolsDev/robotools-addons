@@ -65,43 +65,220 @@ end
 local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
+local Theme = Core.Theme
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
   return 0.75
 end
 
--- See-through tooltip-style box (black background at `alpha`, grey border)
-function UI.Box(f, alpha)
-  if not f.SetBackdrop then return end
-  f:SetBackdrop({
-    bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    edgeSize = 12,
-    insets = { left = 3, right = 3, top = 3, bottom = 3 },
-  })
-  f:SetBackdropColor(0, 0, 0, alpha)
-  f:SetBackdropBorderColor(0.6, 0.6, 0.6)
+-- Blizzard's tooltip box, for when the theme match is off
+local TOOLTIP_BACKDROP = {
+  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+  edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
+}
+
+-- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
+-- WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
+-- see-through color stays even). rr:SetRadius(r), rr:SetColor(r, g, b, a), rr:SetShown(v).
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle, part of the game
+local CORNERS = { -- point, texcoords of that quarter of the circle, x / y direction into the frame
+  { "TOPLEFT", 0, 0.5, 0, 0.5, 1, -1 }, { "TOPRIGHT", 0.5, 1, 0, 0.5, -1, -1 },
+  { "BOTTOMLEFT", 0, 0.5, 0.5, 1, 1, 1 }, { "BOTTOMRIGHT", 0.5, 1, 0.5, 1, -1, 1 },
+}
+
+local RoundRect = {}
+RoundRect.__index = RoundRect
+
+local function NewRoundRect(f, sublevel, inset)
+  local rr = setmetatable({ f = f, inset = inset, corners = {}, bands = {} }, RoundRect)
+  for i, c in ipairs(CORNERS) do
+    local t = f:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    t:SetTexture(CIRCLE)
+    t:SetTexCoord(c[2], c[3], c[4], c[5])
+    t:SetPoint(c[1], f, c[1], c[6] * inset, c[7] * inset)
+    rr.corners[i] = t
+  end
+  for i = 1, 3 do rr.bands[i] = f:CreateTexture(nil, "BACKGROUND", nil, sublevel) end
+  return rr
 end
 
--- Scrollbar only when the list (scroll.contentH) is taller than the space it has. Checked on every
--- list update and whenever the scroll area resizes or shows; the scroll template re-shows the bar when
--- the range changes, so that's hooked too. Height 0 = not laid out yet; OnSizeChanged rechecks.
+function RoundRect:SetRadius(r)
+  if self.radius == r then return end
+  self.radius = r
+  local f, i = self.f, self.inset
+  for _, t in ipairs(self.corners) do t:SetSize(r, r) end
+  local top, bottom, middle = self.bands[1], self.bands[2], self.bands[3]
+  top:ClearAllPoints()
+  top:SetPoint("TOPLEFT", f, "TOPLEFT", i + r, -i)
+  top:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -i - r, -i - r)
+  bottom:ClearAllPoints()
+  bottom:SetPoint("TOPLEFT", f, "BOTTOMLEFT", i + r, i + r)
+  bottom:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i - r, i)
+  middle:ClearAllPoints()
+  middle:SetPoint("TOPLEFT", f, "TOPLEFT", i, -i - r)
+  middle:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i + r)
+end
+
+-- self.square = { TOPRIGHT = true, ... }: those corners are drawn square (where two boxes join)
+function RoundRect:SetColor(r, g, b, a)
+  for i, t in ipairs(self.corners) do
+    local c = CORNERS[i]
+    if self.square and self.square[c[1]] then
+      t:SetVertexColor(1, 1, 1, 1)
+      t:SetColorTexture(r, g, b, a)
+    else
+      t:SetTexture(CIRCLE)
+      t:SetTexCoord(c[2], c[3], c[4], c[5])
+      t:SetVertexColor(r, g, b, a)
+    end
+  end
+  for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
+end
+
+function RoundRect:SetShown(shown)
+  for _, t in ipairs(self.corners) do t:SetShown(shown) end
+  for _, t in ipairs(self.bands) do t:SetShown(shown) end
+end
+
+local function ApplyBox(f, box)
+  local themed = Theme.Enabled() and true or false
+  if f.rtThemedBox ~= themed then -- only swap the backdrop when the style changes
+    f:SetBackdrop(not themed and TOOLTIP_BACKDROP or nil)
+    f.rtThemedBox = themed
+  end
+  local rr = f.rtRound
+  if not themed then
+    if rr then
+      rr.outer:SetShown(false)
+      rr.inner:SetShown(false)
+    end
+    local r, g, b = Theme.Color(box.fill)
+    f:SetBackdropColor(r, g, b, box.alpha)
+    f:SetBackdropBorderColor(Theme.Color(box.edge or "border"))
+    return
+  end
+  if not rr then
+    rr = { outer = NewRoundRect(f, -8, 0), inner = NewRoundRect(f, -7, 1) }
+    f.rtRound = rr
+  end
+  local r, g, b = Theme.Color(box.fill)
+  rr.outer.square, rr.inner.square = box.square, box.square
+  rr.outer:SetRadius(box.radius)
+  rr.outer:SetShown(true)
+  if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
+    rr.outer:SetColor(Theme.Color(box.edge))
+    rr.inner:SetRadius(box.radius - 1)
+    rr.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
+    rr.inner:SetShown(true)
+  else
+    rr.outer:SetColor(r, g, b, box.alpha)
+    rr.inner:SetShown(false)
+  end
+end
+Theme.ApplyBoxes = function()
+  for f, box in pairs(Theme.boxes) do ApplyBox(f, box) end
+end
+
+-- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
+-- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
+-- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
+-- corners square (where two boxes join). Blizzard's tooltip box when the theme match is off. Follows
+-- theme changes (Core.Theme.Refresh).
+function UI.Box(f, alpha, fill, edge, radius, square)
+  if not f.SetBackdrop then return end
+  if edge == nil then edge = "border" end
+  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or 4, square = square }
+  Theme.boxes[f] = box
+  ApplyBox(f, box)
+end
+
+-- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
+-- hovered, dim text while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
+-- OnLeave so the hover look stays.
+function UI.Button(parent, width, height)
+  local b = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
+  b:SetSize(width, height or 22)
+  local label = b:CreateFontString(nil, "ARTWORK")
+  Theme.Text(label, "title")
+  label:SetPoint("CENTER", 0, 0)
+  b:SetFontString(label)
+  b.label = label
+  local function Paint(hover)
+    local enabled = b:IsEnabled()
+    UI.Box(b, 1, hover and enabled and "boxHigh" or "box", "border")
+    label:SetTextColor(Theme.Color(enabled and (Theme.Enabled() and "text" or "accent") or "textDim"))
+  end
+  b:SetScript("OnEnter", function() Paint(true) end)
+  b:SetScript("OnLeave", function() Paint(false) end)
+  b:SetScript("OnEnable", function() Paint(false) end)
+  b:SetScript("OnDisable", function() Paint(false) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  return b
+end
+
+-- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
+-- as the share of the list you can see. Checked on every list update and whenever the scroll area
+-- resizes or shows. Height 0 = not laid out yet; OnSizeChanged rechecks.
 function UI.FitScrollBar(sf)
   local sb, h = sf.ScrollBar, sf:GetHeight()
   if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
-  local overflow = (sf.contentH or 0) > h + 1
+  local content = sf.contentH or 0
+  local overflow = content > h + 1
   sb:SetShown(overflow)
-  if not overflow then sf:SetVerticalScroll(0) end
+  if not overflow then
+    sf:SetVerticalScroll(0)
+    return
+  end
+  local range = content - h
+  sb:SetMinMaxValues(0, range)
+  if sb.thumb then sb.thumb:SetHeight(math.max(20, h * h / content)) end
+  local v = sb:GetValue()
+  if type(v) == "number" and v > range then sb:SetValue(range) end
 end
 
--- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame.
+local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows
+
+-- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
+-- ~10px on its right for the scrollbar. TSM-style scrollbar: a thin thumb in the theme's outline color
+-- (lighter while hovered); the mouse wheel scrolls.
 function UI.ScrollList(parent, width)
-  local scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+  local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(width, 1)
   scroll:SetScrollChild(child)
-  scroll:HookScript("OnScrollRangeChanged", UI.FitScrollBar)
+
+  local bar = CreateFrame("Slider", nil, scroll)
+  bar:SetOrientation("VERTICAL")
+  bar:SetWidth(SCROLLBAR_WIDTH)
+  bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 4, 0)
+  bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 4, 0)
+  bar:SetHitRectInsets(-6, -6, 0, 0) -- easier to grab than 4px
+  bar:SetValueStep(1)
+  if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
+  local thumb = bar:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(SCROLLBAR_WIDTH, 20)
+  bar:SetThumbTexture(thumb)
+  bar.thumb = thumb
+  local function Paint(hover)
+    thumb:SetColorTexture(Theme.Color(hover and "textDim" or "outline"))
+  end
+  bar:SetScript("OnEnter", function() Paint(true) end)
+  bar:SetScript("OnLeave", function() Paint(false) end)
+  bar:SetScript("OnValueChanged", function(_, v) scroll:SetVerticalScroll(v) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  bar:Hide()
+  scroll.ScrollBar = bar
+
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local sb = self.ScrollBar
+    if not sb:IsShown() then return end
+    local _, max = sb:GetMinMaxValues()
+    sb:SetValue(math.min(math.max(sb:GetValue() - delta * SCROLL_STEP, 0), max or 0))
+  end)
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
   return scroll, child
@@ -121,14 +298,15 @@ function UI.GlyphButton(parent, size, tipText, module)
   b:SetSize(size, size)
   b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   b.glyph:SetPoint("CENTER", 0, 1)
+  b.glyph:SetTextColor(Theme.Color("accent"))
   b:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(1, 1, 1)
+    self.glyph:SetTextColor(Theme.Color("text"))
     if tipText then
       Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end, { module = module })
     end
   end)
   b:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(1, 0.82, 0)
+    self.glyph:SetTextColor(Theme.Color("accent"))
     Tooltip.Hide()
   end)
   return b
@@ -154,9 +332,9 @@ function UI.ListRow(parent, width, height, opts)
   else
     row.icon:SetPoint("LEFT", inset, 0)
   end
-  row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
   row.count:SetPoint("RIGHT", row, "RIGHT", -inset, 0)
-  row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetPoint("LEFT", row.icon, "RIGHT", 4, 0)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
@@ -164,47 +342,46 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
--- Plain gold < / > collapse button (text, so it shows on every client); white while hovered.
--- tipText() gives its tooltip line; onClick(self) flips the state; the tooltip follows the new state.
--- module = M, for error messages.
+-- < / > collapse button: bold and white like TSM's close X (gold while hovered); gold, white on hover,
+-- with the theme match off. tipText() gives its tooltip line; onClick(self) flips the state; the
+-- tooltip follows the new state. module = M, for error messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
-  local toggle = CreateFrame("Button", nil, parent)
-  toggle:SetSize(18, 18)
-  toggle.glyph = toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  toggle.glyph:SetPoint("CENTER", 0, 1)
+  local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
+  toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
+  toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
+  toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
     Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(1, 1, 1)
+    self.glyph:SetTextColor(Theme.Color(Theme.Enabled() and "accent" or "text"))
     Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(1, 0.82, 0)
+    Theme.Text(self.glyph, "glyph")
     Tooltip.Hide()
   end)
   return toggle
 end
 
--- Full width with body shown, or a thin strip with just the toggle, centered at the top.
--- < collapses, > expands. With a label the strip's button reads "DNS >" at normal size, as wide as the strip.
-function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth, label)
+-- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
+-- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
+local TOGGLE_W, TOGGLE_H = 18, 40
+
+-- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
+-- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
+-- < collapses, > expands.
+function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
   f:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
-  if label then
-    toggle.glyph:SetFontObject(collapsed and "GameFontNormal" or "GameFontNormalLarge")
-    toggle.glyph:SetText(collapsed and (label .. " >") or "<")
-    toggle:SetSize(collapsed and stripWidth - 4 or 18, 18)
-    if toggle:IsMouseOver() then toggle.glyph:SetTextColor(1, 1, 1) end -- SetFontObject resets the hover color
-  else
-    toggle.glyph:SetText(collapsed and ">" or "<")
-  end
+  toggle.glyph:SetText(collapsed and ">" or "<")
+  toggle:SetSize(TOGGLE_W, TOGGLE_H)
   toggle:ClearAllPoints()
   if collapsed then
-    toggle:SetPoint("TOP", f, "TOP", 0, -4)
+    toggle:SetPoint("TOP", f, "TOP", 0, 0)
   else
-    toggle:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -4)
+    toggle:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 0)
   end
 end
 
@@ -256,16 +433,21 @@ function UI.SidePanel(opts)
   local p = { opts = opts }
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
-  UI.Box(win, UI.Opacity())
   win:EnableMouse(true) -- don't click through to the world
   win:Hide()
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
   p.win, p.body = win, body
 
+  -- Like TSM's windows: 6px rounded corners and no outline. While open, the toggle is a tab joined to
+  -- the window's top-right (those corners square, so they read as one shape) in the same background;
+  -- collapsed it sits inside the strip with no background of its own.
+  local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
   function p:Layout()
-    UI.ApplyCollapsed(win, body, p.toggle, opts.collapsed(), opts.width, opts.stripWidth or 24)
-    if win.SetBackdropColor then win:SetBackdropColor(0, 0, 0, UI.Opacity()) end
+    local collapsed = opts.collapsed()
+    UI.ApplyCollapsed(win, body, p.toggle, collapsed, opts.width, opts.stripWidth or 24)
+    UI.Box(win, UI.Opacity(), "bg", false, 6, not collapsed and JOIN_WINDOW or nil)
+    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, 6, JOIN_TAB)
   end
 
   p.toggle = UI.CollapseToggle(win,
@@ -278,6 +460,7 @@ function UI.SidePanel(opts)
 
   function p:Dock(target)
     if target then
+      Theme.Refresh() -- picks up a theme switched in TSM since the last time
       UI.DockRight(win, target)
       win:Show()
       p:Layout()
@@ -316,9 +499,9 @@ function UI.ShowCopyWindow(title, text)
     copyWin:SetScript("OnDragStop", copyWin.StopMovingOrSizing)
     if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsCopyWindow") end -- Esc closes it
 
-    copyWin.title = copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    copyWin.title = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
     copyWin.title:SetPoint("TOPLEFT", 12, -10)
-    local hint = copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    local hint = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
     hint:SetPoint("TOPRIGHT", -36, -12)
     hint:SetText("Ctrl+A then Ctrl+C to copy")
     local close = CreateFrame("Button", nil, copyWin, "UIPanelCloseButton")
@@ -363,14 +546,14 @@ function UI.TabBar(parent, tabs, onSelect, module)
     local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
     b.key = tab.key
     b:SetHeight(22)
-    b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    b.text = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(tab.label)
     b:SetScript("OnClick", function(self)
       Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
     end)
     b:SetScript("OnEnter", function(self)
-      if not self.selected then self.text:SetTextColor(1, 1, 1) end
+      if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
       if tab.tip then
         Tooltip.Show(self, function(tt)
           tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
@@ -400,13 +583,12 @@ function UI.TabBar(parent, tabs, onSelect, module)
     self.selected = key
     for _, b in ipairs(self.buttons) do
       b.selected = b.key == key
-      UI.Box(b, b.selected and 0.9 or 0.35)
-      if b.SetBackdropBorderColor then
-        if b.selected then b:SetBackdropBorderColor(1, 0.82, 0) else b:SetBackdropBorderColor(0.4, 0.4, 0.4) end
-      end
-      if b.selected then b.text:SetTextColor(1, 0.82, 0) else b.text:SetTextColor(0.6, 0.6, 0.6) end
+      -- open tab: brighter box with a gold border and gold text; the others dim
+      UI.Box(b, b.selected and 0.9 or 0.35, b.selected and "boxHigh" or "box", b.selected and "accent" or "border")
+      b.text:SetTextColor(Theme.Color(b.selected and "accent" or "textDim"))
     end
   end
+  Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
   return bar
 end
 
@@ -418,7 +600,7 @@ end
 function UI.SectionList(parent, width, makeRow)
   local scroll, child = UI.ScrollList(parent, width)
   local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
-  list.empty = child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  list.empty = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
@@ -426,7 +608,7 @@ function UI.SectionList(parent, width, makeRow)
   local function Header(i)
     local h = list.headers[i]
     if not h then
-      h = child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      h = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
       h:SetJustifyH("LEFT")
       list.headers[i] = h
     end

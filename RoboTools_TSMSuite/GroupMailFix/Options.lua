@@ -18,6 +18,8 @@ local function PrintStatus()
   for _, kind in ipairs(KINDS) do
     M:Print(("  %s: %s -> %s"):format(kind.label, M.GetFlag(kind), M.GetAlt(kind) or "not set"))
   end
+  local vendor = M.GetFlag(M.VENDOR)
+  M:Print("  Vendor (kept in bags): " .. (vendor ~= "" and vendor or "off"))
   M:Print("  Do Not Mail groups: " .. (M.DnmText() ~= "" and M.DnmText() or "none"))
   M:Print("  Skip ungrouped items: " .. (p.skipUngrouped and "on" or "off"))
 end
@@ -74,7 +76,7 @@ local function CreateOptions()
     "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
     "Esc undoes typing; checkboxes save instantly. " ..
     "At the mailbox, - holds an item back and + sends a held-back one, until you log out or /reload. " ..
-    "Do Not Send lists flagged items held back by the rules below.")
+    "Do Not Send lists flagged items held back by the rules below, and items to vendor.")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
@@ -108,7 +110,22 @@ local function CreateOptions()
       function(v) M.SetFlag(kind, v) end,
       function(fs) CheckFlag(fs, M.GetFlag(kind)) end)
   end
-  anchor = page:Note(anchor, "Any TSM custom source that returns 1 to send. Leave blank to reset to the default. " ..
+  local vendor = M.VENDOR
+  anchor = page:EditRow(anchor, "Vendor flag source",
+    function() return M.GetFlag(vendor) end,
+    function(v) M.SetFlag(vendor, v) end,
+    function(fs)
+      local flag = M.GetFlag(vendor)
+      if flag == "" then
+        fs:SetText("Off")
+        fs:SetTextColor(0.6, 0.6, 0.6)
+      else
+        CheckFlag(fs, flag)
+      end
+    end)
+  anchor = page:Note(anchor, "Any TSM custom source that returns 1 to send. Leave AH or DE blank to reset it to " ..
+    "the default. Items the Vendor flag marks stay in your bags (Do Not Send > Vendor), even if AH or DE marks " ..
+    "them too; leave it blank to turn that off. " ..
     "Profiles, the panel background and the minimap button are on the RoboTools TSM Suite page.")
 
   page:Register()

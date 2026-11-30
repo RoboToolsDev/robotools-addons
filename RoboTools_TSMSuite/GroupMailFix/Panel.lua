@@ -1,15 +1,16 @@
 -- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to AH alt /
--- Mail to DE alt): Items to Send on top (~65%), Do Not Send (Ignored items) below (~35%).
+-- Mail to DE alt): Items to Send on top (~65%), Do Not Send (Ignored items) below (~35%), with
+-- Grouped items ignored / Ungrouped / Do Not Mail / Vendor sections.
 -- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
 -- mail window is showing (Blizzard's or TSM's).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
-local UI, Item, Tooltip = Core.UI, Core.Item, Core.Tooltip
+local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 local KINDS = M.KINDS
 
 local WIN_W, ROW_H = 280, 20
-local LIST_W = WIN_W - 44 -- room for the scrollbar
+local LIST_W = WIN_W - 24 -- 8px padding left, then the list, its thin scrollbar and 8px on the right
 local BOTTOM_SHARE = 0.35 -- Do Not Send gets this much of the list space
 local watcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)
@@ -37,19 +38,22 @@ local function CountText(g)
   return "x" .. g.count
 end
 
-local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail" }
+local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail", vendor = "Vendor" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(g)
   local why
-  if g.why == "dnm" then
+  if g.why == "vendor" then
+    why = ("Your vendor flag (%s) says to vendor it now."):format(M.GetFlag(M.VENDOR))
+  elseif g.why == "dnm" then
     why = ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
   elseif g.why == "ungrouped" then
     why = "It's not in any TSM group and \"Skip ungrouped items\" is on."
   else
     why = "You held it back with -."
   end
-  return why .. " Flagged for " .. table.concat(g.kinds or {}, ", ") .. "."
+  if g.kinds and #g.kinds > 0 then why = why .. " Flagged for " .. table.concat(g.kinds, ", ") .. "." end
+  return why
 end
 
 -- What the row's + / - does, for its tooltip
@@ -144,11 +148,21 @@ function M.Redraw()
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, "Nothing to send in this tab.")
+  -- DE tab: Do Not Send only lists BoE gear (what the DE alt disenchants)
+  local function Held(list)
+    if not kind.heldBoEOnly then return list end
+    local boe = {}
+    for _, e in ipairs(list) do
+      if e.boe then boe[#boe + 1] = e end
+    end
+    return boe
+  end
   heldList:Set({
-    Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held"),
-    Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held"),
-    Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held"),
-  }, "Nothing is being held back.")
+    Section("held", "grouped", "Grouped items ignored", Held(view.ignored.grouped), "held"),
+    Section("held", "ungrouped", "Ungrouped", Held(view.ignored.ungrouped), "held"),
+    Section("held", "dnm", "Do Not Mail", Held(view.ignored.dnm), "held"),
+    Section("held", "vendor", "Vendor", Held(view.ignored.vendor), "held"),
+  }, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")
   panel:Layout()
 end
 
@@ -178,19 +192,18 @@ local function CreateWindow()
     M.Redraw()
   end, M)
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -6)
-  tabs:SetPoint("RIGHT", body, "RIGHT", -26, 0) -- room for the collapse button
+  tabs:SetPoint("RIGHT", body, "RIGHT", -8, 0) -- lines up with the Send button
 
-  altText = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  altText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   altText:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 2, -6)
   altText:SetPoint("RIGHT", body, "RIGHT", -8, 0)
   altText:SetJustifyH("LEFT")
   altText:SetWordWrap(false)
 
-  send = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
-  send:SetSize(WIN_W - 16, 22)
+  send = UI.Button(body, WIN_W - 16, 22)
   send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
   send:SetScript("OnClick", Core.Guard(M, "sending a mail", function() M.SendBatch(M.OpenKind()) end))
-  send:SetScript("OnEnter", function(self)
+  send:HookScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
       local kind = M.OpenKind()
       local view = M.View()
@@ -198,26 +211,26 @@ local function CreateWindow()
       M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
     end, { module = M, context = "previewing the next mail" })
   end)
-  send:SetScript("OnLeave", Tooltip.Hide)
+  send:HookScript("OnLeave", Tooltip.Hide)
 
-  local sendHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  local sendHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   sendHeader:SetPoint("TOPLEFT", send, "BOTTOMLEFT", 2, -8)
   sendHeader:SetText("Items to Send")
 
-  heldHeader = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  heldHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 10, 130) -- until the window has a height
   heldHeader:SetText("Do Not Send (Ignored items)")
 
   sendList = UI.SectionList(body, LIST_W, MakeRow)
   sendList.scroll:SetPoint("TOPLEFT", sendHeader, "BOTTOMLEFT", -2, -4)
-  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", WIN_W - 38, 6)
+  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", WIN_W - 26, 6)
 
   heldList = UI.SectionList(body, LIST_W, MakeRow)
   heldList.scroll:SetPoint("TOPLEFT", heldHeader, "BOTTOMLEFT", -2, -4)
-  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 8)
+  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -16, 8)
   -- Sits right under the last held-back item (in the list, so it scrolls with it).
   -- Fixed width + word wrap so it wraps instead of cutting off.
-  local note = heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local note = Theme.Text(heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   note:SetWidth(LIST_W - 4)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)

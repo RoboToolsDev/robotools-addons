@@ -10,10 +10,16 @@ local Core = ns.Core
 
 -- One row per Send button. flag is the default TSM source (changeable per profile).
 -- Add a row here to mail another flag to another alt.
+-- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the DE alt
+-- only ever disenchants BoE gear, so anything else held back is just noise there).
 local KINDS = {
   { key = "ah", label = "AH", flag = "zpostaucnow" },
-  { key = "de", label = "DE", flag = "zdenow" },
+  { key = "de", label = "DE", flag = "zdenow", heldBoEOnly = true },
 }
+
+-- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
+-- flag marks them too. Its source lives in profile.flags like the others; blank turns it off.
+local VENDOR = { key = "vendor", label = "Vendor", flag = "zvendornow", canTurnOff = true }
 
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local DEFAULT_OPACITY = 0.75 -- mailbox panel background
@@ -33,7 +39,9 @@ end
 
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.MailFix)
---   profiles[name] = { alts = {ah, de}, flags = {ah, de}, dnmGroups = {...}, skipUngrouped }
+--   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
+--     flags[key] = nil means that kind's default source; flags.vendor = "" means the Vendor hold is off
+--     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump)
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
 --   schema = 7 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
@@ -178,6 +186,7 @@ ns.MailFix = M
 
 M.MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
 M.KINDS = KINDS
+M.VENDOR = VENDOR
 M.IsSetUp = IsSetUp
 
 -- ============================================================================
@@ -194,12 +203,18 @@ function M.SetAlt(kind, name)
   M.db.profile.alts[kind.key] = name ~= "" and name or nil
 end
 
+-- The kind's TSM source; "" when it's turned off (Vendor only)
 function M.GetFlag(kind)
   return M.db.profile.flags[kind.key] or kind.flag
 end
 
+-- Blank resets AH / DE to their default source, and turns Vendor off
 function M.SetFlag(kind, v)
   v = strtrim(v or "")
+  if v == "" and kind.canTurnOff then
+    M.db.profile.flags[kind.key] = ""
+    return
+  end
   M.db.profile.flags[kind.key] = (v ~= "" and v ~= kind.flag) and v or nil
 end
 

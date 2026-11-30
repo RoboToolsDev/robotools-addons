@@ -19,6 +19,8 @@ local TSM = Core.TSM
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
 --     source: any TSM price string (usually one source name)
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is 1+)
+--       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line; other
+--       prices get the same trend against dbhistorical)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
 --     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
 --     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
@@ -32,6 +34,7 @@ end
 local DEFAULT_LINES = {
   Line("minbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "gold", true),
+  Line("dbmarket", "Market Value", "trend", true),
   Line("totlistings", "Listings", "number", true, false),
   Line("saleratepct", "Sale Rate", "percent", true),
   Line("regiondailysold", "Sold per Day", "number", true),
@@ -48,8 +51,6 @@ local DEFAULT_LINES = {
   Line("normalpostprice", "Normal Post", "gold", false),
   Line("maxpostprice", "Max Post", "gold", false),
   Line("regionsaleprice", "Region Sale Avg", "gold", false),
-  Line("crashing", "Crashing", "flag", false),
-  Line("rising", "Rising", "flag", false),
 }
 
 local M = Core:NewModule("PriceTooltip", {
@@ -126,7 +127,25 @@ function M.SaveLines(list)
   M.SettingsChanged()
 end
 
-M.FORMATS = { "gold", "percent", "number", "flag" }
+M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
+
+-- Sources TSM shows a trend for, and what it compares them to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
+local TREND_REFERENCE = {
+  dbmarket = "dbhistorical",
+  dbregionmarketavg = "dbregionhistorical",
+  dbaltmarket = "dbalthistorical",
+}
+
+-- true for the sources TSM itself shows a trend for
+function M.TSMHasTrend(source)
+  return TREND_REFERENCE[strtrim(source or ""):lower()] ~= nil
+end
+
+-- The source a Gold + trend line compares against: TSM's own pair for its three, dbhistorical for any
+-- other price (e.g. a custom market average), with the same math as TSM's
+function M.TrendReference(source)
+  return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
+end
 M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl is held", alt = "While Alt is held" }
 M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 
@@ -149,13 +168,23 @@ function M.Heading()
   return type(h) == "string" and h ~= "" and h or M.HEADING
 end
 
+-- Default heading / text colors: the TSM theme's gold and text color while the Suite matches TSM's theme
+-- (Core/Theme.lua), else TSM's Default theme values above
+function M.DefaultHeadingColor()
+  return Core.Theme.Enabled() and Core.Theme.Palette().accent or M.HEADING_COLOR
+end
+
+function M.DefaultTextColor()
+  return Core.Theme.Enabled() and Core.Theme.Palette().text or M.TEXT_COLOR
+end
+
 function M.HeadingColor()
-  return M.db.global.headingColor or M.HEADING_COLOR
+  return M.db.global.headingColor or M.DefaultHeadingColor()
 end
 
 -- A line's color: its own, or the default for its format
 function M.LineColor(line)
-  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.TEXT_COLOR)
+  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
 end
 
 -- ============================================================================
@@ -190,10 +219,11 @@ function M.AllSources()
 end
 
 -- A new line for a source: TSM's description without its "AuctionDB - " part (or the source's name)
--- as the label, and the source's starting format
+-- as the label, and the source's starting format (Gold + trend for the ones TSM shows a trend for)
 function M.NewLine(source)
   local label = source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
-  return Line(source.key, label, source.format or "gold", true)
+  local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
+  return Line(source.key, label, format, true)
 end
 
 -- ============================================================================
@@ -225,13 +255,39 @@ local function Gold(copper)
   return ("%dc"):format(c)
 end
 
+-- TSM's market trend, the same way its AuctionDB tooltip works it out: the % the value is above (or
+-- below) the reference, rounded half up. nil when there's no reference to compare to.
+function M.Trend(value, reference)
+  if type(value) ~= "number" or type(reference) ~= "number" or reference == 0 then return nil end
+  return math.floor((value - reference) * 100 / reference + 0.5)
+end
+
+-- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
+-- tinted like TSM tints it. It points down; flipping the top / bottom coords points it up.
+local CARET = "|TInterface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga:12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
+
+-- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, "[---]" with no trend
+function M.FormatTrend(trend)
+  if not trend then return "[---]" end
+  local up = trend >= 0
+  local c = up and Core.Theme.POSITIVE or Core.Theme.NEGATIVE
+  local caret = CARET:format(up and "104:92" or "92:104", c[1], c[2], c[3])
+  return "[" .. caret .. ("|cff%02x%02x%02x%d%%|r"):format(c[1], c[2], c[3], math.abs(trend)) .. "]"
+end
+
 -- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
--- gold values only, like TSM's own tooltip with Shift held on a stack.
-function M.FormatValue(line, value, quantity)
+-- gold values only, like TSM's own tooltip with Shift held on a stack. reference: the trend line's
+-- reference value (M.TrendReference), false when TSM has none for this item, nil = just the price.
+function M.FormatValue(line, value, quantity, reference)
   if type(value) ~= "number" then return nil end
   if line.format == "flag" then return value >= 1 and "" or nil end
   if line.hideZero and value == 0 then return nil end
   if line.format == "gold" then return Gold(value * (quantity or 1)) end
+  if line.format == "trend" then
+    local gold = Gold(value * (quantity or 1))
+    if reference == nil then return gold end -- called without a reference: just the price
+    return M.FormatTrend(M.Trend(value, reference)) .. " " .. gold
+  end
   if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end
   return Number(value)
 end
@@ -266,10 +322,16 @@ function M.BuildLines(itemString, quantity)
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
     if line.on and source ~= "" and IsValid(source) then
-      local text = M.FormatValue(line, TSM.PriceValue(source, itemString), quantity)
+      local value, reference = TSM.PriceValue(source, itemString), nil
+      local refSource = line.format == "trend" and M.TrendReference(source)
+      if refSource and value then
+        reference = IsValid(refSource) and TSM.PriceValue(refSource, itemString) or false
+      end
+      local text = M.FormatValue(line, value, quantity, reference)
       if text then
         local label = line.label ~= "" and line.label or source
-        if quantity > 1 and line.format == "gold" then label = label .. " x" .. quantity end
+        local isGold = line.format == "gold" or line.format == "trend"
+        if quantity > 1 and isGold then label = label .. " x" .. quantity end
         out[#out + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
       end
     end
