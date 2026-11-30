@@ -1,7 +1,7 @@
 -- Price Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
--- - and + move a row between the two lists (like Group Mail Fix); drag a row to reorder it, or drag it
--- between the lists. Line and heading edits stay a draft until Save; Show saves right away.
+-- - and + move a row between the two lists (like Group Mail Fix); drag a row by its grip (far right) to
+-- reorder it, or drag it between the lists. Line and heading edits stay a draft until Save; Show saves right away.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
@@ -215,33 +215,38 @@ end
 -- Rows
 -- ============================================================================
 
--- Three grey bars: "grab here"
-local function Grip(parent)
-  local g = CreateFrame("Frame", nil, parent)
-  g:SetSize(12, 14)
-  for i = 0, 2 do
+-- The drag handle on a row's far right: three grey bars, white while hovered. start() begins the drag.
+local function Grip(row, start)
+  local g = CreateFrame("Frame", nil, row)
+  g:SetSize(22, 22)
+  g:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  local bars = {}
+  for i = -1, 1 do
     local t = g:CreateTexture(nil, "ARTWORK")
     t:SetColorTexture(0.6, 0.6, 0.6)
     t:SetSize(12, 2)
-    t:SetPoint("TOP", 0, -2 - i * 5)
+    t:SetPoint("CENTER", 0, i * 5)
+    bars[#bars + 1] = t
   end
+  local function Tint(v)
+    for _, t in ipairs(bars) do t:SetColorTexture(v, v, v) end
+  end
+  g:EnableMouse(true)
+  g:RegisterForDrag("LeftButton")
+  g:SetScript("OnEnter", function() Tint(1) end)
+  g:SetScript("OnLeave", function() Tint(0.6) end)
+  g:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
+  g:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
+  row.grip = g
   return g
 end
 
--- A row you can drag (anywhere but its box, dropdown and buttons)
-local function Draggable(row, start)
-  row:EnableMouse(true)
-  row:RegisterForDrag("LeftButton")
-  row:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
-  row:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
-end
-
--- One of your lines: [-] grip [label box] source [format] [color]
+-- One of your lines: [-] [label box] source [format] [color] ... grip
 local function LineRow(i)
   if lineRows[i] then return lineRows[i] end
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(560, ROW_H)
-  Draggable(row, function()
+  Grip(row, function()
     StartDrag({ entry = row.entry }, row.entry.label ~= "" and row.entry.label or row.entry.source)
   end)
 
@@ -253,12 +258,10 @@ local function LineRow(i)
     Redraw()
   end))
   row.action = action
-  local grip = Grip(row)
-  grip:SetPoint("LEFT", action, "RIGHT", 4, 0)
 
   local label = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
   label:SetSize(170, 20)
-  label:SetPoint("LEFT", grip, "RIGHT", 12, 0)
+  label:SetPoint("LEFT", action, "RIGHT", 10, 0)
   label:SetAutoFocus(false)
   label:SetScript("OnTextChanged", Core.Guard(M, "renaming a tooltip line", function(box, userInput)
     if not userInput then return end
@@ -318,12 +321,12 @@ local function FillLineRow(row, entry)
   row.color.Update()
 end
 
--- One source you can add: [+] grip name  TSM's description
+-- One source you can add: [+] name  TSM's description ... grip
 local function SourceRow(i)
   if sourceRows[i] then return sourceRows[i] end
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(560, SOURCE_H)
-  Draggable(row, function() StartDrag({ src = row.src }, row.src.key) end)
+  Grip(row, function() StartDrag({ src = row.src }, row.src.key) end)
   local action = UI.GlyphButton(row, 18, function() return "Add to the tooltip" end, M)
   action.glyph:SetText("+")
   action:SetPoint("LEFT", 0, 0)
@@ -332,10 +335,8 @@ local function SourceRow(i)
     Redraw()
   end))
   row.action = action
-  local grip = Grip(row)
-  grip:SetPoint("LEFT", action, "RIGHT", 4, 0)
   local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  name:SetPoint("LEFT", grip, "RIGHT", 12, 0)
+  name:SetPoint("LEFT", action, "RIGHT", 10, 0)
   row.name = name
   local desc = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   desc:SetPoint("LEFT", name, "RIGHT", 10, 0)
