@@ -19,7 +19,8 @@ local TSM = Core.TSM
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
 --     source: any TSM price string (usually one source name)
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is 1+)
---       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line)
+--       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line; other
+--       prices get the same trend against dbhistorical)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
 --     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
 --     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
@@ -135,9 +136,15 @@ local TREND_REFERENCE = {
   dbaltmarket = "dbalthistorical",
 }
 
--- The source a line's trend compares against, or nil when TSM has no trend for it
+-- true for the sources TSM itself shows a trend for
+function M.TSMHasTrend(source)
+  return TREND_REFERENCE[strtrim(source or ""):lower()] ~= nil
+end
+
+-- The source a Gold + trend line compares against: TSM's own pair for its three, dbhistorical for any
+-- other price (e.g. a custom market average), with the same math as TSM's
 function M.TrendReference(source)
-  return TREND_REFERENCE[strtrim(source or ""):lower()]
+  return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl is held", alt = "While Alt is held" }
 M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
@@ -215,7 +222,7 @@ end
 -- as the label, and the source's starting format (Gold + trend for the ones TSM shows a trend for)
 function M.NewLine(source)
   local label = source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
-  local format = M.TrendReference(source.key) and "trend" or source.format or "gold"
+  local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
   return Line(source.key, label, format, true)
 end
 
@@ -270,7 +277,7 @@ end
 
 -- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
 -- gold values only, like TSM's own tooltip with Shift held on a stack. reference: the trend line's
--- reference value (M.TrendReference), false when TSM has none for this item.
+-- reference value (M.TrendReference), false when TSM has none for this item, nil = just the price.
 function M.FormatValue(line, value, quantity, reference)
   if type(value) ~= "number" then return nil end
   if line.format == "flag" then return value >= 1 and "" or nil end
@@ -278,7 +285,7 @@ function M.FormatValue(line, value, quantity, reference)
   if line.format == "gold" then return Gold(value * (quantity or 1)) end
   if line.format == "trend" then
     local gold = Gold(value * (quantity or 1))
-    if reference == nil then return gold end -- a source TSM has no trend for: just the price
+    if reference == nil then return gold end -- called without a reference: just the price
     return M.FormatTrend(M.Trend(value, reference)) .. " " .. gold
   end
   if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end

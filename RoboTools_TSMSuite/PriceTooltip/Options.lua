@@ -287,10 +287,10 @@ local function LineRow(i)
     row.color.Update() -- flags default to green
     Changed()
   end)
-  -- Gold + trend only for sources TSM has a trend for (or a line already set to it)
+  -- Gold + trend for price lines (Gold now) and TSM's own trend sources; not for %, counts or flags
   row.formatList = function()
     local entry = row.entry
-    local trendOK = entry and (M.TrendReference(entry.source) or entry.format == "trend")
+    local trendOK = entry and (entry.format == "gold" or entry.format == "trend" or M.TSMHasTrend(entry.source))
     local list = {}
     for _, f in ipairs(M.FORMATS) do
       if f ~= "trend" or trendOK then list[#list + 1] = FORMAT_NAMES[f] end
