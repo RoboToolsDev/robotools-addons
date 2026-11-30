@@ -13,7 +13,8 @@ local TSM = Core.TSM
 -- sources are account-wide too, so there are no per realm + faction profiles.
 --   schema = 1 (1: 1.1.0 first saved settings)
 --   global.show = "always" / "shift" / "ctrl" / "alt" (only while that key is held)
---   global.lines = { { source, label, format, hideZero, on }, ... } in tooltip order
+--   global.lines = { { source, label, format, hideZero, on }, ... } in tooltip order; nil = the defaults
+--     below (so default changes in a release reach everyone who hasn't edited their list)
 --     source: any TSM price string (usually one custom source name)
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is 1+)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
@@ -30,9 +31,9 @@ local DEFAULT_LINES = {
   Line("totlistings", "Listings", "number", true, false),
   Line("saleratepct", "Sale Rate", "percent", true),
   Line("regiondailysold", "Sold per Day", "number", true),
-  Line("zpostaucnow", "Post to AH", "flag", true),
-  Line("zdenow", "Disenchant", "flag", true),
-  Line("zvendornow", "Vendor", "flag", true),
+  Line("zpostaucnow", "Suggest: Post Auction", "flag", true),
+  Line("zdenow", "Suggest: Disenchant", "flag", true),
+  Line("zvendornow", "Suggest: Vendor Item", "flag", true),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line("ahnet", "AH Net", "gold", false),
   Line("denet", "DE Net", "gold", false),
@@ -54,10 +55,21 @@ local M = Core:NewModule("PriceTooltip", {
   schema = 1,
   migrations = {},
   profiles = false,
-  defaults = { global = { show = "always", lines = DEFAULT_LINES }, profile = {} },
+  defaults = { global = { show = "always" }, profile = {} },
 })
 ns.PriceTooltip = M
 M.DEFAULT_LINES = DEFAULT_LINES
+
+-- The line list in use: the player's own, or the defaults until they edit it
+function M.Lines()
+  return M.db.global.lines or DEFAULT_LINES
+end
+
+-- Back to the default lines (and future default changes)
+function M.ResetLines()
+  M.db.global.lines = nil
+  M.SettingsChanged()
+end
 
 M.FORMATS = { "gold", "percent", "number", "flag" }
 M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl is held", alt = "While Alt is held" }
@@ -139,7 +151,7 @@ function M.BuildLines(itemString)
   local now = GetTime and GetTime() or 0
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
   local out = {}
-  for _, line in ipairs(M.db.global.lines) do
+  for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
     if line.on and source ~= "" and IsValid(source) then
       local text = M.FormatValue(line, TSM.PriceValue(source, itemString))
