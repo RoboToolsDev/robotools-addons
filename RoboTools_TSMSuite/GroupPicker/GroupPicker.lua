@@ -234,7 +234,7 @@ local function CreateButton()
 end
 
 -- ============================================================================
--- The menu (the client's MenuUtil): your TSM group tree, the item's group checked, and Ungroup
+-- Your TSM group tree
 -- ============================================================================
 
 -- { name, path, children = { ... } } nodes for every group, a-z at every level
@@ -262,56 +262,47 @@ function M.GroupTree()
   return root.children
 end
 
-local MENU_HEIGHT = 500 -- long lists scroll past this
-
-local function Hex(role)
-  local r, g, b = Theme.Color(role)
-  return ("ff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
-end
-
 -- true when path is node's own group or one of its subgroups
 local function Contains(node, path)
   return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. SEP)
 end
 
--- Builds the menu into a MenuUtil root description (also what the tests read)
-function M.BuildMenu(root, itemString, link)
-  local current = M.CurrentGroup(itemString)
-  local close = MenuResponse and MenuResponse.Close
-  local function Pick(path)
-    Core.SafeCall(M, "moving an item to a TSM group", M.Assign, itemString, path, link)
-    return close
-  end
-  local function IsCurrent(path) return current == path end
-
-  root:CreateTitle(link or itemString)
-  if root.SetScrollMode then root:SetScrollMode(MENU_HEIGHT) end
-  local function Add(parent, node)
-    local label = node.name
-    if Contains(node, current) then label = "|c" .. Hex("accent") .. label .. "|r" end
-    if #node.children == 0 then
-      parent:CreateRadio(label, IsCurrent, Pick, node.path)
-      return
+-- The rows the picker shows: the tree without collapsed groups' subgroups, indented by depth; or, while
+-- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
+-- { { node, depth, label }, ... }
+function M.VisibleRows(tree, collapsed, filter)
+  local rows = {}
+  filter = strtrim(filter or ""):lower()
+  local function Walk(nodes, depth)
+    for _, node in ipairs(nodes) do
+      if filter ~= "" then
+        if node.name:lower():find(filter, 1, true) then
+          rows[#rows + 1] = { node = node, depth = 0, label = M.FormatPath(node.path) }
+        end
+        Walk(node.children, depth + 1)
+      else
+        rows[#rows + 1] = { node = node, depth = depth, label = node.name }
+        if not collapsed[node.path] then Walk(node.children, depth + 1) end
+      end
     end
-    -- A group with subgroups: a submenu whose first entry is the group itself
-    local sub = parent:CreateButton(label)
-    if sub.SetScrollMode then sub:SetScrollMode(MENU_HEIGHT) end
-    sub:CreateRadio(node.name .. " |c" .. Hex("textDim") .. "(this group)|r", IsCurrent, Pick, node.path)
-    sub:CreateDivider()
-    for _, child in ipairs(node.children) do Add(sub, child) end
   end
-  local tree = M.GroupTree()
-  if #tree == 0 then
-    root:CreateButton("|c" .. Hex("textDim") .. "No TSM groups yet|r", function() return close end)
+  Walk(tree, 0)
+  return rows
+end
+
+-- Groups that start collapsed: every one with subgroups, except the branch holding the item's group
+function M.StartCollapsed(tree, current)
+  local collapsed = {}
+  local function Walk(nodes)
+    for _, node in ipairs(nodes) do
+      if #node.children > 0 then
+        if not Contains(node, current) then collapsed[node.path] = true end
+        Walk(node.children)
+      end
+    end
   end
-  for _, node in ipairs(tree) do Add(root, node) end
-  if current then
-    root:CreateDivider()
-    root:CreateButton("Ungroup", function()
-      Pick(nil)
-      return close
-    end)
-  end
+  Walk(tree)
+  return collapsed
 end
 
 local function MouseFocus()
@@ -322,11 +313,218 @@ local function MouseFocus()
   return GetMouseFocus and GetMouseFocus()
 end
 
-function M.OpenMenu(link)
-  if not (MenuUtil and MenuUtil.CreateContextMenu) then
-    Warn("this game client has no menu for it (MenuUtil is missing).")
-    return
+-- ============================================================================
+-- Placing our boxes by the item: pinned by the corner nearest the item and growing away from it, so they
+-- never cover it (an item on the right of the screen, like your bags: our bottom-right corner at its
+-- top-left, growing up and left). Returns the corner used, or nil when the item's spot isn't known.
+-- ============================================================================
+
+local function Num(v) return type(v) == "number" and v or nil end
+
+function M.AnchorToItem(f, owner)
+  if type(owner) ~= "table" or not owner.GetCenter then return end
+  local x, y = owner:GetCenter()
+  x, y = Num(x), Num(y)
+  if not (x and y) then return end
+  local scale = Num(owner.GetEffectiveScale and owner:GetEffectiveScale()) or 1
+  local uiScale = Num(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  local w, h = Num(GetScreenWidth and GetScreenWidth()), Num(GetScreenHeight and GetScreenHeight())
+  local right, top = true, false
+  if w and h then
+    right = x * scale / uiScale > w / 2
+    top = y * scale / uiScale > h / 2
   end
+  local corner = (top and "TOP" or "BOTTOM") .. (right and "RIGHT" or "LEFT")
+  local itemCorner = (top and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT")
+  f:ClearAllPoints()
+  f:SetPoint(corner, owner, itemCorner, 0, 0)
+  return corner
+end
+
+-- ============================================================================
+-- The picker: a TSM-style popup by the item. The item on top, a search box, your TSM group tree drawn like
+-- TSM's own (24px rows, 13px indents, its carets and checkmark), the item's group checked and its branch in
+-- gold, Ungroup at the bottom. Click a group to move the item there. Esc, the X or a click outside closes it.
+-- ============================================================================
+
+-- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
+local ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
+local ICONS = {
+  caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
+  close = { 56, 70, 144, 158 }, search = { 236, 250, 72, 86 },
+}
+M.ICONS = ICONS
+local ROW_H, INDENT, EXPANDER_W = 24, 13, 16 -- TSM's GroupTree
+local PICKER_W, LIST_MAX = 280, 14 * ROW_H
+
+local function SetIcon(tex, name, role)
+  local c = ICONS[name]
+  tex:SetTexture(ICON_FILE)
+  tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
+  tex:SetSize(14, 14)
+  tex:SetVertexColor(Theme.Color(role or "text"))
+  tex.icon = name
+end
+
+local picker
+
+local function PickerRow(i)
+  local row = picker.rowPool[i]
+  if row then return row end
+  row = CreateFrame("Button", nil, picker.child)
+  row:SetSize(PICKER_W - 30, ROW_H)
+  row.hl = row:CreateTexture(nil, "BACKGROUND")
+  row.hl:SetAllPoints()
+  row.hl:Hide()
+  row.expander = CreateFrame("Button", nil, row)
+  row.expander:SetSize(EXPANDER_W, ROW_H)
+  row.expander.row = row
+  row.expander.tex = row.expander:CreateTexture(nil, "ARTWORK")
+  row.expander.tex:SetPoint("CENTER")
+  row.check = row:CreateTexture(nil, "ARTWORK")
+  row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+  SetIcon(row.check, "check", "accent")
+  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+  row:SetScript("OnEnter", function(self)
+    self.hl:SetColorTexture(Theme.Color("boxHigh"))
+    self.hl:Show()
+  end)
+  row:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  row:SetScript("OnClick", Core.Guard(M, "moving an item to a TSM group", function(self)
+    M.PickGroup(self.node.path)
+  end))
+  row.expander:SetScript("OnClick", Core.Guard(M, "opening a group in the picker", function(self)
+    local path = self.row.node.path
+    picker.collapsed[path] = not picker.collapsed[path] or nil
+    M.RefreshPicker()
+  end))
+  picker.rowPool[i] = row
+  return row
+end
+
+local function CreatePicker()
+  local f = CreateFrame("Frame", "RoboToolsGroupPicker", UIParent, UI.BACKDROP_TEMPLATE)
+  picker, M.picker = f, f
+  f:SetFrameStrata("DIALOG")
+  f:SetClampedToScreen(true)
+  f:EnableMouse(true)
+  f:SetWidth(PICKER_W)
+  f:Hide()
+  f.rowPool = {}
+  UI.Box(f, 0.97, "bg", "border", 6)
+  if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsGroupPicker") end -- Esc closes it
+
+  f.icon = f:CreateTexture(nil, "ARTWORK")
+  f.icon:SetSize(18, 18)
+  f.icon:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -10)
+  f.close = CreateFrame("Button", nil, f)
+  f.close:SetSize(14, 14)
+  f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -12)
+  f.close.tex = f.close:CreateTexture(nil, "ARTWORK")
+  f.close.tex:SetPoint("CENTER")
+  SetIcon(f.close.tex, "close", "textDim")
+  f.close:SetScript("OnEnter", function(self) self.tex:SetVertexColor(Theme.Color("text")) end)
+  f.close:SetScript("OnLeave", function(self) self.tex:SetVertexColor(Theme.Color("textDim")) end)
+  f.close:SetScript("OnClick", function() M.ClosePicker() end)
+  f.title = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  f.title:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
+  f.title:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  f.title:SetJustifyH("LEFT")
+  f.title:SetWordWrap(false)
+
+  -- Search, like TSM's: a rounded box with its search icon
+  local search = CreateFrame("EditBox", nil, f, UI.BACKDROP_TEMPLATE)
+  f.search = search
+  search:SetHeight(24)
+  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -36)
+  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -36)
+  search:SetAutoFocus(false) -- typing only goes here after you click it, so movement keys keep working
+  UI.Box(search, 1, "box", "border", 4)
+  local font = Theme.Font("text")
+  if font then search:SetFontObject(font) end
+  search:SetTextColor(Theme.Color("text"))
+  search:SetTextInsets(24, 8, 0, 0)
+  search.icon = search:CreateTexture(nil, "ARTWORK")
+  search.icon:SetPoint("LEFT", search, "LEFT", 6, 0)
+  SetIcon(search.icon, "search", "textDim")
+  search.hint = Theme.Text(search:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  search.hint:SetPoint("LEFT", search, "LEFT", 24, 0)
+  search.hint:SetText("Search groups")
+  search:SetScript("OnTextChanged", Core.Guard(M, "searching your groups", function(self)
+    local text = self:GetText() or ""
+    self.hint:SetShown(text == "")
+    f.filter = text
+    M.RefreshPicker()
+  end))
+  search:SetScript("OnEscapePressed", function() M.ClosePicker() end)
+  search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
+    local first = f.rows and f.rows[1]
+    if first then M.PickGroup(first.node.path) end
+  end))
+
+  -- The tree
+  f.scroll, f.child = UI.ScrollList(f, PICKER_W - 30)
+  f.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -6)
+  f.scroll:SetWidth(PICKER_W - 30) -- leaves room on the right for the scrollbar
+  f.empty = Theme.Text(f.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  f.empty:SetPoint("TOPLEFT", f.child, "TOPLEFT", 4, -6)
+  f.empty:SetWidth(PICKER_W - 40)
+  f.empty:SetJustifyH("LEFT")
+
+  f.ungroup = UI.Button(f, PICKER_W - 20, 22)
+  f.ungroup:SetText("Ungroup")
+  f.ungroup:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 10)
+  f.ungroup:SetScript("OnClick", Core.Guard(M, "taking an item out of its TSM group", function() M.PickGroup(nil) end))
+
+  f:SetScript("OnHide", function()
+    M.menuOpen = false
+    M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+  end)
+end
+
+-- Redraws the tree for the current search and open / closed groups
+function M.RefreshPicker()
+  local f = picker
+  local rows = M.VisibleRows(f.tree, f.collapsed, f.filter)
+  f.rows = rows
+  local searching = strtrim(f.filter or "") ~= ""
+  for i, r in ipairs(rows) do
+    local row = PickerRow(i)
+    row.node = r.node
+    local indent = 4 + r.depth * INDENT
+    local hasKids = #r.node.children > 0 and not searching
+    row.expander:ClearAllPoints()
+    row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
+    row.expander:SetShown(hasKids)
+    if hasKids then SetIcon(row.expander.tex, f.collapsed[r.node.path] and "caretRight" or "caretDown", "textDim") end
+    row.text:ClearAllPoints()
+    row.text:SetPoint("LEFT", row, "LEFT", indent + EXPANDER_W + 2, 0)
+    row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+    row.text:SetText(r.label)
+    local isCurrent = r.node.path == f.current
+    -- The item's group and the groups above it in gold (TSM's accent), the rest in its text color
+    Theme.Text(row.text, Contains(r.node, f.current) and "header" or "text")
+    row.check:SetShown(isCurrent)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", f.child, "TOPLEFT", 0, -(i - 1) * ROW_H)
+    row:Show()
+  end
+  for i = #rows + 1, #f.rowPool do f.rowPool[i]:Hide() end
+  local empty = ""
+  if #rows == 0 then
+    empty = #f.tree == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
+  end
+  f.empty:SetText(empty)
+  local listH = math.min(math.max(#rows, 1) * ROW_H, LIST_MAX)
+  f.scroll:SetHeight(listH)
+  UI.SetListHeight(f.scroll, f.child, #rows * ROW_H)
+  f.ungroup:SetShown(f.current ~= nil)
+  f:SetHeight(36 + 24 + 6 + listH + (f.current and 32 or 0) + 10)
+end
+
+function M.OpenPicker(link, owner)
   local itemString = TSM.ItemString(link)
   if not itemString then return end
   local items, why = M.ItemsTable()
@@ -334,16 +532,44 @@ function M.OpenMenu(link)
     Warn(why)
     return
   end
+  if not picker then CreatePicker() end
   M.HideFocus()
-  M.menuOpen = true
-  local menu = MenuUtil.CreateContextMenu(MouseFocus() or UIParent, function(_, root)
-    Core.SafeCall(M, "building the group menu", M.BuildMenu, root, itemString, link)
-  end)
-  if menu and menu.SetClosedCallback then
-    menu:SetClosedCallback(function() M.menuOpen = false end)
-  else
-    M.menuOpen = false
+  Theme.Refresh() -- picks up a TSM theme switch
+  local f = picker
+  f.itemString, f.link = itemString, link
+  f.current = M.CurrentGroup(itemString)
+  f.tree = M.GroupTree()
+  f.collapsed = M.StartCollapsed(f.tree, f.current)
+  f.filter = ""
+  f.search:SetText("")
+  f.search.hint:Show()
+  f.icon:SetTexture(Core.Item.Icon(itemString))
+  f.title:SetText(link)
+  M.RefreshPicker()
+  if not M.AnchorToItem(f, owner) then
+    f:ClearAllPoints()
+    f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   end
+  f:Show()
+  M.menuOpen = true
+  -- A click anywhere else closes it (the click that opened it was already down before it showed)
+  M:RegisterEvent("GLOBAL_MOUSE_DOWN", function()
+    if f:IsShown() and not f:IsMouseOver() then M.ClosePicker() end
+  end, "closing the group picker")
+end
+
+-- Moves the open picker's item to path (nil = Ungroup) and closes the picker
+function M.PickGroup(path)
+  local f = picker
+  if not (f and f:IsShown()) then return end
+  M.Assign(f.itemString, path, f.link)
+  M.ClosePicker()
+end
+
+function M.ClosePicker()
+  if picker then picker:Hide() end
+  M.menuOpen = false
+  M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
 
 -- Alt + right button only; plain clicks and other modifiers are left alone
@@ -352,7 +578,7 @@ local function OnModifiedClick(link)
   if not (IsAltKeyDown and IsAltKeyDown()) then return end
   if (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
   if not (GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton") then return end
-  M.OpenMenu(link)
+  M.OpenPicker(link, MouseFocus())
 end
 M.OnModifiedClick = OnModifiedClick
 
@@ -463,8 +689,11 @@ local function ShowFocus(link)
   local function Width(fs) return tonumber(fs:GetStringWidth()) or 0 end
   local w = math.max(Width(focus.name), Width(focus.group), Width(focus.note), Width(focus.hint))
   focus:SetSize(math.max(180, w + 42), move and 84 or 66)
-  focus:ClearAllPoints()
-  focus:SetPoint("TOPLEFT", GameTooltip, "TOPLEFT", 0, 0)
+  -- By the item (its corner nearest the item), not where the much taller normal tooltip starts
+  if not M.AnchorToItem(focus, GameTooltip.GetOwner and GameTooltip:GetOwner()) then
+    focus:ClearAllPoints()
+    focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
+  end
   focus:Show()
   GameTooltip:SetAlpha(0)
 end
