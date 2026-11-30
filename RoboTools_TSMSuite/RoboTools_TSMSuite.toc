@@ -1,6 +1,6 @@
 ## Interface: 120105, 50504, 20506, 16001, 11509
 ## Title: RoboTools TSM Suite
-## Notes: QOL fixes for TradeSkillMaster: Group Mail Fix, Craft Links, Price Tooltip. /robotools opt for options.
+## Notes: QOL fixes for TradeSkillMaster: Group Mail Fix, Craft Links, Price Tooltip, Group Picker. /robotools opt for options.
 ## Author: MrSKROBOT
 ## Version: 1.2.0
 ## RequiredDeps: TradeSkillMaster
@@ -21,3 +21,5 @@ CraftLinks\CraftLinks.lua
 CraftLinks\Options.lua
 PriceTooltip\PriceTooltip.lua
 PriceTooltip\Options.lua
+GroupPicker\GroupPicker.lua
+GroupPicker\Options.lua
