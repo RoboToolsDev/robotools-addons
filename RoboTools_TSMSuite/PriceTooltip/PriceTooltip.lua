@@ -225,12 +225,13 @@ local function Gold(copper)
   return ("%dc"):format(c)
 end
 
--- The text for one value, or nil when the line should be hidden
-function M.FormatValue(line, value)
+-- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
+-- gold values only, like TSM's own tooltip with Shift held on a stack.
+function M.FormatValue(line, value, quantity)
   if type(value) ~= "number" then return nil end
   if line.format == "flag" then return value >= 1 and "" or nil end
   if line.hideZero and value == 0 then return nil end
-  if line.format == "gold" then return Gold(value) end
+  if line.format == "gold" then return Gold(value * (quantity or 1)) end
   if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end
   return Number(value)
 end
@@ -239,7 +240,7 @@ end
 -- Lines for one item (cached for a second: tooltips refresh often while shown)
 -- ============================================================================
 
-local cache = { item = nil, time = 0, lines = nil }
+local cache = { item = nil, quantity = nil, time = 0, lines = nil }
 local validity = {} -- source -> true/false, checked once per source until the settings change
 
 -- Call after the line list or a line changes
@@ -253,20 +254,27 @@ local function IsValid(source)
   return validity[source]
 end
 
--- { { label, text, flag, color }, ... } for the item's tooltip block
-function M.BuildLines(itemString)
+-- { { label, text, flag, color }, ... } for the item's tooltip block. quantity > 1 (Shift on a stack):
+-- gold lines are for the whole stack and their label ends in " x20", like TSM's.
+function M.BuildLines(itemString, quantity)
+  quantity = quantity or 1
   local now = GetTime and GetTime() or 0
-  if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
+  if cache.item == itemString and cache.quantity == quantity and cache.lines and now - cache.time < CACHE_SECONDS then
+    return cache.lines
+  end
   local out = {}
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
     if line.on and source ~= "" and IsValid(source) then
-      local text = M.FormatValue(line, TSM.PriceValue(source, itemString))
-      if text then out[#out + 1] = { label = line.label ~= "" and line.label or source, text = text,
-        flag = line.format == "flag", color = M.LineColor(line) } end
+      local text = M.FormatValue(line, TSM.PriceValue(source, itemString), quantity)
+      if text then
+        local label = line.label ~= "" and line.label or source
+        if quantity > 1 and line.format == "gold" then label = label .. " x" .. quantity end
+        out[#out + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
+      end
     end
   end
-  cache.item, cache.time, cache.lines = itemString, now, out
+  cache.item, cache.quantity, cache.time, cache.lines = itemString, quantity, now, out
   return out
 end
 
@@ -294,14 +302,46 @@ local function ShownLink(tooltip)
   end
 end
 
-local function AddBlock(tooltip)
+-- How many the hovered slot holds, read like TSM does: bag / bank / reagent bag / warbank slots through
+-- the item's GUID, mailbox items through the tooltip's getter. 1 for anything else.
+local function StackCount(tooltip, data)
+  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
+    local loc = C_Item.GetItemLocation(data.guid)
+    if loc and loc.IsBagAndSlot and loc:IsBagAndSlot() then
+      if C_Item.GetStackCount then return C_Item.GetStackCount(loc) end
+      local info = C_Container and C_Container.GetContainerItemInfo(loc.bagID, loc.slotIndex)
+      return info and info.stackCount
+    end
+  end
+  local info = tooltip.processingInfo
+  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
+  local getter, args = type(info) == "table" and info.getterName, type(info) == "table" and info.getterArgs
+  if type(args) ~= "table" then return 1 end
+  if getter == "GetInboxItem" and GetInboxItem then return (select(4, GetInboxItem(args[1], args[2] or 1))) end
+  if getter == "GetSendMailItem" and GetSendMailItem then return (select(4, GetSendMailItem(args[1]))) end
+  if getter == "GetBagItem" and C_Container then
+    local slot = C_Container.GetContainerItemInfo(args[1], args[2])
+    return slot and slot.stackCount
+  end
+  return 1
+end
+M.StackCount = StackCount
+
+-- The stack size to price while Shift is held (1 without Shift, for single items, or if it can't be read)
+local function Quantity(tooltip, data)
+  if not (IsShiftKeyDown and IsShiftKeyDown()) then return 1 end
+  local n = tonumber(Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data))
+  return n and n > 1 and math.floor(n) or 1
+end
+
+local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
   if not ModifierHeld() then return end
   local link = ShownLink(tooltip)
   if not link or not link:match("item:%d+") then return end
   local itemString = TSM.ItemString(link)
   if not itemString then return end
-  local lines = M.BuildLines(itemString)
+  local lines = M.BuildLines(itemString, Quantity(tooltip, data))
   if #lines == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
   tooltip:AddLine(" ")
@@ -329,9 +369,10 @@ function M.EnableHook()
       if tt and tt.HookScript then tt:HookScript("OnTooltipSetItem", add) end
     end
   end
-  -- Show-on-modifier: redraw the tooltip when the key goes down or up
-  M:RegisterEvent("MODIFIER_STATE_CHANGED", function()
-    if M.db.global.show == "always" or not (GameTooltip and GameTooltip:IsShown()) then return end
+  -- Redraw the tooltip when the show key or Shift (stack prices) goes down or up
+  M:RegisterEvent("MODIFIER_STATE_CHANGED", function(_, key)
+    local shift = type(key) == "string" and key:find("SHIFT")
+    if (M.db.global.show == "always" and not shift) or not (GameTooltip and GameTooltip:IsShown()) then return end
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   end, "redrawing the tooltip for the show key")
 end
