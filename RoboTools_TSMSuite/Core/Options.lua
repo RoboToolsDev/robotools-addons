@@ -27,6 +27,63 @@ function Options.SmallButton(parent, text, width)
   return b
 end
 
+-- Opens the game's color picker on color = { r, g, b }; onPick({ r, g, b }) runs as it changes, and
+-- again with the starting color if it's cancelled. Modern picker where the client has it, else the old one.
+function Options.PickColor(color, onPick)
+  local cp = ColorPickerFrame
+  if not cp then return end
+  local r, g, b = color[1], color[2], color[3]
+  local function Current() return { cp:GetColorRGB() } end
+  local function Cancel() onPick({ r, g, b }) end
+  if cp.SetupColorPickerAndShow then
+    cp:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
+      swatchFunc = function() onPick(Current()) end, cancelFunc = Cancel })
+  else
+    cp.hasOpacity, cp.previousValues = false, { r = r, g = g, b = b }
+    cp.func, cp.cancelFunc = function() onPick(Current()) end, Cancel
+    cp:SetColorRGB(r, g, b)
+    cp:Hide()
+    cp:Show()
+  end
+end
+
+-- A small color square: click opens the color picker, right-click goes back to the default.
+-- getColor() = { r, g, b } to show; setColor({ r, g, b }) or setColor(nil) for the default. Call
+-- swatch.Update() after the color changes some other way. M = the module, for error messages.
+function Options.ColorSwatch(parent, M, getColor, setColor)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(18, 18)
+  local border = b:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints()
+  border:SetColorTexture(0.7, 0.7, 0.7)
+  local fill = b:CreateTexture(nil, "ARTWORK")
+  fill:SetPoint("TOPLEFT", 2, -2)
+  fill:SetPoint("BOTTOMRIGHT", -2, 2)
+  b.fill = fill
+  function b.Update()
+    local c = getColor()
+    fill:SetColorTexture(c[1], c[2], c[3])
+  end
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:SetScript("OnClick", Core.Guard(M, "picking a color", function(_, button)
+    if button == "RightButton" then
+      setColor(nil)
+      b.Update()
+      return
+    end
+    Options.PickColor(getColor(), Core.Guard(M, "picking a color", function(c)
+      setColor(c)
+      b.Update()
+    end))
+  end))
+  b:SetScript("OnEnter", function(self)
+    Core.Tooltip.Show(self, function(tt) tt:AddLine("Click: pick a color. Right-click: default color.", 1, 1, 1) end,
+      { module = M })
+  end)
+  b:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  return b
+end
+
 -- opts.title (default M.title), opts.parent (a page: this one shows under it), opts.noSave (no Save bar),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
 -- opts.profileText = { copy = ..., reset = ... } overrides the confirm popups' wording,
