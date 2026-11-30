@@ -68,13 +68,15 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
--- Every unbound, unlocked, flagged bag slot, in one pass over the bags:
+-- Every unbound, unlocked bag slot that a mail flag or the vendor flag marks, in one pass over the bags:
 --   { bag, slot, link, count, item, flagged = { ah = true, ... }, kinds = { "AH", ... }, why, group }
---   why = nil (passes the group rules), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
+--   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
+--   flags), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, flags, profile = {}, {}, {}, M.db.profile
   for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
+  local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
   for bag = 0, LastBag() do
     for slot = 1, (GetNumSlots(bag) or 0) do
       local link, locked, bound, count = GetSlotInfo(bag, slot)
@@ -83,18 +85,24 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            local e
+            local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
               if IsFlagged(itemString, flags[kind.key]) then
-                if not e then -- group rules only checked once, and only for flagged items
-                  local passes, why, group = PassesGroupRules(itemString, profile)
-                  e = { bag, slot, link = link, count = count or 1, item = itemString, flagged = {}, kinds = {},
-                    why = not passes and why or nil, group = group }
-                  entries[#entries + 1] = e
-                end
-                e.flagged[kind.key] = true
-                e.kinds[#e.kinds + 1] = kind.label
+                flagged[kind.key] = true
+                kinds[#kinds + 1] = kind.label
               end
+            end
+            local vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag)
+            if vendor or #kinds > 0 then
+              local why, group
+              if vendor then
+                why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
+              else -- group rules only checked for flagged items
+                local passes, w, g = PassesGroupRules(itemString, profile)
+                if not passes then why, group = w, g end
+              end
+              entries[#entries + 1] = { bag, slot, link = link, count = count or 1, item = itemString,
+                flagged = flagged, kinds = kinds, why = why, group = group }
             end
           end
         end
@@ -106,9 +114,9 @@ end
 
 -- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
 --   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
---   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, dnm = {...} }
+--   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, dnm = {...}, vendor = {...} }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {} } }
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {}, vendor = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, e in ipairs(entries) do
     local move = moves[e.item]

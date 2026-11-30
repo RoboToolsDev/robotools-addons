@@ -1,5 +1,6 @@
 -- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to AH alt /
--- Mail to DE alt): Items to Send on top (~65%), Do Not Send (Ignored items) below (~35%).
+-- Mail to DE alt): Items to Send on top (~65%), Do Not Send (Ignored items) below (~35%), with
+-- Grouped items ignored / Ungrouped / Do Not Mail / Vendor sections.
 -- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
 -- mail window is showing (Blizzard's or TSM's).
 
@@ -37,19 +38,22 @@ local function CountText(g)
   return "x" .. g.count
 end
 
-local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail" }
+local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail", vendor = "Vendor" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(g)
   local why
-  if g.why == "dnm" then
+  if g.why == "vendor" then
+    why = ("Your vendor flag (%s) says to vendor it now."):format(M.GetFlag(M.VENDOR))
+  elseif g.why == "dnm" then
     why = ("It's in the Do Not Mail group \"%s\"."):format(g.group or "?")
   elseif g.why == "ungrouped" then
     why = "It's not in any TSM group and \"Skip ungrouped items\" is on."
   else
     why = "You held it back with -."
   end
-  return why .. " Flagged for " .. table.concat(g.kinds or {}, ", ") .. "."
+  if g.kinds and #g.kinds > 0 then why = why .. " Flagged for " .. table.concat(g.kinds, ", ") .. "." end
+  return why
 end
 
 -- What the row's + / - does, for its tooltip
@@ -148,6 +152,7 @@ function M.Redraw()
     Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held"),
     Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held"),
     Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held"),
+    Section("held", "vendor", "Vendor", view.ignored.vendor, "held"),
   }, "Nothing is being held back.")
   panel:Layout()
 end
