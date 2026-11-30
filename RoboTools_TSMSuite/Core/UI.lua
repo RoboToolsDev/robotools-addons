@@ -120,8 +120,19 @@ function RoundRect:SetRadius(r)
   middle:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i + r)
 end
 
+-- self.square = { TOPRIGHT = true, ... }: those corners are drawn square (where two boxes join)
 function RoundRect:SetColor(r, g, b, a)
-  for _, t in ipairs(self.corners) do t:SetVertexColor(r, g, b, a) end
+  for i, t in ipairs(self.corners) do
+    local c = CORNERS[i]
+    if self.square and self.square[c[1]] then
+      t:SetVertexColor(1, 1, 1, 1)
+      t:SetColorTexture(r, g, b, a)
+    else
+      t:SetTexture(CIRCLE)
+      t:SetTexCoord(c[2], c[3], c[4], c[5])
+      t:SetVertexColor(r, g, b, a)
+    end
+  end
   for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
 end
 
@@ -152,6 +163,7 @@ local function ApplyBox(f, box)
     f.rtRound = rr
   end
   local r, g, b = Theme.Color(box.fill)
+  rr.outer.square, rr.inner.square = box.square, box.square
   rr.outer:SetRadius(box.radius)
   rr.outer:SetShown(true)
   if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
@@ -170,12 +182,13 @@ end
 
 -- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
 -- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
--- the border color; false = no outline, like TSM's windows). Blizzard's tooltip box when the theme match
--- is off. Follows theme changes (Core.Theme.Refresh).
-function UI.Box(f, alpha, fill, edge, radius)
+-- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
+-- corners square (where two boxes join). Blizzard's tooltip box when the theme match is off. Follows
+-- theme changes (Core.Theme.Refresh).
+function UI.Box(f, alpha, fill, edge, radius, square)
   if not f.SetBackdrop then return end
   if edge == nil then edge = "border" end
-  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or 4 }
+  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or 4, square = square }
   Theme.boxes[f] = box
   ApplyBox(f, box)
 end
@@ -334,7 +347,7 @@ end
 -- tooltip follows the new state. module = M, for error messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
-  toggle:SetSize(16, 28)
+  toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
   toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
   toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
@@ -352,21 +365,23 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   return toggle
 end
 
--- Where TSM's close X sits: centered 20px below the top of its window (8px margin + a 24px title row).
--- The toggle lines up with it, since side panels dock top to top with TSM's window.
-local TOGGLE_Y = -20
+-- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
+-- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
+local TOGGLE_W, TOGGLE_H = 18, 40
 
--- Full width with body shown (the toggle is a handle on the outside of the right edge, so the window's
--- content doesn't have to make room for it), or a thin strip with just the toggle. < collapses, > expands.
+-- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
+-- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
+-- < collapses, > expands.
 function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
   f:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
   toggle.glyph:SetText(collapsed and ">" or "<")
+  toggle:SetSize(TOGGLE_W, TOGGLE_H)
   toggle:ClearAllPoints()
   if collapsed then
-    toggle:SetPoint("CENTER", f, "TOP", 0, TOGGLE_Y)
+    toggle:SetPoint("TOP", f, "TOP", 0, 0)
   else
-    toggle:SetPoint("LEFT", f, "TOPRIGHT", 0, TOGGLE_Y)
+    toggle:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 0)
   end
 end
 
@@ -424,13 +439,15 @@ function UI.SidePanel(opts)
   body:SetAllPoints()
   p.win, p.body = win, body
 
-  -- Like TSM's windows: 6px rounded corners and no outline. The toggle's handle (outside the right edge
-  -- while open) gets the same background; collapsed it sits inside the strip with none of its own.
+  -- Like TSM's windows: 6px rounded corners and no outline. While open, the toggle is a tab joined to
+  -- the window's top-right (those corners square, so they read as one shape) in the same background;
+  -- collapsed it sits inside the strip with no background of its own.
+  local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
   function p:Layout()
     local collapsed = opts.collapsed()
     UI.ApplyCollapsed(win, body, p.toggle, collapsed, opts.width, opts.stripWidth or 24)
-    UI.Box(win, UI.Opacity(), "bg", false, 6)
-    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, 4)
+    UI.Box(win, UI.Opacity(), "bg", false, 6, not collapsed and JOIN_WINDOW or nil)
+    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, 6, JOIN_TAB)
   end
 
   p.toggle = UI.CollapseToggle(win,
