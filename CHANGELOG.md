@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-30 (later)
+
+**RoboTools TSM Suite 1.2.0**
+- The Suite matches TSM's look now. The mailbox and crafting windows use your TSM theme's colors and fonts, with rounded corners and TSM-style scrollbars. Switch themes in TSM and it follows next time the window opens, no /reload. Don't want it? Untick Match TSM's theme on the Suite page.
+- Price Tooltip: TSM's market trend is back. The default Market Value line shows the green up / red down arrow and % just like TSM's tooltip (`[▲3%] 1g 3s`), and it replaces the old Crashing and Rising lines. Any gold line can use the Gold + trend format; it compares against dbhistorical.
+- Group Mail Fix: anything your vendor flag (zvendornow) marks stays in your bags under Do Not Send > Vendor. Hit + if you want to mail it anyway. Change or blank out the flag under TSM flag sources in its options.
+- Group Mail Fix: the DE tab's Do Not Send only lists BoE items now, since that's all you'd mail to a DE alt anyway.
+- Fixed: turning a module back on from the Suite page didn't stick.
+
 ## 2026-11-30
 
 **RoboTools TSM Suite 1.1.1**
