@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core, S = ns.Core, ns.Suite
-local TSM, Item, UI, Tooltip = Core.TSM, Core.Item, Core.UI, Core.Tooltip
+local TSM, Item, UI, Tooltip, Theme = Core.TSM, Core.Item, Core.UI, Core.Tooltip, Core.Theme
 
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.CraftLinks)
@@ -333,12 +333,12 @@ local function CreateWindow()
   })
   win, body = panel.win, panel.body
 
-  local title = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  local title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   title:SetPoint("TOPLEFT", 8, -8)
   title:SetText("Craft Links")
 
   -- Fixed width + word wrap so it wraps instead of cutting off with "..."; the list starts below it
-  local hint = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local hint = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
   hint:SetWidth(COL_W - 16)
   hint:SetJustifyH("LEFT")
@@ -350,10 +350,10 @@ local function CreateWindow()
   scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", 0, -8)
   scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -28, 40)
 
-  emptyText = body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  emptyText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   emptyText:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -4)
 
-  statusText = body:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  statusText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
   statusText:SetPoint("BOTTOMLEFT", 8, 8)
   statusText:SetPoint("BOTTOMRIGHT", -8, 8)
   statusText:SetHeight(28)

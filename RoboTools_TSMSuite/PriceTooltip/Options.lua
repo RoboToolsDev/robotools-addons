@@ -477,7 +477,7 @@ local function CreateOptions()
   headingBox:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   M.headingBox = headingBox
   local headingColor = Options.ColorSwatch(panel, M,
-    function() return draft.headingColor or M.HEADING_COLOR end,
+    function() return draft.headingColor or M.DefaultHeadingColor() end,
     function(c)
       draft.headingColor = c
       Changed()

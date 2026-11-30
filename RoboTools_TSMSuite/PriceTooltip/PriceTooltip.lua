@@ -149,13 +149,23 @@ function M.Heading()
   return type(h) == "string" and h ~= "" and h or M.HEADING
 end
 
+-- Default heading / text colors: the TSM theme's gold and text color while the Suite matches TSM's theme
+-- (Core/Theme.lua), else TSM's Default theme values above
+function M.DefaultHeadingColor()
+  return Core.Theme.Enabled() and Core.Theme.Palette().accent or M.HEADING_COLOR
+end
+
+function M.DefaultTextColor()
+  return Core.Theme.Enabled() and Core.Theme.Palette().text or M.TEXT_COLOR
+end
+
 function M.HeadingColor()
-  return M.db.global.headingColor or M.HEADING_COLOR
+  return M.db.global.headingColor or M.DefaultHeadingColor()
 end
 
 -- A line's color: its own, or the default for its format
 function M.LineColor(line)
-  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.TEXT_COLOR)
+  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
 end
 
 -- ============================================================================
