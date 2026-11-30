@@ -432,18 +432,23 @@ local function CreateFocus()
   M.focus = focus
 end
 
+local focusSig -- what the box shows now, so the client's tooltip refreshes (~5 a second) don't redo it
+
 -- Fills and shows our tooltip for the item GameTooltip is showing
 local function ShowFocus(link)
   local itemString = TSM.ItemString(link)
   if not itemString then return end
   if not focus then CreateFocus() end
-  Theme.Refresh()
-  focusLink = link
   local current = M.CurrentGroup(itemString)
   local items = M.ItemsTable()
   local key = items and M.StoredKey(itemString, items)
   local move = key and M.db.global.pending[key]
     or (not key and M.db.global.pending[M.NewKey(itemString)]) or nil
+  GameTooltip:SetAlpha(0)
+  local sig = table.concat({ link, tostring(current), tostring(move and move.from) }, "\001")
+  if focus:IsShown() and focusSig == sig then return end -- same item, same group: nothing to redraw
+  if not focus:IsShown() then Theme.Refresh() end -- picks up a TSM theme switch, once per hover
+  focusLink, focusSig = link, sig
   focus.icon:SetTexture(Core.Item.Icon(itemString))
   focus.name:SetText(link) -- a link shows as the item's name in its quality color
   focus.group:SetText("TSM group: " .. M.FormatPath(current))
@@ -465,7 +470,7 @@ local function ShowFocus(link)
 end
 
 function M.HideFocus()
-  focusLink = nil
+  focusLink, focusSig = nil, nil
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
 end
@@ -551,6 +556,13 @@ function M:OnEnable()
   end
   if GameTooltip and GameTooltip.HookScript then
     GameTooltip:HookScript("OnHide", Core.Guard(M, "hiding an item's TSM group", function() M.HideFocus() end))
+    -- The client redraws an item tooltip several times a second, which can make it visible again. Hooked
+    -- into the tooltip's own OnShow / OnUpdate, it's hidden again in the same frame, before it's drawn.
+    local keepHidden = Core.Guard(M, "keeping the normal tooltip hidden", function()
+      if focusLink and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
+    end)
+    GameTooltip:HookScript("OnShow", keepHidden)
+    GameTooltip:HookScript("OnUpdate", keepHidden)
   end
   M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for Alt")
   if next(M.db.global.pending) then
