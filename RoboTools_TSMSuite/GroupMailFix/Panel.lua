@@ -144,14 +144,19 @@ function M.Redraw()
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local flag = M.GetFlag(kind)
   if not alt then
-    altText:SetText("|cffff6666No alt set: /robotools opt|r")
+    altText:SetText("|cffff6666No alt set for this realm yet.|r")
   elseif not Core.TSM.IsPriceValid(flag) then
     altText:SetText(("|cffff6666No TSM source \"%s\". Quick Setup adds it.|r"):format(flag))
   else
     altText:SetText("|cff888888To|r " .. alt)
   end
-  send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
-  send:SetEnabled(not M.pending and alt ~= nil)
+  if alt then
+    send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
+    send:SetEnabled(not M.pending)
+  else -- not set up on this realm + faction yet: the button takes you there
+    send:SetText("Set up alts")
+    send:SetEnabled(true)
+  end
   sendList:Set({
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
@@ -210,7 +215,14 @@ local function CreateWindow()
 
   send = UI.Button(body, WIN_W - 16, 22)
   send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
-  send:SetScript("OnClick", Core.Guard(M, "sending a mail", function() M.SendBatch(M.OpenKind()) end))
+  send:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
+    local kind = M.OpenKind()
+    if not M.GetAlt(kind) then
+      M.OpenOptions()
+      return
+    end
+    M.SendBatch(kind)
+  end))
   send:HookScript("OnEnter", function(self)
     Tooltip.Show(self, function(tt)
       local kind = M.OpenKind()
