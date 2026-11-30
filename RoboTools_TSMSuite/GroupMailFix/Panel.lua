@@ -141,7 +141,15 @@ function M.Redraw()
   local tab = view.send[kind.key]
   local alt = M.GetAlt(kind)
   tabs:Select(kind.key)
-  altText:SetText(alt and ("|cff888888To|r " .. alt) or "|cffff6666No alt set: /robotools opt|r")
+  -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
+  local flag = M.GetFlag(kind)
+  if not alt then
+    altText:SetText("|cffff6666No alt set: /robotools opt|r")
+  elseif not Core.TSM.IsPriceValid(flag) then
+    altText:SetText(("|cffff6666No TSM source \"%s\". Quick Setup adds it.|r"):format(flag))
+  else
+    altText:SetText("|cff888888To|r " .. alt)
+  end
   send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
   send:SetEnabled(not M.pending and alt ~= nil)
   sendList:Set({
@@ -238,7 +246,7 @@ local function CreateWindow()
   note:SetText("Type /robotools opt to change Ignored Item rules")
   heldList.footer = note
 
-  body:HookScript("OnSizeChanged", PlaceSplit)
+  body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceSplit))
 
   M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = send, sendList = sendList,
     heldList = heldList, note = note, toggle = panel.toggle }

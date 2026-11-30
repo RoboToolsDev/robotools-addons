@@ -47,11 +47,23 @@ Core.Theme.Enabled = function() return not (S.db and S.db.global.matchTheme == f
 -- ============================================================================
 
 S.commands, S.commandOrder = {}, {}
+S.devCommands, S.devOrder = {}, {}
 
 -- name = "status"; M = the module it belongs to; help = one line for /robotools; fn(rest)
 function S.AddCommand(name, M, help, fn)
   S.commands[name] = { module = M, help = help, fn = fn }
   S.commandOrder[#S.commandOrder + 1] = name
+end
+
+-- Troubleshooting commands: /robotools dev <name>, kept out of the normal help list
+function S.AddDevCommand(name, M, help, fn)
+  S.devCommands[name] = { module = M, help = help, fn = fn }
+  S.devOrder[#S.devOrder + 1] = name
+end
+
+local function Version()
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return get and get(Core.ADDON_NAME, "Version") or "?"
 end
 
 -- Why a module isn't running this session, or nil if it is
@@ -62,7 +74,7 @@ end
 S.OffMessage = OffMessage
 
 local function PrintHelp()
-  S:Print("Commands (/robotools or /rts):")
+  S:Print(("v%s. Commands (/robotools or /rts):"):format(Version()))
   S:Print("  /robotools opt - open the options")
   for _, name in ipairs(S.commandOrder) do
     S:Print(("  /robotools %s - %s"):format(name, S.commands[name].help))
@@ -93,6 +105,19 @@ S:RegisterSlash("ROBOTOOLS", { "/robotools", "/rts" }, function(msg)
     return
   end
   local c = S.commands[cmd]
+  if cmd == "dev" then
+    local sub
+    sub, rest = (rest or ""):match("^(%S*)%s*(.-)$")
+    c = S.devCommands[(sub or ""):lower()]
+    if not c then
+      S:Print("Troubleshooting commands:")
+      for _, name in ipairs(S.devOrder) do
+        S:Print(("  /robotools dev %s - %s"):format(name, S.devCommands[name].help))
+      end
+      return
+    end
+    cmd = "dev " .. sub
+  end
   if not c then
     PrintHelp()
     return

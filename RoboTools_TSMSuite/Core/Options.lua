@@ -133,9 +133,30 @@ function Options.NewPage(M, opts)
 
   -- Fills in the saved values each time the page opens. Frames start shown, so hide it now, or the
   -- first open isn't a hidden -> shown change and OnShow wouldn't run (the page would open empty).
-  outer:SetScript("OnShow", function() page:Reload() end)
+  outer:SetScript("OnShow", function()
+    page:Reload()
+    -- Size the scroll area to the content once it's laid out (next frame), so a long page never cuts off
+    if C_Timer then C_Timer.After(0, function() Safe(page, "laying out its options", page.FitHeight, page) end) end
+  end)
   outer:Hide()
   return page
+end
+
+-- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin)
+function Page:FitHeight()
+  local panel = self.panel
+  local top = panel:GetTop()
+  if type(top) ~= "number" then return end
+  local lowest = top
+  local function Check(r)
+    if r.IsShown and r:IsShown() and r.GetBottom then
+      local b = r:GetBottom()
+      if type(b) == "number" and b < lowest then lowest = b end
+    end
+  end
+  for _, r in ipairs({ panel:GetRegions() }) do Check(r) end
+  for _, c in ipairs({ panel:GetChildren() }) do Check(c) end
+  panel:SetHeight(math.max(top - lowest + 30, 100))
 end
 
 -- Fills every row with its saved value
