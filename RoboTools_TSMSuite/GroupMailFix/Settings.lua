@@ -10,9 +10,11 @@ local Core = ns.Core
 
 -- One row per Send button. flag is the default TSM source (changeable per profile).
 -- Add a row here to mail another flag to another alt.
+-- ungroupedBoEOnly: this tab's Do Not Send > Ungrouped only lists Bind on Equip items (the DE alt only
+-- ever disenchants BoE gear, so other ungrouped items are just noise there).
 local KINDS = {
   { key = "ah", label = "AH", flag = "zpostaucnow" },
-  { key = "de", label = "DE", flag = "zdenow" },
+  { key = "de", label = "DE", flag = "zdenow", ungroupedBoEOnly = true },
 }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail

@@ -148,9 +148,17 @@ function M.Redraw()
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, "Nothing to send in this tab.")
+  local ungrouped = view.ignored.ungrouped
+  if kind.ungroupedBoEOnly then -- DE tab: only BoE gear (what the DE alt disenchants)
+    local boe = {}
+    for _, e in ipairs(ungrouped) do
+      if e.boe then boe[#boe + 1] = e end
+    end
+    ungrouped = boe
+  end
   heldList:Set({
     Section("held", "grouped", "Grouped items ignored", view.ignored.grouped, "held"),
-    Section("held", "ungrouped", "Ungrouped", view.ignored.ungrouped, "held"),
+    Section("held", "ungrouped", "Ungrouped", ungrouped, "held"),
     Section("held", "dnm", "Do Not Mail", view.ignored.dnm, "held"),
     Section("held", "vendor", "Vendor", view.ignored.vendor, "held"),
   }, "Nothing is being held back.")
