@@ -7,7 +7,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
 local Options, UI, TSM = Core.Options, Core.UI, Core.TSM
 
-local FORMAT_NAMES = { gold = "Gold", percent = "Percent", number = "Count", flag = "Flag" }
+local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
 local ROW_H, SOURCE_H = 26, 22
 local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
@@ -287,12 +287,17 @@ local function LineRow(i)
     row.color.Update() -- flags default to green
     Changed()
   end)
-  local formatDD, formatUpdate, ddX = Options.ProfileDropdown(row, 110, "",
-    function()
-      local list = {}
-      for _, f in ipairs(M.FORMATS) do list[#list + 1] = FORMAT_NAMES[f] end
-      return list
-    end,
+  -- Gold + trend only for sources TSM has a trend for (or a line already set to it)
+  row.formatList = function()
+    local entry = row.entry
+    local trendOK = entry and (M.TrendReference(entry.source) or entry.format == "trend")
+    local list = {}
+    for _, f in ipairs(M.FORMATS) do
+      if f ~= "trend" or trendOK then list[#list + 1] = FORMAT_NAMES[f] end
+    end
+    return list
+  end
+  local formatDD, formatUpdate, ddX = Options.ProfileDropdown(row, 110, "", row.formatList,
     function(name) return row.entry and FORMAT_NAMES[row.entry.format] == name end,
     row.pickFormat)
   formatDD:SetPoint("LEFT", source, "RIGHT", 6 + ddX, 0)
