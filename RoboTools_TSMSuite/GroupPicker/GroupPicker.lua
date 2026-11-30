@@ -365,11 +365,48 @@ M.OnModifiedClick = OnModifiedClick
 local focus -- our frame
 local focusLink
 
-local function IsBagItem(data)
-  if type(data) ~= "table" or not data.guid or not (C_Item and C_Item.GetItemLocation) then return false end
-  local loc = C_Item.GetItemLocation(data.guid)
-  return loc ~= nil and loc.IsBagAndSlot ~= nil and loc:IsBagAndSlot() and true or false
+local function ItemID(link)
+  return type(link) == "string" and link:match("item:(%d+)") or nil
 end
+
+-- The bag and slot a button stands for: Blizzard's bag buttons have GetBagID; Baganator's and older ones
+-- sit in a frame whose ID is the bag
+local function ButtonBagSlot(owner)
+  if type(owner) ~= "table" or not owner.GetID then return end
+  local bag
+  if owner.GetBagID then bag = owner:GetBagID() end
+  if bag == nil and owner.GetParent then
+    local parent = owner:GetParent()
+    bag = type(parent) == "table" and parent.GetID and parent:GetID() or nil
+  end
+  local slot = owner:GetID()
+  if type(bag) == "number" and type(slot) == "number" then return bag, slot end
+end
+
+-- Whether the tooltip shows an item in your bags or bank, and how we could tell (for /robotools groupdebug).
+-- Clients differ in what they hand tooltips, so three ways: the item's GUID, the tooltip's getter, or the
+-- button under it being a bag / bank slot that holds this very item.
+local function BagItemCheck(tooltip, data, link)
+  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
+    local loc = C_Item.GetItemLocation(data.guid)
+    if loc and loc.IsBagAndSlot and loc:IsBagAndSlot() then return true, "item GUID is in a bag slot" end
+  end
+  local info = tooltip.processingInfo
+  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
+  if type(info) == "table" and info.getterName == "GetBagItem" then return true, "tooltip getter is GetBagItem" end
+  local owner = tooltip.GetOwner and tooltip:GetOwner()
+  local ok, bag, slot = pcall(ButtonBagSlot, owner)
+  if ok and bag and C_Container and C_Container.GetContainerItemLink then
+    local held = C_Container.GetContainerItemLink(bag, slot)
+    if held and ItemID(held) == ItemID(link) then
+      return true, ("the button is bag %d slot %d"):format(bag, slot)
+    end
+    return false, ("the button is bag %d slot %d, which holds %s"):format(bag, slot, tostring(held))
+  end
+  return false, ("not a bag item (getter %s, no GUID match, owner isn't a bag slot)"):format(
+    type(info) == "table" and tostring(info.getterName) or "unknown")
+end
+M.BagItemCheck = BagItemCheck
 
 local function CreateFocus()
   focus = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -391,6 +428,7 @@ local function CreateFocus()
   focus.hint = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   focus.hint:SetJustifyH("LEFT")
   UI.Box(focus, 0.95, "bg", "border", 6)
+  focus:SetScript("OnUpdate", Core.Guard(M, "keeping the group box up", function() M.FocusOnUpdate() end))
   M.focus = focus
 end
 
@@ -434,21 +472,56 @@ end
 
 M.IsFocusShown = function() return focus ~= nil and focus:IsShown() end
 
+local debug = false -- /robotools groupdebug: one chat line per Alt-hover saying what was decided
+
+local function Debug(msg)
+  if debug then M:Print("debug: " .. msg) end
+end
+
 -- TooltipDataProcessor post-call for item tooltips: take over while Alt is held on a bag / bank item
 local function OnItemTooltip(tooltip, data)
   if tooltip ~= GameTooltip then return end
   local alt = IsAltKeyDown and IsAltKeyDown()
-  if not alt or M.menuOpen or not IsBagItem(data) then
+  if not alt or M.menuOpen then
     if focusLink then M.HideFocus() end
     return
   end
   local link
   if TooltipUtil and TooltipUtil.GetDisplayedItem then link = select(2, TooltipUtil.GetDisplayedItem(tooltip)) end
   if not link and tooltip.GetItem then link = select(2, tooltip:GetItem()) end
-  if type(link) ~= "string" then return end
+  if type(link) ~= "string" then
+    Debug("Alt held, but the tooltip has no item link")
+    return
+  end
+  local isBag, why = BagItemCheck(tooltip, data, link)
+  Debug(("%s: %s -> %s"):format(link, why, isBag and "showing the group" or "normal tooltip"))
+  if not isBag then
+    if focusLink then M.HideFocus() end
+    return
+  end
   ShowFocus(link)
 end
 M.OnItemTooltip = OnItemTooltip
+
+-- While our box is up: keep the normal tooltip invisible (in case anything sets its alpha back), and
+-- drop out as soon as it hides or Alt is let go (in case the key event was missed)
+local function FocusOnUpdate()
+  if not GameTooltip:IsShown() then
+    M.HideFocus()
+  elseif not (IsAltKeyDown and IsAltKeyDown()) then
+    M.HideFocus()
+    if GameTooltip.RefreshData then GameTooltip:RefreshData() end
+  elseif GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then
+    GameTooltip:SetAlpha(0)
+  end
+end
+M.FocusOnUpdate = FocusOnUpdate
+
+function M.ToggleDebug()
+  debug = not debug
+  M:Print(debug and "debug on: Alt-hover items to see what Group Picker decides. /robotools groupdebug again to stop."
+    or "debug off.")
+end
 
 local function OnModifierChanged(_, key)
   if type(key) ~= "string" or not key:find("ALT") then return end
@@ -461,6 +534,10 @@ end
 -- ============================================================================
 -- Start up
 -- ============================================================================
+
+-- Added at load time, so a turned-off module's command can still say it's off
+ns.Suite.AddCommand("groupdebug", M, "Group Picker: say in chat why Alt-hover shows the group box or not (again = off)",
+  function() M.ToggleDebug() end)
 
 function M:OnEnable()
   M.CreateOptions()
