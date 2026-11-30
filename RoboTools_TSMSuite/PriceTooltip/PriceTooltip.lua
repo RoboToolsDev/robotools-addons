@@ -342,9 +342,7 @@ local function AddBlock(tooltip, data)
   local itemString = TSM.ItemString(link)
   if not itemString then return end
   local lines = M.BuildLines(itemString, Quantity(tooltip, data))
-  -- Shift also adds the item ID as the last line (even for an item with no prices)
-  local itemID = IsShiftKeyDown and IsShiftKeyDown() and link:match("item:(%d+)")
-  if #lines == 0 and not itemID then return end
+  if #lines == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
   tooltip:AddLine(" ")
   local h = M.HeadingColor()
@@ -356,10 +354,6 @@ local function AddBlock(tooltip, data)
     else
       tooltip:AddDoubleLine("  " .. l.label, l.text, r, g, b, r, g, b)
     end
-  end
-  if itemID then
-    -- Label in the blue-green ID color TinyTooltip uses, number in the block's text color
-    tooltip:AddDoubleLine("  Item ID", itemID, 0, 1, 0.8, TEXT_R, TEXT_G, TEXT_B)
   end
 end
 M.AddBlock = AddBlock
