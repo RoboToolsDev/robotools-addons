@@ -11,9 +11,10 @@ function M.CreateOptions()
   local anchor = page:Text(page.title, "Put items in TSM groups straight from your bags, no /tsm needed.")
   anchor = page:Header(anchor, "How to use it")
   anchor = page:Text(anchor, "Hold Alt over an item in your bags or bank: its tooltip shows only the item's TSM " ..
-    "group. Let go of Alt for the normal tooltip.\nAlt+right-click the item: a menu of your TSM groups opens with " ..
-    "its group checked. Pick a group to move it there, or Ungroup to take it out.\nPlain right-click still uses, " ..
-    "sells or attaches the item like normal.")
+    "group. Let go of Alt for the normal tooltip.\nAlt+right-click the item: your TSM group tree opens next to it, " ..
+    "with its group checked. Click a group to move it there (the arrows open groups, the search box finds one), " ..
+    "or Ungroup to take it out. Esc or a click elsewhere closes it.\nPlain right-click still uses, sells or " ..
+    "attaches the item like normal.")
   anchor = page:Header(anchor, "Reload")
   anchor = page:Text(anchor, "TSM only reads group changes when it loads, so moves take effect after a reload. " ..
     "A Reload button counts the moves waiting (click it to reload, drag it to move it). After the reload, one " ..
