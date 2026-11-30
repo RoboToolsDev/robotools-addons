@@ -112,6 +112,11 @@ local CLASSIC = {
 }
 Theme.CLASSIC = CLASSIC
 
+-- TSM's green and red (positive/main, error/main): built from its shared ramps, so they're the same in
+-- every TSM theme. r, g, b from 0 to 255. Used for the market trend's up / down caret and percent.
+Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
+Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
+
 local KEY_THEME = "g@ @appearanceOptions@activeThemeKey"
 local KEY_CUSTOM = "g@ @appearanceOptions@customThemeRamps"
 
