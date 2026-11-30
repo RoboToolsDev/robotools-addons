@@ -13,11 +13,15 @@ local TSM = Core.TSM
 -- sources are account-wide too, so there are no per realm + faction profiles.
 --   schema = 1 (1: 1.1.0 first saved settings)
 --   global.show = "always" / "shift" / "ctrl" / "alt" (only while that key is held)
---   global.lines = { { source, label, format, hideZero, on }, ... } in tooltip order; nil = the defaults
---     below (so default changes in a release reach everyone who hasn't edited their list)
---     source: any TSM price string (usually one custom source name)
+--   global.heading = the block's heading text; nil = M.HEADING
+--   global.headingColor = { r, g, b }; nil = TSM's accent gold
+--   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
+--     defaults below (so default changes in a release reach everyone who hasn't edited their list)
+--     source: any TSM price string (usually one source name)
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is 1+)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
+--     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
+--     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
 -- ============================================================================
 
 local function Line(source, label, format, on, hideZero)
@@ -50,8 +54,7 @@ local DEFAULT_LINES = {
 
 local M = Core:NewModule("PriceTooltip", {
   title = "Price Tooltip",
-  description = "Adds your TSM custom sources to item tooltips in your own order, with readable labels "
-    .. "(gold, %, counts, and flags like Post to AH).",
+  description = "Adds any TSM sources to item tooltips, in your order, with your own names and colors.",
   schema = 1,
   migrations = {},
   profiles = false,
@@ -65,9 +68,61 @@ function M.Lines()
   return M.db.global.lines or DEFAULT_LINES
 end
 
--- Back to the default lines (and future default changes)
-function M.ResetLines()
-  M.db.global.lines = nil
+local function CopyColor(c)
+  return type(c) == "table" and { c[1], c[2], c[3] } or nil
+end
+M.CopyColor = CopyColor
+
+local function CopyLine(l)
+  return { source = l.source, label = l.label, format = l.format, on = l.on and true or false,
+    hideZero = l.hideZero and true or false, color = CopyColor(l.color) }
+end
+
+-- A copy of a line list, safe to edit
+function M.CopyLines(list)
+  local out = {}
+  for i, l in ipairs(list) do out[i] = CopyLine(l) end
+  return out
+end
+
+local function SameColor(a, b)
+  if a == nil or b == nil then return a == b end
+  return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
+end
+M.SameColor = SameColor
+
+local function SameLine(x, y)
+  return x.source == y.source and x.label == y.label and x.format == y.format
+    and (x.hideZero and true) == (y.hideZero and true) and SameColor(x.color, y.color)
+end
+
+-- Same tooltip and same remembered off lines: the on lines in order, the off ones in any order
+function M.SameLines(a, b)
+  local function Split(list)
+    local on, off = {}, {}
+    for _, l in ipairs(list) do
+      if l.on then on[#on + 1] = l else off[(l.source or ""):lower()] = l end
+    end
+    return on, off
+  end
+  local onA, offA = Split(a)
+  local onB, offB = Split(b)
+  if #onA ~= #onB then return false end
+  for i, l in ipairs(onA) do
+    if not SameLine(l, onB[i]) then return false end
+  end
+  for k, l in pairs(offA) do
+    if not offB[k] or not SameLine(l, offB[k]) then return false end
+  end
+  for k in pairs(offB) do
+    if not offA[k] then return false end
+  end
+  return true
+end
+
+-- Saves a line list; one that matches the defaults is stored as nil (so later default changes reach it)
+function M.SaveLines(list)
+  M.db.global.lines = not M.SameLines(list, DEFAULT_LINES) and M.CopyLines(list) or nil
   M.SettingsChanged()
 end
 
@@ -88,6 +143,58 @@ local PERCENT_COLORS = { -- below value: color (TSM's Theme AUCTION_PCT_COLORS)
 }
 M.HEADING_COLOR, M.TEXT_COLOR, M.FLAG_COLOR = { HEADING_R, HEADING_G, HEADING_B }, { TEXT_R, TEXT_G, TEXT_B },
   { FLAG_R, FLAG_G, FLAG_B }
+
+function M.Heading()
+  local h = M.db.global.heading
+  return type(h) == "string" and h ~= "" and h or M.HEADING
+end
+
+function M.HeadingColor()
+  return M.db.global.headingColor or M.HEADING_COLOR
+end
+
+-- A line's color: its own, or the default for its format
+function M.LineColor(line)
+  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.TEXT_COLOR)
+end
+
+-- ============================================================================
+-- Sources for the options page: every TSM price source, yours first
+-- ============================================================================
+
+local TSM_FORMATS = { gold = "gold", number = "number", pct = "percent" }
+
+-- Built-in sources that aren't prices (counts, rates, item info)
+local function BuiltInFormat(key)
+  if key:find("num") or key:find("rate") or key:find("sold") or key:find("quality") or key:find("level") then
+    return "number"
+  end
+  return "gold"
+end
+
+-- { { key, label = TSM's description or nil, custom = true/false, format = a starting format }, ... }:
+-- your custom sources a-z, then TSM's built-in ones a-z
+function M.AllSources()
+  local custom, builtIn = {}, {}
+  for name, tsmFormat in pairs(TSM.CustomSources()) do
+    custom[#custom + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
+  end
+  for _, s in ipairs(TSM.PriceSources()) do
+    builtIn[#builtIn + 1] = { key = s.key:lower(), label = s.label, custom = false, format = BuiltInFormat(s.key:lower()) }
+  end
+  local byKey = function(a, b) return a.key < b.key end
+  table.sort(custom, byKey)
+  table.sort(builtIn, byKey)
+  for _, s in ipairs(builtIn) do custom[#custom + 1] = s end
+  return custom
+end
+
+-- A new line for a source: TSM's description without its "AuctionDB - " part (or the source's name)
+-- as the label, and the source's starting format
+function M.NewLine(source)
+  local label = source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
+  return Line(source.key, label, source.format or "gold", true)
+end
 
 -- ============================================================================
 -- Formatting
@@ -146,7 +253,7 @@ local function IsValid(source)
   return validity[source]
 end
 
--- { { label, text, flag }, ... } for the item's tooltip block
+-- { { label, text, flag, color }, ... } for the item's tooltip block
 function M.BuildLines(itemString)
   local now = GetTime and GetTime() or 0
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
@@ -156,7 +263,7 @@ function M.BuildLines(itemString)
     if line.on and source ~= "" and IsValid(source) then
       local text = M.FormatValue(line, TSM.PriceValue(source, itemString))
       if text then out[#out + 1] = { label = line.label ~= "" and line.label or source, text = text,
-        flag = line.format == "flag" } end
+        flag = line.format == "flag", color = M.LineColor(line) } end
     end
   end
   cache.item, cache.time, cache.lines = itemString, now, out
@@ -198,12 +305,14 @@ local function AddBlock(tooltip)
   if #lines == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
   tooltip:AddLine(" ")
-  tooltip:AddLine(M.HEADING, HEADING_R, HEADING_G, HEADING_B)
+  local h = M.HeadingColor()
+  tooltip:AddLine(M.Heading(), h[1], h[2], h[3])
   for _, l in ipairs(lines) do
+    local r, g, b = l.color[1], l.color[2], l.color[3]
     if l.flag then
-      tooltip:AddLine("  " .. l.label, FLAG_R, FLAG_G, FLAG_B)
+      tooltip:AddLine("  " .. l.label, r, g, b)
     else
-      tooltip:AddDoubleLine("  " .. l.label, l.text, TEXT_R, TEXT_G, TEXT_B, TEXT_R, TEXT_G, TEXT_B)
+      tooltip:AddDoubleLine("  " .. l.label, l.text, r, g, b, r, g, b)
     end
   end
 end

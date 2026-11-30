@@ -55,6 +55,36 @@ function TSM.IsPriceValid(source)
   return valid, err
 end
 
+-- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
+function TSM.PriceSources()
+  local ok, keys = Call("GetPriceSourceKeys", {})
+  if not ok or type(keys) ~= "table" then return {} end
+  local list = {}
+  for _, key in ipairs(keys) do
+    if type(key) == "string" then
+      local okLabel, label = Call("GetPriceSourceDescription", key)
+      list[#list + 1] = { key = key, label = okLabel and type(label) == "string" and label or nil }
+    end
+  end
+  return list
+end
+
+-- The player's TSM custom sources: { [name] = TSM's format for it ("gold" / "number" / "pct") }.
+-- TSM_API has no call for these, so this reads TSM's saved settings (read-only, never written);
+-- it's empty if TSM ever stores them differently.
+local CUSTOM_KEY, FORMAT_KEY = "g@ @userData@customPriceSources", "g@ @userData@customPriceSourceFormat"
+function TSM.CustomSources()
+  local out = {}
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  local sources = db and db[CUSTOM_KEY]
+  if type(sources) ~= "table" then return out end
+  local formats = type(db[FORMAT_KEY]) == "table" and db[FORMAT_KEY] or {}
+  for name in pairs(sources) do
+    if type(name) == "string" then out[name] = type(formats[name]) == "string" and formats[name] or "gold" end
+  end
+  return out
+end
+
 function TSM.GroupPath(itemString)
   local ok, path = Call("GetGroupPathByItem", itemString)
   return ok and path or nil
