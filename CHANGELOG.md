@@ -2,6 +2,11 @@
 
 ## 2026-11-29 (latest)
 
+**RoboTools TSM Suite 1.0.2**
+- Removed the one-time settings import from the old TSM Group Mail Fix and TSM Craft Links addons. If you still have those folders, delete them; the Suite ignores them now.
+
+## 2026-11-29 (later still)
+
 **RoboTools TSM Suite 1.0.1**
 - Group Mail Fix: Do Not Send rows are one line now. The gray line under each item is gone; hover an item to see why it's held back.
 - Group Mail Fix: rows just show the total (x40), no more "(2 stacks)", so the counts line up.

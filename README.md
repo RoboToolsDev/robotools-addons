@@ -4,7 +4,7 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 | Addon | Version | What it does |
 | --- | --- | --- |
-| **RoboTools TSM Suite** | 1.0.1 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
+| **RoboTools TSM Suite** | 1.0.2 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
 
 **Modules**
 
@@ -19,8 +19,6 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
    `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
    Delete an older `RoboTools_TSMSuite` folder first.
 4. Launch WoW and make sure RoboTools TSM Suite is checked under AddOns.
-
-**Coming from TSM Group Mail Fix / TSM Craft Links?** Leave the old folders in place for your first login with the Suite: it copies your settings over and tells you in chat. Then turn the old two off (or delete their folders) and `/reload`.
 
 ## Setup
 
