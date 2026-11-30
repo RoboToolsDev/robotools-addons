@@ -99,7 +99,7 @@ function Options.NewPage(M, opts)
   panel:SetSize(650, 1000)
   scroll:SetScrollChild(panel)
 
-  local page = setmetatable({ M = M, outer = outer, panel = panel, rows = {}, opts = opts }, Page)
+  local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
   page.onChange = opts.onChange or function() end
 
   local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
