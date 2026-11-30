@@ -64,22 +64,34 @@ M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl 
 M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 
 local CACHE_SECONDS = 1
-local LABEL_R, LABEL_G, LABEL_B = 1, 0.82, 0
-local FLAG_R, FLAG_G, FLAG_B = 0.4, 1, 0.4
+M.HEADING = "RoboTools Prices"
+
+-- Colors from TSM's default theme, so the block looks like TSM's own tooltip sections:
+-- heading = "accent/main", lines = "on/surface" (LibTSMApp ThemeColorSets), % = its auction percent colors
+local HEADING_R, HEADING_G, HEADING_B = 0.88, 0.73, 0
+local TEXT_R, TEXT_G, TEXT_B = 0.925, 0.955, 0.955
+local FLAG_R, FLAG_G, FLAG_B = 0.31, 0.97, 0.13
+local PERCENT_COLORS = { -- below value: color (TSM's Theme AUCTION_PCT_COLORS)
+  { 50, "ff2076f7" }, { 80, "ff4ff720" }, { 110, "ffe1f720" }, { 135, "fff77a20" }, { math.huge, "fff72d20" },
+}
+M.HEADING_COLOR, M.TEXT_COLOR, M.FLAG_COLOR = { HEADING_R, HEADING_G, HEADING_B }, { TEXT_R, TEXT_G, TEXT_B },
+  { FLAG_R, FLAG_G, FLAG_B }
 
 -- ============================================================================
 -- Formatting
 -- ============================================================================
 
 local function Number(v)
-  local s
-  if v == math.floor(v) or math.abs(v) >= 100 then
-    s = tostring(math.floor(v + 0.5))
-    if BreakUpLargeNumbers then s = BreakUpLargeNumbers(tonumber(s)) end
-  else
-    s = ("%.1f"):format(v)
+  if v ~= math.floor(v) and math.abs(v) < 100 then return ("%.1f"):format(v) end
+  v = math.floor(v + 0.5)
+  local big = FormatLargeNumber or BreakUpLargeNumbers
+  return big and big(v) or tostring(v)
+end
+
+local function PercentColor(v)
+  for _, c in ipairs(PERCENT_COLORS) do
+    if v < c[1] then return c[2] end
   end
-  return s
 end
 
 -- Copper as gold/silver/copper with coin icons (the client's own helper where it has one)
@@ -100,7 +112,7 @@ function M.FormatValue(line, value)
   if line.format == "flag" then return value >= 1 and "" or nil end
   if line.hideZero and value == 0 then return nil end
   if line.format == "gold" then return Gold(value) end
-  if line.format == "percent" then return Number(value) .. "%" end
+  if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end
   return Number(value)
 end
 
@@ -170,11 +182,16 @@ local function AddBlock(tooltip)
   if not link or not link:match("item:%d+") then return end
   local itemString = TSM.ItemString(link)
   if not itemString then return end
-  for _, l in ipairs(M.BuildLines(itemString)) do
+  local lines = M.BuildLines(itemString)
+  if #lines == 0 then return end
+  -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
+  tooltip:AddLine(" ")
+  tooltip:AddLine(M.HEADING, HEADING_R, HEADING_G, HEADING_B)
+  for _, l in ipairs(lines) do
     if l.flag then
-      tooltip:AddLine(l.label, FLAG_R, FLAG_G, FLAG_B)
+      tooltip:AddLine("  " .. l.label, FLAG_R, FLAG_G, FLAG_B)
     else
-      tooltip:AddDoubleLine(l.label, l.text, LABEL_R, LABEL_G, LABEL_B, 1, 1, 1)
+      tooltip:AddDoubleLine("  " .. l.label, l.text, TEXT_R, TEXT_G, TEXT_B, TEXT_R, TEXT_G, TEXT_B)
     end
   end
 end
