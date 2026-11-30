@@ -358,7 +358,8 @@ local function AddBlock(tooltip, data)
     end
   end
   if itemID then
-    tooltip:AddDoubleLine("  Item ID", itemID, TEXT_R, TEXT_G, TEXT_B, TEXT_R, TEXT_G, TEXT_B)
+    -- Label in the blue-green ID color TinyTooltip uses, number in the block's text color
+    tooltip:AddDoubleLine("  Item ID", itemID, 0, 1, 0.8, TEXT_R, TEXT_G, TEXT_B)
   end
 end
 M.AddBlock = AddBlock
