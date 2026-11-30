@@ -78,7 +78,7 @@ end
 
 -- Every unbound, unlocked bag slot that a mail flag or the vendor flag marks, in one pass over the bags:
 --   { bag, slot, link, count, item, flagged = { ah = true, ... }, kinds = { "AH", ... }, why, group, boe }
---   (boe = Bind on Equip, only filled in for Ungrouped items)
+--   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
 --   flags), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
@@ -111,8 +111,7 @@ function M.Scan()
                 if not passes then why, group = w, g end
               end
               entries[#entries + 1] = { bag, slot, link = link, count = count or 1, item = itemString,
-                flagged = flagged, kinds = kinds, why = why, group = group,
-                boe = why == "ungrouped" and IsBoE(link) or nil } -- only the Ungrouped section needs it
+                flagged = flagged, kinds = kinds, why = why, group = group, boe = IsBoE(link) }
             end
           end
         end
