@@ -28,7 +28,7 @@ local Core = ns.Core
 
 local M = Core:NewModule("QuickSetup", {
   title = "Quick Setup",
-  description = "Apply the RoboTools Preferred TSM Settings in one click, share setups, and keep backups.",
+  description = "RoboTools Preferred TSM Settings in one click, setup sharing, and backups.",
   schema = 1,
   migrations = {},
   profiles = false,

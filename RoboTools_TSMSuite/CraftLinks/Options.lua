@@ -8,20 +8,20 @@ local function CreateOptions()
   local page = Options.NewPage(M, { parent = S.page, noSave = true })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, "Opens on the right of TSM's Crafting window and lists every queued craft.")
+  local anchor = page:Text(page.title, "A window on TSM's Crafting window listing your queued crafts.")
   anchor = page:Header(anchor, "How to use it")
-  anchor = page:Text(anchor, "Left-click a craft: its mats for the queued amount go into your chat box as item links " ..
-    "with counts.\nShift-Left-click: the mats for a single craft.\nNothing is sent for you: check the chat box and " ..
-    "press Enter. Long lists are split into parts; click again for each part.\nHover a craft to preview the message " ..
-    "and the chat it goes to.")
+  anchor = page:Text(anchor,
+    "- |cffffd100Click|r a craft: its mats (queued amount) go in your chat box as links.\n" ..
+    "- |cffffd100Shift-click|r: mats for one craft.\n" ..
+    "- Hover to preview. Long lists split into parts: click again for each.\n" ..
+    "|cff999999Nothing is sent until you press Enter.|r", nil, -6)
 
   anchor = page:Header(anchor, "Window")
   anchor = page:CheckRow(anchor, "Start collapsed (same as the < / > button on the window)",
     function() return M.db.global.collapsed end,
     function(v) M.db.global.collapsed = v end,
     M.Layout)
-  anchor = page:Note(anchor, "The background follows Side panel background on the RoboTools TSM Suite page. " ..
-    "/robotools collapse also toggles it while the Crafting window is open.")
+  anchor = page:Note(anchor, "/robotools collapse toggles it while the Crafting window is open.")
 
   page:Register()
 end

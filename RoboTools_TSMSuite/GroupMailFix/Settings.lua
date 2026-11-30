@@ -173,8 +173,7 @@ local migrations = {
 
 local M = Core:NewModule("MailFix", {
   title = "Group Mail Fix",
-  description = "Adds a window to the mailbox with Mail to AH alt / Mail to DE alt tabs. Each click mails up to "
-    .. "12 bag items your TSM flag sources mark to that alt; - and + hold items back or send them anyway.",
+  description = "Mails flagged bag items to your AH and DE alts, one click per mail.",
   schema = 7,
   migrations = migrations,
   defaults = {

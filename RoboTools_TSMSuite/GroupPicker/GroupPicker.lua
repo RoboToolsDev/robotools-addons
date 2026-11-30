@@ -24,7 +24,7 @@ local TSM, UI, Theme = Core.TSM, Core.UI, Core.Theme
 
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
-  description = "Alt+right-click an item to put it in a TSM group, straight from your bags.",
+  description = "Alt+right-click a bag item to put it in a TSM group.",
   schema = 1,
   migrations = {},
   profiles = false,
@@ -651,7 +651,7 @@ local function ButtonBagSlot(owner)
   if type(bag) == "number" and type(slot) == "number" then return bag, slot end
 end
 
--- Whether the tooltip shows an item in your bags or bank, and how we could tell (for /robotools groupdebug).
+-- Whether the tooltip shows an item in your bags or bank, and how we could tell (for /robotools dev group).
 -- Clients differ in what they hand tooltips, so three ways: the item's GUID, the tooltip's getter, or the
 -- button under it being a bag / bank slot that holds this very item.
 local function BagItemCheck(tooltip, data, link)
@@ -748,7 +748,7 @@ end
 
 M.IsFocusShown = function() return focus ~= nil and focus:IsShown() end
 
-local debug = false -- /robotools groupdebug: one chat line per Alt-hover saying what was decided
+local debug = false -- /robotools dev group: one chat line per Alt-hover saying what was decided
 
 local function Debug(msg)
   if debug then M:Print("debug: " .. msg) end
@@ -795,7 +795,7 @@ M.FocusOnUpdate = FocusOnUpdate
 
 function M.ToggleDebug()
   debug = not debug
-  M:Print(debug and "debug on: Alt-hover items to see what Group Picker decides. /robotools groupdebug again to stop."
+  M:Print(debug and "debug on: Alt-hover items to see what Group Picker decides. /robotools dev group again to stop."
     or "debug off.")
 end
 
@@ -812,7 +812,7 @@ end
 -- ============================================================================
 
 -- Added at load time, so a turned-off module's command can still say it's off
-ns.Suite.AddCommand("groupdebug", M, "Group Picker: say in chat why Alt-hover shows the group box or not (again = off)",
+ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why Alt-hover shows the group box or not (again = off)",
   function() M.ToggleDebug() end)
 
 function M:OnEnable()

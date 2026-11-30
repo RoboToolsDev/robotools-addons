@@ -71,12 +71,12 @@ local function CreateOptions()
       :format(M.db:GetProfileName()))
   end)
 
-  local desc = page:Text(profileLine, "Adds a window next to the mailbox with a tab per alt. Each Send click mails up to " ..
-    MAX_ATTACH .. " bag items whose TSM flag source returns 1 to that tab's alt. Soulbound items are never sent. " ..
-    "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
-    "Esc undoes typing; checkboxes save instantly. " ..
-    "At the mailbox, - holds an item back and + sends a held-back one, until you log out or /reload. " ..
-    "Do Not Send lists flagged items held back by the rules below, and items to vendor.")
+  local desc = page:Text(profileLine,
+    "A mailbox window with a tab per alt. Each |cffffd100Send|r mails up to " .. MAX_ATTACH .. " flagged bag items " ..
+    "to that alt.\n" ..
+    "- |cffffd100-|r holds an item back, |cffffd100+|r sends a held-back one (until /reload).\n" ..
+    "- Do Not Send lists what the rules below hold back, and items to vendor. Soulbound items never go.\n" ..
+    "|cff999999Type in a box, then Save (or Enter). Checkboxes save right away.|r")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
@@ -123,10 +123,8 @@ local function CreateOptions()
         CheckFlag(fs, flag)
       end
     end)
-  anchor = page:Note(anchor, "Any TSM custom source that returns 1 to send. Leave AH or DE blank to reset it to " ..
-    "the default. Items the Vendor flag marks stay in your bags (Do Not Send > Vendor), even if AH or DE marks " ..
-    "them too; leave it blank to turn that off. " ..
-    "Profiles, the panel background and the minimap button are on the RoboTools TSM Suite page.")
+  anchor = page:Note(anchor, "A TSM custom source that returns 1 for items to send. Blank AH / DE = the default; " ..
+    "blank Vendor = off. Vendor items stay in your bags even if AH or DE flags them.")
 
   page:Register()
 end

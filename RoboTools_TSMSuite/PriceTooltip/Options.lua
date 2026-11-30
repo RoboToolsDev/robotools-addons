@@ -191,7 +191,7 @@ local function CreateDragFrames()
   marker:SetColorTexture(1, 0.82, 0)
   marker:SetSize(560, 2)
   marker:Hide()
-  page.outer:HookScript("OnHide", EndDrag)
+  page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
 end
 
 local function StartDrag(item, text)
