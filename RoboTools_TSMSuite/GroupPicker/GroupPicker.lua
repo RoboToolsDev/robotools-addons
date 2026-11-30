@@ -4,7 +4,8 @@
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TradeSkillMasterDB["p@<profile>@userData@items"] (item string -> group path). TSM holds that same
 -- table (LibTSMTypes Group.Load), so TSM saves our change, but its in-memory copy only re-reads it on load:
--- TSM sees the move after one /reload. Until then a small Reload button counts the waiting moves; after the
+-- TSM sees the move after one /reload. Until then a small bar counts the waiting moves (Confirm & Reload, or
+-- Cancel moves to undo them); after the
 -- reload one chat line confirms what TSM picked up. Options page: GroupPicker/Options.lua.
 
 local _, ns = ...
@@ -18,7 +19,7 @@ local TSM, UI, Theme = Core.TSM, Core.UI, Core.Theme
 --   global.pending = { [item string as written to TSM] = { to = group path or false (ungrouped),
 --     from = group path or false, link = the item's link } }: moves TSM hasn't loaded yet. Checked and
 --     cleared at the next login.
---   global.buttonPos = { point, x, y }: where the Reload button was dragged to (nil = top of the screen)
+--   global.buttonPos = { point, x, y }: where the waiting-moves bar was dragged to (nil = top of the screen)
 -- ============================================================================
 
 local M = Core:NewModule("GroupPicker", {
@@ -149,7 +150,7 @@ function M.Assign(itemString, path, link)
   else
     pending[key] = { to = path or false, from = first, link = link }
   end
-  M.UpdateButton()
+  M.UpdateBar()
   return true
 end
 
@@ -170,7 +171,7 @@ function M.Verify()
     end
   end
   M.db.global.pending = {}
-  M.UpdateButton()
+  M.UpdateBar()
   if kept > 0 then
     M:Print(("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves"))
   end
@@ -181,56 +182,97 @@ function M.Verify()
   end
 end
 
--- ============================================================================
--- Reload button: shows while moves are waiting, click = /reload, drag to move it
--- ============================================================================
-
-local button
-
-function M.UpdateButton()
-  if not button then return end
-  local n = M.PendingCount()
-  button:SetText(("Reload (%d TSM %s)"):format(n, n == 1 and "move" or "moves"))
-  button:SetShown(n > 0)
+-- Undoes every waiting move: each item goes back to the group it was in before (or out of groups if it
+-- wasn't in one). TSM hasn't loaded them yet, so no reload is needed. An item moved again inside /tsm
+-- since is left as /tsm has it. Returns how many were undone.
+function M.CancelPending()
+  local items = M.ItemsTable()
+  local pending, n = M.db.global.pending, 0
+  if items then
+    for key, move in pairs(pending) do
+      if (items[key] or false) == move.to then
+        items[key] = move.from or nil
+        n = n + 1
+      end
+    end
+  end
+  M.db.global.pending = {}
+  M.UpdateBar()
+  return n
 end
 
-local function PlaceButton()
+-- ============================================================================
+-- Waiting-moves bar: shows while moves are waiting. Confirm & Reload = /reload so TSM picks them up;
+-- Cancel moves = undo them all. Drag it by its background to move it.
+-- ============================================================================
+
+local bar
+local BAR_W, BAR_H = 280, 62
+
+function M.UpdateBar()
+  if not bar then return end
+  local n = M.PendingCount()
+  bar.label:SetText(("%d TSM group %s waiting"):format(n, n == 1 and "move" or "moves"))
+  bar:SetShown(n > 0)
+end
+
+local function PlaceBar()
   local pos = M.db.global.buttonPos
-  button:ClearAllPoints()
+  bar:ClearAllPoints()
   if type(pos) == "table" and type(pos[1]) == "string" then
-    button:SetPoint(pos[1], UIParent, pos[1], tonumber(pos[2]) or 0, tonumber(pos[3]) or 0)
+    bar:SetPoint(pos[1], UIParent, pos[1], tonumber(pos[2]) or 0, tonumber(pos[3]) or 0)
   else
-    button:SetPoint("TOP", UIParent, "TOP", 0, -110)
+    bar:SetPoint("TOP", UIParent, "TOP", 0, -110)
   end
 end
 
-local function CreateButton()
-  button = UI.Button(UIParent, 170, 24)
-  M.button = button
-  button:SetFrameStrata("HIGH")
-  button:SetMovable(true)
-  button:SetClampedToScreen(true)
-  button:RegisterForDrag("LeftButton")
-  button:SetScript("OnDragStart", button.StartMoving)
-  button:SetScript("OnDragStop", Core.Guard(M, "moving the Reload button", function(self)
+local function CreateBar()
+  bar = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  M.bar = bar
+  bar:SetSize(BAR_W, BAR_H)
+  bar:SetFrameStrata("HIGH")
+  bar:EnableMouse(true)
+  bar:SetMovable(true)
+  bar:SetClampedToScreen(true)
+  bar:RegisterForDrag("LeftButton")
+  bar:SetScript("OnDragStart", bar.StartMoving)
+  bar:SetScript("OnDragStop", Core.Guard(M, "moving the waiting-moves bar", function(self)
     self:StopMovingOrSizing()
     local point, _, _, x, y = self:GetPoint(1)
     M.db.global.buttonPos = { point, x, y }
   end))
-  button:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() ReloadUI() end))
-  button:HookScript("OnEnter", function(self)
-    local n = M.PendingCount()
-    Core.Tooltip.Show(self, function(tt)
-      tt:AddLine("Group Picker")
-      tt:AddLine(("%d group %s waiting. TSM picks them up after a reload; until then it still uses the "
-        .. "old groups (mailing, posting)."):format(n, n == 1 and "move" or "moves"), 1, 1, 1, true)
-      tt:AddLine("Reload before renaming or deleting groups in /tsm.", 1, 1, 1, true)
-      tt:AddLine("Click to reload. Drag to move.", 0.6, 0.6, 0.6, true)
-    end, { module = M })
+  UI.Box(bar, 0.95, "bg", "border", 6)
+  bar.label = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  bar.label:SetPoint("TOP", bar, "TOP", 0, -10)
+  local half = (BAR_W - 30) / 2
+  bar.confirm = UI.Button(bar, half, 22)
+  bar.confirm:SetText("Confirm & Reload")
+  bar.confirm:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 10, 10)
+  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() ReloadUI() end))
+  bar.cancel = UI.Button(bar, half, 22)
+  bar.cancel:SetText("Cancel moves")
+  bar.cancel:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -10, 10)
+  bar.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function() M.CancelPending() end))
+  local function Tip(btn, lines)
+    btn:HookScript("OnEnter", function(self)
+      Core.Tooltip.Show(self, function(tt)
+        for i, l in ipairs(lines()) do
+          if i == 1 then tt:AddLine(l) else tt:AddLine(l, 1, 1, 1, true) end
+        end
+      end, { module = M })
+    end)
+    btn:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  end
+  Tip(bar.confirm, function()
+    return { "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still uses the old "
+      .. "groups (mailing, posting); reload before renaming or deleting groups in /tsm." }
   end)
-  button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-  PlaceButton()
-  M.UpdateButton()
+  Tip(bar.cancel, function()
+    return { "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: TSM never "
+      .. "loaded them." }
+  end)
+  PlaceBar()
+  M.UpdateBar()
 end
 
 -- ============================================================================
@@ -775,7 +817,7 @@ ns.Suite.AddCommand("groupdebug", M, "Group Picker: say in chat why Alt-hover sh
 
 function M:OnEnable()
   M.CreateOptions()
-  CreateButton()
+  CreateBar()
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))
   end

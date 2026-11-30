@@ -17,7 +17,8 @@ function M.CreateOptions()
     "attaches the item like normal.")
   anchor = page:Header(anchor, "Reload")
   anchor = page:Text(anchor, "TSM only reads group changes when it loads, so moves take effect after a reload. " ..
-    "A Reload button counts the moves waiting (click it to reload, drag it to move it). After the reload, one " ..
+    "A small bar counts the moves waiting: Confirm & Reload applies them, Cancel moves puts every item back " ..
+    "where it was (no reload needed). Drag the bar to move it. After the reload, one " ..
     "chat line says what TSM picked up.\nUntil then TSM still uses the old groups for mailing and posting. Reload " ..
     "before renaming or deleting groups in /tsm.")
   page:Register()
