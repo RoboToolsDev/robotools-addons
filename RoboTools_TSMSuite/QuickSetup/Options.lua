@@ -1,6 +1,6 @@
--- Quick Setup: its page (a child of the Suite's page). Three sections: RoboTools Preferred TSM Settings
--- (what Apply changes, then Apply), Share (export / import a setup), Backups (Restore / Rename / Delete).
--- Apply and Restore ask first, then reload the UI. Keep the player-facing text short.
+-- Quick Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
+-- (what Apply changes, then Apply) under Getting started; then Share (export / import a setup) and Backups
+-- (Restore / Rename / Delete). Apply and Restore ask first, then reload the UI. Keep the player-facing text short.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
@@ -188,19 +188,19 @@ function M.ShowImportWindow()
   return importWin
 end
 
-function M.CreateOptions()
+-- Quick Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
+-- then Share and Backups. M.page is the Suite's page.
+
+-- Getting started: RoboTools Preferred TSM Settings (what Apply changes, then Apply)
+local function BuildPreferred(page, anchor)
   Popups()
-  local page = Options.NewPage(M, { parent = S.page, noSave = true })
   M.page = page
-
-  local anchor = page:Text(page.title, "Set up TSM in one click, share setups, and keep backups.")
-
-  -- RoboTools Preferred TSM Settings
-  anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
-  local info = page:Text(anchor, "", nil, -6)
-  local preview = page:Text(info, "", nil, -10)
+  local info = page:Text(anchor, "", nil, -8)
+  page:TipOver(info, "RoboTools Preferred TSM Settings", "Custom sources, groups, operations and settings from " ..
+    "the guide, in one click. Your matching TSM setup is backed up first, then replaced.")
+  local preview = page:Text(info, "", nil, -6)
   local applyBtn = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
-  applyBtn:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -10)
+  applyBtn:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   applyBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_QS_APPLY") end)
   page.applyBtn, page.info, page.preview = applyBtn, info, preview
   page:Loader(function()
@@ -209,12 +209,16 @@ function M.CreateOptions()
     local data = M.UpgradeSnapshot(ns.QuickSetupData)
     applyBtn:SetEnabled(data ~= nil and M.Check() and M.Preview(data).total > 0)
   end)
+  return applyBtn
+end
 
+-- After Getting started: Share (export / import a setup), Backups
+local function BuildShareAndBackups(page, anchor)
   -- Share
-  anchor = page:Header(applyBtn, "Share")
-  local shareText = page:Text(anchor, "Export your TSM setup as a string, or import someone else's.", nil, -6)
+  anchor = page:Header(anchor, "Share")
   local exportBtn = Options.SmallButton(page.panel, "Export my setup", 160)
-  exportBtn:SetPoint("TOPLEFT", shareText, "BOTTOMLEFT", 0, -10)
+  exportBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  Options.AddTip(exportBtn, "Export my setup", "Your TSM setup as a string to copy and send to a friend.")
   exportBtn:SetScript("OnClick", Core.Guard(M, "exporting your TSM setup", function()
     local text, why = M.Export()
     if not text then
@@ -226,6 +230,7 @@ function M.CreateOptions()
   local importBtn = Options.SmallButton(page.panel, "Import a setup", 160)
   importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 8, 0)
   importBtn:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
+  Options.AddTip(importBtn, "Import a setup", "Paste a setup string from a friend. You see what it changes before applying.")
   page.exportBtn, page.importBtn = exportBtn, importBtn
   local imported = page:Text(exportBtn, "", nil, -10)
   page.imported = imported
@@ -235,24 +240,32 @@ function M.CreateOptions()
     if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
   end)
   page.applyImport = applyImport
+  -- (the rest of the page sits under whatever of this is shown)
+  local shareEnd = CreateFrame("Frame", nil, page.panel)
+  shareEnd:SetSize(1, 1)
   page:Loader(function()
     local snap = M.imported
     applyImport:SetShown(snap ~= nil)
+    shareEnd:ClearAllPoints()
     if not snap then
       imported:SetText("")
+      shareEnd:SetPoint("TOPLEFT", exportBtn, "BOTTOMLEFT", 0, 0)
       return
     end
+    shareEnd:SetPoint("TOPLEFT", applyImport, "BOTTOMLEFT", 0, 0)
     imported:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
       tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
     applyImport:SetEnabled(M.Check() and M.Preview(snap).total > 0)
   end)
 
   -- Backups
-  anchor = page:Header(applyImport, "Backups")
+  anchor = page:Header(shareEnd, "Backups")
   local backupsNote = page:Text(anchor, "", nil, -6)
   page.savesNote = backupsNote
   local backupBtn = Options.SmallButton(page.panel, "Back up my setup now", 200)
-  backupBtn:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -10)
+  backupBtn:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
+  Options.AddTip(backupBtn, "Back up my setup now", ("Apply and Restore also back up your current setup first. " ..
+    "Keeps the last %d."):format(M.MAX_SAVES))
   backupBtn:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
     local ok, why = M.Check()
     if not ok then
@@ -262,7 +275,7 @@ function M.CreateOptions()
     M.Save()
     page:Reload()
   end))
-  page.saveSetupBtn = backupBtn -- (not page.saveBtn: that's the page's Save bar, which this page doesn't have)
+  page.saveSetupBtn = backupBtn
   local rows, prev = {}, backupBtn
   for i = 1, M.MAX_SAVES do
     local row = CreateFrame("Frame", nil, page.panel)
@@ -290,21 +303,29 @@ function M.CreateOptions()
     rows[i], prev = row, row
   end
   page.saveRows = rows
+  local backupsEnd = CreateFrame("Frame", nil, page.panel)
+  backupsEnd:SetSize(1, 1)
   page:Loader(function()
     local saves = M.db.global.saves
-    local note = ("Apply and Restore back up your current setup first. Keeps %d."):format(M.MAX_SAVES)
+    local lines = {}
     local was = M.TSMChangedSince()
-    if was then
-      note = note .. "\n" .. WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was)
-    end
-    if #saves == 0 then note = note .. "\n" .. DIM .. "No backups yet.|r" end
-    backupsNote:SetText(note)
+    if was then lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was) end
+    if #saves == 0 then lines[#lines + 1] = "No backups yet." end
+    backupsNote:SetText(table.concat(lines, "\n"))
+    local last = backupBtn
     for i, row in ipairs(rows) do
       local save = saves[i]
       row:SetShown(save ~= nil)
-      if save then row.text:SetText(BackupLine(save)) end
+      if save then
+        row.text:SetText(BackupLine(save))
+        last = row
+      end
     end
+    backupsEnd:ClearAllPoints()
+    backupsEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
   end)
-
-  page:Register()
+  return backupsEnd
 end
+
+S.AddPageSection("start", M, BuildPreferred)
+S.AddPageSection("main", M, BuildShareAndBackups)

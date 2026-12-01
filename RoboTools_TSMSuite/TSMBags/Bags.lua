@@ -135,6 +135,18 @@ function M.MoveUnit(key, delta)
   return false
 end
 
+-- Moves a unit to a position (1 = top); saved right away
+function M.MoveUnitTo(key, index)
+  local list = {}
+  for _, u in ipairs(M.Units()) do
+    if u.key ~= key then list[#list + 1] = u.key end
+  end
+  if not unitByKey[key] then return false end
+  table.insert(list, math.max(1, math.min(index, #list + 1)), key)
+  M.db.global.order = list
+  return true
+end
+
 function M.ResetOrder()
   M.db.global.order = nil
 end
