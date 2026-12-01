@@ -718,7 +718,7 @@ end
 function View:CreateTopRow()
   local win, view = self.win, self
   -- The open strip on top: just the window's name (grab anywhere on it to drag the window)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
   win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(DRAG_H / 2 + 1))
   win.title:SetText(self.spec.title)
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest

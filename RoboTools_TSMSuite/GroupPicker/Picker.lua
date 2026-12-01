@@ -360,12 +360,19 @@ local function CreateFocus()
 end
 
 local focusSig -- what the box shows now, so the client's tooltip refreshes (~5 a second) don't redo it
+-- The frame the box was placed by (GameTooltip's owner then). The client's refreshes hide and re-show the
+-- tooltip on the same owner; the box stays put through them (no hide, no re-anchor), so it never jitters.
+local focusOwner
+local tooltipHid -- GameTooltip hid since the box was last confirmed; if nothing re-shows it this frame, the box goes
+
+local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
 
 -- Fills and shows our tooltip for the item GameTooltip is showing
 local function ShowFocus(link)
   local itemString = M.ItemString(link)
   if not itemString then return end
   if not focus then CreateFocus() end
+  tooltipHid = false
   local current = M.CurrentGroup(itemString)
   local move = M.PendingMove(itemString)
   GameTooltip:SetAlpha(0)
@@ -387,11 +394,16 @@ local function ShowFocus(link)
   local function Width(fs) return tonumber(fs:GetStringWidth()) or 0 end
   local w = math.max(Width(focus.name), Width(focus.group), Width(focus.note), Width(focus.hint))
   focus:SetSize(math.max(180, w + 42), move and 84 or 66)
-  -- By the item (its corner nearest the item), not where the much taller normal tooltip starts
-  focus.corner = M.AnchorToItem(focus, GameTooltip.GetOwner and GameTooltip:GetOwner())
-  if not focus.corner then
-    focus:ClearAllPoints()
-    focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
+  -- By the item (its corner nearest the item), not where the much taller normal tooltip starts. Placed once
+  -- per item: a redraw for the same item (new group, pending note) keeps the spot.
+  local owner = TooltipOwner()
+  if not (focus:IsShown() and focus.corner and owner == focusOwner) then
+    focus.corner = M.AnchorToItem(focus, owner)
+    focusOwner = owner
+    if not focus.corner then
+      focus:ClearAllPoints()
+      focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
+    end
   end
   focus:Show()
   GameTooltip:SetAlpha(0)
@@ -422,7 +434,7 @@ function M.PlaceCompareTooltips()
 end
 
 function M.HideFocus()
-  focusLink, focusSig = nil, nil
+  focusLink, focusSig, focusOwner, tooltipHid = nil, nil, nil, false
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
 end
@@ -460,9 +472,10 @@ end
 M.OnItemTooltip = OnItemTooltip
 
 -- While our box is up: keep the normal tooltip invisible (in case anything sets its alpha back), and
--- drop out as soon as it hides or the keys are let go (in case the key event was missed)
+-- drop out as soon as it hides (and stays hidden, or comes back on something else) or the keys are let go
+-- (in case the key event was missed)
 local function FocusOnUpdate()
-  if not GameTooltip:IsShown() then
+  if not GameTooltip:IsShown() or tooltipHid or TooltipOwner() ~= focusOwner then
     M.HideFocus()
   elseif not KeysHeld() then
     M.HideFocus()
@@ -508,7 +521,11 @@ function M.EnableUI()
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, onTooltip)
   end
   if GameTooltip and GameTooltip.HookScript then
-    GameTooltip:HookScript("OnHide", Core.Guard(M, "hiding an item's TSM group", function() M.HideFocus() end))
+    -- (Not hidden right away: the client's refreshes hide and re-show it in the same frame. The box's
+    -- OnUpdate hides it next frame unless the same item came back.)
+    GameTooltip:HookScript("OnHide", Core.Guard(M, "hiding an item's TSM group", function()
+      if focusLink then tooltipHid = true end
+    end))
     -- The client redraws an item tooltip several times a second, which can make it visible again. Hooked
     -- into the tooltip's own OnShow / OnUpdate, it's hidden again in the same frame, before it's drawn.
     local keepHidden = Core.Guard(M, "keeping the normal tooltip hidden", function()
