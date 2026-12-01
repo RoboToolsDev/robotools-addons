@@ -51,6 +51,16 @@ local function CheckFlag(fs, flag)
   if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err) end
 end
 
+-- Next to an alt's box: red when it isn't one of your characters (a typo, or someone else), else nothing
+local function CheckAlt(fs, kind)
+  local alt = M.GetAlt(kind)
+  if alt and M.IsOwnCharacter(alt) == false then
+    Options.SetCheckStatus(fs, false, "Not one of your characters")
+  else
+    Options.SetCheckStatus(fs, true, "")
+  end
+end
+
 local function CheckGroups(fs)
   local missing = M.MissingDnmGroups()
   if #missing == 0 then
@@ -92,9 +102,15 @@ local function CreateOptions()
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " alt",
       function() return M.db.profile.alts[kind.key] end,
-      function(v) M.SetAlt(kind, v) end, nil,
+      function(v) M.SetAlt(kind, v) end,
+      function(fs) CheckAlt(fs, kind) end,
       ("The character that gets your %s mail. Saves when you press Enter or click away."):format(kind.label))
   end
+  anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
+    function() return not M.db.global.trustAllRecipients end,
+    function(v) M.db.global.trustAllRecipients = (not v) and true or nil end, nil,
+    "Your characters are the ones TradeSkillMaster knows on this account, plus accounts linked with its Account " ..
+    "Syncing. A new alt counts once you've logged it in. Account-wide.")
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")

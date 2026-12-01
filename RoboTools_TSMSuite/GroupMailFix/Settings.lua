@@ -45,6 +45,7 @@ end
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump)
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
+--   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
 --   schema = 7 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
@@ -201,6 +202,23 @@ end
 function M.SetAlt(kind, name)
   name = strtrim(name or "")
   M.db.profile.alts[kind.key] = name ~= "" and name or nil
+end
+
+-- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
+-- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
+function M.IsOwnCharacter(name)
+  local mine = Core.TSM.Characters(Core.RealmFaction())
+  if not mine then return nil end
+  name = strtrim(name or ""):match("^[^%-]+") -- (a "Name-Realm" typed in counts as Name)
+  return mine[strtrim(name or ""):lower()] == true
+end
+
+-- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking
+-- isn't turned off (account-wide: global.trustAllRecipients)
+function M.ShouldConfirmRecipient(kind)
+  if M.db.global.trustAllRecipients then return false end
+  local alt = M.GetAlt(kind)
+  return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
 -- The kind's TSM source; "" when it's turned off (Vendor only)
