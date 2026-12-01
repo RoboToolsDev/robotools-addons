@@ -11,7 +11,8 @@ local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
 
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
-local COLS = 12
+local COLS = 13
+M.COLS = COLS
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local GRID_W = COLS * CELL - GAP
 local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
