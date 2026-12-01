@@ -220,7 +220,8 @@ end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
-UI.ICONS = { caretDown = { 40, 54, 160, 174 }, check = { 40, 54, 208, 222 } }
+UI.ICONS = { caretDown = { 40, 54, 160, 174 }, check = { 40, 54, 208, 222 }, search = { 236, 250, 72, 86 },
+  close = { 56, 70, 144, 158 } }
 
 function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
