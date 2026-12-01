@@ -26,6 +26,15 @@ end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
 
+-- Getting started step on the Suite page: done once this realm + faction's profile has an alt
+S.AddSetupStep(M, "Set your AH and DE alts", function() return M.IsSetUp(M.db.profile) end,
+  function() if page then page:Open() end end, 2)
+
+-- Opens this page (the mailbox window's "Set up alts" button)
+function M.OpenOptions()
+  if page then page:Open() end
+end
+
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
   M.Refresh()
@@ -64,26 +73,24 @@ local function CreateOptions()
   })
   M.optionsPage = page
 
-  -- Which profile these settings belong to (picked on the Suite page, shared by every module)
-  local profileLine = page:Text(page.title, "", "GameFontNormal", -6)
+  -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
+  local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
   page:Loader(function()
-    profileLine:SetText(("Profile: |cffffffff%s|r  |cff888888(change it on the RoboTools TSM Suite page)|r")
-      :format(M.db:GetProfileName()))
+    profileLine:SetText(("Profile: |cffffffff%s|r"):format(M.db:GetProfileName()))
   end)
+  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it on the " ..
+    "Profiles page.")
 
-  local desc = page:Text(profileLine, "Adds a window next to the mailbox with a tab per alt. Each Send click mails up to " ..
-    MAX_ATTACH .. " bag items whose TSM flag source returns 1 to that tab's alt. Soulbound items are never sent. " ..
-    "Type in a box, then click Save at the bottom (or press Enter to save just that box). " ..
-    "Esc undoes typing; checkboxes save instantly. " ..
-    "At the mailbox, - holds an item back and + sends a held-back one, until you log out or /reload. " ..
-    "Do Not Send lists flagged items held back by the rules below, and items to vendor.")
+  local desc = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " .. MAX_ATTACH ..
+    " flagged bag items to that alt.")
+  page:TipOver(desc, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). Do Not Send " ..
+    "lists what the rules below hold back, and items to vendor. Soulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
-  local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
+  local setupBanner = page:Text(desc, "", "GameFontNormal", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
-      ("First-time setup for %s: enter your AH and DE alts below, then click Save. " ..
-      "DNS is already set as a Do Not Mail group."):format(Core.RealmFaction()))
+      ("Set your AH and DE alts for %s below."):format(Core.RealmFaction()))
   end)
 
   -- Alts
@@ -91,24 +98,26 @@ local function CreateOptions()
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " alt",
       function() return M.db.profile.alts[kind.key] end,
-      function(v) M.SetAlt(kind, v) end)
+      function(v) M.SetAlt(kind, v) end, nil,
+      ("The character that gets your %s mail. Saves when you press Enter or click away."):format(kind.label))
   end
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")
-  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DnmText, M.SetDnm, CheckGroups)
-  anchor = page:Note(anchor, "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
+  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DnmText, M.SetDnm, CheckGroups,
+    "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
   anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
     function() return M.db.profile.skipUngrouped end,
     function(v) M.db.profile.skipUngrouped = v end)
 
-  -- Flag sources
+  -- Flag sources: most players leave these as they are (Quick Setup adds the sources they use)
   anchor = page:Header(anchor, "TSM flag sources")
+  local FLAG_TIP = "A TSM source that gives 1 for items to send. Blank: the default."
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " flag source",
       function() return M.GetFlag(kind) end,
       function(v) M.SetFlag(kind, v) end,
-      function(fs) CheckFlag(fs, M.GetFlag(kind)) end)
+      function(fs) CheckFlag(fs, M.GetFlag(kind)) end, FLAG_TIP)
   end
   local vendor = M.VENDOR
   anchor = page:EditRow(anchor, "Vendor flag source",
@@ -122,30 +131,15 @@ local function CreateOptions()
       else
         CheckFlag(fs, flag)
       end
-    end)
-  anchor = page:Note(anchor, "Any TSM custom source that returns 1 to send. Leave AH or DE blank to reset it to " ..
-    "the default. Items the Vendor flag marks stay in your bags (Do Not Send > Vendor), even if AH or DE marks " ..
-    "them too; leave it blank to turn that off. " ..
-    "Profiles, the panel background and the minimap button are on the RoboTools TSM Suite page.")
+    end, "A TSM source that gives 1 for items to vendor. Blank: off. Vendor items stay in your bags, even if " ..
+    "AH or DE flags them.")
 
   page:Register()
 end
 
--- First login on a realm + faction with no alts set: open this page so the user can fill them in.
--- Waits until out of combat (the settings panel is protected).
-local function FirstTimeSetup()
-  if M.IsSetUp(M.db.profile) then return end
-  if InCombatLockdown() then
-    M:RegisterEvent("PLAYER_REGEN_ENABLED", FirstTimeSetup, "opening first-time setup after combat")
-    return
-  end
-  M:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  M:Print(("First-time setup for %s: enter your AH and DE alts, then click Save."):format(Core.RealmFaction()))
-  page:Open()
-end
-
+-- No alts on a realm + faction: the mailbox window offers "Set up alts" (Panel.lua) instead of opening this
+-- page at login, so players who never mail aren't interrupted
 function M:OnEnable()
   CreateOptions()
   M.EnablePanel()
-  C_Timer.After(3, Core.Guard(M, "opening first-time setup", FirstTimeSetup)) -- let the login screen settle first
 end

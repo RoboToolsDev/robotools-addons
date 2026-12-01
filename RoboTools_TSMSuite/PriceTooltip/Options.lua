@@ -1,7 +1,8 @@
 -- Price Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
 -- - and + move a row between the two lists (like Group Mail Fix); drag a row by its grip (far right) to
--- reorder it, or drag it between the lists. Line and heading edits stay a draft until Save; Show saves right away.
+-- reorder it, or drag it between the lists. Every edit saves right away (the editor's working copy, `draft`,
+-- is stored on each change).
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
@@ -13,7 +14,8 @@ local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
 
 local page, editor
-local draft -- { heading, headingColor, lines } being edited; Save stores it
+local draft -- { heading, headingColor, show, lines }: the editor's working copy, saved on every change
+local editorRow -- the editor's page row (Load / IsDirty / Commit)
 local sources = {} -- M.AllSources(), fetched when the page opens
 local valid = {} -- source -> in TSM, checked once per page open
 local filter = ""
@@ -21,9 +23,18 @@ local lineRows, sourceRows = {}, {}
 M.lineRows, M.sourceRows = lineRows, sourceRows -- for the tests
 local Redraw
 
+-- Something in the editor changed: save it now
 local function Changed()
-  page:UpdateSaveState()
+  if draft and editorRow and editorRow.IsDirty() then
+    Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
+  end
 end
+
+StaticPopupDialogs.ROBOTOOLS_PT_RESET = {
+  text = "Put the tooltip lines and heading back to the defaults?", button1 = ACCEPT, button2 = CANCEL,
+  timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function() Core.SafeCall(M, "resetting the tooltip lines", function() M.ResetEditor() end) end,
+}
 
 local function IsValid(source)
   local key = source:lower()
@@ -31,9 +42,11 @@ local function IsValid(source)
   return valid[key]
 end
 
--- The saved line for a source, or nil
+-- The line a source had when the page opened, or nil (every edit saves right away, so the live saved list
+-- would count a line you only just added as "remembered")
+local openedLines = {}
 local function SavedLine(source)
-  for _, l in ipairs(M.Lines()) do
+  for _, l in ipairs(openedLines) do
     if (l.source or ""):lower() == source:lower() then return l end
   end
 end
@@ -191,7 +204,7 @@ local function CreateDragFrames()
   marker:SetColorTexture(1, 0.82, 0)
   marker:SetSize(560, 2)
   marker:Hide()
-  page.outer:HookScript("OnHide", EndDrag)
+  page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
 end
 
 local function StartDrag(item, text)
@@ -442,30 +455,32 @@ local function CreateOptions()
   local panel = page.panel
 
   local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
-    "them into order. Account-wide.")
-  anchor = page:Note(anchor, "Turn off the custom source lines in TSM's own tooltip settings " ..
-    "(/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
+    "them into order.", nil, -8)
+  page:TipOver(anchor, "Price Tooltip", "Account-wide. Turn off the custom source lines in TSM's own tooltip " ..
+    "settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
-  -- Show (saves right away)
+  -- Show (saves right away, like everything on the page)
   anchor = page:Header(anchor, "Show")
-  local showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
+  local showDD, showUpdate, ddX
+  local function PickShow(name)
+    Core.SafeCall(M, "picking when the tooltip shows", function()
+      for key, text in pairs(M.SHOW) do
+        if text == name and draft then draft.show = key end
+      end
+      showUpdate()
+      Changed()
+    end)
+  end
+  showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
     function()
       local list = {}
       for _, key in ipairs(M.SHOW_ORDER) do list[#list + 1] = M.SHOW[key] end
       return list
     end,
-    function(name) return M.SHOW[M.db.global.show] == name end,
-    function(name)
-      Core.SafeCall(M, "saving when the tooltip shows", function()
-        for key, text in pairs(M.SHOW) do
-          if text == name then M.db.global.show = key end
-        end
-        showUpdate()
-      end)
-    end)
+    function(name) return M.SHOW[draft and draft.show or M.db.global.show] == name end,
+    PickShow)
   showDD:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", ddX, -8)
-  M.showDropdown = showDD
-  page:Loader(showUpdate)
+  M.showDropdown, M.PickShow = showDD, PickShow
 
   -- Heading: text + color
   local headingLabel = page:Header(anchor, "Heading", -62)
@@ -500,13 +515,16 @@ local function CreateOptions()
   linesHeader:SetText("Your lines")
   local resetBtn = Options.SmallButton(editor, "Reset to defaults", 150)
   resetBtn:SetPoint("LEFT", linesHeader, "RIGHT", 16, 0)
-  resetBtn:SetScript("OnClick", Core.Guard(M, "resetting the tooltip lines", function()
+  resetBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_PT_RESET") end)
+  -- (asks first: it saves right away)
+  function M.ResetEditor()
     draft.lines = M.CopyLines(M.DEFAULT_LINES)
     draft.heading, draft.headingColor = M.HEADING, nil
     headingBox:SetText(M.HEADING)
     headingColor.Update()
     Redraw()
-  end))
+    Changed()
+  end
   M.resetButton = resetBtn
   editor.empty = editor:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   editor.empty:SetText("No lines yet: add sources below.")
@@ -537,11 +555,13 @@ local function CreateOptions()
   CreateDragFrames()
   M.dragFrame = dragFrame
 
-  page:Add(editor, {
+  editorRow = {
     Load = function()
       EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
-        lines = M.CopyLines(M.Lines()) }
+        lines = M.CopyLines(M.Lines()), show = M.db.global.show }
+      openedLines = M.CopyLines(M.Lines())
+      showUpdate()
       sources, valid = M.AllSources(), {}
       headingBox:SetText(draft.heading)
       headingBox:SetCursorPosition(0)
@@ -551,6 +571,7 @@ local function CreateOptions()
     IsDirty = function()
       if not draft then return false end
       return (draft.heading ~= "" and draft.heading or M.HEADING) ~= M.Heading()
+        or draft.show ~= M.db.global.show
         or not M.SameColor(draft.headingColor, M.db.global.headingColor)
         or not M.SameLines(draft.lines, M.Lines())
     end,
@@ -558,9 +579,11 @@ local function CreateOptions()
       local g = M.db.global
       g.heading = (draft.heading ~= "" and draft.heading ~= M.HEADING) and draft.heading or nil
       g.headingColor = M.CopyColor(draft.headingColor)
+      if M.SHOW[draft.show] then g.show = draft.show end
       M.SaveLines(draft.lines)
     end,
-  })
+  }
+  page:Add(editor, editorRow)
   M.Draft = function() return draft end
 
   page:Register()

@@ -17,8 +17,7 @@ local TSM, Item, UI, Tooltip, Theme = Core.TSM, Core.Item, Core.UI, Core.Tooltip
 
 local M = Core:NewModule("CraftLinks", {
   title = "Craft Links",
-  description = "Adds a side window to TSM's Crafting window listing your queued crafts. Click one to put its "
-    .. "mats in your chat box as item links (Shift-click for 1x); you press Enter.",
+  description = "Puts a queued craft's mats in your chat box as item links.",
   schema = 2,
   migrations = {
     [1] = function(sv) sv.collapsed = sv.collapsed or false end,
@@ -404,7 +403,7 @@ S.AddCommand("collapse", M, "Craft Links: collapse or expand the side window", f
   Layout()
 end)
 
-S.AddCommand("debug", M, "Craft Links: print the chat box limits it splits messages by", function()
+S.AddDevCommand("chat", M, "Craft Links: print the chat box limits it splits messages by", function()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
   local function Call(name) return editBox and editBox[name] and editBox[name](editBox) end
   local visible, raw = Item.ChatLimits()
