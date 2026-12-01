@@ -2,7 +2,7 @@
 ## Title: RoboTools TSM Suite
 ## Notes: QOL fixes for TradeSkillMaster: Group Mail Fix, Craft Links, Price Tooltip, Group Picker, Quick Setup, RoboTools Bags. /robotools opt for options.
 ## Author: MrSKROBOT
-## Version: 1.3.0
+## Version: 1.3.1
 ## RequiredDeps: TradeSkillMaster
 ## SavedVariables: RoboTools_TSMSuiteDB
 

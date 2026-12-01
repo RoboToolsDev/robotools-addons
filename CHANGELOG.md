@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-01 (later)
+
+**RoboTools TSM Suite 1.3.1**
+- RoboTools Bank: your bank bag slots now sit in a little strip on the bank window's top left corner. Drag a bag onto an open slot to add its space, drag an empty one off to take it out. The **+** at the end buys the next slot (it asks first).
+- Group Mail Fix: Items to Send gets 60% of the panel and Do Not Send 40%, so the two are closer in size.
+- One look everywhere: the error log and the Quick Setup import box are TSM-style windows now, every window has the same close X, and every search box is the same (the Group Picker's got an x to clear it). Icons and highlights follow your TSM theme right when you switch it.
+- Fixed: editing the middle of a bag search no longer jumps your cursor to the end.
+- Lots of cleanup under the hood, nothing you need to do.
+- New files this time: **fully restart WoW** after updating, don't just /reload.
+
 ## 2026-12-01
 
 **RoboTools TSM Suite 1.3.0**
