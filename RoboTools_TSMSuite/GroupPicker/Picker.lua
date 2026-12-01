@@ -440,6 +440,19 @@ end
 -- The game re-places them whenever the tooltip refreshes, so this runs every frame the box is up.
 local COMPARE_GAP = 2
 local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+local placingTips = false -- (our own SetPoint calls don't re-trigger the hook below)
+local hookedTips = {}
+
+-- The game places them again on every tooltip refresh. Hooked into their own SetPoint, ours runs right after
+-- the game's, in the same frame, so they never show at the game's spot (no flicker between the two).
+local function HookCompareTip(tip)
+  if hookedTips[tip] or not hooksecurefunc then return end
+  hookedTips[tip] = true
+  hooksecurefunc(tip, "SetPoint", Core.Guard(M, "lining the compare tooltips up with the group box", function()
+    if not placingTips and focus and focus:IsShown() then M.PlaceCompareTooltips() end
+  end))
+end
+
 function M.PlaceCompareTooltips()
   if not (focus and focus:IsShown()) then return end
   local corner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
@@ -447,14 +460,17 @@ function M.PlaceCompareTooltips()
   local away = corner:find("RIGHT") and "LEFT" or "RIGHT"
   local toward = away == "LEFT" and "RIGHT" or "LEFT"
   local nextTo = focus
+  placingTips = true
   for _, name in ipairs(COMPARE_TOOLTIPS) do
     local tip = _G[name]
     if type(tip) == "table" and tip.IsShown and tip:IsShown() then
+      HookCompareTip(tip)
       tip:ClearAllPoints()
       tip:SetPoint(edge .. toward, nextTo, edge .. away, away == "LEFT" and -COMPARE_GAP or COMPARE_GAP, 0)
       nextTo = tip
     end
   end
+  placingTips = false
 end
 
 function M.HideFocus()
