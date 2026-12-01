@@ -1,6 +1,6 @@
 -- Quick Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
 -- (what Apply changes, then Apply) under Getting started; then Share (export / import a setup) and Backups
--- (Restore / Rename / Delete). Apply and Restore ask first, then reload the UI. Keep the player-facing text short.
+-- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI. Keep the player-facing text short.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
@@ -8,6 +8,8 @@ local Options = Core.Options
 
 local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
+local BACKUP_LIST_WIDTH = 340 -- the backups dropdown
+local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 
 local function Plural(n, one, many)
   return ("%d %s"):format(n, n == 1 and one or (many or one .. "s"))
@@ -230,53 +232,64 @@ local function BuildShareAndBackups(page, anchor)
     page:Reload()
   end))
   page.saveSetupBtn = backupBtn
-  local rows, prev = {}, backupBtn
-  for i = 1, M.MAX_SAVES do
-    local row = CreateFrame("Frame", nil, page.panel)
-    row:SetSize(600, 34)
-    row:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -12 or -4)
-    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    row.text:SetPoint("TOPLEFT", 0, -2)
-    row.text:SetWidth(360)
-    row.text:SetJustifyH("LEFT")
-    row.restore = Options.SmallButton(row, "Restore", 70)
-    row.restore:SetPoint("TOPLEFT", row, "TOPLEFT", 370, 2)
-    row.rename = Options.SmallButton(row, "Rename", 70)
-    row.rename:SetPoint("LEFT", row.restore, "RIGHT", 4, 0)
-    row.delete = Options.SmallButton(row, "Delete", 70)
-    row.delete:SetPoint("LEFT", row.rename, "RIGHT", 4, 0)
-    local function Show(popup)
-      return function()
-        local save = M.db.global.saves[i]
-        if save then StaticPopup_Show(popup, tostring(save.label), nil, i) end
+  -- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its
+  -- full line (name, date, TSM version) shows underneath.
+  local picked = 1 -- index into the saves; a new backup lands at 1
+  local function Saves() return M.db.global.saves end
+  local pickDD, pickUpdate, ddX = Options.ProfileDropdown(page.panel, BACKUP_LIST_WIDTH, "",
+    function()
+      local list = {}
+      for i, save in ipairs(Saves()) do
+        list[i] = { text = ("%s  (%s)"):format(tostring(save.label), tostring(save.date)), value = i }
       end
-    end
-    row.restore:SetScript("OnClick", Show("ROBOTOOLS_QS_RESTORE"))
-    row.rename:SetScript("OnClick", Show("ROBOTOOLS_QS_RENAME"))
-    row.delete:SetScript("OnClick", Show("ROBOTOOLS_QS_DELETE"))
-    rows[i], prev = row, row
+      return list
+    end,
+    function(i) return i == picked end,
+    function(i) page.PickBackup(i) end)
+  pickDD:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", ddX, -10)
+  local buttons, prev = {}, pickDD
+  for _, act in ipairs({ { "restore", "Restore", "ROBOTOOLS_QS_RESTORE" }, { "rename", "Rename", "ROBOTOOLS_QS_RENAME" },
+    { "delete", "Delete", "ROBOTOOLS_QS_DELETE" } }) do
+    local b = Options.SmallButton(page.panel, act[2], BACKUP_BUTTON_WIDTH)
+    b:SetPoint("LEFT", prev, "RIGHT", prev == pickDD and 8 or 4, 0)
+    b:SetScript("OnClick", function()
+      local save = Saves()[picked]
+      if save then StaticPopup_Show(act[3], tostring(save.label), nil, picked) end
+    end)
+    buttons[act[1]], prev = b, b
   end
-  page.saveRows = rows
+  local pickedLine = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  pickedLine:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", 0, -42)
+  pickedLine:SetWidth(600)
+  pickedLine:SetJustifyH("LEFT")
+  page.backupPick, page.backupButtons, page.backupLine = pickDD, buttons, pickedLine
   local backupsEnd = CreateFrame("Frame", nil, page.panel)
   backupsEnd:SetSize(1, 1)
+  local function ShowPicked()
+    local saves = Saves()
+    picked = math.max(1, math.min(picked, #saves))
+    local save = saves[picked]
+    pickDD:SetShown(save ~= nil)
+    for _, b in pairs(buttons) do b:SetShown(save ~= nil) end
+    pickedLine:SetShown(save ~= nil)
+    pickedLine:SetText(save and BackupLine(save) or "")
+    pickUpdate()
+    backupsEnd:ClearAllPoints()
+    backupsEnd:SetPoint("TOPLEFT", save and pickedLine or backupBtn, "BOTTOMLEFT", 0, 0)
+  end
+  function page.PickBackup(i)
+    picked = i
+    ShowPicked()
+  end
+  function page.PickedBackup() return picked end
+  backupBtn:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
   page:Loader(function()
-    local saves = M.db.global.saves
     local lines = {}
     local was = M.TSMChangedSince()
     if was then lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was) end
-    if #saves == 0 then lines[#lines + 1] = "No backups yet." end
+    if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
     backupsNote:SetText(table.concat(lines, "\n"))
-    local last = backupBtn
-    for i, row in ipairs(rows) do
-      local save = saves[i]
-      row:SetShown(save ~= nil)
-      if save then
-        row.text:SetText(BackupLine(save))
-        last = row
-      end
-    end
-    backupsEnd:ClearAllPoints()
-    backupsEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+    ShowPicked()
   end)
   return backupsEnd
 end

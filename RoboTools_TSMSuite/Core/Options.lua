@@ -25,6 +25,20 @@ Options.COLORS = {
   good = { 0.4, 1, 0.4 },  -- green: OK, done
   warn = { 1, 0.69, 0.13 }, -- orange: check this
   bad = { 1, 0.4, 0.4 },   -- red: a problem
+  section = { 0, 0, 0 },   -- a section box's fill (see SECTION.fillAlpha)
+  sectionEdge = { 0.45, 0.45, 0.45 }, -- its outline
+}
+
+-- Section boxes: every Page:Header starts a section, drawn as a box around the header and what's under it
+-- (down to the next header, or the end of the page).
+local SECTION = {
+  pad = 8,          -- box edge to the header above it / the last thing in it
+  between = 8,      -- one box to the next
+  side = 6,         -- box edge to the page's left and right
+  space = 14,       -- extra room a header leaves above itself for the two box edges
+  line = 1,         -- outline thickness
+  fillAlpha = 0.25,
+  edgeAlpha = 0.6,
 }
 
 -- r, g, b (0-1) for a role
@@ -167,35 +181,86 @@ function Options.NewPage(M, opts)
 
   -- Fills in the saved values each time the page opens. Frames start shown, so hide it now, or the
   -- first open isn't a hidden -> shown change and OnShow wouldn't run (the page would open empty).
-  outer:SetScript("OnShow", function()
-    page:Reload()
-    -- Size the scroll area to the content once it's laid out (next frame), so a long page never cuts off
-    if C_Timer then C_Timer.After(0, function() Safe(page, "laying out its options", page.FitHeight, page) end) end
-  end)
+  outer:SetScript("OnShow", function() page:Reload() end) -- (Reload also lays the page out)
   outer:Hide()
   return page
 end
 
--- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin)
+-- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin),
+-- and draws the section boxes around what's there now
 function Page:FitHeight()
   local panel = self.panel
   local top = panel:GetTop()
   if type(top) ~= "number" then return end
   local lowest = top
   local function Check(r)
-    if r.IsShown and r:IsShown() and r.GetBottom then
+    if not r.rtSectionBox and r.IsShown and r:IsShown() and r.GetBottom then
       local b = r:GetBottom()
       if type(b) == "number" and b < lowest then lowest = b end
     end
   end
   for _, r in ipairs({ panel:GetRegions() }) do Check(r) end
   for _, c in ipairs({ panel:GetChildren() }) do Check(c) end
+  self:LayoutSections(top, lowest)
   panel:SetHeight(math.max(top - lowest + 30, 100))
 end
 
--- Fills every row with its saved value
+-- A section's box: a faint fill and a thin outline, drawn on the panel itself (under its text and widgets)
+local function SectionBox(panel)
+  local box = { parts = {} }
+  local function Part(layer, role, alpha)
+    local t = panel:CreateTexture(nil, layer)
+    local r, g, b = Options.RGB(role)
+    t:SetColorTexture(r, g, b, alpha)
+    t.rtSectionBox = true -- (not content: FitHeight skips it)
+    t:Hide()
+    box.parts[#box.parts + 1] = t
+    return t
+  end
+  box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
+  for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local edge = Part("BORDER", "sectionEdge", SECTION.edgeAlpha)
+    local flat = side == "TOP" or side == "BOTTOM"
+    edge:SetPoint(flat and (side .. "LEFT") or ("TOP" .. side), box.fill, flat and (side .. "LEFT") or ("TOP" .. side))
+    edge:SetPoint(flat and (side .. "RIGHT") or ("BOTTOM" .. side), box.fill, flat and (side .. "RIGHT") or ("BOTTOM" .. side))
+    if flat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
+  end
+  function box:SetShown(shown)
+    for _, t in ipairs(self.parts) do t:SetShown(shown) end
+  end
+  return box
+end
+
+-- Places each section's box: from just above its header down to the next shown header (or the lowest thing
+-- on the page). panelTop / lowest are screen heights, as FitHeight measured them.
+function Page:LayoutSections(panelTop, lowest)
+  local shown = {}
+  for _, s in ipairs(self.sections or {}) do
+    local top = s.header:IsShown() and s.header:GetTop()
+    if type(top) == "number" then
+      s.top = top
+      shown[#shown + 1] = s
+    else
+      s.box:SetShown(false)
+    end
+  end
+  table.sort(shown, function(a, b) return a.top > b.top end)
+  for i, s in ipairs(shown) do
+    local nextOne = shown[i + 1]
+    local top = s.top + SECTION.pad
+    local bottom = nextOne and (nextOne.top + SECTION.pad + SECTION.between) or (lowest - SECTION.pad)
+    s.box.fill:ClearAllPoints()
+    s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", SECTION.side, top - panelTop)
+    s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -SECTION.side, bottom - panelTop)
+    s.box:SetShown(true)
+  end
+end
+
+-- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
+-- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
 function Page:Reload()
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
@@ -244,10 +309,14 @@ function Page:Text(anchor, text, font, y, width)
   return fs
 end
 
+-- A section's header. Everything from here to the next header is that section and gets a box around it
+-- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 function Page:Header(anchor, text, gap)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -16)
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or -16) - SECTION.space)
   fs:SetText(text)
+  self.sections = self.sections or {}
+  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel) }
   return fs
 end
 
@@ -400,22 +469,36 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, 
   end })
 end
 
--- Dropdown of profile names. With isSelected it's a pick-one list that shows the
+-- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
 -- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
+-- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
+-- two entries can share a name (backups).
 -- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
 -- Returns the frame, an update function and the x offset to line it up with labels.
 local dropdownCount = 0
+local function DropdownEntries(getList)
+  local entries = {}
+  for i, item in ipairs(getList()) do
+    if type(item) == "table" then
+      entries[i] = { text = item.text, value = item.value }
+    else
+      entries[i] = { text = item, value = item }
+    end
+  end
+  return entries
+end
+
 function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dd and dd.SetupMenu then
     dd:SetWidth(width)
     if dd.SetDefaultText then dd:SetDefaultText(placeholder) end
     dd:SetupMenu(function(_, root)
-      for _, name in ipairs(getList()) do
+      for _, e in ipairs(DropdownEntries(getList)) do
         if isSelected then
-          root:CreateRadio(name, function() return isSelected(name) end, function() onPick(name) end)
+          root:CreateRadio(e.text, function() return isSelected(e.value) end, function() onPick(e.value) end)
         else
-          root:CreateButton(name, function() onPick(name) end)
+          root:CreateButton(e.text, function() onPick(e.value) end)
         end
       end
     end)
@@ -428,19 +511,19 @@ function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected
   dd = CreateFrame("Frame", ADDON_NAME .. "Dropdown" .. dropdownCount, parent, "UIDropDownMenuTemplate")
   UIDropDownMenu_SetWidth(dd, width - 30)
   UIDropDownMenu_Initialize(dd, function(_, level)
-    for _, name in ipairs(getList()) do
+    for _, e in ipairs(DropdownEntries(getList)) do
       local info = UIDropDownMenu_CreateInfo()
-      info.text = name
+      info.text = e.text
       info.notCheckable = not isSelected
-      info.checked = isSelected and isSelected(name) or nil
-      info.func = function() onPick(name); CloseDropDownMenus() end
+      info.checked = isSelected and isSelected(e.value) or nil
+      info.func = function() onPick(e.value); CloseDropDownMenus() end
       UIDropDownMenu_AddButton(info, level)
     end
   end)
   return dd, function()
     local text = placeholder
     if isSelected then
-      for _, name in ipairs(getList()) do if isSelected(name) then text = name end end
+      for _, e in ipairs(DropdownEntries(getList)) do if isSelected(e.value) then text = e.text end end
     end
     UIDropDownMenu_SetText(dd, text)
     if #getList() > 0 then UIDropDownMenu_EnableDropDown(dd) else UIDropDownMenu_DisableDropDown(dd) end
