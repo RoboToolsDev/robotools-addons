@@ -24,7 +24,7 @@ local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
-local BUY_W = 100 -- the bank's Buy tab / Buy bag slot button
+local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
@@ -59,6 +59,29 @@ end
 local function PaintSlot(b)
   b.rtEdge:SetColorTexture(Theme.Color("border"))
   b.rtFill:SetColorTexture(Theme.Color("box"))
+end
+
+-- Gives a frame the slot square (f.rtEdge / f.rtFill), painted in the theme
+local function AddSlotSquare(f)
+  f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+  f.rtEdge:SetAllPoints()
+  f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+  f.rtFill:SetPoint("TOPLEFT", 1, -1)
+  f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+  PaintSlot(f)
+end
+
+-- A faint grey icon inside a square, for squares that hint at what goes there (an empty slot of a special
+-- bag, an open bank bag slot, the buy-a-bag-slot square). Hidden until shown.
+local HINT_INSET, HINT_ALPHA = 5, 0.35
+local function AddHintIcon(f)
+  local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
+  tex:SetPoint("TOPLEFT", HINT_INSET, -HINT_INSET)
+  tex:SetPoint("BOTTOMRIGHT", -HINT_INSET, HINT_INSET)
+  tex:SetDesaturated(true)
+  tex:SetAlpha(HINT_ALPHA)
+  tex:Hide()
+  return tex
 end
 
 -- A button's key in its window: area "top" (the sections; "bag:slot") or "all" (All items; "a:bag:slot").
@@ -228,19 +251,9 @@ function View:Button(area, bag, slot)
   b:SetID(slot)
   b:SetSize(BUTTON, BUTTON)
   b.bag, b.slot, b.key, b.slotKey, b.area, b.rtBank = bag, slot, key, slotKey, area, self.spec.bank or false
-  b.rtEdge = b:CreateTexture(nil, "BACKGROUND", nil, -8)
-  b.rtEdge:SetAllPoints()
-  b.rtFill = b:CreateTexture(nil, "BACKGROUND", nil, -7)
-  b.rtFill:SetPoint("TOPLEFT", 1, -1)
-  b.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
-  PaintSlot(b)
+  AddSlotSquare(b)
   -- An empty slot in a special bag: that bag's icon, faint and grey, so you can tell which bag it is
-  b.rtBagIcon = b:CreateTexture(nil, "BACKGROUND", nil, -6)
-  b.rtBagIcon:SetPoint("TOPLEFT", 5, -5)
-  b.rtBagIcon:SetPoint("BOTTOMRIGHT", -5, 5)
-  b.rtBagIcon:SetDesaturated(true)
-  b.rtBagIcon:SetAlpha(0.35)
-  b.rtBagIcon:Hide()
+  b.rtBagIcon = AddHintIcon(b)
   -- A thin outline in TSM's accent color, shown on search matches
   local outline = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
   outline:SetPoint("TOPLEFT", -2, 2)
@@ -360,11 +373,7 @@ function View:Hole(i)
   if not f then
     f = CreateFrame("Frame", nil, self.win.child)
     f:SetSize(BUTTON, BUTTON)
-    f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    f.rtEdge:SetAllPoints()
-    f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    f.rtFill:SetPoint("TOPLEFT", 1, -1)
-    f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+    AddSlotSquare(f)
     self.holes[i] = f
   end
   PaintSlot(f)
@@ -514,7 +523,8 @@ end
 
 -- ============================================================================
 -- Bank bag slots (WoW Forever): a small strip joined to the top-left corner of the bank window, like a tab,
--- with one small square per bag slot you've bought. Drop a bag on an open one. Hidden where the bank has none.
+-- with one small square per bag slot you've bought (drop a bag on an open one), then a + square that buys
+-- the next one. Hidden where the bank has no bag slots.
 -- ============================================================================
 
 local STRIP_JOIN_WIN, STRIP_JOIN_STRIP = { TOPLEFT = true }, { BOTTOMLEFT = true, BOTTOMRIGHT = true }
@@ -539,10 +549,22 @@ function View:LayoutBagStrip()
   for key, b in pairs(self.buttons) do
     if b.area == BAG_SLOT_AREA and not used[key] then b:Hide() end
   end
-  local shown = #slots > 0
+  -- Then the buy square, where the next slot would be, while there's one left to buy
+  local squares = #slots
+  local buy = win.buySlot
+  if buy then
+    local canBuy = M.CanBuyBankTab()
+    buy:SetShown(canBuy)
+    if canBuy then
+      buy:ClearAllPoints()
+      buy:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + squares * cell) / SMALL, -STRIP_PAD / SMALL)
+      squares = squares + 1
+    end
+  end
+  local shown = squares > 0
   local height = STRIP_PAD * 2 + BUTTON * SMALL
   strip:SetShown(shown)
-  if shown then strip:SetSize(STRIP_PAD * 2 + #slots * cell - GAP * SMALL, height) end
+  if shown then strip:SetSize(STRIP_PAD * 2 + squares * cell - GAP * SMALL, height) end
   -- One shape with the window: square corners where the strip sits on it
   UI.WindowBox(win, shown and STRIP_JOIN_WIN or nil)
   UI.WindowBox(strip, STRIP_JOIN_STRIP)
@@ -625,35 +647,72 @@ end
 -- The window
 -- ============================================================================
 
+-- Buying more bank space. Blizzard's own secure purchase script (this template) does the confirm and the buy.
+local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
+
+-- A buy button's tooltip: what it buys, what it costs (red when you can't afford it), and a note
+local function ShowBuyTooltip(owner, title, note)
+  Core.Tooltip.Show(owner, function(tt)
+    tt:AddLine(title, Theme.Color("accent"))
+    local cost = M.BankTabCost()
+    if cost then
+      if (GetMoney and GetMoney() or 0) >= cost then
+        tt:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
+      else
+        tt:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
+      end
+    end
+    local dr, dg, db = Theme.RGB("textDim")
+    tt:AddLine(note, dr, dg, db, true)
+  end, { module = M, context = "showing what more bank space costs" })
+end
+
+-- Where bank tabs are real tabs: a Buy tab button on the top row
 function View:CreateBuyButton()
   local bt = M.BankType()
-  if not bt then return end
-  -- Where bank tabs are bag slots (WoW Forever), it says so: what you buy needs a bag before it holds anything
-  local bagSlots = M.BankTabsAreBags()
-  local ok, buy = pcall(UI.Button, self.win, BUY_W, ROW_H, "BankPanelPurchaseButtonScriptTemplate")
+  if not bt or M.BankTabsAreBags() then return end
+  local ok, buy = pcall(UI.Button, self.win, BUY_W, ROW_H, PURCHASE_TEMPLATE)
   if not ok or not buy then return end
   buy:SetAttribute("overrideBankType", bt)
-  buy:SetText(bagSlots and "Buy bag slot" or "Buy tab")
+  buy:SetText("Buy tab")
   buy:HookScript("OnEnter", function(b)
-    Core.Tooltip.Show(b, function(tt)
-      tt:AddLine(bagSlots and "Buy a bank bag slot" or "Buy a bank tab", Theme.Color("accent"))
-      local cost = M.BankTabCost()
-      if cost then
-        if (GetMoney and GetMoney() or 0) >= cost then
-          tt:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
-        else
-          tt:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
-        end
-      end
-      local dr, dg, db = Theme.RGB("textDim")
-      tt:AddLine(bagSlots and "Asks first. Then drop a bag on the new slot above this window."
-        or "Asks first. More bank slots, right away.", dr, dg, db, true)
-    end, { module = M, context = "showing the bank tab cost" })
+    ShowBuyTooltip(b, "Buy a bank tab", "Asks first. More bank slots, right away.")
   end)
   buy:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
   buy:HookScript("OnClick", function() Core.Tooltip.Hide() end)
   self.win.buy = buy
   buy:SetPoint("RIGHT", self.win.sort, "LEFT", -4, 0)
+end
+
+-- Where bank tabs are bag slots (WoW Forever): a square at the end of the bag slot strip that looks like
+-- the next slot, a greyed bag with a + on it. Click it to buy that slot. View:LayoutBagStrip places it.
+function View:CreateBuySlot()
+  local bt, strip = M.BankType(), self.win.bagStrip
+  if not (bt and strip and M.BankTabsAreBags()) then return end
+  local ok, buy = pcall(CreateFrame, "Button", nil, strip, PURCHASE_TEMPLATE)
+  if not ok or not buy then return end
+  buy:SetAttribute("overrideBankType", bt)
+  buy:SetSize(BUTTON, BUTTON)
+  buy:SetScale(SMALL)
+  AddSlotSquare(buy)
+  buy.icon = AddHintIcon(buy)
+  buy.icon:SetTexture(M.BAG_ICON)
+  buy.icon:Show()
+  buy.plus = Theme.Text(buy:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
+  buy.plus:SetPoint("CENTER", 0, 0)
+  if buy.plus.SetTextScale then buy.plus:SetTextScale(1 / SMALL) end -- full-size +, though the square is small
+  buy.plus:SetText("+")
+  buy:HookScript("OnEnter", function(b)
+    b.plus:SetTextColor(Theme.Color("text"))
+    ShowBuyTooltip(b, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
+  end)
+  buy:HookScript("OnLeave", function(b)
+    Theme.Text(b.plus, "action")
+    Core.Tooltip.Hide()
+  end)
+  buy:HookScript("OnClick", function() Core.Tooltip.Hide() end)
+  buy:Hide()
+  self.win.buySlot = buy
 end
 
 function View:CreateTopRow()
@@ -722,6 +781,7 @@ function View:CreateWindow()
     strip:EnableMouse(true) -- don't click through to the world between the squares
     strip:Hide()
     win.bagStrip = strip
+    self:CreateBuySlot()
   end
 
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
@@ -755,6 +815,7 @@ function View:CreateWindow()
   win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
   Theme.OnRefresh(function()
     for _, b in pairs(view.buttons) do PaintSlot(b) end
+    if win.buySlot then PaintSlot(win.buySlot) end
   end)
   if self.key == "bags" then M.win = win end
 end
