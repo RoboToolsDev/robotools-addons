@@ -199,6 +199,7 @@ local TEXT_ROLES = {
   header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall" }, -- body/medium/x-small
   text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall" },     -- body/regular/x-small
   dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall" },
+  windowName = { "Montserrat\\Montserrat-ExtraBold.ttf", 13, "textDim", "GameFontNormal" }, -- a window's name (bags)
   number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall" },        -- numeric/regular/x-small
   glyph = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "text", "GameFontNormalLarge" },  -- the < / > collapse button
   action = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "accent", "GameFontNormalLarge" }, -- a row's + / - button

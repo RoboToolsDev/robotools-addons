@@ -58,6 +58,216 @@ ns.QuickSetupData = {
         ["Vendoring"] = {},
         ["Warehousing"] = {},
       },
+      ["DNS`RESTOCK CONSUMES"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing`Flasks & Elixirs"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing`Food"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing`Mana"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing`Misc"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Healing`Weapon Enhancements"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Engineering Utility"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Food"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Health & Mana"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Misc"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
+      ["DNS`RESTOCK CONSUMES`Warrior`Weapon Enhancements"] = {
+        ["Auctioning"] = {},
+        ["Crafting"] = {
+          "#Default",
+        },
+        ["Mailing"] = {},
+        ["Shopping"] = {
+          "#Default",
+        },
+        ["Sniper"] = {
+          "#Default",
+        },
+        ["Vendoring"] = {},
+        ["Warehousing"] = {},
+      },
       ["Sell"] = {
         ["Auctioning"] = {
           [1] = "#Default",
@@ -268,244 +478,6 @@ ns.QuickSetupData = {
         ["Vendoring"] = {},
         ["Warehousing"] = {},
       },
-      ["Sell`RESTOCK CONSUMES"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing`Flasks & Elixirs"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing`Food"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing`Mana"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing`Misc"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Healing`Weapon Enhancements"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Engineering Utility"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Food"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Health & Mana"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Misc"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
-      ["Sell`RESTOCK CONSUMES`Warrior`Weapon Enhancements"] = {
-        ["Auctioning"] = {
-          "#Default",
-        },
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
       ["Sell`Recipes"] = {
         ["Auctioning"] = {
           "#Default",
@@ -580,14 +552,14 @@ ns.QuickSetupData = {
       ["i:10504::1:13061"] = "Sell`BOEs",
       ["i:10504::1:13062"] = "Sell`BOEs",
       ["i:10505"] = "Sell`Mats",
-      ["i:10507"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:10507"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
       ["i:10512"] = "Sell`Misc",
       ["i:10513"] = "Sell`Misc",
       ["i:10558"] = "Sell`Mats",
       ["i:10560"] = "Sell`Mats",
       ["i:10561"] = "Sell`Mats",
       ["i:10620"] = "Sell`Ore & Bars",
-      ["i:10646"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:10646"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
       ["i:1081"] = "Sell`Food",
       ["i:10938"] = "Sell`Enchanting",
       ["i:10939"] = "Sell`Enchanting",
@@ -598,6 +570,7 @@ ns.QuickSetupData = {
       ["i:11082"] = "Sell`Enchanting",
       ["i:11083"] = "Sell`Enchanting",
       ["i:11084"] = "Sell`Enchanting",
+      ["i:11122"] = "DNS",
       ["i:11134"] = "Sell`Enchanting",
       ["i:11135"] = "Sell`Enchanting",
       ["i:11137"] = "Sell`Enchanting",
@@ -620,6 +593,7 @@ ns.QuickSetupData = {
       ["i:1179"] = "DNS",
       ["i:118"] = "Sell`Potions & Buffs",
       ["i:11987::1:12742"] = "Sell`BOEs",
+      ["i:12002::1:12749"] = "DNS",
       ["i:12024::1:12751"] = "Sell`BOEs",
       ["i:12037"] = "Sell`Food",
       ["i:1205"] = "DNS",
@@ -633,31 +607,32 @@ ns.QuickSetupData = {
       ["i:12206"] = "Sell`Food",
       ["i:12207"] = "Sell`Food",
       ["i:12208"] = "Sell`Food",
-      ["i:12217"] = "Sell`RESTOCK CONSUMES`Warrior`Misc",
-      ["i:12218"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:12217"] = "DNS`RESTOCK CONSUMES`Warrior`Misc",
+      ["i:12218"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:12219"] = "DNS",
       ["i:12223"] = "Sell`Food",
       ["i:12286"] = "DNS",
       ["i:12359"] = "Sell`Ore & Bars",
       ["i:12360"] = "Sell`Ore & Bars",
       ["i:12365"] = "Sell`Mats",
-      ["i:12404"] = "Sell`RESTOCK CONSUMES`Warrior`Weapon Enhancements",
+      ["i:12404"] = "DNS`RESTOCK CONSUMES`Warrior`Weapon Enhancements",
       ["i:12424"] = "Sell`BOEs",
       ["i:1251"] = "DNS",
       ["i:1280"] = "Sell`BOEs",
       ["i:12803"] = "Sell`Mats",
-      ["i:12820"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:12820"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:12846"] = "DNS",
       ["i:1288"] = "Sell`Mats",
       ["i:13013"] = "Sell`BOEs",
       ["i:13044"] = "Sell`BOEs",
       ["i:13071"] = "Sell`BOEs",
       ["i:13422"] = "Sell`Food",
       ["i:13423"] = "Sell`Mats",
-      ["i:13443"] = "Sell`RESTOCK CONSUMES`Healing`Mana",
-      ["i:13444"] = "Sell`RESTOCK CONSUMES`Healing`Mana",
+      ["i:13443"] = "DNS`RESTOCK CONSUMES`Healing`Mana",
+      ["i:13444"] = "DNS`RESTOCK CONSUMES`Healing`Mana",
       ["i:13445"] = "Sell`Potions & Buffs",
-      ["i:13446"] = "Sell`RESTOCK CONSUMES`Warrior`Health & Mana",
-      ["i:13452"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:13446"] = "DNS`RESTOCK CONSUMES`Warrior`Health & Mana",
+      ["i:13452"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
       ["i:13455"] = "Sell`Potions & Buffs",
       ["i:13465"] = "Sell`Herbs",
       ["i:13491"] = "Sell`Recipes",
@@ -677,7 +652,7 @@ ns.QuickSetupData = {
       ["i:14341"] = "Sell`Mats",
       ["i:14342"] = "Sell`Cloth",
       ["i:14529"] = "DNS",
-      ["i:14530"] = "Sell`RESTOCK CONSUMES`Warrior`Health & Mana",
+      ["i:14530"] = "DNS`RESTOCK CONSUMES`Warrior`Health & Mana",
       ["i:14565"] = "Sell`BOEs",
       ["i:14654"] = "Sell`BOEs",
       ["i:1468"] = "Sell`Mats",
@@ -702,28 +677,30 @@ ns.QuickSetupData = {
       ["i:1645"] = "DNS",
       ["i:16651"] = "Sell`Misc",
       ["i:16652"] = "Sell`Misc",
-      ["i:16766"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:16766"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:1685"] = "Sell`Bags",
       ["i:17028"] = "DNS",
       ["i:1703"] = "Sell`Potions & Buffs",
       ["i:1705"] = "Sell`Mats",
-      ["i:17056"] = "Sell`RESTOCK CONSUMES`Healing`Misc",
+      ["i:17056"] = "DNS`RESTOCK CONSUMES`Healing`Misc",
       ["i:17057"] = "Sell`Mats",
       ["i:17058"] = "Sell`Mats",
       ["i:1710"] = "Sell`Potions & Buffs",
-      ["i:17222"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:17222"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:1725"] = "Sell`Bags",
+      ["i:17743"] = "DNS",
+      ["i:17774"] = "DNS",
       ["i:17781"] = "DNS",
       ["i:18512"] = "Sell`Mats",
       ["i:19441"] = "Sell`Mats",
       ["i:20424"] = "Sell`Food",
-      ["i:20452"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:20452"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:20744"] = "DNS",
-      ["i:20746"] = "Sell`RESTOCK CONSUMES`Healing`Weapon Enhancements",
-      ["i:20750"] = "Sell`RESTOCK CONSUMES`Healing`Weapon Enhancements",
+      ["i:20746"] = "DNS`RESTOCK CONSUMES`Healing`Weapon Enhancements",
+      ["i:20750"] = "DNS`RESTOCK CONSUMES`Healing`Weapon Enhancements",
       ["i:21071"] = "Sell`Food",
       ["i:21072"] = "Sell`Food",
-      ["i:21151"] = "Sell`RESTOCK CONSUMES`Warrior`Health & Mana",
+      ["i:21151"] = "DNS`RESTOCK CONSUMES`Warrior`Health & Mana",
       ["i:211784"] = "Sell`Misc",
       ["i:211853"] = "Sell`Misc",
       ["i:211854"] = "Sell`Misc",
@@ -735,6 +712,7 @@ ns.QuickSetupData = {
       ["i:213547"] = "Sell`Misc",
       ["i:213564"] = "DNS",
       ["i:216483"] = "Sell`Misc",
+      ["i:22246"] = "Sell`Bags",
       ["i:2251"] = "Sell`Food",
       ["i:2288"] = "DNS",
       ["i:2318"] = "Sell`Skinning",
@@ -746,7 +724,7 @@ ns.QuickSetupData = {
       ["i:2450"] = "Sell`Herbs",
       ["i:2453"] = "Sell`Herbs",
       ["i:2455"] = "Sell`Potions & Buffs",
-      ["i:2459"] = "Sell`RESTOCK CONSUMES`Warrior`Misc",
+      ["i:2459"] = "DNS`RESTOCK CONSUMES`Warrior`Misc",
       ["i:248682"] = "Sell`Waylaid Supplies",
       ["i:248683"] = "Sell`Waylaid Supplies",
       ["i:248684"] = "Sell`Waylaid Supplies",
@@ -775,19 +753,19 @@ ns.QuickSetupData = {
       ["i:248712"] = "Sell`Waylaid Supplies",
       ["i:248713"] = "Sell`Waylaid Supplies",
       ["i:249391"] = "Sell`Ore & Bars",
-      ["i:249869"] = "Sell`RESTOCK CONSUMES`Healing`Food",
-      ["i:249870"] = "Sell`RESTOCK CONSUMES`Healing`Food",
+      ["i:249869"] = "DNS`RESTOCK CONSUMES`Healing`Food",
+      ["i:249870"] = "DNS`RESTOCK CONSUMES`Healing`Food",
       ["i:250065"] = "Sell`Potions & Buffs",
-      ["i:250070"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
-      ["i:250071"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:250070"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
+      ["i:250071"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:250074"] = "Sell`Food",
-      ["i:250329"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
-      ["i:250332"] = "Sell`RESTOCK CONSUMES`Healing`Flasks & Elixirs",
-      ["i:250333"] = "Sell`RESTOCK CONSUMES`Healing`Flasks & Elixirs",
-      ["i:250334"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
-      ["i:250335"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:250329"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:250332"] = "DNS`RESTOCK CONSUMES`Healing`Flasks & Elixirs",
+      ["i:250333"] = "DNS`RESTOCK CONSUMES`Healing`Flasks & Elixirs",
+      ["i:250334"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:250335"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
       ["i:250342"] = "DNS",
-      ["i:250351"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:250351"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
       ["i:2555"] = "Sell`Recipes",
       ["i:255645"] = "Sell`Mats",
       ["i:2581"] = "DNS",
@@ -801,12 +779,12 @@ ns.QuickSetupData = {
       ["i:264212"] = "Sell`Patterns",
       ["i:264215"] = "Sell`Recipes",
       ["i:2672"] = "Sell`Food",
-      ["i:267341"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:267341"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:2674"] = "Sell`Food",
       ["i:2675"] = "Sell`Food",
       ["i:2677"] = "Sell`Food",
       ["i:2678"] = "Sell`Misc",
-      ["i:2687"] = "Sell`RESTOCK CONSUMES`Warrior`Food",
+      ["i:2687"] = "DNS`RESTOCK CONSUMES`Warrior`Food",
       ["i:2725"] = "Sell`Misc",
       ["i:2728"] = "Sell`Misc",
       ["i:2730"] = "Sell`Misc",
@@ -829,7 +807,7 @@ ns.QuickSetupData = {
       ["i:2775"] = "Sell`Ore & Bars",
       ["i:2776"] = "Sell`Ore & Bars",
       ["i:2799"] = "Sell`Mats",
-      ["i:279949"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:279949"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
       ["i:281015"] = "Sell`Misc",
       ["i:281016"] = "Sell`Misc",
       ["i:281017"] = "Sell`Misc",
@@ -859,7 +837,7 @@ ns.QuickSetupData = {
       ["i:3372"] = "Sell`Mats",
       ["i:3385"] = "Sell`Potions & Buffs",
       ["i:3388"] = "Sell`Potions & Buffs",
-      ["i:3391"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:3391"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
       ["i:3393"] = "Sell`Recipes",
       ["i:3404"] = "Sell`Food",
       ["i:3464"] = "DNS",
@@ -911,9 +889,9 @@ ns.QuickSetupData = {
       ["i:4377"] = "Sell`Mats",
       ["i:4382"] = "Sell`Mats",
       ["i:4387"] = "Sell`Mats",
-      ["i:4390"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
-      ["i:4392"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
-      ["i:4398"] = "Sell`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:4390"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:4392"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
+      ["i:4398"] = "DNS`RESTOCK CONSUMES`Warrior`Engineering Utility",
       ["i:4399"] = "Sell`Mats",
       ["i:4402"] = "Sell`Mats",
       ["i:4404"] = "Sell`Mats",
@@ -932,7 +910,7 @@ ns.QuickSetupData = {
       ["i:4603"] = "Sell`Food",
       ["i:4604"] = "DNS",
       ["i:4606"] = "DNS",
-      ["i:4623"] = "Sell`RESTOCK CONSUMES`Warrior`Misc",
+      ["i:4623"] = "DNS`RESTOCK CONSUMES`Warrior`Misc",
       ["i:4625"] = "Sell`Herbs",
       ["i:4632"] = "Sell`Misc",
       ["i:4716"] = "Sell`BOEs",
@@ -951,7 +929,7 @@ ns.QuickSetupData = {
       ["i:5503"] = "Sell`Food",
       ["i:5504"] = "Sell`Food",
       ["i:5527"] = "Sell`Food",
-      ["i:5634"] = "Sell`RESTOCK CONSUMES`Warrior`Misc",
+      ["i:5634"] = "DNS`RESTOCK CONSUMES`Warrior`Misc",
       ["i:5635"] = "Sell`Mats",
       ["i:5637"] = "Sell`Mats",
       ["i:5762"] = "Sell`Bags",
@@ -1016,7 +994,7 @@ ns.QuickSetupData = {
       ["i:7912"] = "Sell`Ore & Bars",
       ["i:7922"] = "Sell`BOEs",
       ["i:7937"] = "Sell`BOEs",
-      ["i:7964"] = "Sell`RESTOCK CONSUMES`Warrior`Weapon Enhancements",
+      ["i:7964"] = "DNS`RESTOCK CONSUMES`Warrior`Weapon Enhancements",
       ["i:7966"] = "Sell`Mats",
       ["i:7971"] = "Sell`Mats",
       ["i:7972"] = "Sell`Mats",
@@ -1056,8 +1034,8 @@ ns.QuickSetupData = {
       ["i:8952"] = "DNS",
       ["i:9144"] = "Sell`Potions & Buffs",
       ["i:9154"] = "Sell`Potions & Buffs",
-      ["i:9172"] = "Sell`RESTOCK CONSUMES`Warrior`Misc",
-      ["i:9206"] = "Sell`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
+      ["i:9172"] = "DNS`RESTOCK CONSUMES`Warrior`Misc",
+      ["i:9206"] = "DNS`RESTOCK CONSUMES`Warrior`Flasks & Elixirs",
       ["i:9259"] = "Sell`Misc",
       ["i:9288::1:12724"] = "Sell`BOEs",
       ["i:929"] = "Sell`Potions & Buffs",
@@ -1198,6 +1176,8 @@ ns.QuickSetupData = {
       },
     },
     ["settings"] = {
+      ["accountingOptions@autoTrackTrades"] = true,
+      ["accountingOptions@trackTrades"] = true,
       ["auctionUIContext@auctioningBagScrollingTable"] = {
         ["cols"] = {
           {
@@ -1221,12 +1201,33 @@ ns.QuickSetupData = {
         ["sortAscending"] = true,
         ["sortCol"] = "item",
       },
+      ["auctioningOptions@cancelWithBid"] = false,
+      ["auctioningOptions@disableInvalidMsg"] = true,
       ["coreOptions@destroyValueSource"] = "dbrecent",
+      ["coreOptions@groupPriceSource"] = "dbmarket",
+      ["coreOptions@protectAuctionHouse"] = false,
+      ["coreOptions@regionWide"] = false,
       ["craftingOptions@defaultCraftPriceMethod"] = "craftvalue",
       ["craftingOptions@defaultMatCostMethod"] = "matcostestimate",
+      ["craftingOptions@mixedQualityThreshold"] = 5,
+      ["destroyingOptions@autoShow"] = true,
+      ["destroyingOptions@autoStack"] = true,
       ["destroyingOptions@deAbovePrice"] = "defloor",
       ["destroyingOptions@deMaxQuality"] = 3,
       ["destroyingOptions@includeSoulbound"] = true,
+      ["mailingOptions@deMaxQuality"] = 2,
+      ["mailingOptions@inboxMessages"] = true,
+      ["mailingOptions@keepMailSpace"] = 0,
+      ["mailingOptions@resendDelay"] = 1,
+      ["mailingOptions@sendItemsIndividually"] = false,
+      ["mailingOptions@sendMessages"] = true,
+      ["shoppingOptions@buyoutAlertSource"] = "min(100000g, 200% dbmarket)",
+      ["shoppingOptions@buyoutConfirm"] = false,
+      ["shoppingOptions@maxDeSearchLvl"] = 350,
+      ["shoppingOptions@maxDeSearchPercent"] = 100,
+      ["shoppingOptions@minDeSearchLvl"] = 1,
+      ["shoppingOptions@pctSource"] = "dbmarket",
+      ["shoppingOptions@searchAutoFocus"] = true,
       ["tooltipOptions@convertTooltipFormat"] = "none",
       ["tooltipOptions@customPriceTooltips"] = {
         ["ahnet"] = false,
@@ -1268,6 +1269,7 @@ ns.QuickSetupData = {
       },
       ["tooltipOptions@destroyTooltipFormat"] = "full",
       ["tooltipOptions@embeddedTooltip"] = true,
+      ["tooltipOptions@enabled"] = true,
       ["tooltipOptions@groupNameTooltip"] = false,
       ["tooltipOptions@inventoryTooltipFormat"] = "none",
       ["tooltipOptions@moduleTooltips"] = {
@@ -1319,8 +1321,11 @@ ns.QuickSetupData = {
         ["Warehousing"] = false,
       },
       ["tooltipOptions@tooltipPriceFormat"] = "icon",
+      ["tooltipOptions@tooltipShowModifier"] = "none",
       ["tooltipOptions@vendorBuyTooltip"] = false,
       ["tooltipOptions@vendorSellTooltip"] = false,
+      ["vendoringOptions@displayMoneyCollected"] = true,
+      ["vendoringOptions@qsMarketValue"] = "dbmarket",
     },
     ["sourceFormats"] = {
       ["ahnet"] = "gold",

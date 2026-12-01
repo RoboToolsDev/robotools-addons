@@ -27,22 +27,34 @@ local TSM = Core.TSM
 --     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
 -- ============================================================================
 
-local function Line(source, label, format, on, hideZero)
-  return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false }
+local function Line(source, label, format, on, hideZero, color)
+  return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false, color = color }
 end
 
--- The guide's custom sources, grouped: prices, market activity, best action, then the extras (off)
+-- The default lines' own colors (the player can change any of them on the page; nil = TSM's text color)
+local LINE_COLORS = {
+  vendorBuy = { 0, 0.957, 0.827 },      -- teal
+  vendorSell = { 0.31, 0.969, 0.129 },  -- green
+  ah = { 0.969, 0.89, 0 },              -- yellow
+  de = { 0.886, 0, 0.969 },             -- magenta
+  vendor = { 0.969, 0.388, 0 },         -- orange
+}
+
+-- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
+-- extras (off)
 local SOURCES = Core.Config.SOURCES
 local DEFAULT_LINES = {
-  Line("minbuyout", "Min Buyout", "gold", true),
-  Line("mktavgprice", "Market Avg", "gold", true),
-  Line("dbmarket", "Market Value", "trend", true),
+  Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
+  Line("vendorsell", "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
+  Line("dbminbuyout", "Min Buyout", "gold", true),
+  Line("mktavgprice", "Market Avg", "trend", true),
   Line("totlistings", "Listings", "number", true, false),
-  Line("saleratepct", "Sale Rate", "percent", true),
   Line("regiondailysold", "Sold per Day", "number", true),
-  Line(SOURCES.ah, "Suggest: Post Auction", "flag", true),
-  Line(SOURCES.de, "Suggest: Disenchant", "flag", true),
-  Line(SOURCES.vendor, "Suggest: Vendor Item", "flag", true),
+  Line("saleratepct", "Sale Rate", "percent", true),
+  Line(SOURCES.ah, "Suggest: Post Auction", "flag", true, true, LINE_COLORS.ah),
+  Line(SOURCES.de, "Suggest: Disenchant", "flag", true, true, LINE_COLORS.de),
+  Line(SOURCES.vendor, "Suggest: Vendor Item", "flag", true, true, LINE_COLORS.vendor),
+  Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line("ahnet", "AH Net", "gold", false),
   Line("denet", "DE Net", "gold", false),
@@ -152,7 +164,7 @@ M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl 
 M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 
 local CACHE_SECONDS = 1
-M.HEADING = "RoboTools Prices"
+M.HEADING = "Pricing Info"
 
 function M.Heading()
   local h = M.db.global.heading

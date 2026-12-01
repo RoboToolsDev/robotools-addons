@@ -49,27 +49,88 @@ M.FIELD_NAMES = {
   operations = "operations", gatheringSources = "gathering source order",
 }
 
--- The settings Quick Setup copies (the guide's Steps 6 and 7), with readable names. This is the allow-list:
--- nothing else is ever captured or written. Keep it the same as SETTINGS in tests/build_setup_data.py.
+-- The settings Quick Setup copies, with readable names: every setting on TSM's settings pages that a friend
+-- should get (TSM 4.15's schema, LibTSMSystem AddonSettings/Schema.lua), plus the post scan columns.
+-- This is the allow-list: nothing else is ever captured or written, whatever a snapshot or an import string
+-- holds. tests/build_setup_data.py reads this same list, and tests/test_setup.py checks it against TSM's own
+-- schema, so a setting TSM adds later shows up as a failed test until it's put here or in SETTINGS_NEVER.
 M.SETTING_NAMES = {
-  ["craftingOptions@defaultMatCostMethod"] = "Crafting: default material cost method",
-  ["craftingOptions@defaultCraftPriceMethod"] = "Crafting: default craft value method",
-  ["destroyingOptions@includeSoulbound"] = "Destroying: include soulbound items",
-  ["destroyingOptions@deMaxQuality"] = "Destroying: maximum disenchant quality",
-  ["destroyingOptions@deAbovePrice"] = "Destroying: only show items worth more than",
-  ["coreOptions@destroyValueSource"] = "General: destroy value source",
-  ["tooltipOptions@customPriceTooltips"] = "Tooltips: custom source lines",
-  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines",
-  ["tooltipOptions@operationTooltips"] = "Tooltips: operation lines",
-  ["tooltipOptions@groupNameTooltip"] = "Tooltips: group name",
+  -- Tooltips (enabled = the master switch; a player with tooltips off gets them back)
+  ["tooltipOptions@enabled"] = "Tooltips: enable TSM tooltips",
+  ["tooltipOptions@tooltipShowModifier"] = "Tooltips: show on modifier",
   ["tooltipOptions@embeddedTooltip"] = "Tooltips: embedded tooltip",
+  ["tooltipOptions@tooltipPriceFormat"] = "Tooltips: price format",
+  ["tooltipOptions@inventoryTooltipFormat"] = "Tooltips: inventory format",
+  ["tooltipOptions@groupNameTooltip"] = "Tooltips: group name",
   ["tooltipOptions@vendorBuyTooltip"] = "Tooltips: vendor buy price",
   ["tooltipOptions@vendorSellTooltip"] = "Tooltips: vendor sell price",
   ["tooltipOptions@destroyTooltipFormat"] = "Tooltips: destroy value format",
   ["tooltipOptions@convertTooltipFormat"] = "Tooltips: convert value format",
-  ["tooltipOptions@inventoryTooltipFormat"] = "Tooltips: inventory format",
-  ["tooltipOptions@tooltipPriceFormat"] = "Tooltips: price format",
+  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines",
+  ["tooltipOptions@operationTooltips"] = "Tooltips: operation lines",
+  ["tooltipOptions@customPriceTooltips"] = "Tooltips: custom source lines",
+  -- General
+  ["coreOptions@destroyValueSource"] = "General: destroy value source",
+  ["coreOptions@groupPriceSource"] = "General: group price source",
+  ["coreOptions@regionWide"] = "General: region-wide trading",
+  ["coreOptions@protectAuctionHouse"] = "General: don't close the Auction House with Esc",
+  -- Accounting
+  ["accountingOptions@trackTrades"] = "Accounting: track sales / purchases via trade",
+  ["accountingOptions@autoTrackTrades"] = "Accounting: don't prompt to record trades",
+  -- Auctioning
+  ["auctioningOptions@cancelWithBid"] = "Auctioning: cancel auctions with bids",
+  ["auctioningOptions@disableInvalidMsg"] = "Auctioning: disable invalid price warnings",
   ["auctionUIContext@auctioningBagScrollingTable"] = "Auctioning: post scan columns",
+  -- Crafting
+  ["craftingOptions@defaultMatCostMethod"] = "Crafting: default material cost method",
+  ["craftingOptions@defaultCraftPriceMethod"] = "Crafting: default craft value method",
+  ["craftingOptions@mixedQualityThreshold"] = "Crafting: mixed material quality threshold",
+  -- Destroying
+  ["destroyingOptions@autoStack"] = "Destroying: automatic stack combination",
+  ["destroyingOptions@autoShow"] = "Destroying: show destroying frame automatically",
+  ["destroyingOptions@includeSoulbound"] = "Destroying: include soulbound items",
+  ["destroyingOptions@deMaxQuality"] = "Destroying: maximum disenchant quality",
+  ["destroyingOptions@deAbovePrice"] = "Destroying: only show items worth more than",
+  -- Mailing
+  ["mailingOptions@sendItemsIndividually"] = "Mailing: send grouped items individually",
+  ["mailingOptions@inboxMessages"] = "Mailing: inbox chat messages",
+  ["mailingOptions@sendMessages"] = "Mailing: sending chat messages",
+  ["mailingOptions@resendDelay"] = "Mailing: restart delay (minutes)",
+  ["mailingOptions@keepMailSpace"] = "Mailing: bag space to keep free",
+  ["mailingOptions@deMaxQuality"] = "Mailing: mail disenchantables max quality",
+  -- Shopping
+  ["shoppingOptions@minDeSearchLvl"] = "Shopping: minimum disenchant level",
+  ["shoppingOptions@maxDeSearchLvl"] = "Shopping: maximum disenchant level",
+  ["shoppingOptions@maxDeSearchPercent"] = "Shopping: maximum disenchant search percent",
+  ["shoppingOptions@pctSource"] = "Shopping: market value source",
+  ["shoppingOptions@buyoutConfirm"] = "Shopping: buyout confirmation",
+  ["shoppingOptions@buyoutAlertSource"] = "Shopping: buyout confirmation price",
+  ["shoppingOptions@searchAutoFocus"] = "Shopping: focus the search box",
+  -- Vendoring
+  ["vendoringOptions@displayMoneyCollected"] = "Vendoring: display total money received in chat",
+  ["vendoringOptions@qsMarketValue"] = "Vendoring: quick sell market value source",
+}
+
+-- Settings-page keys that are never copied, and why (the schema test counts these as looked at).
+-- The rule: a setup carries what makes TSM and the Suite work the same way (sources, prices, what each module
+-- does); how a player likes their own TSM to look and sound stays theirs.
+M.SETTINGS_NEVER = {
+  ["coreOptions@auctionSaleSound"] = "the player's own sounds",
+  ["auctioningOptions@scanCompleteSound"] = "the player's own sounds",
+  ["auctioningOptions@confirmCompleteSound"] = "the player's own sounds",
+  ["mailingOptions@openMailSound"] = "the player's own sounds",
+  ["sniperOptions@sniperSound"] = "the player's own sounds",
+  ["coreOptions@globalOperations"] = "says where TSM keeps operations: flipping it raw would orphan them",
+  ["coreOptions@chatFrame"] = "the player's own chat tab",
+  ["coreOptions@minimapIcon"] = "the player's own minimap button spot",
+  ["craftingOptions@ignoreCharacters"] = "character names",
+  ["craftingOptions@ignoreGuilds"] = "guild names",
+  ["mailingOptions@recentlyMailedList"] = "character names",
+  ["appearanceOptions@activeThemeKey"] = "the player's own look",
+  ["appearanceOptions@customThemeRamps"] = "the player's own look",
+  ["appearanceOptions@lockWindows"] = "the player's own look",
+  ["appearanceOptions@showTotalMoney"] = "the player's own look",
+  ["appearanceOptions@taskListBackgroundLock"] = "the player's own look",
 }
 
 function M.SettingName(key)
@@ -247,10 +308,15 @@ end
 -- Saves: your own setup, kept in the Suite's saved settings
 -- ============================================================================
 
+-- Now, in UTC, to the second: "2026-12-01 18:13:45 UTC" (a backup's name and every snapshot's date)
+function M.Stamp()
+  return date and (date("!%Y-%m-%d %H:%M:%S") .. " UTC") or "?"
+end
+
 -- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
 function M.Capture()
   local db = TSMDB() or {}
-  local snap = { format = M.FORMAT, date = date and date("%Y-%m-%d %H:%M") or "?", tsmVersion = M.TSMVersion(),
+  local snap = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
     tsmDBVersion = M.DBVersion(), fields = { settings = {} } }
   for _, field in ipairs(M.FIELDS) do
     local key = M.Key(field)
@@ -276,10 +342,11 @@ local function Trim(saves)
   end
 end
 
--- Saves the current TSM setup; label = its name in the list, auto = made before an Apply / Restore
-function M.Save(label, auto)
+-- Saves the current TSM setup, named for when it was made (UTC, to the second; Rename changes it).
+-- auto = made before an Apply / Restore (those go first when there are too many).
+function M.Save(auto)
   local snap = M.Capture()
-  snap.label = label or "My backup"
+  snap.label = snap.date
   snap.auto = auto and true or nil
   snap.profile = M.Profile()
   local saves = M.db.global.saves
@@ -371,7 +438,7 @@ function M.Apply(snap)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = preferred and M.PREFERRED or ("\"" .. tostring(snap.label or "?") .. "\"")
-  M.Save("Before " .. label, true)
+  M.Save(true)
   local report = { what = "applied", label = label, skipped = {} }
   Write(snap, true, report)
   if preferred then M.db.global.applied = { date = snap.date, at = time and time() or 0 } end
@@ -387,7 +454,7 @@ function M.Restore(index)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = save.label
-  M.Save("Before restoring " .. tostring(label), true)
+  M.Save(true)
   local report = { what = "restored", label = label, skipped = {} }
   Write(snap, false, report)
   M.db.global.report = report
@@ -411,14 +478,33 @@ end
 -- ============================================================================
 -- Sharing: export your setup as a string, import someone else's
 --
--- A string is "RTQS:<format>:<D or R>:<payload>". The payload is the snapshot in our own little text format
--- (below), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there (R).
+-- A string is "RTQS:<format>:<D or R>:<payload>~<checksum>". The payload is the snapshot in our own little
+-- text format (below), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there
+-- (R). The checksum (8 hex digits over everything before the ~) catches a string that was cut off or mangled
+-- in a paste; strings from 1.3.0 / 1.3.1 have none and still import.
 -- Imported strings come from other people, so they're never run as code: a strict parser reads only
 -- tables, strings, numbers and true / false, with size and depth limits, and the result is checked part by
 -- part before anything is shown or written. Only the allow-listed settings can ever be written (see Write).
+-- (The checksum is no lock: anyone can work one out. The parser and the allow-list are what keep a made-up
+-- string from doing harm.)
+-- What the player is told when a string is refused never describes the format.
 -- ============================================================================
 
 local PREFIX = "RTQS"
+local CHECK_MARK = "~" -- between the string and its checksum (never in a D payload; the last 9 characters)
+local NOT_VALID = "That isn't a valid setup string."
+local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
+
+-- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations)
+local function Checksum(s)
+  local a, b = 1, 0
+  for i = 1, #s do
+    a = (a + s:byte(i)) % 65521
+    b = (b + a) % 65521
+  end
+  return ("%04x%04x"):format(b, a)
+end
+M.Checksum = Checksum
 local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
 local MAX_DEPTH = 12
 M.OP_MODULES = { Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true }
@@ -537,11 +623,13 @@ function M.Export()
   snap.label = (M.Profile() or "TSM") .. " setup"
   local text = M.Serialize(snap)
   local lib = Deflate()
+  local body
   if lib then
     local packed = lib:EncodeForPrint(lib:CompressDeflate(text))
-    if packed then return ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, packed) end
+    if packed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, packed) end
   end
-  return ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
+  body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
+  return body .. CHECK_MARK .. Checksum(body)
 end
 
 -- Keeps only what Quick Setup can use from an imported snapshot, in the shapes it expects. Returns the
@@ -589,29 +677,33 @@ end
 -- Reads a pasted string: the snapshot, or nil + why (in plain words)
 function M.Decode(text)
   text = strtrim(text or "")
-  if text == "" then return nil, "Paste a Quick Setup string first." end
-  if #text > MAX_STRING then return nil, "That string is too long to be a Quick Setup string." end
-  local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
-  if not format then
-    return nil, "That isn't a Quick Setup string (they start with " .. PREFIX .. ":). A TSM group string goes in /tsm > Groups > Import."
+  if text == "" then return nil, "Paste a setup string first." end
+  if #text > MAX_STRING then return nil, NOT_VALID end
+  if not text:match("^" .. PREFIX .. ":%d+:[DR]:.") then return nil, NOT_VALID end
+  -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
+  local body, sum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
+  if body then
+    if Checksum(body) ~= sum:lower() then return nil, DAMAGED end
+    text = body
   end
+  local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
-    return nil, "That string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
+    return nil, "That setup string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
   end
   if kind == "D" then
     local lib = Deflate()
-    if not lib then return nil, "This string is compressed, and TSM's LibDeflate isn't loaded." end
+    if not lib then return nil, "That setup string can't be read until TradeSkillMaster is loaded." end
     local packed = lib:DecodeForPrint(payload)
     payload = packed and lib:DecompressDeflate(packed)
-    if type(payload) ~= "string" then return nil, "That string is damaged (was it copied in full?)." end
+    if type(payload) ~= "string" then return nil, DAMAGED end
   end
-  local snap, why = M.Deserialize(payload)
-  if not snap then return nil, "That string is damaged (" .. tostring(why) .. "). Was it copied in full?" end
+  local snap = M.Deserialize(payload)
+  if not snap then return nil, DAMAGED end
   snap.format = tonumber(format)
-  local clean, cleanWhy = Clean(snap)
-  if not clean then return nil, "That string can't be used: " .. cleanWhy .. "." end
+  local clean = Clean(snap)
+  if not clean then return nil, NOT_VALID end
   local upgraded = M.UpgradeSnapshot(clean)
-  if not upgraded then return nil, "That string can't be read by this version." end
+  if not upgraded then return nil, NOT_VALID end
   return upgraded
 end
 

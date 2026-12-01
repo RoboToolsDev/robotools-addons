@@ -1,5 +1,5 @@
--- Group Picker: what you see. The waiting-moves bar, the picker (Alt+right-click an item), and the small group
--- box while Alt is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
+-- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Alt+right-click an item), and the small
+-- group box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
 -- (the module's logic); this file never touches TSM.
 
 local _, ns = ...
@@ -55,7 +55,7 @@ local function CreateBar()
   bar.confirm = UI.Button(bar, half)
   bar.confirm:SetText("Confirm & Reload")
   bar.confirm:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 10, 10)
-  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() ReloadUI() end))
+  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(bar) end))
   bar.cancel = UI.Button(bar, half)
   bar.cancel:SetText("Cancel moves")
   bar.cancel:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -10, 10)
@@ -130,6 +130,7 @@ local SetIcon = UI.SetIcon
 local ROW_H, INDENT, EXPANDER_W = SIZE.tsmRow, 13, 16 -- TSM's GroupTree
 local PICKER_W, LIST_MAX = SIZE.panel, 14 * SIZE.tsmRow
 local LIST_W = PICKER_W - 30 -- the tree, with room on the right for the scrollbar
+local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
 
 local picker
 
@@ -174,7 +175,6 @@ local function CreatePicker()
   f:Hide()
   f.rowPool = {}
   UI.PopupBox(f)
-  if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsGroupPicker") end -- Esc closes it
 
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(18, 18)
@@ -186,6 +186,12 @@ local function CreatePicker()
   f.title:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   f.title:SetJustifyH("LEFT")
   f.title:SetWordWrap(false)
+  -- Its TSM group, small and dim, under the item's name ("Not in a group" when ungrouped)
+  f.group = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  f.group:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+  f.group:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+  f.group:SetJustifyH("LEFT")
+  f.group:SetWordWrap(false)
 
   -- Search (the core's TSM-style search box)
   local search = UI.SearchBox(f, { hint = "Search groups", module = M, context = "searching your groups",
@@ -194,8 +200,8 @@ local function CreatePicker()
       M.RefreshPicker()
     end })
   f.search = search
-  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -36)
-  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -36)
+  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -SEARCH_TOP)
+  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -SEARCH_TOP)
   search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
   search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
     local first = f.rows and f.rows[1]
@@ -220,6 +226,8 @@ local function CreatePicker()
     M.menuOpen = false
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
   end)
+  -- Esc closes the picker by itself first; the bags under it take a second Esc
+  UI.EscapeFirst(f, "RoboToolsGroupPicker")
 end
 
 -- Redraws the tree for the current search and open / closed groups
@@ -259,7 +267,7 @@ function M.RefreshPicker()
   f.scroll:SetHeight(listH)
   UI.SetListHeight(f.scroll, f.child, #rows * ROW_H)
   f.ungroup:SetShown(f.current ~= nil)
-  f:SetHeight(36 + SIZE.tsmRow + 6 + listH + (f.current and 32 or 0) + 10)
+  f:SetHeight(SEARCH_TOP + SIZE.tsmRow + 6 + listH + (f.current and 32 or 0) + 10)
 end
 
 function M.OpenPicker(link, owner)
@@ -282,6 +290,7 @@ function M.OpenPicker(link, owner)
   f.search:SetSearch("")
   f.icon:SetTexture(Core.Item.Icon(itemString))
   f.title:SetText(link)
+  f.group:SetText("TSM group: " .. M.FormatPath(f.current))
   M.RefreshPicker()
   if not M.AnchorToItem(f, owner) then
     f:ClearAllPoints()
@@ -309,19 +318,25 @@ function M.ClosePicker()
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
 
--- Alt + right button only; plain clicks and other modifiers are left alone
+-- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
+-- The one place that says which keys; the hover box and the click both ask this.
+local function KeysHeld()
+  return IsControlKeyDown ~= nil and IsControlKeyDown() and IsAltKeyDown ~= nil and IsAltKeyDown()
+    and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+end
+
+-- The keys + right button only; plain clicks and other modifiers are left alone
 local function OnModifiedClick(link)
   if type(link) ~= "string" or not link:match("item:%d+") then return end
-  if not (IsAltKeyDown and IsAltKeyDown()) then return end
-  if (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
+  if not KeysHeld() then return end
   if not (GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton") then return end
   M.OpenPicker(link, MouseFocus())
 end
 M.OnModifiedClick = OnModifiedClick
 
 -- ============================================================================
--- Focus mode: Alt held over a bag or bank item = a small tooltip with only its TSM group. GameTooltip
--- stays up underneath at alpha 0 (so its owner and hide logic keep working) and comes back when Alt is
+-- Focus mode: the keys held over a bag or bank item = a small tooltip with only its TSM group. GameTooltip
+-- stays up underneath at alpha 0 (so its owner and hide logic keep working) and comes back when the keys are
 -- let go. Our tooltip is a plain frame, not a GameTooltip, so other addons' tooltip hooks can't add lines.
 -- ============================================================================
 
@@ -353,12 +368,50 @@ local function CreateFocus()
 end
 
 local focusSig -- what the box shows now, so the client's tooltip refreshes (~5 a second) don't redo it
+-- The frame the box was placed by (GameTooltip's owner then). The client's refreshes hide and re-show the
+-- tooltip on the same owner; the box stays put through them (no hide, no re-anchor), so it never jitters.
+local tooltipHid -- GameTooltip hid since the box was last confirmed; if nothing re-shows it this frame, the box goes
+-- Where the box was last placed: { link, corner, x, y, at }. The box is pinned to that screen spot (not hung off
+-- the item or the normal tooltip, which can move with the cursor), and reused when the same item comes back
+-- within REPLACE_AFTER seconds, so the client's refreshes can never move it.
+local placed
+local REPLACE_AFTER = 1
+
+local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
+local function Now() return GetTime and GetTime() or 0 end
+
+-- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen)
+local function PinFocus()
+  local x, y = focus.GetLeft and tonumber(focus:GetLeft()), focus.GetBottom and tonumber(focus:GetBottom())
+  if not (x and y) then return end
+  focus:ClearAllPoints()
+  focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  return x, y
+end
+
+local function PlaceFocus(link)
+  if placed and placed.link == link and placed.x and Now() - placed.at < REPLACE_AFTER then
+    focus:ClearAllPoints()
+    focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", placed.x, placed.y)
+    focus.corner = placed.corner
+    return
+  end
+  local owner = TooltipOwner()
+  focus.corner = M.AnchorToItem(focus, owner)
+  if not focus.corner then
+    focus:ClearAllPoints()
+    focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
+  end
+  local x, y = PinFocus()
+  placed = { link = link, corner = focus.corner, x = x, y = y, at = Now() }
+end
 
 -- Fills and shows our tooltip for the item GameTooltip is showing
 local function ShowFocus(link)
   local itemString = M.ItemString(link)
   if not itemString then return end
   if not focus then CreateFocus() end
+  tooltipHid = false
   local current = M.CurrentGroup(itemString)
   local move = M.PendingMove(itemString)
   GameTooltip:SetAlpha(0)
@@ -380,34 +433,75 @@ local function ShowFocus(link)
   local function Width(fs) return tonumber(fs:GetStringWidth()) or 0 end
   local w = math.max(Width(focus.name), Width(focus.group), Width(focus.note), Width(focus.hint))
   focus:SetSize(math.max(180, w + 42), move and 84 or 66)
-  -- By the item (its corner nearest the item), not where the much taller normal tooltip starts
-  if not M.AnchorToItem(focus, GameTooltip.GetOwner and GameTooltip:GetOwner()) then
-    focus:ClearAllPoints()
-    focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
-  end
+  -- By the item (its corner nearest the item), not where the much taller normal tooltip starts. Placed once
+  -- per item: a redraw for the same item (new group, pending note) keeps the spot.
+  if not (focus:IsShown() and placed and placed.link == link) then PlaceFocus(link) end
+  if placed then placed.at = Now() end
   focus:Show()
   GameTooltip:SetAlpha(0)
+  M.PlaceCompareTooltips()
+end
+
+-- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
+-- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits somewhere else, so while
+-- our box is up they line up against it instead: on its side away from the item, along the same edge.
+-- The game re-places them whenever the tooltip refreshes, so this runs every frame the box is up.
+local COMPARE_GAP = 2
+local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+local placingTips = false -- (our own SetPoint calls don't re-trigger the hook below)
+local hookedTips = {}
+
+-- The game places them again on every tooltip refresh. Hooked into their own SetPoint, ours runs right after
+-- the game's, in the same frame, so they never show at the game's spot (no flicker between the two).
+local function HookCompareTip(tip)
+  if hookedTips[tip] or not hooksecurefunc then return end
+  hookedTips[tip] = true
+  hooksecurefunc(tip, "SetPoint", Core.Guard(M, "lining the compare tooltips up with the group box", function()
+    if not placingTips and focus and focus:IsShown() then M.PlaceCompareTooltips() end
+  end))
+end
+
+function M.PlaceCompareTooltips()
+  if not (focus and focus:IsShown()) then return end
+  local corner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
+  local edge = corner:find("TOP") and "TOP" or "BOTTOM"
+  local away = corner:find("RIGHT") and "LEFT" or "RIGHT"
+  local toward = away == "LEFT" and "RIGHT" or "LEFT"
+  -- Each one hangs off our box only (the second one further out by the first one's width), never off the
+  -- other tooltip: the game anchors the pair to each other, so chaining ours would make a loop.
+  local shift = COMPARE_GAP
+  placingTips = true
+  for _, name in ipairs(COMPARE_TOOLTIPS) do
+    local tip = _G[name]
+    if type(tip) == "table" and tip.IsShown and tip:IsShown() then
+      HookCompareTip(tip)
+      tip:ClearAllPoints()
+      tip:SetPoint(edge .. toward, focus, edge .. away, away == "LEFT" and -shift or shift, 0)
+      shift = shift + (tonumber(tip.GetWidth and tip:GetWidth()) or 0) + COMPARE_GAP
+    end
+  end
+  placingTips = false
 end
 
 function M.HideFocus()
-  focusLink, focusSig = nil, nil
+  focusLink, focusSig, tooltipHid = nil, nil, false
+  if placed then placed.at = Now() end -- (the same item back right away goes in the same spot)
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
 end
 
 M.IsFocusShown = function() return focus ~= nil and focus:IsShown() end
 
-local debug = false -- /robotools dev group: one chat line per Alt-hover saying what was decided
+local debug = false -- /robotools dev group: one chat line per hover with the keys held, saying what was decided
 
 local function Debug(msg)
   if debug then M:Print("debug: " .. msg) end
 end
 
--- TooltipDataProcessor post-call for item tooltips: take over while Alt is held on a bag / bank item
+-- TooltipDataProcessor post-call for item tooltips: take over while the keys are held on a bag / bank item
 local function OnItemTooltip(tooltip, data)
   if tooltip ~= GameTooltip then return end
-  local alt = IsAltKeyDown and IsAltKeyDown()
-  if not alt or M.menuOpen then
+  if not KeysHeld() or M.menuOpen then
     if focusLink then M.HideFocus() end
     return
   end
@@ -415,7 +509,7 @@ local function OnItemTooltip(tooltip, data)
   if TooltipUtil and TooltipUtil.GetDisplayedItem then link = select(2, TooltipUtil.GetDisplayedItem(tooltip)) end
   if not link and tooltip.GetItem then link = select(2, tooltip:GetItem()) end
   if type(link) ~= "string" then
-    Debug("Alt held, but the tooltip has no item link")
+    Debug(M.KEYS_TEXT .. " held, but the tooltip has no item link")
     return
   end
   local isBag, why = M.BagItemCheck(tooltip, data, link)
@@ -429,30 +523,35 @@ end
 M.OnItemTooltip = OnItemTooltip
 
 -- While our box is up: keep the normal tooltip invisible (in case anything sets its alpha back), and
--- drop out as soon as it hides or Alt is let go (in case the key event was missed)
+-- drop out as soon as it hides (and stays hidden, or comes back on something else) or the keys are let go
+-- (in case the key event was missed)
 local function FocusOnUpdate()
-  if not GameTooltip:IsShown() then
+  local shownLink = GameTooltip.GetItem and select(2, GameTooltip:GetItem())
+  if not GameTooltip:IsShown() or tooltipHid or shownLink ~= focusLink then
     M.HideFocus()
-  elseif not (IsAltKeyDown and IsAltKeyDown()) then
+  elseif not KeysHeld() then
     M.HideFocus()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
-  elseif GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then
-    GameTooltip:SetAlpha(0)
+  else
+    if GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
+    M.PlaceCompareTooltips()
   end
 end
 M.FocusOnUpdate = FocusOnUpdate
 
 function M.ToggleDebug()
   debug = not debug
-  M:Print(debug and "debug on: Alt-hover items to see what Group Picker decides. /robotools dev group again to stop."
-    or "debug off.")
+  M:Print(debug and ("debug on: hold %s over items to see what Group Picker decides. /robotools dev group again "
+    .. "to stop."):format(M.KEYS_TEXT) or "debug off.")
 end
 
-local function OnModifierChanged(_, key)
-  if type(key) ~= "string" or not key:find("ALT") then return end
+-- A modifier key went down or up: only act when that changed whether the keys are held
+local function OnModifierChanged()
   if not (GameTooltip and GameTooltip:IsShown()) then return end
-  if not (IsAltKeyDown and IsAltKeyDown()) then M.HideFocus() end
-  -- Re-run the tooltip: with Alt down we take over, without it the normal tooltip comes back
+  local held = KeysHeld()
+  if held == (focusLink ~= nil) then return end
+  if not held then M.HideFocus() end
+  -- Re-run the tooltip: with the keys held we take over, without them the normal tooltip comes back
   if GameTooltip.RefreshData then GameTooltip:RefreshData() end
 end
 
@@ -461,7 +560,7 @@ end
 -- ============================================================================
 
 -- Added at load time, so a turned-off module's command can still say it's off
-ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why Alt-hover shows the group box or not (again = off)",
+ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
   function() M.ToggleDebug() end)
 
 function M.EnableUI()
@@ -474,7 +573,11 @@ function M.EnableUI()
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, onTooltip)
   end
   if GameTooltip and GameTooltip.HookScript then
-    GameTooltip:HookScript("OnHide", Core.Guard(M, "hiding an item's TSM group", function() M.HideFocus() end))
+    -- (Not hidden right away: the client's refreshes hide and re-show it in the same frame. The box's
+    -- OnUpdate hides it next frame unless the same item came back.)
+    GameTooltip:HookScript("OnHide", Core.Guard(M, "hiding an item's TSM group", function()
+      if focusLink then tooltipHid = true end
+    end))
     -- The client redraws an item tooltip several times a second, which can make it visible again. Hooked
     -- into the tooltip's own OnShow / OnUpdate, it's hidden again in the same frame, before it's drawn.
     local keepHidden = Core.Guard(M, "keeping the normal tooltip hidden", function()
@@ -483,5 +586,5 @@ function M.EnableUI()
     GameTooltip:HookScript("OnShow", keepHidden)
     GameTooltip:HookScript("OnUpdate", keepHidden)
   end
-  M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for Alt")
+  M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for its keys")
 end
