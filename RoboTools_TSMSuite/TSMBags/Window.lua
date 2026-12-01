@@ -91,6 +91,40 @@ local function SetNewGlow(b, show, quality)
   end
 end
 
+-- Gear you can't use (wrong class or armor type, too low level, broken): its tooltip has a red line, the way
+-- the game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't
+-- swap in combat). Remembered per item link; forgotten when you level up.
+local unusableCache = {}
+local function IsRed(c)
+  return type(c) == "table" and type(c.r) == "number" and c.r > 0.99 and (c.g or 1) < 0.2 and (c.b or 1) < 0.2
+end
+local HARMLESS = {}
+for _, name in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
+  if type(_G[name]) == "string" then HARMLESS[_G[name]] = true end
+end
+
+function M.IsUnusable(bag, slot, link)
+  if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
+  local equippable = (C_Item and C_Item.IsEquippableItem) or IsEquippableItem
+  if not (equippable and equippable(link)) then return false end
+  if unusableCache[link] ~= nil then return unusableCache[link] end
+  local data = C_TooltipInfo.GetBagItem(bag, slot)
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
+  local red = false
+  for _, row in ipairs(data.lines) do
+    if (IsRed(row.leftColor) and not HARMLESS[row.leftText]) or IsRed(row.rightColor) then
+      red = true
+      break
+    end
+  end
+  unusableCache[link] = red
+  return red
+end
+
+function M.ForgetUnusable()
+  unusableCache = {}
+end
+
 function M.IsNewItem(bag, slot)
   return M.db.global.newItemGlow ~= false and C_NewItems and C_NewItems.IsNewItem
     and C_NewItems.IsNewItem(bag, slot) and true or false
@@ -101,6 +135,10 @@ local function UpdateButton(b)
   local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
   Global("ClearItemButtonOverlay", b)
   SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
+  local unusable = info ~= nil and M.IsUnusable(b.bag, b.slot, info.hyperlink)
+  if unusable and b.rtUnusable.SetBackdropBorderColor then b.rtUnusable:SetBackdropBorderColor(Theme.RGB("negative")) end
+  b.rtUnusable:SetShown(unusable)
+  b.rtIsUnusable = unusable
   if not info then
     Call(b, "SetHasItem", nil)
     if b.icon then b.icon:SetTexture(nil) end
@@ -277,6 +315,14 @@ function View:Button(area, bag, slot)
   end
   outline:Hide()
   b.rtOutline = outline
+  -- A red outline (TSM's red) on gear you can't use
+  local unusable = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
+  unusable:SetAllPoints()
+  if unusable.SetBackdrop then
+    unusable:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+  end
+  unusable:Hide()
+  b.rtUnusable = unusable
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
   local view = self
   b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(btn)
@@ -936,6 +982,12 @@ function M.EnableBags()
       if v:IsOpen() then v:Refresh(true) else v.dirty = true end
     end
   end, "updating your equipment sets")
+  M:RegisterEvent("PLAYER_LEVEL_UP", function()
+    M.ForgetUnusable() -- gear that needed a higher level may be usable now
+    for _, v in pairs(M.views) do
+      if v:IsOpen() then v:Refresh(false) end
+    end
+  end, "checking which gear you can use")
   M:RegisterEvent("PLAYER_MONEY", function()
     for _, v in pairs(M.views) do
       if v:IsOpen() then
