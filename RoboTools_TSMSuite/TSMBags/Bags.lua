@@ -1,4 +1,4 @@
--- TSM Bags (RoboTools TSM Suite module): your bags (and your bank, in the same window design) with
+-- RoboTools Bags (RoboTools TSM Suite module; key and folder TSMBags): your bags (and your bank, in the same window design) with
 -- quick-access sections on top (Equipment, DNS, the
 -- AH / Disenchant / Vendor flags, ...) and an "All items" grid below that always shows every slot in its real
 -- bag spot, so nothing shifts when you sell or loot. Items shown in an open section above are dimmed in All
@@ -27,7 +27,7 @@ local TSM = Core.TSM
 -- ============================================================================
 
 local M = Core:NewModule("TSMBags", {
-  title = "TSM Bags",
+  title = "RoboTools Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
   schema = 1,
   migrations = {},
@@ -39,7 +39,7 @@ ns.TSMBags = M
 M.SORT_MODES = { "open", "button", "live" }
 M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button", live = "Whenever the bags change" }
 
--- Other bag addons: TSM Bags stays out of the way while one of these is on
+-- Other bag addons: RoboTools Bags stays out of the way while one of these is on
 M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
   "LiteBag", "Sorted", "OneBag3", "ElvUI" }
 
@@ -461,7 +461,7 @@ end
 -- Start up
 -- ============================================================================
 
-ns.Suite.AddCommand("bags", M, "TSM Bags: open or close your bags", function() M.Toggle() end)
+ns.Suite.AddCommand("bags", M, "RoboTools Bags: open or close your bags", function() M.Toggle() end)
 
 function M:OnEnable()
   M.CreateOptions()

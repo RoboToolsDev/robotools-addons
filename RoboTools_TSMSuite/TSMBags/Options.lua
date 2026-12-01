@@ -1,4 +1,4 @@
--- TSM Bags: options page (a child of the Suite's page). Keep the player-facing text short.
+-- RoboTools Bags: options page (a child of the Suite's page). Keep the player-facing text short.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
@@ -13,7 +13,7 @@ function M.CreateOptions()
   page.status = status
   page:Loader(function()
     local other = M.otherAddon or M.OtherBagAddon()
-    status:SetText(other and ("|cffff6060%s is on, so TSM Bags stays out of the way. Turn %s off to use it.|r")
+    status:SetText(other and ("|cffff6060%s is on, so RoboTools Bags stays out of the way. Turn %s off to use it.|r")
       :format(other, other) or "")
   end)
 

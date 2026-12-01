@@ -1,4 +1,4 @@
--- TSM Bags: the windows. The bags and the bank are two views made the same way (M.NewView), so they look and
+-- RoboTools Bags: the windows. The bags and the bank are two views made the same way (M.NewView), so they look and
 -- work exactly alike. Top row: search, (bank: Buy tab), Sort, settings, close (one line, TSM look). Then the
 -- sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items (every slot,
 -- sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
@@ -580,9 +580,9 @@ function View:CreateTopRow()
   win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
   win.close:SetScript("OnClick", function() view:Close() end)
-  win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open TSM Bags' settings.", M)
+  win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-  win.settings:SetScript("OnClick", Core.Guard(M, "opening TSM Bags' settings", function() M.OpenSettings() end))
+  win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenSettings() end))
   win.sort = UI.Button(win, 64, ROW_H)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
@@ -753,9 +753,9 @@ local function EndBankVisit()
   end
 end
 
-M.bags = M.NewView({ key = "bags", title = "Bags", frameName = "RoboToolsTSMBags", pointKey = "point",
+M.bags = M.NewView({ key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags", pointKey = "point",
   defaultPoint = { "BOTTOMRIGHT", -60, 120 } })
-M.bank = M.NewView({ key = "bank", title = "Bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
+M.bank = M.NewView({ key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
   defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
@@ -774,7 +774,7 @@ function M.RefreshAll(sort)
   end
 end
 
--- The settings button: TSM Bags' page (the game's settings can't open in combat)
+-- The settings button: RoboTools Bags' page (the game's settings can't open in combat)
 function M.OpenSettings()
   if InCombatLockdown and InCombatLockdown() then
     M:Print("Settings open after combat.")
