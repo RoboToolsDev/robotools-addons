@@ -85,7 +85,7 @@ local function Popups()
   local function ApplyThen(apply)
     return function(popup, data)
       local ok, why = apply(popup, data)
-      if ok then ReloadUI() else M:Print(why) end
+      if ok then Core.UI.Reload() else M:Print(why) end
     end
   end
   Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,

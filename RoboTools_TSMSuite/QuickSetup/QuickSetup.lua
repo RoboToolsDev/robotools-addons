@@ -486,7 +486,7 @@ end
 
 local PREFIX = "RTQS"
 local CHECK_MARK = "~" -- between the string and its checksum (never in a D payload; the last 9 characters)
-local NOT_VALID = "That isn't a valid setup string. (A TSM group string goes in /tsm > Groups > Import.)"
+local NOT_VALID = "That isn't a valid setup string."
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
 
 -- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations)
