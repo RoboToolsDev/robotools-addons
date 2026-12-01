@@ -4,6 +4,7 @@
 ## Author: MrSKROBOT
 ## Version: 1.4.0
 ## RequiredDeps: TradeSkillMaster
+## OptionalDeps: TradeSkillMaster_AppHelper
 ## SavedVariables: RoboTools_TSMSuiteDB
 
 Core\Core.lua
