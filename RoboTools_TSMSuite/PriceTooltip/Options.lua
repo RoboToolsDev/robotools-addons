@@ -42,9 +42,11 @@ local function IsValid(source)
   return valid[key]
 end
 
--- The saved line for a source, or nil
+-- The line a source had when the page opened, or nil (every edit saves right away, so the live saved list
+-- would count a line you only just added as "remembered")
+local openedLines = {}
 local function SavedLine(source)
-  for _, l in ipairs(M.Lines()) do
+  for _, l in ipairs(openedLines) do
     if (l.source or ""):lower() == source:lower() then return l end
   end
 end
@@ -558,6 +560,7 @@ local function CreateOptions()
       EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
         lines = M.CopyLines(M.Lines()), show = M.db.global.show }
+      openedLines = M.CopyLines(M.Lines())
       showUpdate()
       sources, valid = M.AllSources(), {}
       headingBox:SetText(draft.heading)
