@@ -1,6 +1,6 @@
 -- TSM Bags: the window. Top row: search, Sort, settings, close (one line, TSM look). Then the sections (a
--- header over a grid of Blizzard item buttons, packed left to right) with the empty slots last, and your
--- free slots + gold at the bottom.
+-- header over a grid of Blizzard item buttons, packed left to right; click a header to fold it), All items
+-- (every slot in its bag spot), Keys, and your free slots + gold at the bottom.
 -- The window's size is set when it opens and stays put while it's open; if more shows up than fits, the
 -- sections scroll. It takes over B / the bag buttons / the bags opening at a vendor, mailbox or bank,
 -- unless another bag addon is on.
@@ -57,14 +57,22 @@ local function PaintSlot(b)
   b.rtFill:SetColorTexture(Theme.Color("box"))
 end
 
-local function Button(bag, slot)
-  local key = bag .. ":" .. slot
+-- The button for a slot in a view: "top" (the sections; key "bag:slot") or "all" (All items; key
+-- "a:bag:slot"). The same slot can have one of each.
+local function ButtonKey(view, slotKey)
+  return view == "all" and ("a:" .. slotKey) or slotKey
+end
+M.ButtonKey = ButtonKey
+
+local function Button(view, bag, slot)
+  local slotKey = bag .. ":" .. slot
+  local key = ButtonKey(view, slotKey)
   local b = buttons[key]
   if b then return b end
   b = CreateFrame("ItemButton", nil, Holder(bag), "ContainerFrameItemButtonTemplate")
   b:SetID(slot)
   b:SetSize(BUTTON, BUTTON)
-  b.bag, b.slot, b.key = bag, slot, key
+  b.bag, b.slot, b.key, b.slotKey, b.view = bag, slot, key, slotKey, view
   b.rtEdge = b:CreateTexture(nil, "BACKGROUND", nil, -8)
   b.rtEdge:SetAllPoints()
   b.rtFill = b:CreateTexture(nil, "BACKGROUND", nil, -7)
@@ -84,7 +92,10 @@ local function Button(bag, slot)
   b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(self)
     if not self.rtNewGlow then return end
     if C_NewItems and C_NewItems.RemoveNewItem then C_NewItems.RemoveNewItem(self.bag, self.slot) end
-    SetNewGlow(self, false)
+    for _, view in ipairs({ "top", "all" }) do -- both of the slot's buttons
+      local twin = buttons[ButtonKey(view, self.slotKey)]
+      if twin then SetNewGlow(twin, false) end
+    end
   end))
   buttons[key] = b
   return b
@@ -165,10 +176,17 @@ local function UpdateButton(b)
   Call(b, "UpdateItemContextMatching")
 end
 
--- Search: matches look normal with the accent outline, the rest go dark (empty slots too). Nothing moves.
+-- How a square looks. Searching: matches normal with the accent outline, the rest dark (empty slots too).
+-- Not searching: normal, except an All items square whose item is on show in an open section above (b.rtDup)
+-- is dark, like a search miss. Nothing moves either way.
 local function ApplySearch(b, item)
   local text = win.searchText or ""
-  local match = (item and M.MatchesSearch(item, text)) or (not item and text == "")
+  local match
+  if text ~= "" then
+    match = item ~= nil and M.MatchesSearch(item, text)
+  else
+    match = not b.rtDup
+  end
   if b.SetMatchesSearch then b:SetMatchesSearch(match) else b:SetAlpha(match and 1 or 0.3) end
   local outline = b.rtOutline
   if text ~= "" and match then
@@ -181,39 +199,67 @@ local function ApplySearch(b, item)
 end
 
 -- ============================================================================
--- Layout: every square sits on one shared column grid, so they're all the same distance apart. Sections
--- are packed left to right in the player's order, each a header over its squares; a section that doesn't
--- fit in the columns left on the line starts a new line. A small section (Keys) gets its own line and
--- smaller squares. Returns the content height.
+-- Layout: every square sits on one shared column grid, so they're all the same distance apart. Units are
+-- packed left to right in the player's order, each block a header over its squares; a block that doesn't
+-- fit in the columns left on the line starts a new line. AH / Disenchant / Vendor show as three blocks
+-- that fold together. A folded unit is just its header with a count. All items always shows every slot in
+-- its bag spot. A small unit (Keys) gets its own line and smaller squares. Returns the content height.
 -- ============================================================================
 
+-- A section header: TSM's arrow + the label; click folds / unfolds its unit
 local function Header(i)
   local h = headers[i]
   if not h then
-    h = Theme.Text(win.child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    h:SetJustifyH("LEFT")
-    h:SetWordWrap(false)
+    h = CreateFrame("Button", nil, win.child)
+    h:SetHeight(HEADER_H - 2)
+    h.caret = h:CreateTexture(nil, "ARTWORK")
+    h.caret:SetPoint("LEFT", h, "LEFT", -2, 0)
+    h.text = Theme.Text(h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    h.text:SetPoint("LEFT", h, "LEFT", 12, 0)
+    h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0)
+    h.text:SetJustifyH("LEFT")
+    h.text:SetWordWrap(false)
+    h:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(self)
+      if not self.unitKey then return end
+      M.ToggleCollapsed(self.unitKey)
+      M.Refresh(false)
+    end))
+    h:SetScript("OnEnter", function(self) self.caret:SetVertexColor(Theme.Color("text")) end)
+    h:SetScript("OnLeave", function(self) self.caret:SetVertexColor(Theme.Color("textDim")) end)
     headers[i] = h
   end
   return h
 end
 
-local function Layout(scan, order)
-  local sections = M.Sections()
+-- What's shown, in order: { label, keys, view, unit, small, folded }
+local function Blocks(scan, order)
   local blocks = {}
-  for i, s in ipairs(sections) do
-    local keys = order[i] or {}
-    if s.withEmpty then
-      local merged = {}
-      for _, k in ipairs(keys) do merged[#merged + 1] = k end
-      for _, k in ipairs(scan.empty) do merged[#merged + 1] = k end
-      keys = merged
-    end
-    if #keys > 0 then
-      blocks[#blocks + 1] = { label = s.noHeader and "" or s.label, keys = keys, small = s.small }
+  for _, u in ipairs(M.Units()) do
+    if u.all then
+      blocks[#blocks + 1] = { label = u.label, keys = M.IsCollapsed(u.key) and {} or scan.all, view = "all", unit = u,
+        folded = M.IsCollapsed(u.key), count = #scan.all }
+    else
+      local total = 0
+      for _, part in ipairs(u.parts) do total = total + #order[part] end
+      if total > 0 then
+        if M.IsCollapsed(u.key) then
+          blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, total), keys = {}, unit = u, folded = true }
+        else
+          for _, part in ipairs(u.parts) do
+            if #order[part] > 0 then
+              blocks[#blocks + 1] = { label = M.sectionByKey[part].label, keys = order[part], view = "top", unit = u,
+                small = u.small }
+            end
+          end
+        end
+      end
     end
   end
+  return blocks
+end
 
+local function Layout(scan, order)
+  local blocks = Blocks(scan, order)
   local col, y, lineH, used = 0, 0, 0, {}
   local function NewLine()
     if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
@@ -223,25 +269,31 @@ local function Layout(scan, order)
     local scale = block.small and SMALL or 1
     local cell = CELL * scale
     local cols
-    if block.small then
+    if block.small or block.view == "all" then -- their own line(s)
       NewLine()
-      cols = math.max(1, math.floor((GRID_W + GAP * scale) / cell))
+      cols = block.small and math.max(1, math.floor((GRID_W + GAP * scale) / cell)) or COLS
+    elseif block.folded then -- room for the header
+      cols = math.min(COLS, math.max(2, math.ceil((#block.label * 6 + 16) / CELL)))
+      if col + cols > COLS then NewLine() end
     else
       cols = math.min(#keys, COLS)
       if col + cols > COLS then NewLine() end
     end
     local x = col * CELL
     local h = Header(n)
+    h.unitKey = block.unit.key
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", win.child, "TOPLEFT", x, y)
     h:SetWidth(block.small and GRID_W or (cols * CELL - GAP))
-    h:SetText(block.label)
+    h.text:SetText(block.label)
+    UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
     h:Show()
     for k, key in ipairs(keys) do
       local item = scan.byKey[key]
       local bag, slot = key:match("^(-?%d+):(%d+)$")
-      local b = Button(tonumber(bag), tonumber(slot))
+      local b = Button(block.view, tonumber(bag), tonumber(slot))
       local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
+      b.rtDup = block.view == "all" and M.ShownAbove(item) or false
       b:SetScale(scale)
       b:ClearAllPoints()
       -- (a scaled button's offsets are in its own scale)
@@ -249,11 +301,11 @@ local function Layout(scan, order)
       UpdateButton(b)
       ApplySearch(b, item)
       b:Show()
-      used[key] = true
+      used[b.key] = true
     end
     local rows = math.ceil(#keys / cols)
-    lineH = math.max(lineH, HEADER_H + rows * cell - GAP * scale)
-    col = block.small and COLS or (col + cols)
+    lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
+    col = (block.small or block.view == "all") and COLS or (col + cols)
   end
   for i = #blocks + 1, #headers do headers[i]:Hide() end
   for key, b in pairs(buttons) do
@@ -347,7 +399,7 @@ end
 function M.ApplySearch()
   if not (win and M.scan) then return end
   for key, b in pairs(buttons) do
-    if b:IsShown() then ApplySearch(b, M.scan.byKey[key]) end
+    if b:IsShown() then ApplySearch(b, M.scan.byKey[b.slotKey]) end
   end
 end
 
@@ -573,8 +625,11 @@ function M.EnableBags()
     if M.IsOpen() then M.Refresh(M.db.global.autoSort == "live") else M.dirty = true end
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
-    local b = bag and slot and buttons[bag .. ":" .. slot]
-    if b and b:IsShown() then UpdateButton(b) end
+    if not (bag and slot) then return end
+    for _, view in ipairs({ "top", "all" }) do -- both of the slot's buttons
+      local b = buttons[ButtonKey(view, bag .. ":" .. slot)]
+      if b and b:IsShown() then UpdateButton(b) end
+    end
   end, "updating a bag slot")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     if not M.IsOpen() then return end
