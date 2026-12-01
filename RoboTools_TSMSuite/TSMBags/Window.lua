@@ -11,16 +11,32 @@ local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
 
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
-local COLS = 13
-M.COLS = COLS
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
-local GRID_W = COLS * CELL - GAP
 local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
-local CONTENT_W = GRID_W + UNIT_PAD * 2
--- Same padding both sides; the thin scrollbar (when there is one) sits inside the right padding
-local W = CONTENT_W + PAD * 2
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
+
+-- The window's width comes from your bag space: the column count (12-16) that fills All items' rows best
+-- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the bags open.
+local MIN_COLS, MAX_COLS = 12, 16
+local COLS, GRID_W, CONTENT_W, W
+local function SetColumns(n)
+  COLS = n
+  GRID_W = COLS * CELL - GAP
+  CONTENT_W = GRID_W + UNIT_PAD * 2
+  W = CONTENT_W + PAD * 2 -- same padding both sides; the thin scrollbar sits inside the right padding
+  M.COLS = n
+end
+SetColumns(13)
+
+function M.BestColumns(slots)
+  local best, bestLeft
+  for cols = MIN_COLS, MAX_COLS do
+    local left = (cols - slots % cols) % cols
+    if not best or left < bestLeft or (left == bestLeft and cols > best) then best, bestLeft = cols, left end
+  end
+  return best
+end
 local MIN_H, MAX_SHARE = 160, 0.8
 
 local win
@@ -423,6 +439,11 @@ function M.Refresh(sort, fit)
   if sort then M.ClearCache() end
   local scan = M.Scan()
   M.scan = scan
+  if fit then -- width from your bag space, only when the bags open (it never jumps while open)
+    SetColumns(M.BestColumns(#scan.all))
+    win:SetWidth(W)
+    win.child:SetWidth(CONTENT_W)
+  end
   local order = M.Arrange(scan, sort)
   local contentH = Layout(scan, order)
   UI.SetListHeight(win.scroll, win.child, contentH)
