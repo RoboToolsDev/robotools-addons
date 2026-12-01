@@ -221,7 +221,30 @@ end
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
 UI.ICONS = { caretDown = { 40, 54, 160, 174 }, check = { 40, 54, 208, 222 }, search = { 236, 250, 72, 86 },
-  close = { 56, 70, 144, 158 } }
+  close = { 56, 70, 144, 158 }, configure = { 56, 70, 160, 174 } }
+
+-- A square box button with one of TSM's icons in the middle (like the X on TSM's windows). tip = its
+-- tooltip title, tipText = a line under it. module = M, for error messages.
+function UI.IconButton(parent, size, icon, tip, tipText, module)
+  local b = UI.Button(parent, size, size)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetPoint("CENTER")
+  UI.SetIcon(b.icon, icon, "textDim")
+  b:HookScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.Color("text"))
+    if tip then
+      Core.Tooltip.Show(self, function(tt)
+        tt:AddLine(tip)
+        if tipText then tt:AddLine(tipText, 1, 1, 1, true) end
+      end, { module = module })
+    end
+  end)
+  b:HookScript("OnLeave", function(self)
+    self.icon:SetVertexColor(Theme.Color("textDim"))
+    if tip then Core.Tooltip.Hide() end
+  end)
+  return b
+end
 
 function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
