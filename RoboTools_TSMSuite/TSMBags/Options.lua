@@ -19,7 +19,8 @@ function M.CreateOptions()
 
   anchor = page:Header(status, "How to use it")
   anchor = page:Text(anchor,
-    "- |cffffd100B|r opens it, like your normal bags.\n" ..
+    "- |cffffd100B|r opens it, like your normal bags. Your bank opens in the same design at the banker.\n" ..
+    "- Bank: |cffffd100Buy tab|r on top buys your next bank tab (it asks first).\n" ..
     "- Sections on top: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your " ..
     "TSM flag sources), Other, Quest. Click a header to fold it.\n" ..
     "- |cffffd100All items|r shows every slot in its bag spot. Items in an open section above are dimmed there.\n" ..
@@ -59,7 +60,7 @@ function M.CreateOptions()
     function(v) -- on = nothing saved
       if v then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
     end,
-    function() if M.IsOpen and M.IsOpen() then M.Refresh(false) end end)
+    function() M.RefreshAll(false) end)
   page.glowCheck = anchor.check
   anchor = page:Note(anchor, "The glow goes once you hover the item or close your bags.")
 
@@ -70,7 +71,7 @@ function M.CreateOptions()
   local rows = {}
   local function Moved()
     page:Reload()
-    if M.IsOpen and M.IsOpen() then M.Refresh(true) end
+    M.RefreshAll(true)
   end
   for i = 1, #M.DEFAULT_UNITS do
     local row = CreateFrame("Frame", nil, page.panel)
