@@ -30,7 +30,7 @@ local function Line(source, label, format, on, hideZero)
   return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false }
 end
 
--- Jake's custom sources, grouped: prices, market activity, best action, then the extras (off)
+-- The guide's custom sources, grouped: prices, market activity, best action, then the extras (off)
 local DEFAULT_LINES = {
   Line("minbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "gold", true),
@@ -55,7 +55,7 @@ local DEFAULT_LINES = {
 
 local M = Core:NewModule("PriceTooltip", {
   title = "Price Tooltip",
-  description = "Adds any TSM sources to item tooltips, in your order, with your own names and colors.",
+  description = "Adds your choice of TSM prices to item tooltips.",
   schema = 1,
   migrations = {},
   profiles = false,

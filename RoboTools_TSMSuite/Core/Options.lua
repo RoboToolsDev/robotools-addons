@@ -1,8 +1,8 @@
 -- RoboToolsCore, part 4 of 4: options pages (Options > AddOns) and the Ace3-style profile section.
 --
--- A page scrolls, with a Save bar pinned at the bottom that's disabled until a box changes. Boxes save
--- on Save (or Enter for one box), Esc undoes typing; checkboxes, sliders and profile changes save
--- instantly. Pages are built from rows that each have Load() (show the saved value) and optionally
+-- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
+-- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
+-- the bottom (Options.SetReloadNeeded). Help goes in hover tooltips (Options.AddTip), not gray text. Pages are built from rows that each have Load() (show the saved value) and optionally
 -- IsDirty() / Commit(). A page with opts.parent shows as a child (+) under that page in the AddOns list.
 
 local _, ns = ...
@@ -84,17 +84,43 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
   return b
 end
 
--- opts.title (default M.title), opts.parent (a page: this one shows under it), opts.noSave (no Save bar),
+-- ============================================================================
+-- Reload UI: a change that only takes effect after a reload (turning a module on / off) shows a Reload UI
+-- button at the bottom of every page. Nothing asks until it's pressed; then "Reload UI now?".
+-- ============================================================================
+
+Options.pages = {}
+Options.reloadNeeded = false
+
+StaticPopupDialogs.ROBOTOOLS_RELOAD_UI = {
+  text = "Reload UI now?", button1 = ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function() ReloadUI() end,
+}
+
+-- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
+function Options.SetReloadNeeded(needed)
+  Options.reloadNeeded = needed and true or false
+  for _, page in ipairs(Options.pages) do
+    if page.reloadBtn then page.reloadBtn:SetShown(Options.reloadNeeded) end
+  end
+end
+
+-- Hooks the Suite sets: Options.EnableRow(page) adds a module page's Enable checkbox
+Options.EnableRow = nil
+
+-- opts.title (default M.title), opts.parent (a page: this one shows under it),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
 -- opts.profileText = { copy = ..., reset = ... } overrides the confirm popups' wording,
--- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module.
+-- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
+-- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles).
+-- Every setting saves right away; there's no Save button.
 function Options.NewPage(M, opts)
   opts = opts or {}
   local outer = CreateFrame("Frame")
   outer.name = opts.title or M.title
   local scroll = CreateFrame("ScrollFrame", nil, outer, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 0, -4)
-  scroll:SetPoint("BOTTOMRIGHT", -28, opts.noSave and 8 or 40) -- room for the Save bar
+  scroll:SetPoint("BOTTOMRIGHT", -28, 40) -- room for the Reload UI button
   local panel = CreateFrame("Frame", nil, scroll)
   panel:SetSize(650, 1000)
   scroll:SetScrollChild(panel)
@@ -108,59 +134,47 @@ function Options.NewPage(M, opts)
   title:SetText(outer.name .. "  |cff888888v" .. (GetMeta(ADDON_NAME, "Version") or "?") .. "|r")
   page.title = title
 
-  if not opts.noSave then
-    local saveBtn = Options.SmallButton(outer, "Save", 90)
-    saveBtn:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
-    saveBtn:Disable()
-    local saveState = outer:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    saveState:SetPoint("RIGHT", saveBtn, "LEFT", -8, 0)
-    page.saveBtn, page.saveState, page.justSaved = saveBtn, saveState, false
-    saveBtn:SetScript("OnClick", function()
-      Safe(page, "saving its options", function()
-        for _, row in ipairs(page.rows) do
-          if row.Commit then row.Commit() end
-        end
-      end)
-      page.justSaved = true
-      page:Reload() -- also refreshes the Save state, now showing "Saved"
-      Safe(page, "applying its options", page.onChange)
-      C_Timer.After(3, function() -- "Saved" fades back to nothing
-        page.justSaved = false
-        page:UpdateSaveState()
-      end)
-    end)
-  end
+  local reloadBtn = Options.SmallButton(outer, "Reload UI", 120)
+  reloadBtn:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
+  reloadBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RELOAD_UI") end)
+  Options.AddTip(reloadBtn, "Reload UI", "Some changes on these pages take effect after a reload.")
+  reloadBtn:SetShown(Options.reloadNeeded)
+  page.reloadBtn = reloadBtn
+  Options.pages[#Options.pages + 1] = page
+
+  if Options.EnableRow and not opts.noEnable then Options.EnableRow(page) end
 
   -- Fills in the saved values each time the page opens. Frames start shown, so hide it now, or the
   -- first open isn't a hidden -> shown change and OnShow wouldn't run (the page would open empty).
-  outer:SetScript("OnShow", function() page:Reload() end)
+  outer:SetScript("OnShow", function()
+    page:Reload()
+    -- Size the scroll area to the content once it's laid out (next frame), so a long page never cuts off
+    if C_Timer then C_Timer.After(0, function() Safe(page, "laying out its options", page.FitHeight, page) end) end
+  end)
   outer:Hide()
   return page
+end
+
+-- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin)
+function Page:FitHeight()
+  local panel = self.panel
+  local top = panel:GetTop()
+  if type(top) ~= "number" then return end
+  local lowest = top
+  local function Check(r)
+    if r.IsShown and r:IsShown() and r.GetBottom then
+      local b = r:GetBottom()
+      if type(b) == "number" and b < lowest then lowest = b end
+    end
+  end
+  for _, r in ipairs({ panel:GetRegions() }) do Check(r) end
+  for _, c in ipairs({ panel:GetChildren() }) do Check(c) end
+  panel:SetHeight(math.max(top - lowest + 30, 100))
 end
 
 -- Fills every row with its saved value
 function Page:Reload()
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
-  self:UpdateSaveState()
-end
-
-function Page:UpdateSaveState()
-  if not self.saveBtn then return end
-  local dirty = false
-  for _, row in ipairs(self.rows) do
-    if row.IsDirty and row.IsDirty() then dirty = true end
-  end
-  self.saveBtn:SetEnabled(dirty)
-  if dirty then
-    self.justSaved = false
-    self.saveState:SetText("Unsaved changes")
-    self.saveState:SetTextColor(1, 0.6, 0.1)
-  elseif self.justSaved then
-    self.saveState:SetText("Saved")
-    self.saveState:SetTextColor(0.4, 1, 0.4)
-  else
-    self.saveState:SetText("")
-  end
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
@@ -174,10 +188,33 @@ function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end
 
--- Text under anchor. font defaults to small white, y to -8, width to 600.
+-- A hover tooltip on a frame (help lives here, not in gray text on the page). title in gold, text in white.
+-- text may be a function, read each time it shows.
+function Options.AddTip(frame, title, text)
+  if not (frame and frame.HookScript) then return end
+  if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
+  frame:HookScript("OnEnter", function(self)
+    Core.Tooltip.Show(self, function(tt)
+      if title then tt:AddLine(title) end
+      local body = type(text) == "function" and text() or text
+      if body and body ~= "" then tt:AddLine(body, 1, 1, 1, true) end
+    end)
+  end)
+  frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+end
+
+-- A see-through frame over a font string, so hovering the text shows a tooltip
+function Page:TipOver(fs, title, text)
+  local hit = CreateFrame("Frame", nil, self.panel)
+  hit:SetAllPoints(fs)
+  Options.AddTip(hit, title, text)
+  return hit
+end
+
+-- Text under anchor. font defaults to white (the page's normal size), y to -6, width to 600.
 function Page:Text(anchor, text, font, y, width)
-  local fs = self.panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlightSmall")
-  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -8)
+  local fs = self.panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -6)
   fs:SetWidth(width or 600)
   fs:SetJustifyH("LEFT")
   fs:SetText(text or "")
@@ -186,13 +223,14 @@ end
 
 function Page:Header(anchor, text, gap)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -22)
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -16)
   fs:SetText(text)
   return fs
 end
 
+-- (No gray notes on the pages: help goes in a tooltip. Kept for a module page's off-state line.)
 function Page:Note(anchor, text)
-  return self:Text(anchor, text, "GameFontDisableSmall")
+  return self:Text(anchor, text)
 end
 
 -- Green "OK" or a red error next to a box
@@ -201,11 +239,12 @@ function Options.SetCheckStatus(fs, ok, text)
   if ok then fs:SetTextColor(0.4, 1, 0.4) else fs:SetTextColor(1, 0.4, 0.4) end
 end
 
--- Label + edit box + status text (check(statusFontString) fills it). Returns the label, for anchoring.
-function Page:EditRow(anchor, label, getter, setter, check)
+-- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
+-- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
+function Page:EditRow(anchor, label, getter, setter, check, tip)
   local panel, page = self.panel, self
   local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -14)
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(170)
   text:SetJustifyH("LEFT")
   text:SetText(label)
@@ -229,33 +268,37 @@ function Page:EditRow(anchor, label, getter, setter, check)
   function row.IsDirty()
     return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
   end
+  -- Saves what's typed (if it changed), shows the saved value back, and applies it
   function row.Commit()
-    if row.IsDirty() then Safe(page, "saving " .. label, setter, box:GetText()) end
+    if not row.IsDirty() then return end
+    Safe(page, "saving " .. label, setter, box:GetText())
     row.Load()
+    Safe(page, "applying " .. label, page.onChange)
   end
   box:SetScript("OnEnterPressed", function(b)
     row.Commit()
     b:ClearFocus()
-    Safe(page, "applying " .. label, page.onChange)
-    page:UpdateSaveState()
   end)
   box:SetScript("OnEscapePressed", function(b)
-    row.Load()
+    row.Load() -- back to the saved value, so leaving the box saves nothing
     b:ClearFocus()
-    page:UpdateSaveState()
   end)
-  box:SetScript("OnTextChanged", function() page:UpdateSaveState() end)
+  box:SetScript("OnEditFocusLost", function() row.Commit() end)
+  if tip then
+    page:TipOver(text, label, tip)
+    Options.AddTip(box, label, tip)
+  end
   return self:Add(text, row)
 end
 
--- Checkbox that saves on click. after() runs next (default: the page's onChange).
--- Returns the row's holder frame (for anchoring); the checkbox is holder.check.
-function Page:CheckRow(anchor, label, getter, setter, after)
+-- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
+-- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
   local holder = CreateFrame("Frame", nil, panel)
   holder:SetSize(26, 26)
-  holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
   local cb = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
   cb:SetSize(26, 26)
   cb:SetPoint("TOPLEFT", -4, 0)
@@ -265,6 +308,11 @@ function Page:CheckRow(anchor, label, getter, setter, after)
   text:SetText(label)
   holder.label = text
   local page = self
+  local function Load() cb:SetChecked(getter()) end
+  if tip then
+    Options.AddTip(cb, label, tip)
+    page:TipOver(text, label, tip)
+  end
   cb:SetScript("OnClick", function(b)
     local on = b:GetChecked() and true or false
     Safe(page, "saving " .. label, function()
@@ -272,16 +320,17 @@ function Page:CheckRow(anchor, label, getter, setter, after)
       after()
     end)
   end)
-  return self:Add(holder, { Load = function() cb:SetChecked(getter()) end })
+  return self:Add(holder, { Load = Load })
 end
 
 -- Label + slider + percent text, saving as it moves. Built by hand (no template) so it looks the
--- same on every client. after() runs on each step (default: the page's onChange).
-function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after)
+-- same on every client. after() runs on each step (default: the page's onChange). tip = hover help.
+function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
   local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
+  if tip then self:TipOver(text, label, tip) end
   text:SetWidth(170)
   text:SetJustifyH("LEFT")
   text:SetText(label)
@@ -378,8 +427,8 @@ end
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
 -- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
--- intro = an extra sentence for the description.
-function Page:ProfileSection(anchor, intro)
+-- intro = an extra sentence for the description; noHeader = the page is just this (its title says Profiles).
+function Page:ProfileSection(anchor, intro, noHeader)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
   local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
@@ -437,7 +486,7 @@ function Page:ProfileSection(anchor, intro)
     end,
   }
 
-  local profHeader = self:Header(anchor, "Profile")
+  local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
   local WIDTH = 400
 
   local function Label(a, text, y)
@@ -447,21 +496,24 @@ function Page:ProfileSection(anchor, intro)
     return fs
   end
 
-  -- Intro, then Reset Profile with the current profile beside it
-  local profNote = self:Text(profHeader, "", nil, -8)
+  -- The current profile (hover: how profiles work), then Reset Profile. Help lives in tooltips.
+  local curText = self:Text(profHeader, "", nil, -10)
+  self:TipOver(curText, "Profiles", function()
+    return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
+      format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
+  end)
   local resetBtn = Options.SmallButton(panel, "Reset Profile", 200)
-  resetBtn:SetPoint("TOPLEFT", profNote, "BOTTOMLEFT", 0, -8)
+  resetBtn:SetPoint("TOPLEFT", curText, "BOTTOMLEFT", 0, -8)
   resetBtn:SetScript("OnClick", function()
     local name = db():GetProfileName()
     StaticPopup_Show(prefix .. "_RESET_PROFILE", name, nil, name)
   end)
-  local curText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  curText:SetPoint("LEFT", resetBtn, "RIGHT", 8, 0)
+  Options.AddTip(resetBtn, "Reset Profile", "Puts the active profile back to its defaults. Asks first.")
+  page.profileText = curText
 
   -- New, or pick an existing profile
-  local pickDesc = self:Text(resetBtn, "Create a new profile by typing a name in the box and pressing Enter, " ..
-    "or pick one of your saved profiles.", nil, -14)
-  local newLabel = Label(pickDesc, "New")
+  local newLabel = Label(resetBtn, "New", -12)
+  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
   local newBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
   newBox:SetSize(WIDTH, 20)
   newBox:SetAutoFocus(false)
@@ -484,7 +536,7 @@ function Page:ProfileSection(anchor, intro)
   newBox:SetScript("OnEscapePressed", function(b) b:SetText(""); b:ClearFocus() end)
   page.newProfileBox = newBox
 
-  local activeLabel = Label(newLabel, "Set active profile", -34)
+  local activeLabel = Label(newLabel, "Set active profile", -30)
   local activeDD, activeUpdate, ddX = Options.ProfileDropdown(panel, WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
@@ -492,15 +544,15 @@ function Page:ProfileSection(anchor, intro)
   activeDD:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Copy From
-  local copyDesc = self:Text(activeLabel, "Copy the settings from another saved profile into the active one.", nil, -40)
-  local copyLabel = Label(copyDesc, "Copy From")
+  local copyLabel = Label(activeLabel, "Copy From", -40)
+  page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
   local copyDD, copyUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDD:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Delete a Profile
-  local delDesc = self:Text(copyLabel, "Delete saved profiles you no longer use.", nil, -40)
-  local delLabel = Label(delDesc, "Delete a Profile")
+  local delLabel = Label(copyLabel, "Delete a Profile", -40)
+  page:TipOver(delLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
   local delDD, delUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   delDD:SetPoint("TOPLEFT", delLabel, "BOTTOMLEFT", ddX, -4)
@@ -516,9 +568,6 @@ function Page:ProfileSection(anchor, intro)
 
   self:Loader(function()
     curText:SetText(("Current Profile: |cffffd100%s|r"):format(db():GetProfileName()))
-    profNote:SetText(("Each realm and faction gets its own profile automatically, shared by all your characters there " ..
-      "(you're on %s). Reset Profile puts the active profile back to its defaults."):format(Core.RealmFaction())
-      .. (intro and (" " .. intro) or ""))
     activeUpdate()
     copyUpdate()
     delUpdate()
@@ -529,8 +578,218 @@ function Page:ProfileSection(anchor, intro)
   return spacer
 end
 
--- Adds the page to Options > AddOns: top level, or as a child (+) under opts.parent
+-- ============================================================================
+-- Reorder list: rows you drag by their grip (three bars on the right) to reorder; a gold line shows where
+-- it lands. Optionally a minus on each row removes it, and a second list of what you can add with a plus
+-- (added at the bottom). Saves right away (the callbacks write the setting).
+-- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex), remove = fn(key) (optional),
+--   available = fn() -> { { key, label }, ... } and add = fn(key) (optional), width (300), module, context }
+-- Returns the list frame (anchor below it); list.Refresh() redraws, list.MoveTo(key, index) moves.
+-- ============================================================================
+
+local LIST_ROW_H = 24
+
+local function Grip(parent, onStart, onStop)
+  local g = CreateFrame("Frame", nil, parent)
+  g:SetSize(22, 22)
+  local bars = {}
+  for i = -1, 1 do
+    local t = g:CreateTexture(nil, "ARTWORK")
+    t:SetColorTexture(0.6, 0.6, 0.6)
+    t:SetSize(12, 2)
+    t:SetPoint("CENTER", 0, i * 5)
+    bars[#bars + 1] = t
+  end
+  local function Tint(v) for _, t in ipairs(bars) do t:SetColorTexture(v, v, v) end end
+  g:EnableMouse(true)
+  g:RegisterForDrag("LeftButton")
+  g:SetScript("OnEnter", function() Tint(1) end)
+  g:SetScript("OnLeave", function() Tint(0.6) end)
+  g:SetScript("OnDragStart", onStart)
+  g:SetScript("OnDragStop", onStop)
+  return g
+end
+
+function Options.ReorderList(page, anchor, opts)
+  local width = opts.width or 300
+  local M = opts.module or page.M
+  local context = opts.context or "reordering a list"
+  local list = CreateFrame("Frame", nil, page.panel)
+  list:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  list:SetWidth(width)
+  list.rows, list.addRows = {}, {}
+
+  -- Dragging: a ghost of the row follows the cursor; the gold line shows where it lands
+  local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  ghost:SetSize(width - 40, 22)
+  ghost:SetFrameStrata("TOOLTIP")
+  UI.Box(ghost, 0.9)
+  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  ghost.text:SetPoint("LEFT", 8, 0)
+  ghost:Hide()
+  local marker = list:CreateTexture(nil, "OVERLAY")
+  marker:SetColorTexture(1, 0.82, 0)
+  marker:SetSize(width, 2)
+  marker:Hide()
+  local dragKey
+
+  -- The index the cursor points at (1 = top, #items + 1 = after the last)
+  local function TargetIndex()
+    local top = list:GetTop()
+    if not (GetCursorPosition and type(top) == "number") then return nil end
+    local _, y = GetCursorPosition()
+    local scale = list:GetEffectiveScale()
+    if type(y) ~= "number" or type(scale) ~= "number" or scale == 0 then return nil end
+    local n = #opts.items()
+    return math.max(1, math.min(n + 1, math.floor((top - y / scale) / LIST_ROW_H + 0.5) + 1))
+  end
+
+  local updater = CreateFrame("Frame", nil, list)
+  updater:Hide()
+  updater:SetScript("OnUpdate", function()
+    if not dragKey or not GetCursorPosition then return end
+    local x, y = GetCursorPosition()
+    local s = UIParent:GetEffectiveScale()
+    ghost:ClearAllPoints()
+    ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / s + 16, y / s)
+    local target = TargetIndex()
+    if target then
+      marker:ClearAllPoints()
+      marker:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(target - 1) * LIST_ROW_H + 1)
+      marker:Show()
+    end
+  end)
+
+  local function EndDrag()
+    dragKey = nil
+    ghost:Hide()
+    marker:Hide()
+    updater:Hide()
+  end
+  page.outer:HookScript("OnHide", EndDrag)
+
+  function list.MoveTo(key, index)
+    Core.SafeCall(M, context, opts.move, key, index)
+    list.Refresh()
+  end
+
+  local function Row(i)
+    local row = list.rows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, list)
+    row:SetSize(width, LIST_ROW_H)
+    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * LIST_ROW_H)
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.text:SetPoint("LEFT", row, "LEFT", opts.remove and 24 or 2, 0)
+    if opts.remove then
+      row.minus = Options.SmallButton(row, "-", 20)
+      row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
+      row.minus:SetScript("OnClick", Core.Guard(M, context, function()
+        opts.remove(row.key)
+        list.Refresh()
+      end))
+    end
+    row.grip = Grip(row,
+      Core.Guard(M, context, function()
+        dragKey = row.key
+        ghost.text:SetText(row.label)
+        ghost:Show()
+        updater:Show()
+      end),
+      Core.Guard(M, context, function()
+        local key, target = dragKey, TargetIndex()
+        EndDrag()
+        if key and target then
+          local from
+          for j, item in ipairs(opts.items()) do
+            if item.key == key then from = j end
+          end
+          -- the gold line sits between rows: dropping below yourself lands one higher
+          if from and target > from then target = target - 1 end
+          list.MoveTo(key, target)
+        end
+      end))
+    row.grip:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+    list.rows[i] = row
+    return row
+  end
+
+  local function AddRow(i)
+    local row = list.addRows[i]
+    if row then return row end
+    row = CreateFrame("Frame", nil, list)
+    row:SetSize(width, LIST_ROW_H)
+    row.plus = Options.SmallButton(row, "+", 20)
+    row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.plus:SetScript("OnClick", Core.Guard(M, context, function()
+      opts.add(row.key)
+      list.Refresh()
+    end))
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.text:SetPoint("LEFT", row, "LEFT", 24, 0)
+    list.addRows[i] = row
+    return row
+  end
+
+  function list.Refresh()
+    local items = opts.items()
+    for i, item in ipairs(items) do
+      local row = Row(i)
+      row.key, row.label = item.key, item.label
+      row.text:SetText(item.label)
+      row:Show()
+    end
+    for i = #items + 1, #list.rows do list.rows[i]:Hide() end
+    local height = #items * LIST_ROW_H
+    local available = opts.available and opts.available() or {}
+    for i, item in ipairs(available) do
+      local row = AddRow(i)
+      row.key = item.key
+      row.text:SetText(item.label)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(height + 8 + (i - 1) * LIST_ROW_H))
+      row:Show()
+    end
+    for i = #available + 1, #list.addRows do list.addRows[i]:Hide() end
+    if #available > 0 then height = height + 8 + #available * LIST_ROW_H end
+    list:SetHeight(math.max(height, 1))
+  end
+  page:Loader(list.Refresh)
+  return list
+end
+
+-- Child pages wait until every module has made its page, then go in together in order (Options.RegisterChildren)
+Options.pendingChildren = {}
+Options.childrenRegistered = false
+
+-- Adds the page to Options > AddOns: top level right away; a child (+) under opts.parent once
+-- Options.RegisterChildren runs (or right away, if that already happened)
 function Page:Register()
+  if self.opts.parent and not Options.childrenRegistered then
+    Options.pendingChildren[#Options.pendingChildren + 1] = self
+    return
+  end
+  self:RegisterNow()
+end
+
+-- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest a-z by name
+function Options.RegisterChildren(first)
+  local list = Options.pendingChildren
+  table.sort(list, function(a, b)
+    local fa, fb = first and first(a) or false, first and first(b) or false
+    if fa ~= fb then return fa end
+    return tostring(a.outer.name):lower() < tostring(b.outer.name):lower()
+  end)
+  Options.childrenRegistered = true
+  Options.childOrder = {}
+  for _, page in ipairs(list) do
+    page:RegisterNow()
+    Options.childOrder[#Options.childOrder + 1] = page.outer.name
+  end
+  Options.pendingChildren = {}
+end
+
+function Page:RegisterNow()
   local parent = self.opts.parent
   if Settings and Settings.RegisterCanvasLayoutCategory then
     if parent and parent.category and Settings.RegisterCanvasLayoutSubcategory then
