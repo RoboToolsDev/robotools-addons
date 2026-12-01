@@ -81,12 +81,12 @@ M.sectionByKey = sectionByKey
 -- ============================================================================
 
 M.DEFAULT_UNITS = {
+  { key = "all", label = "All items", all = true },
   { key = "gear", label = "Equipment", parts = { "gear" } },
   { key = "dns", label = "DNS", parts = { "dns" } },
   { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } },
   { key = "other", label = "Other", parts = { "other" } },
   { key = "quest", label = "Quest", parts = { "quest" } },
-  { key = "all", label = "All items", all = true },
   { key = "keys", label = "Keys", parts = { "keys" }, small = true },
 }
 local unitByKey, unitOfSection = {}, {}
