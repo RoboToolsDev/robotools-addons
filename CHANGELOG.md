@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-01 (evening)
+
+**RoboTools TSM Suite 1.4.0**
+- Group Picker moved to **Ctrl+Alt**: hold it over a bag item to see its TSM group, Ctrl+Alt+right-click to change it. Alt+right-click clashed with other addons and Shift-click splits stacks. The picker shows the item's current group, Esc closes it before your bags, and the group box and gear comparisons stay put instead of jumping around.
+- Group Mail Fix: asks before mailing a character that isn't one of yours, so a typo in an alt name can't send your stuff to a stranger. Your characters are the ones TSM knows (Account Syncing counts). An alt name it doesn't know shows in red on its page, and you can turn the question off there.
+- Quick Setup now sets every TSM setting from its pages, so tooltips and the rest come out right after Apply or an import. Your own look (theme, sounds, chat tab, minimap spot) is never touched. The Preferred settings are refreshed too: RESTOCK CONSUMES lives under DNS now.
+- Setup strings have a checksum, so a cut-off or mangled paste says it's damaged instead of half working. Import opens its own window and shows what it'll change before you hit Apply.
+- Settings pages are laid out in boxes. The Suite page splits into Your TSM setup and RoboTools TSM Suite, anything still to set up glows, and backups sit in one dropdown named by when they were made (UTC).
+- Price Tooltip has new defaults: Vendor Buy and Sell up top, colored Suggest lines, and the heading reads Pricing Info. If you already changed your list, yours stays.
+- RoboTools Bags: B always opens or closes in one press, sold junk doesn't leave its coin behind, and greyed-out items in All items lose their glow and red marks.
+- Fixed: the error log, Export and Import windows were blank in 1.3.1.
+- /reload is enough this time, no full restart needed.
+
 ## 2026-12-01 (later)
 
 **RoboTools TSM Suite 1.3.1**
