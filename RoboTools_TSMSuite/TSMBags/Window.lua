@@ -91,9 +91,10 @@ local function SetNewGlow(b, show, quality)
   end
 end
 
--- Gear you can't use (wrong class or armor type, too low level, broken): its tooltip has a red line, the way
--- the game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't
--- swap in combat). Remembered per item link; forgotten when you level up.
+-- Items you can't use (gear for another class or armor type, too low level, broken; recipes you can't learn or
+-- already know; potions and other items above your level or skill): its tooltip has a red line, the way the
+-- game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't swap in
+-- combat). Remembered per item link; forgotten when you level up.
 local unusableCache = {}
 local function IsRed(c)
   return type(c) == "table" and type(c.r) == "number" and c.r > 0.99 and (c.g or 1) < 0.2 and (c.b or 1) < 0.2
@@ -105,8 +106,6 @@ end
 
 function M.IsUnusable(bag, slot, link)
   if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
-  local equippable = (C_Item and C_Item.IsEquippableItem) or IsEquippableItem
-  if not (equippable and equippable(link)) then return false end
   if unusableCache[link] ~= nil then return unusableCache[link] end
   local data = C_TooltipInfo.GetBagItem(bag, slot)
   if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
@@ -321,7 +320,7 @@ function View:Button(area, bag, slot)
   end
   outline:Hide()
   b.rtOutline = outline
-  -- Gear you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
+  -- Items you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
   -- tinted) and a see-through layer over the icon. One frame above the item, so it all shows / hides together.
   local unusable = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
   unusable:SetAllPoints()
@@ -398,7 +397,7 @@ function View:Header(i)
     h:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(hdr)
       if not hdr.unitKey then return end
       M.ToggleCollapsed(hdr.unitKey, view.key)
-      view:Refresh(false)
+      view:Refresh(false, true) -- the window grows / shrinks to fit (its top stays put)
     end))
     h:SetScript("OnEnter", function(hdr) hdr.caret:SetVertexColor(Theme.Color("text")) end)
     h:SetScript("OnLeave", function(hdr) hdr.caret:SetVertexColor(Theme.Color("textDim")) end)
@@ -442,7 +441,7 @@ end
 function View:Blocks(order)
   local blocks = {}
   for _, u in ipairs(M.Units()) do
-    local folded = not self.ignoreFolds and M.IsCollapsed(u.key, self.key)
+    local folded = M.IsCollapsed(u.key, self.key)
     if u.all then
       blocks[#blocks + 1] = { label = u.label, keys = folded and {} or self.allOrder, area = "all", unit = u,
         folded = folded }
@@ -599,18 +598,13 @@ function View:Refresh(sort, fit)
     win.child:SetWidth(self.contentW)
   end
   local order = M.Arrange(self, scan, sort)
-  local fullH
-  if fit then -- the height with every section unfolded: folding leaves room, unfolding never needs a scroll
-    self.ignoreFolds = true
-    fullH = self:Layout(scan, order)
-    self.ignoreFolds = false
-  end
   local contentH = self:Layout(scan, order)
   UI.SetListHeight(win.scroll, win.child, contentH)
-  if fit then
+  if fit then -- as tall as what's shown (up to 80% of the screen), its top edge staying where it is
     local maxH = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * MAX_SHARE
     if type(maxH) ~= "number" then maxH = 600 end
-    win:SetHeight(math.min(math.max(TOP_BAND + math.max(fullH, contentH) + BAND, MIN_H), maxH))
+    self:KeepTop()
+    win:SetHeight(math.min(math.max(TOP_BAND + contentH + BAND, MIN_H), maxH))
   end
   self:UpdateTopRow()
   win.free:SetText(FooterText(scan))
@@ -746,8 +740,8 @@ function View:CreateWindow()
   win:SetScript("OnDragStart", win.StartMoving)
   win:SetScript("OnDragStop", function(w)
     w:StopMovingOrSizing()
-    local point, _, _, x, y = w:GetPoint()
-    M.db.global[view.spec.pointKey] = { point, x, y }
+    local point, _, relPoint, x, y = w:GetPoint()
+    M.db.global[view.spec.pointKey] = { point, x, y, relPoint }
   end)
   win:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
@@ -789,12 +783,21 @@ function View:CreateWindow()
   if self.key == "bags" then M.win = win end
 end
 
+-- Pins the window by its top-left corner where it is now, so a height change only moves its bottom edge
+function View:KeepTop()
+  local win = self.win
+  local left, top = win:GetLeft(), win:GetTop()
+  if type(left) ~= "number" or type(top) ~= "number" then return end -- not on screen yet
+  win:ClearAllPoints()
+  win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+end
+
 function View:Place()
   local win = self.win
   win:ClearAllPoints()
   local p = M.db.global[self.spec.pointKey]
   if type(p) == "table" and type(p[1]) == "string" then
-    win:SetPoint(p[1], UIParent, p[1], tonumber(p[2]) or 0, tonumber(p[3]) or 0)
+    win:SetPoint(p[1], UIParent, type(p[4]) == "string" and p[4] or p[1], tonumber(p[2]) or 0, tonumber(p[3]) or 0)
   else
     local d = self.spec.defaultPoint
     win:SetPoint(d[1], UIParent, d[1], d[2], d[3])
@@ -998,7 +1001,7 @@ function M.EnableBags()
     end
   end, "updating your equipment sets")
   M:RegisterEvent("PLAYER_LEVEL_UP", function()
-    M.ForgetUnusable() -- gear that needed a higher level may be usable now
+    M.ForgetUnusable() -- items that needed a higher level may be usable now
     for _, v in pairs(M.views) do
       if v:IsOpen() then v:Refresh(false) end
     end
