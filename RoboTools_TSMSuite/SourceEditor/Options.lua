@@ -17,6 +17,7 @@ function M.CreateOptions()
     "- Pick a source (or |cffffd100+ New|r): it opens as Python. Edit, then |cffffd100Run|r.\n" ..
     "- |cffffd100name = value|r lines become uvars (saleratemin -> uvarsaleratemin). The last line is the source.\n" ..
     "- |cffffd100Shift-click|r an item to see every line's value. Branches TSM didn't take are dimmed.\n" ..
+    "- |cffffd100Result as|r Gold / Number / Percent: how TSM shows the value.\n" ..
     "- |cffffd100Save & Reload|r writes it to TSM. |cffffd100Undo last save|r puts it back.\n" ..
     "|cff999999Or type /robotools sources.|r", nil, -6)
   page:Register()
