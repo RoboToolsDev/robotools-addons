@@ -220,7 +220,8 @@ end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
-UI.ICONS = { caretDown = { 40, 54, 160, 174 }, check = { 40, 54, 208, 222 }, search = { 236, 250, 72, 86 },
+UI.ICONS = { caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
+  search = { 236, 250, 72, 86 },
   close = { 56, 70, 144, 158 }, configure = { 56, 70, 160, 174 } }
 
 -- A square box button with one of TSM's icons in the middle (like the X on TSM's windows). tip = its

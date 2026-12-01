@@ -20,8 +20,9 @@ function M.CreateOptions()
   anchor = page:Header(status, "How to use it")
   anchor = page:Text(anchor,
     "- |cffffd100B|r opens it, like your normal bags.\n" ..
-    "- Sections: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your TSM " ..
-    "flag sources), Other, Quest, ungrouped items + empty slots, Keys. Reorder them below.\n" ..
+    "- Sections on top: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your " ..
+    "TSM flag sources), Other, Quest. Click a header to fold it.\n" ..
+    "- |cffffd100All items|r shows every slot in its bag spot. Items in an open section above are dimmed there.\n" ..
     "- Hover your gold to see every character's on this realm and faction.\n" ..
     "- |cffffd100Search|r darkens everything else. |cffffd100Sort|r orders each section by item type.\n" ..
     "|cff999999Items never move in your real bags.|r", nil, -6)
@@ -64,13 +65,14 @@ function M.CreateOptions()
 
   -- Section order (saves right away)
   anchor = page:Header(anchor, "Section order")
-  anchor = page:Note(anchor, "The order sections show in your bags. Keys use smaller squares.")
+  anchor = page:Note(anchor, "The order sections show in your bags. AH / Disenchant / Vendor move together. " ..
+    "Keys use smaller squares.")
   local rows = {}
   local function Moved()
     page:Reload()
     if M.IsOpen and M.IsOpen() then M.Refresh(true) end
   end
-  for i = 1, #M.DEFAULT_SECTIONS do
+  for i = 1, #M.DEFAULT_UNITS do
     local row = CreateFrame("Frame", nil, page.panel)
     row:SetSize(400, 24)
     row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, i == 1 and -8 or -2)
@@ -83,10 +85,10 @@ function M.CreateOptions()
     row.down = Options.SmallButton(row, "Down", 60)
     row.down:SetPoint("LEFT", row.up, "RIGHT", 4, 0)
     row.up:SetScript("OnClick", Core.Guard(M, "moving a bag section", function()
-      if M.MoveSection(row.key, -1) then Moved() end
+      if M.MoveUnit(row.key, -1) then Moved() end
     end))
     row.down:SetScript("OnClick", Core.Guard(M, "moving a bag section", function()
-      if M.MoveSection(row.key, 1) then Moved() end
+      if M.MoveUnit(row.key, 1) then Moved() end
     end))
     rows[i], anchor = row, row
   end
@@ -99,7 +101,7 @@ function M.CreateOptions()
   end))
   page.resetOrder = reset
   page:Loader(function()
-    local sections = M.Sections()
+    local sections = M.Units()
     for i, row in ipairs(rows) do
       local s = sections[i]
       row.key = s and s.key

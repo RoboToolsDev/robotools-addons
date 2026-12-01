@@ -1,8 +1,10 @@
--- TSM Bags (RoboTools TSM Suite module): your bags in sections by what TSM says to do with each item
--- (AH / Disenchant / Vendor / Other / DNS + Ungrouped), each section ordered by item type, with search and a
--- Sort button. It's only a view: items never move in your real bags, so sorting is instant.
--- Blizzard's own item buttons (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail
--- attach, splitting and dragging work like the default bags.
+-- TSM Bags (RoboTools TSM Suite module): your bags with quick-access sections on top (Equipment, DNS, the
+-- AH / Disenchant / Vendor flags, ...) and an "All items" grid below that always shows every slot in its real
+-- bag spot, so nothing shifts when you sell or loot. Items shown in an open section above are dimmed in All
+-- items; fold a section (click its header) and its items show normally down there again.
+-- It's only a view: items never move in your real bags, so sorting is instant. Blizzard's own item buttons
+-- (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail attach, splitting and dragging
+-- work like the default bags (an item shown twice has two buttons for the same slot; both work).
 -- Files: Bags.lua (settings, sections, order), Window.lua (the window, taking over B), Options.lua (its page).
 
 local _, ns = ...
@@ -15,18 +17,19 @@ local TSM = Core.TSM
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button) / "live" (whenever
 --     the bags change)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
---   global.order = { section key, ... }: the player's section order (nil = the default; sections it doesn't
---     list keep their default spot after the listed ones)
+--   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
+--     go in at their default spot)
+--   global.collapsed = { [unit key] = true }: sections folded by clicking their header
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 -- ============================================================================
 
 local M = Core:NewModule("TSMBags", {
   title = "TSM Bags",
-  description = "Your bags in sections by what TSM says to do with each item.",
+  description = "Your bags with TSM-sorted sections on top and every slot in place below.",
   schema = 1,
   migrations = {},
   profiles = false,
-  defaults = { global = { autoSort = "open" }, profile = {} },
+  defaults = { global = { autoSort = "open", collapsed = {} }, profile = {} },
 })
 ns.TSMBags = M
 
@@ -46,17 +49,15 @@ function M.OtherBagAddon()
 end
 
 -- ============================================================================
--- Sections, in the default order they're shown (the player can reorder them). `check` is the order
--- they're matched in (lowest first): an item goes in the first one that matches, so keys and quest items
--- always win, equipment set items and soulbound gear go to Equipment (unless flagged for DE), DNS beats
--- every flag, and Vendor beats DE and AH (like Group Mail Fix). Rules: source = a TSM source (> 0 = in),
--- groups = TSM group names (any level of the item's group path), grouped / ungrouped, quest, keyItems,
--- gear (equipment set items + soulbound weapons / armor not flagged by the "de" section). withEmpty = the
--- empty slots follow its items; noHeader = no label over it; small = smaller buttons; fallback = where an
--- item goes if nothing matches.
+-- Sections: the rules an item is matched against. `check` is the order (lowest first): an item goes in the
+-- first one that matches, so keys and quest items always win, equipment set items and soulbound gear go to
+-- Equipment (unless flagged for DE), DNS beats every flag, and Vendor beats DE and AH (like Group Mail Fix).
+-- An item no section matches is only in All items. Rules: source = a TSM source (> 0 = in), groups = TSM
+-- group names (any level of the item's group path), grouped, quest, keyItems, gear (equipment set items +
+-- soulbound weapons / armor not flagged by the "de" section).
 -- ============================================================================
 
-M.DEFAULT_SECTIONS = {
+M.SECTIONS = {
   { key = "gear", label = "Equipment", gear = true, check = 3 },
   { key = "dns", label = "DNS", groups = { "DNS" }, check = 4 },
   { key = "ah", label = "AH", source = "zpostaucnow", check = 7 },
@@ -64,43 +65,61 @@ M.DEFAULT_SECTIONS = {
   { key = "vendor", label = "Vendor", source = "zvendornow", check = 5 },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
-  -- Ungrouped items, then the empty slots, in one block with no header
-  { key = "ungrouped", label = "Ungrouped + empty slots", ungrouped = true, check = 9, fallback = true,
-    withEmpty = true, noHeader = true },
-  { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
+  { key = "keys", label = "Keys", keyItems = true, check = 1 },
 }
+local sectionByKey = {}
+for _, s in ipairs(M.SECTIONS) do sectionByKey[s.key] = s end
+M.sectionByKey = sectionByKey
 
-local byKey = {}
-for _, s in ipairs(M.DEFAULT_SECTIONS) do byKey[s.key] = s end
+-- ============================================================================
+-- Units: what's shown, in the default order (the player can reorder them). A unit is one section, or a
+-- container of sections that fold together (AH / Disenchant / Vendor), or All items (every slot in its bag
+-- spot). small = smaller squares (Keys, at the bottom so the window stays compact).
+-- ============================================================================
 
--- The sections in the player's order
-function M.Sections()
+M.DEFAULT_UNITS = {
+  { key = "gear", label = "Equipment", parts = { "gear" } },
+  { key = "dns", label = "DNS", parts = { "dns" } },
+  { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } },
+  { key = "other", label = "Other", parts = { "other" } },
+  { key = "quest", label = "Quest", parts = { "quest" } },
+  { key = "all", label = "All items", all = true },
+  { key = "keys", label = "Keys", parts = { "keys" }, small = true },
+}
+local unitByKey, unitOfSection = {}, {}
+for _, u in ipairs(M.DEFAULT_UNITS) do
+  unitByKey[u.key] = u
+  for _, part in ipairs(u.parts or {}) do unitOfSection[part] = u end
+end
+M.unitOfSection = unitOfSection
+
+-- The units in the player's order
+function M.Units()
   local saved = M.db and M.db.global.order
-  if type(saved) ~= "table" then return M.DEFAULT_SECTIONS end
+  if type(saved) ~= "table" then return M.DEFAULT_UNITS end
   local out, seen = {}, {}
   for _, key in ipairs(saved) do
-    if byKey[key] and not seen[key] then
-      out[#out + 1] = byKey[key]
+    if unitByKey[key] and not seen[key] then
+      out[#out + 1] = unitByKey[key]
       seen[key] = true
     end
   end
-  for _, s in ipairs(M.DEFAULT_SECTIONS) do
-    if not seen[s.key] then out[#out + 1] = s end
+  for i, u in ipairs(M.DEFAULT_UNITS) do
+    if not seen[u.key] then table.insert(out, math.min(i, #out + 1), u) end
   end
   return out
 end
 
--- Moves a section one place up (-1) or down (+1); saved right away
-function M.MoveSection(key, delta)
+-- Moves a unit one place up (-1) or down (+1); saved right away
+function M.MoveUnit(key, delta)
   local list = {}
-  for i, s in ipairs(M.Sections()) do list[i] = s.key end
+  for i, u in ipairs(M.Units()) do list[i] = u.key end
   for i, k in ipairs(list) do
     if k == key then
       local j = i + delta
       if j < 1 or j > #list then return false end
       list[i], list[j] = list[j], list[i]
       M.db.global.order = list
-      M.order = nil -- the on-screen order is kept per section position: start fresh
       return true
     end
   end
@@ -109,8 +128,28 @@ end
 
 function M.ResetOrder()
   M.db.global.order = nil
-  M.order = nil
 end
+
+function M.IsCollapsed(unitKey)
+  local c = M.db.global.collapsed
+  return type(c) == "table" and c[unitKey] == true
+end
+
+-- Folds / unfolds a unit (clicking its header)
+function M.ToggleCollapsed(unitKey)
+  if type(M.db.global.collapsed) ~= "table" then M.db.global.collapsed = {} end
+  M.db.global.collapsed[unitKey] = not M.IsCollapsed(unitKey) or nil
+end
+
+-- Whether an item is on show in an open section above (so All items dims it)
+function M.ShownAbove(item)
+  local u = item and item.section and unitOfSection[item.section]
+  return u ~= nil and not M.IsCollapsed(u.key)
+end
+
+-- ============================================================================
+-- Matching
+-- ============================================================================
 
 local flagCache = {} -- source -> itemString -> true / false, cleared each time the bags are sorted
 
@@ -148,36 +187,33 @@ local function Matches(section, item)
   if section.quest and item.isQuest then return true end
   if section.gear then
     if item.inSet then return true end
-    local de = byKey.de and byKey.de.source
+    local de = sectionByKey.de and sectionByKey.de.source
     if item.isBound and GEAR[item.classID] and not (de and Flagged(de, item.itemString)) then return true end
   end
   if section.groups and InGroups(item.group, section.groups) then return true end
-  if section.ungrouped and not item.group then return true end
   if section.grouped and item.group then return true end
   if section.source and Flagged(section.source, item.itemString) then return true end
   return false
 end
 
--- Section indexes in the order they're matched (the empty-slots spot never matches an item)
-local function CheckOrder(sections)
-  local idx = {}
-  for i, s in ipairs(sections) do
-    if s.check then idx[#idx + 1] = i end
+local CHECK_ORDER = {}
+for _, s in ipairs(M.SECTIONS) do CHECK_ORDER[#CHECK_ORDER + 1] = s end
+table.sort(CHECK_ORDER, function(a, b) return a.check < b.check end)
+
+-- The key of the section an item goes in, or nil (only in All items)
+function M.SectionOf(item)
+  for _, s in ipairs(CHECK_ORDER) do
+    if Matches(s, item) then return s.key end
   end
-  table.sort(idx, function(a, b) return sections[a].check < sections[b].check end)
-  return idx
 end
 
--- The index of the section an item goes in (the fallback one if none match)
-function M.SectionOf(item, sections)
-  sections = sections or M.Sections()
-  for _, i in ipairs(CheckOrder(sections)) do
-    if Matches(sections[i], item) then return i end
+-- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
+function M.MissingSources()
+  local out = {}
+  for _, s in ipairs(M.SECTIONS) do
+    if s.source and not TSM.IsPriceValid(s.source) then out[#out + 1] = s.source end
   end
-  for i, s in ipairs(sections) do
-    if s.fallback then return i end
-  end
-  return #sections
+  return out
 end
 
 -- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true }
@@ -199,15 +235,6 @@ function M.SetSlots()
         if bags and bag and slot then out[bag .. ":" .. slot] = true end
       end
     end
-  end
-  return out
-end
-
--- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
-function M.MissingSources(sections)
-  local out = {}
-  for _, s in ipairs(sections or M.Sections()) do
-    if s.source and not TSM.IsPriceValid(s.source) then out[#out + 1] = s.source end
   end
   return out
 end
@@ -297,72 +324,68 @@ local function ItemFromSlot(bag, slot, info, order)
   }
 end
 
--- What's in the bags now: { items = { ... }, byKey = { ["bag:slot"] = item }, empty = { "bag:slot", ... }
--- (bags, then the reagent bag; not the keyring), free, reagentFree, slots }
+-- What's in the bags now: { items, byKey = { ["bag:slot"] = item }, all = { "bag:slot", ... } (every slot in
+-- bag order, empty ones too, the keyring left out), free, reagentFree, slots }
 function M.Scan()
-  local scan = { items = {}, byKey = {}, empty = {}, free = 0, reagentFree = 0, slots = 0 }
-  local reagentEmpty = {}
+  local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0 }
   local inSet = M.SetSlots()
   for _, bag in ipairs(M.BagIDs()) do
-    local n = C_Container.GetContainerNumSlots(bag) or 0
-    for slot = 1, n do
+    local keyring = M.IsKeyring(bag)
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       scan.slots = scan.slots + 1
+      local key = bag .. ":" .. slot
+      if not keyring then scan.all[#scan.all + 1] = key end
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
-        item.inSet = inSet[item.key] or false
+        item.inSet = inSet[key] or false
         scan.items[#scan.items + 1] = item
-        scan.byKey[item.key] = item
+        scan.byKey[key] = item
       elseif M.IsReagentBag(bag) then
         scan.reagentFree = scan.reagentFree + 1
-        reagentEmpty[#reagentEmpty + 1] = bag .. ":" .. slot
-      elseif not M.IsKeyring(bag) then
+      elseif not keyring then
         scan.free = scan.free + 1
-        scan.empty[#scan.empty + 1] = bag .. ":" .. slot
       end
     end
   end
-  for _, key in ipairs(reagentEmpty) do scan.empty[#scan.empty + 1] = key end
   return scan
 end
 
 -- ============================================================================
--- The order on screen: { [section index] = { "bag:slot", ... } }. Sorting rebuilds it; otherwise items keep
--- their spots, items that left are dropped and new ones go at the end of their section (nothing moves
--- under the cursor).
+-- The order inside each section: { [section key] = { "bag:slot", ... } }. Sorting rebuilds it; otherwise
+-- items keep their spots, items that left are dropped and new ones go at the end of their section (nothing
+-- moves under the cursor). All items never sorts: it's always the real bag order.
 -- ============================================================================
 
 M.order = nil
 
 function M.Arrange(scan, sort)
-  local sections = M.Sections()
-  local where = {}
-  for _, item in ipairs(scan.items) do
-    item.section = M.SectionOf(item, sections)
-    where[item.key] = item.section
-  end
+  for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {}
-  for i = 1, #sections do order[i] = {} end
+  for _, s in ipairs(M.SECTIONS) do order[s.key] = {} end
   if sort or not M.order then
     local lists = {}
-    for i = 1, #sections do lists[i] = {} end
-    for _, item in ipairs(scan.items) do table.insert(lists[item.section], item) end
-    for i, list in ipairs(lists) do
+    for _, s in ipairs(M.SECTIONS) do lists[s.key] = {} end
+    for _, item in ipairs(scan.items) do
+      if item.section then table.insert(lists[item.section], item) end
+    end
+    for key, list in pairs(lists) do
       table.sort(list, M.Before)
-      for _, item in ipairs(list) do table.insert(order[i], item.key) end
+      for _, item in ipairs(list) do table.insert(order[key], item.key) end
     end
   else
     local placed = {}
-    for i, keys in ipairs(M.order) do
+    for sectionKey, keys in pairs(M.order) do
       for _, key in ipairs(keys) do
-        if where[key] == i and order[i] then
-          table.insert(order[i], key)
+        local item = scan.byKey[key]
+        if item and item.section == sectionKey and order[sectionKey] then
+          table.insert(order[sectionKey], key)
           placed[key] = true
         end
       end
     end
     for _, item in ipairs(scan.items) do
-      if not placed[item.key] then table.insert(order[item.section], item.key) end
+      if item.section and not placed[item.key] then table.insert(order[item.section], item.key) end
     end
   end
   M.order = order
