@@ -18,7 +18,8 @@ local GRID_W = COLS * CELL - GAP
 local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local CONTENT_W = GRID_W + UNIT_PAD * 2
-local W = CONTENT_W + PAD * 2 + 10 -- room on the right for the scrollbar
+-- Same padding both sides; the thin scrollbar (when there is one) sits inside the right padding
+local W = CONTENT_W + PAD * 2
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -540,7 +541,7 @@ local function CreateWindow()
 
   win.scroll, win.child = UI.ScrollList(win, CONTENT_W)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_H - PAD)
-  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD - 10, BOTTOM_H)
+  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_H)
 
   -- Bottom: free slots and your gold
   win.free = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
