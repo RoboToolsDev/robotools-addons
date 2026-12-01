@@ -24,7 +24,8 @@ local SetNewGlow -- (defined before UpdateButton)
 local buttons = {} -- "bag:slot" -> item button
 local holders = {} -- bag -> the frame whose ID is the bag (Blizzard's buttons read their bag from it)
 local headers = {}
-M.buttons, M.headers = buttons, headers
+local fillers = {} -- faint squares that finish All items' last row, so it's always a rectangle
+M.buttons, M.headers, M.fillers = buttons, headers, fillers
 
 local function Call(obj, method, ...)
   local fn = obj and obj[method]
@@ -231,13 +232,31 @@ local function Header(i)
   return h
 end
 
+-- A filler square: looks like an empty slot, fainter, and isn't one (nothing to click or drop on)
+local function Filler(i)
+  local f = fillers[i]
+  if not f then
+    f = CreateFrame("Frame", nil, win.child)
+    f:SetSize(BUTTON, BUTTON)
+    f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    f.rtEdge:SetAllPoints()
+    f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    f.rtFill:SetPoint("TOPLEFT", 1, -1)
+    f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+    f:SetAlpha(0.35)
+    fillers[i] = f
+  end
+  PaintSlot(f)
+  return f
+end
+
 -- What's shown, in order: { label, keys, view, unit, small, folded }
 local function Blocks(scan, order)
   local blocks = {}
   for _, u in ipairs(M.Units()) do
     if u.all then
-      blocks[#blocks + 1] = { label = u.label, keys = M.IsCollapsed(u.key) and {} or scan.all, view = "all", unit = u,
-        folded = M.IsCollapsed(u.key), count = #scan.all }
+      blocks[#blocks + 1] = { label = u.label, keys = M.IsCollapsed(u.key) and {} or M.allOrder, view = "all",
+        unit = u, folded = M.IsCollapsed(u.key) }
     else
       local total = 0
       for _, part in ipairs(u.parts) do total = total + #order[part] end
@@ -260,7 +279,7 @@ end
 
 local function Layout(scan, order)
   local blocks = Blocks(scan, order)
-  local col, y, lineH, used = 0, 0, 0, {}
+  local col, y, lineH, used, fillerN = 0, 0, 0, {}, 0
   local function NewLine()
     if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
   end
@@ -304,9 +323,20 @@ local function Layout(scan, order)
       used[b.key] = true
     end
     local rows = math.ceil(#keys / cols)
+    if block.view == "all" then -- finish the last row, so All items is always a rectangle
+      for k = #keys + 1, rows * cols do
+        fillerN = fillerN + 1
+        local f = Filler(fillerN)
+        local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", win.child, "TOPLEFT", x + c * cell, y - HEADER_H - r * cell)
+        f:Show()
+      end
+    end
     lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
     col = (block.small or block.view == "all") and COLS or (col + cols)
   end
+  for i = fillerN + 1, #fillers do fillers[i]:Hide() end
   for i = #blocks + 1, #headers do headers[i]:Hide() end
   for key, b in pairs(buttons) do
     if not used[key] then b:Hide() end
@@ -433,7 +463,7 @@ local function CreateTopRow()
   win.sort:HookScript("OnEnter", function(self)
     Core.Tooltip.Show(self, function(tt)
       tt:AddLine("Sort")
-      tt:AddLine("Orders each section by item type. Items don't move in your real bags.", 1, 1, 1, true)
+      tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", 1, 1, 1, true)
     end, { module = M, context = "explaining Sort" })
   end)
   win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
