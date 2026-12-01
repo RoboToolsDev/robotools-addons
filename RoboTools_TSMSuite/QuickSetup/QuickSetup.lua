@@ -49,27 +49,87 @@ M.FIELD_NAMES = {
   operations = "operations", gatheringSources = "gathering source order",
 }
 
--- The settings Quick Setup copies (the guide's Steps 6 and 7), with readable names. This is the allow-list:
--- nothing else is ever captured or written. Keep it the same as SETTINGS in tests/build_setup_data.py.
+-- The settings Quick Setup copies, with readable names: every setting on TSM's settings pages that a friend
+-- should get (TSM 4.15's schema, LibTSMSystem AddonSettings/Schema.lua), plus the post scan columns.
+-- This is the allow-list: nothing else is ever captured or written, whatever a snapshot or an import string
+-- holds. tests/build_setup_data.py reads this same list, and tests/test_setup.py checks it against TSM's own
+-- schema, so a setting TSM adds later shows up as a failed test until it's put here or in SETTINGS_NEVER.
 M.SETTING_NAMES = {
-  ["craftingOptions@defaultMatCostMethod"] = "Crafting: default material cost method",
-  ["craftingOptions@defaultCraftPriceMethod"] = "Crafting: default craft value method",
-  ["destroyingOptions@includeSoulbound"] = "Destroying: include soulbound items",
-  ["destroyingOptions@deMaxQuality"] = "Destroying: maximum disenchant quality",
-  ["destroyingOptions@deAbovePrice"] = "Destroying: only show items worth more than",
-  ["coreOptions@destroyValueSource"] = "General: destroy value source",
-  ["tooltipOptions@customPriceTooltips"] = "Tooltips: custom source lines",
-  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines",
-  ["tooltipOptions@operationTooltips"] = "Tooltips: operation lines",
-  ["tooltipOptions@groupNameTooltip"] = "Tooltips: group name",
+  -- Tooltips (enabled = the master switch; a player with tooltips off gets them back)
+  ["tooltipOptions@enabled"] = "Tooltips: enable TSM tooltips",
+  ["tooltipOptions@tooltipShowModifier"] = "Tooltips: show on modifier",
   ["tooltipOptions@embeddedTooltip"] = "Tooltips: embedded tooltip",
+  ["tooltipOptions@tooltipPriceFormat"] = "Tooltips: price format",
+  ["tooltipOptions@inventoryTooltipFormat"] = "Tooltips: inventory format",
+  ["tooltipOptions@groupNameTooltip"] = "Tooltips: group name",
   ["tooltipOptions@vendorBuyTooltip"] = "Tooltips: vendor buy price",
   ["tooltipOptions@vendorSellTooltip"] = "Tooltips: vendor sell price",
   ["tooltipOptions@destroyTooltipFormat"] = "Tooltips: destroy value format",
   ["tooltipOptions@convertTooltipFormat"] = "Tooltips: convert value format",
-  ["tooltipOptions@inventoryTooltipFormat"] = "Tooltips: inventory format",
-  ["tooltipOptions@tooltipPriceFormat"] = "Tooltips: price format",
+  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines",
+  ["tooltipOptions@operationTooltips"] = "Tooltips: operation lines",
+  ["tooltipOptions@customPriceTooltips"] = "Tooltips: custom source lines",
+  -- General
+  ["coreOptions@destroyValueSource"] = "General: destroy value source",
+  ["coreOptions@groupPriceSource"] = "General: group price source",
+  ["coreOptions@regionWide"] = "General: region-wide trading",
+  ["coreOptions@protectAuctionHouse"] = "General: don't close the Auction House with Esc",
+  -- Accounting
+  ["accountingOptions@trackTrades"] = "Accounting: track sales / purchases via trade",
+  ["accountingOptions@autoTrackTrades"] = "Accounting: don't prompt to record trades",
+  -- Auctioning
+  ["coreOptions@auctionSaleSound"] = "Auctioning: auction sale sound",
+  ["auctioningOptions@cancelWithBid"] = "Auctioning: cancel auctions with bids",
+  ["auctioningOptions@disableInvalidMsg"] = "Auctioning: disable invalid price warnings",
+  ["auctioningOptions@scanCompleteSound"] = "Auctioning: scan complete sound",
+  ["auctioningOptions@confirmCompleteSound"] = "Auctioning: confirm complete sound",
   ["auctionUIContext@auctioningBagScrollingTable"] = "Auctioning: post scan columns",
+  -- Crafting
+  ["craftingOptions@defaultMatCostMethod"] = "Crafting: default material cost method",
+  ["craftingOptions@defaultCraftPriceMethod"] = "Crafting: default craft value method",
+  ["craftingOptions@mixedQualityThreshold"] = "Crafting: mixed material quality threshold",
+  -- Destroying
+  ["destroyingOptions@autoStack"] = "Destroying: automatic stack combination",
+  ["destroyingOptions@autoShow"] = "Destroying: show destroying frame automatically",
+  ["destroyingOptions@includeSoulbound"] = "Destroying: include soulbound items",
+  ["destroyingOptions@deMaxQuality"] = "Destroying: maximum disenchant quality",
+  ["destroyingOptions@deAbovePrice"] = "Destroying: only show items worth more than",
+  -- Mailing
+  ["mailingOptions@sendItemsIndividually"] = "Mailing: send grouped items individually",
+  ["mailingOptions@inboxMessages"] = "Mailing: inbox chat messages",
+  ["mailingOptions@sendMessages"] = "Mailing: sending chat messages",
+  ["mailingOptions@resendDelay"] = "Mailing: restart delay (minutes)",
+  ["mailingOptions@keepMailSpace"] = "Mailing: bag space to keep free",
+  ["mailingOptions@deMaxQuality"] = "Mailing: mail disenchantables max quality",
+  ["mailingOptions@openMailSound"] = "Mailing: open mail complete sound",
+  -- Shopping
+  ["shoppingOptions@minDeSearchLvl"] = "Shopping: minimum disenchant level",
+  ["shoppingOptions@maxDeSearchLvl"] = "Shopping: maximum disenchant level",
+  ["shoppingOptions@maxDeSearchPercent"] = "Shopping: maximum disenchant search percent",
+  ["shoppingOptions@pctSource"] = "Shopping: market value source",
+  ["shoppingOptions@buyoutConfirm"] = "Shopping: buyout confirmation",
+  ["shoppingOptions@buyoutAlertSource"] = "Shopping: buyout confirmation price",
+  ["shoppingOptions@searchAutoFocus"] = "Shopping: focus the search box",
+  -- Sniper
+  ["sniperOptions@sniperSound"] = "Sniper: sound",
+  -- Vendoring
+  ["vendoringOptions@displayMoneyCollected"] = "Vendoring: display total money received in chat",
+  ["vendoringOptions@qsMarketValue"] = "Vendoring: quick sell market value source",
+}
+
+-- Settings-page keys that are never copied, and why (the schema test counts these as looked at)
+M.SETTINGS_NEVER = {
+  ["coreOptions@globalOperations"] = "says where TSM keeps operations: flipping it raw would orphan them",
+  ["coreOptions@chatFrame"] = "the player's own chat tab",
+  ["coreOptions@minimapIcon"] = "the player's own minimap button spot",
+  ["craftingOptions@ignoreCharacters"] = "character names",
+  ["craftingOptions@ignoreGuilds"] = "guild names",
+  ["mailingOptions@recentlyMailedList"] = "character names",
+  ["appearanceOptions@activeThemeKey"] = "the player's own look",
+  ["appearanceOptions@customThemeRamps"] = "the player's own look",
+  ["appearanceOptions@lockWindows"] = "the player's own look",
+  ["appearanceOptions@showTotalMoney"] = "the player's own look",
+  ["appearanceOptions@taskListBackgroundLock"] = "the player's own look",
 }
 
 function M.SettingName(key)
