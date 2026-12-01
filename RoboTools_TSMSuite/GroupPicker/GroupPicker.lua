@@ -1,5 +1,6 @@
--- Group Picker (RoboTools TSM Suite module): Alt+right-click an item and pick its TSM group from a menu of
--- your group tree. While Alt is held over a bag or bank item, its tooltip shows only the group (focus mode).
+-- Group Picker (RoboTools TSM Suite module): Ctrl+Shift+right-click an item and pick its TSM group from a menu
+-- of your group tree. While Ctrl+Shift is held over a bag or bank item, its tooltip shows only the group
+-- (focus mode). (Not Alt: other addons take Alt+right-click on bag items, like OneForAll's junk list.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -7,7 +8,7 @@
 -- TSM sees the move after one /reload. Until then a small bar counts the waiting moves (Confirm & Reload, or
 -- Cancel moves to undo them); after the reload one chat line confirms what TSM picked up.
 -- Files: GroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Picker.lua (the bar, the picker,
--- the Alt group box), Options.lua (its page).
+-- the group box), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -23,15 +24,20 @@ local TSM = Core.TSM
 --   global.buttonPos = { point, x, y }: where the waiting-moves bar was dragged to (nil = top of the screen)
 -- ============================================================================
 
+-- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
+-- here for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
+local KEYS_TEXT = "Ctrl+Shift"
+
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
-  description = "Alt+right-click a bag item to put it in a TSM group.",
+  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group.",
   schema = 1,
   migrations = {},
   profiles = false,
   defaults = { global = { pending = {} }, profile = {} },
 })
 ns.GroupPicker = M
+M.KEYS_TEXT = KEYS_TEXT
 
 M.SEP = "`" -- TSM's group path separator
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)

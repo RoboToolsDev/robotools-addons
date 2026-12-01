@@ -147,7 +147,9 @@ M.StackCount = StackCount
 -- The stack size to price while Shift is held (1 without Shift, for single items, or if it can't be read)
 local function Quantity(tooltip, data)
   if not (IsShiftKeyDown and IsShiftKeyDown()) then return 1 end
-  local n = tonumber(Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data))
+  -- (the extra parentheses keep it to one value: with no stack size to read there's nothing returned at all,
+  -- and tonumber() with nothing is an error)
+  local n = tonumber((Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data)))
   return n and n > 1 and math.floor(n) or 1
 end
 
