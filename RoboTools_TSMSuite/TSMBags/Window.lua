@@ -25,6 +25,7 @@ local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_W = 100 -- the bank's Buy tab / Buy bag slot button
+local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -208,9 +209,11 @@ end
 function View:Holder(bag)
   local h = self.holders[bag]
   if not h then
-    h = CreateFrame("Frame", nil, self.win.child)
+    -- (the bank's bag slots sit in the strip above the window; every other square in the scrolling sections)
+    local parent = bag == M.BankBagContainer() and self.win.bagStrip or self.win.child
+    h = CreateFrame("Frame", nil, parent)
     h:SetID(bag)
-    h:SetAllPoints(self.win.child)
+    h:SetAllPoints(parent)
     self.holders[bag] = h
   end
   return h
@@ -274,11 +277,16 @@ function View:Button(area, bag, slot)
       if twin then SetNewGlow(twin, false) end
     end
   end))
-  -- An open bank bag slot says what it's for (with a bag in it, the game shows the bag's own tooltip)
+  -- An open bank bag slot says what it's for (with a bag in it, the game shows the bag's own tooltip).
+  -- The tooltip hangs off a little frame of its own, not the item button: while an item button owns the
+  -- tooltip, the game re-runs the button's own tooltip code every 0.2s, which hides it again on an empty slot.
   if area == BAG_SLOT_AREA then
+    local tipOwner = CreateFrame("Frame", nil, b)
+    tipOwner:SetAllPoints()
+    b.rtTipOwner = tipOwner
     b:HookScript("OnEnter", function(btn)
       if not btn.rtEmpty then return end
-      Core.Tooltip.Show(btn, function(tt)
+      Core.Tooltip.Show(tipOwner, function(tt)
         tt:AddLine("Bank bag slot", Theme.Color("accent"))
         local r, g, bl = Theme.Color("text")
         tt:AddLine("Drop a bag here to add its slots to your bank.", r, g, bl, true)
@@ -379,15 +387,6 @@ end
 -- What's shown, in order: { label, keys, area, unit, small, folded }
 function View:Blocks(order)
   local blocks = {}
-  -- The bank's bag slots (WoW Forever) come first, in small squares like Keys
-  local bagSlots = self.spec.bank and M.BankBagSlots() or {}
-  if #bagSlots > 0 then
-    local u = M.BANK_BAGS_UNIT
-    local folded = M.IsCollapsed(u.key, self.key)
-    blocks[#blocks + 1] = { label = folded and ("%s (%d)"):format(u.label, #bagSlots) or u.label,
-      keys = folded and {} or bagSlots, area = BAG_SLOT_AREA, unit = u, small = not folded and u.small,
-      folded = folded }
-  end
   for _, u in ipairs(M.Units()) do
     local folded = M.IsCollapsed(u.key, self.key)
     if u.all then
@@ -508,9 +507,46 @@ function View:Layout(scan, order)
   for i = boxN + 1, #self.unitBoxes do self.unitBoxes[i]:Hide() end
   for i = #blocks + 1, #self.headers do self.headers[i]:Hide() end
   for key, b in pairs(self.buttons) do
-    if not used[key] then b:Hide() end
+    if not used[key] and b.area ~= BAG_SLOT_AREA then b:Hide() end -- (the bag strip places its own)
   end
   return boxN > 0 and -(y + UNIT_GAP) or 0
+end
+
+-- ============================================================================
+-- Bank bag slots (WoW Forever): a small strip joined to the top-left corner of the bank window, like a tab,
+-- with one small square per bag slot you've bought. Drop a bag on an open one. Hidden where the bank has none.
+-- ============================================================================
+
+local STRIP_JOIN_WIN, STRIP_JOIN_STRIP = { TOPLEFT = true }, { BOTTOMLEFT = true, BOTTOMRIGHT = true }
+
+function View:LayoutBagStrip()
+  local win = self.win
+  local strip = win.bagStrip
+  if not strip then return end
+  local slots, used = M.BankBagSlots(), {}
+  local cell = CELL * SMALL
+  for i, key in ipairs(slots) do
+    local bag, slot = key:match("^(-?%d+):(%d+)$")
+    local b = self:Button(BAG_SLOT_AREA, tonumber(bag), tonumber(slot))
+    b:SetScale(SMALL)
+    b:ClearAllPoints()
+    -- (a scaled frame's offsets are in its own scale)
+    b:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + (i - 1) * cell) / SMALL, -STRIP_PAD / SMALL)
+    UpdateButton(b)
+    b:Show()
+    used[b.key] = true
+  end
+  for key, b in pairs(self.buttons) do
+    if b.area == BAG_SLOT_AREA and not used[key] then b:Hide() end
+  end
+  local shown = #slots > 0
+  local height = STRIP_PAD * 2 + BUTTON * SMALL
+  strip:SetShown(shown)
+  if shown then strip:SetSize(STRIP_PAD * 2 + #slots * cell - GAP * SMALL, height) end
+  -- One shape with the window: square corners where the strip sits on it
+  UI.WindowBox(win, shown and STRIP_JOIN_WIN or nil)
+  UI.WindowBox(strip, STRIP_JOIN_STRIP)
+  win:SetClampRectInsets(0, 0, shown and height or 0, 0) -- the strip stays on screen with the window
 end
 
 -- ============================================================================
@@ -562,6 +598,7 @@ function View:Refresh(sort, fit)
     win:SetHeight(math.min(math.max(TOP_BAND + contentH + BAND, MIN_H), maxH))
   end
   self:UpdateTopRow()
+  self:LayoutBagStrip()
   win.free:SetText(FooterText(scan))
   win.money:SetText(Money())
   local missing = M.MissingSources()
@@ -609,7 +646,7 @@ function View:CreateBuyButton()
         end
       end
       local dr, dg, db = Theme.RGB("textDim")
-      tt:AddLine(bagSlots and "Asks first. Then drop a bag on the new slot under Bank bags."
+      tt:AddLine(bagSlots and "Asks first. Then drop a bag on the new slot above this window."
         or "Asks first. More bank slots, right away.", dr, dg, db, true)
     end, { module = M, context = "showing the bank tab cost" })
   end)
@@ -677,6 +714,15 @@ function View:CreateWindow()
   if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
 
   self:CreateTopRow()
+
+  -- The bank's bag slot strip sits on the window's top-left corner (View:LayoutBagStrip fills and shows it)
+  if self.spec.bank then
+    local strip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+    strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, 0)
+    strip:EnableMouse(true) -- don't click through to the world between the squares
+    strip:Hide()
+    win.bagStrip = strip
+  end
 
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)

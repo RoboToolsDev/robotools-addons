@@ -662,8 +662,6 @@ end
 -- ============================================================================
 
 local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
--- Its box in the bank window: first, with small squares like Keys (folds like any other)
-M.BANK_BAGS_UNIT = { key = "bankbags", label = "Bank bags", small = true }
 
 -- Whether this client's bank tabs are bag slots
 function M.BankTabsAreBags()
@@ -671,15 +669,20 @@ function M.BankTabsAreBags()
     and Enum.BagIndex ~= nil and Enum.BagIndex.Characterbanktab ~= nil or false
 end
 
+-- The container the bank's bags sit in as items (nil where bank tabs aren't bag slots)
+function M.BankBagContainer()
+  return M.BankTabsAreBags() and Enum.BagIndex.Characterbanktab or nil
+end
+
 -- The purchased bank bag slots, as squares the window can show: { "container:slot", ... } (the same
 -- "bag:slot" keys every other square uses; empty ones too). {} when the bank has none.
 function M.BankBagSlots()
   local out = {}
-  local bt = M.BankType()
-  if not (bt and M.BankTabsAreBags() and C_Bank.FetchPurchasedBankTabData) then return out end
+  local bt, container = M.BankType(), M.BankBagContainer()
+  if not (bt and container and C_Bank.FetchPurchasedBankTabData) then return out end
   local tabs = C_Bank.FetchPurchasedBankTabData(bt)
   for index = FIRST_BANK_BAG_TAB, type(tabs) == "table" and #tabs or 0 do
-    out[#out + 1] = Enum.BagIndex.Characterbanktab .. ":" .. index
+    out[#out + 1] = container .. ":" .. index
   end
   return out
 end
