@@ -362,10 +362,41 @@ end
 local focusSig -- what the box shows now, so the client's tooltip refreshes (~5 a second) don't redo it
 -- The frame the box was placed by (GameTooltip's owner then). The client's refreshes hide and re-show the
 -- tooltip on the same owner; the box stays put through them (no hide, no re-anchor), so it never jitters.
-local focusOwner
 local tooltipHid -- GameTooltip hid since the box was last confirmed; if nothing re-shows it this frame, the box goes
+-- Where the box was last placed: { link, corner, x, y, at }. The box is pinned to that screen spot (not hung off
+-- the item or the normal tooltip, which can move with the cursor), and reused when the same item comes back
+-- within REPLACE_AFTER seconds, so the client's refreshes can never move it.
+local placed
+local REPLACE_AFTER = 1
 
 local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
+local function Now() return GetTime and GetTime() or 0 end
+
+-- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen)
+local function PinFocus()
+  local x, y = focus.GetLeft and tonumber(focus:GetLeft()), focus.GetBottom and tonumber(focus:GetBottom())
+  if not (x and y) then return end
+  focus:ClearAllPoints()
+  focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  return x, y
+end
+
+local function PlaceFocus(link)
+  if placed and placed.link == link and placed.x and Now() - placed.at < REPLACE_AFTER then
+    focus:ClearAllPoints()
+    focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", placed.x, placed.y)
+    focus.corner = placed.corner
+    return
+  end
+  local owner = TooltipOwner()
+  focus.corner = M.AnchorToItem(focus, owner)
+  if not focus.corner then
+    focus:ClearAllPoints()
+    focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
+  end
+  local x, y = PinFocus()
+  placed = { link = link, corner = focus.corner, x = x, y = y, at = Now() }
+end
 
 -- Fills and shows our tooltip for the item GameTooltip is showing
 local function ShowFocus(link)
@@ -396,15 +427,8 @@ local function ShowFocus(link)
   focus:SetSize(math.max(180, w + 42), move and 84 or 66)
   -- By the item (its corner nearest the item), not where the much taller normal tooltip starts. Placed once
   -- per item: a redraw for the same item (new group, pending note) keeps the spot.
-  local owner = TooltipOwner()
-  if not (focus:IsShown() and focus.corner and owner == focusOwner) then
-    focus.corner = M.AnchorToItem(focus, owner)
-    focusOwner = owner
-    if not focus.corner then
-      focus:ClearAllPoints()
-      focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
-    end
-  end
+  if not (focus:IsShown() and placed and placed.link == link) then PlaceFocus(link) end
+  if placed then placed.at = Now() end
   focus:Show()
   GameTooltip:SetAlpha(0)
   M.PlaceCompareTooltips()
@@ -434,7 +458,8 @@ function M.PlaceCompareTooltips()
 end
 
 function M.HideFocus()
-  focusLink, focusSig, focusOwner, tooltipHid = nil, nil, nil, false
+  focusLink, focusSig, tooltipHid = nil, nil, false
+  if placed then placed.at = Now() end -- (the same item back right away goes in the same spot)
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
 end
@@ -475,7 +500,8 @@ M.OnItemTooltip = OnItemTooltip
 -- drop out as soon as it hides (and stays hidden, or comes back on something else) or the keys are let go
 -- (in case the key event was missed)
 local function FocusOnUpdate()
-  if not GameTooltip:IsShown() or tooltipHid or TooltipOwner() ~= focusOwner then
+  local shownLink = GameTooltip.GetItem and select(2, GameTooltip:GetItem())
+  if not GameTooltip:IsShown() or tooltipHid or shownLink ~= focusLink then
     M.HideFocus()
   elseif not KeysHeld() then
     M.HideFocus()
