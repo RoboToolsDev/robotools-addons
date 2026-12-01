@@ -14,12 +14,12 @@ local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
--- Top: a title bar (the window's name, settings, close; the rest of it is open, to grab and drag the window),
--- then the search row (search, Buy tab on the bank, Sort), then the boxes. Bottom: a row with free slots, a
--- warning and gold. Each row 24px, 12px from the edge, 8px from the boxes.
-local EDGE, ROW_GAP, ROWS_GAP = 12, 8, 6
-local TITLE_TOP = EDGE -- the title bar's distance from the top edge
-local SEARCH_TOP = EDGE + ROW_H + ROWS_GAP -- the search row's
+-- Top: an open strip with the window's name (grab it to drag the window), then one row with search, Buy tab
+-- (bank), Sort, settings and close, then the boxes. Bottom: a row with free slots, a warning and gold, 12px
+-- off the edge. Rows are 24px, 8px from the boxes.
+local EDGE, ROW_GAP = 12, 8
+local DRAG_H = 26 -- the open strip at the top
+local SEARCH_TOP = DRAG_H -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
@@ -572,21 +572,20 @@ end
 
 function View:CreateTopRow()
   local win, view = self.win, self
-  -- Title bar: the window's name on the left, settings + close on the right, open space between (grab it to
-  -- drag the window)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(TITLE_TOP + ROW_H / 2))
+  -- The open strip on top: just the window's name (grab anywhere on it to drag the window)
+  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(DRAG_H / 2 + 1))
   win.title:SetText(self.spec.title)
+  -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
   win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -TITLE_TOP)
+  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
   win.close:SetScript("OnClick", function() view:Close() end)
   win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open TSM Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening TSM Bags' settings", function() M.OpenSettings() end))
-  -- Search row, right to left: Sort, (bank: Buy tab); the search box takes the rest
   win.sort = UI.Button(win, 64, ROW_H)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
+  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Refresh(true) end))
   win.sort:HookScript("OnEnter", function(b)
     Core.Tooltip.Show(b, function(tt)
