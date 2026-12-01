@@ -381,7 +381,7 @@ end
 function View:Blocks(order)
   local blocks = {}
   for _, u in ipairs(M.Units()) do
-    local folded = M.IsCollapsed(u.key, self.key)
+    local folded = not self.ignoreFolds and M.IsCollapsed(u.key, self.key)
     if u.all then
       blocks[#blocks + 1] = { label = u.label, keys = folded and {} or self.allOrder, area = "all", unit = u,
         folded = folded }
@@ -538,12 +538,18 @@ function View:Refresh(sort, fit)
     win.child:SetWidth(self.contentW)
   end
   local order = M.Arrange(self, scan, sort)
+  local fullH
+  if fit then -- the height with every section unfolded: folding leaves room, unfolding never needs a scroll
+    self.ignoreFolds = true
+    fullH = self:Layout(scan, order)
+    self.ignoreFolds = false
+  end
   local contentH = self:Layout(scan, order)
   UI.SetListHeight(win.scroll, win.child, contentH)
   if fit then
     local maxH = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * MAX_SHARE
     if type(maxH) ~= "number" then maxH = 600 end
-    win:SetHeight(math.min(math.max(TOP_BAND + contentH + BAND, MIN_H), maxH))
+    win:SetHeight(math.min(math.max(TOP_BAND + math.max(fullH, contentH) + BAND, MIN_H), maxH))
   end
   self:UpdateTopRow()
   win.free:SetText(FooterText(scan))
