@@ -62,7 +62,8 @@ function M.ItemsTable()
   if not key then return nil, "TSM didn't say which profile is active." end
   local items = db[key]
   if type(items) ~= "table" then
-    return nil, "TSM's saved groups aren't where this version expects them (built for TSM 4.15). Nothing was changed."
+    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
   end
   return items
 end

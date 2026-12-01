@@ -8,8 +8,10 @@ local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 
-local TITLE = "RoboTools TSM Suite"
+local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
+local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
+local WELCOME_DELAY = 3 -- seconds after login before the first-login welcome (the login screen settles first)
 
 -- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
@@ -44,13 +46,30 @@ local S = Core:NewModule("Suite", {
       if sv.global then sv.global.matchTheme = nil end
     end,
   },
-  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
-    profile = {} },
+  defaults = {
+    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
+    profile = {},
+  },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
+S.WELCOME_DELAY = WELCOME_DELAY
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
+
+-- Whether a module can be turned off: every module but the Suite itself and its always-on parts (Quick Setup)
+local function IsOptional(M)
+  return M ~= S and not M.spec.alwaysOn
+end
+
+-- The saved on / off setting (missing = on). A change takes effect after a reload: M.enabled is what's running.
+local function IsOn(M)
+  return S.db.global.enabled[M.name] ~= false
+end
+
+local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
+  if on then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
+end
 
 -- ============================================================================
 -- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
@@ -66,7 +85,7 @@ function S.AddCommand(name, M, help, fn)
   S.commandOrder[#S.commandOrder + 1] = name
 end
 
--- Getting started: steps a new player does once, listed on the Suite page with a button and a ✓.
+-- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
 -- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
 -- order = where it goes in the list (lowest first).
 S.setupSteps = {}
@@ -113,7 +132,7 @@ local function ShowErrors(rest)
     S:Print("Error log cleared.")
     return
   end
-  UI.ShowCopyWindow("RoboTools TSM Suite: error log", Core.Errors.Report())
+  UI.ShowCopyWindow(TITLE .. ": error log", Core.Errors.Report())
 end
 S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
   ShowErrors)
@@ -157,8 +176,7 @@ end)
 
 -- A module runs unless it's turned off (parts of the Suite itself, like Quick Setup, always run)
 Core.SetEnabledCheck(function(M)
-  if M == S or M.spec.alwaysOn then return true end
-  return S.db.global.enabled[M.name] ~= false
+  return not IsOptional(M) or IsOn(M)
 end)
 
 -- ============================================================================
@@ -170,7 +188,7 @@ local minimapIcon
 local function SetMinimapHidden(hide)
   S.db.global.minimap.hide = hide
   if minimapIcon then
-    if hide then minimapIcon:Hide("RoboTools_TSMSuite") else minimapIcon:Show("RoboTools_TSMSuite") end
+    if hide then minimapIcon:Hide(MINIMAP_NAME) else minimapIcon:Show(MINIMAP_NAME) end
   end
 end
 
@@ -179,7 +197,7 @@ local function CreateMinimapButton()
   local ldb = LibStub("LibDataBroker-1.1", true)
   local dbicon = LibStub("LibDBIcon-1.0", true)
   if not ldb or not dbicon then return end
-  local obj = ldb:NewDataObject("RoboTools_TSMSuite", {
+  local obj = ldb:NewDataObject(MINIMAP_NAME, {
     type = "launcher",
     text = TITLE,
     icon = ICON,
@@ -205,7 +223,7 @@ local function CreateMinimapButton()
       if S.minimapAction then tt:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text")) end
     end,
   })
-  dbicon:Register("RoboTools_TSMSuite", obj, S.db.global.minimap)
+  dbicon:Register(MINIMAP_NAME, obj, S.db.global.minimap)
   minimapIcon = dbicon
 end
 
@@ -233,14 +251,9 @@ end
 function S.UpdateReload()
   local changed = false
   for _, M in ipairs(Core.moduleOrder) do
-    if M ~= S and not M.spec.alwaysOn and (S.db.global.enabled[M.name] ~= false) ~= M.enabled then changed = true end
+    if IsOptional(M) and IsOn(M) ~= M.enabled then changed = true end
   end
   Options.SetReloadNeeded(changed)
-end
-
-local function IsOn(M) return S.db.global.enabled[M.name] ~= false end
-local function SetOn(M, v) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
-  if v then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
 end
 
 -- Every module's own page gets an Enable checkbox on the left, under its title and description (the page
@@ -248,7 +261,7 @@ end
 -- Modules list (they always match)
 Options.EnableRow = function(page)
   local M = page.M
-  if M == S or M.spec.alwaysOn then return end
+  if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
   row:SetSize(200, 26)
   local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
@@ -270,8 +283,8 @@ end
 local function CreateOptions()
   local page = Options.NewPage(S, {})
   S.page = page
-  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.", nil,
-    -8)
+  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
+    nil, -8)
 
   -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (Quick Setup)
   anchor = page:Group(anchor, "Your TSM setup")
@@ -282,7 +295,7 @@ local function CreateOptions()
 
   -- RoboTools TSM Suite (this addon's own settings): one row per module setup step (modules that are on),
   -- Done / To do; then Modules, Look, Help
-  anchor = page:Group(anchor, "RoboTools TSM Suite")
+  anchor = page:Group(anchor, TITLE)
   anchor = page:Header(anchor, "Getting started")
   local stepRows = {}
   for _, step in ipairs(S.setupSteps) do
@@ -309,7 +322,7 @@ local function CreateOptions()
   -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(Core.moduleOrder) do
-    if M ~= S and not M.spec.alwaysOn then
+    if IsOptional(M) then
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(v) SetOn(M, v) end,
         S.UpdateReload, M.spec.description)
     end
@@ -358,7 +371,8 @@ local function CreateProfilesPage()
     profileText = {
       copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
         .. "like Group Mail Fix's alts.",
-      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, like Group Mail Fix's alts.",
+      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
+        .. "like Group Mail Fix's alts.",
     },
   })
   S.profilesPage = page
@@ -380,7 +394,7 @@ end
 -- child pages for the ones that are off; the welcome on a new install
 local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
-    if M ~= S and not M.enabled and not M.spec.alwaysOn then CreateOffPage(M) end
+    if IsOptional(M) and not M.enabled then CreateOffPage(M) end
   end
   -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
   Options.RegisterChildren(function(page) return page == S.profilesPage end)
@@ -397,9 +411,8 @@ function S:OnEnable()
 end
 
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
--- Waits for the login screen to settle and for combat to end (the settings panel is protected).
-S.WELCOME_DELAY = 3
-UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the " ..
+-- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: apply the " ..
   "RoboTools Preferred TSM Settings and set your mail alts.", OpenOptions,
   { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
 

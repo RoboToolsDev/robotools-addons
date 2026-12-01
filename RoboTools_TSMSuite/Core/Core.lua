@@ -359,8 +359,8 @@ function DB:DeleteProfile(name)
 end
 
 -- At login: a module's own profile names and realm + faction assignments (from before profiles were
--- shared) move to the owner. An assignment the owner already
--- has wins. Names are added, never removed, so no settings are lost.
+-- shared) move to the owner. An assignment the owner already has wins. Names are added, never removed,
+-- so no settings are lost.
 local function MergeIntoOwner(db)
   local o = Core.profileOwner and Core.profileOwner.db
   if not o or db == o then return end
@@ -379,6 +379,7 @@ end
 
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
+
 -- Defaults-only settings for this session, not saved: already at the latest schema, so no migration runs
 local function DefaultsDB(M)
   return NewDB(M, { schema = M.spec.schema or 0 })

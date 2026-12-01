@@ -18,6 +18,7 @@ Core.Errors = Errors
 
 local MAX_SAVED = 20 -- errors kept in the saved log
 local KEEP_DAYS = 7 -- older saved errors drop off at login
+local SECONDS_PER_DAY = 86400
 local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
 local seen = {} -- this session: key -> times seen
 local pending = {} -- errors from before the saved settings were ready (saved once they are)
@@ -36,14 +37,14 @@ function Errors.Versions()
     local version, build = GetBuildInfo()
     wow = tostring(version) .. " (" .. tostring(build) .. ")"
   end
-  return Core.Version(), wow, Core.Meta("Version", "TradeSkillMaster") or "?"
+  return Core.Version(), wow, Core.TSM.Version()
 end
 
 -- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
 local function OwnerName(owner)
   if type(owner) == "table" and owner.title then return owner.title end
   if type(owner) == "string" then return owner end
-  return "RoboTools TSM Suite"
+  return Core.Config.TITLE
 end
 
 -- The saved log (a list, newest first); nil until the saved settings are loaded
@@ -78,7 +79,7 @@ local function Prune(log)
   if not now then return end
   for i = #log, 1, -1 do
     local t = log[i].t
-    if type(t) ~= "number" or now - t > KEEP_DAYS * 86400 then table.remove(log, i) end
+    if type(t) ~= "number" or now - t > KEEP_DAYS * SECONDS_PER_DAY then table.remove(log, i) end
   end
 end
 
@@ -163,7 +164,7 @@ function Errors.Report()
   local now, earlier = Errors.Split()
   local version, wow, tsm = Errors.Versions()
   local lines = {
-    ("RoboTools TSM Suite %s error log: %d this session, %d earlier (last %d days)"):format(version, #now,
+    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(Core.Config.TITLE, version, #now,
       #earlier, KEEP_DAYS),
     ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,

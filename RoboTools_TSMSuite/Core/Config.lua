@@ -8,6 +8,9 @@ local Core = ns.Core
 local Config = {}
 Core.Config = Config
 
+-- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
+Config.TITLE = "RoboTools TSM Suite"
+
 -- The guide's TSM custom sources (Quick Setup adds them): each gives 1 for an item to post on the AH, mail to
 -- the disenchanter, or vendor. Group Mail Fix, RoboTools Bags and Price Tooltip all read them from here.
 Config.SOURCES = {

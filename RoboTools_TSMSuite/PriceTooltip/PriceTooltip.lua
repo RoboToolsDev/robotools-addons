@@ -160,11 +160,13 @@ end
 function M.TrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
+
+-- When the block shows (global.show): the choices and their names, in the order the page lists them
 M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl is held", alt = "While Alt is held" }
 M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 
-local CACHE_SECONDS = 1
-M.HEADING = "Pricing Info"
+local CACHE_SECONDS = 1 -- an item's values are reused this long (tooltips redraw several times a second)
+M.HEADING = "Pricing Info" -- the block's heading until the player renames it
 
 function M.Heading()
   local h = M.db.global.heading
@@ -193,7 +195,8 @@ function M.AllSources()
     custom[#custom + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
   end
   for _, s in ipairs(TSM.PriceSources()) do
-    builtIn[#builtIn + 1] = { key = s.key:lower(), label = s.label, custom = false, format = BuiltInFormat(s.key:lower()) }
+    local key = s.key:lower()
+    builtIn[#builtIn + 1] = { key = key, label = s.label, custom = false, format = BuiltInFormat(key) }
   end
   local byKey = function(a, b) return a.key < b.key end
   table.sort(custom, byKey)

@@ -2,8 +2,12 @@
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
--- the bottom (Options.SetReloadNeeded). Help goes in hover tooltips (Options.AddTip), not gray text. Pages are built from rows that each have Load() (show the saved value) and optionally
--- IsDirty() / Commit(). A page with opts.parent shows as a child (+) under that page in the AddOns list.
+-- the bottom (Options.SetReloadNeeded). Help goes in hover tooltips (Options.AddTip), not gray text.
+--
+-- How a page is built: Options.NewPage(M) makes it, then each widget call (page:Header, page:CheckRow,
+-- page:EditRow, ...) takes the thing to sit under (`anchor`) and returns the next anchor, so a page reads top to
+-- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
+-- A page with opts.parent shows as a child (+) under that page in the AddOns list.
 
 local _, ns = ...
 local Core = ns.Core
@@ -15,9 +19,9 @@ Core.Options = Options
 local Page = {}
 Page.__index = Page
 
--- Settings-page colors, by role. These pages are on Blizzard's widgets until the TSM-styled settings window
--- (#36), so they use Blizzard's palette, kept here once for every page: when #36 lands, point these at
--- Core.Theme and every page follows.
+-- Settings-page colors, by role. These pages are built on Blizzard's widgets (a TSM-styled settings window
+-- is planned), so they use Blizzard's palette, kept here once for every page: when that window lands, point
+-- these at Core.Theme and every page follows.
 Options.COLORS = {
   key = { 1, 0.82, 0 },    -- gold: headers, the word to notice, drop markers
   value = { 1, 1, 1 },     -- white: values, hovered handles
@@ -60,7 +64,8 @@ end
 -- "|cffRRGGBB" for a role, to color part of a line; close it with "|r"
 function Options.Code(role)
   local r, g, b = Options.RGB(role)
-  return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+  local function Byte(v) return math.floor(v * 255 + 0.5) end
+  return ("|cff%02x%02x%02x"):format(Byte(r), Byte(g), Byte(b))
 end
 
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
@@ -174,7 +179,8 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function(popup) UI.Reload(popup) end, { context = "reloading the UI" })
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function(popup) UI.Reload(popup) end,
+  { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
 function Options.SetReloadNeeded(needed)
@@ -263,9 +269,12 @@ local function SectionBox(panel, edgeAlpha)
   box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
     local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
+    -- A flat edge (top / bottom) runs corner to corner along that side; an upright one (left / right) likewise
     local flat = side == "TOP" or side == "BOTTOM"
-    edge:SetPoint(flat and (side .. "LEFT") or ("TOP" .. side), box.fill, flat and (side .. "LEFT") or ("TOP" .. side))
-    edge:SetPoint(flat and (side .. "RIGHT") or ("BOTTOM" .. side), box.fill, flat and (side .. "RIGHT") or ("BOTTOM" .. side))
+    local from = flat and (side .. "LEFT") or ("TOP" .. side)
+    local to = flat and (side .. "RIGHT") or ("BOTTOM" .. side)
+    edge:SetPoint(from, box.fill, from)
+    edge:SetPoint(to, box.fill, to)
     if flat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
   end
   function box:SetShown(shown)
@@ -397,8 +406,6 @@ function Page:Text(anchor, text, font, y, width)
   return fs
 end
 
--- A section's header. Everything from here to the next header is that section and gets a box around it
--- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
 -- section: the first header or group goes under it. Returns the anchor to put that header under.
 local function PlaceEnableRow(page, anchor)
@@ -409,6 +416,8 @@ local function PlaceEnableRow(page, anchor)
   return row
 end
 
+-- A section's header. Everything from here to the next header is that section and gets a box around it
+-- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
 function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
@@ -454,11 +463,6 @@ function Page:EndGroup(anchor)
   back:SetSize(1, 1)
   back:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -GROUP.indent, 0)
   return back
-end
-
--- (No gray notes on the pages: help goes in a tooltip. Kept for a module page's off-state line.)
-function Page:Note(anchor, text)
-  return self:Text(anchor, text)
 end
 
 -- Green "OK" or a red error next to a box
@@ -605,13 +609,9 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, 
   end })
 end
 
--- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
--- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
--- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
--- two entries can share a name (backups).
--- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
--- Returns the frame, an update function and the x offset to line it up with labels.
-local dropdownCount = 0
+local dropdownCount = 0 -- old-style dropdowns need a frame name each
+
+-- getList()'s entries as { text, value }: a plain name is both
 local function DropdownEntries(getList)
   local entries = {}
   for i, item in ipairs(getList()) do
@@ -624,7 +624,13 @@ local function DropdownEntries(getList)
   return entries
 end
 
-function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected, onPick)
+-- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
+-- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
+-- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
+-- two entries can share a name (backups).
+-- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
+-- Returns the frame, an update function and the x offset to line it up with labels.
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dd and dd.SetupMenu then
     dd:SetWidth(width)
@@ -754,7 +760,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
   page.newProfileBox = newBox
 
   local activeLabel = Label(newLabel, "Set active profile", -30)
-  local activeDD, activeUpdate, ddX = Options.ProfileDropdown(panel, WIDTH, "",
+  local activeDD, activeUpdate, ddX = Options.Dropdown(panel, WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
     function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
@@ -763,14 +769,14 @@ function Page:ProfileSection(anchor, intro, noHeader)
   -- Copy From
   local copyLabel = Label(activeLabel, "Copy From", -40)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDD, copyUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
+  local copyDD, copyUpdate = Options.Dropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDD:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Delete a Profile
   local delLabel = Label(copyLabel, "Delete a Profile", -40)
   page:TipOver(delLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local delDD, delUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
+  local delDD, delUpdate = Options.Dropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   delDD:SetPoint("TOPLEFT", delLabel, "BOTTOMLEFT", ddX, -4)
 
