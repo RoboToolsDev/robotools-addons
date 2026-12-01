@@ -776,12 +776,13 @@ end
 -- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
 
--- Reloads the UI one frame from now, after hiding `frame` (the bar or window whose button asked for it). The
--- screen freezes on the last frame drawn while the game reloads, so whatever was asked from is gone by then
--- (a popup hides itself once its button's code returns). Every reload goes through this.
+-- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
+-- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
+-- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
+-- Every reload goes through this.
 function UI.Reload(frame)
   if frame and frame.Hide then frame:Hide() end
-  if C_Timer then C_Timer.After(0, function() ReloadUI() end) else ReloadUI() end
+  ReloadUI()
 end
 
 function UI.Confirm(name, text, onAccept, opts)
