@@ -14,11 +14,13 @@ local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
--- The top band (edge, the search row, the first box) and the bottom band (the last box, free slots + gold,
--- edge) are the same height
-local BAND = 36
-local ROW_TOP = (BAND - ROW_H) / 2 -- the top row sits in the middle of its band
-local FOOT_Y = 12 -- the bottom line's text, in the middle of its band
+-- Top: a 12px strip above the top row (room to grab and drag the window; the same margin as below the gold
+-- line), the row, a small gap. Bottom: the free slots + gold line, 12px off the edge.
+local EDGE = 12
+local ROW_TOP = EDGE -- the top row's distance from the top edge
+local TOP_BAND = EDGE + ROW_H + 6 -- where the sections start
+local BAND = 36 -- the bottom band: the last box to the bottom edge
+local FOOT_Y = EDGE -- the bottom line's text, 12px off the edge
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
@@ -507,7 +509,7 @@ function View:Refresh(sort, fit)
   if fit then
     local maxH = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * MAX_SHARE
     if type(maxH) ~= "number" then maxH = 600 end
-    win:SetHeight(math.min(math.max(BAND + contentH + BAND, MIN_H), maxH))
+    win:SetHeight(math.min(math.max(TOP_BAND + contentH + BAND, MIN_H), maxH))
   end
   self:UpdateTopRow()
   win.free:SetText(FooterText(scan))
@@ -648,7 +650,7 @@ function View:CreateWindow()
   self:CreateTopRow()
 
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
-  win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -BAND)
+  win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
 
   -- Bottom: free slots, a warning when a TSM flag source is missing, and your gold (hover: every
