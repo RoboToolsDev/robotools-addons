@@ -72,12 +72,6 @@ function UI.Opacity()
   return 0.75
 end
 
--- Blizzard's tooltip box, for when the theme match is off
-local TOOLTIP_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
-
 -- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
 -- WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
 -- see-through color stays even). rr:SetRadius(r), rr:SetColor(r, g, b, a), rr:SetShown(v).
@@ -142,22 +136,7 @@ function RoundRect:SetShown(shown)
 end
 
 local function ApplyBox(f, box)
-  local themed = Theme.Enabled() and true or false
-  if f.rtThemedBox ~= themed then -- only swap the backdrop when the style changes
-    f:SetBackdrop(not themed and TOOLTIP_BACKDROP or nil)
-    f.rtThemedBox = themed
-  end
   local rr = f.rtRound
-  if not themed then
-    if rr then
-      rr.outer:SetShown(false)
-      rr.inner:SetShown(false)
-    end
-    local r, g, b = Theme.Color(box.fill)
-    f:SetBackdropColor(r, g, b, box.alpha)
-    f:SetBackdropBorderColor(Theme.Color(box.edge or "border"))
-    return
-  end
   if not rr then
     rr = { outer = NewRoundRect(f, -8, 0), inner = NewRoundRect(f, -7, 1) }
     f.rtRound = rr
@@ -183,8 +162,7 @@ end
 -- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
 -- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
 -- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
--- corners square (where two boxes join). Blizzard's tooltip box when the theme match is off. Follows
--- theme changes (Core.Theme.Refresh).
+-- corners square (where two boxes join). Follows theme changes (Core.Theme.Refresh).
 function UI.Box(f, alpha, fill, edge, radius, square)
   if not f.SetBackdrop then return end
   if edge == nil then edge = "border" end
@@ -210,7 +188,7 @@ function UI.Button(parent, width, height, template)
   local function Paint(hover)
     local enabled = b:IsEnabled()
     UI.Box(b, 1, hover and enabled and "boxHigh" or "box", "border")
-    label:SetTextColor(Theme.Color(enabled and (Theme.Enabled() and "text" or "accent") or "textDim"))
+    label:SetTextColor(Theme.Color(enabled and "text" or "textDim"))
   end
   b:SetScript("OnEnter", function() Paint(true) end)
   b:SetScript("OnLeave", function() Paint(false) end)
@@ -458,9 +436,9 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
--- < / > collapse button: bold and white like TSM's close X (gold while hovered); gold, white on hover,
--- with the theme match off. tipText() gives its tooltip line; onClick(self) flips the state; the
--- tooltip follows the new state. module = M, for error messages.
+-- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
+-- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
+-- messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
@@ -471,7 +449,7 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color(Theme.Enabled() and "accent" or "text"))
+    self.glyph:SetTextColor(Theme.Color("accent"))
     Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
