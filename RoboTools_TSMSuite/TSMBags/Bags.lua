@@ -1,4 +1,5 @@
--- TSM Bags (RoboTools TSM Suite module): your bags with quick-access sections on top (Equipment, DNS, the
+-- TSM Bags (RoboTools TSM Suite module): your bags (and your bank, in the same window design) with
+-- quick-access sections on top (Equipment, DNS, the
 -- AH / Disenchant / Vendor flags, ...) and an "All items" grid below that always shows every slot in its real
 -- bag spot, so nothing shifts when you sell or loot. Items shown in an open section above are dimmed in All
 -- items; fold a section (click its header) and its items show normally down there again.
@@ -19,7 +20,9 @@ local TSM = Core.TSM
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
 --     go in at their default spot)
---   global.collapsed = { [unit key] = true }: sections folded by clicking their header
+--   global.collapsed = { [unit key] = true }: sections folded by clicking their header (bags);
+--     global.bankCollapsed the same for the bank
+--   global.bankPoint = { point, x, y }: where the bank window was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 -- ============================================================================
 
@@ -29,7 +32,7 @@ local M = Core:NewModule("TSMBags", {
   schema = 1,
   migrations = {},
   profiles = false,
-  defaults = { global = { autoSort = "open", collapsed = {} }, profile = {} },
+  defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {} }, profile = {} },
 })
 ns.TSMBags = M
 
@@ -130,21 +133,26 @@ function M.ResetOrder()
   M.db.global.order = nil
 end
 
-function M.IsCollapsed(unitKey)
-  local c = M.db.global.collapsed
-  return type(c) == "table" and c[unitKey] == true
+-- Folded sections are kept per window: viewKey "bags" (default) or "bank"
+local function CollapsedTable(viewKey)
+  local name = viewKey == "bank" and "bankCollapsed" or "collapsed"
+  if type(M.db.global[name]) ~= "table" then M.db.global[name] = {} end
+  return M.db.global[name]
+end
+
+function M.IsCollapsed(unitKey, viewKey)
+  return CollapsedTable(viewKey)[unitKey] == true
 end
 
 -- Folds / unfolds a unit (clicking its header)
-function M.ToggleCollapsed(unitKey)
-  if type(M.db.global.collapsed) ~= "table" then M.db.global.collapsed = {} end
-  M.db.global.collapsed[unitKey] = not M.IsCollapsed(unitKey) or nil
+function M.ToggleCollapsed(unitKey, viewKey)
+  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey) or nil
 end
 
 -- Whether an item is on show in an open section above (so All items dims it)
-function M.ShownAbove(item)
+function M.ShownAbove(item, viewKey)
   local u = item and item.section and unitOfSection[item.section]
-  return u ~= nil and not M.IsCollapsed(u.key)
+  return u ~= nil and not M.IsCollapsed(u.key, viewKey)
 end
 
 -- ============================================================================
@@ -298,6 +306,22 @@ function M.IsKeyring(bag)
   return Enum and Enum.BagIndex and bag == Enum.BagIndex.Keyring or false
 end
 
+-- Every bank container: WoW Forever's bank tabs (CharacterBankTab_1..9, retail style; no warband bank),
+-- or the old bank + bank bags where a client doesn't have tabs
+function M.BankIDs()
+  local ids, bi = {}, Enum and Enum.BagIndex
+  if bi and bi.CharacterBankTab_1 then
+    for i = 1, 9 do
+      local id = bi["CharacterBankTab_" .. i]
+      if id then ids[#ids + 1] = id end
+    end
+    return ids
+  end
+  ids[1] = BANK_CONTAINER or -1
+  for i = 1, NUM_BANKBAGSLOTS or 7 do ids[#ids + 1] = (NUM_BAG_SLOTS or 4) + i end
+  return ids
+end
+
 local function ItemFromSlot(bag, slot, info, order)
   local link = info.hyperlink
   local itemID = info.itemID or tonumber(link:match("item:(%d+)")) or 0
@@ -324,13 +348,14 @@ local function ItemFromSlot(bag, slot, info, order)
   }
 end
 
--- What's in the bags now: { items, byKey = { ["bag:slot"] = item }, all = { "bag:slot", ... } (every slot in
--- bag order, empty ones too, the keyring left out), free, reagentFree, slots }
-function M.Scan()
+-- What's in the bags (or the bank: bank = true) now: { items, byKey = { ["bag:slot"] = item }, all =
+-- { "bag:slot", ... } (every slot in bag order, empty ones too, the keyring left out), free, reagentFree, slots }
+function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0 }
   local inSet = M.SetSlots()
-  for _, bag in ipairs(M.BagIDs()) do
-    local keyring = M.IsKeyring(bag)
+  for _, bag in ipairs(bank and M.BankIDs() or M.BagIDs()) do
+    local keyring = not bank and M.IsKeyring(bag)
+    local reagent = not bank and M.IsReagentBag(bag)
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       scan.slots = scan.slots + 1
       local key = bag .. ":" .. slot
@@ -341,7 +366,7 @@ function M.Scan()
         item.inSet = inSet[key] or false
         scan.items[#scan.items + 1] = item
         scan.byKey[key] = item
-      elseif M.IsReagentBag(bag) then
+      elseif reagent then
         scan.reagentFree = scan.reagentFree + 1
       elseif not keyring then
         scan.free = scan.free + 1
@@ -355,18 +380,19 @@ end
 -- The order inside each section: { [section key] = { "bag:slot", ... } }. Sorting rebuilds it; otherwise
 -- items keep their spots, items that left are dropped and new ones go at the end of their section (nothing
 -- moves under the cursor).
--- All items (M.allOrder = { "bag:slot", ... }, every slot): sorting puts the items first in the same order as
--- the sections use, then the empty slots. Between sorts every square keeps its spot: a sold item leaves an
--- empty square where it was, and loot shows up in its slot's square.
+-- All items (state.allOrder = { "bag:slot", ... }, every slot): sorting puts the items first in the same
+-- order as the sections use, then the empty slots. Between sorts every square keeps its spot: a sold item
+-- leaves an empty square where it was, and loot shows up in its slot's square.
+-- `state` is the window's own (bags and bank each keep theirs): { order, allOrder }.
 -- ============================================================================
 
-M.order, M.allOrder = nil, nil
-
-local function ArrangeAll(scan, sort)
-  if sort or not M.allOrder then
+local function ArrangeAll(state, scan, sort)
+  local exists = {}
+  for _, key in ipairs(scan.all) do exists[key] = true end
+  if sort or not state.allOrder then
     local items = {}
     for _, item in ipairs(scan.items) do
-      if not M.IsKeyring(item.bag) then items[#items + 1] = item end
+      if exists[item.key] then items[#items + 1] = item end -- (not the keyring)
     end
     table.sort(items, M.Before)
     local list = {}
@@ -374,29 +400,28 @@ local function ArrangeAll(scan, sort)
     for _, key in ipairs(scan.all) do
       if not scan.byKey[key] then list[#list + 1] = key end
     end
-    M.allOrder = list
+    state.allOrder = list
     return
   end
-  local exists, kept, list = {}, {}, {}
-  for _, key in ipairs(scan.all) do exists[key] = true end
-  for _, key in ipairs(M.allOrder) do
+  local kept, list = {}, {}
+  for _, key in ipairs(state.allOrder) do
     if exists[key] then
       list[#list + 1] = key
       kept[key] = true
     end
   end
-  for _, key in ipairs(scan.all) do -- a new bag's slots
+  for _, key in ipairs(scan.all) do -- a new bag's (or bank tab's) slots
     if not kept[key] then list[#list + 1] = key end
   end
-  M.allOrder = list
+  state.allOrder = list
 end
 
-function M.Arrange(scan, sort)
-  ArrangeAll(scan, sort)
+function M.Arrange(state, scan, sort)
+  ArrangeAll(state, scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {}
   for _, s in ipairs(M.SECTIONS) do order[s.key] = {} end
-  if sort or not M.order then
+  if sort or not state.order then
     local lists = {}
     for _, s in ipairs(M.SECTIONS) do lists[s.key] = {} end
     for _, item in ipairs(scan.items) do
@@ -408,7 +433,7 @@ function M.Arrange(scan, sort)
     end
   else
     local placed = {}
-    for sectionKey, keys in pairs(M.order) do
+    for sectionKey, keys in pairs(state.order) do
       for _, key in ipairs(keys) do
         local item = scan.byKey[key]
         if item and item.section == sectionKey and order[sectionKey] then
@@ -421,7 +446,7 @@ function M.Arrange(scan, sort)
       if item.section and not placed[item.key] then table.insert(order[item.section], item.key) end
     end
   end
-  M.order = order
+  state.order = order
   return order
 end
 

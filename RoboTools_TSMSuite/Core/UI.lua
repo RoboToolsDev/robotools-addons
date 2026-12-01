@@ -196,8 +196,11 @@ end
 -- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
 -- hovered, dim text while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
 -- OnLeave so the hover look stays.
-function UI.Button(parent, width, height)
-  local b = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
+-- template = an extra Blizzard template to inherit too (e.g. one that brings its own secure click script)
+function UI.Button(parent, width, height, template)
+  local templates = UI.BACKDROP_TEMPLATE
+  if template then templates = templates and (templates .. "," .. template) or template end
+  local b = CreateFrame("Button", nil, parent, templates)
   b:SetSize(width, height or 22)
   local label = b:CreateFontString(nil, "ARTWORK")
   Theme.Text(label, "title")
