@@ -55,7 +55,7 @@ local function CreateBar()
   bar.confirm = UI.Button(bar, half)
   bar.confirm:SetText("Confirm & Reload")
   bar.confirm:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 10, 10)
-  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() ReloadUI() end))
+  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(bar) end))
   bar.cancel = UI.Button(bar, half)
   bar.cancel:SetText("Cancel moves")
   bar.cancel:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -10, 10)
@@ -130,6 +130,7 @@ local SetIcon = UI.SetIcon
 local ROW_H, INDENT, EXPANDER_W = SIZE.tsmRow, 13, 16 -- TSM's GroupTree
 local PICKER_W, LIST_MAX = SIZE.panel, 14 * SIZE.tsmRow
 local LIST_W = PICKER_W - 30 -- the tree, with room on the right for the scrollbar
+local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
 
 local picker
 
@@ -185,6 +186,12 @@ local function CreatePicker()
   f.title:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   f.title:SetJustifyH("LEFT")
   f.title:SetWordWrap(false)
+  -- Its TSM group, small and dim, under the item's name ("Not in a group" when ungrouped)
+  f.group = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  f.group:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
+  f.group:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+  f.group:SetJustifyH("LEFT")
+  f.group:SetWordWrap(false)
 
   -- Search (the core's TSM-style search box)
   local search = UI.SearchBox(f, { hint = "Search groups", module = M, context = "searching your groups",
@@ -193,8 +200,8 @@ local function CreatePicker()
       M.RefreshPicker()
     end })
   f.search = search
-  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -36)
-  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -36)
+  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -SEARCH_TOP)
+  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -SEARCH_TOP)
   search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
   search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
     local first = f.rows and f.rows[1]
@@ -260,7 +267,7 @@ function M.RefreshPicker()
   f.scroll:SetHeight(listH)
   UI.SetListHeight(f.scroll, f.child, #rows * ROW_H)
   f.ungroup:SetShown(f.current ~= nil)
-  f:SetHeight(36 + SIZE.tsmRow + 6 + listH + (f.current and 32 or 0) + 10)
+  f:SetHeight(SEARCH_TOP + SIZE.tsmRow + 6 + listH + (f.current and 32 or 0) + 10)
 end
 
 function M.OpenPicker(link, owner)
@@ -283,6 +290,7 @@ function M.OpenPicker(link, owner)
   f.search:SetSearch("")
   f.icon:SetTexture(Core.Item.Icon(itemString))
   f.title:SetText(link)
+  f.group:SetText("TSM group: " .. M.FormatPath(f.current))
   M.RefreshPicker()
   if not M.AnchorToItem(f, owner) then
     f:ClearAllPoints()

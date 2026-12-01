@@ -128,8 +128,14 @@ function UI.EscapeFirst(frame, name)
     if now == shown then return end
     shown = now
     escFirstShown = escFirstShown + (now and 1 or -1)
-    if not now and GetTime then escFirstHidAt = GetTime() end
-    SyncEscList()
+    if now then
+      SyncEscList()
+      return
+    end
+    if GetTime then escFirstHidAt = GetTime() end
+    -- Our windows go back on the list next frame, not now: the popup is usually closing because the game is
+    -- going through that same list for this Esc press, and it would close them in the same pass.
+    if C_Timer then C_Timer.After(0, SyncEscList) else SyncEscList() end
   end
   frame:HookScript("OnShow", function() Set(true) end)
   frame:HookScript("OnHide", function() Set(false) end)
@@ -769,6 +775,14 @@ end
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
+
+-- Reloads the UI one frame from now, after hiding `frame` (the bar or window whose button asked for it). The
+-- screen freezes on the last frame drawn while the game reloads, so whatever was asked from is gone by then
+-- (a popup hides itself once its button's code returns). Every reload goes through this.
+function UI.Reload(frame)
+  if frame and frame.Hide then frame:Hide() end
+  if C_Timer then C_Timer.After(0, function() ReloadUI() end) else ReloadUI() end
+end
 
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}
