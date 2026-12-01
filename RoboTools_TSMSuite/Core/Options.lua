@@ -41,6 +41,15 @@ local SECTION = {
   edgeAlpha = 0.6,
 }
 
+-- Group boxes: a bigger box around several sections that belong together (Page:Group ... Page:EndGroup), so
+-- you can tell what a setting affects. Its sections sit inside it, indented.
+local GROUP = {
+  indent = 10,      -- its sections' boxes and content, in from the group's box
+  pad = 8,          -- its box's bottom edge below its last section's box
+  space = 6,        -- extra room above a group's header
+  edgeAlpha = 0.9,  -- a stronger outline than a section's
+}
+
 -- r, g, b (0-1) for a role
 function Options.RGB(role)
   local c = Options.COLORS[role]
@@ -206,7 +215,7 @@ function Page:FitHeight()
 end
 
 -- A section's box: a faint fill and a thin outline, drawn on the panel itself (under its text and widgets)
-local function SectionBox(panel)
+local function SectionBox(panel, edgeAlpha)
   local box = { parts = {} }
   local function Part(layer, role, alpha)
     local t = panel:CreateTexture(nil, layer)
@@ -219,7 +228,7 @@ local function SectionBox(panel)
   end
   box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local edge = Part("BORDER", "sectionEdge", SECTION.edgeAlpha)
+    local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
     local flat = side == "TOP" or side == "BOTTOM"
     edge:SetPoint(flat and (side .. "LEFT") or ("TOP" .. side), box.fill, flat and (side .. "LEFT") or ("TOP" .. side))
     edge:SetPoint(flat and (side .. "RIGHT") or ("BOTTOM" .. side), box.fill, flat and (side .. "RIGHT") or ("BOTTOM" .. side))
@@ -231,27 +240,46 @@ local function SectionBox(panel)
   return box
 end
 
--- Places each section's box: from just above its header down to the next shown header (or the lowest thing
--- on the page). panelTop / lowest are screen heights, as FitHeight measured them.
+-- Places each box: from just above its header down to where the next box starts (or the lowest thing on the
+-- page). A group's box runs to the first thing after it that isn't one of its sections; its last section's
+-- box stops GROUP.pad above that. panelTop / lowest are screen heights, as FitHeight measured them.
 function Page:LayoutSections(panelTop, lowest)
   local shown = {}
-  for _, s in ipairs(self.sections or {}) do
-    local top = s.header:IsShown() and s.header:GetTop()
-    if type(top) == "number" then
-      s.top = top
-      shown[#shown + 1] = s
-    else
-      s.box:SetShown(false)
+  local function Collect(list)
+    for _, s in ipairs(list or {}) do
+      local top = s.header:IsShown() and s.header:GetTop()
+      if type(top) == "number" then
+        s.top = top
+        shown[#shown + 1] = s
+      else
+        s.box:SetShown(false)
+      end
     end
   end
-  table.sort(shown, function(a, b) return a.top > b.top end)
+  Collect(self.groups)
+  Collect(self.sections)
+  table.sort(shown, function(a, b)
+    if a.top ~= b.top then return a.top > b.top end
+    return a.isGroup and not b.isGroup
+  end)
+  local function Below(e) return e.top + SECTION.pad + SECTION.between end -- just above e's box
   for i, s in ipairs(shown) do
-    local nextOne = shown[i + 1]
-    local top = s.top + SECTION.pad
-    local bottom = nextOne and (nextOne.top + SECTION.pad + SECTION.between) or (lowest - SECTION.pad)
+    local bottom
+    if s.isGroup then
+      local after
+      for j = i + 1, #shown do
+        if shown[j].group ~= s then after = shown[j]; break end
+      end
+      bottom = after and Below(after) or (lowest - SECTION.pad - GROUP.pad)
+    else
+      local nextOne = shown[i + 1]
+      bottom = nextOne and Below(nextOne) or (lowest - SECTION.pad)
+      if s.group and nextOne and nextOne.group ~= s.group then bottom = bottom + GROUP.pad end
+    end
+    local side = SECTION.side + (s.group and GROUP.indent or 0)
     s.box.fill:ClearAllPoints()
-    s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", SECTION.side, top - panelTop)
-    s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -SECTION.side, bottom - panelTop)
+    s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, s.top + SECTION.pad - panelTop)
+    s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -side, bottom - panelTop)
     s.box:SetShown(true)
   end
 end
@@ -260,6 +288,11 @@ end
 -- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
 function Page:Reload()
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  self:Relayout()
+end
+
+-- Re-fits the page and its boxes next frame: for a page that moves its own things around (adds a row, ...)
+function Page:Relayout()
   if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
 end
 
@@ -311,13 +344,49 @@ end
 
 -- A section's header. Everything from here to the next header is that section and gets a box around it
 -- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
+-- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
 function Page:Header(anchor, text, gap)
+  local group = self.openGroup
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or -16) - SECTION.space)
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
+    (gap or -16) - SECTION.space)
   fs:SetText(text)
   self.sections = self.sections or {}
-  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel) }
+  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = group }
   return fs
+end
+
+-- A header a page places itself (inside a frame that lays itself out, like Price Tooltip's line editor) that
+-- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
+Options.SECTION_SPACE = SECTION.space
+function Page:AddSection(fs)
+  self.sections = self.sections or {}
+  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = self.openGroup }
+  return fs
+end
+
+-- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
+-- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+function Page:Group(anchor, text, gap)
+  local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or -16) - SECTION.space - GROUP.space)
+  fs:SetText(text)
+  local group = { header = fs, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
+  self.groups = self.groups or {}
+  self.groups[#self.groups + 1] = group
+  self.openGroup = group
+  return fs
+end
+
+-- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+function Page:EndGroup(anchor)
+  local group = self.openGroup
+  self.openGroup = nil
+  if not group or anchor == group.header then return anchor end
+  local back = CreateFrame("Frame", nil, self.panel)
+  back:SetSize(1, 1)
+  back:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -GROUP.indent, 0)
+  return back
 end
 
 -- (No gray notes on the pages: help goes in a tooltip. Kept for a module page's off-state line.)

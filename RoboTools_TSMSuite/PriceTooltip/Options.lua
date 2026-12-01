@@ -384,7 +384,7 @@ function Redraw()
     y = y - 22
   end
 
-  y = y - 18
+  y = y - 18 - Options.SECTION_SPACE -- (room for the boxes' edges: Add sources is a section of its own)
   editor.addTop = -y
   editor.addHeader:ClearAllPoints()
   editor.addHeader:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
@@ -410,6 +410,7 @@ function Redraw()
 
   editor:SetHeight(-y)
   page.panel:SetHeight(EDITOR_TOP - y + 30)
+  page:Relayout() -- (the section boxes follow the lines)
   Changed()
 end
 
@@ -476,11 +477,12 @@ local function CreateOptions()
   -- The line editor
   editor = CreateFrame("Frame", nil, panel)
   editor:SetSize(620, 100)
-  editor:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -44)
+  editor:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -44 - Options.SECTION_SPACE)
   M.editor = editor
   local linesHeader = editor:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   linesHeader:SetPoint("TOPLEFT", 0, 0)
   linesHeader:SetText("Your lines")
+  page:AddSection(linesHeader)
   local resetBtn = Options.SmallButton(editor, "Reset to defaults", 150)
   resetBtn:SetPoint("LEFT", linesHeader, "RIGHT", 16, 0)
   resetBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_PT_RESET") end)
@@ -499,6 +501,7 @@ local function CreateOptions()
 
   editor.addHeader = editor:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   editor.addHeader:SetText("Add sources")
+  page:AddSection(editor.addHeader)
   local searchBox = CreateFrame("EditBox", nil, editor, "InputBoxTemplate")
   searchBox:SetSize(200, 20)
   searchBox:SetPoint("LEFT", editor.addHeader, "RIGHT", 16, 0)

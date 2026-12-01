@@ -214,7 +214,8 @@ end
 -- ============================================================================
 
 -- Sections other modules put on the Suite's page (Quick Setup's Preferred settings, Share, Backups).
--- slot = "start" (inside Getting started, before the setup steps) or "main" (after Getting started);
+-- Both slots sit in the "Your TSM setup" group: slot = "start" (inside its RoboTools Preferred TSM Settings
+-- section) or "main" (sections of their own after it, each starting with page:Header);
 -- build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
 S.pageSections = { start = {}, main = {} }
 function S.AddPageSection(slot, M, build)
@@ -268,10 +269,17 @@ local function CreateOptions()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.", nil,
     -8)
 
-  -- Getting started: the Preferred TSM Settings (Quick Setup), then one row per setup step (modules that
-  -- are on), Done / To do
-  anchor = page:Header(anchor, "Getting started")
+  -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (Quick Setup)
+  anchor = page:Group(anchor, "Your TSM setup")
+  anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
   anchor = BuildSections(page, "start", anchor)
+  anchor = BuildSections(page, "main", anchor)
+  anchor = page:EndGroup(anchor)
+
+  -- RoboTools TSM Suite (this addon's own settings): one row per module setup step (modules that are on),
+  -- Done / To do; then Modules, Look, Help
+  anchor = page:Group(anchor, "RoboTools TSM Suite")
+  anchor = page:Header(anchor, "Getting started")
   local stepRows = {}
   for _, step in ipairs(S.setupSteps) do
     -- (the Suite page is built before the other modules start, so ask the on / off setting itself)
@@ -292,7 +300,6 @@ local function CreateOptions()
       r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
     end
   end)
-  anchor = BuildSections(page, "main", anchor)
 
   -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
   anchor = page:Header(anchor, "Modules")
