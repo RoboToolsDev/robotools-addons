@@ -154,6 +154,9 @@ local function UpdateButton(b)
     Global("SetItemButtonDesaturated", b, false)
     if b.SetItemButtonQuality then b:SetItemButtonQuality(nil) else Global("SetItemButtonQuality", b, nil) end
     Call(b, "UpdateQuestItem", false, nil, nil)
+    -- (the junk coin stays on a sold item's square unless it's taken off: Blizzard's own bags clear it here too)
+    Call(b, "UpdateJunkItem", nil, nil)
+    if type(b.JunkIcon) == "table" then b.JunkIcon:Hide() end
     if type(b.Cooldown) == "table" then b.Cooldown:Hide() end
     b.rtEmpty = true
     return
@@ -972,14 +975,27 @@ local function HideDefaultBank()
   BankFrame:SetParent(Hidden())
 end
 
--- Several of Blizzard's bag functions call each other; one key press toggles once
-local lastToggle
-local function ToggleOnce()
+-- One key press (one frame) decides once. Several of Blizzard's bag functions call each other on a single
+-- press, in an order we don't control (and Blizzard's idea of whether its own bags are open can be stale),
+-- so every call in a press works from whether our bags were open when the press began: any toggle in it
+-- means "the opposite of that", and an open / shut (vendor, mailbox, Esc) only counts when nothing toggled.
+-- kind = "toggle" / "open" / "shut".
+local press -- { at = GetTime(), wasOpen, toggled }
+local function Want(kind)
   local now = GetTime and GetTime() or 0
-  if lastToggle == now then return end
-  lastToggle = now
-  M.Toggle()
+  if not press or press.at ~= now then press = { at = now, wasOpen = M.bags:IsOpen() } end
+  local open
+  if kind == "toggle" then
+    press.toggled = true
+    open = not press.wasOpen
+  elseif press.toggled then
+    return
+  else
+    open = kind == "open"
+  end
+  if open then M.Open() else M.Close() end
 end
+local function ToggleOnce() Want("toggle") end
 
 -- Opening / closing from inside Open/CloseAllBags is handled by those hooks
 local function FromAllBags()
@@ -1007,10 +1023,10 @@ function M.EnableBags()
   end
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)
-  Hook("OpenAllBags", function() M.Open() end)
+  Hook("OpenAllBags", function() Want("open") end)
   -- (Esc runs this too: with a popup on top, like the group picker, that Esc only closes the popup)
-  Hook("CloseAllBags", function() if not UI.EscapeFirstBusy() then M.Close() end end)
-  Hook("OpenBackpack", function() if not FromAllBags() then M.Open() end end)
+  Hook("CloseAllBags", function() if not UI.EscapeFirstBusy() then Want("shut") end end)
+  Hook("OpenBackpack", function() if not FromAllBags() then Want("open") end end)
 
   -- The banker: our bank window and the bags open together, and close together
   M:RegisterEvent("BANKFRAME_OPENED", function()
