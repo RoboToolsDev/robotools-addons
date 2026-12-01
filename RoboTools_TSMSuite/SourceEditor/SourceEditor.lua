@@ -21,7 +21,7 @@ local Lang = ns.SourceLang
 
 local M = Core:NewModule("SourceEditor", {
   title = "Source Editor",
-  description = "Read any TSM custom source as Python with live values, and tune your uvars.",
+  description = "Write and test TSM custom sources in Python, and manage your uvars.",
   schema = 1,
   migrations = {},
   profiles = false,
@@ -44,8 +44,12 @@ end
 -- Source names a-z, uvars first: { uvars = { ... }, others = { ... } }
 function M.Names()
   local uvars, others = {}, {}
-  for name in pairs(M.Sources()) do
+  local sources = M.Sources()
+  for name in pairs(sources) do
     if M.IsUvar(name) then uvars[#uvars + 1] = name else others[#others + 1] = name end
+  end
+  for name in pairs(M.drafts or {}) do -- new sources not saved yet
+    if not sources[name] then others[#others + 1] = name end
   end
   table.sort(uvars)
   table.sort(others)
@@ -80,23 +84,29 @@ end
 -- Values
 -- ============================================================================
 
--- With unsaved uvar edits: fn(name) -> the TSM text to use instead of that source, for an edited uvar and for
--- every source that reads one (all the way down), so values show the edits before they're saved. nil = none.
-function M.Subst()
-  if not next(M.edits) then return nil end
+-- With unsaved values (uvar panel edits, plus extra = { [name] = TSM text } from a cell being run):
+-- fn(name) -> the TSM text to use instead of that source, for every unsaved one and every source that reads
+-- one (all the way down), so values and checks see them before they're saved. nil = nothing unsaved.
+function M.Subst(extra)
+  local pending = {}
+  for k, v in pairs(M.edits) do pending[k] = v end
+  for k, v in pairs(extra or {}) do pending[k] = v end
+  if not next(pending) then return nil end
   local sources = M.Sources()
   local memo, visiting = {}, {}
   local function Text(name)
-    if M.edits[name] then return M.edits[name] end
     if memo[name] ~= nil then return memo[name] or nil end
-    local src = sources[name]
-    if not src or visiting[name] then return nil end
+    if visiting[name] then return nil end
+    local src = pending[name] or sources[name]
+    if not src then return nil end
     visiting[name] = true
     local result = false
     local entry = M.Tree(src)
-    if entry.tree then
+    if pending[name] then
+      result = entry.tree and Lang.ToTSM(entry.tree, Text) or src
+    elseif entry.tree then
       for dep in pairs(Lang.Names(entry.tree)) do
-        if sources[dep] and Text(dep) then
+        if (pending[dep] or sources[dep]) and Text(dep) then
           result = Lang.ToTSM(entry.tree, Text)
           break
         end
@@ -163,12 +173,22 @@ local COMPARE = {
 -- A source's lines for the window: Lang's Python lines plus, with a test item, each line's value text, its
 -- comparison text for "if" lines, and dim = true for branches TSM didn't take.
 -- Returns lines, or nil + error + position when the source can't be read.
-function M.View(text, itemString)
-  local entry = M.Tree(text)
-  if not entry.tree then return nil, entry.err, entry.pos end
-  local lines, chains = Lang.Python.Lines(entry.tree)
+-- text may also be a tree (a cell's compiled formula); extra = a cell's unsaved values (see M.Subst);
+-- rename = how names read (Python.rename)
+function M.View(text, itemString, extra, rename)
+  local tree
+  if type(text) == "table" then
+    tree = text
+  else
+    local entry = M.Tree(text)
+    if not entry.tree then return nil, entry.err, entry.pos end
+    tree = entry.tree
+  end
+  Lang.Python.rename = rename
+  local lines, chains = Lang.Python.Lines(tree)
+  Lang.Python.rename = nil
   if not itemString then return lines end
-  local subst = M.Subst()
+  local subst = M.Subst(extra)
   local formats = TSM.CustomSources()
   local values = {}
   local function V(node)
@@ -243,79 +263,279 @@ function M.SetTestItem(link)
 end
 
 -- ============================================================================
--- uvars: edit, save (+ reload), undo the last save
+-- Names
 -- ============================================================================
 
--- { { name, saved = text, edit = unsaved text or nil, ok, why, usedBy = { ... } }, ... } a-z
+local builtIns -- TSM's built-in price source names, as a set (read once a session)
+function M.BuiltIns()
+  if not builtIns then
+    builtIns = {}
+    for _, s in ipairs(TSM.PriceSources()) do builtIns[s.key:lower()] = true end
+  end
+  return builtIns
+end
+
+-- What a plain name in a cell means: an existing (or new, unsaved) source, a TSM built-in, or the uvar of that
+-- name ("saleratemin" -> "uvarsaleratemin"). nil when it's none of those.
+function M.Resolve(name)
+  local sources = M.Sources()
+  if sources[name] or M.drafts[name] or M.edits[name] or M.BuiltIns()[name] then return name end
+  local uvar = "uvar" .. name
+  if sources[uvar] or M.edits[uvar] then return uvar end
+end
+
+-- How a name reads in a cell: uvars without their prefix, unless that would mean something else
+function M.Rename(name)
+  if name:sub(1, 4) ~= "uvar" or #name <= 4 then return nil end
+  local short = name:sub(5)
+  if M.Sources()[short] or M.BuiltIns()[short] or Lang.FUNCTIONS[short] then return nil end
+  return short
+end
+
+-- Whether a new source can have this name: the TSM name, or nil + why
+function M.CheckNewName(name)
+  local n, why = Lang.TSMName(Lang.Trim(name or ""))
+  if not n then return nil, why end
+  if n == "" then return nil, "type a name" end
+  if M.Sources()[n] or M.drafts[n] then return nil, ("%s already exists"):format(n) end
+  if M.BuiltIns()[n] or Lang.FUNCTIONS[n] then return nil, ("%s is TSM's own name"):format(n) end
+  return n
+end
+
+-- ============================================================================
+-- The notebook: a cell per source (Python), Run, Save, Delete, New
+-- ============================================================================
+
+M.drafts = {} -- new sources not saved yet: name -> true
+M.cells = {} -- this session's cell text per source (kept while you switch between sources)
+
+-- The uvars a source reads, all the way down, each before anything that uses it: { { name, tree }, ... }
+function M.UvarsOf(name)
+  local sources, order, seen = M.Sources(), {}, {}
+  local function Visit(n)
+    if seen[n] then return end
+    seen[n] = true
+    local text = M.edits[n] or sources[n]
+    local entry = text and M.Tree(text)
+    if not (entry and entry.tree) then return end
+    for dep in pairs(Lang.Names(entry.tree)) do
+      if M.IsUvar(dep) and (sources[dep] or M.edits[dep]) then Visit(dep) end
+    end
+    if n ~= name then order[#order + 1] = { name = n, tree = entry.tree } end
+  end
+  Visit(name)
+  return order
+end
+
+-- The source as a cell: this session's edits, or built from TSM's string (its uvars on top)
+function M.Cell(name)
+  if M.cells[name] then return M.cells[name] end
+  if M.drafts[name] then return "# " .. name .. ": write its formula on the last line\n" end
+  local text = M.Sources()[name]
+  local entry = text and M.Tree(text)
+  if not (entry and entry.tree) then return "# TSM's text (it doesn't read cleanly):\n# " .. tostring(text) .. "\n" end
+  return Lang.Python.CellText(entry.tree, M.UvarsOf(name), M.Rename)
+end
+
+function M.SetCell(name, text)
+  M.cells[name] = text
+end
+
+-- Back to what's saved in TSM (a new source goes back to empty)
+function M.Revert(name)
+  M.cells[name] = nil
+end
+
+-- Runs a cell: compiles it, checks it with TSM (everything unsaved folded in), and with a test item works
+-- out the values. Returns { result, text (the TSM string it saves), uvars = { { name, py, text, status =
+-- "new" / "changed" / "same", old, usedBy, value }, ... }, valid, why, value, lines } or nil + why + line.
+function M.Run(name, cell, itemString)
+  local compiled, err, line = Lang.Python.Compile(cell, M.Resolve)
+  if not compiled then return nil, err, line end
+  local sources = M.Sources()
+  local run = { result = compiled.result, text = Lang.ToTSM(compiled.result), uvars = {}, pending = {} }
+  for _, u in ipairs(compiled.uvars) do
+    local text = Lang.ToTSM(u.tree)
+    local old = M.edits[u.name] or sources[u.name]
+    local users = {}
+    for _, other in ipairs(M.UsedBy(u.name)) do
+      if other ~= name then users[#users + 1] = other end
+    end
+    local status = not old and "new" or (old ~= text and "changed" or "same")
+    run.uvars[#run.uvars + 1] = { name = u.name, py = u.py, tree = u.tree, text = text, old = old, usedBy = users,
+      status = status, line = u.line }
+    if status ~= "same" then run.pending[u.name] = text end -- unchanged ones TSM already has
+  end
+  run.pending[name] = run.text
+  -- TSM checks the formula with every unsaved value in place (a new uvar isn't in TSM yet)
+  local subst = M.Subst(run.pending)
+  local expanded = Lang.ToTSM(compiled.result, function(n) if n ~= name then return subst and subst(n) end end)
+  local ok, why = TSM.IsPriceValid(expanded)
+  run.valid, run.why = ok and true or false, why
+  for _, u in ipairs(run.uvars) do
+    local uok, uwhy = TSM.IsPriceValid(Lang.ToTSM(u.tree, subst))
+    if not uok then run.valid, run.why = false, ("%s: %s"):format(u.name, tostring(uwhy)) break end
+  end
+  if itemString then
+    run.value = TSM.PriceValue(expanded, itemString)
+    for _, u in ipairs(run.uvars) do u.value = TSM.PriceValue(Lang.ToTSM(u.tree, subst), itemString) end
+    run.lines = M.View(compiled.result, itemString, run.pending, M.Rename)
+  else
+    run.lines = M.View(compiled.result, nil, nil, M.Rename)
+  end
+  return run
+end
+
+local function Writable()
+  local sources, why = TSM.WritableSources()
+  if not sources then return nil, why end
+  return sources
+end
+
+-- Writes { [name] = text or false (delete) } into TSM, remembering what was there for Undo.
+local function Write(changes, report)
+  local sources, why = Writable()
+  if not sources then return false, why end
+  local before = {}
+  for name, text in pairs(changes) do
+    before[name] = sources[name] or false
+    sources[name] = text or nil
+  end
+  M.db.global.lastSave = before
+  M.db.global.report = report
+  return true
+end
+
+-- Saves a run cell: the source and every uvar it assigns. true, or false + why. The caller reloads the UI.
+function M.Save(name, run)
+  if not run then return false, "Run it first." end
+  if not run.valid then return false, ("TSM won't take it: %s. Nothing was saved."):format(tostring(run.why)) end
+  local changes, names = { [name] = run.text }, { name }
+  for _, u in ipairs(run.uvars) do
+    if u.status ~= "same" then
+      changes[u.name] = u.text
+      names[#names + 1] = ("%s = %s"):format(u.name, u.text)
+    end
+  end
+  local ok, why = Write(changes, { what = "saved", names = names })
+  if not ok then return false, why end
+  M.drafts[name], M.cells[name] = nil, nil
+  for u in pairs(changes) do M.edits[u] = nil end
+  return true
+end
+
+-- Deletes a source (or uvar). true, or false + why. The caller reloads the UI.
+function M.Delete(name)
+  if M.drafts[name] and not M.Sources()[name] then
+    M.drafts[name], M.cells[name] = nil, nil
+    return true, "draft"
+  end
+  local ok, why = Write({ [name] = false }, { what = "deleted", names = { name } })
+  if not ok then return false, why end
+  M.cells[name], M.edits[name] = nil, nil
+  return true
+end
+
+-- Starts a new source (saved once its cell runs and you Save). The TSM name, or nil + why.
+function M.NewSource(name)
+  local n, why = M.CheckNewName(name)
+  if not n then return nil, why end
+  M.drafts[n] = true
+  return n
+end
+
+-- ============================================================================
+-- The uvar panel: change, add, delete (saved together with Save & Reload)
+-- ============================================================================
+
+-- { { name, saved = text or nil (new), edit = unsaved text or nil, ok, why, usedBy = { ... } }, ... } a-z,
+-- unsaved new ones included
 function M.Uvars()
-  local sources, out = M.Sources(), {}
-  for _, name in ipairs(M.Names().uvars) do
-    local edit = M.edits[name]
-    local ok, why = true, nil
-    if edit then ok, why = M.CheckValue(edit) end
-    out[#out + 1] = { name = name, saved = sources[name], edit = edit, ok = ok, why = why, usedBy = M.UsedBy(name) }
+  local sources, out, seen = M.Sources(), {}, {}
+  local names = M.Names().uvars
+  for name in pairs(M.edits) do
+    if M.IsUvar(name) and not sources[name] then names[#names + 1] = name end
+  end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    if not seen[name] then
+      seen[name] = true
+      local edit = M.edits[name]
+      local ok, why = true, nil
+      if edit then ok, why = M.CheckValue(edit) end
+      out[#out + 1] = { name = name, saved = sources[name], edit = edit, ok = ok, why = why, usedBy = M.UsedBy(name) }
+    end
   end
   return out
 end
 
--- Whether TSM accepts a value: true, or false + why (in plain words)
+-- Whether TSM accepts a value: true, or false + why (in plain words). Other unsaved values are folded in.
 function M.CheckValue(text)
   text = Lang.Trim(text or "")
   if text == "" then return false, "empty" end
   local tree, err = Lang.Parse(text)
   if not tree then return false, err end
-  local ok, tsmWhy = TSM.IsPriceValid(text)
+  local subst = M.Subst()
+  local ok, tsmWhy = TSM.IsPriceValid(Lang.ToTSM(tree, subst))
   if not ok then return false, tsmWhy or "TSM doesn't accept it" end
   return true
 end
 
--- An unsaved value for a uvar (the saved value, or blank, clears it)
+-- An unsaved value for a uvar (the saved value, or blank on an existing one, clears it)
 function M.SetEdit(name, text)
   text = Lang.Trim(text or ""):lower()
   local saved = M.Sources()[name]
-  if text == "" or text == saved then
+  if (text == "" and saved) or text == saved then
     M.edits[name] = nil
   else
-    M.edits[name] = text
+    M.edits[name] = text ~= "" and text or nil
   end
+end
+
+-- Adds a new uvar (unsaved until Save & Reload). The uvar name, or nil + why.
+function M.AddUvar(name, value)
+  local n, why = Lang.UvarName(Lang.Trim(name or ""))
+  if not n then return nil, why end
+  if n == "uvar" then return nil, "type a name" end
+  if M.Sources()[n] or M.edits[n] then return nil, ("%s already exists"):format(n) end
+  local ok, vwhy = M.CheckValue(value)
+  if not ok then return nil, vwhy end
+  M.edits[n] = Lang.Trim(value):lower()
+  return n
 end
 
 function M.HasEdits()
   return next(M.edits) ~= nil
 end
 
--- Saves every unsaved uvar value into TSM. true, or false + why. The caller reloads the UI.
+-- Saves every unsaved uvar value (changed and new) into TSM. true, or false + why. The caller reloads the UI.
 function M.SaveEdits()
   if not M.HasEdits() then return false, "Nothing to save." end
+  local changes, names = {}, {}
   for name, text in pairs(M.edits) do
     local ok, why = M.CheckValue(text)
     if not ok then return false, ("%s: %s. Nothing was saved."):format(name, tostring(why)) end
-  end
-  local sources, why = TSM.WritableSources()
-  if not sources then return false, why end
-  local before, names = {}, {}
-  for name, text in pairs(M.edits) do
-    before[name] = sources[name]
-    sources[name] = text
+    changes[name] = text
     names[#names + 1] = ("%s = %s"):format(name, text)
   end
   table.sort(names)
-  M.db.global.lastSave = before
-  M.db.global.report = { what = "saved", names = names }
+  local ok, why = Write(changes, { what = "saved", names = names })
+  if not ok then return false, why end
   M.edits = {}
   return true
 end
 
--- Puts back the values from before the last Save. true, or false + why. The caller reloads the UI.
+-- Puts back everything from before the last save or delete (new ones are removed again). true, or false +
+-- why. The caller reloads the UI.
 function M.UndoLastSave()
   local before = M.db.global.lastSave
   if type(before) ~= "table" or not next(before) then return false, "No save to undo." end
-  local sources, why = TSM.WritableSources()
+  local sources, why = Writable()
   if not sources then return false, why end
   local names = {}
   for name, text in pairs(before) do
-    sources[name] = text
-    names[#names + 1] = ("%s = %s"):format(name, tostring(text))
+    sources[name] = text or nil
+    names[#names + 1] = text and ("%s = %s"):format(name, tostring(text)) or (name .. " removed")
   end
   table.sort(names)
   M.db.global.lastSave = nil
@@ -329,7 +549,8 @@ function M.SayReport()
   if type(r) ~= "table" then return end
   M.db.global.report = nil
   local list = type(r.names) == "table" and table.concat(r.names, ", ") or ""
-  M:Print((r.what == "undone" and "Undid the last save: %s." or "Saved %s."):format(list))
+  local fmt = r.what == "undone" and "Undid the last save: %s." or (r.what == "deleted" and "Deleted %s." or "Saved %s.")
+  M:Print(fmt:format(list))
 end
 
 -- ============================================================================
