@@ -15,6 +15,8 @@ local TSM = Core.TSM
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button) / "live" (whenever
 --     the bags change)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
+--   global.order = { section key, ... }: the player's section order (nil = the default; sections it doesn't
+--     list keep their default spot after the listed ones)
 -- ============================================================================
 
 local M = Core:NewModule("TSMBags", {
@@ -43,27 +45,68 @@ function M.OtherBagAddon()
 end
 
 -- ============================================================================
--- Sections, in the order they're shown. `check` is the order they're matched in (lowest first): an item
--- goes in the first one that matches, so keys, quest items and DNS always win, Vendor beats DE and AH (like
--- Group Mail Fix), and soulbound gear never lands in AH. Rules: source = a TSM source (> 0 = in), groups =
--- TSM group names (any level of the item's group path), grouped / ungrouped, quest, keyItems, boundGear.
+-- Sections, in the default order they're shown (the player can reorder them). `check` is the order
+-- they're matched in (lowest first): an item goes in the first one that matches, so keys and quest items
+-- always win, equipment set items and soulbound gear go to Equipment (unless flagged for DE), DNS beats
+-- every flag, and Vendor beats DE and AH (like Group Mail Fix). Rules: source = a TSM source (> 0 = in),
+-- groups = TSM group names (any level of the item's group path), grouped / ungrouped, quest, keyItems,
+-- gear (equipment set items + soulbound weapons / armor not flagged by the "de" section). empty = where the
+-- empty slots go; small = smaller buttons; fallback = where an item goes if nothing matches.
 -- ============================================================================
 
 M.DEFAULT_SECTIONS = {
+  { key = "gear", label = "Equipment", gear = true, check = 3 },
+  { key = "dns", label = "DNS", groups = { "DNS" }, check = 4 },
   { key = "ah", label = "AH", source = "zpostaucnow", check = 7 },
-  { key = "de", label = "Disenchant", source = "zdenow", check = 5 },
-  { key = "vendor", label = "Vendor", source = "zvendornow", check = 4 },
-  { key = "gear", label = "Soulbound gear", boundGear = true, check = 6 },
+  { key = "de", label = "Disenchant", source = "zdenow", check = 6 },
+  { key = "vendor", label = "Vendor", source = "zvendornow", check = 5 },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
-  { key = "keys", label = "Keys", keyItems = true, check = 1 },
-  { key = "dns", label = "DNS", groups = { "DNS" }, check = 3 },
-  { key = "ungrouped", label = "Ungrouped", ungrouped = true, check = 9 },
+  { key = "ungrouped", label = "Ungrouped", ungrouped = true, check = 9, fallback = true },
+  { key = "empty", label = "Empty", empty = true },
+  { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
-M.EMPTY_LABEL = "Empty"
 
+local byKey = {}
+for _, s in ipairs(M.DEFAULT_SECTIONS) do byKey[s.key] = s end
+
+-- The sections in the player's order
 function M.Sections()
-  return M.DEFAULT_SECTIONS
+  local saved = M.db and M.db.global.order
+  if type(saved) ~= "table" then return M.DEFAULT_SECTIONS end
+  local out, seen = {}, {}
+  for _, key in ipairs(saved) do
+    if byKey[key] and not seen[key] then
+      out[#out + 1] = byKey[key]
+      seen[key] = true
+    end
+  end
+  for _, s in ipairs(M.DEFAULT_SECTIONS) do
+    if not seen[s.key] then out[#out + 1] = s end
+  end
+  return out
+end
+
+-- Moves a section one place up (-1) or down (+1); saved right away
+function M.MoveSection(key, delta)
+  local list = {}
+  for i, s in ipairs(M.Sections()) do list[i] = s.key end
+  for i, k in ipairs(list) do
+    if k == key then
+      local j = i + delta
+      if j < 1 or j > #list then return false end
+      list[i], list[j] = list[j], list[i]
+      M.db.global.order = list
+      M.order = nil -- the on-screen order is kept per section position: start fresh
+      return true
+    end
+  end
+  return false
+end
+
+function M.ResetOrder()
+  M.db.global.order = nil
+  M.order = nil
 end
 
 local flagCache = {} -- source -> itemString -> true / false, cleared each time the bags are sorted
@@ -100,7 +143,11 @@ local GEAR = { [2] = true, [4] = true } -- Weapon, Armor
 local function Matches(section, item)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
-  if section.boundGear and item.isBound and GEAR[item.classID] then return true end
+  if section.gear then
+    if item.inSet then return true end
+    local de = byKey.de and byKey.de.source
+    if item.isBound and GEAR[item.classID] and not (de and Flagged(de, item.itemString)) then return true end
+  end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.ungrouped and not item.group then return true end
   if section.grouped and item.group then return true end
@@ -108,25 +155,49 @@ local function Matches(section, item)
   return false
 end
 
--- Section indexes in the order they're matched
+-- Section indexes in the order they're matched (the empty-slots spot never matches an item)
 local function CheckOrder(sections)
   local idx = {}
-  for i in ipairs(sections) do idx[i] = i end
-  table.sort(idx, function(a, b)
-    local ca, cb = sections[a].check or a, sections[b].check or b
-    if ca ~= cb then return ca < cb end
-    return a < b
-  end)
+  for i, s in ipairs(sections) do
+    if s.check then idx[#idx + 1] = i end
+  end
+  table.sort(idx, function(a, b) return sections[a].check < sections[b].check end)
   return idx
 end
 
--- The index of the section an item goes in (the last one shown if none match)
+-- The index of the section an item goes in (the fallback one if none match)
 function M.SectionOf(item, sections)
   sections = sections or M.Sections()
   for _, i in ipairs(CheckOrder(sections)) do
     if Matches(sections[i], item) then return i end
   end
+  for i, s in ipairs(sections) do
+    if s.fallback then return i end
+  end
   return #sections
+end
+
+-- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true }
+function M.SetSlots()
+  local out = {}
+  local sets = C_EquipmentSet
+  if not (sets and sets.GetEquipmentSetIDs and sets.GetItemLocations) then return out end
+  for _, setID in ipairs(sets.GetEquipmentSetIDs() or {}) do
+    for _, loc in pairs(sets.GetItemLocations(setID) or {}) do
+      if type(loc) == "number" and loc ~= -1 and loc ~= 0 and loc ~= 1 then
+        local bags, slot, bag
+        if EquipmentManager_GetLocationData then
+          local d = EquipmentManager_GetLocationData(loc)
+          if type(d) == "table" then bags, slot, bag = d.isBags, d.slot, d.bag end
+        elseif EquipmentManager_UnpackLocation then
+          local r = { EquipmentManager_UnpackLocation(loc) } -- player, bank, bags, voidStorage, slot, bag
+          bags, slot, bag = r[3], r[5], r[6]
+        end
+        if bags and bag and slot then out[bag .. ":" .. slot] = true end
+      end
+    end
+  end
+  return out
 end
 
 -- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
@@ -165,6 +236,7 @@ local CLASS_ORDER = {
 M.CLASS_ORDER = CLASS_ORDER
 
 function M.Before(a, b)
+  if a.inSet ~= b.inSet then return a.inSet end -- equipment set items first
   if a.rank ~= b.rank then return a.rank < b.rank end
   if a.subclassID ~= b.subclassID then return a.subclassID < b.subclassID end
   if a.quality ~= b.quality then return a.quality > b.quality end
@@ -227,6 +299,7 @@ end
 function M.Scan()
   local scan = { items = {}, byKey = {}, empty = {}, free = 0, reagentFree = 0, slots = 0 }
   local reagentEmpty = {}
+  local inSet = M.SetSlots()
   for _, bag in ipairs(M.BagIDs()) do
     local n = C_Container.GetContainerNumSlots(bag) or 0
     for slot = 1, n do
@@ -234,6 +307,7 @@ function M.Scan()
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
+        item.inSet = inSet[item.key] or false
         scan.items[#scan.items + 1] = item
         scan.byKey[item.key] = item
       elseif M.IsReagentBag(bag) then

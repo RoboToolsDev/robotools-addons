@@ -20,8 +20,9 @@ function M.CreateOptions()
   anchor = page:Header(status, "How to use it")
   anchor = page:Text(anchor,
     "- |cffffd100B|r opens it, like your normal bags.\n" ..
-    "- Sections: AH, Disenchant, Vendor (from your TSM flag sources), Soulbound gear, Other, Quest, Keys, " ..
-    "DNS, Ungrouped, then your empty slots.\n" ..
+    "- Sections: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your TSM " ..
+    "flag sources), Other, Quest, Ungrouped, empty slots, Keys. Reorder them below.\n" ..
+    "- Hover your gold to see every character's on this realm and faction.\n" ..
     "- |cffffd100Search|r darkens everything else. |cffffd100Sort|r orders each section by item type.\n" ..
     "|cff999999Items never move in your real bags.|r", nil, -6)
 
@@ -49,5 +50,52 @@ function M.CreateOptions()
   note:ClearAllPoints()
   note:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -44)
   note:SetText("Between sorts, new items go at the end of their section, so nothing moves under your cursor.")
+
+  -- Section order (saves right away)
+  anchor = page:Header(note, "Section order")
+  anchor = page:Note(anchor, "The order sections show in your bags. Keys use smaller squares.")
+  local rows = {}
+  local function Moved()
+    page:Reload()
+    if M.IsOpen and M.IsOpen() then M.Refresh(true) end
+  end
+  for i = 1, #M.DEFAULT_SECTIONS do
+    local row = CreateFrame("Frame", nil, page.panel)
+    row:SetSize(400, 24)
+    row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, i == 1 and -8 or -2)
+    row.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
+    row.label:SetWidth(180)
+    row.label:SetJustifyH("LEFT")
+    row.up = Options.SmallButton(row, "Up", 60)
+    row.up:SetPoint("LEFT", row, "LEFT", 190, 0)
+    row.down = Options.SmallButton(row, "Down", 60)
+    row.down:SetPoint("LEFT", row.up, "RIGHT", 4, 0)
+    row.up:SetScript("OnClick", Core.Guard(M, "moving a bag section", function()
+      if M.MoveSection(row.key, -1) then Moved() end
+    end))
+    row.down:SetScript("OnClick", Core.Guard(M, "moving a bag section", function()
+      if M.MoveSection(row.key, 1) then Moved() end
+    end))
+    rows[i], anchor = row, row
+  end
+  page.orderRows = rows
+  local reset = Options.SmallButton(page.panel, "Reset order", 120)
+  reset:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  reset:SetScript("OnClick", Core.Guard(M, "resetting the bag section order", function()
+    M.ResetOrder()
+    Moved()
+  end))
+  page.resetOrder = reset
+  page:Loader(function()
+    local sections = M.Sections()
+    for i, row in ipairs(rows) do
+      local s = sections[i]
+      row.key = s and s.key
+      row.label:SetText(s and ("%d. %s"):format(i, s.label) or "")
+      row.up:SetEnabled(i > 1)
+      row.down:SetEnabled(i < #sections)
+    end
+  end)
   page:Register()
 end

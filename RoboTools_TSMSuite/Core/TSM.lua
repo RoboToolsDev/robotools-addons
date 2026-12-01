@@ -123,6 +123,27 @@ function TSM.WritableFormats()
   return formats
 end
 
+-- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
+-- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it
+-- differently.
+function TSM.CharacterGold(realmFaction)
+  local out = {}
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  if not db or type(realmFaction) ~= "string" then return out end
+  local suffix = " - " .. realmFaction .. "@internalData@money"
+  for key, copper in pairs(db) do
+    if type(key) == "string" and type(copper) == "number" and key:sub(1, 2) == "s@"
+      and key:sub(-#suffix) == suffix then
+      out[#out + 1] = { name = key:sub(3, -#suffix - 1), copper = copper }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.copper ~= b.copper then return a.copper > b.copper end
+    return a.name < b.name
+  end)
+  return out
+end
+
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
 function TSM.Money(copper)
   local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
