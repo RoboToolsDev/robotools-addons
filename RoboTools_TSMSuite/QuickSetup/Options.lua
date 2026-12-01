@@ -78,45 +78,34 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
   "current setup is backed up first.\n\nYour UI will reload."
 
 local function Popups()
-  local function Popup(name, text, accept, fn)
-    StaticPopupDialogs[name] = {
-      text = text, button1 = accept or ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
-      OnAccept = fn,
-    }
-  end
-  local function ApplyThen(what, apply)
-    return function(...)
-      local args = { ... }
-      Core.SafeCall(M, what, function()
-        local ok, why = apply(unpack(args))
-        if ok then ReloadUI() else M:Print(why) end
-      end)
+  local Confirm = Core.UI.Confirm
+  -- Runs apply(popup, data); reloads when it worked, else says why
+  local function ApplyThen(apply)
+    return function(popup, data)
+      local ok, why = apply(popup, data)
+      if ok then ReloadUI() else M:Print(why) end
     end
   end
-  Popup("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE, nil,
-    ApplyThen("applying the RoboTools Preferred TSM Settings", function() return M.Apply() end))
-  Popup("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE, nil,
-    ApplyThen("applying an imported TSM setup", function()
+  Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,
+    ApplyThen(function() return M.Apply() end),
+    { module = M, context = "applying the RoboTools Preferred TSM Settings" })
+  Confirm("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
+    ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
-    end))
-  Popup("ROBOTOOLS_QS_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your current "
-    .. "setup is backed up first.\n\nYour UI will reload.", nil,
-    ApplyThen("restoring a TSM backup", function(_, index) return M.Restore(index) end))
-  Popup("ROBOTOOLS_QS_DELETE", "Delete backup \"%s\"?", DELETE or "Delete", function(_, index)
-    Core.SafeCall(M, "deleting a TSM backup", function()
-      M.Delete(index)
-      if M.page then M.page:Reload() end
-    end)
-  end)
-  Popup("ROBOTOOLS_QS_RENAME", "Rename backup \"%s\":", nil, function(self, index)
-    Core.SafeCall(M, "renaming a TSM backup", function()
-      local box = self and (self.editBox or self.EditBox)
-      M.Rename(index, box and box:GetText() or "")
-      if M.page then M.page:Reload() end
-    end)
-  end)
-  StaticPopupDialogs.ROBOTOOLS_QS_RENAME.hasEditBox = true
+    end), { module = M, context = "applying an imported TSM setup" })
+  Confirm("ROBOTOOLS_QS_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
+    .. "current setup is backed up first.\n\nYour UI will reload.",
+    ApplyThen(function(_, index) return M.Restore(index) end), { module = M, context = "restoring a TSM backup" })
+  Confirm("ROBOTOOLS_QS_DELETE", "Delete backup \"%s\"?", function(_, index)
+    M.Delete(index)
+    if M.page then M.page:Reload() end
+  end, { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" })
+  Confirm("ROBOTOOLS_QS_RENAME", "Rename backup \"%s\":", function(popup, index)
+    local box = popup and (popup.editBox or popup.EditBox)
+    M.Rename(index, box and box:GetText() or "")
+    if M.page then M.page:Reload() end
+  end, { editBox = true, module = M, context = "renaming a TSM backup" })
 end
 
 -- The paste box for importing: the core's text window, with Import and a status line under the box

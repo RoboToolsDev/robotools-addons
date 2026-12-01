@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
-local TSM, Theme = Core.TSM, Core.Theme
+local TSM = Core.TSM
 local MAX_ATTACH = M.MAX_ATTACH
 
 M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCESS / MAIL_FAILED
@@ -251,35 +251,21 @@ function M.SendBatch(kind)
     left > 0 and (" %d left, click again."):format(left) or ""))
 end
 
--- What the next click mails (first MAX_ATTACH stacks), grouped by item
-local function AddBatchLines(tt, list)
+-- What the next click mails (its first MAX_ATTACH stacks), one entry per item in bag order:
+-- { { link, count = all stacks added up, stacks = how many stacks }, ... }, then how many stacks wait for
+-- later clicks
+function M.NextBatch(list)
   local batch = math.min(#list, MAX_ATTACH)
-  local order, totals, stacks = {}, {}, {}
+  local order, byLink = {}, {}
   for i = 1, batch do
     local link = list[i].link
-    if not totals[link] then order[#order + 1] = link end
-    totals[link] = (totals[link] or 0) + list[i].count
-    stacks[link] = (stacks[link] or 0) + 1
+    local e = byLink[link]
+    if not e then
+      e = { link = link, count = 0, stacks = 0 }
+      byLink[link] = e
+      order[#order + 1] = e
+    end
+    e.count, e.stacks = e.count + list[i].count, e.stacks + 1
   end
-  tt:AddLine(("This mail (%d of %d stacks):"):format(batch, #list), Theme.Color("accent"))
-  for _, link in ipairs(order) do
-    local extra = stacks[link] > 1 and (" %s(%d stacks)|r"):format(Theme.Code("textDim"), stacks[link]) or ""
-    tt:AddLine(("%s x%d%s"):format(link, totals[link], extra), Theme.Color("text"))
-  end
-  local left = #list - batch
-  if left > 0 then
-    tt:AddLine(("+%d more stacks on the next click(s)"):format(left), Theme.Color("textDim"))
-  end
-end
-
--- Send button tooltip: this mail, plus how many of this kind's stacks are held back with -
-function M.AddSendPreview(tt, list, held)
-  if #list == 0 then
-    tt:AddLine("Nothing to send in this tab.", Theme.Color("textDim"))
-  else
-    AddBatchLines(tt, list)
-  end
-  if held > 0 then
-    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), Theme.Color("textDim"))
-  end
+  return order, #list - batch
 end

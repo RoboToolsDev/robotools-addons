@@ -66,6 +66,12 @@ local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 local Theme = Core.Theme
+local SIZE = Theme.SIZE
+
+-- The width a list gets inside a window `width` wide: padding on the left, the scrollbar's gutter on the right
+function UI.ListWidth(width)
+  return width - SIZE.pad - SIZE.gutter
+end
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
@@ -179,7 +185,7 @@ function UI.Button(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
   if template then templates = templates and (templates .. "," .. template) or template end
   local b = CreateFrame("Button", nil, parent, templates)
-  b:SetSize(width, height or 22)
+  b:SetSize(width, height or SIZE.button)
   local label = b:CreateFontString(nil, "ARTWORK")
   Theme.Text(label, "title")
   label:SetPoint("CENTER", 0, 0)
@@ -236,7 +242,7 @@ function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
   tex:SetTexture(UI.ICON_FILE)
   tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
-  tex:SetSize(14, 14)
+  tex:SetSize(SIZE.icon, SIZE.icon)
   tex.icon = name
   icons[tex] = role or "text"
   tex:SetVertexColor(Theme.Color(icons[tex]))
@@ -249,9 +255,9 @@ end)
 -- (TSM's checkmark on the choice). A pick, Esc-less click anywhere else, or hiding the box closes it.
 -- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
 -- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
-local DD_ROW_H = 22
+local DD_ROW_H = SIZE.button
 function UI.Dropdown(parent, opts)
-  local dd = UI.Button(parent, opts.width or 120, 22)
+  local dd = UI.Button(parent, opts.width or 120)
   dd.items = opts.items
   dd.label:ClearAllPoints()
   dd.label:SetPoint("LEFT", dd, "LEFT", 8, 0)
@@ -597,6 +603,26 @@ function UI.RelayoutPanels()
 end
 
 -- ============================================================================
+-- Confirm popup: the game's yes / no box, set up once under `name`; show it with
+-- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
+-- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
+-- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
+-- context = what accepting does, in plain words ("deleting a backup") }.
+-- ============================================================================
+
+function UI.Confirm(name, text, onAccept, opts)
+  opts = opts or {}
+  StaticPopupDialogs[name] = {
+    text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
+    timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
+    OnAccept = function(popup, data)
+      Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
+    end,
+  }
+  return StaticPopupDialogs[name]
+end
+
+-- ============================================================================
 -- Text window: a movable TSM-style window with a title, a hint line, the TSM close X and a big text box
 -- (TSM's font, a thin scrollbar). UI.TextWindow(name, opts) makes one (Esc closes it):
 --   opts = { width (620), height (420), title, hint, readOnly = true (typing puts win.text back),
@@ -698,13 +724,13 @@ end
 -- module = M, for error messages.
 function UI.TabBar(parent, tabs, onSelect, module)
   local bar = CreateFrame("Frame", nil, parent)
-  bar:SetHeight(22)
+  bar:SetHeight(SIZE.button)
   bar.buttons = {}
   local n = #tabs
   for i, tab in ipairs(tabs) do
     local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
     b.key = tab.key
-    b:SetHeight(22)
+    b:SetHeight(SIZE.button)
     b.text = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(tab.label)
