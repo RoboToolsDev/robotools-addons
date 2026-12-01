@@ -1,5 +1,5 @@
--- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Shift+right-click an item), and the small
--- group box while Ctrl+Shift is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
+-- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Alt+right-click an item), and the small
+-- group box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
 -- (the module's logic); this file never touches TSM.
 
 local _, ns = ...
@@ -310,11 +310,11 @@ function M.ClosePicker()
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
 
--- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Shift held, Alt not. The one place that says
--- which keys; the hover box and the click both ask this.
+-- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
+-- The one place that says which keys; the hover box and the click both ask this.
 local function KeysHeld()
-  return IsControlKeyDown ~= nil and IsControlKeyDown() and IsShiftKeyDown ~= nil and IsShiftKeyDown()
-    and not (IsAltKeyDown and IsAltKeyDown()) and true or false
+  return IsControlKeyDown ~= nil and IsControlKeyDown() and IsAltKeyDown ~= nil and IsAltKeyDown()
+    and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
 end
 
 -- The keys + right button only; plain clicks and other modifiers are left alone
@@ -398,8 +398,8 @@ local function ShowFocus(link)
   M.PlaceCompareTooltips()
 end
 
--- The game's "currently equipped" comparison tooltips (Shift is one of our keys, and Shift shows them on
--- gear). They hang off the normal tooltip, which is hidden under our box and sits somewhere else, so while
+-- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
+-- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits somewhere else, so while
 -- our box is up they line up against it instead: on its side away from the item, along the same edge.
 -- The game re-places them whenever the tooltip refreshes, so this runs every frame the box is up.
 local COMPARE_GAP = 2
