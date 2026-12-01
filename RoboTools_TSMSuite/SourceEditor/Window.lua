@@ -1,26 +1,27 @@
--- Source Editor: the window. Left: Variables (the uvar panel) and every custom source, with a search box.
--- Right: the uvar panel, or the picked source in Python with each line's value for the test item.
+-- Source Editor: the window. Left: Variables (the uvar panel), every custom source, search, + New.
+-- Right: the uvar panel, or the picked source as a notebook cell (Python): Run, Save & Reload, Revert,
+-- Delete, Copy as TSM, a test item, and Run's output (the value, what it saves, uvar changes, each line's value).
 -- TSM look (Core.Theme). Esc or the X closes it; drag the title to move it.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.SourceEditor
 local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
 
-local W, H = 900, 560
+local W, H = 920, 600
 local LIST_W, ROW_H, CODE_ROW_H, UVAR_ROW_H, INDENT = 200, 20, 17, 26, 14
+local PANE_W = W - LIST_W - 38
 local VALUE_W = 220
-local GOLD, DIM, ERR = "|cffffd100", "|cff999999", "|cffff6060"
+local GOLD, DIM, ERR, OK = "|cffffd100", "|cff999999", "|cffff6060", "|cff4ff720"
 local VARIABLES = "\001variables" -- the list entry for the uvar panel
 
 local win
 local selected = VARIABLES
 M.VARIABLES = VARIABLES
 
--- Light syntax colors for the Python view: keywords gold, numbers / money soft blue
+-- Light syntax colors for the breakdown: keywords gold
 local function Color(text)
-  text = text:gsub("^(if )", GOLD .. "%1|r"):gsub("^(else)", GOLD .. "%1|r"):gsub("( if )", GOLD .. "%1|r")
-    :gsub("( else )", GOLD .. "%1|r"):gsub("None", GOLD .. "None|r")
-  return text
+  return (text:gsub("^(if )", GOLD .. "%1|r"):gsub("^(else)", GOLD .. "%1|r"):gsub("( if )", GOLD .. "%1|r")
+    :gsub("( else )", GOLD .. "%1|r"):gsub("None", GOLD .. "None|r"))
 end
 
 local function EditBox(parent, width)
@@ -33,6 +34,55 @@ local function EditBox(parent, width)
   box:SetTextColor(Theme.Color("text"))
   box:SetTextInsets(6, 6, 0, 0)
   return box
+end
+
+local function Button(parent, text, width)
+  local b = UI.Button(parent, width, 22)
+  b:SetText(text)
+  return b
+end
+
+-- ============================================================================
+-- Popups: new source, delete
+-- ============================================================================
+
+StaticPopupDialogs.ROBOTOOLS_SE_NEW = {
+  text = "Name for the new custom source (letters only):",
+  button1 = ACCEPT, button2 = CANCEL, hasEditBox = true, timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function(self)
+    Core.SafeCall(M, "starting a new source", function()
+      local box = self and (self.editBox or self.EditBox)
+      local name, why = M.NewSource(box and box:GetText() or "")
+      if not name then
+        M:Print(why)
+        return
+      end
+      M.Select(name)
+    end)
+  end,
+}
+StaticPopupDialogs.ROBOTOOLS_SE_DELETE = {
+  text = "Delete %s from TSM?%s\n\nYour UI will reload. Undo last save puts it back.",
+  button1 = DELETE or "Delete", button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function(_, name)
+    Core.SafeCall(M, "deleting a source", function()
+      local ok, why = M.Delete(name)
+      if not ok then
+        M:Print(why)
+      elseif why == "draft" then
+        M.Select(nil)
+      else
+        ReloadUI()
+      end
+    end)
+  end,
+}
+
+-- Asks before deleting, naming the sources that use it
+function M.AskDelete(name)
+  local users = M.UsedBy(name)
+  local warn = #users > 0 and ("\n\n" .. ERR .. "Used by: " .. table.concat(users, ", ") .. ". They'll stop working.|r") or ""
+  StaticPopup_Show("ROBOTOOLS_SE_DELETE", name, warn, name)
 end
 
 -- ============================================================================
@@ -62,10 +112,7 @@ local function ListRow(i)
   end)
   row:SetScript("OnLeave", function(self) if self.key ~= selected then self.hl:Hide() end end)
   row:SetScript("OnClick", Core.Guard(M, "picking a source", function(self)
-    if self.key then
-      selected = self.key
-      M.Redraw()
-    end
+    if self.key then M.Select(self.key) end
   end))
   listRows[i] = row
   return row
@@ -78,7 +125,9 @@ local function DrawList()
     { header = true, text = "Custom sources" } }
   for _, list in ipairs({ names.uvars, names.others }) do
     for _, name in ipairs(list) do
-      if filter == "" or name:find(filter, 1, true) then entries[#entries + 1] = { key = name, text = name } end
+      if filter == "" or name:find(filter, 1, true) then
+        entries[#entries + 1] = { key = name, text = name .. (M.drafts[name] and (DIM .. "  new|r") or "") }
+      end
     end
   end
   for i, e in ipairs(entries) do
@@ -102,7 +151,7 @@ local function DrawList()
 end
 
 -- ============================================================================
--- Right: a source's lines
+-- Right: the notebook cell and Run's output
 -- ============================================================================
 
 local codeRows = {}
@@ -111,7 +160,7 @@ M.codeRows = codeRows
 local function CodeRow(i)
   if codeRows[i] then return codeRows[i] end
   local row = CreateFrame("Frame", nil, win.codeChild)
-  row:SetSize(W - LIST_W - 50, CODE_ROW_H)
+  row:SetSize(PANE_W - 12, CODE_ROW_H)
   row.code = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.code:SetJustifyH("LEFT")
   row.code:SetWordWrap(false)
@@ -124,25 +173,8 @@ local function CodeRow(i)
   return row
 end
 
-local function DrawSource(name)
-  local text = M.Sources()[name]
-  win.uvarPane:Hide()
-  win.sourcePane:Show()
-  win.title2:SetText(name)
-  win.raw:SetText(DIM .. (text or "") .. "|r")
-  local link, itemString = M.TestItem()
-  win.testIcon:SetTexture(itemString and Core.Item.Icon(itemString) or nil)
-  win.testText:SetText(link and ("Test item: " .. link) or (DIM .. "Shift-click an item, or drop one here, to see values.|r"))
-  win.clearTest:SetShown(link ~= nil)
-  local lines, err, pos = M.View(text or "", itemString)
-  if not lines then
-    for _, row in ipairs(codeRows) do row:Hide() end
-    win.codeError:SetText(ERR .. ("TSM won't read this source: %s (at character %d)."):format(tostring(err), pos or 0) .. "|r")
-    UI.SetListHeight(win.codeScroll, win.codeChild, 40)
-    win.lines = nil
-    return
-  end
-  win.codeError:SetText("")
+local function ShowLines(lines)
+  lines = lines or {}
   for i, line in ipairs(lines) do
     local row = CodeRow(i)
     row:ClearAllPoints()
@@ -160,6 +192,66 @@ local function DrawSource(name)
   win.lines = lines
 end
 
+-- The output text for a run: the value, what it saves, and each uvar it adds or changes
+local function RunText(run)
+  local formats = TSM.CustomSources()
+  local out = {}
+  local _, itemString = M.TestItem()
+  if itemString then
+    out[#out + 1] = GOLD .. "Value:|r " .. M.Format(run.value, M.Kind(run.result, formats))
+  end
+  out[#out + 1] = GOLD .. "Saves as:|r " .. DIM .. run.text .. "|r"
+  for _, u in ipairs(run.uvars) do
+    local status
+    if u.status == "new" then
+      status = OK .. "new|r"
+    elseif u.status == "changed" then
+      status = GOLD .. "was " .. tostring(u.old) .. "|r"
+    else
+      status = DIM .. "unchanged|r"
+    end
+    local shared = (#u.usedBy > 0 and u.status ~= "same") and (ERR .. "  also changes " .. table.concat(u.usedBy, ", ") .. "|r") or ""
+    local value = itemString and ("  = " .. M.Format(u.value, M.Kind(u.tree, formats))) or ""
+    out[#out + 1] = ("%s = %s  %s%s%s"):format(u.name, u.text, status, value, shared)
+  end
+  if not run.valid then out[#out + 1] = ERR .. "TSM won't take it: " .. tostring(run.why) .. "|r" end
+  return table.concat(out, "\n")
+end
+
+-- Runs the cell on screen and shows the output
+function M.RunCell()
+  if not win or selected == VARIABLES then return end
+  local cell = win.cell:GetText() or ""
+  M.SetCell(selected, cell)
+  local _, itemString = M.TestItem()
+  local run, err, line = M.Run(selected, cell, itemString)
+  win.run, win.runCell = run, cell
+  if not run then
+    win.output:SetText(ERR .. ("Line %s: %s"):format(tostring(line or "?"), tostring(err)) .. "|r")
+    ShowLines({})
+  else
+    win.output:SetText(RunText(run))
+    ShowLines(run.lines)
+  end
+  win.save:SetEnabled(run ~= nil and run.valid and TSM.WritableSources() ~= nil)
+end
+
+local function DrawSource(name)
+  win.uvarPane:Hide()
+  win.sourcePane:Show()
+  win.title2:SetText(name .. (M.drafts[name] and (DIM .. "  new, not saved yet|r") or ""))
+  local link, itemString = M.TestItem()
+  win.testIcon:SetTexture(itemString and Core.Item.Icon(itemString) or nil)
+  win.testText:SetText(link and ("Test item: " .. link) or (DIM .. "Shift-click an item, or drop one here, to see values.|r"))
+  win.clearTest:SetShown(link ~= nil)
+  if win.cellFor ~= name or win.cell:HasFocus() ~= true then
+    win.cell:SetText(M.Cell(name))
+    win.cellFor = name
+  end
+  win.delete:SetEnabled(TSM.WritableSources() ~= nil or M.drafts[name] ~= nil)
+  M.RunCell()
+end
+
 -- ============================================================================
 -- Right: the uvar panel
 -- ============================================================================
@@ -170,7 +262,7 @@ M.uvarRows = uvarRows
 local function UvarRow(i)
   if uvarRows[i] then return uvarRows[i] end
   local row = CreateFrame("Frame", nil, win.uvarChild)
-  row:SetSize(W - LIST_W - 50, UVAR_ROW_H)
+  row:SetSize(PANE_W - 12, UVAR_ROW_H)
   row.name = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.name:SetPoint("LEFT", 4, 0)
   row.name:SetWidth(170)
@@ -185,14 +277,25 @@ local function UvarRow(i)
   row.box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   row.box:SetScript("OnEscapePressed", function(self)
     if row.uvar then
-      M.SetEdit(row.uvar, nil)
+      M.SetEdit(row.uvar, M.Sources()[row.uvar] or "")
       M.Redraw()
     end
     self:ClearFocus()
   end)
+  row.delete = Button(row, "x", 24)
+  row.delete:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+  row.delete:SetScript("OnClick", Core.Guard(M, "deleting a uvar", function()
+    if not row.uvar then return end
+    if not M.Sources()[row.uvar] then -- an unsaved new one: just drop it
+      M.edits[row.uvar] = nil
+      M.Redraw()
+      return
+    end
+    M.AskDelete(row.uvar)
+  end))
   row.info = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   row.info:SetPoint("LEFT", row.box, "RIGHT", 10, 0)
-  row.info:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+  row.info:SetPoint("RIGHT", row.delete, "LEFT", -6, 0)
   row.info:SetJustifyH("LEFT")
   row.info:SetWordWrap(false)
   uvarRows[i] = row
@@ -207,21 +310,24 @@ function M.RefreshUvarState()
   for i, u in ipairs(uvars) do
     local row = uvarRows[i]
     if row then
+      local used = DIM .. "used by " .. (#u.usedBy > 0 and table.concat(u.usedBy, ", ") or "nothing") .. "|r"
       if u.edit and not u.ok then
         allOk = false
         row.info:SetText(ERR .. tostring(u.why) .. "|r")
+      elseif not u.saved then
+        row.info:SetText(OK .. "new|r  " .. used)
       elseif u.edit then
-        row.info:SetText(GOLD .. "was " .. tostring(u.saved) .. "|r  " .. DIM .. "used by " ..
-          (#u.usedBy > 0 and table.concat(u.usedBy, ", ") or "nothing") .. "|r")
+        row.info:SetText(GOLD .. "was " .. tostring(u.saved) .. "|r  " .. used)
       else
-        row.info:SetText(DIM .. "used by " .. (#u.usedBy > 0 and table.concat(u.usedBy, ", ") or "nothing") .. "|r")
+        row.info:SetText(used)
       end
     end
   end
   local writable = TSM.WritableSources() ~= nil
-  win.save:SetEnabled(writable and M.HasEdits() and allOk)
+  win.saveUvars:SetEnabled(writable and M.HasEdits() and allOk)
   win.undo:SetEnabled(writable and type(M.db.global.lastSave) == "table" and next(M.db.global.lastSave) ~= nil)
-  win.uvarNote:SetText(writable and (DIM .. "Unsaved values already show in the source view. Esc in a box puts it back.|r")
+  win.add:SetEnabled(writable)
+  win.uvarNote:SetText(writable and (DIM .. "Unsaved values already show in every source. Esc in a box puts it back.|r")
     or (ERR .. select(2, TSM.WritableSources()) .. "|r"))
 end
 
@@ -240,7 +346,7 @@ local function DrawUvars()
   end
   for i = #uvars + 1, #uvarRows do uvarRows[i]:Hide() end
   UI.SetListHeight(win.uvarScroll, win.uvarChild, #uvars * UVAR_ROW_H)
-  win.uvarEmpty:SetText(#uvars == 0 and (DIM .. "No uvar custom sources yet. Name a source uvar... in TSM to tune it here.|r") or "")
+  win.uvarEmpty:SetText(#uvars == 0 and (DIM .. "No uvars yet. Add one below.|r") or "")
   M.RefreshUvarState()
 end
 
@@ -270,11 +376,14 @@ local function CreateWindow()
   local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
 
-  -- Left: search + list
-  win.search = EditBox(win, LIST_W - 4)
+  -- Left: search, + New, the list
+  win.search = EditBox(win, LIST_W - 62)
   win.search:SetPoint("TOPLEFT", 10, -34)
   win.search:SetScript("OnTextChanged", Core.Guard(M, "searching sources", function() DrawList() end))
   win.search:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
+  win.new = Button(win, "+ New", 54)
+  win.new:SetPoint("LEFT", win.search, "RIGHT", 4, 0)
+  win.new:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_SE_NEW") end)
   win.listScroll, win.listChild = UI.ScrollList(win, LIST_W - 12)
   win.listScroll:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 0, -6)
   win.listScroll:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", 10, 12)
@@ -282,30 +391,71 @@ local function CreateWindow()
 
   local right = LIST_W + 24
 
-  -- Right: a source
+  -- Right: the notebook
   local pane = CreateFrame("Frame", nil, win)
   win.sourcePane = pane
   pane:SetPoint("TOPLEFT", win, "TOPLEFT", right, -32)
   pane:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -14, 12)
   win.title2 = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "header")
-  win.title2:SetPoint("TOPLEFT", 0, 0)
-  win.copy = UI.Button(pane, 120, 20)
-  win.copy:SetText("Copy as TSM")
-  win.copy:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 2)
+  win.title2:SetPoint("TOPLEFT", 0, -4)
+  win.copy = Button(pane, "Copy as TSM", 100)
+  win.copy:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
   win.copy:SetScript("OnClick", Core.Guard(M, "copying a source", function()
-    if selected ~= VARIABLES then UI.ShowCopyWindow(selected, M.Sources()[selected] or "") end
+    local text = win.run and win.run.text or M.Sources()[selected] or ""
+    UI.ShowCopyWindow(selected, text)
   end))
-  win.raw = pane:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  win.raw:SetPoint("TOPLEFT", win.title2, "BOTTOMLEFT", 0, -6)
-  win.raw:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
-  win.raw:SetJustifyH("LEFT")
-  win.raw:SetWordWrap(true)
-  if win.raw.SetMaxLines then win.raw:SetMaxLines(2) end
+  win.delete = Button(pane, "Delete", 64)
+  win.delete:SetPoint("RIGHT", win.copy, "LEFT", -6, 0)
+  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete(selected) end))
+  win.revert = Button(pane, "Revert", 64)
+  win.revert:SetPoint("RIGHT", win.delete, "LEFT", -6, 0)
+  win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
+    M.Revert(selected)
+    win.cellFor = nil
+    M.Redraw()
+  end))
+  win.save = Button(pane, "Save & Reload", 110)
+  win.save:SetPoint("RIGHT", win.revert, "LEFT", -6, 0)
+  win.save:SetScript("OnClick", Core.Guard(M, "saving a source", function()
+    if win.runCell ~= win.cell:GetText() then M.RunCell() end -- save what's on screen
+    local ok, why = M.Save(selected, win.run)
+    if ok then ReloadUI() else M:Print(why) end
+  end))
+  win.runBtn = Button(pane, "Run", 64)
+  win.runBtn:SetPoint("RIGHT", win.save, "LEFT", -6, 0)
+  win.runBtn:SetScript("OnClick", Core.Guard(M, "running a cell", function() M.RunCell() end))
 
+  -- The cell: a multi-line Python box
+  local cellScroll = CreateFrame("ScrollFrame", nil, pane, "UIPanelScrollFrameTemplate")
+  cellScroll:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -30)
+  cellScroll:SetSize(PANE_W - 24, 200)
+  local cellBg = CreateFrame("Frame", nil, pane, UI.BACKDROP_TEMPLATE)
+  cellBg:SetPoint("TOPLEFT", cellScroll, "TOPLEFT", -4, 4)
+  cellBg:SetPoint("BOTTOMRIGHT", cellScroll, "BOTTOMRIGHT", 4, -4)
+  cellBg:SetFrameLevel(math.max((pane:GetFrameLevel() or 1) - 1, 0))
+  UI.Box(cellBg, 1, "box", "border", 4)
+  local cell = CreateFrame("EditBox", nil, cellScroll)
+  cell:SetMultiLine(true)
+  cell:SetAutoFocus(false)
+  cell:SetMaxLetters(0)
+  cell:SetFontObject("ChatFontNormal")
+  cell:SetWidth(PANE_W - 34)
+  cell:SetTextInsets(4, 4, 4, 4)
+  cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(self, user)
+    if user and selected ~= VARIABLES then
+      M.SetCell(selected, self:GetText())
+      win.output:SetText(DIM .. "Edited: Run to see the result.|r")
+    end
+  end))
+  cellScroll:SetScrollChild(cell)
+  win.cell = cell
+
+  -- Test item
   local slot = CreateFrame("Button", nil, pane, UI.BACKDROP_TEMPLATE)
   win.testSlot = slot
   slot:SetSize(26, 26)
-  slot:SetPoint("TOPLEFT", win.raw, "BOTTOMLEFT", 0, -10)
+  slot:SetPoint("TOPLEFT", cellScroll, "BOTTOMLEFT", 0, -12)
   UI.Box(slot, 1, "box", "border", 4)
   win.testIcon = slot:CreateTexture(nil, "ARTWORK")
   win.testIcon:SetPoint("TOPLEFT", 3, -3)
@@ -322,19 +472,20 @@ local function CreateWindow()
   slot:SetScript("OnClick", Core.Guard(M, "picking a test item", Drop))
   win.testText = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.testText:SetPoint("LEFT", slot, "RIGHT", 8, 0)
-  win.clearTest = UI.Button(pane, 60, 20)
-  win.clearTest:SetText("Clear")
+  win.clearTest = Button(pane, "Clear", 60)
   win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
   win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
 
-  win.codeScroll, win.codeChild = UI.ScrollList(pane, W - LIST_W - 50)
-  win.codeScroll:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -10)
+  -- Run's output, then each line's value
+  win.output = pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  win.output:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -10)
+  win.output:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
+  win.output:SetJustifyH("LEFT")
+  win.output:SetWordWrap(true)
+  win.codeScroll, win.codeChild = UI.ScrollList(pane, PANE_W - 12)
+  win.codeScroll:SetPoint("TOPLEFT", win.output, "BOTTOMLEFT", 0, -8)
   win.codeScroll:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
-  win.codeScroll:SetWidth(W - LIST_W - 50)
-  win.codeError = pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  win.codeError:SetPoint("TOPLEFT", win.codeScroll, "TOPLEFT", 4, -4)
-  win.codeError:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
-  win.codeError:SetJustifyH("LEFT")
+  win.codeScroll:SetWidth(PANE_W - 12)
 
   -- Right: the uvar panel
   local up = CreateFrame("Frame", nil, win)
@@ -348,37 +499,54 @@ local function CreateWindow()
   win.uvarNote:SetPoint("TOPLEFT", uh, "BOTTOMLEFT", 0, -6)
   win.uvarNote:SetPoint("RIGHT", up, "RIGHT", 0, 0)
   win.uvarNote:SetJustifyH("LEFT")
-  win.save = UI.Button(up, 150, 24)
-  win.save:SetText("Save & Reload")
-  win.save:SetPoint("BOTTOMLEFT", up, "BOTTOMLEFT", 0, 0)
-  win.save:SetScript("OnClick", Core.Guard(M, "saving uvars", function()
+  win.saveUvars = Button(up, "Save & Reload", 150)
+  win.saveUvars:SetPoint("BOTTOMLEFT", up, "BOTTOMLEFT", 0, 0)
+  win.saveUvars:SetScript("OnClick", Core.Guard(M, "saving uvars", function()
     local ok, why = M.SaveEdits()
     if ok then ReloadUI() else M:Print(why) end
   end))
-  win.undo = UI.Button(up, 150, 24)
-  win.undo:SetText("Undo last save")
-  win.undo:SetPoint("LEFT", win.save, "RIGHT", 8, 0)
-  win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last uvar save", function()
+  win.undo = Button(up, "Undo last save", 150)
+  win.undo:SetPoint("LEFT", win.saveUvars, "RIGHT", 8, 0)
+  win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last save", function()
     local ok, why = M.UndoLastSave()
     if ok then ReloadUI() else M:Print(why) end
   end))
-  win.uvarScroll, win.uvarChild = UI.ScrollList(up, W - LIST_W - 50)
+  -- Add a uvar: name + value
+  win.addName = EditBox(up, 170)
+  win.addName:SetPoint("BOTTOMLEFT", win.saveUvars, "TOPLEFT", 0, 12)
+  win.addValue = EditBox(up, 120)
+  win.addValue:SetPoint("LEFT", win.addName, "RIGHT", 10, 0)
+  win.add = Button(up, "Add uvar", 90)
+  win.add:SetPoint("LEFT", win.addValue, "RIGHT", 10, 0)
+  win.addStatus = up:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  win.addStatus:SetPoint("LEFT", win.add, "RIGHT", 10, 0)
+  win.addStatus:SetPoint("RIGHT", up, "RIGHT", 0, 0)
+  win.addStatus:SetJustifyH("LEFT")
+  win.addStatus:SetText(DIM .. "name (uvar added for you), value|r")
+  win.add:SetScript("OnClick", Core.Guard(M, "adding a uvar", function()
+    local name, why = M.AddUvar(win.addName:GetText(), win.addValue:GetText())
+    if not name then
+      win.addStatus:SetText(ERR .. tostring(why) .. "|r")
+      return
+    end
+    win.addName:SetText("")
+    win.addValue:SetText("")
+    win.addStatus:SetText(OK .. "Added " .. name .. ". Save & Reload to keep it.|r")
+    M.Redraw()
+  end))
+  win.uvarScroll, win.uvarChild = UI.ScrollList(up, PANE_W - 12)
   win.uvarScroll:SetPoint("TOPLEFT", win.uvarNote, "BOTTOMLEFT", 0, -10)
-  win.uvarScroll:SetPoint("BOTTOMLEFT", win.save, "TOPLEFT", 0, 10)
-  win.uvarScroll:SetWidth(W - LIST_W - 50)
+  win.uvarScroll:SetPoint("BOTTOMLEFT", win.addName, "TOPLEFT", 0, 10)
+  win.uvarScroll:SetWidth(PANE_W - 12)
   win.uvarEmpty = up:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   win.uvarEmpty:SetPoint("TOPLEFT", win.uvarScroll, "TOPLEFT", 4, -4)
 end
 
 function M.Redraw()
   if not (win and win:IsShown()) then return end
+  if selected ~= VARIABLES and not (M.Sources()[selected] or M.drafts[selected]) then selected = VARIABLES end
   DrawList()
-  if selected == VARIABLES or not M.Sources()[selected] then
-    selected = VARIABLES
-    DrawUvars()
-  else
-    DrawSource(selected)
-  end
+  if selected == VARIABLES then DrawUvars() else DrawSource(selected) end
 end
 
 function M.IsOpen()
@@ -389,12 +557,13 @@ end
 function M.Open(name)
   if not win then CreateWindow() end
   Theme.Refresh()
-  if name and M.Sources()[name] then selected = name end
+  if name and (M.Sources()[name] or M.drafts[name]) then selected = name end
   win:Show()
   M.Redraw()
 end
 
 function M.Select(name)
   selected = name or VARIABLES
+  if win then win.cellFor = nil end
   M.Redraw()
 end
