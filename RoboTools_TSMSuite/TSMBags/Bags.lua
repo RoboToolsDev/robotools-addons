@@ -119,22 +119,6 @@ function M.Units()
   return out
 end
 
--- Moves a unit one place up (-1) or down (+1); saved right away
-function M.MoveUnit(key, delta)
-  local list = {}
-  for i, u in ipairs(M.Units()) do list[i] = u.key end
-  for i, k in ipairs(list) do
-    if k == key then
-      local j = i + delta
-      if j < 1 or j > #list then return false end
-      list[i], list[j] = list[j], list[i]
-      M.db.global.order = list
-      return true
-    end
-  end
-  return false
-end
-
 -- Moves a unit to a position (1 = top); saved right away
 function M.MoveUnitTo(key, index)
   local list = {}

@@ -198,12 +198,6 @@ local function Same(a, b)
 end
 M.Same = Same
 
-local function Count(t)
-  local n = 0
-  for _ in pairs(t or {}) do n = n + 1 end
-  return n
-end
-
 -- What applying `snap` would change in the current TSM:
 -- { sources = { new, replaced = { names } }, groups = { new }, items = { new, moved }, operations = { new,
 --   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,

@@ -228,28 +228,11 @@ end
 -- Rows
 -- ============================================================================
 
--- The drag handle on a row's far right: three grey bars, white while hovered. start() begins the drag.
+-- The drag handle on a row's far right (the core's, like every reorder list). start() begins the drag.
 local function Grip(row, start)
-  local g = CreateFrame("Frame", nil, row)
-  g:SetSize(22, 22)
+  local g = Options.Grip(row, Core.Guard(M, "dragging a tooltip line", start),
+    Core.Guard(M, "dropping a tooltip line", StopDrag))
   g:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-  local bars = {}
-  for i = -1, 1 do
-    local t = g:CreateTexture(nil, "ARTWORK")
-    t:SetColorTexture(0.6, 0.6, 0.6)
-    t:SetSize(12, 2)
-    t:SetPoint("CENTER", 0, i * 5)
-    bars[#bars + 1] = t
-  end
-  local function Tint(v)
-    for _, t in ipairs(bars) do t:SetColorTexture(v, v, v) end
-  end
-  g:EnableMouse(true)
-  g:RegisterForDrag("LeftButton")
-  g:SetScript("OnEnter", function() Tint(1) end)
-  g:SetScript("OnLeave", function() Tint(0.6) end)
-  g:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
-  g:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
   row.grip = g
   return g
 end

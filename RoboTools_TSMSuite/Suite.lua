@@ -1,6 +1,7 @@
--- RoboTools TSM Suite: QOL fixes for TradeSkillMaster, one module per fix (GroupMailFix/, CraftLinks/).
--- This file is the Suite itself: its options page (module on/off + settings shared by every module),
--- the minimap button and /robotools.
+-- RoboTools TSM Suite: QOL tools for TradeSkillMaster, one module per folder (GroupMailFix/, CraftLinks/,
+-- PriceTooltip/, GroupPicker/, QuickSetup/, TSMBags/).
+-- This file is the Suite itself: its options page (module on/off + settings shared by every module), the
+-- Profiles page, the minimap button, /robotools and the first-login welcome.
 -- It loads before the modules, so it's the first module the core sets up at login.
 
 local _, ns = ...
@@ -355,10 +356,24 @@ local function CreateOffPage(M)
   page:Register()
 end
 
+-- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
+-- child pages for the ones that are off; the welcome on a new install
+local function AfterModules()
+  for _, M in ipairs(Core.moduleOrder) do
+    if M ~= S and not M.enabled and not M.spec.alwaysOn then CreateOffPage(M) end
+  end
+  -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
+  Options.RegisterChildren(function(page) return page == S.profilesPage end)
+  if not S.db.global.welcomed then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
+  end
+end
+
 function S:OnEnable()
   CreateOptions()
   CreateProfilesPage()
   CreateMinimapButton()
+  S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
 end
 
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
@@ -381,15 +396,3 @@ function S.Welcome()
   S.db.global.welcomed = true
   StaticPopup_Show("ROBOTOOLS_WELCOME")
 end
-
--- After every module had its turn at login: child pages for the ones that are off; the welcome on a new install
-S:RegisterEvent("PLAYER_LOGIN", function()
-  for _, M in ipairs(Core.moduleOrder) do
-    if M ~= S and not M.enabled and not M.spec.alwaysOn then CreateOffPage(M) end
-  end
-  -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
-  Options.RegisterChildren(function(page) return page == S.profilesPage end)
-  if not S.db.global.welcomed then
-    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
-  end
-end, "adding pages for turned-off modules")
