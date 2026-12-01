@@ -129,9 +129,22 @@ function M.IsNewItem(bag, slot)
     and C_NewItems.IsNewItem(bag, slot) and true or false
 end
 
--- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square)
+-- A bag's own icon (for its empty slots), or a plain bag icon
+local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+function M.BagIcon(bag)
+  local inv = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
+  local tex = inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv)
+  return tex or BAG_ICON
+end
+
+-- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square; an
+-- empty slot in a special bag (reagent, soul, quiver...) shows that bag's icon, faint)
 local function UpdateButton(b)
   local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
+  local special = not info and not b.rtBank and M.specialBags[b.bag]
+  if special then b.rtBagIcon:SetTexture(M.BagIcon(b.bag)) end
+  b.rtBagIcon:SetShown(special and true or false)
+  b.rtSpecialEmpty = special and true or false
   Global("ClearItemButtonOverlay", b)
   SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
   local unusable = info ~= nil and M.IsUnusable(b.bag, b.slot, info.hyperlink)
@@ -304,13 +317,20 @@ function View:Button(area, bag, slot)
   b = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
   b:SetID(slot)
   b:SetSize(BUTTON, BUTTON)
-  b.bag, b.slot, b.key, b.slotKey, b.area = bag, slot, key, slotKey, area
+  b.bag, b.slot, b.key, b.slotKey, b.area, b.rtBank = bag, slot, key, slotKey, area, self.spec.bank or false
   b.rtEdge = b:CreateTexture(nil, "BACKGROUND", nil, -8)
   b.rtEdge:SetAllPoints()
   b.rtFill = b:CreateTexture(nil, "BACKGROUND", nil, -7)
   b.rtFill:SetPoint("TOPLEFT", 1, -1)
   b.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
   PaintSlot(b)
+  -- An empty slot in a special bag: that bag's icon, faint and grey, so you can tell which bag it is
+  b.rtBagIcon = b:CreateTexture(nil, "BACKGROUND", nil, -6)
+  b.rtBagIcon:SetPoint("TOPLEFT", 5, -5)
+  b.rtBagIcon:SetPoint("BOTTOMRIGHT", -5, 5)
+  b.rtBagIcon:SetDesaturated(true)
+  b.rtBagIcon:SetAlpha(0.35)
+  b.rtBagIcon:Hide()
   -- A thin outline in TSM's accent color, shown on search matches
   local outline = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
   outline:SetPoint("TOPLEFT", -2, 2)
