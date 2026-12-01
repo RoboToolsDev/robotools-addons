@@ -126,44 +126,16 @@ local function Popups()
   StaticPopupDialogs.ROBOTOOLS_QS_RENAME.hasEditBox = true
 end
 
--- The paste box for importing: a themed window with a multi-line box, Import and a status line
+-- The paste box for importing: the core's text window, with Import and a status line under the box
 local importWin
 function M.ShowImportWindow()
   local UI, Theme = Core.UI, Core.Theme
   if not importWin then
-    importWin = CreateFrame("Frame", "RoboToolsQuickSetupImport", UIParent, UI.BACKDROP_TEMPLATE)
-    local w = importWin
-    w:SetSize(560, 340)
-    w:SetPoint("CENTER")
-    w:SetFrameStrata("DIALOG")
-    w:EnableMouse(true)
-    w:SetMovable(true)
-    w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart", w.StartMoving)
-    w:SetScript("OnDragStop", w.StopMovingOrSizing)
-    UI.Box(w, 0.97, "bg", "border", 6)
-    if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsQuickSetupImport") end -- Esc closes it
-    w.title = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-    w.title:SetPoint("TOPLEFT", 12, -10)
-    w.title:SetText("Import a setup")
-    local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
-    local hint = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-    hint:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -6)
-    hint:SetText("Paste a Quick Setup string, then Import. Nothing changes until you apply it.")
-    local scroll = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -48)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 48)
-    local box = CreateFrame("EditBox", nil, scroll)
-    box:SetMultiLine(true)
-    box:SetAutoFocus(false)
-    box:SetMaxLetters(0)
-    box:SetFontObject("ChatFontNormal")
-    box:SetWidth(500)
-    box:SetScript("OnEscapePressed", function() w:Hide() end)
-    scroll:SetScrollChild(box)
-    w.box = box
-    w.status = w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    importWin = UI.TextWindow("RoboToolsQuickSetupImport", { width = 560, height = 340, strata = "DIALOG",
+      title = "Import a setup", hint = "Paste a Quick Setup string, then Import. Nothing changes until you apply it.",
+      bottom = 48, module = M })
+    local w, box = importWin, importWin.box
+    w.status = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     w.status:SetPoint("BOTTOMLEFT", 12, 16)
     w.status:SetPoint("RIGHT", w, "RIGHT", -130, 0)
     w.status:SetJustifyH("LEFT")
@@ -176,7 +148,7 @@ function M.ShowImportWindow()
         w:Hide()
         if M.page then M.page:Reload() end
       else
-        w.status:SetText(ERR .. tostring(why) .. "|r")
+        w.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
       end
     end))
     M.importWin = w

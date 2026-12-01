@@ -188,11 +188,12 @@ local function CreateMinimapButton()
       end
     end,
     OnTooltipShow = function(tt)
-      tt:AddLine(TITLE)
-      tt:AddLine(Core.RealmFaction(), 0.7, 0.7, 0.7)
-      tt:AddLine("Profile: " .. S.db:GetProfileName(), 0.7, 0.7, 0.7)
-      tt:AddLine("Left-click: options", 1, 1, 1)
-      tt:AddLine("Right-click: Group Mail Fix status", 1, 1, 1)
+      local Theme = Core.Theme
+      tt:AddLine(TITLE, Theme.Color("accent"))
+      tt:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
+      tt:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
+      tt:AddLine("Left-click: options", Theme.Color("text"))
+      tt:AddLine("Right-click: Group Mail Fix status", Theme.Color("text"))
     end,
   })
   dbicon:Register("RoboTools_TSMSuite", obj, S.db.global.minimap)
