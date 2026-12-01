@@ -97,6 +97,9 @@ M.ButtonKey = ButtonKey
 -- looted, never on an empty slot, and not at all when the setting is off
 local function SetNewGlow(b, show, quality)
   b.rtNewGlow = show and true or false
+  if quality ~= nil then b.rtQuality = quality end
+  quality = b.rtQuality
+  show = show and b.rtMatch ~= false -- (a darkened square shows no glow; it comes back when it lights up)
   local tex = b.NewItemTexture
   if type(tex) == "table" then
     if show then
@@ -142,7 +145,7 @@ local function UpdateButton(b)
     u.glow:SetVertexColor(r, g, bl, 0.9)
     u.tint:SetColorTexture(r, g, bl, 0.3)
   end
-  b.rtUnusable:SetShown(unusable)
+  b.rtUnusable:SetShown(unusable and b.rtMatch ~= false)
   b.rtIsUnusable = unusable
   if not info then
     Call(b, "SetHasItem", nil)
@@ -181,6 +184,16 @@ local function UpdateButton(b)
     end
   end
   Call(b, "UpdateItemContextMatching")
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1) end
+end
+
+-- A darkened square (shown in a section above, or a search miss) is just the dark item: no new-item glow,
+-- no red can't-use marks, no quality border. They come back when it lights up again.
+local function ShowMarks(b)
+  local lit = b.rtMatch ~= false
+  SetNewGlow(b, b.rtNewGlow)
+  b.rtUnusable:SetShown((b.rtIsUnusable and lit) and true or false)
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(lit and 1 or 0) end
 end
 
 -- ============================================================================
@@ -331,6 +344,7 @@ function View:Look(b, item)
     outline:Hide()
   end
   b.rtMatch = match
+  ShowMarks(b)
 end
 
 -- ============================================================================
