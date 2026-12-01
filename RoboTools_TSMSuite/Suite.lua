@@ -302,6 +302,7 @@ local function CreateOptions()
     for _, r in ipairs(stepRows) do
       local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
       r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
+      Options.Glow(r.button, not done) -- (a step still to do glows)
     end
   end)
 

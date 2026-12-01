@@ -190,7 +190,9 @@ local function BuildPreferred(page, anchor)
     info:SetText(M.InfoText())
     preview:SetText(M.PreviewText())
     local data = M.UpgradeSnapshot(ns.QuickSetupData)
-    applyBtn:SetEnabled(data ~= nil and M.Check() and M.Preview(data).total > 0)
+    local todo = (data ~= nil and M.Check() and M.Preview(data).total > 0) and true or false
+    applyBtn:SetEnabled(todo)
+    Options.Glow(applyBtn, todo) -- (glows while there's something to apply, like a setup step still to do)
   end)
   return applyBtn
 end
@@ -243,7 +245,10 @@ local function BuildShareAndBackups(page, anchor)
     function()
       local list = {}
       for i, save in ipairs(Saves()) do
-        list[i] = { text = ("%s  (%s)"):format(tostring(save.label), tostring(save.date)), value = i }
+        -- (a backup is named for its time; a renamed one shows its time too)
+        local text = tostring(save.label)
+        if save.label ~= save.date then text = ("%s  (%s)"):format(text, tostring(save.date)) end
+        list[i] = { text = text, value = i }
       end
       return list
     end,
