@@ -95,27 +95,28 @@ end
 -- Key map: where each part lives in TradeSkillMasterDB, by TSM's saved-data version
 -- (TradeSkillMasterDB._version, which TSM bumps when it changes its layout). Newest first: a TSM update that
 -- moves a key gets a new entry with minDB = the version it moved in, and older saves keep restoring.
---   scope "g" = global ("g@ @<key>"), "p" = the active TSM profile ("p@<profile>@<key>"),
+-- The keys themselves live in Core/TSM.lua (TSM.KEYS), shared with the rest of the Suite.
+--   scope "g" = global, "p" = the active TSM profile,
 --   "ops" = TSM's "store operations globally" setting picks shared or per-profile operations.
 -- ============================================================================
 
+local TSM = Core.TSM
+local TSMDB, KEYS = TSM.DB, TSM.KEYS
+
 local KEY_MAPS = {
   { minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
-    sources = { "g", "userData@customPriceSources" },
-    sourceFormats = { "g", "userData@customPriceSourceFormat" },
-    groups = { "p", "userData@groups" },
-    items = { "p", "userData@items" },
+    sources = { "g", KEYS.customSources },
+    sourceFormats = { "g", KEYS.customFormats },
+    groups = { "p", KEYS.groups },
+    items = { "p", KEYS.groupItems },
     operations = { "ops" },
-    gatheringSources = { "p", "gatheringOptions@sources" },
-    globalOps = "coreOptions@globalOperations",
-    sharedOps = "userData@sharedOperations",
-    profileOps = "userData@operations",
+    gatheringSources = { "p", KEYS.gatheringSources },
+    globalOps = KEYS.globalOperations,
+    sharedOps = KEYS.sharedOperations,
+    profileOps = KEYS.operations,
   },
 }
 M.KEY_MAPS = KEY_MAPS
-
-local TSM = Core.TSM
-local TSMDB = TSM.DB
 
 -- TSM's saved-data version (nil when TSM isn't loaded)
 function M.DBVersion()

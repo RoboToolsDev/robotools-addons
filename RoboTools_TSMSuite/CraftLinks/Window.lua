@@ -66,12 +66,12 @@ local function GetRow(i)
   row:SetScript("OnClick", Core.Guard(M, "putting a craft's mats in the chat box", function(self)
     if self.q then SetWindowStatus(M.LinkFor(self.q.recipe, IsShiftKeyDown())) end
   end))
-  row:SetScript("OnEnter", function(self)
+  row.onEnter = function(self)
     self.preview = {} -- fresh message on every hover
     Tooltip.Show(self, function(tt) BuildRowTooltip(tt, self) end,
       { modifier = true, items = true, module = M, context = "previewing a craft's message" })
-  end)
-  row:SetScript("OnLeave", Tooltip.Hide)
+  end
+  row.onLeave = Tooltip.Hide
   rows[i] = row
   return row
 end

@@ -9,7 +9,7 @@ local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
 local Options, UI = Core.Options, Core.UI
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
-local ROW_H, SOURCE_H = 26, 22
+local ROW_W, ROW_H, SOURCE_H = 560, 26, 22 -- a row's width; a line row's and a source row's height
 local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
 
@@ -149,7 +149,7 @@ local function EndDrag()
     ghost:Hide()
     marker:Hide()
     dragFrame:Hide()
-    editor.addHeader:SetTextColor(1, 0.82, 0)
+    editor.addHeader:SetTextColor(Options.RGB("key"))
   end
   if ResetCursor then ResetCursor() end
 end
@@ -169,11 +169,8 @@ local function DragUpdate()
   else
     marker:Hide()
   end
-  if target == "add" and drag.entry then
-    editor.addHeader:SetTextColor(1, 1, 1)
-  else
-    editor.addHeader:SetTextColor(1, 0.82, 0)
-  end
+  -- (the Add sources header lights up while a line is dragged over it: dropping there takes it off)
+  editor.addHeader:SetTextColor(Options.RGB(target == "add" and drag.entry and "value" or "key"))
   local sf = page.scroll
   local top, bottom, sfScale = sf:GetTop(), sf:GetBottom(), sf:GetEffectiveScale()
   if type(top) ~= "number" or type(bottom) ~= "number" or type(sfScale) ~= "number" then return end
@@ -190,17 +187,8 @@ local function CreateDragFrames()
   dragFrame = CreateFrame("Frame", nil, page.outer)
   dragFrame:Hide()
   dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", DragUpdate))
-  ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
-  ghost:SetSize(220, 22)
-  ghost:SetFrameStrata("TOOLTIP")
-  UI.Box(ghost, 0.9)
-  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  ghost.text:SetPoint("LEFT", 8, 0)
-  ghost:Hide()
-  marker = editor:CreateTexture(nil, "OVERLAY")
-  marker:SetColorTexture(1, 0.82, 0)
-  marker:SetSize(560, 2)
-  marker:Hide()
+  ghost = Options.DragGhost(220)
+  marker = Options.DropMarker(editor, ROW_W)
   page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
 end
 
@@ -238,7 +226,7 @@ end
 local function LineRow(i)
   if lineRows[i] then return lineRows[i] end
   local row = CreateFrame("Frame", nil, editor)
-  row:SetSize(560, ROW_H)
+  row:SetSize(ROW_W, ROW_H)
   Grip(row, function()
     StartDrag({ entry = row.entry }, row.entry.label ~= "" and row.entry.label or row.entry.source)
   end)
@@ -314,7 +302,7 @@ local function FillLineRow(row, entry)
   row.label:SetText(entry.label or "")
   row.label:SetCursorPosition(0)
   local src = entry.source or ""
-  row.source:SetText(IsValid(src) and src or ("|cffff5555" .. src .. " (not in TSM)|r"))
+  row.source:SetText(IsValid(src) and src or (Options.Code("bad") .. src .. " (not in TSM)|r"))
   row.formatUpdate()
   row.color.Update()
 end
@@ -323,7 +311,7 @@ end
 local function SourceRow(i)
   if sourceRows[i] then return sourceRows[i] end
   local row = CreateFrame("Frame", nil, editor)
-  row:SetSize(560, SOURCE_H)
+  row:SetSize(ROW_W, SOURCE_H)
   Grip(row, function() StartDrag({ src = row.src }, row.src.key) end)
   local action = UI.GlyphButton(row, 18, function() return "Add to the tooltip" end, M)
   action.glyph:SetText("+")

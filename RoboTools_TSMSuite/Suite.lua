@@ -75,6 +75,12 @@ function S.AddSetupStep(M, label, isDone, open, order)
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
+-- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
+-- "Group Mail Fix status"; fn does it), so the Suite's code never calls into a module.
+function S.SetMinimapAction(M, label, fn)
+  S.minimapAction = { module = M, label = label, fn = fn }
+end
+
 -- Troubleshooting commands: /robotools dev <name>, kept out of the normal help list
 function S.AddDevCommand(name, M, help, fn)
   S.devCommands[name] = { module = M, help = help, fn = fn }
@@ -178,8 +184,14 @@ local function CreateMinimapButton()
     text = TITLE,
     icon = ICON,
     OnClick = function(_, button)
-      if button == "RightButton" and S.commands.status then
-        SlashCmdList.ROBOTOOLS("status")
+      local action = S.minimapAction
+      if button == "RightButton" and action then
+        local off = OffMessage(action.module)
+        if off then
+          S:Print(off)
+        else
+          Core.SafeCall(action.module, "running the minimap button's right-click", action.fn)
+        end
       else
         Core.SafeCall(S, "opening the options", OpenOptions)
       end
@@ -190,7 +202,7 @@ local function CreateMinimapButton()
       tt:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
       tt:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
       tt:AddLine("Left-click: options", Theme.Color("text"))
-      tt:AddLine("Right-click: Group Mail Fix status", Theme.Color("text"))
+      if S.minimapAction then tt:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text")) end
     end,
   })
   dbicon:Register("RoboTools_TSMSuite", obj, S.db.global.minimap)
@@ -277,7 +289,7 @@ local function CreateOptions()
   page:Loader(function()
     for _, r in ipairs(stepRows) do
       local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
-      r.mark:SetText(done and "|cff4ff720Done|r" or "|cff999999To do|r")
+      r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
     end
   end)
   anchor = BuildSections(page, "main", anchor)
@@ -314,7 +326,7 @@ local function CreateOptions()
     local text = #now == 0 and "No errors this session." or
       (#now == 1 and "1 error this session." or (#now .. " errors this session."))
     if #earlier > 0 then
-      text = text .. (" |cff888888(%d from the last %d days)|r"):format(#earlier, Core.Errors.KEEP_DAYS)
+      text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
     errorsText:SetText(text)
   end)
