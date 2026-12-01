@@ -1020,6 +1020,13 @@ function M.EnableBags()
       if v:IsOpen() then v:Refresh(true) else v.dirty = true end
     end
   end, "updating your equipment sets")
+  M:RegisterEvent("SPELLS_CHANGED", function()
+    -- learned (or dropped) Enchanting: soulbound DE items move between Disenchant and Vendor
+    if M.CanDisenchant() == M.canDisenchant then return end
+    for _, v in pairs(M.views) do
+      if v:IsOpen() then v:Refresh(false) end
+    end
+  end, "checking whether you can disenchant")
   M:RegisterEvent("PLAYER_LEVEL_UP", function()
     M.ForgetUnusable() -- items that needed a higher level may be usable now
     for _, v in pairs(M.views) do

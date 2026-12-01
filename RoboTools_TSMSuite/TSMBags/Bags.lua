@@ -60,6 +60,7 @@ end
 -- Sections: the rules an item is matched against. `check` is the order (lowest first): an item goes in the
 -- first one that matches, so keys and quest items always win, equipment set items and soulbound gear go to
 -- Equipment (unless flagged for DE), DNS beats every flag, and Vendor beats DE and AH (like Group Mail Fix).
+-- On a character without Enchanting, soulbound items flagged for DE go to Vendor (boundDE).
 -- An item no section matches is only in All items. Rules: source = a TSM source (> 0 = in), groups = TSM
 -- group names (any level of the item's group path), grouped, quest, keyItems, gear (equipment set items +
 -- soulbound weapons / armor not flagged by the "de" section).
@@ -70,7 +71,7 @@ M.SECTIONS = {
   { key = "dns", label = "DNS", groups = { "DNS" }, check = 4 },
   { key = "ah", label = "AH", source = "zpostaucnow", check = 7 },
   { key = "de", label = "Disenchant", source = "zdenow", check = 6 },
-  { key = "vendor", label = "Vendor", source = "zvendornow", check = 5 },
+  { key = "vendor", label = "Vendor", source = "zvendornow", check = 5, boundDE = true },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
   { key = "keys", label = "Keys", keyItems = true, check = 1 },
@@ -195,6 +196,16 @@ end
 
 local GEAR = { [2] = true, [4] = true } -- Weapon, Armor
 
+-- Whether this character can disenchant (knows Enchanting's Disenchant spell). Read each time the bags are
+-- arranged, so learning Enchanting shows up right away.
+local DISENCHANT_SPELL = 13262
+function M.CanDisenchant()
+  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
+  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
+  return true -- can't tell: leave Disenchant as it is
+end
+M.canDisenchant = true
+
 local function Matches(section, item)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
@@ -206,6 +217,12 @@ local function Matches(section, item)
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.source and Flagged(section.source, item.itemString) then return true end
+  -- Vendor also takes soulbound items flagged for DE on a character without Enchanting: they can't be mailed
+  -- to a DE alt, so selling is what's left
+  if section.boundDE and item.isBound and not M.canDisenchant then
+    local de = sectionByKey.de and sectionByKey.de.source
+    if de and Flagged(de, item.itemString) then return true end
+  end
   return false
 end
 
@@ -440,6 +457,7 @@ local function ArrangeAll(state, scan, sort)
 end
 
 function M.Arrange(state, scan, sort)
+  M.canDisenchant = M.CanDisenchant()
   ArrangeAll(state, scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {}
