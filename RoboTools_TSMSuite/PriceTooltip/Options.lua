@@ -446,26 +446,28 @@ local function CreateOptions()
   anchor = page:Note(anchor, "Turn off the custom source lines in TSM's own tooltip settings " ..
     "(/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
-  -- Show (saves right away)
+  -- Show (saves with Save, like the rest of the page)
   anchor = page:Header(anchor, "Show")
-  local showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
+  local showDD, showUpdate, ddX
+  local function PickShow(name)
+    Core.SafeCall(M, "picking when the tooltip shows", function()
+      for key, text in pairs(M.SHOW) do
+        if text == name and draft then draft.show = key end
+      end
+      showUpdate()
+      Changed()
+    end)
+  end
+  showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
     function()
       local list = {}
       for _, key in ipairs(M.SHOW_ORDER) do list[#list + 1] = M.SHOW[key] end
       return list
     end,
-    function(name) return M.SHOW[M.db.global.show] == name end,
-    function(name)
-      Core.SafeCall(M, "saving when the tooltip shows", function()
-        for key, text in pairs(M.SHOW) do
-          if text == name then M.db.global.show = key end
-        end
-        showUpdate()
-      end)
-    end)
+    function(name) return M.SHOW[draft and draft.show or M.db.global.show] == name end,
+    PickShow)
   showDD:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", ddX, -8)
-  M.showDropdown = showDD
-  page:Loader(showUpdate)
+  M.showDropdown, M.PickShow = showDD, PickShow
 
   -- Heading: text + color
   local headingLabel = page:Header(anchor, "Heading", -62)
@@ -541,7 +543,8 @@ local function CreateOptions()
     Load = function()
       EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
-        lines = M.CopyLines(M.Lines()) }
+        lines = M.CopyLines(M.Lines()), show = M.db.global.show }
+      showUpdate()
       sources, valid = M.AllSources(), {}
       headingBox:SetText(draft.heading)
       headingBox:SetCursorPosition(0)
@@ -551,6 +554,7 @@ local function CreateOptions()
     IsDirty = function()
       if not draft then return false end
       return (draft.heading ~= "" and draft.heading or M.HEADING) ~= M.Heading()
+        or draft.show ~= M.db.global.show
         or not M.SameColor(draft.headingColor, M.db.global.headingColor)
         or not M.SameLines(draft.lines, M.Lines())
     end,
@@ -558,6 +562,7 @@ local function CreateOptions()
       local g = M.db.global
       g.heading = (draft.heading ~= "" and draft.heading ~= M.HEADING) and draft.heading or nil
       g.headingColor = M.CopyColor(draft.headingColor)
+      if M.SHOW[draft.show] then g.show = draft.show end
       M.SaveLines(draft.lines)
     end,
   })

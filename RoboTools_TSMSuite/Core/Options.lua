@@ -1,8 +1,8 @@
 -- RoboToolsCore, part 4 of 4: options pages (Options > AddOns) and the Ace3-style profile section.
 --
--- A page scrolls, with a Save bar pinned at the bottom that's disabled until a box changes. Boxes save
--- on Save (or Enter for one box), Esc undoes typing; checkboxes, sliders and profile changes save
--- instantly. Pages are built from rows that each have Load() (show the saved value) and optionally
+-- A page scrolls, with a Save bar pinned at the bottom that's disabled until something changes. On a
+-- page with a Save bar, boxes and checkboxes save on Save (Enter saves one box, Esc undoes typing).
+-- Pages without one (noSave) save checkboxes, sliders and profile changes instantly. Pages are built from rows that each have Load() (show the saved value) and optionally
 -- IsDirty() / Commit(). A page with opts.parent shows as a child (+) under that page in the AddOns list.
 
 local _, ns = ...
@@ -269,7 +269,8 @@ function Page:EditRow(anchor, label, getter, setter, check)
   return self:Add(text, row)
 end
 
--- Checkbox that saves on click. after() runs next (default: the page's onChange).
+-- Checkbox. On a page with a Save bar it saves with Save, like the boxes (one save rule per page);
+-- otherwise it saves on click. after() runs once it's saved (default: the page's onChange).
 -- Returns the row's holder frame (for anchoring); the checkbox is holder.check.
 function Page:CheckRow(anchor, label, getter, setter, after)
   local panel = self.panel
@@ -286,6 +287,16 @@ function Page:CheckRow(anchor, label, getter, setter, after)
   text:SetText(label)
   holder.label = text
   local page = self
+  local function Load() cb:SetChecked(getter()) end
+  if page.saveBtn then
+    cb:SetScript("OnClick", function() page:UpdateSaveState() end)
+    local row = { Load = Load }
+    function row.IsDirty() return (cb:GetChecked() and true or false) ~= (getter() and true or false) end
+    function row.Commit()
+      if row.IsDirty() then Safe(page, "saving " .. label, setter, cb:GetChecked() and true or false) end
+    end
+    return self:Add(holder, row)
+  end
   cb:SetScript("OnClick", function(b)
     local on = b:GetChecked() and true or false
     Safe(page, "saving " .. label, function()
@@ -293,7 +304,7 @@ function Page:CheckRow(anchor, label, getter, setter, after)
       after()
     end)
   end)
-  return self:Add(holder, { Load = function() cb:SetChecked(getter()) end })
+  return self:Add(holder, { Load = Load })
 end
 
 -- Label + slider + percent text, saving as it moves. Built by hand (no template) so it looks the
@@ -399,8 +410,8 @@ end
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
 -- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
--- intro = an extra sentence for the description.
-function Page:ProfileSection(anchor, intro)
+-- intro = an extra sentence for the description; noHeader = the page is just this (its title says Profiles).
+function Page:ProfileSection(anchor, intro, noHeader)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
   local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
@@ -458,7 +469,7 @@ function Page:ProfileSection(anchor, intro)
     end,
   }
 
-  local profHeader = self:Header(anchor, "Profile")
+  local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
   local WIDTH = 400
 
   local function Label(a, text, y)
@@ -480,8 +491,8 @@ function Page:ProfileSection(anchor, intro)
   curText:SetPoint("LEFT", resetBtn, "RIGHT", 8, 0)
 
   -- New, or pick an existing profile
-  local pickDesc = self:Text(resetBtn, "Create a new profile by typing a name in the box and pressing Enter, " ..
-    "or pick one of your saved profiles.", nil, -14)
+  local pickDesc = self:Text(resetBtn, "Type a name and press Enter to make a new profile, or pick a saved one.",
+    nil, -14)
   local newLabel = Label(pickDesc, "New")
   local newBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
   newBox:SetSize(WIDTH, 20)
@@ -513,14 +524,14 @@ function Page:ProfileSection(anchor, intro)
   activeDD:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Copy From
-  local copyDesc = self:Text(activeLabel, "Copy the settings from another saved profile into the active one.", nil, -40)
+  local copyDesc = self:Text(activeLabel, "Copy another profile's settings into this one.", nil, -40)
   local copyLabel = Label(copyDesc, "Copy From")
   local copyDD, copyUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDD:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Delete a Profile
-  local delDesc = self:Text(copyLabel, "Delete saved profiles you no longer use.", nil, -40)
+  local delDesc = self:Text(copyLabel, "Delete profiles you don't use.", nil, -40)
   local delLabel = Label(delDesc, "Delete a Profile")
   local delDD, delUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
@@ -537,9 +548,8 @@ function Page:ProfileSection(anchor, intro)
 
   self:Loader(function()
     curText:SetText(("Current Profile: |cffffd100%s|r"):format(db():GetProfileName()))
-    profNote:SetText(("Each realm and faction gets its own profile automatically, shared by all your characters there " ..
-      "(you're on %s). Reset Profile puts the active profile back to its defaults."):format(Core.RealmFaction())
-      .. (intro and (" " .. intro) or ""))
+    profNote:SetText(("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
+      format(Core.RealmFaction()) .. (intro and (" " .. intro) or ""))
     activeUpdate()
     copyUpdate()
     delUpdate()
