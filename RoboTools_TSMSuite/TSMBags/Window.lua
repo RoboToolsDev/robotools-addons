@@ -228,8 +228,8 @@ View.__index = View
 M.views = {}
 
 function M.NewView(spec)
-  local v = setmetatable({ key = spec.key, spec = spec, buttons = {}, holders = {}, headers = {}, unitBoxes = {} },
-    View)
+  local v = setmetatable({ key = spec.key, spec = spec, buttons = {}, holders = {}, headers = {}, unitBoxes = {},
+    holes = {} }, View)
   v:SetColumns(13)
   M.views[spec.key] = v
   return v
@@ -346,6 +346,24 @@ function View:Header(i)
   return h
 end
 
+-- A placeholder square: looks like an empty slot (it holds the spot of an item that left until the next sort);
+-- it isn't a bag slot, so there's nothing to click or drop on
+function View:Hole(i)
+  local f = self.holes[i]
+  if not f then
+    f = CreateFrame("Frame", nil, self.win.child)
+    f:SetSize(BUTTON, BUTTON)
+    f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    f.rtEdge:SetAllPoints()
+    f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+    f.rtFill:SetPoint("TOPLEFT", 1, -1)
+    f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+    self.holes[i] = f
+  end
+  PaintSlot(f)
+  return f
+end
+
 -- A unit's box: a light rounded box with the theme's outline, behind its header and squares
 function View:UnitBox(i)
   local f = self.unitBoxes[i]
@@ -368,11 +386,14 @@ function View:Blocks(order)
       blocks[#blocks + 1] = { label = u.label, keys = folded and {} or self.allOrder, area = "all", unit = u,
         folded = folded }
     else
-      local total = 0
-      for _, part in ipairs(u.parts) do total = total + #order[part] end
+      local total, items = 0, 0
+      for _, part in ipairs(u.parts) do
+        total = total + #order[part]
+        items = items + M.CountItems(self.scan, order[part])
+      end
       if total > 0 then
         if folded then
-          blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, total), keys = {}, unit = u, folded = true }
+          blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, items), keys = {}, unit = u, folded = true }
         else
           for _, part in ipairs(u.parts) do
             if #order[part] > 0 then
@@ -390,7 +411,7 @@ end
 function View:Layout(scan, order)
   local child, COLS, GRID_W = self.win.child, self.cols, self.gridW
   local blocks = self:Blocks(order)
-  local col, y, lineH, used = 0, 0, 0, {}
+  local col, y, lineH, used, holeN = 0, 0, 0, {}, 0
   local unit, unitTop, boxN = nil, 0, 0
   local function NewLine()
     if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
@@ -437,19 +458,30 @@ function View:Layout(scan, order)
     UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
     h:Show()
     for k, key in ipairs(keys) do
-      local item = scan.byKey[key]
-      local bag, slot = key:match("^(-?%d+):(%d+)$")
-      local b = self:Button(block.area, tonumber(bag), tonumber(slot))
       local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
-      b.rtDup = block.area == "all" and M.ShownAbove(item, self.key) or false
-      b:SetScale(scale)
-      b:ClearAllPoints()
-      -- (a scaled button's offsets are in its own scale)
-      b:SetPoint("TOPLEFT", child, "TOPLEFT", (x + c * cell) / scale, (y - HEADER_H - r * cell) / scale)
-      UpdateButton(b)
-      self:Look(b, item)
-      b:Show()
-      used[b.key] = true
+      -- (a scaled frame's offsets are in its own scale)
+      local px, py = (x + c * cell) / scale, (y - HEADER_H - r * cell) / scale
+      if M.IsHole(key) then -- a spot kept for an item that left: looks like an empty slot
+        holeN = holeN + 1
+        local f = self:Hole(holeN)
+        f:SetScale(scale)
+        f:ClearAllPoints()
+        f:SetPoint("TOPLEFT", child, "TOPLEFT", px, py)
+        f:SetAlpha((self.win.searchText or "") ~= "" and 0.3 or 1)
+        f:Show()
+      else
+        local item = scan.byKey[key]
+        local bag, slot = key:match("^(-?%d+):(%d+)$")
+        local b = self:Button(block.area, tonumber(bag), tonumber(slot))
+        b.rtDup = block.area == "all" and M.ShownAbove(item, self.key) or false
+        b:SetScale(scale)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", child, "TOPLEFT", px, py)
+        UpdateButton(b)
+        self:Look(b, item)
+        b:Show()
+        used[b.key] = true
+      end
     end
     -- (a short last row in All items just leaves the rest of that row open)
     local rows = math.ceil(#keys / cols)
@@ -457,6 +489,7 @@ function View:Layout(scan, order)
     col = (block.small or block.area == "all") and COLS or (col + cols)
   end
   FinishUnit()
+  for i = holeN + 1, #self.holes do self.holes[i]:Hide() end
   for i = boxN + 1, #self.unitBoxes do self.unitBoxes[i]:Hide() end
   for i = #blocks + 1, #self.headers do self.headers[i]:Hide() end
   for key, b in pairs(self.buttons) do

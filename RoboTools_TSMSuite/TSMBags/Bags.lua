@@ -432,22 +432,66 @@ function M.Arrange(state, scan, sort)
       for _, item in ipairs(list) do table.insert(order[key], item.key) end
     end
   else
-    local placed = {}
+    -- Between sorts every square keeps its spot: a sold / moved item leaves its (now empty) slot's square;
+    -- if another section's item lands in that slot, a placeholder square ("x:N") holds the spot instead
+    local exists, placed = {}, {}
+    for _, key in ipairs(scan.all) do exists[key] = true end
+    state.holeN = state.holeN or 0
+    local function Hole()
+      state.holeN = state.holeN + 1
+      return "x:" .. state.holeN
+    end
     for sectionKey, keys in pairs(state.order) do
-      for _, key in ipairs(keys) do
-        local item = scan.byKey[key]
-        if item and item.section == sectionKey and order[sectionKey] then
-          table.insert(order[sectionKey], key)
-          placed[key] = true
+      local list = order[sectionKey]
+      if list then
+        for _, key in ipairs(keys) do
+          local item = scan.byKey[key]
+          if M.IsHole(key) then
+            list[#list + 1] = key
+          elseif item and item.section == sectionKey and not placed[key] then
+            list[#list + 1] = key
+            placed[key] = true
+          elseif not item and exists[key] and not placed[key] then
+            list[#list + 1] = key -- emptied: its square stays (drop something back on it)
+            placed[key] = true
+          else
+            list[#list + 1] = Hole()
+          end
         end
       end
     end
+    -- New items take the first open square (placeholder or empty slot) in their section, else go at the end
     for _, item in ipairs(scan.items) do
-      if item.section and not placed[item.key] then table.insert(order[item.section], item.key) end
+      if item.section and not placed[item.key] then
+        local list, filled = order[item.section], false
+        for i, key in ipairs(list) do
+          if M.IsHole(key) or not scan.byKey[key] then
+            list[i] = item.key
+            filled = true
+            break
+          end
+        end
+        if not filled then list[#list + 1] = item.key end
+        placed[item.key] = true
+      end
     end
   end
   state.order = order
   return order
+end
+
+-- A placeholder square (a spot kept for an item that left; not a bag slot)
+function M.IsHole(key)
+  return type(key) == "string" and key:sub(1, 2) == "x:"
+end
+
+-- How many items a section's order holds (not its open squares)
+function M.CountItems(scan, keys)
+  local n = 0
+  for _, key in ipairs(keys) do
+    if scan.byKey[key] then n = n + 1 end
+  end
+  return n
 end
 
 -- Whether an item matches a search (lowercase, trimmed): its name or its TSM group
