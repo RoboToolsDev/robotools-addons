@@ -77,8 +77,9 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
     end))
   end))
   b:SetScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tt) tt:AddLine("Click: pick a color. Right-click: default color.", 1, 1, 1) end,
-      { module = M })
+    Core.Tooltip.Show(self, function(tt)
+      tt:AddLine("Click: pick a color. Right-click: default color.", Core.Theme.Color("text"))
+    end, { module = M })
   end)
   b:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   return b
@@ -188,16 +189,18 @@ function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end
 
--- A hover tooltip on a frame (help lives here, not in gray text on the page). title in gold, text in white.
--- text may be a function, read each time it shows.
+-- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
+-- in its text color. text may be a function, read each time it shows.
 function Options.AddTip(frame, title, text)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
+  local Theme = Core.Theme
   frame:HookScript("OnEnter", function(self)
     Core.Tooltip.Show(self, function(tt)
-      if title then tt:AddLine(title) end
+      if title then tt:AddLine(title, Theme.Color("accent")) end
       local body = type(text) == "function" and text() or text
-      if body and body ~= "" then tt:AddLine(body, 1, 1, 1, true) end
+      local r, g, b = Theme.Color("text")
+      if body and body ~= "" then tt:AddLine(body, r, g, b, true) end
     end)
   end)
   frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)

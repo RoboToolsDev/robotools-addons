@@ -198,7 +198,7 @@ end
 local function LinkFor(recipe, single)
   local q = FindQueued(recipe)
   if not q then
-    SetWindowStatus("|cffff6666That's no longer in the queue.|r")
+    SetWindowStatus(Theme.Code("negative") .. "That's no longer in the queue.|r")
     ResetPending()
     return
   end
@@ -243,12 +243,13 @@ local function AddPreview(tt, q, single, cache)
     cache[mode] = parts
   end
   if not parts then
-    tt:AddLine(why == "loading" and "Loading item info..." or "No materials found.", 0.7, 0.7, 0.7)
+    tt:AddLine(why == "loading" and "Loading item info..." or "No materials found.", Theme.Color("textDim"))
     return
   end
-  tt:AddLine(parts[1], 1, 1, 1, true)
+  local r, g, b = Theme.Color("text")
+  tt:AddLine(parts[1], r, g, b, true)
   if #parts > 1 then
-    tt:AddLine(("(%d parts: click again for each)"):format(#parts), 0.7, 0.7, 0.7)
+    tt:AddLine(("(%d parts: click again for each)"):format(#parts), Theme.Color("textDim"))
   end
 end
 
@@ -259,11 +260,13 @@ local function BuildRowTooltip(tt, row)
   local single = IsShiftKeyDown()
   local _, _, label = CurrentChat()
   tt:AddLine(CraftLabel(q) .. " x" .. (single and 1 or q.num)) -- x1 while Shift is held
-  tt:AddLine("Preview of message (" .. (label or "?") .. "):", 1, 0.82, 0, true)
+  local ar, ag, ab = Theme.Color("accent")
+  tt:AddLine("Preview of message (" .. (label or "?") .. "):", ar, ag, ab, true)
   AddPreview(tt, q, single, row.preview)
   tt:AddLine(" ")
+  local dr, dg, db = Theme.Color("textDim")
   tt:AddLine(single and "Release shift for total queued materials" or "Hold shift for single craft materials",
-    0.6, 0.6, 0.6, true)
+    dr, dg, db, true)
 end
 
 local function GetRow(i)

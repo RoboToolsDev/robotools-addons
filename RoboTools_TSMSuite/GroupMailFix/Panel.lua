@@ -92,12 +92,13 @@ local function RowTooltip(row)
   Tooltip.Show(row, function(tt)
     tt:SetHyperlink(row.data.link)
     local g, section = row.data, row.section
+    local r, gr, b = Theme.Color("accent")
     if section.list == "held" then
       tt:AddLine(" ")
-      tt:AddLine("Not mailed. " .. ReasonText(g), 1, 0.82, 0, true)
+      tt:AddLine("Not mailed. " .. ReasonText(g), r, gr, b, true)
     elseif section.key == "additional" then
       tt:AddLine(" ")
-      tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", 1, 0.82, 0, true)
+      tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", r, gr, b, true)
     end
   end, { module = M, context = "showing an item's tooltip" })
 end
@@ -143,12 +144,13 @@ function M.Redraw()
   tabs:Select(kind.key)
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local flag = M.GetFlag(kind)
+  local red = Theme.Code("negative")
   if not alt then
-    altText:SetText("|cffff6666No alt set for this realm yet.|r")
+    altText:SetText(red .. "No alt set for this realm yet.|r")
   elseif not Core.TSM.IsPriceValid(flag) then
-    altText:SetText(("|cffff6666No TSM source \"%s\". Quick Setup adds it.|r"):format(flag))
+    altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(flag))
   else
-    altText:SetText("|cff888888To|r " .. alt)
+    altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end
   if alt then
     send:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
@@ -227,7 +229,8 @@ local function CreateWindow()
     Tooltip.Show(self, function(tt)
       local kind = M.OpenKind()
       local view = M.View()
-      tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or "|cffff6666no alt set|r"))
+      tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or (Theme.Code("negative") .. "no alt set|r")),
+        Theme.Color("accent"))
       M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
     end, { module = M, context = "previewing the next mail" })
   end)

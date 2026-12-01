@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
-local TSM = Core.TSM
+local TSM, Theme = Core.TSM, Core.Theme
 local MAX_ATTACH = M.MAX_ATTACH
 
 M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCESS / MAIL_FAILED
@@ -261,25 +261,25 @@ local function AddBatchLines(tt, list)
     totals[link] = (totals[link] or 0) + list[i].count
     stacks[link] = (stacks[link] or 0) + 1
   end
-  tt:AddLine(("This mail (%d of %d stacks):"):format(batch, #list), 1, 0.82, 0)
+  tt:AddLine(("This mail (%d of %d stacks):"):format(batch, #list), Theme.Color("accent"))
   for _, link in ipairs(order) do
-    local extra = stacks[link] > 1 and (" |cff888888(%d stacks)|r"):format(stacks[link]) or ""
-    tt:AddLine(("%s x%d%s"):format(link, totals[link], extra), 1, 1, 1)
+    local extra = stacks[link] > 1 and (" %s(%d stacks)|r"):format(Theme.Code("textDim"), stacks[link]) or ""
+    tt:AddLine(("%s x%d%s"):format(link, totals[link], extra), Theme.Color("text"))
   end
   local left = #list - batch
   if left > 0 then
-    tt:AddLine(("+%d more stacks on the next click(s)"):format(left), 0.7, 0.7, 0.7)
+    tt:AddLine(("+%d more stacks on the next click(s)"):format(left), Theme.Color("textDim"))
   end
 end
 
 -- Send button tooltip: this mail, plus how many of this kind's stacks are held back with -
 function M.AddSendPreview(tt, list, held)
   if #list == 0 then
-    tt:AddLine("Nothing to send in this tab.", 0.7, 0.7, 0.7)
+    tt:AddLine("Nothing to send in this tab.", Theme.Color("textDim"))
   else
     AddBatchLines(tt, list)
   end
   if held > 0 then
-    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), 0.7, 0.7, 0.7)
+    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), Theme.Color("textDim"))
   end
 end

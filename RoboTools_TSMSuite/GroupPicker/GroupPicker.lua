@@ -34,7 +34,7 @@ ns.GroupPicker = M
 
 local SEP = "`" -- TSM's group path separator
 local MODE_KEY = "g@ @userData@ungroupedItemMode"
-M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (after Mail Fix's 3s setup)
+M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
 -- ============================================================================
 -- TSM's group data (read through TSM_API where it can, the items table directly for the write)
@@ -256,8 +256,9 @@ local function CreateBar()
   local function Tip(btn, lines)
     btn:HookScript("OnEnter", function(self)
       Core.Tooltip.Show(self, function(tt)
+        local r, g, b = Theme.Color("text")
         for i, l in ipairs(lines()) do
-          if i == 1 then tt:AddLine(l) else tt:AddLine(l, 1, 1, 1, true) end
+          if i == 1 then tt:AddLine(l, Theme.Color("accent")) else tt:AddLine(l, r, g, b, true) end
         end
       end, { module = M })
     end)
@@ -389,24 +390,11 @@ end
 -- gold, Ungroup at the bottom. Click a group to move the item there. Esc, the X or a click outside closes it.
 -- ============================================================================
 
--- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
-local ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
-local ICONS = {
-  caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
-  close = { 56, 70, 144, 158 }, search = { 236, 250, 72, 86 },
-}
-M.ICONS = ICONS
+-- TSM's icons come from the core (UI.SetIcon: TSM's own icon sheet, tinted in the theme)
+M.ICONS = UI.ICONS
+local SetIcon = UI.SetIcon
 local ROW_H, INDENT, EXPANDER_W = 24, 13, 16 -- TSM's GroupTree
 local PICKER_W, LIST_MAX = 280, 14 * ROW_H
-
-local function SetIcon(tex, name, role)
-  local c = ICONS[name]
-  tex:SetTexture(ICON_FILE)
-  tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
-  tex:SetSize(14, 14)
-  tex:SetVertexColor(Theme.Color(role or "text"))
-  tex.icon = name
-end
 
 local picker
 
@@ -469,7 +457,7 @@ local function CreatePicker()
   SetIcon(f.close.tex, "close", "textDim")
   f.close:SetScript("OnEnter", function(self) self.tex:SetVertexColor(Theme.Color("text")) end)
   f.close:SetScript("OnLeave", function(self) self.tex:SetVertexColor(Theme.Color("textDim")) end)
-  f.close:SetScript("OnClick", function() M.ClosePicker() end)
+  f.close:SetScript("OnClick", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
   f.title = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   f.title:SetPoint("LEFT", f.icon, "RIGHT", 6, 0)
   f.title:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
@@ -500,7 +488,7 @@ local function CreatePicker()
     f.filter = text
     M.RefreshPicker()
   end))
-  search:SetScript("OnEscapePressed", function() M.ClosePicker() end)
+  search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
   search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
     local first = f.rows and f.rows[1]
     if first then M.PickGroup(first.node.path) end
