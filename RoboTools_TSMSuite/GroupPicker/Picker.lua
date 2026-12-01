@@ -1,5 +1,5 @@
--- Group Picker: what you see. The waiting-moves bar, the picker (Alt+right-click an item), and the small group
--- box while Alt is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
+-- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Shift+right-click an item), and the small
+-- group box while Ctrl+Shift is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
 -- (the module's logic); this file never touches TSM.
 
 local _, ns = ...
@@ -309,19 +309,25 @@ function M.ClosePicker()
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
 
--- Alt + right button only; plain clicks and other modifiers are left alone
+-- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Shift held, Alt not. The one place that says
+-- which keys; the hover box and the click both ask this.
+local function KeysHeld()
+  return IsControlKeyDown ~= nil and IsControlKeyDown() and IsShiftKeyDown ~= nil and IsShiftKeyDown()
+    and not (IsAltKeyDown and IsAltKeyDown()) and true or false
+end
+
+-- The keys + right button only; plain clicks and other modifiers are left alone
 local function OnModifiedClick(link)
   if type(link) ~= "string" or not link:match("item:%d+") then return end
-  if not (IsAltKeyDown and IsAltKeyDown()) then return end
-  if (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
+  if not KeysHeld() then return end
   if not (GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton") then return end
   M.OpenPicker(link, MouseFocus())
 end
 M.OnModifiedClick = OnModifiedClick
 
 -- ============================================================================
--- Focus mode: Alt held over a bag or bank item = a small tooltip with only its TSM group. GameTooltip
--- stays up underneath at alpha 0 (so its owner and hide logic keep working) and comes back when Alt is
+-- Focus mode: the keys held over a bag or bank item = a small tooltip with only its TSM group. GameTooltip
+-- stays up underneath at alpha 0 (so its owner and hide logic keep working) and comes back when the keys are
 -- let go. Our tooltip is a plain frame, not a GameTooltip, so other addons' tooltip hooks can't add lines.
 -- ============================================================================
 
@@ -397,17 +403,16 @@ end
 
 M.IsFocusShown = function() return focus ~= nil and focus:IsShown() end
 
-local debug = false -- /robotools dev group: one chat line per Alt-hover saying what was decided
+local debug = false -- /robotools dev group: one chat line per hover with the keys held, saying what was decided
 
 local function Debug(msg)
   if debug then M:Print("debug: " .. msg) end
 end
 
--- TooltipDataProcessor post-call for item tooltips: take over while Alt is held on a bag / bank item
+-- TooltipDataProcessor post-call for item tooltips: take over while the keys are held on a bag / bank item
 local function OnItemTooltip(tooltip, data)
   if tooltip ~= GameTooltip then return end
-  local alt = IsAltKeyDown and IsAltKeyDown()
-  if not alt or M.menuOpen then
+  if not KeysHeld() or M.menuOpen then
     if focusLink then M.HideFocus() end
     return
   end
@@ -415,7 +420,7 @@ local function OnItemTooltip(tooltip, data)
   if TooltipUtil and TooltipUtil.GetDisplayedItem then link = select(2, TooltipUtil.GetDisplayedItem(tooltip)) end
   if not link and tooltip.GetItem then link = select(2, tooltip:GetItem()) end
   if type(link) ~= "string" then
-    Debug("Alt held, but the tooltip has no item link")
+    Debug(M.KEYS_TEXT .. " held, but the tooltip has no item link")
     return
   end
   local isBag, why = M.BagItemCheck(tooltip, data, link)
@@ -429,11 +434,11 @@ end
 M.OnItemTooltip = OnItemTooltip
 
 -- While our box is up: keep the normal tooltip invisible (in case anything sets its alpha back), and
--- drop out as soon as it hides or Alt is let go (in case the key event was missed)
+-- drop out as soon as it hides or the keys are let go (in case the key event was missed)
 local function FocusOnUpdate()
   if not GameTooltip:IsShown() then
     M.HideFocus()
-  elseif not (IsAltKeyDown and IsAltKeyDown()) then
+  elseif not KeysHeld() then
     M.HideFocus()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   elseif GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then
@@ -444,15 +449,17 @@ M.FocusOnUpdate = FocusOnUpdate
 
 function M.ToggleDebug()
   debug = not debug
-  M:Print(debug and "debug on: Alt-hover items to see what Group Picker decides. /robotools dev group again to stop."
-    or "debug off.")
+  M:Print(debug and ("debug on: hold %s over items to see what Group Picker decides. /robotools dev group again "
+    .. "to stop."):format(M.KEYS_TEXT) or "debug off.")
 end
 
-local function OnModifierChanged(_, key)
-  if type(key) ~= "string" or not key:find("ALT") then return end
+-- A modifier key went down or up: only act when that changed whether the keys are held
+local function OnModifierChanged()
   if not (GameTooltip and GameTooltip:IsShown()) then return end
-  if not (IsAltKeyDown and IsAltKeyDown()) then M.HideFocus() end
-  -- Re-run the tooltip: with Alt down we take over, without it the normal tooltip comes back
+  local held = KeysHeld()
+  if held == (focusLink ~= nil) then return end
+  if not held then M.HideFocus() end
+  -- Re-run the tooltip: with the keys held we take over, without them the normal tooltip comes back
   if GameTooltip.RefreshData then GameTooltip:RefreshData() end
 end
 
@@ -461,7 +468,7 @@ end
 -- ============================================================================
 
 -- Added at load time, so a turned-off module's command can still say it's off
-ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why Alt-hover shows the group box or not (again = off)",
+ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
   function() M.ToggleDebug() end)
 
 function M.EnableUI()
@@ -483,5 +490,5 @@ function M.EnableUI()
     GameTooltip:HookScript("OnShow", keepHidden)
     GameTooltip:HookScript("OnUpdate", keepHidden)
   end
-  M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for Alt")
+  M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for its keys")
 end
