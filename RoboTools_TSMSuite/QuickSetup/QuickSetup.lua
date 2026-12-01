@@ -78,11 +78,8 @@ M.SETTING_NAMES = {
   ["accountingOptions@trackTrades"] = "Accounting: track sales / purchases via trade",
   ["accountingOptions@autoTrackTrades"] = "Accounting: don't prompt to record trades",
   -- Auctioning
-  ["coreOptions@auctionSaleSound"] = "Auctioning: auction sale sound",
   ["auctioningOptions@cancelWithBid"] = "Auctioning: cancel auctions with bids",
   ["auctioningOptions@disableInvalidMsg"] = "Auctioning: disable invalid price warnings",
-  ["auctioningOptions@scanCompleteSound"] = "Auctioning: scan complete sound",
-  ["auctioningOptions@confirmCompleteSound"] = "Auctioning: confirm complete sound",
   ["auctionUIContext@auctioningBagScrollingTable"] = "Auctioning: post scan columns",
   -- Crafting
   ["craftingOptions@defaultMatCostMethod"] = "Crafting: default material cost method",
@@ -101,7 +98,6 @@ M.SETTING_NAMES = {
   ["mailingOptions@resendDelay"] = "Mailing: restart delay (minutes)",
   ["mailingOptions@keepMailSpace"] = "Mailing: bag space to keep free",
   ["mailingOptions@deMaxQuality"] = "Mailing: mail disenchantables max quality",
-  ["mailingOptions@openMailSound"] = "Mailing: open mail complete sound",
   -- Shopping
   ["shoppingOptions@minDeSearchLvl"] = "Shopping: minimum disenchant level",
   ["shoppingOptions@maxDeSearchLvl"] = "Shopping: maximum disenchant level",
@@ -110,15 +106,20 @@ M.SETTING_NAMES = {
   ["shoppingOptions@buyoutConfirm"] = "Shopping: buyout confirmation",
   ["shoppingOptions@buyoutAlertSource"] = "Shopping: buyout confirmation price",
   ["shoppingOptions@searchAutoFocus"] = "Shopping: focus the search box",
-  -- Sniper
-  ["sniperOptions@sniperSound"] = "Sniper: sound",
   -- Vendoring
   ["vendoringOptions@displayMoneyCollected"] = "Vendoring: display total money received in chat",
   ["vendoringOptions@qsMarketValue"] = "Vendoring: quick sell market value source",
 }
 
--- Settings-page keys that are never copied, and why (the schema test counts these as looked at)
+-- Settings-page keys that are never copied, and why (the schema test counts these as looked at).
+-- The rule: a setup carries what makes TSM and the Suite work the same way (sources, prices, what each module
+-- does); how a player likes their own TSM to look and sound stays theirs.
 M.SETTINGS_NEVER = {
+  ["coreOptions@auctionSaleSound"] = "the player's own sounds",
+  ["auctioningOptions@scanCompleteSound"] = "the player's own sounds",
+  ["auctioningOptions@confirmCompleteSound"] = "the player's own sounds",
+  ["mailingOptions@openMailSound"] = "the player's own sounds",
+  ["sniperOptions@sniperSound"] = "the player's own sounds",
   ["coreOptions@globalOperations"] = "says where TSM keeps operations: flipping it raw would orphan them",
   ["coreOptions@chatFrame"] = "the player's own chat tab",
   ["coreOptions@minimapIcon"] = "the player's own minimap button spot",
