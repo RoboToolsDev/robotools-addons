@@ -43,18 +43,24 @@ function M.OtherBagAddon()
 end
 
 -- ============================================================================
--- Sections. An item goes in the first section that matches; sections marked first = true are checked
--- before all others (DNS: never sell it, whatever a flag says). Rules: source = a TSM source (> 0 = in),
--- groups = TSM group names (any level of the item's group path), grouped / ungrouped.
+-- Sections, in the order they're shown. `check` is the order they're matched in (lowest first): an item
+-- goes in the first one that matches, so keys, quest items and DNS always win, Vendor beats DE and AH (like
+-- Group Mail Fix), and soulbound gear never lands in AH. Rules: source = a TSM source (> 0 = in), groups =
+-- TSM group names (any level of the item's group path), grouped / ungrouped, quest, keyItems, boundGear.
 -- ============================================================================
 
 M.DEFAULT_SECTIONS = {
-  { key = "ah", label = "AH", source = "zpostaucnow" },
-  { key = "de", label = "Disenchant", source = "zdenow" },
-  { key = "vendor", label = "Vendor", source = "zvendornow" },
-  { key = "other", label = "Other", grouped = true },
-  { key = "keep", label = "DNS / Ungrouped", groups = { "DNS" }, ungrouped = true, first = true },
+  { key = "ah", label = "AH", source = "zpostaucnow", check = 7 },
+  { key = "de", label = "Disenchant", source = "zdenow", check = 5 },
+  { key = "vendor", label = "Vendor", source = "zvendornow", check = 4 },
+  { key = "gear", label = "Soulbound gear", boundGear = true, check = 6 },
+  { key = "other", label = "Other", grouped = true, check = 8 },
+  { key = "quest", label = "Quest", quest = true, check = 2 },
+  { key = "keys", label = "Keys", keyItems = true, check = 1 },
+  { key = "dns", label = "DNS", groups = { "DNS" }, check = 3 },
+  { key = "ungrouped", label = "Ungrouped", ungrouped = true, check = 9 },
 }
+M.EMPTY_LABEL = "Empty"
 
 function M.Sections()
   return M.DEFAULT_SECTIONS
@@ -89,7 +95,12 @@ local function InGroups(path, groups)
   return false
 end
 
+local GEAR = { [2] = true, [4] = true } -- Weapon, Armor
+
 local function Matches(section, item)
+  if section.keyItems and item.isKey then return true end
+  if section.quest and item.isQuest then return true end
+  if section.boundGear and item.isBound and GEAR[item.classID] then return true end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.ungrouped and not item.group then return true end
   if section.grouped and item.group then return true end
@@ -97,13 +108,23 @@ local function Matches(section, item)
   return false
 end
 
--- The index of the section an item goes in (the last one if none match)
+-- Section indexes in the order they're matched
+local function CheckOrder(sections)
+  local idx = {}
+  for i in ipairs(sections) do idx[i] = i end
+  table.sort(idx, function(a, b)
+    local ca, cb = sections[a].check or a, sections[b].check or b
+    if ca ~= cb then return ca < cb end
+    return a < b
+  end)
+  return idx
+end
+
+-- The index of the section an item goes in (the last one shown if none match)
 function M.SectionOf(item, sections)
   sections = sections or M.Sections()
-  for _, firstPass in ipairs({ true, false }) do
-    for i, s in ipairs(sections) do
-      if (s.first == true) == firstPass and Matches(s, item) then return i end
-    end
+  for _, i in ipairs(CheckOrder(sections)) do
+    if Matches(sections[i], item) then return i end
   end
   return #sections
 end
@@ -184,19 +205,28 @@ local function ItemFromSlot(bag, slot, info, order)
     classID, subclassID = c, s
   end
   local itemString = TSM.ItemString(link)
+  local isQuest = classID == 12
+  if not isQuest and C_Container.GetContainerItemQuestInfo then
+    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
+    isQuest = type(q) == "table" and (q.isQuestItem or q.questID) and true or false
+  end
   return {
     bag = bag, slot = slot, key = bag .. ":" .. slot, link = link, itemID = itemID, itemString = itemString,
     count = info.stackCount or 1, quality = info.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
-    rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
+    classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
+    isBound = info.isBound and true or false, isQuest = isQuest,
+    isKey = classID == 13 or M.IsKeyring(bag),
     group = itemString and TSM.GroupPath(itemString) or nil,
     order = order,
   }
 end
 
--- What's in the bags now: { items = { ... }, byKey = { ["bag:slot"] = item }, free, reagentFree, slots }
+-- What's in the bags now: { items = { ... }, byKey = { ["bag:slot"] = item }, empty = { "bag:slot", ... }
+-- (bags, then the reagent bag; not the keyring), free, reagentFree, slots }
 function M.Scan()
-  local scan = { items = {}, byKey = {}, free = 0, reagentFree = 0, slots = 0, emptyBag = nil }
+  local scan = { items = {}, byKey = {}, empty = {}, free = 0, reagentFree = 0, slots = 0 }
+  local reagentEmpty = {}
   for _, bag in ipairs(M.BagIDs()) do
     local n = C_Container.GetContainerNumSlots(bag) or 0
     for slot = 1, n do
@@ -208,11 +238,14 @@ function M.Scan()
         scan.byKey[item.key] = item
       elseif M.IsReagentBag(bag) then
         scan.reagentFree = scan.reagentFree + 1
+        reagentEmpty[#reagentEmpty + 1] = bag .. ":" .. slot
       elseif not M.IsKeyring(bag) then
         scan.free = scan.free + 1
+        scan.empty[#scan.empty + 1] = bag .. ":" .. slot
       end
     end
   end
+  for _, key in ipairs(reagentEmpty) do scan.empty[#scan.empty + 1] = key end
   return scan
 end
 

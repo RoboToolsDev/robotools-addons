@@ -20,9 +20,9 @@ function M.CreateOptions()
   anchor = page:Header(status, "How to use it")
   anchor = page:Text(anchor,
     "- |cffffd100B|r opens it, like your normal bags.\n" ..
-    "- Sections: AH, Disenchant, Vendor (from your TSM flag sources), Other, then DNS / Ungrouped.\n" ..
+    "- Sections: AH, Disenchant, Vendor (from your TSM flag sources), Soulbound gear, Other, Quest, Keys, " ..
+    "DNS, Ungrouped, then your empty slots.\n" ..
     "- |cffffd100Search|r darkens everything else. |cffffd100Sort|r orders each section by item type.\n" ..
-    "- Drop an item on |cffffd100N free|r to put it in a free slot.\n" ..
     "|cff999999Items never move in your real bags.|r", nil, -6)
 
   -- Sorting (saves right away, like the rest of this page)

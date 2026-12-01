@@ -1,7 +1,8 @@
--- TSM Bags: the window. Search + Sort on top, the sections (a header over a grid of Blizzard item buttons,
--- packed left to right), and "N free" + your gold at the bottom. TSM look (Core.Theme).
--- The window's size is set when it opens and stays put while it's open; if more items show up than fit,
--- the sections scroll. It takes over B / the bag buttons / the bags opening at a vendor, mailbox or bank,
+-- TSM Bags: the window. Top row: search, Sort, settings, close (one line, TSM look). Then the sections (a
+-- header over a grid of Blizzard item buttons, packed left to right) with the empty slots last, and your
+-- free slots + gold at the bottom.
+-- The window's size is set when it opens and stays put while it's open; if more shows up than fits, the
+-- sections scroll. It takes over B / the bag buttons / the bags opening at a vendor, mailbox or bank,
 -- unless another bag addon is on.
 
 local _, ns = ...
@@ -12,7 +13,7 @@ local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local COLS = 12
 local GRID_W = COLS * CELL - GAP
-local PAD, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 40, 30, 16, 12
+local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
 local W = GRID_W + PAD * 2 + 10 -- room on the right for the scrollbar
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -33,7 +34,7 @@ local function Global(name, ...)
 end
 
 -- ============================================================================
--- Item buttons
+-- Item buttons (empty slots too: drop an item on one to put it there)
 -- ============================================================================
 
 local function Holder(bag)
@@ -47,6 +48,12 @@ local function Holder(bag)
   return h
 end
 
+-- The slot's square: the theme's outline color with the box color 1px inside, behind the item
+local function PaintSlot(b)
+  b.rtEdge:SetColorTexture(Theme.Color("border"))
+  b.rtFill:SetColorTexture(Theme.Color("box"))
+end
+
 local function Button(bag, slot)
   local key = bag .. ":" .. slot
   local b = buttons[key]
@@ -55,6 +62,12 @@ local function Button(bag, slot)
   b:SetID(slot)
   b:SetSize(BUTTON, BUTTON)
   b.bag, b.slot, b.key = bag, slot, key
+  b.rtEdge = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+  b.rtEdge:SetAllPoints()
+  b.rtFill = b:CreateTexture(nil, "BACKGROUND", nil, -7)
+  b.rtFill:SetPoint("TOPLEFT", 1, -1)
+  b.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+  PaintSlot(b)
   -- A thin outline in TSM's accent color, shown on search matches
   local outline = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
   outline:SetPoint("TOPLEFT", -2, 2)
@@ -68,14 +81,22 @@ local function Button(bag, slot)
   return b
 end
 
--- Fills a button from the bag slot, the way the default bags do
+-- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square)
 local function UpdateButton(b)
   local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
+  Global("ClearItemButtonOverlay", b)
   if not info then
-    b:Hide()
+    Call(b, "SetHasItem", nil)
+    if b.icon then b.icon:SetTexture(nil) end
+    Global("SetItemButtonCount", b, 0)
+    Global("SetItemButtonDesaturated", b, false)
+    if b.SetItemButtonQuality then b:SetItemButtonQuality(nil) else Global("SetItemButtonQuality", b, nil) end
+    Call(b, "UpdateQuestItem", false, nil, nil)
+    if type(b.Cooldown) == "table" then b.Cooldown:Hide() end
+    b.rtEmpty = true
     return
   end
-  Global("ClearItemButtonOverlay", b)
+  b.rtEmpty = false
   Call(b, "SetHasItem", info.iconFileID)
   if b.icon then b.icon:SetTexture(info.iconFileID) end
   Global("SetItemButtonCount", b, info.stackCount, (info.stackCount or 0) > 9999)
@@ -91,7 +112,7 @@ local function UpdateButton(b)
     local q = C_Container.GetContainerItemQuestInfo(b.bag, b.slot)
     if q then Call(b, "UpdateQuestItem", q.isQuestItem, q.questID, q.isActive) end
   end
-  if b.Cooldown and C_Container.GetContainerItemCooldown then
+  if type(b.Cooldown) == "table" and C_Container.GetContainerItemCooldown then
     local start, duration, enable = C_Container.GetContainerItemCooldown(b.bag, b.slot)
     if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then
       b.Cooldown:SetCooldown(start, duration)
@@ -103,10 +124,10 @@ local function UpdateButton(b)
   Call(b, "UpdateItemContextMatching")
 end
 
--- Search: matches look normal with the accent outline, the rest go dark. Nothing moves.
+-- Search: matches look normal with the accent outline, the rest go dark (empty slots too). Nothing moves.
 local function ApplySearch(b, item)
   local text = win.searchText or ""
-  local match = M.MatchesSearch(item, text)
+  local match = (item and M.MatchesSearch(item, text)) or (not item and text == "")
   if b.SetMatchesSearch then b:SetMatchesSearch(match) else b:SetAlpha(match and 1 or 0.3) end
   local outline = b.rtOutline
   if text ~= "" and match then
@@ -120,7 +141,7 @@ end
 
 -- ============================================================================
 -- Layout: sections packed left to right, each a header over a grid; a section wider than what's left on
--- the line starts a new line. Returns the content height.
+-- the line starts a new line. The empty slots come last. Returns the content height.
 -- ============================================================================
 
 local function Header(i)
@@ -136,40 +157,44 @@ end
 
 local function Layout(scan, order)
   local sections = M.Sections()
-  local x, y, lineH, used = 0, 0, 0, {}
-  local headerN = 0
+  local blocks = {}
   for i, keys in ipairs(order) do
-    if #keys > 0 then
-      local cols = math.min(#keys, COLS)
-      local blockW = cols * CELL - GAP
-      if x > 0 and x + blockW > GRID_W then
-        x, y, lineH = 0, y - lineH - SECTION_GAP, 0
-      end
-      headerN = headerN + 1
-      local h = Header(headerN)
-      h:ClearAllPoints()
-      h:SetPoint("TOPLEFT", win.child, "TOPLEFT", x, y)
-      h:SetWidth(math.max(blockW, CELL - GAP))
-      h:SetText(sections[i].label)
-      h:Show()
-      for n, key in ipairs(keys) do
-        local item = scan.byKey[key]
-        local b = Button(item.bag, item.slot)
-        local col, row = (n - 1) % cols, math.floor((n - 1) / cols)
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", win.child, "TOPLEFT", x + col * CELL, y - HEADER_H - row * CELL)
-        UpdateButton(b)
-        ApplySearch(b, item)
-        b:Show()
-        used[key] = true
-      end
-      local rows = math.ceil(#keys / cols)
-      lineH = math.max(lineH, HEADER_H + rows * CELL - GAP)
-      x = x + blockW + SECTION_GAP
-      if cols == COLS then x = GRID_W end -- a full-width section ends its line
-    end
+    if #keys > 0 then blocks[#blocks + 1] = { label = sections[i].label, keys = keys } end
   end
-  for i = headerN + 1, #headers do headers[i]:Hide() end
+  if #scan.empty > 0 then blocks[#blocks + 1] = { label = M.EMPTY_LABEL, keys = scan.empty } end
+
+  local x, y, lineH, used = 0, 0, 0, {}
+  for n, block in ipairs(blocks) do
+    local keys = block.keys
+    local cols = math.min(#keys, COLS)
+    local blockW = cols * CELL - GAP
+    if x > 0 and x + blockW > GRID_W then
+      x, y, lineH = 0, y - lineH - SECTION_GAP, 0
+    end
+    local h = Header(n)
+    h:ClearAllPoints()
+    h:SetPoint("TOPLEFT", win.child, "TOPLEFT", x, y)
+    h:SetWidth(math.max(blockW, CELL - GAP))
+    h:SetText(block.label)
+    h:Show()
+    for k, key in ipairs(keys) do
+      local item = scan.byKey[key]
+      local bag, slot = key:match("^(-?%d+):(%d+)$")
+      local b = Button(tonumber(bag), tonumber(slot))
+      local col, row = (k - 1) % cols, math.floor((k - 1) / cols)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", win.child, "TOPLEFT", x + col * CELL, y - HEADER_H - row * CELL)
+      UpdateButton(b)
+      ApplySearch(b, item)
+      b:Show()
+      used[key] = true
+    end
+    local rows = math.ceil(#keys / cols)
+    lineH = math.max(lineH, HEADER_H + rows * CELL - GAP)
+    x = x + blockW + SECTION_GAP
+    if cols == COLS then x = GRID_W end -- a full-width section ends its line
+  end
+  for i = #blocks + 1, #headers do headers[i]:Hide() end
   for key, b in pairs(buttons) do
     if not used[key] then b:Hide() end
   end
@@ -217,50 +242,54 @@ function M.Refresh(sort, fit)
   win.note:SetText(#missing > 0 and ("|cffff6060No TSM source %s. Quick Setup adds it.|r"):format(missing[1]) or "")
 end
 
--- Re-checks the search on every shown item (no layout change)
+-- Re-checks the search on every shown slot (no layout change)
 function M.ApplySearch()
   if not (win and M.scan) then return end
   for key, b in pairs(buttons) do
-    local item = M.scan.byKey[key]
-    if item and b:IsShown() then ApplySearch(b, item) end
+    if b:IsShown() then ApplySearch(b, M.scan.byKey[key]) end
   end
-end
-
--- ============================================================================
--- The free-slots tile: drop an item on it to put it in the first free slot
--- ============================================================================
-
-local function FirstFreeSlot()
-  local fallback
-  for _, bag in ipairs(M.BagIDs()) do
-    if not M.IsKeyring(bag) then
-      for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-        if not C_Container.GetContainerItemInfo(bag, slot) then
-          if not M.IsReagentBag(bag) then return bag, slot end
-          fallback = fallback or { bag, slot }
-        end
-      end
-    end
-  end
-  if fallback then return fallback[1], fallback[2] end
-end
-
-local function DropOnFree()
-  if not (CursorHasItem and CursorHasItem()) then return end
-  local bag, slot = FirstFreeSlot()
-  if bag then C_Container.PickupContainerItem(bag, slot) end
 end
 
 -- ============================================================================
 -- The window
 -- ============================================================================
 
-local function CreateSearch()
+local function SetSearch(text)
+  local search = win.search
+  search:SetText(text)
+  text = strtrim(text or ""):lower()
+  search.hint:SetShown(text == "")
+  search.clear:SetShown(text ~= "")
+  win.searchText = text
+  M.ApplySearch()
+end
+M.SetSearch = function(text) if win then SetSearch(text) end end
+
+local function CreateTopRow()
+  -- Right to left: close, settings, Sort; the search box takes the rest. All one height, one line.
+  win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
+  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -PAD)
+  win.close:SetScript("OnClick", function() M.Close() end)
+  win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open TSM Bags' settings.", M)
+  win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
+  win.settings:SetScript("OnClick", Core.Guard(M, "opening TSM Bags' settings", function() M.OpenSettings() end))
+  win.sort = UI.Button(win, 64, ROW_H)
+  win.sort:SetText("Sort")
+  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() M.Refresh(true) end))
+  win.sort:HookScript("OnEnter", function(self)
+    Core.Tooltip.Show(self, function(tt)
+      tt:AddLine("Sort")
+      tt:AddLine("Orders each section by item type. Items don't move in your real bags.", 1, 1, 1, true)
+    end, { module = M, context = "explaining Sort" })
+  end)
+  win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+
   local search = CreateFrame("EditBox", nil, win, UI.BACKDROP_TEMPLATE)
   win.search = search
-  search:SetHeight(24)
+  search:SetHeight(ROW_H)
   search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -PAD)
-  search:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD - 64 - 30, -PAD)
+  search:SetPoint("RIGHT", win.sort, "LEFT", -6, 0)
   search:SetAutoFocus(false)
   UI.Box(search, 1, "box", "border", 4)
   local font = Theme.Font("text")
@@ -281,24 +310,15 @@ local function CreateSearch()
   UI.SetIcon(clear.tex, "close", "textDim")
   clear:Hide()
   search.clear = clear
-  local function Changed(self)
-    local text = strtrim(self:GetText() or ""):lower()
-    self.hint:SetShown(text == "")
-    clear:SetShown(text ~= "")
-    win.searchText = text
-    M.ApplySearch()
-  end
-  search:SetScript("OnTextChanged", Core.Guard(M, "searching your bags", Changed))
+  search:SetScript("OnTextChanged", Core.Guard(M, "searching your bags", function(self, user)
+    if user then SetSearch(self:GetText()) end
+  end))
   search:SetScript("OnEscapePressed", function(self)
-    self:SetText("")
-    Changed(self)
+    SetSearch("")
     self:ClearFocus()
   end)
   search:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  clear:SetScript("OnClick", Core.Guard(M, "clearing the bag search", function()
-    search:SetText("")
-    Changed(search)
-  end))
+  clear:SetScript("OnClick", Core.Guard(M, "clearing the bag search", function() SetSearch("") end))
 end
 
 local function CreateWindow()
@@ -320,47 +340,25 @@ local function CreateWindow()
   win:Hide()
   if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsTSMBags") end -- Esc closes it
 
-  CreateSearch()
-  local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
-  close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -4)
-  close:SetScript("OnClick", function() M.Close() end)
-  win.sort = UI.Button(win, 64, 24)
-  win.sort:SetText("Sort")
-  win.sort:SetPoint("RIGHT", close, "LEFT", -4, 0)
-  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() M.Refresh(true) end))
-  win.sort:HookScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tt)
-      tt:AddLine("Sort")
-      tt:AddLine("Orders each section by item type. Items don't move in your real bags.", 1, 1, 1, true)
-    end, { module = M, context = "explaining Sort" })
-  end)
-  win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-
+  CreateTopRow()
   win.note = win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  win.note:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 2, -2)
+  win.note:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 2, -1)
 
   win.scroll, win.child = UI.ScrollList(win, GRID_W)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_H - PAD)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD - 10, BOTTOM_H)
 
-  -- Bottom: the free-slots tile (drop an item on it) and your gold
-  local free = CreateFrame("Button", nil, win)
-  free:SetSize(160, 20)
-  free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, 8)
-  win.free = Theme.Text(free:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.free:SetPoint("LEFT", free, "LEFT", 0, 0)
-  win.freeTile = free
-  free:SetScript("OnReceiveDrag", Core.Guard(M, "putting an item in a free slot", DropOnFree))
-  free:SetScript("OnClick", Core.Guard(M, "putting an item in a free slot", DropOnFree))
-  free:SetScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tt)
-      tt:AddLine("Free slots")
-      tt:AddLine("Drop an item here to put it in a free slot.", 1, 1, 1, true)
-    end, { module = M, context = "explaining free slots" })
-  end)
-  free:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  -- Bottom: free slots and your gold
+  win.free = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, 12)
   win.money = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, 12)
+
+  -- Closing clears the search, so the bags always open showing everything
+  win:SetScript("OnHide", function() SetSearch("") end)
+  Theme.OnRefresh(function()
+    for _, b in pairs(buttons) do PaintSlot(b) end
+  end)
 end
 
 local function Place()
@@ -388,11 +386,22 @@ function M.Open()
 end
 
 function M.Close()
-  if win then win:Hide() end
+  if not win then return end
+  win:Hide()
+  SetSearch("") -- (OnHide does this too, for Esc)
 end
 
 function M.Toggle()
   if M.IsOpen() then M.Close() else M.Open() end
+end
+
+-- The settings button: TSM Bags' page (the game's settings can't open in combat)
+function M.OpenSettings()
+  if InCombatLockdown and InCombatLockdown() then
+    M:Print("Settings open after combat.")
+    return
+  end
+  if M.optionsPage then M.optionsPage:Open() end
 end
 
 -- ============================================================================
