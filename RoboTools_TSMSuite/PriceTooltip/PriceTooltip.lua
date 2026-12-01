@@ -152,30 +152,25 @@ M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 local CACHE_SECONDS = 1
 M.HEADING = "RoboTools Prices"
 
--- Colors from TSM's default theme, so the block looks like TSM's own tooltip sections:
--- heading = "accent/main", lines = "on/surface" (LibTSMApp ThemeColorSets), % = its auction percent colors
-local HEADING_R, HEADING_G, HEADING_B = 0.88, 0.73, 0
-local TEXT_R, TEXT_G, TEXT_B = 0.925, 0.955, 0.955
-local FLAG_R, FLAG_G, FLAG_B = 0.31, 0.97, 0.13
+-- So the block looks like TSM's own tooltip sections: the heading in the player's TSM theme's gold, lines in
+-- its text color (Core/Theme.lua); flags and % in TSM's fixed auction percent colors (the same in every theme)
 local PERCENT_COLORS = { -- below value: color (TSM's Theme AUCTION_PCT_COLORS)
   { 50, "ff2076f7" }, { 80, "ff4ff720" }, { 110, "ffe1f720" }, { 135, "fff77a20" }, { math.huge, "fff72d20" },
 }
-M.HEADING_COLOR, M.TEXT_COLOR, M.FLAG_COLOR = { HEADING_R, HEADING_G, HEADING_B }, { TEXT_R, TEXT_G, TEXT_B },
-  { FLAG_R, FLAG_G, FLAG_B }
+M.FLAG_COLOR = { 0.31, 0.97, 0.13 } -- that same green (ff4ff720)
 
 function M.Heading()
   local h = M.db.global.heading
   return type(h) == "string" and h ~= "" and h or M.HEADING
 end
 
--- Default heading / text colors: the TSM theme's gold and text color while the Suite matches TSM's theme
--- (Core/Theme.lua), else TSM's Default theme values above
+-- Default heading / text colors: the TSM theme's gold and text color
 function M.DefaultHeadingColor()
-  return Core.Theme.Enabled() and Core.Theme.Palette().accent or M.HEADING_COLOR
+  return Core.Theme.Palette().accent
 end
 
 function M.DefaultTextColor()
-  return Core.Theme.Enabled() and Core.Theme.Palette().text or M.TEXT_COLOR
+  return Core.Theme.Palette().text
 end
 
 function M.HeadingColor()

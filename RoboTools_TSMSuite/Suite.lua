@@ -49,7 +49,6 @@ ns.Suite = S
 Core.SetProfileOwner(S)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
-Core.Theme.Enabled = function() return true end -- always the player's TSM theme (the toggle is gone)
 
 -- ============================================================================
 -- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
