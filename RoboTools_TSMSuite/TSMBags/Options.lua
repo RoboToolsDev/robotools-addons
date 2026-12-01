@@ -79,7 +79,7 @@ function M.CreateOptions()
     list.Refresh()
     M.RefreshAll(true)
   end))
-  Options.AddTip(reset, "Reset order", "Puts the sections back in their default order.")
+  Options.AddTip(reset, "Reset order", "Puts the sections back in their default order.", M)
   page.resetOrder = reset
   page:Register()
 end

@@ -106,6 +106,30 @@ local ROLES = {
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
 
+-- TSM's auction percent colors (its Theme AUCTION_PCT_COLORS), the same in every theme: a percent under the
+-- first number gets that r, g, b (0-255). Blue, green, yellow, orange, red.
+Theme.AUCTION_PCT = {
+  { 50, 32, 118, 247 }, { 80, 79, 247, 32 }, { 110, 225, 247, 32 }, { 135, 247, 122, 32 }, { math.huge, 247, 45, 32 },
+}
+
+local function PercentBand(pct)
+  for _, band in ipairs(Theme.AUCTION_PCT) do
+    if pct < band[1] then return band end
+  end
+end
+
+-- r, g, b (0-1) for a percent, in TSM's auction percent colors
+function Theme.PercentColor(pct)
+  local band = PercentBand(pct)
+  return band[2] / 255, band[3] / 255, band[4] / 255
+end
+
+-- "|cffRRGGBB" for a percent, in TSM's auction percent colors; close it with "|r"
+function Theme.PercentCode(pct)
+  local band = PercentBand(pct)
+  return ("|cff%02x%02x%02x"):format(band[2], band[3], band[4])
+end
+
 local function Ramp(v)
   if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
 end

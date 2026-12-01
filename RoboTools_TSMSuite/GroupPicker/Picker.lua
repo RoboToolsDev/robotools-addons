@@ -205,7 +205,13 @@ local function CreatePicker()
   search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -SEARCH_TOP)
   search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -SEARCH_TOP)
   search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
-  search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
+  -- Enter picks the first match of what's typed. With nothing typed the first row is just the top of the
+  -- whole tree, so Enter picks nothing then.
+  search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function(box)
+    if strtrim(f.filter or "") == "" then
+      box:ClearFocus()
+      return
+    end
     local first = f.rows and f.rows[1]
     if first then M.PickGroup(first.node.path) end
   end))

@@ -872,6 +872,9 @@ function View:Open()
   self:Place()
   self.win:Show()
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)
+  -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
+  -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
+  self:Place()
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
@@ -937,12 +940,8 @@ function M.RefreshAll(sort)
   end
 end
 
--- The settings button: RoboTools Bags' page (the game's settings can't open in combat)
+-- The settings button: RoboTools Bags' page (in combat the page says it opens after)
 function M.OpenSettings()
-  if InCombatLockdown and InCombatLockdown() then
-    M:Print("Settings open after combat.")
-    return
-  end
   if M.optionsPage then M.optionsPage:Open() end
 end
 
