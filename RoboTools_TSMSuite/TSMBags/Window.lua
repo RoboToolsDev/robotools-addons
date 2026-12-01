@@ -745,7 +745,7 @@ function View:Open()
   UI.Box(self.win, UI.Opacity(), "bg", false, 6)
   self:Place()
   self.win:Show()
-  self:Refresh(M.db.global.autoSort == "open" or self.order == nil, true)
+  self:Refresh(M.SortMode() == "open" or self.order == nil, true)
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
@@ -910,7 +910,7 @@ function M.EnableBags()
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
     for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(M.db.global.autoSort == "live") else v.dirty = true end
+      if v:IsOpen() then v:Refresh(false) else v.dirty = true end -- (never sorts while open: nothing shifts)
     end
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)

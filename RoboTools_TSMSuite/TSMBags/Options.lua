@@ -43,7 +43,7 @@ function M.CreateOptions()
   end
   dd, update, ddX = Options.ProfileDropdown(page.panel, 260, "",
     function() return labels end,
-    function(label) return M.SORT_LABELS[M.db.global.autoSort] == label end,
+    function(label) return M.SORT_LABELS[M.SortMode()] == label end,
     PickSort)
   dd:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", ddX, -8)
   page.sortDropdown, page.PickSort = dd, PickSort

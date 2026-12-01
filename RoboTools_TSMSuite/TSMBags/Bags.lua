@@ -15,8 +15,8 @@ local TSM = Core.TSM
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
 --   schema = 1 (1: first saved settings)
---   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button) / "live" (whenever
---     the bags change)
+--   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
+--     M.SortMode()
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
 --     go in at their default spot)
@@ -36,8 +36,13 @@ local M = Core:NewModule("TSMBags", {
 })
 ns.TSMBags = M
 
-M.SORT_MODES = { "open", "button", "live" }
-M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button", live = "Whenever the bags change" }
+M.SORT_MODES = { "open", "button" }
+M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button" }
+
+-- The auto-sort setting ("open" for anything else, like the "live" mode earlier dev builds had)
+function M.SortMode()
+  return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
+end
 
 -- Other bag addons: RoboTools Bags stays out of the way while one of these is on
 M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
