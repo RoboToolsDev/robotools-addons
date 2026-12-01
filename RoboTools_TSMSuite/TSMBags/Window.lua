@@ -15,7 +15,10 @@ local COLS = 12
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local GRID_W = COLS * CELL - GAP
 local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
-local W = GRID_W + PAD * 2 + 10 -- room on the right for the scrollbar
+local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
+local CONTENT_W = GRID_W + UNIT_PAD * 2
+local W = CONTENT_W + PAD * 2 + 10 -- room on the right for the scrollbar
+M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
 local win
@@ -24,8 +27,7 @@ local SetNewGlow -- (defined before UpdateButton)
 local buttons = {} -- "bag:slot" -> item button
 local holders = {} -- bag -> the frame whose ID is the bag (Blizzard's buttons read their bag from it)
 local headers = {}
-local fillers = {} -- faint squares that finish All items' last row, so it's always a rectangle
-M.buttons, M.headers, M.fillers = buttons, headers, fillers
+M.buttons, M.headers = buttons, headers
 
 local function Call(obj, method, ...)
   local fn = obj and obj[method]
@@ -232,24 +234,6 @@ local function Header(i)
   return h
 end
 
--- A filler square: looks like an empty slot, fainter, and isn't one (nothing to click or drop on)
-local function Filler(i)
-  local f = fillers[i]
-  if not f then
-    f = CreateFrame("Frame", nil, win.child)
-    f:SetSize(BUTTON, BUTTON)
-    f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-    f.rtEdge:SetAllPoints()
-    f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-    f.rtFill:SetPoint("TOPLEFT", 1, -1)
-    f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
-    f:SetAlpha(0.35)
-    fillers[i] = f
-  end
-  PaintSlot(f)
-  return f
-end
-
 -- What's shown, in order: { label, keys, view, unit, small, folded }
 local function Blocks(scan, order)
   local blocks = {}
@@ -277,13 +261,47 @@ local function Blocks(scan, order)
   return blocks
 end
 
+-- A unit's box: a light rounded box with the theme's outline, behind its header and squares
+local unitBoxes = {}
+M.unitBoxes = unitBoxes
+local function UnitBox(i)
+  local f = unitBoxes[i]
+  if not f then
+    f = CreateFrame("Frame", nil, win.child, UI.BACKDROP_TEMPLATE)
+    f:SetFrameLevel(math.max(win.child:GetFrameLevel() or 1, 1))
+    f:EnableMouse(false)
+    unitBoxes[i] = f
+  end
+  UI.Box(f, 0.35, "box", "border", 4)
+  return f
+end
+
 local function Layout(scan, order)
   local blocks = Blocks(scan, order)
-  local col, y, lineH, used, fillerN = 0, 0, 0, {}, 0
+  local col, y, lineH, used = 0, 0, 0, {}
+  local unit, unitTop, boxN = nil, 0, 0
   local function NewLine()
     if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
   end
+  -- Each unit sits in its own box on its own line(s); only a unit's own blocks share a line
+  local function FinishUnit()
+    if not unit then return end
+    local bottom = y - lineH - UNIT_PAD
+    boxN = boxN + 1
+    local box = UnitBox(boxN)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", win.child, "TOPLEFT", 0, unitTop)
+    box:SetSize(CONTENT_W, unitTop - bottom)
+    box.unitKey = unit.key
+    box:Show()
+    col, y, lineH = 0, bottom - UNIT_GAP, 0
+  end
   for n, block in ipairs(blocks) do
+    if block.unit ~= unit then
+      FinishUnit()
+      unit, unitTop = block.unit, y
+      y = y - UNIT_PAD
+    end
     local keys = block.keys
     local scale = block.small and SMALL or 1
     local cell = CELL * scale
@@ -298,7 +316,7 @@ local function Layout(scan, order)
       cols = math.min(#keys, COLS)
       if col + cols > COLS then NewLine() end
     end
-    local x = col * CELL
+    local x = UNIT_PAD + col * CELL
     local h = Header(n)
     h.unitKey = block.unit.key
     h:ClearAllPoints()
@@ -322,26 +340,18 @@ local function Layout(scan, order)
       b:Show()
       used[b.key] = true
     end
+    -- (a short last row in All items just leaves the rest of that row open)
     local rows = math.ceil(#keys / cols)
-    if block.view == "all" then -- finish the last row, so All items is always a rectangle
-      for k = #keys + 1, rows * cols do
-        fillerN = fillerN + 1
-        local f = Filler(fillerN)
-        local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
-        f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", win.child, "TOPLEFT", x + c * cell, y - HEADER_H - r * cell)
-        f:Show()
-      end
-    end
     lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
     col = (block.small or block.view == "all") and COLS or (col + cols)
   end
-  for i = fillerN + 1, #fillers do fillers[i]:Hide() end
+  FinishUnit()
+  for i = boxN + 1, #unitBoxes do unitBoxes[i]:Hide() end
   for i = #blocks + 1, #headers do headers[i]:Hide() end
   for key, b in pairs(buttons) do
     if not used[key] then b:Hide() end
   end
-  return -y + lineH
+  return boxN > 0 and -(y + UNIT_GAP) or 0
 end
 
 -- ============================================================================
@@ -527,7 +537,7 @@ local function CreateWindow()
   win.note = win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
   win.note:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 2, -1)
 
-  win.scroll, win.child = UI.ScrollList(win, GRID_W)
+  win.scroll, win.child = UI.ScrollList(win, CONTENT_W)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_H - PAD)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD - 10, BOTTOM_H)
 
