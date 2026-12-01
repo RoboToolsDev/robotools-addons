@@ -7,6 +7,7 @@
 ## SavedVariables: RoboTools_TSMSuiteDB
 
 Core\Core.lua
+Core\Config.lua
 Core\Errors.lua
 Core\TSM.lua
 Core\Theme.lua

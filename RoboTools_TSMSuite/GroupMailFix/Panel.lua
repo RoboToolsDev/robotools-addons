@@ -143,12 +143,12 @@ function M.Redraw()
   local alt = M.GetAlt(kind)
   tabs:Select(kind.key)
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
-  local flag = M.GetFlag(kind)
+  local missing = M.MissingFlag(kind)
   local red = Theme.Code("negative")
   if not alt then
     altText:SetText(red .. "No alt set for this realm yet.|r")
-  elseif not Core.TSM.IsPriceValid(flag) then
-    altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(flag))
+  elseif missing then
+    altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(missing))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end

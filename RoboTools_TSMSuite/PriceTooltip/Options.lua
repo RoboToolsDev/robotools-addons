@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
-local Options, UI, TSM = Core.Options, Core.UI, Core.TSM
+local Options, UI = Core.Options, Core.UI
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
 local ROW_H, SOURCE_H = 26, 22
@@ -38,7 +38,7 @@ StaticPopupDialogs.ROBOTOOLS_PT_RESET = {
 
 local function IsValid(source)
   local key = source:lower()
-  if valid[key] == nil then valid[key] = TSM.IsPriceValid(source) and true or false end
+  if valid[key] == nil then valid[key] = M.SourceExists(source) end
   return valid[key]
 end
 

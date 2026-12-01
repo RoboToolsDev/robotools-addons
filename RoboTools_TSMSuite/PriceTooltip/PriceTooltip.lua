@@ -31,6 +31,7 @@ local function Line(source, label, format, on, hideZero)
 end
 
 -- The guide's custom sources, grouped: prices, market activity, best action, then the extras (off)
+local SOURCES = Core.Config.SOURCES
 local DEFAULT_LINES = {
   Line("minbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "gold", true),
@@ -38,9 +39,9 @@ local DEFAULT_LINES = {
   Line("totlistings", "Listings", "number", true, false),
   Line("saleratepct", "Sale Rate", "percent", true),
   Line("regiondailysold", "Sold per Day", "number", true),
-  Line("zpostaucnow", "Suggest: Post Auction", "flag", true),
-  Line("zdenow", "Suggest: Disenchant", "flag", true),
-  Line("zvendornow", "Suggest: Vendor Item", "flag", true),
+  Line(SOURCES.ah, "Suggest: Post Auction", "flag", true),
+  Line(SOURCES.de, "Suggest: Disenchant", "flag", true),
+  Line(SOURCES.vendor, "Suggest: Vendor Item", "flag", true),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line("ahnet", "AH Net", "gold", false),
   Line("denet", "DE Net", "gold", false),
@@ -303,6 +304,11 @@ end
 local function IsValid(source)
   if validity[source] == nil then validity[source] = TSM.IsPriceValid(source) and true or false end
   return validity[source]
+end
+
+-- Whether TSM has this source right now (the options page marks lines whose source is gone)
+function M.SourceExists(source)
+  return TSM.IsPriceValid(source) and true or false
 end
 
 -- { { label, text, flag, color }, ... } for the item's tooltip block. quantity > 1 (Shift on a stack):

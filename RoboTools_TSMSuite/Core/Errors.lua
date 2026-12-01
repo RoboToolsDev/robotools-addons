@@ -29,11 +29,6 @@ local function Now()
   return fn and fn("%Y-%m-%d %H:%M:%S") or "?"
 end
 
-local function Meta(addon, field)
-  local fn = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return fn and fn(addon, field) or nil
-end
-
 -- Versions for the report header
 function Errors.Versions()
   local wow = "?"
@@ -41,7 +36,7 @@ function Errors.Versions()
     local version, build = GetBuildInfo()
     wow = tostring(version) .. " (" .. tostring(build) .. ")"
   end
-  return Meta(Core.ADDON_NAME, "Version") or "?", wow, Meta("TradeSkillMaster", "Version") or "?"
+  return Core.Version(), wow, Core.Meta("Version", "TradeSkillMaster") or "?"
 end
 
 -- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
@@ -170,7 +165,7 @@ function Errors.Report()
     ("RoboTools TSM Suite %s error log: %d this session, %d earlier (last %d days)"):format(version, #now,
       #earlier, KEEP_DAYS),
     ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
-    "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: github.com/RoboToolsDev/robotools-addons/issues",
+    "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,
   }
   local n = 0
   local function Section(title, list)

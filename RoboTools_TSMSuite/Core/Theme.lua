@@ -104,9 +104,6 @@ local ROLES = {
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
 
-local KEY_THEME = "g@ @appearanceOptions@activeThemeKey"
-local KEY_CUSTOM = "g@ @appearanceOptions@customThemeRamps"
-
 local function Ramp(v)
   if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
 end
@@ -114,10 +111,10 @@ end
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
 -- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
 function Theme.TSMTheme()
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
-  local key = db and db[KEY_THEME]
+  local key = Core.TSM.Global("theme")
   if key == "custom" then
-    local c = type(db[KEY_CUSTOM]) == "table" and db[KEY_CUSTOM] or {}
+    local c = Core.TSM.Global("customTheme")
+    if type(c) ~= "table" then c = {} end
     local d = THEMES.default
     return { neutral = Ramp(c.surface) or d.neutral, primary = Ramp(c.primary) or d.primary,
       secondary = Ramp(c.secondary) or d.secondary }, "custom"

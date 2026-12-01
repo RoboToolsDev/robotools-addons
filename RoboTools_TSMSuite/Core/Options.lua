@@ -129,10 +129,9 @@ function Options.NewPage(M, opts)
   local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
   page.onChange = opts.onChange or function() end
 
-  local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(outer.name .. "  |cff888888v" .. (GetMeta(ADDON_NAME, "Version") or "?") .. "|r")
+  title:SetText(outer.name .. "  |cff888888v" .. Core.Version() .. "|r")
   page.title = title
 
   local reloadBtn = Options.SmallButton(outer, "Reload UI", 120)

@@ -8,7 +8,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
-local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
+local UI, Theme = Core.UI, Core.Theme
 
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
@@ -91,52 +91,6 @@ local function SetNewGlow(b, show, quality)
   end
 end
 
--- Items you can't use (gear for another class or armor type, too low level, broken; recipes you can't learn or
--- already know; potions and other items above your level or skill): its tooltip has a red line, the way the
--- game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't swap in
--- combat). Remembered per item link; forgotten when you level up.
-local unusableCache = {}
-local function IsRed(c)
-  return type(c) == "table" and type(c.r) == "number" and c.r > 0.99 and (c.g or 1) < 0.2 and (c.b or 1) < 0.2
-end
-local HARMLESS = {}
-for _, name in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
-  if type(_G[name]) == "string" then HARMLESS[_G[name]] = true end
-end
-
-function M.IsUnusable(bag, slot, link)
-  if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
-  if unusableCache[link] ~= nil then return unusableCache[link] end
-  local data = C_TooltipInfo.GetBagItem(bag, slot)
-  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
-  local red = false
-  for _, row in ipairs(data.lines) do
-    if (IsRed(row.leftColor) and not HARMLESS[row.leftText]) or IsRed(row.rightColor) then
-      red = true
-      break
-    end
-  end
-  unusableCache[link] = red
-  return red
-end
-
-function M.ForgetUnusable()
-  unusableCache = {}
-end
-
-function M.IsNewItem(bag, slot)
-  return M.db.global.newItemGlow ~= false and C_NewItems and C_NewItems.IsNewItem
-    and C_NewItems.IsNewItem(bag, slot) and true or false
-end
-
--- A bag's own icon (for its empty slots), or a plain bag icon
-local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
-function M.BagIcon(bag)
-  local inv = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
-  local tex = inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv)
-  return tex or BAG_ICON
-end
-
 -- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square; an
 -- empty slot in a special bag (reagent, soul, quiver...) shows that bag's icon, faint)
 local function UpdateButton(b)
@@ -200,38 +154,7 @@ end
 -- Gold (the bottom right of both windows)
 -- ============================================================================
 
-local function MoneyText(copper)
-  if GetMoneyString then return GetMoneyString(copper, true) end
-  return TSM.Money(copper)
-end
-
-local function Money()
-  return MoneyText(GetMoney and GetMoney() or 0)
-end
-
--- Gold on every character of this realm + faction (from TSM's saved data; this character's is live):
--- realmFaction, { { name, copper, me }, ... } richest first (characters with none left out), total
-function M.Gold()
-  local rf, me = Core.RealmFaction(), Core.PlayerFullName()
-  local live = GetMoney and GetMoney() or nil
-  local list, found = {}, false
-  for _, c in ipairs(TSM.CharacterGold(rf)) do
-    if c.name == me then
-      found = true
-      list[#list + 1] = { name = c.name, copper = live or c.copper, me = true }
-    elseif c.copper > 0 then
-      list[#list + 1] = { name = c.name, copper = c.copper }
-    end
-  end
-  if not found and live then list[#list + 1] = { name = me, copper = live, me = true } end
-  table.sort(list, function(a, b)
-    if a.copper ~= b.copper then return a.copper > b.copper end
-    return a.name < b.name
-  end)
-  local total = 0
-  for _, c in ipairs(list) do total = total + c.copper end
-  return rf, list, total
-end
+local MoneyText, Money = M.MoneyText, M.Money
 
 local function GoldTooltip(tt)
   local rf, list, total = M.Gold()
@@ -246,31 +169,6 @@ local function GoldTooltip(tt)
     end
   end
   tt:AddDoubleLine("Total", MoneyText(total), ar, ag, ab, tr, tg, tb)
-end
-
--- ============================================================================
--- Bank tabs: buying the next one (Blizzard's own secure purchase script does the confirm and the buy)
--- ============================================================================
-
-local function BankType()
-  return Enum and Enum.BankType and Enum.BankType.Character
-end
-
-function M.CanBuyBankTab()
-  local bt = BankType()
-  if not (bt and C_Bank and C_Bank.CanPurchaseBankTab) then return false end
-  if C_Bank.HasMaxBankTabs and C_Bank.HasMaxBankTabs(bt) then return false end
-  return C_Bank.CanPurchaseBankTab(bt) and true or false
-end
-
-function M.BankTabCost()
-  local bt = BankType()
-  if not (bt and C_Bank) then return nil end
-  if C_Bank.FetchNextPurchasableBankTabData then
-    local d = C_Bank.FetchNextPurchasableBankTabData(bt)
-    return type(d) == "table" and d.tabCost or nil
-  end
-  if C_Bank.FetchNextPurchasableBankTabCost then return C_Bank.FetchNextPurchasableBankTabCost(bt) end
 end
 
 -- ============================================================================
@@ -664,7 +562,7 @@ end
 -- ============================================================================
 
 function View:CreateBuyButton()
-  local bt = BankType()
+  local bt = M.BankType()
   if not bt then return end
   local ok, buy = pcall(UI.Button, self.win, 90, ROW_H, "BankPanelPurchaseButtonScriptTemplate")
   if not ok or not buy then return end
