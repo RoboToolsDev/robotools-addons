@@ -354,12 +354,45 @@ end
 -- ============================================================================
 -- The order inside each section: { [section key] = { "bag:slot", ... } }. Sorting rebuilds it; otherwise
 -- items keep their spots, items that left are dropped and new ones go at the end of their section (nothing
--- moves under the cursor). All items never sorts: it's always the real bag order.
+-- moves under the cursor).
+-- All items (M.allOrder = { "bag:slot", ... }, every slot): sorting puts the items first in the same order as
+-- the sections use, then the empty slots. Between sorts every square keeps its spot: a sold item leaves an
+-- empty square where it was, and loot shows up in its slot's square.
 -- ============================================================================
 
-M.order = nil
+M.order, M.allOrder = nil, nil
+
+local function ArrangeAll(scan, sort)
+  if sort or not M.allOrder then
+    local items = {}
+    for _, item in ipairs(scan.items) do
+      if not M.IsKeyring(item.bag) then items[#items + 1] = item end
+    end
+    table.sort(items, M.Before)
+    local list = {}
+    for _, item in ipairs(items) do list[#list + 1] = item.key end
+    for _, key in ipairs(scan.all) do
+      if not scan.byKey[key] then list[#list + 1] = key end
+    end
+    M.allOrder = list
+    return
+  end
+  local exists, kept, list = {}, {}, {}
+  for _, key in ipairs(scan.all) do exists[key] = true end
+  for _, key in ipairs(M.allOrder) do
+    if exists[key] then
+      list[#list + 1] = key
+      kept[key] = true
+    end
+  end
+  for _, key in ipairs(scan.all) do -- a new bag's slots
+    if not kept[key] then list[#list + 1] = key end
+  end
+  M.allOrder = list
+end
 
 function M.Arrange(scan, sort)
+  ArrangeAll(scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {}
   for _, s in ipairs(M.SECTIONS) do order[s.key] = {} end
