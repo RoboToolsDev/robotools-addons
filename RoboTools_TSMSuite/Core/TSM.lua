@@ -1,4 +1,5 @@
--- RoboToolsCore, part 2 of 4: TSM calls and item / chat helpers.
+-- RoboToolsCore, back end: every TSM call, every read / write of TSM's saved data, and item / chat helpers.
+-- Nothing else in the Suite touches TSM_API or TradeSkillMasterDB.
 
 local _, ns = ...
 local Core = ns.Core
@@ -79,7 +80,12 @@ TSM.KEYS = {
   customSources = "userData@customPriceSources",      -- global: { [name] = price string }
   customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
   ungroupedMode = "userData@ungroupedItemMode",       -- global: how new items are grouped ("specific" / "base" ...)
+  groups = "userData@groups",                         -- profile: { [group path] = its operations }
   groupItems = "userData@items",                      -- profile: { [item string] = group path }
+  operations = "userData@operations",                 -- profile: { [module] = { [name] = operation } }
+  sharedOperations = "userData@sharedOperations",     -- global: the same, when operations are stored globally
+  globalOperations = "coreOptions@globalOperations",  -- global: true when operations are stored globally
+  gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"

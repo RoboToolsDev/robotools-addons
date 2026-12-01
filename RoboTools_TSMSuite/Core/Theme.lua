@@ -169,20 +169,29 @@ end
 -- ============================================================================
 
 Theme.SIZE = {
-  panel = 280,  -- side panels and popups next to TSM's windows (Craft Links, Group Mail Fix, Group Picker)
-  row = 20,     -- a list row in a side panel
-  tsmRow = 24,  -- TSM's own row height (its group tree, its toolbars)
-  button = 22,  -- buttons, dropdowns, tabs
-  pad = 8,      -- padding inside a window
-  gutter = 16,  -- room a scroll list leaves on its right for the thin scrollbar
-  icon = 14,    -- TSM's icons
+  panel = 280,      -- side panels and popups next to TSM's windows (Craft Links, Group Mail Fix, Group Picker)
+  row = 20,         -- a list row in a side panel
+  tsmRow = 24,      -- TSM's own row height (its group tree, its toolbars, its search boxes)
+  button = 22,      -- buttons, dropdowns, tabs
+  pad = 8,          -- padding inside a window
+  gutter = 16,      -- room a scroll list leaves on its right for the thin scrollbar
+  icon = 14,        -- TSM's icons
+  radius = 4,       -- rounded corners of controls (buttons, inputs, menus, section boxes)
+  windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
 }
+
+-- How solid a popup's background is (the picker, text windows, menus, small info boxes). Windows docked to
+-- TSM's use the player's Window background setting instead (UI.Opacity).
+Theme.POPUP_ALPHA = 0.97
+
+-- TSM's media folder: its fonts and icon sheet are used from there, never copied
+Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
 
 -- ============================================================================
 -- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
 -- ============================================================================
 
-local FONT_DIR = "Interface\\AddOns\\TradeSkillMaster\\Media\\Fonts\\"
+local FONT_DIR = Theme.MEDIA .. "Fonts\\"
 -- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font used if TSM's
 -- file can't be loaded
 local TEXT_ROLES = {

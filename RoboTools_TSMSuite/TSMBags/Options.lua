@@ -14,8 +14,8 @@ function M.CreateOptions()
   page.status = status
   page:Loader(function()
     local other = M.otherAddon or M.OtherBagAddon()
-    status:SetText(other and ("|cffff6060%s is on, so RoboTools Bags stays out of the way. Turn %s off to use it.|r")
-      :format(other, other) or "")
+    status:SetText(other and (Options.Code("bad") .. ("%s is on, so RoboTools Bags stays out of the way. Turn %s "
+      .. "off to use it.|r"):format(other, other)) or "")
   end)
 
   -- Sort (saves right away)

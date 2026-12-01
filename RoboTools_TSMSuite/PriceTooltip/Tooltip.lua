@@ -67,7 +67,7 @@ end
 
 -- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
 -- tinted like TSM tints it. It points down; flipping the top / bottom coords points it up.
-local CARET = "|TInterface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga:12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
+local CARET = "|T" .. Core.UI.ICON_FILE .. ":12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
 
 -- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, "[---]" with no trend
 function M.FormatTrend(trend)

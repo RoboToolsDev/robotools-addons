@@ -129,8 +129,7 @@ local function MakeRow(rowType, child)
   local row = UI.ListRow(child, LIST_W, ROW_H, { action = true, actionTip = ActionTip, module = M })
   row.action.glyph:SetText(rowType == "held" and "+" or "-")
   row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
-  row:SetScript("OnEnter", RowTooltip)
-  row:SetScript("OnLeave", Tooltip.Hide)
+  row.onEnter, row.onLeave = RowTooltip, Tooltip.Hide
   return row
 end
 

@@ -48,7 +48,7 @@ local function CreateBar()
     local point, _, _, x, y = self:GetPoint(1)
     M.db.global.buttonPos = { point, x, y }
   end))
-  UI.Box(bar, 0.95, "bg", "border", 6)
+  UI.PopupBox(bar)
   bar.label = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   bar.label:SetPoint("TOP", bar, "TOP", 0, -10)
   local half = (BAR_W - 30) / 2
@@ -138,9 +138,7 @@ local function PickerRow(i)
   if row then return row end
   row = CreateFrame("Button", nil, picker.child)
   row:SetSize(LIST_W, ROW_H)
-  row.hl = row:CreateTexture(nil, "BACKGROUND")
-  row.hl:SetAllPoints()
-  row.hl:Hide()
+  UI.HoverFill(row)
   row.expander = CreateFrame("Button", nil, row)
   row.expander:SetSize(EXPANDER_W, ROW_H)
   row.expander.row = row
@@ -152,11 +150,8 @@ local function PickerRow(i)
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self)
-    self.hl:SetColorTexture(Theme.Color("boxHigh"))
-    self.hl:Show()
-  end)
-  row:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
   row:SetScript("OnClick", Core.Guard(M, "moving an item to a TSM group", function(self)
     M.PickGroup(self.node.path)
   end))
@@ -178,7 +173,7 @@ local function CreatePicker()
   f:SetWidth(PICKER_W)
   f:Hide()
   f.rowPool = {}
-  UI.Box(f, 0.97, "bg", "border", 6)
+  UI.PopupBox(f)
   if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsGroupPicker") end -- Esc closes it
 
   f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -199,30 +194,15 @@ local function CreatePicker()
   f.title:SetJustifyH("LEFT")
   f.title:SetWordWrap(false)
 
-  -- Search, like TSM's: a rounded box with its search icon
-  local search = CreateFrame("EditBox", nil, f, UI.BACKDROP_TEMPLATE)
+  -- Search (the core's TSM-style search box)
+  local search = UI.SearchBox(f, { hint = "Search groups", module = M, context = "searching your groups",
+    onChange = function(text)
+      f.filter = text
+      M.RefreshPicker()
+    end })
   f.search = search
-  search:SetHeight(SIZE.tsmRow)
   search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -36)
   search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -36)
-  search:SetAutoFocus(false) -- typing only goes here after you click it, so movement keys keep working
-  UI.Box(search, 1, "box", "border", 4)
-  local font = Theme.Font("text")
-  if font then search:SetFontObject(font) end
-  search:SetTextColor(Theme.Color("text"))
-  search:SetTextInsets(24, 8, 0, 0)
-  search.icon = search:CreateTexture(nil, "ARTWORK")
-  search.icon:SetPoint("LEFT", search, "LEFT", 6, 0)
-  SetIcon(search.icon, "search", "textDim")
-  search.hint = Theme.Text(search:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  search.hint:SetPoint("LEFT", search, "LEFT", 24, 0)
-  search.hint:SetText("Search groups")
-  search:SetScript("OnTextChanged", Core.Guard(M, "searching your groups", function(self)
-    local text = self:GetText() or ""
-    self.hint:SetShown(text == "")
-    f.filter = text
-    M.RefreshPicker()
-  end))
   search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
   search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function()
     local first = f.rows and f.rows[1]
@@ -306,8 +286,7 @@ function M.OpenPicker(link, owner)
   f.tree = M.GroupTree()
   f.collapsed = M.StartCollapsed(f.tree, f.current)
   f.filter = ""
-  f.search:SetText("")
-  f.search.hint:Show()
+  f.search:SetSearch("")
   f.icon:SetTexture(Core.Item.Icon(itemString))
   f.title:SetText(link)
   M.RefreshPicker()
@@ -375,7 +354,7 @@ local function CreateFocus()
   focus.note:SetJustifyH("LEFT")
   focus.hint = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   focus.hint:SetJustifyH("LEFT")
-  UI.Box(focus, 0.95, "bg", "border", 6)
+  UI.PopupBox(focus)
   focus:SetScript("OnUpdate", Core.Guard(M, "keeping the group box up", function() M.FocusOnUpdate() end))
   M.focus = focus
 end

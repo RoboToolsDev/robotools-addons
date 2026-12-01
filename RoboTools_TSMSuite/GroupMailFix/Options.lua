@@ -13,8 +13,8 @@ local page
 
 local function PrintStatus()
   local p = M.db.profile
-  M:Print(("Profile \"%s\"  |cff888888(%s, %s)|r"):format(M.db:GetProfileName(), Core.PlayerFullName(),
-    Core.RealmFaction()))
+  M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
+    Core.PlayerFullName(), Core.RealmFaction()))
   for _, kind in ipairs(KINDS) do
     M:Print(("  %s: %s -> %s"):format(kind.label, M.GetFlag(kind), M.GetAlt(kind) or "not set"))
   end
@@ -25,6 +25,7 @@ local function PrintStatus()
 end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
+S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt
 S.AddSetupStep(M, "Set your AH and DE alts", function() return M.IsSetUp(M.db.profile) end,
@@ -69,7 +70,7 @@ local function CreateOptions()
   -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
   local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
   page:Loader(function()
-    profileLine:SetText(("Profile: |cffffffff%s|r"):format(M.db:GetProfileName()))
+    profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it on the " ..
     "Profiles page.")
@@ -120,7 +121,7 @@ local function CreateOptions()
       local flag = M.GetFlag(vendor)
       if flag == "" then
         fs:SetText("Off")
-        fs:SetTextColor(0.6, 0.6, 0.6)
+        fs:SetTextColor(Options.RGB("dim"))
       else
         CheckFlag(fs, flag)
       end

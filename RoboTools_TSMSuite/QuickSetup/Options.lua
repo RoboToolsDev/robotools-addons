@@ -6,7 +6,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
 local Options = Core.Options
 
-local GOLD, DIM, WARN, ERR = "|cffffd100", "|cff999999", "|cffffb020", "|cffff6060"
+local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 
 local function Plural(n, one, many)
@@ -121,7 +121,7 @@ function M.ShowImportWindow()
     w.status:SetPoint("BOTTOMLEFT", 12, 16)
     w.status:SetPoint("RIGHT", w, "RIGHT", -130, 0)
     w.status:SetJustifyH("LEFT")
-    w.import = UI.Button(w, 100, 24)
+    w.import = UI.Button(w, 100)
     w.import:SetText("Import")
     w.import:SetPoint("BOTTOMRIGHT", -12, 12)
     w.import:SetScript("OnClick", Core.Guard(M, "importing a setup", function()

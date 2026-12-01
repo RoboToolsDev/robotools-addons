@@ -13,7 +13,7 @@ local UI, Theme = Core.UI, Core.Theme
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
-local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
+local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, Theme.SIZE.tsmRow, 16, 12
 -- Top: an open strip with the window's name (grab it to drag the window), then one row with search, Buy tab
 -- (bank), Sort, settings and close, then the boxes. Bottom: a row with free slots, a warning and gold, 12px
 -- off the edge. Rows are 24px, 8px from the boxes.
@@ -23,6 +23,7 @@ local SEARCH_TOP = DRAG_H -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
+local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -351,7 +352,7 @@ function View:UnitBox(i)
     f:EnableMouse(false)
     self.unitBoxes[i] = f
   end
-  UI.Box(f, 0.35, "box", "border", 4)
+  UI.Box(f, UNIT_ALPHA, "box", "border")
   return f
 end
 
@@ -547,13 +548,10 @@ function View:ApplySearch()
   end
 end
 
-function View:SetSearch(text)
-  local search = self.win.search
-  search:SetText(text)
-  text = strtrim(text or ""):lower()
-  search.hint:SetShown(text == "")
-  search.clear:SetShown(text ~= "")
-  self.win.searchText = text
+-- typed = the text came from the search box itself (typing or its x), so the box is left as it is
+function View:SetSearch(text, typed)
+  if not typed then self.win.search:SetSearch(text) end
+  self.win.searchText = strtrim(text or ""):lower()
   self:ApplySearch()
 end
 
@@ -616,38 +614,14 @@ function View:CreateTopRow()
   win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
   if self.spec.bank then self:CreateBuyButton() end
 
-  local search = CreateFrame("EditBox", nil, win, UI.BACKDROP_TEMPLATE)
+  -- Search (the core's TSM-style search box); Esc clears it
+  local search = UI.SearchBox(win, { hint = "Search", module = M, context = "searching your bags",
+    onChange = function(text) view:SetSearch(text, true) end })
   win.search = search
-  search:SetHeight(ROW_H)
-  search:SetAutoFocus(false)
-  UI.Box(search, 1, "box", "border", 4)
-  local font = Theme.Font("text")
-  if font then search:SetFontObject(font) end
-  search:SetTextColor(Theme.Color("text"))
-  search:SetTextInsets(24, 24, 0, 0)
-  search.icon = search:CreateTexture(nil, "ARTWORK")
-  search.icon:SetPoint("LEFT", search, "LEFT", 6, 0)
-  UI.SetIcon(search.icon, "search", "textDim")
-  search.hint = Theme.Text(search:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  search.hint:SetPoint("LEFT", search, "LEFT", 24, 0)
-  search.hint:SetText("Search")
-  local clear = CreateFrame("Button", nil, search)
-  clear:SetSize(16, 16)
-  clear:SetPoint("RIGHT", search, "RIGHT", -6, 0)
-  clear.tex = clear:CreateTexture(nil, "ARTWORK")
-  clear.tex:SetPoint("CENTER")
-  UI.SetIcon(clear.tex, "close", "textDim")
-  clear:Hide()
-  search.clear = clear
-  search:SetScript("OnTextChanged", Core.Guard(M, "searching your bags", function(box, user)
-    if user then view:SetSearch(box:GetText()) end
-  end))
   search:SetScript("OnEscapePressed", Core.Guard(M, "clearing the bag search", function(box)
     view:SetSearch("")
     box:ClearFocus()
   end))
-  search:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
-  clear:SetScript("OnClick", Core.Guard(M, "clearing the bag search", function() view:SetSearch("") end))
   self:UpdateTopRow()
 end
 
@@ -737,7 +711,7 @@ function View:Open()
   if not self.win then self:CreateWindow() end
   if self.win:IsShown() then return end
   Theme.Refresh()
-  UI.Box(self.win, UI.Opacity(), "bg", false, 6)
+  UI.WindowBox(self.win)
   self:Place()
   self.win:Show()
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)

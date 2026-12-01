@@ -22,5 +22,14 @@ Config.DNS_GROUP = "DNS"
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 0.75
 
+-- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
+-- to type, and less important details
+Config.CHAT = {
+  name = "|cff33ff99",
+  error = "|cffff5555",
+  command = "|cffffd100",
+  dim = "|cff888888",
+}
+
 -- Where bug reports go (the error report and the Suite page point here)
 Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"
