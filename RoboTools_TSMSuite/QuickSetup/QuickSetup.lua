@@ -26,9 +26,12 @@ local Core = ns.Core
 --     operations = { [module] = { [name] = op } }, gatheringSources, settings = { ["namespace@key"] = value } } }
 -- ============================================================================
 
+-- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
+-- Its saved settings stay under modules.QuickSetup (the key is never renamed or reused).
 local M = Core:NewModule("QuickSetup", {
   title = "Quick Setup",
   description = "RoboTools Preferred TSM Settings in one click, setup sharing, and backups.",
+  alwaysOn = true,
   schema = 1,
   migrations = {},
   profiles = false,
@@ -637,20 +640,11 @@ end
 -- Start up
 -- ============================================================================
 
--- Getting started step on the Suite page: done once the Preferred settings were applied (or TSM already matches)
-ns.Suite.AddSetupStep(M, "Apply RoboTools Preferred TSM Settings",
-  function()
-    if M.db.global.applied then return true end
-    local data = M.UpgradeSnapshot(ns.QuickSetupData)
-    return data ~= nil and M.Check() and M.Preview(data).total == 0
-  end,
-  function() if M.page then M.page:Open() end end, 1)
-
-ns.Suite.AddCommand("setup", M, "Quick Setup: open its page",
+-- (Its Apply sits right under Getting started on the Suite page, so it has no setup step of its own)
+ns.Suite.AddCommand("setup", M, "Quick Setup: open it (on the RoboTools TSM Suite page)",
   function() if M.page then M.page:Open() end end)
 
 function M:OnEnable()
-  M.CreateOptions()
   if M.db.global.report then
     C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what Quick Setup did", M.SayReport))
   end

@@ -73,25 +73,24 @@ local function CreateOptions()
   })
   M.optionsPage = page
 
-  -- Which profile these settings belong to (picked on the Suite page, shared by every module)
-  local profileLine = page:Text(page.title, "", "GameFontNormal", -6)
+  -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
+  local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
   page:Loader(function()
-    profileLine:SetText(("Profile: |cffffffff%s|r  |cff888888(change it on the Profiles page)|r")
-      :format(M.db:GetProfileName()))
+    profileLine:SetText(("Profile: |cffffffff%s|r"):format(M.db:GetProfileName()))
   end)
+  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it on the " ..
+    "Profiles page.")
 
-  local desc = page:Text(profileLine,
-    "A mailbox window with a tab per alt. Each |cffffd100Send|r mails up to " .. MAX_ATTACH .. " flagged bag items " ..
-    "to that alt.\n" ..
-    "- |cffffd100-|r holds an item back, |cffffd100+|r sends a held-back one (until /reload).\n" ..
-    "- Do Not Send lists what the rules below hold back, and items to vendor. Soulbound items never go.\n" ..
-    "|cff999999Changes save when you click Save (or press Enter in a box).|r")
+  local desc = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " .. MAX_ATTACH ..
+    " flagged bag items to that alt.")
+  page:TipOver(desc, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). Do Not Send " ..
+    "lists what the rules below hold back, and items to vendor. Soulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
-  local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
+  local setupBanner = page:Text(desc, "", "GameFontNormal", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
-      ("Set your AH and DE alts for %s below, then click Save."):format(Core.RealmFaction()))
+      ("Set your AH and DE alts for %s below."):format(Core.RealmFaction()))
   end)
 
   -- Alts
@@ -99,24 +98,26 @@ local function CreateOptions()
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " alt",
       function() return M.db.profile.alts[kind.key] end,
-      function(v) M.SetAlt(kind, v) end)
+      function(v) M.SetAlt(kind, v) end, nil,
+      ("The character that gets your %s mail. Saves when you press Enter or click away."):format(kind.label))
   end
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")
-  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DnmText, M.SetDnm, CheckGroups)
-  anchor = page:Note(anchor, "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
+  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DnmText, M.SetDnm, CheckGroups,
+    "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
   anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
     function() return M.db.profile.skipUngrouped end,
     function(v) M.db.profile.skipUngrouped = v end)
 
   -- Flag sources: most players leave these as they are (Quick Setup adds the sources they use)
-  anchor = page:Header(anchor, "Advanced: TSM flag sources")
+  anchor = page:Header(anchor, "TSM flag sources")
+  local FLAG_TIP = "A TSM source that gives 1 for items to send. Blank: the default."
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " flag source",
       function() return M.GetFlag(kind) end,
       function(v) M.SetFlag(kind, v) end,
-      function(fs) CheckFlag(fs, M.GetFlag(kind)) end)
+      function(fs) CheckFlag(fs, M.GetFlag(kind)) end, FLAG_TIP)
   end
   local vendor = M.VENDOR
   anchor = page:EditRow(anchor, "Vendor flag source",
@@ -130,9 +131,8 @@ local function CreateOptions()
       else
         CheckFlag(fs, flag)
       end
-    end)
-  anchor = page:Note(anchor, "Each is a TSM source that gives 1 for items to send. Blank AH / DE: the default. " ..
-    "Blank Vendor: off. Vendor items stay in your bags.")
+    end, "A TSM source that gives 1 for items to vendor. Blank: off. Vendor items stay in your bags, even if " ..
+    "AH or DE flags them.")
 
   page:Register()
 end
