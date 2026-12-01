@@ -36,6 +36,26 @@ local function EditBox(parent, width)
   return box
 end
 
+-- Light gray example text inside an empty box (gone as soon as it has text)
+local function Placeholder(box, text)
+  local hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  hint:SetPoint("LEFT", box, "LEFT", 7, 0)
+  hint:SetText(text)
+  hint:SetTextColor(0.5, 0.5, 0.5)
+  box.placeholder = hint
+  box.UpdatePlaceholder = function() hint:SetShown((box:GetText() or "") == "") end
+  box:HookScript("OnTextChanged", box.UpdatePlaceholder)
+  box.UpdatePlaceholder()
+end
+
+-- A small label over a box
+local function Label(parent, box, text)
+  local label = Theme.Text(parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
+  label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 2, 3)
+  label:SetText(text)
+  return label
+end
+
 local function Button(parent, text, width)
   local b = UI.Button(parent, width, 22)
   b:SetText(text)
@@ -582,18 +602,22 @@ local function CreateWindow()
     local ok, why = M.UndoLastSave()
     if ok then ReloadUI() else M:Print(why) end
   end))
-  -- Add a uvar: name + value
+  -- Add a uvar: name + value, each labeled, with a gray example inside
   win.addName = EditBox(up, 170)
   win.addName:SetPoint("BOTTOMLEFT", win.saveUvars, "TOPLEFT", 0, 12)
+  Placeholder(win.addName, "minprofit")
+  win.addNameLabel = Label(up, win.addName, "New uvar name " .. DIM .. "(uvar is added for you)|r")
   win.addValue = EditBox(up, 120)
   win.addValue:SetPoint("LEFT", win.addName, "RIGHT", 10, 0)
+  Placeholder(win.addValue, "10g")
+  win.addValueLabel = Label(up, win.addValue, "Value")
   win.add = Button(up, "Add uvar", 90)
   win.add:SetPoint("LEFT", win.addValue, "RIGHT", 10, 0)
   win.addStatus = up:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   win.addStatus:SetPoint("LEFT", win.add, "RIGHT", 10, 0)
   win.addStatus:SetPoint("RIGHT", up, "RIGHT", 0, 0)
   win.addStatus:SetJustifyH("LEFT")
-  win.addStatus:SetText(DIM .. "name (uvar added for you), value|r")
+  win.addStatus:SetText("")
   win.add:SetScript("OnClick", Core.Guard(M, "adding a uvar", function()
     local name, why = M.AddUvar(win.addName:GetText(), win.addValue:GetText())
     if not name then
@@ -602,12 +626,22 @@ local function CreateWindow()
     end
     win.addName:SetText("")
     win.addValue:SetText("")
+    win.addName.UpdatePlaceholder()
+    win.addValue.UpdatePlaceholder()
     win.addStatus:SetText(OK .. "Added " .. name .. ". Save & Reload to keep it.|r")
     M.Redraw()
   end))
+  -- Column headers over the list, lined up with the rows (name, value box, status)
+  win.uvarHeaders = {}
+  for i, col in ipairs({ { "uvar", 4 }, { "Value", 182 }, { "Status / used by", 310 } }) do
+    local h = Theme.Text(up:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
+    h:SetPoint("TOPLEFT", win.uvarNote, "BOTTOMLEFT", col[2], -10)
+    h:SetText(col[1])
+    win.uvarHeaders[i] = h
+  end
   win.uvarScroll, win.uvarChild = UI.ScrollList(up, PANE_W - 12)
-  win.uvarScroll:SetPoint("TOPLEFT", win.uvarNote, "BOTTOMLEFT", 0, -10)
-  win.uvarScroll:SetPoint("BOTTOMLEFT", win.addName, "TOPLEFT", 0, 10)
+  win.uvarScroll:SetPoint("TOPLEFT", win.uvarNote, "BOTTOMLEFT", 0, -26)
+  win.uvarScroll:SetPoint("BOTTOMLEFT", win.addNameLabel, "TOPLEFT", -2, 8)
   win.uvarScroll:SetWidth(PANE_W - 12)
   win.uvarEmpty = up:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   win.uvarEmpty:SetPoint("TOPLEFT", win.uvarScroll, "TOPLEFT", 4, -4)
