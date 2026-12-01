@@ -13,7 +13,12 @@ local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
-local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
+local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
+-- The top band (edge, the search row, the first box) and the bottom band (the last box, free slots + gold,
+-- edge) are the same height
+local BAND = 36
+local ROW_TOP = (BAND - ROW_H) / 2 -- the top row sits in the middle of its band
+local FOOT_Y = 12 -- the bottom line's text, in the middle of its band
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
@@ -171,15 +176,17 @@ end
 
 local function GoldTooltip(tt)
   local rf, list, total = M.Gold()
+  local ar, ag, ab = Theme.Color("accent")
+  local tr, tg, tb = Theme.Color("text")
   tt:AddLine("Gold on " .. rf)
   for _, c in ipairs(list) do
     if c.me then
-      tt:AddDoubleLine(c.name, MoneyText(c.copper), 1, 0.82, 0, 1, 1, 1)
+      tt:AddDoubleLine(c.name, MoneyText(c.copper), ar, ag, ab, tr, tg, tb)
     else
-      tt:AddDoubleLine(c.name, MoneyText(c.copper), 1, 1, 1, 1, 1, 1)
+      tt:AddDoubleLine(c.name, MoneyText(c.copper), tr, tg, tb, tr, tg, tb)
     end
   end
-  tt:AddDoubleLine("Total", MoneyText(total), 1, 0.82, 0, 1, 1, 1)
+  tt:AddDoubleLine("Total", MoneyText(total), ar, ag, ab, tr, tg, tb)
 end
 
 -- ============================================================================
@@ -461,7 +468,7 @@ end
 
 local function FooterText(scan)
   local free = ("%d free"):format(scan.free)
-  if scan.reagentFree > 0 then free = free .. ("  |cff999999+%d reagent|r"):format(scan.reagentFree) end
+  if scan.reagentFree > 0 then free = free .. ("  %s+%d reagent|r"):format(Theme.Code("textDim"), scan.reagentFree) end
   return free
 end
 
@@ -473,7 +480,7 @@ function View:UpdateTopRow()
   local canBuy = buy ~= nil and M.CanBuyBankTab()
   if buy then buy:SetShown(canBuy) end
   win.search:ClearAllPoints()
-  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -PAD)
+  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -ROW_TOP)
   win.search:SetPoint("RIGHT", canBuy and buy or win.sort, "LEFT", -6, 0)
 end
 
@@ -500,13 +507,14 @@ function View:Refresh(sort, fit)
   if fit then
     local maxH = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * MAX_SHARE
     if type(maxH) ~= "number" then maxH = 600 end
-    win:SetHeight(math.min(math.max(TOP_H + contentH + BOTTOM_H + PAD * 2, MIN_H), maxH))
+    win:SetHeight(math.min(math.max(BAND + contentH + BAND, MIN_H), maxH))
   end
   self:UpdateTopRow()
   win.free:SetText(FooterText(scan))
   win.money:SetText(Money())
   local missing = M.MissingSources()
-  win.note:SetText(#missing > 0 and ("|cffff6060No TSM source %s. Quick Setup adds it.|r"):format(missing[1]) or "")
+  win.note:SetText(#missing > 0 and ("%sNo TSM source %s. Quick Setup adds it.|r"):format(Theme.Code("negative"),
+    missing[1]) or "")
 end
 
 -- Re-checks the search on every shown slot (no layout change)
@@ -544,12 +552,13 @@ function View:CreateBuyButton()
       local cost = M.BankTabCost()
       if cost then
         if (GetMoney and GetMoney() or 0) >= cost then
-          tt:AddLine("Cost: " .. MoneyText(cost), 1, 1, 1)
+          tt:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
         else
-          tt:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", 1, 0.38, 0.38)
+          tt:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
         end
       end
-      tt:AddLine("Asks first. More bank slots, right away.", 0.6, 0.6, 0.6, true)
+      local dr, dg, db = Theme.RGB("textDim")
+      tt:AddLine("Asks first. More bank slots, right away.", dr, dg, db, true)
     end, { module = M, context = "showing the bank tab cost" })
   end)
   buy:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -562,7 +571,7 @@ function View:CreateTopRow()
   local win, view = self.win, self
   -- Right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest. All one line.
   win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -PAD)
+  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -ROW_TOP)
   win.close:SetScript("OnClick", function() view:Close() end)
   win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open TSM Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
@@ -574,7 +583,8 @@ function View:CreateTopRow()
   win.sort:HookScript("OnEnter", function(b)
     Core.Tooltip.Show(b, function(tt)
       tt:AddLine("Sort")
-      tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", 1, 1, 1, true)
+      local r, g, b = Theme.RGB("text")
+      tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b, true)
     end, { module = M, context = "explaining Sort" })
   end)
   win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -636,19 +646,20 @@ function View:CreateWindow()
   if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
 
   self:CreateTopRow()
-  win.note = win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  win.note:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 2, -1)
 
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
-  win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_H - PAD)
-  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_H)
+  win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -BAND)
+  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
 
-  -- Bottom: free slots and your gold (hover: every character's on this realm + faction)
+  -- Bottom: free slots, a warning when a TSM flag source is missing, and your gold (hover: every
+  -- character's on this realm + faction)
   win.free = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, 12)
+  win.free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, FOOT_Y)
+  win.note = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.note:SetPoint("BOTTOM", win, "BOTTOM", 0, FOOT_Y)
   local gold = CreateFrame("Frame", nil, win)
   gold:SetSize(220, 20)
-  gold:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, 8)
+  gold:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, FOOT_Y - 4)
   gold:EnableMouse(true)
   win.money = Theme.Text(gold:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("RIGHT", gold, "RIGHT", 0, 0)

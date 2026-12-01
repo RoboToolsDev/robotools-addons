@@ -165,6 +165,22 @@ function Theme.Color(role)
   return c[1], c[2], c[3]
 end
 
+-- r, g, b (0-1) for a role, or "positive" / "negative" (TSM's green / red, the same in every theme)
+function Theme.RGB(role)
+  if role == "positive" or role == "negative" then
+    local c = role == "positive" and Theme.POSITIVE or Theme.NEGATIVE
+    return c[1] / 255, c[2] / 255, c[3] / 255
+  end
+  return Theme.Color(role)
+end
+
+-- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"
+function Theme.Code(role)
+  local r, g, b = Theme.RGB(role)
+  local function Byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
+  return ("|cff%02x%02x%02x"):format(Byte(r), Byte(g), Byte(b))
+end
+
 -- ============================================================================
 -- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
 -- ============================================================================
