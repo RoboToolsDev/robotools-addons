@@ -276,12 +276,18 @@ end
 -- Python operator strength: a conditional is weakest, then + -, then * / (percent becomes * or / 100 *), then **
 local PY_PREC = { ["+"] = 1, ["-"] = 1, ["*"] = 2, ["/"] = 2, ["%"] = 2, ["^"] = 3 }
 
+-- Python.rename(name) -> the name to show (the notebook shows uvars without their "uvar" prefix); nil = as is
+Python.rename = nil
+local function ShowName(name)
+  return Python.rename and Python.rename(name) or name
+end
+
 -- One-line Python text for a node. ctx = "if" (a part of a condition), "cond" (compared in an if), or nil;
 -- prec / side = the operator it sits under, for the fewest parentheses
 function Python.Inline(node, ctx, prec, side)
   local k = node.kind
   if k == "num" or k == "money" then return node.raw end
-  if k == "var" then return IsItemParam(node.value) and ('"' .. node.value .. '"') or node.value end
+  if k == "var" then return IsItemParam(node.value) and ('"' .. node.value .. '"') or ShowName(node.value) end
   if k == "neg" then
     return "-" .. Python.Inline(node.arg, "op", 4, "right")
   end
@@ -398,6 +404,345 @@ function Python.Lines(root)
   end
   Emit(root, 0, "", "", {})
   return lines, chains
+end
+
+-- ============================================================================
+-- Python cell -> TSM (the notebook). A cell is assignments, then the source's value on its last line:
+--   # comments
+--   saleratemin = 30                        every assignment becomes a uvar (uvar prefix added if missing)
+--   floor = max(dbminbuyout, vendorsell * 1.1)
+--   ahprofit if saleratepct >= saleratemin else floor
+-- Supported: numbers, TSM money (1g50s), "i:123" item arguments, names, calls, + - * / ** and unary minus,
+-- "x if a OP b else y" (OP: >= > <= < == !=; else None = no else), parentheses (lines inside them join).
+-- Anything TSM can't do is refused with its line number.
+-- ============================================================================
+
+local PY_COMPARE = { [">="] = "ifgte", [">"] = "ifgt", ["<="] = "iflte", ["<"] = "iflt", ["=="] = "ifeq" }
+
+-- Python names as TSM names: lowercase letters only (underscores dropped). nil + why when it can't be one.
+function Lang.TSMName(name)
+  local n = name:lower():gsub("_", "")
+  if not n:match("^[a-z]+$") then
+    return nil, ("\"%s\": TSM names can only use letters (a-z)"):format(name)
+  end
+  return n
+end
+
+-- The uvar a cell assignment makes: "saleratemin" -> "uvarsaleratemin" (already "uvar..." stays)
+function Lang.UvarName(name)
+  local n, why = Lang.TSMName(name)
+  if not n then return nil, why end
+  if n:sub(1, 4) ~= "uvar" then n = "uvar" .. n end
+  return n
+end
+
+local function PyTokens(text)
+  local tokens, pos, line, depth, len = {}, 1, 1, 0, #text
+  local function Add(t, v, raw) tokens[#tokens + 1] = { t = t, v = v, raw = raw or v, line = line } end
+  local function Fail(msg) error({ msg = msg, line = line }, 0) end
+  while pos <= len do
+    local c = text:sub(pos, pos)
+    if c == "\n" then
+      if depth == 0 then Add("nl", "\n") end
+      line, pos = line + 1, pos + 1
+    elseif c:match("%s") then
+      pos = pos + 1
+    elseif c == "#" then
+      local e = text:find("\n", pos, true) or (len + 1)
+      pos = e
+    elseif c == "\\" and text:sub(pos + 1, pos + 1) == "\n" then
+      line, pos = line + 1, pos + 2 -- explicit line continuation
+    elseif c:match("[%d%.]") then
+      local money, moneyEnd, copper = Money(text, pos)
+      if money then
+        Add("money", copper, (money:gsub("%s+", "")))
+        pos = moneyEnd + 1
+      else
+        local s, e = text:find("^%d*%.?%d+[eE][%-+]?%d+", pos)
+        if not s then s, e = text:find("^%d*%.?%d*", pos) end
+        local raw = text:sub(s, e)
+        if not tonumber(raw) then Fail(("\"%s\" isn't a number"):format(raw)) end
+        Add("num", tonumber(raw), raw)
+        pos = e + 1
+      end
+    elseif c == '"' or c == "'" then
+      local e = text:find(c, pos + 1, true)
+      if not e then Fail("a text in quotes isn't closed") end
+      Add("str", text:sub(pos + 1, e - 1))
+      pos = e + 1
+    elseif c:match("[%a_]") then
+      local s, e = text:find("^[%a_][%w_]*", pos)
+      local word = text:sub(s, e)
+      if word == "and" or word == "or" or word == "not" then
+        Fail(("TSM has no \"%s\": nest the conditions instead"):format(word))
+      elseif word == "if" or word == "else" or word == "None" then
+        Add(word, word)
+      elseif word == "elif" or word == "return" or word == "def" or word == "for" or word == "while" then
+        Fail(("\"%s\" isn't supported: write it as x if a >= b else y"):format(word))
+      else
+        Add("name", word)
+      end
+      pos = e + 1
+    else
+      local two = text:sub(pos, pos + 1)
+      if two == "**" or two == ">=" or two == "<=" or two == "==" or two == "!=" then
+        Add("op", two)
+        pos = pos + 2
+      elseif c:match("[%+%-%*/<>]") then
+        Add("op", c)
+        pos = pos + 1
+      elseif c == "=" then
+        Add("=", c)
+        pos = pos + 1
+      elseif c == "(" or c == ")" or c == "," then
+        depth = depth + (c == "(" and 1 or c == ")" and -1 or 0)
+        if depth < 0 then Fail("a ) without its (") end
+        Add(c, c)
+        pos = pos + 1
+      elseif c == "%" then
+        Fail("% is Python's remainder, which TSM doesn't have. For a percent, multiply: 0.9 * x")
+      elseif c == ":" then
+        Fail("if: blocks aren't supported: write it as x if a >= b else y")
+      else
+        Fail(("\"%s\" isn't supported here"):format(c))
+      end
+    end
+  end
+  if depth > 0 then Fail("a ( is missing its )") end
+  Add("nl", "\n")
+  return tokens
+end
+
+-- Compiles a cell. resolve(name) -> the TSM name a plain name means (an existing source, a built-in, or
+-- "uvar" .. name), or nil when it's unknown. Returns { result = TSM tree, uvars = { { name, py, tree,
+-- line }, ... } in cell order, resultLine }, or nil + message + line.
+function Python.Compile(text, resolve)
+  local ok, out = pcall(function()
+    local tokens = PyTokens(text or "")
+    local i = 1
+    local function Peek(k) return tokens[i + (k or 0)] end
+    local line = 1
+    local function Fail(msg, tok) error({ msg = msg, line = tok and tok.line or line }, 0) end
+    local function Expect(t, msg)
+      local tok = Peek()
+      if not tok or tok.t ~= t then Fail(msg, tok) end
+      i = i + 1
+      return tok
+    end
+    local assigned = {} -- python name (normalized) -> uvar name, for names assigned earlier in the cell
+    local defining -- { py = normalized name, uvar = its uvar } while reading an assignment's right side
+    local function Name(tok)
+      local n, why = Lang.TSMName(tok.v)
+      if not n then Fail(why, tok) end
+      if defining and (n == defining.py or n == defining.uvar) then Fail(("%s can't use itself"):format(tok.v), tok) end
+      if assigned[n] then return assigned[n] end
+      local r = resolve and resolve(n)
+      if not r then
+        Fail(("\"%s\" isn't a TSM source or a uvar (assign it first: %s = ...)"):format(tok.v, tok.v), tok)
+      end
+      return r
+    end
+    local Cond
+    local function Atom()
+      local tok = Peek()
+      if not tok or tok.t == "nl" then Fail("the line ends too early", tok) end
+      i = i + 1
+      if tok.t == "num" or tok.t == "money" then
+        return { kind = tok.t, value = tok.v, raw = tok.raw }
+      elseif tok.t == "(" then
+        local inner = Cond()
+        Expect(")", "a ( is missing its )")
+        return inner
+      elseif tok.t == "name" then
+        local nextTok = Peek()
+        if nextTok and nextTok.t == "(" then
+          i = i + 1
+          local fname = tok.v:lower()
+          local node = { kind = "call", value = fname, raw = fname, args = {} }
+          if Peek() and Peek().t == ")" then Fail(("%s() needs something inside"):format(fname), tok) end
+          while true do
+            local a = Peek()
+            if a and a.t == "str" then
+              i = i + 1
+              if not IsItemParam(a.v:lower()) then Fail(("\"%s\" isn't an item like \"i:123\""):format(a.v), a) end
+              node.args[#node.args + 1] = { kind = "var", value = a.v:lower(), raw = a.v:lower() }
+            elseif a and a.t == "name" and a.v:lower() == "baseitem" then
+              i = i + 1
+              node.args[#node.args + 1] = { kind = "var", value = "baseitem", raw = "baseitem" }
+            else
+              node.args[#node.args + 1] = Cond()
+            end
+            local sep = Peek()
+            if sep and sep.t == ")" then i = i + 1 break end
+            Expect(",", ("%s( is missing its )"):format(fname))
+          end
+          local info = Lang.FUNCTIONS[fname]
+          local n = #node.args
+          if info and (n < info[1] or n > info[2]) then
+            Fail(("%s() takes %s, not %d"):format(fname, info[1] == info[2] and info[1] or
+              (info[2] == math.huge and (info[1] .. " or more") or (info[1] .. " to " .. info[2])), n), tok)
+          elseif not info then
+            local src = Name(tok)
+            if n ~= 1 then Fail(("%s() takes one item, like %s(\"i:123\")"):format(tok.v, tok.v), tok) end
+            node.value, node.raw = src, src
+          end
+          return node
+        end
+        return { kind = "var", value = Name(tok), raw = tok.v }
+      elseif tok.t == "None" then
+        Fail("None only works as the else of a condition: x if a >= b else None", tok)
+      end
+      Fail(("didn't expect \"%s\" here"):format(tok.raw), tok)
+    end
+    local Unary
+    local function Power()
+      local base = Atom()
+      local tok = Peek()
+      if tok and tok.t == "op" and tok.v == "**" then
+        i = i + 1
+        return { kind = "op", op = "^", left = base, right = Unary() } -- Python: right to left
+      end
+      return base
+    end
+    function Unary()
+      local tok = Peek()
+      if tok and tok.t == "op" and tok.v == "-" then
+        i = i + 1
+        return { kind = "neg", arg = Unary() }
+      end
+      return Power()
+    end
+    local function Term()
+      local left = Unary()
+      while Peek() and Peek().t == "op" and (Peek().v == "*" or Peek().v == "/") do
+        local op = Peek().v
+        i = i + 1
+        left = { kind = "op", op = op, left = left, right = Unary() }
+      end
+      return left
+    end
+    local function Arith()
+      local left = Term()
+      while Peek() and Peek().t == "op" and (Peek().v == "+" or Peek().v == "-") do
+        local op = Peek().v
+        i = i + 1
+        left = { kind = "op", op = op, left = left, right = Term() }
+      end
+      return left
+    end
+    function Cond()
+      local value = Arith()
+      local tok = Peek()
+      if tok and tok.t == "op" and (PY_COMPARE[tok.v] or tok.v == "!=") then
+        Fail("a comparison on its own isn't a value: use it in x if a >= b else y", tok)
+      end
+      if not (tok and tok.t == "if") then return value end
+      i = i + 1
+      local left = Arith()
+      local cmp = Peek()
+      if not (cmp and cmp.t == "op" and (PY_COMPARE[cmp.v] or cmp.v == "!=")) then
+        Fail("compare two things after if: x if a >= b else y (TSM needs >=, >, <=, < or ==)", cmp)
+      end
+      i = i + 1
+      local right = Arith()
+      if Peek() and Peek().t == "op" and PY_COMPARE[Peek().v] then
+        Fail("one comparison per if (TSM can't chain a < b < c)", Peek())
+      end
+      Expect("else", "an if needs its else (else None if there isn't one)")
+      local elseNode
+      if Peek() and Peek().t == "None" then
+        i = i + 1
+      else
+        elseNode = Cond()
+      end
+      if cmp.v == "!=" then
+        if not elseNode then Fail("!= with else None can't be written in TSM: use == and swap the two sides", cmp) end
+        return { kind = "call", value = "ifeq", raw = "ifeq", args = { left, right, elseNode, value } }
+      end
+      local fname = PY_COMPARE[cmp.v]
+      return { kind = "call", value = fname, raw = fname, args = { left, right, value, elseNode } }
+    end
+    -- Statements
+    local result = { uvars = {} }
+    while Peek() do
+      local tok = Peek()
+      line = tok.line
+      if tok.t == "nl" then
+        i = i + 1
+      elseif result.result then
+        Fail("the source's value has to be the last line", tok)
+      elseif tok.t == "name" and Peek(1) and Peek(1).t == "=" then
+        i = i + 2
+        local uvar, why = Lang.UvarName(tok.v)
+        if not uvar then Fail(why, tok) end
+        defining = { py = (Lang.TSMName(tok.v)), uvar = uvar }
+        local tree = Cond()
+        defining = nil
+        if Peek() and Peek().t ~= "nl" then Fail(("didn't expect \"%s\" here"):format(Peek().raw), Peek()) end
+        local py = (Lang.TSMName(tok.v))
+        for _, u in ipairs(result.uvars) do
+          if u.name == uvar then Fail(("%s is assigned twice"):format(tok.v), tok) end
+        end
+        if Lang.Names(tree)[uvar] then Fail(("%s can't use itself"):format(tok.v), tok) end
+        assigned[py] = uvar
+        assigned[uvar] = uvar
+        result.uvars[#result.uvars + 1] = { name = uvar, py = tok.v, tree = tree, line = tok.line }
+      else
+        result.resultLine = tok.line
+        result.result = Cond()
+        if Peek() and Peek().t ~= "nl" then Fail(("didn't expect \"%s\" here"):format(Peek().raw), Peek()) end
+      end
+    end
+    if not result.result then Fail("the last line should be the source's value (a formula, not an assignment)") end
+    return result
+  end)
+  if not ok then
+    if type(out) == "table" then return nil, out.msg, out.line end
+    error(out, 0)
+  end
+  return out
+end
+
+-- A source as a notebook cell: its uvars as assignments on top (in the order given: each before anything
+-- that uses it), a blank line, then its formula over as many lines as it needs. rename(name) -> how a name
+-- reads in the cell (uvars without their prefix, when that's unambiguous).
+function Python.CellText(result, uvars, rename)
+  Python.rename = rename
+  local ok, text = pcall(function()
+    local out = {}
+    if #uvars > 0 then
+      out[#out + 1] = "# uvars: shared with every source that uses them"
+      for _, u in ipairs(uvars) do out[#out + 1] = ShowName(u.name) .. " = " .. Python.Inline(u.tree) end
+      out[#out + 1] = ""
+    end
+    for _, l in ipairs((Python.Lines(result))) do out[#out + 1] = ("    "):rep(l.depth) .. l.text end
+    return table.concat(out, "\n")
+  end)
+  Python.rename = nil
+  if not ok then error(text, 0) end
+  return text
+end
+
+-- Normal form for comparing trees: check(a, x, y) -> ifgt(a, 0, x, y), n%x -> (n / 100) * x
+function Lang.Normalize(node)
+  local k = node.kind
+  if k == "neg" then return { kind = "neg", arg = Lang.Normalize(node.arg) } end
+  if k == "op" then
+    local l, r = Lang.Normalize(node.left), Lang.Normalize(node.right)
+    if node.op == "%" and l.kind == "num" then
+      return { kind = "op", op = "*", left = { kind = "num", value = l.value / 100, raw = "" }, right = r }
+    end
+    return { kind = "op", op = node.op, left = l, right = r }
+  end
+  if k == "call" then
+    local args = {}
+    for j, a in ipairs(node.args) do args[j] = Lang.Normalize(a) end
+    if node.value == "check" then
+      return { kind = "call", value = "ifgt", args = { args[1], { kind = "num", value = 0, raw = "0" }, args[2], args[3] } }
+    end
+    return { kind = "call", value = node.value, args = args }
+  end
+  return { kind = k, value = node.value, raw = node.raw }
 end
 
 Lang.LANGUAGES = { Python }
