@@ -174,7 +174,8 @@ end
 
 -- After the reload: one line saying what TSM picked up
 function M.Verify()
-  local pending = M.db.global.pending
+  local pending = M.toVerify or {}
+  M.toVerify = nil
   if not next(pending) then return end
   local kept, dropped = 0, {}
   for key, move in pairs(pending) do
@@ -185,8 +186,6 @@ function M.Verify()
       dropped[#dropped + 1] = move.link or key
     end
   end
-  M.db.global.pending = {}
-  M.PendingChanged()
   if kept > 0 then
     M:Print(("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves"))
   end
@@ -342,7 +341,11 @@ function M:OnEnable()
   M.CreateOptions()
   M.EnableUI()
   if next(M.db.global.pending) then
-    -- TSM loads its groups during login; give it a moment, then say what it picked up
+    -- The moves from before the reload / logout aren't waiting any more (TSM loads them as it starts), so the
+    -- waiting-moves bar never comes back with them. TSM loads its groups during login; give it a moment,
+    -- then say what it picked up.
+    M.toVerify, M.db.global.pending = M.db.global.pending, {}
+    M.PendingChanged()
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
 end

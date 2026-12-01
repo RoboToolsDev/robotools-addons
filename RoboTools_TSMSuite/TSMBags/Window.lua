@@ -1008,7 +1008,8 @@ function M.EnableBags()
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("OpenAllBags", function() M.Open() end)
-  Hook("CloseAllBags", function() M.Close() end)
+  -- (Esc runs this too: with a popup on top, like the group picker, that Esc only closes the popup)
+  Hook("CloseAllBags", function() if not UI.EscapeFirstBusy() then M.Close() end end)
   Hook("OpenBackpack", function() if not FromAllBags() then M.Open() end end)
 
   -- The banker: our bank window and the bags open together, and close together

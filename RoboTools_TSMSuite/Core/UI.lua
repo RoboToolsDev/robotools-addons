@@ -110,6 +110,15 @@ function UI.CloseOnEscape(name)
   SyncEscList()
 end
 
+local escFirstHidAt -- GetTime() when a close-first popup last hid
+
+-- True while a close-first popup is up, or it closed this very frame (the same Esc press). Esc also runs the
+-- game's "close all bags", so windows that close on that (our bags) ask this first and stay open.
+function UI.EscapeFirstBusy()
+  if escFirstShown > 0 then return true end
+  return escFirstHidAt ~= nil and GetTime ~= nil and GetTime() == escFirstHidAt
+end
+
 function UI.EscapeFirst(frame, name)
   if not UISpecialFrames then return end
   escFirst[name] = true
@@ -119,6 +128,7 @@ function UI.EscapeFirst(frame, name)
     if now == shown then return end
     shown = now
     escFirstShown = escFirstShown + (now and 1 or -1)
+    if not now and GetTime then escFirstHidAt = GetTime() end
     SyncEscList()
   end
   frame:HookScript("OnShow", function() Set(true) end)
