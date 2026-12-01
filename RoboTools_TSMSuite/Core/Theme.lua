@@ -9,18 +9,13 @@
 --
 -- Theme.Text(fontString, role) and UI.Box(frame, ...) register what they style; Theme.Refresh() re-applies
 -- the current theme to all of it (side panels call it each time they show, so a theme switch in TSM shows
--- up without a /reload). The Suite's "Match TSM's theme" setting turns it off (Theme.Enabled).
+-- up without a /reload). Always on: every module's UI follows the player's TSM theme.
 
 local _, ns = ...
 local Core = ns.Core
 
 local Theme = {}
 Core.Theme = Theme
-
--- Pointed at by the Suite's setting; on until it says otherwise
-function Theme.Enabled()
-  return true
-end
 
 -- ============================================================================
 -- OKLCH -> sRGB (ported from LibTSMUtil UI/OKLCH.lua)
@@ -104,21 +99,10 @@ local ROLES = {
   accent = { ACCENT, 80 },     -- accent/main
 }
 
--- The look with the theme turned off: Blizzard's tooltip-style boxes and gold / white / grey text
-local CLASSIC = {
-  bg = { 0, 0, 0 }, box = { 0, 0, 0 }, boxHigh = { 0.15, 0.15, 0.15 }, border = { 0.6, 0.6, 0.6 },
-  outline = { 0.45, 0.45, 0.45 },
-  text = { 1, 1, 1 }, textDim = { 0.6, 0.6, 0.6 }, accent = { 1, 0.82, 0 },
-}
-Theme.CLASSIC = CLASSIC
-
 -- TSM's green and red (positive/main, error/main): built from its shared ramps, so they're the same in
 -- every TSM theme. r, g, b from 0 to 255. Used for the market trend's up / down caret and percent.
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
-
-local KEY_THEME = "g@ @appearanceOptions@activeThemeKey"
-local KEY_CUSTOM = "g@ @appearanceOptions@customThemeRamps"
 
 local function Ramp(v)
   if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
@@ -127,10 +111,10 @@ end
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
 -- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
 function Theme.TSMTheme()
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
-  local key = db and db[KEY_THEME]
+  local key = Core.TSM.Global("theme")
   if key == "custom" then
-    local c = type(db[KEY_CUSTOM]) == "table" and db[KEY_CUSTOM] or {}
+    local c = Core.TSM.Global("customTheme")
+    if type(c) ~= "table" then c = {} end
     local d = THEMES.default
     return { neutral = Ramp(c.surface) or d.neutral, primary = Ramp(c.primary) or d.primary,
       secondary = Ramp(c.secondary) or d.secondary }, "custom"
@@ -141,9 +125,8 @@ end
 
 local palette, paletteSig
 
--- { role = { r, g, b } (0-1) } for the active TSM theme, or the classic look when matching is off
+-- { role = { r, g, b } (0-1) } for the active TSM theme
 function Theme.Palette()
-  if not Theme.Enabled() then return CLASSIC end
   local ramps = Theme.TSMTheme()
   local sig = table.concat({ ramps.neutral[1], ramps.neutral[2], ramps.primary[1], ramps.primary[2],
     ramps.secondary[1], ramps.secondary[2] }, ",")
@@ -182,19 +165,43 @@ function Theme.Code(role)
 end
 
 -- ============================================================================
+-- Sizes (px) every window shares. Change one here and every module follows.
+-- ============================================================================
+
+Theme.SIZE = {
+  panel = 280,      -- side panels and popups next to TSM's windows (Craft Links, Group Mail Fix, Group Picker)
+  row = 20,         -- a list row in a side panel
+  tsmRow = 24,      -- TSM's own row height (its group tree, its toolbars, its search boxes)
+  button = 22,      -- buttons, dropdowns, tabs
+  pad = 8,          -- padding inside a window
+  gutter = 16,      -- room a scroll list leaves on its right for the thin scrollbar
+  icon = 14,        -- TSM's icons
+  radius = 4,       -- rounded corners of controls (buttons, inputs, menus, section boxes)
+  windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
+}
+
+-- How solid a popup's background is (the picker, text windows, menus, small info boxes). Windows docked to
+-- TSM's use the player's Window background setting instead (UI.Opacity).
+Theme.POPUP_ALPHA = 0.97
+
+-- TSM's media folder: its fonts and icon sheet are used from there, never copied
+Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
+
+-- ============================================================================
 -- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
 -- ============================================================================
 
-local FONT_DIR = "Interface\\AddOns\\TradeSkillMaster\\Media\\Fonts\\"
--- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font and color
--- role used when matching is off (or TSM's file can't be loaded)
+local FONT_DIR = Theme.MEDIA .. "Fonts\\"
+-- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font used if TSM's
+-- file can't be loaded
 local TEXT_ROLES = {
-  title = { "Montserrat\\Montserrat-SemiBold.ttf", 13, "text", "GameFontNormal", "accent" },        -- body/medium/small
-  header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall", "accent" }, -- body/medium/x-small
-  text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall", "text" },     -- body/regular/x-small
-  dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall", "textDim" },
-  number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall", "text" },        -- numeric/regular/x-small
-  glyph = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "text", "GameFontNormalLarge", "accent" },  -- the < / > collapse button
+  title = { "Montserrat\\Montserrat-SemiBold.ttf", 13, "text", "GameFontNormal" },        -- body/medium/small
+  header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall" }, -- body/medium/x-small
+  text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall" },     -- body/regular/x-small
+  dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall" },
+  number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall" },        -- numeric/regular/x-small
+  glyph = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "text", "GameFontNormalLarge" },  -- the < / > collapse button
+  action = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "accent", "GameFontNormalLarge" }, -- a row's + / - button
 }
 Theme.TEXT_ROLES = TEXT_ROLES
 
@@ -213,10 +220,9 @@ local function TSMFont(role)
   return fonts[role] or nil
 end
 
--- Font object for a role: TSM's font while matching, else the Blizzard one
+-- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded
 function Theme.Font(role)
-  local spec = TEXT_ROLES[role]
-  return Theme.Enabled() and TSMFont(role) or _G[spec[4]]
+  return TSMFont(role) or _G[TEXT_ROLES[role][4]]
 end
 
 -- ============================================================================
@@ -231,7 +237,7 @@ local function ApplyText(fs, role)
   local spec = TEXT_ROLES[role]
   local font = Theme.Font(role)
   if font then fs:SetFontObject(font) end
-  fs:SetTextColor(Theme.Color(Theme.Enabled() and spec[3] or spec[5]))
+  fs:SetTextColor(Theme.Color(spec[3]))
 end
 
 -- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh

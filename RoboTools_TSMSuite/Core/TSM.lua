@@ -1,4 +1,5 @@
--- RoboToolsCore, part 2 of 4: TSM calls and item / chat helpers.
+-- RoboToolsCore, back end: every TSM call, every read / write of TSM's saved data, and item / chat helpers.
+-- Nothing else in the Suite touches TSM_API or TradeSkillMasterDB.
 
 local _, ns = ...
 local Core = ns.Core
@@ -69,16 +70,69 @@ function TSM.PriceSources()
   return list
 end
 
+-- ============================================================================
+-- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read (or, for Group
+-- Picker and Quick Setup, written) here. Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
+-- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
+-- ============================================================================
+
+TSM.KEYS = {
+  customSources = "userData@customPriceSources",      -- global: { [name] = price string }
+  customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
+  ungroupedMode = "userData@ungroupedItemMode",       -- global: how new items are grouped ("specific" / "base" ...)
+  groups = "userData@groups",                         -- profile: { [group path] = its operations }
+  groupItems = "userData@items",                      -- profile: { [item string] = group path }
+  operations = "userData@operations",                 -- profile: { [module] = { [name] = operation } }
+  sharedOperations = "userData@sharedOperations",     -- global: the same, when operations are stored globally
+  globalOperations = "coreOptions@globalOperations",  -- global: true when operations are stored globally
+  gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
+  theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
+  customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
+  money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
+}
+
+-- TSM's saved-data table, or nil when TSM isn't loaded
+function TSM.DB()
+  return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
+end
+
+-- "g@ @<key>": an account-wide key
+function TSM.GlobalKey(key)
+  return "g@ @" .. key
+end
+
+-- "p@<profile>@<key>": a key of the active TSM profile, or nil when TSM doesn't say which profile is active
+function TSM.ProfileKey(key)
+  local profile = TSM.Profile()
+  return profile and ("p@" .. profile .. "@" .. key) or nil
+end
+
+-- An account-wide value (TSM.KEYS name or a raw "namespace@key"), or nil
+function TSM.Global(name)
+  local db = TSM.DB()
+  return db and db[TSM.GlobalKey(TSM.KEYS[name] or name)]
+end
+
+-- The active TSM profile's name, or nil
+function TSM.Profile()
+  if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
+  local ok, p = pcall(TSM_API.GetActiveProfile)
+  return ok and type(p) == "string" and p or nil
+end
+
+-- The installed TSM's version ("v4.15.10"), or "?"
+function TSM.Version()
+  return Core.Meta("Version", "TradeSkillMaster") or "?"
+end
+
 -- The player's TSM custom sources: { [name] = TSM's format for it ("gold" / "number" / "pct") }.
--- TSM_API has no call for these, so this reads TSM's saved settings (read-only, never written);
--- it's empty if TSM ever stores them differently.
-local CUSTOM_KEY, FORMAT_KEY = "g@ @userData@customPriceSources", "g@ @userData@customPriceSourceFormat"
+-- Read-only; empty if TSM ever stores them differently.
 function TSM.CustomSources()
   local out = {}
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
-  local sources = db and db[CUSTOM_KEY]
+  local sources = TSM.Global("customSources")
   if type(sources) ~= "table" then return out end
-  local formats = type(db[FORMAT_KEY]) == "table" and db[FORMAT_KEY] or {}
+  local formats = TSM.Global("customFormats")
+  if type(formats) ~= "table" then formats = {} end
   for name in pairs(sources) do
     if type(name) == "string" then out[name] = type(formats[name]) == "string" and formats[name] or "gold" end
   end
@@ -89,8 +143,7 @@ end
 -- stores them differently)
 function TSM.CustomSourceStrings()
   local out = {}
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
-  local sources = db and db[CUSTOM_KEY]
+  local sources = TSM.Global("customSources")
   if type(sources) ~= "table" then return out end
   for name, text in pairs(sources) do
     if type(name) == "string" and type(text) == "string" then out[name] = text end
@@ -101,9 +154,8 @@ end
 -- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
 -- TSM only reads it at load, so a write takes a /reload to show up in TSM.
 function TSM.WritableSources()
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
-  if not db then return nil, "TradeSkillMaster isn't loaded." end
-  local sources = db[CUSTOM_KEY]
+  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
+  local sources = TSM.Global("customSources")
   if type(sources) ~= "table" then
     return nil, "TSM doesn't keep its custom sources where this version expects (built for TSM 4.15). Nothing was changed."
   end
@@ -114,9 +166,8 @@ end
 -- why. TSM errors on any other value, so only write those three. Read at load, like the sources.
 TSM.FORMATS = { gold = true, number = true, pct = true }
 function TSM.WritableFormats()
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
-  if not db then return nil, "TradeSkillMaster isn't loaded." end
-  local formats = db[FORMAT_KEY]
+  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
+  local formats = TSM.Global("customFormats")
   if type(formats) ~= "table" then
     return nil, "TSM doesn't keep its custom source formats where this version expects (built for TSM 4.15). Nothing was changed."
   end
@@ -128,9 +179,9 @@ end
 -- differently.
 function TSM.CharacterGold(realmFaction)
   local out = {}
-  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return out end
-  local suffix = " - " .. realmFaction .. "@internalData@money"
+  local suffix = " - " .. realmFaction .. "@" .. TSM.KEYS.money
   for key, copper in pairs(db) do
     if type(key) == "string" and type(copper) == "number" and key:sub(1, 2) == "s@"
       and key:sub(-#suffix) == suffix then

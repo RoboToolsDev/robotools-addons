@@ -1,6 +1,7 @@
--- RoboToolsCore, part 3 of 4: cursor tooltip and UI widgets (side panel, rows, tabs, lists).
--- Every module builds its windows from these, so they all look and act the same. Clicks, tooltips and
--- window updates in these widgets run through Core.SafeCall (Errors.lua), so errors land in the log.
+-- RoboToolsCore, front end: cursor tooltip and UI widgets (boxes, buttons, search box, lists, side panel,
+-- text window, popups). Every module builds its windows from these, with colors, fonts and sizes from
+-- Theme.lua, so they all look and act the same. Clicks, tooltips and window updates in these widgets run
+-- through Core.SafeCall (Errors.lua), so errors land in the log.
 
 local _, ns = ...
 local Core = ns.Core
@@ -66,17 +67,17 @@ local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
 local Theme = Core.Theme
+local SIZE = Theme.SIZE
+
+-- The width a list gets inside a window `width` wide: padding on the left, the scrollbar's gutter on the right
+function UI.ListWidth(width)
+  return width - SIZE.pad - SIZE.gutter
+end
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
-  return 0.75
+  return Core.Config.PANEL_OPACITY
 end
-
--- Blizzard's tooltip box, for when the theme match is off
-local TOOLTIP_BACKDROP = {
-  bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-  edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-}
 
 -- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
 -- WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
@@ -142,22 +143,7 @@ function RoundRect:SetShown(shown)
 end
 
 local function ApplyBox(f, box)
-  local themed = Theme.Enabled() and true or false
-  if f.rtThemedBox ~= themed then -- only swap the backdrop when the style changes
-    f:SetBackdrop(not themed and TOOLTIP_BACKDROP or nil)
-    f.rtThemedBox = themed
-  end
   local rr = f.rtRound
-  if not themed then
-    if rr then
-      rr.outer:SetShown(false)
-      rr.inner:SetShown(false)
-    end
-    local r, g, b = Theme.Color(box.fill)
-    f:SetBackdropColor(r, g, b, box.alpha)
-    f:SetBackdropBorderColor(Theme.Color(box.edge or "border"))
-    return
-  end
   if not rr then
     rr = { outer = NewRoundRect(f, -8, 0), inner = NewRoundRect(f, -7, 1) }
     f.rtRound = rr
@@ -183,14 +169,50 @@ end
 -- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
 -- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
 -- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
--- corners square (where two boxes join). Blizzard's tooltip box when the theme match is off. Follows
--- theme changes (Core.Theme.Refresh).
+-- corners square (where two boxes join). Follows theme changes (Core.Theme.Refresh).
 function UI.Box(f, alpha, fill, edge, radius, square)
   if not f.SetBackdrop then return end
   if edge == nil then edge = "border" end
-  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or 4, square = square }
+  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square }
   Theme.boxes[f] = box
   ApplyBox(f, box)
+end
+
+-- The named looks, so every window of a kind matches (use these, not UI.Box with your own numbers):
+-- A window (a side panel, the bags): the player's Window background opacity, no outline, like TSM's windows.
+-- square = the corners to keep square where another box joins it.
+function UI.WindowBox(f, square)
+  UI.Box(f, UI.Opacity(), "bg", false, SIZE.windowRadius, square)
+end
+
+-- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
+function UI.PopupBox(f)
+  UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.windowRadius)
+end
+
+-- A menu that drops out of a control: like a popup, with a control's smaller corners
+function UI.MenuBox(f)
+  UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.radius)
+end
+
+-- An input (a search box, the box around editable text): the control color, outlined
+function UI.InputBox(f)
+  UI.Box(f, 1, "box", "border", SIZE.radius)
+end
+
+-- A row's hover highlight: a fill in the theme's hover color behind its text, like TSM's lists. Make it
+-- once (row.hl), then UI.SetHover(row, true / false) from the row's OnEnter / OnLeave.
+function UI.HoverFill(row)
+  local hl = row:CreateTexture(nil, "BACKGROUND")
+  hl:SetAllPoints()
+  hl:Hide()
+  row.hl = hl
+  return hl
+end
+
+function UI.SetHover(row, on)
+  if on then row.hl:SetColorTexture(Theme.Color("boxHigh")) end -- read each time, so it follows the theme
+  row.hl:SetShown(on and true or false)
 end
 
 -- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
@@ -201,7 +223,7 @@ function UI.Button(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
   if template then templates = templates and (templates .. "," .. template) or template end
   local b = CreateFrame("Button", nil, parent, templates)
-  b:SetSize(width, height or 22)
+  b:SetSize(width, height or SIZE.button)
   local label = b:CreateFontString(nil, "ARTWORK")
   Theme.Text(label, "title")
   label:SetPoint("CENTER", 0, 0)
@@ -210,7 +232,7 @@ function UI.Button(parent, width, height, template)
   local function Paint(hover)
     local enabled = b:IsEnabled()
     UI.Box(b, 1, hover and enabled and "boxHigh" or "box", "border")
-    label:SetTextColor(Theme.Color(enabled and (Theme.Enabled() and "text" or "accent") or "textDim"))
+    label:SetTextColor(Theme.Color(enabled and "text" or "textDim"))
   end
   b:SetScript("OnEnter", function() Paint(true) end)
   b:SetScript("OnLeave", function() Paint(false) end)
@@ -222,7 +244,7 @@ function UI.Button(parent, width, height, template)
 end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
-UI.ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
+UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
 UI.ICONS = { caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
   search = { 236, 250, 72, 86 },
   close = { 56, 70, 144, 158 }, configure = { 56, 70, 160, 174 } }
@@ -238,8 +260,9 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
     self.icon:SetVertexColor(Theme.Color("text"))
     if tip then
       Core.Tooltip.Show(self, function(tt)
-        tt:AddLine(tip)
-        if tipText then tt:AddLine(tipText, 1, 1, 1, true) end
+        tt:AddLine(tip, Theme.Color("accent"))
+        local r, g, bl = Theme.Color("text")
+        if tipText then tt:AddLine(tipText, r, g, bl, true) end
       end, { module = module })
     end
   end)
@@ -250,21 +273,38 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
   return b
 end
 
+-- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
+-- error capture; module = M and context = "closing your bags" name it in error messages). size defaults to
+-- a button's height. The caller places it (a window's top-right corner).
+function UI.CloseButton(parent, onClose, module, context, size)
+  local b = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
+  b:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
+  return b
+end
+
+-- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
+-- changes (Core.Theme.Refresh). tex.icon = the icon's name.
+local icons = setmetatable({}, { __mode = "k" }) -- texture -> its role
 function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
   tex:SetTexture(UI.ICON_FILE)
   tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
-  tex:SetSize(14, 14)
-  tex:SetVertexColor(Theme.Color(role or "text"))
+  tex:SetSize(SIZE.icon, SIZE.icon)
+  tex.icon = name
+  icons[tex] = role or "text"
+  tex:SetVertexColor(Theme.Color(icons[tex]))
 end
+Theme.OnRefresh(function()
+  for tex, role in pairs(icons) do tex:SetVertexColor(Theme.Color(role)) end
+end)
 
 -- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
 -- (TSM's checkmark on the choice). A pick, Esc-less click anywhere else, or hiding the box closes it.
 -- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
 -- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
-local DD_ROW_H = 22
+local DD_ROW_H = SIZE.button
 function UI.Dropdown(parent, opts)
-  local dd = UI.Button(parent, opts.width or 120, 22)
+  local dd = UI.Button(parent, opts.width or 120)
   dd.items = opts.items
   dd.label:ClearAllPoints()
   dd.label:SetPoint("LEFT", dd, "LEFT", 8, 0)
@@ -282,7 +322,7 @@ function UI.Dropdown(parent, opts)
   menu:SetHeight(#opts.items * DD_ROW_H + 8)
   menu:EnableMouse(true)
   menu:Hide()
-  UI.Box(menu, 0.97, "bg", "border", 4)
+  UI.MenuBox(menu)
   menu.rows = {}
   for i, item in ipairs(opts.items) do
     local row = CreateFrame("Button", nil, menu)
@@ -290,18 +330,15 @@ function UI.Dropdown(parent, opts)
     row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - (i - 1) * DD_ROW_H)
     row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -4, -4 - (i - 1) * DD_ROW_H)
     row.key = item.key
-    row.hl = row:CreateTexture(nil, "BACKGROUND")
-    row.hl:SetAllPoints()
-    row.hl:SetColorTexture(Theme.Color("boxHigh"))
-    row.hl:Hide()
+    UI.HoverFill(row)
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
     row.text:SetText(item.label)
     row.check = row:CreateTexture(nil, "ARTWORK")
     row.check:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     UI.SetIcon(row.check, "check", "accent")
-    row:SetScript("OnEnter", function(self) self.hl:SetColorTexture(Theme.Color("boxHigh")) self.hl:Show() end)
-    row:SetScript("OnLeave", function(self) self.hl:Hide() end)
+    row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+    row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     row:SetScript("OnClick", function(self) dd:Pick(self.key) end)
     menu.rows[i] = row
   end
@@ -332,6 +369,63 @@ function UI.Dropdown(parent, opts)
   dd:SetScript("OnHide", Close)
   dd:Refresh()
   return dd
+end
+
+-- A TSM-style search box: a rounded input with TSM's search icon, a dim hint while it's empty and an x that
+-- clears it. opts = { hint ("Search"), onChange = fn(text) after typing or the x, module = M, context = what
+-- searching does ("searching your bags") }. box:SetSearch(text) sets the text without calling onChange.
+-- The caller anchors it and sets its own OnEscapePressed (Enter just leaves the box, unless the caller sets
+-- OnEnterPressed too). box.icon / box.hint / box.clear are its parts.
+local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and ends left of the x
+function UI.SearchBox(parent, opts)
+  opts = opts or {}
+  local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
+  box:SetHeight(SIZE.tsmRow)
+  box:SetAutoFocus(false) -- typing only goes here after you click it, so movement keys keep working
+  UI.InputBox(box)
+  local font = Theme.Font("text")
+  if font then box:SetFontObject(font) end
+  local function Paint() box:SetTextColor(Theme.Color("text")) end
+  Theme.OnRefresh(Paint)
+  Paint()
+  box:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
+  box.icon = box:CreateTexture(nil, "ARTWORK")
+  box.icon:SetPoint("LEFT", box, "LEFT", 6, 0)
+  UI.SetIcon(box.icon, "search", "textDim")
+  box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  box.hint:SetPoint("LEFT", box, "LEFT", SEARCH_INSET, 0)
+  box.hint:SetText(opts.hint or "Search")
+  local clear = CreateFrame("Button", nil, box)
+  clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
+  clear:SetPoint("RIGHT", box, "RIGHT", -6, 0)
+  clear.tex = clear:CreateTexture(nil, "ARTWORK")
+  clear.tex:SetPoint("CENTER")
+  UI.SetIcon(clear.tex, "close", "textDim")
+  clear:Hide()
+  box.clear = clear
+
+  local function Sync() -- the hint shows while it's empty, the x while it isn't
+    local empty = (box:GetText() or "") == ""
+    box.hint:SetShown(empty)
+    clear:SetShown(not empty)
+  end
+  local function Changed()
+    if opts.onChange then Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "") end
+  end
+  function box:SetSearch(text)
+    self:SetText(text or "")
+    Sync()
+  end
+  box:SetScript("OnTextChanged", function(_, user)
+    Sync()
+    if user then Changed() end
+  end)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  clear:SetScript("OnClick", function()
+    box:SetSearch("")
+    Changed()
+  end)
+  return box
 end
 
 -- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
@@ -407,22 +501,24 @@ function UI.SetListHeight(scroll, child, h)
   UI.FitScrollBar(scroll)
 end
 
--- Small gold text button (+, -, <, >), white while hovered. tipText(button) gives its cursor tooltip.
--- module = M, for error messages.
+-- Small bold text button (+, -) in TSM's gold and font, white while hovered. tipText(button) gives its
+-- cursor tooltip. module = M, for error messages.
 function UI.GlyphButton(parent, size, tipText, module)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size, size)
-  b.glyph = b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  b.glyph = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
   b.glyph:SetPoint("CENTER", 0, 1)
-  b.glyph:SetTextColor(Theme.Color("accent"))
   b:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(Theme.Color("text"))
     if tipText then
-      Tooltip.Show(self, function(tt) tt:AddLine(tipText(self), 1, 1, 1, true) end, { module = module })
+      Tooltip.Show(self, function(tt)
+        local r, g, bl = Theme.Color("text")
+        tt:AddLine(tipText(self), r, g, bl, true)
+      end, { module = module })
     end
   end)
   b:SetScript("OnLeave", function(self)
-    self.glyph:SetTextColor(Theme.Color("accent"))
+    Theme.Text(self.glyph, "action")
     Tooltip.Hide()
   end)
   return b
@@ -430,14 +526,23 @@ end
 
 -- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
 -- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
--- for its tooltip); opts.inset = icon/count distance from the edges (default 0); opts.highlight = highlight on mouseover;
--- opts.module = M, for error messages.
+-- for its tooltip); opts.inset = icon/count distance from the edges (default 0); opts.highlight = the row
+-- lights up in the theme's hover color on mouseover (like TSM's lists); opts.module = M, for error messages.
+-- For a tooltip, set row.onEnter(row) / row.onLeave(row) (not SetScript, which would drop the highlight).
 function UI.ListRow(parent, width, height, opts)
   opts = opts or {}
   local inset = opts.inset or 0
   local row = CreateFrame("Button", nil, parent)
   row:SetSize(width, height)
-  if opts.highlight then row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD") end
+  if opts.highlight then UI.HoverFill(row) end
+  row:SetScript("OnEnter", function(self)
+    if self.hl then UI.SetHover(self, true) end
+    if self.onEnter then self.onEnter(self) end
+  end)
+  row:SetScript("OnLeave", function(self)
+    if self.hl then UI.SetHover(self, false) end
+    if self.onLeave then self.onLeave(self) end
+  end)
   row.icon = row:CreateTexture(nil, "ARTWORK")
   row.icon:SetSize(16, 16)
   if opts.action then
@@ -458,9 +563,9 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
--- < / > collapse button: bold and white like TSM's close X (gold while hovered); gold, white on hover,
--- with the theme match off. tipText() gives its tooltip line; onClick(self) flips the state; the
--- tooltip follows the new state. module = M, for error messages.
+-- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
+-- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
+-- messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
@@ -471,8 +576,8 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
     Tooltip.Refresh(self)
   end)
   toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color(Theme.Enabled() and "accent" or "text"))
-    Tooltip.Show(self, function(tt) tt:AddLine(tipText()) end, { module = module })
+    self.glyph:SetTextColor(Theme.Color("accent"))
+    Tooltip.Show(self, function(tt) tt:AddLine(tipText(), Theme.Color("accent")) end, { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
     Theme.Text(self.glyph, "glyph")
@@ -562,8 +667,8 @@ function UI.SidePanel(opts)
   function p:Layout()
     local collapsed = opts.collapsed()
     UI.ApplyCollapsed(win, body, p.toggle, collapsed, opts.width, opts.stripWidth or 24)
-    UI.Box(win, UI.Opacity(), "bg", false, 6, not collapsed and JOIN_WINDOW or nil)
-    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, 6, JOIN_TAB)
+    UI.WindowBox(win, not collapsed and JOIN_WINDOW or nil)
+    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, SIZE.windowRadius, JOIN_TAB)
   end
 
   p.toggle = UI.CollapseToggle(win,
@@ -596,46 +701,106 @@ function UI.RelayoutPanels()
 end
 
 -- ============================================================================
--- Copy window: a movable box with read-only-ish text you can select and copy (Ctrl+A, Ctrl+C).
--- Used for the error report. UI.ShowCopyWindow(title, text).
+-- Confirm popup: the game's yes / no box, set up once under `name`; show it with
+-- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
+-- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
+-- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
+-- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
+
+function UI.Confirm(name, text, onAccept, opts)
+  opts = opts or {}
+  StaticPopupDialogs[name] = {
+    text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
+    timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
+    OnAccept = function(popup, data)
+      Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
+    end,
+  }
+  return StaticPopupDialogs[name]
+end
+
+-- ============================================================================
+-- Text window: a movable TSM-style window with a title, a hint line, the TSM close X and a big text box
+-- (TSM's font, a thin scrollbar). UI.TextWindow(name, opts) makes one (Esc closes it):
+--   opts = { width (620), height (420), title, hint, readOnly = true (typing puts win.text back),
+--   bottom = room left under the text box for buttons (12), strata ("FULLSCREEN_DIALOG"), module = M }
+-- win.box is the text box, win.title / win.hint the lines on top.
+-- UI.ShowCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
+-- ============================================================================
+
+local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
+function UI.TextWindow(name, opts)
+  local width = opts.width or 620
+  local w = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  w:SetSize(width, opts.height or 420)
+  w:SetPoint("CENTER")
+  w:SetFrameStrata(opts.strata or "FULLSCREEN_DIALOG") -- above the options it's opened from
+  w:SetToplevel(true)
+  w:SetClampedToScreen(true)
+  w:EnableMouse(true)
+  w:SetMovable(true)
+  w:RegisterForDrag("LeftButton")
+  w:SetScript("OnDragStart", w.StartMoving)
+  w:SetScript("OnDragStop", w.StopMovingOrSizing)
+  UI.PopupBox(w)
+  if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
+
+  w.close = UI.CloseButton(w, function() w:Hide() end, opts.module)
+  w.close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  w.title = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  w.title:SetPoint("TOPLEFT", w, "TOPLEFT", TEXT_EDGE, -TEXT_EDGE)
+  w.title:SetPoint("RIGHT", w.close, "LEFT", -SIZE.pad, 0)
+  w.title:SetJustifyH("LEFT")
+  w.title:SetWordWrap(false)
+  w.title:SetText(opts.title or "")
+  w.hint = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  w.hint:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -6)
+  w.hint:SetText(opts.hint or "")
+
+  -- The text sits in an input-style box; it scrolls with the wheel or the thin bar
+  local frame = CreateFrame("Frame", nil, w, UI.BACKDROP_TEMPLATE)
+  frame:SetPoint("TOPLEFT", w, "TOPLEFT", TEXT_EDGE, -54) -- under the title and hint lines
+  frame:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
+  UI.InputBox(frame)
+  local textW = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
+  local scroll, child = UI.ScrollList(frame, textW)
+  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", SIZE.pad, -6)
+  scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -SIZE.gutter, 6)
+  local box = CreateFrame("EditBox", nil, child)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(0)
+  box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, 0)
+  box:SetWidth(textW)
+  local font = Theme.Font("text")
+  if font then box:SetFontObject(font) end
+  local function Paint() box:SetTextColor(Theme.Color("text")) end
+  Theme.OnRefresh(Paint)
+  Paint()
+  -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
+  box:SetScript("OnSizeChanged", function(self) UI.SetListHeight(scroll, child, self:GetHeight() or 0) end)
+  box:SetScript("OnCursorChanged", function(_, _, y, _, h)
+    local bar, view = scroll.ScrollBar, scroll:GetHeight()
+    if not (bar:IsShown() and type(y) == "number" and type(view) == "number") then return end
+    local top, now = -y, scroll:GetVerticalScroll()
+    if top < now then bar:SetValue(top) elseif top + (h or 0) > now + view then bar:SetValue(top + (h or 0) - view) end
+  end)
+  box:SetScript("OnEscapePressed", function() w:Hide() end)
+  if opts.readOnly then
+    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(w.text or "") end end)
+  end
+  -- A click anywhere in the box puts the cursor in it
+  frame:EnableMouse(true)
+  frame:SetScript("OnMouseDown", function() box:SetFocus() end)
+  w.box, w.scroll = box, scroll
+  return w
+end
 
 local copyWin
 function UI.ShowCopyWindow(title, text)
   if not copyWin then
-    copyWin = CreateFrame("Frame", "RoboToolsCopyWindow", UIParent, UI.BACKDROP_TEMPLATE)
-    copyWin:SetSize(620, 420)
-    copyWin:SetPoint("CENTER")
-    copyWin:SetFrameStrata("FULLSCREEN_DIALOG") -- above any window it's opened from (they're DIALOG)
-    copyWin:SetToplevel(true)
-    UI.Box(copyWin, 0.95)
-    copyWin:EnableMouse(true)
-    copyWin:SetMovable(true)
-    copyWin:RegisterForDrag("LeftButton")
-    copyWin:SetScript("OnDragStart", copyWin.StartMoving)
-    copyWin:SetScript("OnDragStop", copyWin.StopMovingOrSizing)
-    if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsCopyWindow") end -- Esc closes it
-
-    copyWin.title = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-    copyWin.title:SetPoint("TOPLEFT", 12, -10)
-    local hint = Theme.Text(copyWin:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-    hint:SetPoint("TOPRIGHT", -36, -12)
-    hint:SetText("Ctrl+A then Ctrl+C to copy")
-    local close = CreateFrame("Button", nil, copyWin, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
-
-    local scroll = CreateFrame("ScrollFrame", nil, copyWin, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -32)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 12)
-    local box = CreateFrame("EditBox", nil, scroll)
-    box:SetMultiLine(true)
-    box:SetAutoFocus(false)
-    box:SetFontObject("ChatFontNormal")
-    box:SetWidth(570)
-    box:SetScript("OnEscapePressed", function() copyWin:Hide() end)
-    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(copyWin.text or "") end end)
-    scroll:SetScrollChild(box)
-    copyWin.box = box
+    copyWin = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
   end
   copyWin.text = text
   copyWin.title:SetText(title)
@@ -657,13 +822,13 @@ end
 -- module = M, for error messages.
 function UI.TabBar(parent, tabs, onSelect, module)
   local bar = CreateFrame("Frame", nil, parent)
-  bar:SetHeight(22)
+  bar:SetHeight(SIZE.button)
   bar.buttons = {}
   local n = #tabs
   for i, tab in ipairs(tabs) do
     local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
     b.key = tab.key
-    b:SetHeight(22)
+    b:SetHeight(SIZE.button)
     b.text = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     b.text:SetPoint("CENTER", 0, 0)
     b.text:SetText(tab.label)
@@ -674,7 +839,8 @@ function UI.TabBar(parent, tabs, onSelect, module)
       if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
       if tab.tip then
         Tooltip.Show(self, function(tt)
-          tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, 1, 1, 1, true)
+          local r, g, bl = Theme.Color("text")
+          tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, r, g, bl, true)
         end, { module = module })
       end
     end)

@@ -1,4 +1,4 @@
--- RoboToolsCore, part 4 of 4: options pages (Options > AddOns) and the Ace3-style profile section.
+-- RoboToolsCore, front end: options pages (Options > AddOns) and the Ace3-style profile section.
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
@@ -14,6 +14,30 @@ local Options = {}
 Core.Options = Options
 local Page = {}
 Page.__index = Page
+
+-- Settings-page colors, by role. These pages are on Blizzard's widgets until the TSM-styled settings window
+-- (#36), so they use Blizzard's palette, kept here once for every page: when #36 lands, point these at
+-- Core.Theme and every page follows.
+Options.COLORS = {
+  key = { 1, 0.82, 0 },    -- gold: headers, the word to notice, drop markers
+  value = { 1, 1, 1 },     -- white: values, hovered handles
+  dim = { 0.6, 0.6, 0.6 }, -- grey: less important, turned off
+  good = { 0.4, 1, 0.4 },  -- green: OK, done
+  warn = { 1, 0.69, 0.13 }, -- orange: check this
+  bad = { 1, 0.4, 0.4 },   -- red: a problem
+}
+
+-- r, g, b (0-1) for a role
+function Options.RGB(role)
+  local c = Options.COLORS[role]
+  return c[1], c[2], c[3]
+end
+
+-- "|cffRRGGBB" for a role, to color part of a line; close it with "|r"
+function Options.Code(role)
+  local r, g, b = Options.RGB(role)
+  return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+end
 
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
 local function Safe(page, context, fn, ...)
@@ -55,7 +79,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
   b:SetSize(18, 18)
   local border = b:CreateTexture(nil, "BACKGROUND")
   border:SetAllPoints()
-  border:SetColorTexture(0.7, 0.7, 0.7)
+  border:SetColorTexture(Options.RGB("dim"))
   local fill = b:CreateTexture(nil, "ARTWORK")
   fill:SetPoint("TOPLEFT", 2, -2)
   fill:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -77,8 +101,9 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
     end))
   end))
   b:SetScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tt) tt:AddLine("Click: pick a color. Right-click: default color.", 1, 1, 1) end,
-      { module = M })
+    Core.Tooltip.Show(self, function(tt)
+      tt:AddLine("Click: pick a color. Right-click: default color.", Core.Theme.Color("text"))
+    end, { module = M })
   end)
   b:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   return b
@@ -92,10 +117,7 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-StaticPopupDialogs.ROBOTOOLS_RELOAD_UI = {
-  text = "Reload UI now?", button1 = ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
-  OnAccept = function() ReloadUI() end,
-}
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() ReloadUI() end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
 function Options.SetReloadNeeded(needed)
@@ -128,10 +150,9 @@ function Options.NewPage(M, opts)
   local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
   page.onChange = opts.onChange or function() end
 
-  local GetMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(outer.name .. "  |cff888888v" .. (GetMeta(ADDON_NAME, "Version") or "?") .. "|r")
+  title:SetText(outer.name .. "  " .. Options.Code("dim") .. "v" .. Core.Version() .. "|r")
   page.title = title
 
   local reloadBtn = Options.SmallButton(outer, "Reload UI", 120)
@@ -188,16 +209,18 @@ function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end
 
--- A hover tooltip on a frame (help lives here, not in gray text on the page). title in gold, text in white.
--- text may be a function, read each time it shows.
+-- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
+-- in its text color. text may be a function, read each time it shows.
 function Options.AddTip(frame, title, text)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
+  local Theme = Core.Theme
   frame:HookScript("OnEnter", function(self)
     Core.Tooltip.Show(self, function(tt)
-      if title then tt:AddLine(title) end
+      if title then tt:AddLine(title, Theme.Color("accent")) end
       local body = type(text) == "function" and text() or text
-      if body and body ~= "" then tt:AddLine(body, 1, 1, 1, true) end
+      local r, g, b = Theme.Color("text")
+      if body and body ~= "" then tt:AddLine(body, r, g, b, true) end
     end)
   end)
   frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -236,7 +259,7 @@ end
 -- Green "OK" or a red error next to a box
 function Options.SetCheckStatus(fs, ok, text)
   fs:SetText(text or "")
-  if ok then fs:SetTextColor(0.4, 1, 0.4) else fs:SetTextColor(1, 0.4, 0.4) end
+  fs:SetTextColor(Options.RGB(ok and "good" or "bad"))
 end
 
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
@@ -438,53 +461,28 @@ function Page:ProfileSection(anchor, intro, noHeader)
     page.onChange()
   end
 
-  StaticPopupDialogs[prefix .. "_COPY_PROFILE"] = {
-    text = texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
-    button1 = ACCEPT,
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, source)
-      Safe(page, "copying a profile", function()
-        local target = db():GetProfileName()
-        db():CopyProfile(source)
-        M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
-        Done()
-      end)
-    end,
-  }
-  StaticPopupDialogs[prefix .. "_RESET_PROFILE"] = {
-    text = texts.reset or "Reset profile \"%s\" to the defaults?",
-    button1 = OKAY or "Okay",
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, name)
-      Safe(page, "resetting a profile", function()
-        db():ResetProfile(name)
-        M:Print(("Reset profile \"%s\" to the defaults."):format(name))
-        Done()
-      end)
-    end,
-  }
-  StaticPopupDialogs[prefix .. "_DELETE_PROFILE"] = {
-    text = "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
-    button1 = DELETE or "Delete",
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, name)
-      Safe(page, "deleting a profile", function()
-        if db():DeleteProfile(name) then
-          M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
-        end
-        Done()
-      end)
-    end,
-  }
+  UI.Confirm(prefix .. "_COPY_PROFILE",
+    texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
+    function(_, source)
+      local target = db():GetProfileName()
+      db():CopyProfile(source)
+      M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
+      Done()
+    end, { module = M, context = "copying a profile" })
+  UI.Confirm(prefix .. "_RESET_PROFILE", texts.reset or "Reset profile \"%s\" to the defaults?",
+    function(_, name)
+      db():ResetProfile(name)
+      M:Print(("Reset profile \"%s\" to the defaults."):format(name))
+      Done()
+    end, { accept = OKAY or "Okay", module = M, context = "resetting a profile" })
+  UI.Confirm(prefix .. "_DELETE_PROFILE",
+    "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
+    function(_, name)
+      if db():DeleteProfile(name) then
+        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
+      end
+      Done()
+    end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
 
   local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
   local WIDTH = 400
@@ -563,11 +561,11 @@ function Page:ProfileSection(anchor, intro, noHeader)
 
   -- Copy From / Delete labels go grey when there's nothing to pick, like Ace3
   local function Grey(fs, enabled)
-    if enabled then fs:SetTextColor(1, 0.82, 0) else fs:SetTextColor(0.5, 0.5, 0.5) end
+    fs:SetTextColor(Options.RGB(enabled and "key" or "dim"))
   end
 
   self:Loader(function()
-    curText:SetText(("Current Profile: |cffffd100%s|r"):format(db():GetProfileName()))
+    curText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), db():GetProfileName()))
     activeUpdate()
     copyUpdate()
     delUpdate()
@@ -589,25 +587,49 @@ end
 
 local LIST_ROW_H = 24
 
-local function Grip(parent, onStart, onStop)
+-- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
+-- (pass them guarded). The caller places it.
+function Options.Grip(parent, onStart, onStop)
   local g = CreateFrame("Frame", nil, parent)
   g:SetSize(22, 22)
   local bars = {}
   for i = -1, 1 do
     local t = g:CreateTexture(nil, "ARTWORK")
-    t:SetColorTexture(0.6, 0.6, 0.6)
     t:SetSize(12, 2)
     t:SetPoint("CENTER", 0, i * 5)
     bars[#bars + 1] = t
   end
-  local function Tint(v) for _, t in ipairs(bars) do t:SetColorTexture(v, v, v) end end
+  local function Tint(role) for _, t in ipairs(bars) do t:SetColorTexture(Options.RGB(role)) end end
+  Tint("dim")
   g:EnableMouse(true)
   g:RegisterForDrag("LeftButton")
-  g:SetScript("OnEnter", function() Tint(1) end)
-  g:SetScript("OnLeave", function() Tint(0.6) end)
+  g:SetScript("OnEnter", function() Tint("value") end)
+  g:SetScript("OnLeave", function() Tint("dim") end)
   g:SetScript("OnDragStart", onStart)
   g:SetScript("OnDragStop", onStop)
   return g
+end
+
+-- What follows the cursor while a row is dragged: a small box with the row's name (ghost.text). Hidden
+-- until the drag starts.
+function Options.DragGhost(width)
+  local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  ghost:SetSize(width, 22)
+  ghost:SetFrameStrata("TOOLTIP")
+  UI.PopupBox(ghost)
+  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  ghost.text:SetPoint("LEFT", 8, 0)
+  ghost:Hide()
+  return ghost
+end
+
+-- The line that shows where a dragged row lands. Hidden until the drag starts.
+function Options.DropMarker(parent, width)
+  local marker = parent:CreateTexture(nil, "OVERLAY")
+  marker:SetColorTexture(Options.RGB("key"))
+  marker:SetSize(width, 2)
+  marker:Hide()
+  return marker
 end
 
 function Options.ReorderList(page, anchor, opts)
@@ -620,17 +642,8 @@ function Options.ReorderList(page, anchor, opts)
   list.rows, list.addRows = {}, {}
 
   -- Dragging: a ghost of the row follows the cursor; the gold line shows where it lands
-  local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
-  ghost:SetSize(width - 40, 22)
-  ghost:SetFrameStrata("TOOLTIP")
-  UI.Box(ghost, 0.9)
-  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  ghost.text:SetPoint("LEFT", 8, 0)
-  ghost:Hide()
-  local marker = list:CreateTexture(nil, "OVERLAY")
-  marker:SetColorTexture(1, 0.82, 0)
-  marker:SetSize(width, 2)
-  marker:Hide()
+  local ghost = Options.DragGhost(width - 40)
+  local marker = Options.DropMarker(list, width)
   local dragKey
 
   -- The index the cursor points at (1 = top, #items + 1 = after the last)
@@ -689,7 +702,7 @@ function Options.ReorderList(page, anchor, opts)
         list.Refresh()
       end))
     end
-    row.grip = Grip(row,
+    row.grip = Options.Grip(row,
       Core.Guard(M, context, function()
         dragKey = row.key
         ghost.text:SetText(row.label)

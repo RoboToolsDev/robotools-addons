@@ -2,7 +2,8 @@
 -- in your order, with readable labels and formats. TSM's own tooltip can only list custom sources a-z by
 -- their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
 -- Values only come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals.
--- Options page: PriceTooltip/Options.lua.
+-- Files: PriceTooltip.lua (this: settings, the lines, values and formats; no frames), Tooltip.lua (draws the
+-- block on item tooltips), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -31,6 +32,7 @@ local function Line(source, label, format, on, hideZero)
 end
 
 -- The guide's custom sources, grouped: prices, market activity, best action, then the extras (off)
+local SOURCES = Core.Config.SOURCES
 local DEFAULT_LINES = {
   Line("minbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "gold", true),
@@ -38,9 +40,9 @@ local DEFAULT_LINES = {
   Line("totlistings", "Listings", "number", true, false),
   Line("saleratepct", "Sale Rate", "percent", true),
   Line("regiondailysold", "Sold per Day", "number", true),
-  Line("zpostaucnow", "Suggest: Post Auction", "flag", true),
-  Line("zdenow", "Suggest: Disenchant", "flag", true),
-  Line("zvendornow", "Suggest: Vendor Item", "flag", true),
+  Line(SOURCES.ah, "Suggest: Post Auction", "flag", true),
+  Line(SOURCES.de, "Suggest: Disenchant", "flag", true),
+  Line(SOURCES.vendor, "Suggest: Vendor Item", "flag", true),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line("ahnet", "AH Net", "gold", false),
   Line("denet", "DE Net", "gold", false),
@@ -152,39 +154,9 @@ M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
 local CACHE_SECONDS = 1
 M.HEADING = "RoboTools Prices"
 
--- Colors from TSM's default theme, so the block looks like TSM's own tooltip sections:
--- heading = "accent/main", lines = "on/surface" (LibTSMApp ThemeColorSets), % = its auction percent colors
-local HEADING_R, HEADING_G, HEADING_B = 0.88, 0.73, 0
-local TEXT_R, TEXT_G, TEXT_B = 0.925, 0.955, 0.955
-local FLAG_R, FLAG_G, FLAG_B = 0.31, 0.97, 0.13
-local PERCENT_COLORS = { -- below value: color (TSM's Theme AUCTION_PCT_COLORS)
-  { 50, "ff2076f7" }, { 80, "ff4ff720" }, { 110, "ffe1f720" }, { 135, "fff77a20" }, { math.huge, "fff72d20" },
-}
-M.HEADING_COLOR, M.TEXT_COLOR, M.FLAG_COLOR = { HEADING_R, HEADING_G, HEADING_B }, { TEXT_R, TEXT_G, TEXT_B },
-  { FLAG_R, FLAG_G, FLAG_B }
-
 function M.Heading()
   local h = M.db.global.heading
   return type(h) == "string" and h ~= "" and h or M.HEADING
-end
-
--- Default heading / text colors: the TSM theme's gold and text color while the Suite matches TSM's theme
--- (Core/Theme.lua), else TSM's Default theme values above
-function M.DefaultHeadingColor()
-  return Core.Theme.Enabled() and Core.Theme.Palette().accent or M.HEADING_COLOR
-end
-
-function M.DefaultTextColor()
-  return Core.Theme.Enabled() and Core.Theme.Palette().text or M.TEXT_COLOR
-end
-
-function M.HeadingColor()
-  return M.db.global.headingColor or M.DefaultHeadingColor()
-end
-
--- A line's color: its own, or the default for its format
-function M.LineColor(line)
-  return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
 end
 
 -- ============================================================================
@@ -226,35 +198,6 @@ function M.NewLine(source)
   return Line(source.key, label, format, true)
 end
 
--- ============================================================================
--- Formatting
--- ============================================================================
-
-local function Number(v)
-  if v ~= math.floor(v) and math.abs(v) < 100 then return ("%.1f"):format(v) end
-  v = math.floor(v + 0.5)
-  local big = FormatLargeNumber or BreakUpLargeNumbers
-  return big and big(v) or tostring(v)
-end
-
-local function PercentColor(v)
-  for _, c in ipairs(PERCENT_COLORS) do
-    if v < c[1] then return c[2] end
-  end
-end
-
--- Copper as gold/silver/copper with coin icons (the client's own helper where it has one)
-local function Gold(copper)
-  copper = math.floor(copper + 0.5)
-  local coin = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
-  if coin then return coin(copper) end
-  if GetMoneyString then return GetMoneyString(copper, true) end
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
-end
-
 -- TSM's market trend, the same way its AuctionDB tooltip works it out: the % the value is above (or
 -- below) the reference, rounded half up. nil when there's no reference to compare to.
 function M.Trend(value, reference)
@@ -262,41 +205,11 @@ function M.Trend(value, reference)
   return math.floor((value - reference) * 100 / reference + 0.5)
 end
 
--- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
--- tinted like TSM tints it. It points down; flipping the top / bottom coords points it up.
-local CARET = "|TInterface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga:12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
-
--- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, "[---]" with no trend
-function M.FormatTrend(trend)
-  if not trend then return "[---]" end
-  local up = trend >= 0
-  local c = up and Core.Theme.POSITIVE or Core.Theme.NEGATIVE
-  local caret = CARET:format(up and "104:92" or "92:104", c[1], c[2], c[3])
-  return "[" .. caret .. ("|cff%02x%02x%02x%d%%|r"):format(c[1], c[2], c[3], math.abs(trend)) .. "]"
-end
-
--- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
--- gold values only, like TSM's own tooltip with Shift held on a stack. reference: the trend line's
--- reference value (M.TrendReference), false when TSM has none for this item, nil = just the price.
-function M.FormatValue(line, value, quantity, reference)
-  if type(value) ~= "number" then return nil end
-  if line.format == "flag" then return value >= 1 and "" or nil end
-  if line.hideZero and value == 0 then return nil end
-  if line.format == "gold" then return Gold(value * (quantity or 1)) end
-  if line.format == "trend" then
-    local gold = Gold(value * (quantity or 1))
-    if reference == nil then return gold end -- called without a reference: just the price
-    return M.FormatTrend(M.Trend(value, reference)) .. " " .. gold
-  end
-  if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end
-  return Number(value)
-end
-
 -- ============================================================================
--- Lines for one item (cached for a second: tooltips refresh often while shown)
+-- Values for one item (cached for a second: tooltips refresh often while shown)
 -- ============================================================================
 
-local cache = { item = nil, quantity = nil, time = 0, lines = nil }
+local cache = { item = nil, time = 0, lines = nil }
 local validity = {} -- source -> true/false, checked once per source until the settings change
 
 -- Call after the line list or a line changes
@@ -310,14 +223,17 @@ local function IsValid(source)
   return validity[source]
 end
 
--- { { label, text, flag, color }, ... } for the item's tooltip block. quantity > 1 (Shift on a stack):
--- gold lines are for the whole stack and their label ends in " x20", like TSM's.
-function M.BuildLines(itemString, quantity)
-  quantity = quantity or 1
+-- Whether TSM has this source right now (the options page marks lines whose source is gone)
+function M.SourceExists(source)
+  return TSM.IsPriceValid(source) and true or false
+end
+
+-- The item's values for every line that's on and that TSM has: { { line, source, value, reference }, ... } in
+-- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item).
+-- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
+function M.BuildLines(itemString)
   local now = GetTime and GetTime() or 0
-  if cache.item == itemString and cache.quantity == quantity and cache.lines and now - cache.time < CACHE_SECONDS then
-    return cache.lines
-  end
+  if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
   local out = {}
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
@@ -327,114 +243,16 @@ function M.BuildLines(itemString, quantity)
       if refSource and value then
         reference = IsValid(refSource) and TSM.PriceValue(refSource, itemString) or false
       end
-      local text = M.FormatValue(line, value, quantity, reference)
-      if text then
-        local label = line.label ~= "" and line.label or source
-        local isGold = line.format == "gold" or line.format == "trend"
-        if quantity > 1 and isGold then label = label .. " x" .. quantity end
-        out[#out + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
+      if type(value) == "number" then
+        out[#out + 1] = { line = line, source = source, value = value, reference = reference }
       end
     end
   end
-  cache.item, cache.quantity, cache.time, cache.lines = itemString, quantity, now, out
+  cache.item, cache.time, cache.lines = itemString, now, out
   return out
 end
 
--- ============================================================================
--- Tooltip hook
--- ============================================================================
-
-local function ModifierHeld()
-  local show = M.db.global.show
-  if show == "shift" then return IsShiftKeyDown and IsShiftKeyDown() end
-  if show == "ctrl" then return IsControlKeyDown and IsControlKeyDown() end
-  if show == "alt" then return IsAltKeyDown and IsAltKeyDown() end
-  return true
-end
-
--- The item link a tooltip is showing, or nil
-local function ShownLink(tooltip)
-  if TooltipUtil and TooltipUtil.GetDisplayedItem then
-    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
-    if link then return link end
-  end
-  if tooltip.GetItem then
-    local _, link = tooltip:GetItem()
-    if type(link) == "string" then return link end
-  end
-end
-
--- How many the hovered slot holds, read like TSM does: bag / bank / reagent bag / warbank slots through
--- the item's GUID, mailbox items through the tooltip's getter. 1 for anything else.
-local function StackCount(tooltip, data)
-  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
-    local loc = C_Item.GetItemLocation(data.guid)
-    if loc and loc.IsBagAndSlot and loc:IsBagAndSlot() then
-      if C_Item.GetStackCount then return C_Item.GetStackCount(loc) end
-      local info = C_Container and C_Container.GetContainerItemInfo(loc.bagID, loc.slotIndex)
-      return info and info.stackCount
-    end
-  end
-  local info = tooltip.processingInfo
-  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
-  local getter, args = type(info) == "table" and info.getterName, type(info) == "table" and info.getterArgs
-  if type(args) ~= "table" then return 1 end
-  if getter == "GetInboxItem" and GetInboxItem then return (select(4, GetInboxItem(args[1], args[2] or 1))) end
-  if getter == "GetSendMailItem" and GetSendMailItem then return (select(4, GetSendMailItem(args[1]))) end
-  if getter == "GetBagItem" and C_Container then
-    local slot = C_Container.GetContainerItemInfo(args[1], args[2])
-    return slot and slot.stackCount
-  end
-  return 1
-end
-M.StackCount = StackCount
-
--- The stack size to price while Shift is held (1 without Shift, for single items, or if it can't be read)
-local function Quantity(tooltip, data)
-  if not (IsShiftKeyDown and IsShiftKeyDown()) then return 1 end
-  local n = tonumber(Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data))
-  return n and n > 1 and math.floor(n) or 1
-end
-
-local function AddBlock(tooltip, data)
-  if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-  if not ModifierHeld() then return end
-  local link = ShownLink(tooltip)
-  if not link or not link:match("item:%d+") then return end
-  local itemString = TSM.ItemString(link)
-  if not itemString then return end
-  local lines = M.BuildLines(itemString, Quantity(tooltip, data))
-  if #lines == 0 then return end
-  -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
-  tooltip:AddLine(" ")
-  local h = M.HeadingColor()
-  tooltip:AddLine(M.Heading(), h[1], h[2], h[3])
-  for _, l in ipairs(lines) do
-    local r, g, b = l.color[1], l.color[2], l.color[3]
-    if l.flag then
-      tooltip:AddLine("  " .. l.label, r, g, b)
-    else
-      tooltip:AddDoubleLine("  " .. l.label, l.text, r, g, b, r, g, b)
-    end
-  end
-end
-M.AddBlock = AddBlock
-
--- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
--- takes a /reload, like every module)
-function M.EnableHook()
-  local add = Core.Guard(M, "adding prices to an item tooltip", AddBlock)
-  if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, add)
-  else
-    for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do
-      if tt and tt.HookScript then tt:HookScript("OnTooltipSetItem", add) end
-    end
-  end
-  -- Redraw the tooltip when the show key or Shift (stack prices) goes down or up
-  M:RegisterEvent("MODIFIER_STATE_CHANGED", function(_, key)
-    local shift = type(key) == "string" and key:find("SHIFT")
-    if (M.db.global.show == "always" and not shift) or not (GameTooltip and GameTooltip:IsShown()) then return end
-    if GameTooltip.RefreshData then GameTooltip:RefreshData() end
-  end, "redrawing the tooltip for the show key")
+-- TSM's item string for a link (or nil)
+function M.ItemString(link)
+  return TSM.ItemString(link)
 end

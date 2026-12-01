@@ -251,35 +251,21 @@ function M.SendBatch(kind)
     left > 0 and (" %d left, click again."):format(left) or ""))
 end
 
--- What the next click mails (first MAX_ATTACH stacks), grouped by item
-local function AddBatchLines(tt, list)
+-- What the next click mails (its first MAX_ATTACH stacks), one entry per item in bag order:
+-- { { link, count = all stacks added up, stacks = how many stacks }, ... }, then how many stacks wait for
+-- later clicks
+function M.NextBatch(list)
   local batch = math.min(#list, MAX_ATTACH)
-  local order, totals, stacks = {}, {}, {}
+  local order, byLink = {}, {}
   for i = 1, batch do
     local link = list[i].link
-    if not totals[link] then order[#order + 1] = link end
-    totals[link] = (totals[link] or 0) + list[i].count
-    stacks[link] = (stacks[link] or 0) + 1
+    local e = byLink[link]
+    if not e then
+      e = { link = link, count = 0, stacks = 0 }
+      byLink[link] = e
+      order[#order + 1] = e
+    end
+    e.count, e.stacks = e.count + list[i].count, e.stacks + 1
   end
-  tt:AddLine(("This mail (%d of %d stacks):"):format(batch, #list), 1, 0.82, 0)
-  for _, link in ipairs(order) do
-    local extra = stacks[link] > 1 and (" |cff888888(%d stacks)|r"):format(stacks[link]) or ""
-    tt:AddLine(("%s x%d%s"):format(link, totals[link], extra), 1, 1, 1)
-  end
-  local left = #list - batch
-  if left > 0 then
-    tt:AddLine(("+%d more stacks on the next click(s)"):format(left), 0.7, 0.7, 0.7)
-  end
-end
-
--- Send button tooltip: this mail, plus how many of this kind's stacks are held back with -
-function M.AddSendPreview(tt, list, held)
-  if #list == 0 then
-    tt:AddLine("Nothing to send in this tab.", 0.7, 0.7, 0.7)
-  else
-    AddBatchLines(tt, list)
-  end
-  if held > 0 then
-    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), 0.7, 0.7, 0.7)
-  end
+  return order, #list - batch
 end
