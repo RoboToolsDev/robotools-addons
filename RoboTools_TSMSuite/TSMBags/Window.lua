@@ -19,6 +19,8 @@ local W = GRID_W + PAD * 2 + 10 -- room on the right for the scrollbar
 local MIN_H, MAX_SHARE = 160, 0.8
 
 local win
+local OnClosed -- (defined with M.Close below)
+local SetNewGlow -- (defined before UpdateButton)
 local buttons = {} -- "bag:slot" -> item button
 local holders = {} -- bag -> the frame whose ID is the bag (Blizzard's buttons read their bag from it)
 local headers = {}
@@ -78,14 +80,52 @@ local function Button(bag, slot)
   end
   outline:Hide()
   b.rtOutline = outline
+  -- Hovering a new item: it's seen, the glow goes
+  b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(self)
+    if not self.rtNewGlow then return end
+    if C_NewItems and C_NewItems.RemoveNewItem then C_NewItems.RemoveNewItem(self.bag, self.slot) end
+    SetNewGlow(self, false)
+  end))
   buttons[key] = b
   return b
+end
+
+-- The new-item glow (Blizzard's texture + animations on the button): only on items WoW marks as just
+-- looted, never on an empty slot, and not at all when the setting is off
+SetNewGlow = function(b, show, quality)
+  b.rtNewGlow = show and true or false
+  local tex = b.NewItemTexture
+  if type(tex) == "table" then
+    if show then
+      local atlas = NEW_ITEM_ATLAS_BY_QUALITY and quality and NEW_ITEM_ATLAS_BY_QUALITY[quality] or "bags-glow-white"
+      if tex.SetAtlas then tex:SetAtlas(atlas) end
+      tex:Show()
+    else
+      tex:Hide()
+    end
+  end
+  if type(b.BattlepayItemTexture) == "table" then b.BattlepayItemTexture:Hide() end
+  for _, anim in ipairs({ b.newitemglowAnim, b.flashAnim }) do
+    if type(anim) == "table" then
+      if show then
+        if not anim:IsPlaying() then anim:Play() end
+      else
+        anim:Stop()
+      end
+    end
+  end
+end
+
+function M.IsNewItem(bag, slot)
+  return M.db.global.newItemGlow ~= false and C_NewItems and C_NewItems.IsNewItem
+    and C_NewItems.IsNewItem(bag, slot) and true or false
 end
 
 -- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square)
 local function UpdateButton(b)
   local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
   Global("ClearItemButtonOverlay", b)
+  SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
   if not info then
     Call(b, "SetHasItem", nil)
     if b.icon then b.icon:SetTexture(nil) end
@@ -162,8 +202,16 @@ local function Layout(scan, order)
   local sections = M.Sections()
   local blocks = {}
   for i, s in ipairs(sections) do
-    local keys = s.empty and scan.empty or order[i]
-    if keys and #keys > 0 then blocks[#blocks + 1] = { label = s.label, keys = keys, small = s.small } end
+    local keys = order[i] or {}
+    if s.withEmpty then
+      local merged = {}
+      for _, k in ipairs(keys) do merged[#merged + 1] = k end
+      for _, k in ipairs(scan.empty) do merged[#merged + 1] = k end
+      keys = merged
+    end
+    if #keys > 0 then
+      blocks[#blocks + 1] = { label = s.noHeader and "" or s.label, keys = keys, small = s.small }
+    end
   end
 
   local col, y, lineH, used = 0, 0, 0, {}
@@ -417,8 +465,8 @@ local function CreateWindow()
   gold:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   win.goldTile = gold
 
-  -- Closing clears the search, so the bags always open showing everything
-  win:SetScript("OnHide", function() SetSearch("") end)
+  -- Closing clears the search (the bags always open showing everything) and new items' glow
+  win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() OnClosed() end))
   Theme.OnRefresh(function()
     for _, b in pairs(buttons) do PaintSlot(b) end
   end)
@@ -448,10 +496,19 @@ function M.Open()
   M.Refresh(M.db.global.autoSort == "open" or M.order == nil, true)
 end
 
+-- Closing the bags: the search clears, and new items count as seen (like Blizzard's bags)
+OnClosed = function()
+  SetSearch("")
+  if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
+  for _, b in pairs(buttons) do
+    if b.rtNewGlow then SetNewGlow(b, false) end
+  end
+end
+
 function M.Close()
   if not win then return end
   win:Hide()
-  SetSearch("") -- (OnHide does this too, for Esc)
+  OnClosed() -- (OnHide does this too, for Esc)
 end
 
 function M.Toggle()

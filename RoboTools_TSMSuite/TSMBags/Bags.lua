@@ -17,6 +17,7 @@ local TSM = Core.TSM
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { section key, ... }: the player's section order (nil = the default; sections it doesn't
 --     list keep their default spot after the listed ones)
+--   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 -- ============================================================================
 
 local M = Core:NewModule("TSMBags", {
@@ -50,8 +51,9 @@ end
 -- always win, equipment set items and soulbound gear go to Equipment (unless flagged for DE), DNS beats
 -- every flag, and Vendor beats DE and AH (like Group Mail Fix). Rules: source = a TSM source (> 0 = in),
 -- groups = TSM group names (any level of the item's group path), grouped / ungrouped, quest, keyItems,
--- gear (equipment set items + soulbound weapons / armor not flagged by the "de" section). empty = where the
--- empty slots go; small = smaller buttons; fallback = where an item goes if nothing matches.
+-- gear (equipment set items + soulbound weapons / armor not flagged by the "de" section). withEmpty = the
+-- empty slots follow its items; noHeader = no label over it; small = smaller buttons; fallback = where an
+-- item goes if nothing matches.
 -- ============================================================================
 
 M.DEFAULT_SECTIONS = {
@@ -62,8 +64,9 @@ M.DEFAULT_SECTIONS = {
   { key = "vendor", label = "Vendor", source = "zvendornow", check = 5 },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
-  { key = "ungrouped", label = "Ungrouped", ungrouped = true, check = 9, fallback = true },
-  { key = "empty", label = "Empty", empty = true },
+  -- Ungrouped items, then the empty slots, in one block with no header
+  { key = "ungrouped", label = "Ungrouped + empty slots", ungrouped = true, check = 9, fallback = true,
+    withEmpty = true, noHeader = true },
   { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
 

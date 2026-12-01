@@ -21,7 +21,7 @@ function M.CreateOptions()
   anchor = page:Text(anchor,
     "- |cffffd100B|r opens it, like your normal bags.\n" ..
     "- Sections: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your TSM " ..
-    "flag sources), Other, Quest, Ungrouped, empty slots, Keys. Reorder them below.\n" ..
+    "flag sources), Other, Quest, ungrouped items + empty slots, Keys. Reorder them below.\n" ..
     "- Hover your gold to see every character's on this realm and faction.\n" ..
     "- |cffffd100Search|r darkens everything else. |cffffd100Sort|r orders each section by item type.\n" ..
     "|cff999999Items never move in your real bags.|r", nil, -6)
@@ -51,8 +51,19 @@ function M.CreateOptions()
   note:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -44)
   note:SetText("Between sorts, new items go at the end of their section, so nothing moves under your cursor.")
 
+  -- Look (saves right away)
+  anchor = page:Header(note, "Look")
+  anchor = page:CheckRow(anchor, "Highlight newly looted items",
+    function() return M.db.global.newItemGlow ~= false end,
+    function(v) -- on = nothing saved
+      if v then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
+    end,
+    function() if M.IsOpen and M.IsOpen() then M.Refresh(false) end end)
+  page.glowCheck = anchor.check
+  anchor = page:Note(anchor, "The glow goes once you hover the item or close your bags.")
+
   -- Section order (saves right away)
-  anchor = page:Header(note, "Section order")
+  anchor = page:Header(anchor, "Section order")
   anchor = page:Note(anchor, "The order sections show in your bags. Keys use smaller squares.")
   local rows = {}
   local function Moved()
