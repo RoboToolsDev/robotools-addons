@@ -379,6 +379,15 @@ end
 -- What's shown, in order: { label, keys, area, unit, small, folded }
 function View:Blocks(order)
   local blocks = {}
+  -- The bank's bag slots (WoW Forever) come first, in small squares like Keys
+  local bagSlots = self.spec.bank and M.BankBagSlots() or {}
+  if #bagSlots > 0 then
+    local u = M.BANK_BAGS_UNIT
+    local folded = M.IsCollapsed(u.key, self.key)
+    blocks[#blocks + 1] = { label = folded and ("%s (%d)"):format(u.label, #bagSlots) or u.label,
+      keys = folded and {} or bagSlots, area = BAG_SLOT_AREA, unit = u, small = not folded and u.small,
+      folded = folded }
+  end
   for _, u in ipairs(M.Units()) do
     local folded = M.IsCollapsed(u.key, self.key)
     if u.all then
@@ -403,14 +412,6 @@ function View:Blocks(order)
         end
       end
     end
-  end
-  -- The bank's bag slots (WoW Forever), always last, full-size squares so a bag is easy to drop on one
-  local bagSlots = self.spec.bank and M.BankBagSlots() or {}
-  if #bagSlots > 0 then
-    local u = M.BANK_BAGS_UNIT
-    local folded = M.IsCollapsed(u.key, self.key)
-    blocks[#blocks + 1] = { label = folded and ("%s (%d)"):format(u.label, #bagSlots) or u.label,
-      keys = folded and {} or bagSlots, area = BAG_SLOT_AREA, unit = u, folded = folded }
   end
   return blocks
 end
