@@ -459,15 +459,17 @@ function M.PlaceCompareTooltips()
   local edge = corner:find("TOP") and "TOP" or "BOTTOM"
   local away = corner:find("RIGHT") and "LEFT" or "RIGHT"
   local toward = away == "LEFT" and "RIGHT" or "LEFT"
-  local nextTo = focus
+  -- Each one hangs off our box only (the second one further out by the first one's width), never off the
+  -- other tooltip: the game anchors the pair to each other, so chaining ours would make a loop.
+  local shift = COMPARE_GAP
   placingTips = true
   for _, name in ipairs(COMPARE_TOOLTIPS) do
     local tip = _G[name]
     if type(tip) == "table" and tip.IsShown and tip:IsShown() then
       HookCompareTip(tip)
       tip:ClearAllPoints()
-      tip:SetPoint(edge .. toward, nextTo, edge .. away, away == "LEFT" and -COMPARE_GAP or COMPARE_GAP, 0)
-      nextTo = tip
+      tip:SetPoint(edge .. toward, focus, edge .. away, away == "LEFT" and -shift or shift, 0)
+      shift = shift + (tonumber(tip.GetWidth and tip:GetWidth()) or 0) + COMPARE_GAP
     end
   end
   placingTips = false
