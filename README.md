@@ -4,13 +4,16 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 | Addon | Version | What it does |
 | --- | --- | --- |
-| **RoboTools TSM Suite** | 1.2.0 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
+| **RoboTools TSM Suite** | 1.3.0 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
 
 **Modules**
 
 - **Group Mail Fix:** adds a window to the mailbox (Blizzard's or TSM's) with Mail to AH alt and Mail to DE alt tabs. Each Send click mails up to 12 bag items that your TSM flag sources (`zpostaucnow`, `zdenow` by default) mark, to that tab's alt. Hit - on anything you want to keep, or + to send something that's held back. Skips soulbound items, anything in a Do Not Mail group and anything your vendor flag (`zvendornow`) says to vendor; Do Not Send shows what's held back and why.
 - **Craft Links:** adds a side window to TSM's Crafting window listing your queued crafts. Click one and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box; shift-click for 1x. Nothing is sent until you press Enter.
 - **Price Tooltip:** adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. Shows always, or only while Shift / Ctrl / Alt is held. Hold Shift on a stack to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`).
+- **RoboTools Bags:** your bags and bank in sections by what TSM says to do with each item (Equipment, DNS, AH / Disenchant / Vendor, Other, Quest), plus All items and Keys. Fold sections, search, sort; nothing moves while the bags are open. Stays out of the way if another bag addon (like Baganator) is on.
+- **Group Picker:** Alt over a bag or bank item shows its TSM group; Alt+right-click moves it to another group.
+- **Quick Setup** (on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups.
 
 ## Install
 
@@ -23,13 +26,15 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 ## Setup
 
-Everything is under **Options > AddOns > RoboTools TSM Suite** (click the + for each module's page), or type `/robotools opt`. The Suite page turns modules on or off and has the settings they share (panel background, minimap button, Match TSM's theme).
+Everything is under **Options > AddOns > RoboTools TSM Suite** (click the + for each module's page), or type `/robotools opt`. Settings save as you change them. The Suite page has Getting started (the Preferred TSM Settings and your mail alts), Share and Backups, turns modules on or off, and has the settings they share (window background, minimap button). It always follows your TSM theme.
 
-**Group Mail Fix:** its settings page opens on its own the first time you log in on a realm and faction. Enter your AH and DE alts, full name with surname, and click Save. `DNS` is set as a Do Not Mail group by default.
+**Group Mail Fix:** at the mailbox, click Set up alts (or open its page). Enter your AH and DE alts, full name with surname. `DNS` is set as a Do Not Mail group by default.
 
 **Craft Links:** no setup. Open a profession in TSM and queue something; the Craft Links window sits on the right. Click a craft (or shift-click for 1x), then press Enter.
 
-**Price Tooltip:** works out of the box with the guide's custom sources. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder, then Save. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
+**Price Tooltip:** works out of the box with the guide's custom sources. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
+
+**RoboTools Bags:** press B. Turn off Baganator or any other bag addon first. Sort options and section order are on its page.
 
 Type `/robotools` (or `/rts`) for all commands.
 

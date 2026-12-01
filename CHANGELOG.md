@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-01
+
+**RoboTools TSM Suite 1.3.0**
+- New: **RoboTools Bags**. Your bags (and your bank) sorted by what TSM says to do with each item: Equipment, DNS, AH / Disenchant / Vendor, Other, Quest, then All items with every slot, and Keys. Click a header to fold it. Nothing moves while the bags are open; Sort tidies up. Search, a glow on new loot, red on anything you can't use, and hover your gold to see every character's. The bank has a Buy tab button. If you use Baganator or another bag addon, turn it off to use this one.
+- New: **Group Picker**. Hold Alt over a bag item to see its TSM group, Alt+right-click to move it to another one. Confirm & Reload when you're done so TSM picks it up.
+- New: **Quick Setup**, right on the Suite page. Apply the RoboTools Preferred TSM Settings in one click (your current setup is backed up first), share your setup with a friend, and keep backups to restore.
+- New installs get a short welcome and a Getting started list. Group Mail Fix doesn't pop its page open at login anymore; the mailbox shows Set up alts instead.
+- Settings pages cleaned up: everything saves as you go (no more Save buttons), help is in the tooltips, and turning a module on or off shows a Reload UI button. Each module page has its own Enable box. Profiles has its own page.
+- The theme always follows your TSM theme now; the Match TSM's theme box is gone.
+- New files this time: **fully restart WoW** after updating, don't just /reload.
+
 ## 2026-11-30 (later)
 
 **RoboTools TSM Suite 1.2.0**
