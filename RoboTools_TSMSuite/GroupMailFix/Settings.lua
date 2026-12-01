@@ -7,23 +7,24 @@
 
 local _, ns = ...
 local Core = ns.Core
+local SOURCES = Core.Config.SOURCES
 
--- One row per Send button. flag is the default TSM source (changeable per profile).
--- Add a row here to mail another flag to another alt.
+-- One row per Send button. flag is the default TSM source (the guide's, from Core/Config.lua; changeable
+-- per profile). Add a row here to mail another flag to another alt.
 -- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the DE alt
 -- only ever disenchants BoE gear, so anything else held back is just noise there).
 local KINDS = {
-  { key = "ah", label = "AH", flag = "zpostaucnow" },
-  { key = "de", label = "DE", flag = "zdenow", heldBoEOnly = true },
+  { key = "ah", label = "AH", flag = SOURCES.ah },
+  { key = "de", label = "DE", flag = SOURCES.de, heldBoEOnly = true },
 }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
 -- flag marks them too. Its source lives in profile.flags like the others; blank turns it off.
-local VENDOR = { key = "vendor", label = "Vendor", flag = "zvendornow", canTurnOff = true }
+local VENDOR = { key = "vendor", label = "Vendor", flag = SOURCES.vendor, canTurnOff = true }
 
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
-local DEFAULT_OPACITY = 0.75 -- mailbox panel background
-local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { "DNS" }, skipUngrouped = false }
+local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
+local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { Core.Config.DNS_GROUP }, skipUngrouped = false }
 
 local function FillProfile(p)
   return Core.Fill(p, DEFAULT_PROFILE)
@@ -122,7 +123,7 @@ local migrations = {
   end,
   -- v2.0: account-wide settings for the mailbox side panel (collapsed columns, opacity)
   [4] = function(db)
-    db.panel = Core.Fill(db.panel or {}, { collapsed = {}, opacity = DEFAULT_OPACITY })
+    db.panel = Core.Fill(db.panel or {}, { collapsed = {}, opacity = OLD_OPACITY })
   end,
   -- v2.1: account-wide settings move under global. Also moves the v1.0 global AH/DE alt into
   -- this realm + faction's profile (2.0.2 and older did that at every login).
@@ -205,6 +206,32 @@ end
 -- The kind's TSM source; "" when it's turned off (Vendor only)
 function M.GetFlag(kind)
   return M.db.profile.flags[kind.key] or kind.flag
+end
+
+-- Whether TSM has this source: true, or false + TSM's reason
+function M.CheckFlag(flag)
+  local ok, err = Core.TSM.IsPriceValid(flag)
+  if ok then return true end
+  return false, err or "Not a valid TSM source"
+end
+
+-- The kind's TSM source when TSM doesn't have it (a new player before Quick Setup), else nil
+function M.MissingFlag(kind)
+  local flag = M.GetFlag(kind)
+  if flag ~= "" and not M.CheckFlag(flag) then return flag end
+end
+
+-- Do Not Mail group names TSM has no group for: { "Name", ... }
+function M.MissingDnmGroups()
+  local known = {}
+  for _, path in ipairs(Core.TSM.GroupPaths()) do
+    for _, level in ipairs(Core.TSM.GroupLevels(path)) do known[level] = true end
+  end
+  local missing = {}
+  for _, name in ipairs(M.db.profile.dnmGroups) do
+    if not known[name] then missing[#missing + 1] = name end
+  end
+  return missing
 end
 
 -- Blank resets AH / DE to their default source, and turns Vendor off

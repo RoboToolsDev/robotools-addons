@@ -114,9 +114,8 @@ local KEY_MAPS = {
 }
 M.KEY_MAPS = KEY_MAPS
 
-local function TSMDB()
-  return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
-end
+local TSM = Core.TSM
+local TSMDB = TSM.DB
 
 -- TSM's saved-data version (nil when TSM isn't loaded)
 function M.DBVersion()
@@ -124,10 +123,7 @@ function M.DBVersion()
   return db and tonumber(db._version) or nil
 end
 
-function M.TSMVersion()
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get("TradeSkillMaster", "Version") or "?"
-end
+M.TSMVersion = TSM.Version
 
 local function KeyMap()
   local v = M.DBVersion() or 0
@@ -138,29 +134,25 @@ local function KeyMap()
 end
 
 -- The active TSM profile's name, or nil
-function M.Profile()
-  if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
-  local ok, p = pcall(TSM_API.GetActiveProfile)
-  return ok and type(p) == "string" and p or nil
-end
+M.Profile = TSM.Profile
 
 -- TSM's key for a part ("groups") or a setting ("namespace@key"), or nil + why not
 function M.Key(field)
   local db = TSMDB()
   if not db then return nil, "TradeSkillMaster isn't loaded." end
-  if field:find("@", 1, true) then return "g@ @" .. field end
+  if field:find("@", 1, true) then return TSM.GlobalKey(field) end
   local map = KeyMap()
   local spec = map[field]
   if not spec then return nil, "this version doesn't know where TSM keeps it" end
   local scope, key = spec[1], spec[2]
   if scope == "ops" then
-    if db["g@ @" .. map.globalOps] then return "g@ @" .. map.sharedOps end
+    if db[TSM.GlobalKey(map.globalOps)] then return TSM.GlobalKey(map.sharedOps) end
     scope, key = "p", map.profileOps
   end
-  if scope == "g" then return "g@ @" .. key end
-  local profile = M.Profile()
-  if not profile then return nil, "TSM didn't say which profile is active." end
-  return "p@" .. profile .. "@" .. key
+  if scope == "g" then return TSM.GlobalKey(key) end
+  local profileKey = TSM.ProfileKey(key)
+  if not profileKey then return nil, "TSM didn't say which profile is active." end
+  return profileKey
 end
 
 -- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.

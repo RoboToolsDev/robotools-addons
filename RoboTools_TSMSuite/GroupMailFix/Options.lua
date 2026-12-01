@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.MailFix, ns.Suite
-local TSM, Options = Core.TSM, Core.Options
+local Options = Core.Options
 local KINDS, MAX_ATTACH = M.KINDS, M.MAX_ATTACH
 
 local page
@@ -46,19 +46,12 @@ end
 -- ============================================================================
 
 local function CheckFlag(fs, flag)
-  local ok, err = TSM.IsPriceValid(flag)
-  if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err or "Not a valid TSM source") end
+  local ok, err = M.CheckFlag(flag)
+  if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err) end
 end
 
 local function CheckGroups(fs)
-  local known = {}
-  for _, path in ipairs(TSM.GroupPaths()) do
-    for _, level in ipairs(TSM.GroupLevels(path)) do known[level] = true end
-  end
-  local missing = {}
-  for _, name in ipairs(M.db.profile.dnmGroups) do
-    if not known[name] then missing[#missing + 1] = name end
-  end
+  local missing = M.MissingDnmGroups()
   if #missing == 0 then
     Options.SetCheckStatus(fs, true, #M.db.profile.dnmGroups > 0 and "OK" or "")
   else

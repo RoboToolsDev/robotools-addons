@@ -35,6 +35,21 @@ function Core.Fill(t, defaults)
 end
 
 -- ============================================================================
+-- Addon info (the TOC's fields)
+-- ============================================================================
+
+-- A TOC field ("Version") of an addon (default: this one), or nil
+function Core.Meta(field, addon)
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return get and get(addon or ADDON_NAME, field) or nil
+end
+
+-- This addon's version ("1.3.0"), or "?"
+function Core.Version()
+  return Core.Meta("Version") or "?"
+end
+
+-- ============================================================================
 -- Realm, faction, character
 -- ============================================================================
 

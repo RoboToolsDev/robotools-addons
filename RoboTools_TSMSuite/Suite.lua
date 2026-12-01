@@ -44,12 +44,13 @@ local S = Core:NewModule("Suite", {
       if sv.global then sv.global.matchTheme = nil end
     end,
   },
-  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = 0.75, welcomed = false }, profile = {} },
+  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
+    profile = {} },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
 
-UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
+UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 
 -- ============================================================================
 -- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
@@ -80,11 +81,6 @@ function S.AddDevCommand(name, M, help, fn)
   S.devOrder[#S.devOrder + 1] = name
 end
 
-local function Version()
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get(Core.ADDON_NAME, "Version") or "?"
-end
-
 -- Why a module isn't running this session, or nil if it is
 local function OffMessage(M)
   if M.enabled then return end
@@ -93,7 +89,7 @@ end
 S.OffMessage = OffMessage
 
 local function PrintHelp()
-  S:Print(("v%s. Commands (/robotools or /rts):"):format(Version()))
+  S:Print(("v%s. Commands (/robotools or /rts):"):format(Core.Version()))
   S:Print("  /robotools opt - open the options")
   for _, name in ipairs(S.commandOrder) do
     S:Print(("  /robotools %s - %s"):format(name, S.commands[name].help))
@@ -307,7 +303,7 @@ local function CreateOptions()
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
-    "github.com/RoboToolsDev/robotools-addons/issues with the error log below.")
+    Core.Config.BUG_URL .. " with the error log below.")
   local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
   errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))

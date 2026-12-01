@@ -69,7 +69,7 @@ local Theme = Core.Theme
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
-  return 0.75
+  return Core.Config.PANEL_OPACITY
 end
 
 -- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
