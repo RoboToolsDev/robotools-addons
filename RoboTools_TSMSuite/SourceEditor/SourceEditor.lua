@@ -173,7 +173,7 @@ function M.Formats(extra)
 end
 
 -- A source's format: the unsaved pick, else TSM's (gold when TSM has none), else for a new one what its
--- formula gives (tree; "30" -> number), else gold
+-- formula gives when tree is passed (only for new uvars: "30" -> number), else gold like TSM
 function M.FormatOf(name, tree)
   if M.formats[name] then return M.formats[name] end
   if M.Sources()[name] then return TSM.CustomSources()[name] or "gold" end
@@ -404,7 +404,7 @@ function M.Run(name, cell, itemString)
     if status ~= "same" then run.pending[u.name] = text end -- unchanged ones TSM already has
   end
   run.pending[name] = run.text
-  run.format = M.FormatOf(name, compiled.result)
+  run.format = M.FormatOf(name) -- the source itself: Gold unless picked, like TSM
   run.formats[name] = run.format
   -- TSM checks the formula with every unsaved value in place (a new uvar isn't in TSM yet)
   local subst = M.Subst(run.pending)
@@ -460,7 +460,7 @@ function M.Save(name, run)
   if not run then return false, "Run it first." end
   if not run.valid then return false, ("TSM won't take it: %s. Nothing was saved."):format(tostring(run.why)) end
   local changes, names = { [name] = run.text }, { name }
-  local formats = { [name] = run.format or M.FormatOf(name, run.result) }
+  local formats = { [name] = run.format or M.FormatOf(name) }
   for _, u in ipairs(run.uvars) do
     if u.status ~= "same" then
       changes[u.name] = u.text
