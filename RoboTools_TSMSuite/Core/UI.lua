@@ -74,6 +74,74 @@ function UI.ListWidth(width)
   return width - SIZE.pad - SIZE.gutter
 end
 
+-- ============================================================================
+-- Esc. UI.CloseOnEscape(name): Esc closes that named window (the game's own list of such windows).
+-- UI.EscapeFirst(frame, name): a popup that sits on top of our other windows (the group picker). While it's
+-- shown, our other windows come off the game's list, so the first Esc closes only the popup and the next
+-- one the windows under it. They go back on the list the moment it hides. Call it after the popup's own
+-- SetScript("OnShow" / "OnHide") calls, since it hooks them.
+-- ============================================================================
+
+local escNames, escFirst = {}, {} -- every window name of ours on the list; the popups that close first
+local escFirstShown = 0
+
+local function EscListed(name)
+  for i, n in ipairs(UISpecialFrames) do
+    if n == name then return i end
+  end
+end
+
+-- Puts our windows on (or takes them off) the game's Esc list, to match whether a close-first popup is up
+local function SyncEscList()
+  for name in pairs(escNames) do
+    local wanted = escFirstShown == 0 or escFirst[name] == true
+    local at = EscListed(name)
+    if wanted and not at then
+      table.insert(UISpecialFrames, name)
+    elseif not wanted and at then
+      table.remove(UISpecialFrames, at)
+    end
+  end
+end
+
+function UI.CloseOnEscape(name)
+  if not UISpecialFrames then return end
+  escNames[name] = true
+  SyncEscList()
+end
+
+local escFirstHidAt -- GetTime() when a close-first popup last hid
+
+-- True while a close-first popup is up, or it closed this very frame (the same Esc press). Esc also runs the
+-- game's "close all bags", so windows that close on that (our bags) ask this first and stay open.
+function UI.EscapeFirstBusy()
+  if escFirstShown > 0 then return true end
+  return escFirstHidAt ~= nil and GetTime ~= nil and GetTime() == escFirstHidAt
+end
+
+function UI.EscapeFirst(frame, name)
+  if not UISpecialFrames then return end
+  escFirst[name] = true
+  UI.CloseOnEscape(name)
+  local shown = false -- (counted once per show, whatever order the game fires things in)
+  local function Set(now)
+    if now == shown then return end
+    shown = now
+    escFirstShown = escFirstShown + (now and 1 or -1)
+    if now then
+      SyncEscList()
+      return
+    end
+    if GetTime then escFirstHidAt = GetTime() end
+    -- Our windows go back on the list next frame, not now: the popup is usually closing because the game is
+    -- going through that same list for this Esc press, and it would close them in the same pass.
+    if C_Timer then C_Timer.After(0, SyncEscList) else SyncEscList() end
+  end
+  frame:HookScript("OnShow", function() Set(true) end)
+  frame:HookScript("OnHide", function() Set(false) end)
+  if frame:IsShown() then Set(true) end
+end
+
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
   return Core.Config.PANEL_OPACITY
@@ -708,6 +776,15 @@ end
 -- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
 
+-- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
+-- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
+-- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
+-- Every reload goes through this.
+function UI.Reload(frame)
+  if frame and frame.Hide then frame:Hide() end
+  ReloadUI()
+end
+
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}
   StaticPopupDialogs[name] = {
@@ -744,7 +821,7 @@ function UI.TextWindow(name, opts)
   w:SetScript("OnDragStart", w.StartMoving)
   w:SetScript("OnDragStop", w.StopMovingOrSizing)
   UI.PopupBox(w)
-  if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
+  UI.CloseOnEscape(name)
 
   w.close = UI.CloseButton(w, function() w:Hide() end, opts.module)
   w.close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
@@ -764,22 +841,27 @@ function UI.TextWindow(name, opts)
   frame:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
   UI.InputBox(frame)
   local textW = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
-  local scroll, child = UI.ScrollList(frame, textW)
+  local scroll = UI.ScrollList(frame, textW)
   scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", SIZE.pad, -6)
   scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -SIZE.gutter, 6)
-  local box = CreateFrame("EditBox", nil, child)
+  -- The text box itself is what scrolls (the scroll frame's child, like the game's own scrolling text boxes):
+  -- a multi-line box only draws and grows with its text there. Inside another holder frame it stays blank.
+  local box = CreateFrame("EditBox", nil, scroll)
   box:SetMultiLine(true)
   box:SetAutoFocus(false)
   box:SetMaxLetters(0)
-  box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, 0)
   box:SetWidth(textW)
+  scroll:SetScrollChild(box)
   local font = Theme.Font("text")
   if font then box:SetFontObject(font) end
   local function Paint() box:SetTextColor(Theme.Color("text")) end
   Theme.OnRefresh(Paint)
   Paint()
   -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
-  box:SetScript("OnSizeChanged", function(self) UI.SetListHeight(scroll, child, self:GetHeight() or 0) end)
+  box:SetScript("OnSizeChanged", function(self)
+    scroll.contentH = self:GetHeight() or 0 -- (its height is the box's own business: only the scrollbar follows)
+    UI.FitScrollBar(scroll)
+  end)
   box:SetScript("OnCursorChanged", function(_, _, y, _, h)
     local bar, view = scroll.ScrollBar, scroll:GetHeight()
     if not (bar:IsShown() and type(y) == "number" and type(view) == "number") then return end

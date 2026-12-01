@@ -89,6 +89,8 @@ TSM.KEYS = {
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
+  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... } }
+  syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
 }
 
 -- TSM's saved-data table, or nil when TSM isn't loaded
@@ -193,6 +195,39 @@ function TSM.CharacterGold(realmFaction)
     return a.name < b.name
   end)
   return out
+end
+
+-- Every character of yours TSM knows on one realm + faction ("Horde - Roleplay PvP"): this account's, and
+-- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = true }, or nil when TSM's data
+-- isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in isn't in it.
+function TSM.Characters(realmFaction)
+  local db = TSM.DB()
+  if not db or type(realmFaction) ~= "string" then return nil end
+  local out, found = {}, false
+  local suffix = " - " .. realmFaction
+  local function Add(full)
+    if type(full) == "string" and full:sub(-#suffix) == suffix then
+      out[full:sub(1, -#suffix - 1):lower()] = true
+    end
+  end
+  local scopes = db[TSM.KEYS.scopeKeys]
+  if type(scopes) == "table" and type(scopes.sync) == "table" then
+    found = true
+    for _, full in ipairs(scopes.sync) do Add(full) end
+  end
+  local owners = db[TSM.KEYS.syncOwner]
+  if type(owners) == "table" then
+    found = true
+    for full in pairs(owners) do Add(full) end
+  end
+  local moneySuffix = "@" .. TSM.KEYS.money -- (every character's gold: "s@<name> - <realm + faction>@...")
+  for key in pairs(db) do
+    if type(key) == "string" and key:sub(1, 2) == "s@" and key:sub(-#moneySuffix) == moneySuffix then
+      found = true
+      Add(key:sub(3, -#moneySuffix - 1))
+    end
+  end
+  return found and out or nil
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available

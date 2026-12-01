@@ -97,6 +97,9 @@ M.ButtonKey = ButtonKey
 -- looted, never on an empty slot, and not at all when the setting is off
 local function SetNewGlow(b, show, quality)
   b.rtNewGlow = show and true or false
+  if quality ~= nil then b.rtQuality = quality end
+  quality = b.rtQuality
+  show = show and b.rtMatch ~= false -- (a darkened square shows no glow; it comes back when it lights up)
   local tex = b.NewItemTexture
   if type(tex) == "table" then
     if show then
@@ -142,7 +145,7 @@ local function UpdateButton(b)
     u.glow:SetVertexColor(r, g, bl, 0.9)
     u.tint:SetColorTexture(r, g, bl, 0.3)
   end
-  b.rtUnusable:SetShown(unusable)
+  b.rtUnusable:SetShown(unusable and b.rtMatch ~= false)
   b.rtIsUnusable = unusable
   if not info then
     Call(b, "SetHasItem", nil)
@@ -151,6 +154,9 @@ local function UpdateButton(b)
     Global("SetItemButtonDesaturated", b, false)
     if b.SetItemButtonQuality then b:SetItemButtonQuality(nil) else Global("SetItemButtonQuality", b, nil) end
     Call(b, "UpdateQuestItem", false, nil, nil)
+    -- (the junk coin stays on a sold item's square unless it's taken off: Blizzard's own bags clear it here too)
+    Call(b, "UpdateJunkItem", nil, nil)
+    if type(b.JunkIcon) == "table" then b.JunkIcon:Hide() end
     if type(b.Cooldown) == "table" then b.Cooldown:Hide() end
     b.rtEmpty = true
     return
@@ -181,6 +187,16 @@ local function UpdateButton(b)
     end
   end
   Call(b, "UpdateItemContextMatching")
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1) end
+end
+
+-- A darkened square (shown in a section above, or a search miss) is just the dark item: no new-item glow,
+-- no red can't-use marks, no quality border. They come back when it lights up again.
+local function ShowMarks(b)
+  local lit = b.rtMatch ~= false
+  SetNewGlow(b, b.rtNewGlow)
+  b.rtUnusable:SetShown((b.rtIsUnusable and lit) and true or false)
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(lit and 1 or 0) end
 end
 
 -- ============================================================================
@@ -331,6 +347,7 @@ function View:Look(b, item)
     outline:Hide()
   end
   b.rtMatch = match
+  ShowMarks(b)
 end
 
 -- ============================================================================
@@ -718,7 +735,7 @@ end
 function View:CreateTopRow()
   local win, view = self.win, self
   -- The open strip on top: just the window's name (grab anywhere on it to drag the window)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
   win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(DRAG_H / 2 + 1))
   win.title:SetText(self.spec.title)
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
@@ -770,7 +787,7 @@ function View:CreateWindow()
     M.db.global[view.spec.pointKey] = { point, x, y, relPoint }
   end))
   win:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
+  UI.CloseOnEscape(name)
 
   self:CreateTopRow()
 
@@ -958,14 +975,27 @@ local function HideDefaultBank()
   BankFrame:SetParent(Hidden())
 end
 
--- Several of Blizzard's bag functions call each other; one key press toggles once
-local lastToggle
-local function ToggleOnce()
+-- One key press (one frame) decides once. Several of Blizzard's bag functions call each other on a single
+-- press, in an order we don't control (and Blizzard's idea of whether its own bags are open can be stale),
+-- so every call in a press works from whether our bags were open when the press began: any toggle in it
+-- means "the opposite of that", and an open / shut (vendor, mailbox, Esc) only counts when nothing toggled.
+-- kind = "toggle" / "open" / "shut".
+local press -- { at = GetTime(), wasOpen, toggled }
+local function Want(kind)
   local now = GetTime and GetTime() or 0
-  if lastToggle == now then return end
-  lastToggle = now
-  M.Toggle()
+  if not press or press.at ~= now then press = { at = now, wasOpen = M.bags:IsOpen() } end
+  local open
+  if kind == "toggle" then
+    press.toggled = true
+    open = not press.wasOpen
+  elseif press.toggled then
+    return
+  else
+    open = kind == "open"
+  end
+  if open then M.Open() else M.Close() end
 end
+local function ToggleOnce() Want("toggle") end
 
 -- Opening / closing from inside Open/CloseAllBags is handled by those hooks
 local function FromAllBags()
@@ -993,9 +1023,10 @@ function M.EnableBags()
   end
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)
-  Hook("OpenAllBags", function() M.Open() end)
-  Hook("CloseAllBags", function() M.Close() end)
-  Hook("OpenBackpack", function() if not FromAllBags() then M.Open() end end)
+  Hook("OpenAllBags", function() Want("open") end)
+  -- (Esc runs this too: with a popup on top, like the group picker, that Esc only closes the popup)
+  Hook("CloseAllBags", function() if not UI.EscapeFirstBusy() then Want("shut") end end)
+  Hook("OpenBackpack", function() if not FromAllBags() then Want("open") end end)
 
   -- The banker: our bank window and the bags open together, and close together
   M:RegisterEvent("BANKFRAME_OPENED", function()

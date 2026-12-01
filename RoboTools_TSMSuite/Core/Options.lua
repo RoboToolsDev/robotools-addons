@@ -25,6 +25,30 @@ Options.COLORS = {
   good = { 0.4, 1, 0.4 },  -- green: OK, done
   warn = { 1, 0.69, 0.13 }, -- orange: check this
   bad = { 1, 0.4, 0.4 },   -- red: a problem
+  section = { 0, 0, 0 },   -- a section box's fill (see SECTION.fillAlpha)
+  sectionEdge = { 0.45, 0.45, 0.45 }, -- its outline
+}
+
+-- Section boxes: every Page:Header starts a section, drawn as a box around the header and what's under it
+-- (down to the next header, or the end of the page).
+local SECTION = {
+  pad = 8,          -- box edge to the header above it / the last thing in it
+  between = 8,      -- one box to the next
+  side = 6,         -- box edge to the page's left and right
+  space = 14,       -- extra room a header leaves above itself for the two box edges
+  line = 1,         -- outline thickness
+  fillAlpha = 0.25,
+  edgeAlpha = 0.6,
+}
+
+-- Group boxes: a bigger box around several sections that belong together (Page:Group ... Page:EndGroup), so
+-- you can tell what a setting affects. Its sections sit inside it, indented.
+local GROUP = {
+  indent = 10,      -- its sections' boxes and content, in from the group's box
+  pad = 8,          -- its box's bottom edge below its last section's box
+  space = 6,        -- extra room above a group's header
+  edgeAlpha = 0.9,  -- a stronger outline than a section's
+  dividerAlpha = 0.35, -- the thin line between two of its sections
 }
 
 -- r, g, b (0-1) for a role
@@ -42,6 +66,39 @@ end
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
 local function Safe(page, context, fn, ...)
   return Core.SafeCall(page.M, context, fn, ...)
+end
+
+-- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
+-- Options.Glow(button, on) turns it on / off; made the first time it's turned on.
+local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
+function Options.Glow(button, on)
+  local glow = button.rtGlow
+  if not glow then
+    if not on then return end
+    glow = button:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
+    glow:SetTexCoord(0, 0.75, 0, 0.609375)
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(Options.RGB("key"))
+    glow:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
+    glow:SetPoint("BOTTOMRIGHT", GLOW.pad, -GLOW.pad)
+    local anim = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
+    if anim and anim.CreateAnimation then
+      anim:SetLooping("BOUNCE")
+      local fade = anim:CreateAnimation("Alpha")
+      if fade then
+        fade:SetFromAlpha(GLOW.alphaLow)
+        fade:SetToAlpha(GLOW.alphaHigh)
+        fade:SetDuration(GLOW.pulse)
+      end
+      glow.anim = anim
+    end
+    button.rtGlow = glow
+  end
+  glow:SetShown(on and true or false)
+  if glow.anim then
+    if on then glow.anim:Play() else glow.anim:Stop() end
+  end
 end
 
 function Options.SmallButton(parent, text, width)
@@ -117,7 +174,7 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() ReloadUI() end, { context = "reloading the UI" })
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function(popup) UI.Reload(popup) end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
 function Options.SetReloadNeeded(needed)
@@ -167,35 +224,131 @@ function Options.NewPage(M, opts)
 
   -- Fills in the saved values each time the page opens. Frames start shown, so hide it now, or the
   -- first open isn't a hidden -> shown change and OnShow wouldn't run (the page would open empty).
-  outer:SetScript("OnShow", function()
-    page:Reload()
-    -- Size the scroll area to the content once it's laid out (next frame), so a long page never cuts off
-    if C_Timer then C_Timer.After(0, function() Safe(page, "laying out its options", page.FitHeight, page) end) end
-  end)
+  outer:SetScript("OnShow", function() page:Reload() end) -- (Reload also lays the page out)
   outer:Hide()
   return page
 end
 
--- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin)
+-- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin),
+-- and draws the section boxes around what's there now
 function Page:FitHeight()
   local panel = self.panel
   local top = panel:GetTop()
   if type(top) ~= "number" then return end
   local lowest = top
   local function Check(r)
-    if r.IsShown and r:IsShown() and r.GetBottom then
+    if not r.rtSectionBox and r.IsShown and r:IsShown() and r.GetBottom then
       local b = r:GetBottom()
       if type(b) == "number" and b < lowest then lowest = b end
     end
   end
   for _, r in ipairs({ panel:GetRegions() }) do Check(r) end
   for _, c in ipairs({ panel:GetChildren() }) do Check(c) end
+  self:LayoutSections(top, lowest)
   panel:SetHeight(math.max(top - lowest + 30, 100))
 end
 
--- Fills every row with its saved value
+-- A section's box: a faint fill and a thin outline, drawn on the panel itself (under its text and widgets)
+local function SectionBox(panel, edgeAlpha)
+  local box = { parts = {} }
+  local function Part(layer, role, alpha)
+    local t = panel:CreateTexture(nil, layer)
+    local r, g, b = Options.RGB(role)
+    t:SetColorTexture(r, g, b, alpha)
+    t.rtSectionBox = true -- (not content: FitHeight skips it)
+    t:Hide()
+    box.parts[#box.parts + 1] = t
+    return t
+  end
+  box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
+  for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
+    local flat = side == "TOP" or side == "BOTTOM"
+    edge:SetPoint(flat and (side .. "LEFT") or ("TOP" .. side), box.fill, flat and (side .. "LEFT") or ("TOP" .. side))
+    edge:SetPoint(flat and (side .. "RIGHT") or ("BOTTOM" .. side), box.fill, flat and (side .. "RIGHT") or ("BOTTOM" .. side))
+    if flat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
+  end
+  function box:SetShown(shown)
+    for _, t in ipairs(self.parts) do t:SetShown(shown) end
+  end
+  -- Inside a group a section has no box of its own: a thin dim line above it divides it from the one before
+  local r, g, b = Options.RGB("sectionEdge")
+  box.divider = panel:CreateTexture(nil, "BORDER")
+  box.divider:SetColorTexture(r, g, b, GROUP.dividerAlpha)
+  box.divider:SetHeight(SECTION.line)
+  box.divider.rtSectionBox = true
+  box.divider:Hide()
+  return box
+end
+
+-- Places each box: from just above its header down to where the next box starts (or the lowest thing on the
+-- page). A group's box runs to the first thing after it that isn't one of its sections; its last section's
+-- box stops GROUP.pad above that. panelTop / lowest are screen heights, as FitHeight measured them.
+function Page:LayoutSections(panelTop, lowest)
+  local shown = {}
+  local function Collect(list)
+    for _, s in ipairs(list or {}) do
+      local top = s.header:IsShown() and s.header:GetTop()
+      if type(top) == "number" then
+        s.top = top
+        shown[#shown + 1] = s
+      else
+        s.box:SetShown(false)
+        s.box.divider:Hide()
+      end
+    end
+  end
+  Collect(self.groups)
+  Collect(self.sections)
+  table.sort(shown, function(a, b)
+    if a.top ~= b.top then return a.top > b.top end
+    return a.isGroup and not b.isGroup
+  end)
+  local function Below(e) return e.top + SECTION.pad + SECTION.between end -- just above e's box
+  for i, s in ipairs(shown) do
+    local bottom
+    if s.isGroup then
+      local after
+      for j = i + 1, #shown do
+        if shown[j].group ~= s then after = shown[j]; break end
+      end
+      bottom = after and Below(after) or (lowest - SECTION.pad - GROUP.pad)
+    else
+      local nextOne = shown[i + 1]
+      bottom = nextOne and Below(nextOne) or (lowest - SECTION.pad)
+      if s.group and nextOne and nextOne.group ~= s.group then bottom = bottom + GROUP.pad end
+    end
+    local side = SECTION.side + (s.group and GROUP.indent or 0)
+    local top = s.top + SECTION.pad - panelTop
+    if s.group then
+      -- No box in a group: a divider line above it, unless it's the group's first section
+      s.box:SetShown(false)
+      local prev = shown[i - 1]
+      local first = prev == nil or prev.group ~= s.group
+      s.box.divider:ClearAllPoints()
+      s.box.divider:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, top)
+      s.box.divider:SetPoint("TOPRIGHT", self.panel, "TOPRIGHT", -side, top)
+      s.box.divider:SetShown(not first)
+    else
+      s.box.divider:Hide()
+      s.box.fill:ClearAllPoints()
+      s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, top)
+      s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -side, bottom - panelTop)
+      s.box:SetShown(true)
+    end
+  end
+end
+
+-- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
+-- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
 function Page:Reload()
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  self:Relayout()
+end
+
+-- Re-fits the page and its boxes next frame: for a page that moves its own things around (adds a row, ...)
+function Page:Relayout()
+  if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
@@ -244,11 +397,63 @@ function Page:Text(anchor, text, font, y, width)
   return fs
 end
 
+-- A section's header. Everything from here to the next header is that section and gets a box around it
+-- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
+-- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
+-- section: the first header or group goes under it. Returns the anchor to put that header under.
+local function PlaceEnableRow(page, anchor)
+  local row = page.enableRow
+  if not row or page.enablePlaced then return anchor end
+  page.enablePlaced = true
+  row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  return row
+end
+
+-- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
 function Page:Header(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
+  local group = self.openGroup
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -16)
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
+    (gap or -16) - SECTION.space)
   fs:SetText(text)
+  self.sections = self.sections or {}
+  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = group }
   return fs
+end
+
+-- A header a page places itself (inside a frame that lays itself out, like Price Tooltip's line editor) that
+-- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
+Options.SECTION_SPACE = SECTION.space
+function Page:AddSection(fs)
+  self.sections = self.sections or {}
+  self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = self.openGroup }
+  return fs
+end
+
+-- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
+-- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+function Page:Group(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
+  local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or -16) - SECTION.space - GROUP.space)
+  fs:SetText(text)
+  local group = { header = fs, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
+  self.groups = self.groups or {}
+  self.groups[#self.groups + 1] = group
+  self.openGroup = group
+  return fs
+end
+
+-- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+function Page:EndGroup(anchor)
+  local group = self.openGroup
+  self.openGroup = nil
+  if not group or anchor == group.header then return anchor end
+  local back = CreateFrame("Frame", nil, self.panel)
+  back:SetSize(1, 1)
+  back:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -GROUP.indent, 0)
+  return back
 end
 
 -- (No gray notes on the pages: help goes in a tooltip. Kept for a module page's off-state line.)
@@ -400,22 +605,36 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, 
   end })
 end
 
--- Dropdown of profile names. With isSelected it's a pick-one list that shows the
+-- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
 -- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
+-- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
+-- two entries can share a name (backups).
 -- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
 -- Returns the frame, an update function and the x offset to line it up with labels.
 local dropdownCount = 0
+local function DropdownEntries(getList)
+  local entries = {}
+  for i, item in ipairs(getList()) do
+    if type(item) == "table" then
+      entries[i] = { text = item.text, value = item.value }
+    else
+      entries[i] = { text = item, value = item }
+    end
+  end
+  return entries
+end
+
 function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dd and dd.SetupMenu then
     dd:SetWidth(width)
     if dd.SetDefaultText then dd:SetDefaultText(placeholder) end
     dd:SetupMenu(function(_, root)
-      for _, name in ipairs(getList()) do
+      for _, e in ipairs(DropdownEntries(getList)) do
         if isSelected then
-          root:CreateRadio(name, function() return isSelected(name) end, function() onPick(name) end)
+          root:CreateRadio(e.text, function() return isSelected(e.value) end, function() onPick(e.value) end)
         else
-          root:CreateButton(name, function() onPick(name) end)
+          root:CreateButton(e.text, function() onPick(e.value) end)
         end
       end
     end)
@@ -428,19 +647,19 @@ function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected
   dd = CreateFrame("Frame", ADDON_NAME .. "Dropdown" .. dropdownCount, parent, "UIDropDownMenuTemplate")
   UIDropDownMenu_SetWidth(dd, width - 30)
   UIDropDownMenu_Initialize(dd, function(_, level)
-    for _, name in ipairs(getList()) do
+    for _, e in ipairs(DropdownEntries(getList)) do
       local info = UIDropDownMenu_CreateInfo()
-      info.text = name
+      info.text = e.text
       info.notCheckable = not isSelected
-      info.checked = isSelected and isSelected(name) or nil
-      info.func = function() onPick(name); CloseDropDownMenus() end
+      info.checked = isSelected and isSelected(e.value) or nil
+      info.func = function() onPick(e.value); CloseDropDownMenus() end
       UIDropDownMenu_AddButton(info, level)
     end
   end)
   return dd, function()
     local text = placeholder
     if isSelected then
-      for _, name in ipairs(getList()) do if isSelected(name) then text = name end end
+      for _, e in ipairs(DropdownEntries(getList)) do if isSelected(e.value) then text = e.text end end
     end
     UIDropDownMenu_SetText(dd, text)
     if #getList() > 0 then UIDropDownMenu_EnableDropDown(dd) else UIDropDownMenu_DisableDropDown(dd) end

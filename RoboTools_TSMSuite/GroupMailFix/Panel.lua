@@ -20,6 +20,13 @@ local tabs, altText, send, sendList, heldHeader, heldList
 local mailOpen = false
 M.frames = {}
 
+-- Before mailing a character that isn't yours (M.ShouldConfirmRecipient): Accept sends that one mail (its
+-- click is the one click for that mail), Cancel sends nothing
+UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send Mail to is not an alt on this " ..
+  "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
+    if kind then M.SendBatch(kind) end
+  end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours" })
+
 -- One line per item (stacks added up), in bag order
 local function GroupByItem(list)
   local order, byItem = {}, {}
@@ -241,6 +248,10 @@ local function CreateWindow()
     local kind = M.OpenKind()
     if not M.GetAlt(kind) then
       M.OpenOptions()
+      return
+    end
+    if M.ShouldConfirmRecipient(kind) then
+      StaticPopup_Show("ROBOTOOLS_GMF_NOT_YOURS", M.GetAlt(kind), nil, kind)
       return
     end
     M.SendBatch(kind)

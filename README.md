@@ -12,7 +12,7 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 - **Craft Links:** adds a side window to TSM's Crafting window listing your queued crafts. Click one and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box; shift-click for 1x. Nothing is sent until you press Enter.
 - **Price Tooltip:** adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. Shows always, or only while Shift / Ctrl / Alt is held. Hold Shift on a stack to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`).
 - **RoboTools Bags:** your bags and bank in sections by what TSM says to do with each item (Equipment, DNS, AH / Disenchant / Vendor, Other, Quest), plus All items and Keys. Fold sections, search, sort; nothing moves while the bags are open. Stays out of the way if another bag addon (like Baganator) is on.
-- **Group Picker:** Alt over a bag or bank item shows its TSM group; Alt+right-click moves it to another group.
+- **Group Picker:** hold Ctrl+Shift over a bag or bank item to see its TSM group; Ctrl+Shift+right-click moves it to another group.
 - **Quick Setup** (on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups.
 
 ## Install
