@@ -6,7 +6,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
 local Options = Core.Options
 
-local GOLD, DIM, WARN, ERR = "|cffffd100", "|cff999999", "|cffffb020", "|cffff6060"
+local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 
 local function Plural(n, one, many)
@@ -21,12 +21,6 @@ local function Names(list)
   return text
 end
 
-local function Count(t)
-  local n = 0
-  for _ in pairs(t or {}) do n = n + 1 end
-  return n
-end
-
 -- What applying a setup changes, as a short list: the Preferred settings (no snap given) or an imported one
 function M.PreviewText(snap)
   local data = M.UpgradeSnapshot(snap or ns.QuickSetupData)
@@ -35,7 +29,6 @@ function M.PreviewText(snap)
   if not ok then return ERR .. why .. "|r" end
   local p = M.Preview(data)
   if p.total == 0 then return "Already applied. Nothing to change." end
-  local f = data.fields
   local lines = { GOLD .. "Will change:|r" }
   local function Line(n, what, detail)
     if n > 0 then lines[#lines + 1] = "- " .. Plural(n, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "") end
@@ -85,89 +78,50 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
   "current setup is backed up first.\n\nYour UI will reload."
 
 local function Popups()
-  local function Popup(name, text, accept, fn)
-    StaticPopupDialogs[name] = {
-      text = text, button1 = accept or ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
-      OnAccept = fn,
-    }
-  end
-  local function ApplyThen(what, apply)
-    return function(...)
-      local args = { ... }
-      Core.SafeCall(M, what, function()
-        local ok, why = apply(unpack(args))
-        if ok then ReloadUI() else M:Print(why) end
-      end)
+  local Confirm = Core.UI.Confirm
+  -- Runs apply(popup, data); reloads when it worked, else says why
+  local function ApplyThen(apply)
+    return function(popup, data)
+      local ok, why = apply(popup, data)
+      if ok then ReloadUI() else M:Print(why) end
     end
   end
-  Popup("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE, nil,
-    ApplyThen("applying the RoboTools Preferred TSM Settings", function() return M.Apply() end))
-  Popup("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE, nil,
-    ApplyThen("applying an imported TSM setup", function()
+  Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,
+    ApplyThen(function() return M.Apply() end),
+    { module = M, context = "applying the RoboTools Preferred TSM Settings" })
+  Confirm("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
+    ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
-    end))
-  Popup("ROBOTOOLS_QS_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your current "
-    .. "setup is backed up first.\n\nYour UI will reload.", nil,
-    ApplyThen("restoring a TSM backup", function(_, index) return M.Restore(index) end))
-  Popup("ROBOTOOLS_QS_DELETE", "Delete backup \"%s\"?", DELETE or "Delete", function(_, index)
-    Core.SafeCall(M, "deleting a TSM backup", function()
-      M.Delete(index)
-      if M.page then M.page:Reload() end
-    end)
-  end)
-  Popup("ROBOTOOLS_QS_RENAME", "Rename backup \"%s\":", nil, function(self, index)
-    Core.SafeCall(M, "renaming a TSM backup", function()
-      local box = self and (self.editBox or self.EditBox)
-      M.Rename(index, box and box:GetText() or "")
-      if M.page then M.page:Reload() end
-    end)
-  end)
-  StaticPopupDialogs.ROBOTOOLS_QS_RENAME.hasEditBox = true
+    end), { module = M, context = "applying an imported TSM setup" })
+  Confirm("ROBOTOOLS_QS_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
+    .. "current setup is backed up first.\n\nYour UI will reload.",
+    ApplyThen(function(_, index) return M.Restore(index) end), { module = M, context = "restoring a TSM backup" })
+  Confirm("ROBOTOOLS_QS_DELETE", "Delete backup \"%s\"?", function(_, index)
+    M.Delete(index)
+    if M.page then M.page:Reload() end
+  end, { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" })
+  Confirm("ROBOTOOLS_QS_RENAME", "Rename backup \"%s\":", function(popup, index)
+    local box = popup and (popup.editBox or popup.EditBox)
+    M.Rename(index, box and box:GetText() or "")
+    if M.page then M.page:Reload() end
+  end, { editBox = true, module = M, context = "renaming a TSM backup" })
 end
 
--- The paste box for importing: a themed window with a multi-line box, Import and a status line
+-- The paste box for importing: the core's text window, with Import and a status line under the box
 local importWin
 function M.ShowImportWindow()
   local UI, Theme = Core.UI, Core.Theme
   if not importWin then
-    importWin = CreateFrame("Frame", "RoboToolsQuickSetupImport", UIParent, UI.BACKDROP_TEMPLATE)
-    local w = importWin
-    w:SetSize(560, 340)
-    w:SetPoint("CENTER")
-    w:SetFrameStrata("DIALOG")
-    w:EnableMouse(true)
-    w:SetMovable(true)
-    w:RegisterForDrag("LeftButton")
-    w:SetScript("OnDragStart", w.StartMoving)
-    w:SetScript("OnDragStop", w.StopMovingOrSizing)
-    UI.Box(w, 0.97, "bg", "border", 6)
-    if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsQuickSetupImport") end -- Esc closes it
-    w.title = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-    w.title:SetPoint("TOPLEFT", 12, -10)
-    w.title:SetText("Import a setup")
-    local close = CreateFrame("Button", nil, w, "UIPanelCloseButton")
-    close:SetPoint("TOPRIGHT", 0, 0)
-    local hint = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-    hint:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -6)
-    hint:SetText("Paste a Quick Setup string, then Import. Nothing changes until you apply it.")
-    local scroll = CreateFrame("ScrollFrame", nil, w, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 12, -48)
-    scroll:SetPoint("BOTTOMRIGHT", -32, 48)
-    local box = CreateFrame("EditBox", nil, scroll)
-    box:SetMultiLine(true)
-    box:SetAutoFocus(false)
-    box:SetMaxLetters(0)
-    box:SetFontObject("ChatFontNormal")
-    box:SetWidth(500)
-    box:SetScript("OnEscapePressed", function() w:Hide() end)
-    scroll:SetScrollChild(box)
-    w.box = box
-    w.status = w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    importWin = UI.TextWindow("RoboToolsQuickSetupImport", { width = 560, height = 340, strata = "DIALOG",
+      title = "Import a setup", hint = "Paste a Quick Setup string, then Import. Nothing changes until you apply it.",
+      bottom = 48, module = M })
+    local w, box = importWin, importWin.box
+    w.status = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     w.status:SetPoint("BOTTOMLEFT", 12, 16)
     w.status:SetPoint("RIGHT", w, "RIGHT", -130, 0)
     w.status:SetJustifyH("LEFT")
-    w.import = UI.Button(w, 100, 24)
+    w.import = UI.Button(w, 100)
     w.import:SetText("Import")
     w.import:SetPoint("BOTTOMRIGHT", -12, 12)
     w.import:SetScript("OnClick", Core.Guard(M, "importing a setup", function()
@@ -176,7 +130,7 @@ function M.ShowImportWindow()
         w:Hide()
         if M.page then M.page:Reload() end
       else
-        w.status:SetText(ERR .. tostring(why) .. "|r")
+        w.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
       end
     end))
     M.importWin = w

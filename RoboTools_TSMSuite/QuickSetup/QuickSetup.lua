@@ -95,28 +95,28 @@ end
 -- Key map: where each part lives in TradeSkillMasterDB, by TSM's saved-data version
 -- (TradeSkillMasterDB._version, which TSM bumps when it changes its layout). Newest first: a TSM update that
 -- moves a key gets a new entry with minDB = the version it moved in, and older saves keep restoring.
---   scope "g" = global ("g@ @<key>"), "p" = the active TSM profile ("p@<profile>@<key>"),
+-- The keys themselves live in Core/TSM.lua (TSM.KEYS), shared with the rest of the Suite.
+--   scope "g" = global, "p" = the active TSM profile,
 --   "ops" = TSM's "store operations globally" setting picks shared or per-profile operations.
 -- ============================================================================
 
+local TSM = Core.TSM
+local TSMDB, KEYS = TSM.DB, TSM.KEYS
+
 local KEY_MAPS = {
   { minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
-    sources = { "g", "userData@customPriceSources" },
-    sourceFormats = { "g", "userData@customPriceSourceFormat" },
-    groups = { "p", "userData@groups" },
-    items = { "p", "userData@items" },
+    sources = { "g", KEYS.customSources },
+    sourceFormats = { "g", KEYS.customFormats },
+    groups = { "p", KEYS.groups },
+    items = { "p", KEYS.groupItems },
     operations = { "ops" },
-    gatheringSources = { "p", "gatheringOptions@sources" },
-    globalOps = "coreOptions@globalOperations",
-    sharedOps = "userData@sharedOperations",
-    profileOps = "userData@operations",
+    gatheringSources = { "p", KEYS.gatheringSources },
+    globalOps = KEYS.globalOperations,
+    sharedOps = KEYS.sharedOperations,
+    profileOps = KEYS.operations,
   },
 }
 M.KEY_MAPS = KEY_MAPS
-
-local function TSMDB()
-  return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
-end
 
 -- TSM's saved-data version (nil when TSM isn't loaded)
 function M.DBVersion()
@@ -124,10 +124,7 @@ function M.DBVersion()
   return db and tonumber(db._version) or nil
 end
 
-function M.TSMVersion()
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get("TradeSkillMaster", "Version") or "?"
-end
+M.TSMVersion = TSM.Version
 
 local function KeyMap()
   local v = M.DBVersion() or 0
@@ -138,29 +135,25 @@ local function KeyMap()
 end
 
 -- The active TSM profile's name, or nil
-function M.Profile()
-  if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
-  local ok, p = pcall(TSM_API.GetActiveProfile)
-  return ok and type(p) == "string" and p or nil
-end
+M.Profile = TSM.Profile
 
 -- TSM's key for a part ("groups") or a setting ("namespace@key"), or nil + why not
 function M.Key(field)
   local db = TSMDB()
   if not db then return nil, "TradeSkillMaster isn't loaded." end
-  if field:find("@", 1, true) then return "g@ @" .. field end
+  if field:find("@", 1, true) then return TSM.GlobalKey(field) end
   local map = KeyMap()
   local spec = map[field]
   if not spec then return nil, "this version doesn't know where TSM keeps it" end
   local scope, key = spec[1], spec[2]
   if scope == "ops" then
-    if db["g@ @" .. map.globalOps] then return "g@ @" .. map.sharedOps end
+    if db[TSM.GlobalKey(map.globalOps)] then return TSM.GlobalKey(map.sharedOps) end
     scope, key = "p", map.profileOps
   end
-  if scope == "g" then return "g@ @" .. key end
-  local profile = M.Profile()
-  if not profile then return nil, "TSM didn't say which profile is active." end
-  return "p@" .. profile .. "@" .. key
+  if scope == "g" then return TSM.GlobalKey(key) end
+  local profileKey = TSM.ProfileKey(key)
+  if not profileKey then return nil, "TSM didn't say which profile is active." end
+  return profileKey
 end
 
 -- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.
@@ -197,12 +190,6 @@ local function Same(a, b)
   return true
 end
 M.Same = Same
-
-local function Count(t)
-  local n = 0
-  for _ in pairs(t or {}) do n = n + 1 end
-  return n
-end
 
 -- What applying `snap` would change in the current TSM:
 -- { sources = { new, replaced = { names } }, groups = { new }, items = { new, moved }, operations = { new,

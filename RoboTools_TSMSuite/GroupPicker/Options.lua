@@ -11,9 +11,10 @@ function M.CreateOptions()
 
   local anchor = page:Text(page.title, "Put items in TSM groups straight from your bags.", nil, -8)
   anchor = page:Header(anchor, "How to use it")
+  local KEY = Options.Code("key")
   anchor = page:Text(anchor,
-    "- |cffffd100Alt|r over a bag or bank item: its TSM group.\n" ..
-    "- |cffffd100Alt+right-click|r: pick a group. Ungroup takes it out.")
+    "- " .. KEY .. "Alt|r over a bag or bank item: its TSM group.\n" ..
+    "- " .. KEY .. "Alt+right-click|r: pick a group. Ungroup takes it out.")
   anchor = page:Text(anchor, "Reload before renaming or deleting groups in /tsm.", "GameFontNormal", -10)
   page:Register()
 end

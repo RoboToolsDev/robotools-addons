@@ -1,6 +1,7 @@
--- RoboTools TSM Suite: QOL fixes for TradeSkillMaster, one module per fix (GroupMailFix/, CraftLinks/).
--- This file is the Suite itself: its options page (module on/off + settings shared by every module),
--- the minimap button and /robotools.
+-- RoboTools TSM Suite: QOL tools for TradeSkillMaster, one module per folder (GroupMailFix/, CraftLinks/,
+-- PriceTooltip/, GroupPicker/, QuickSetup/, TSMBags/).
+-- This file is the Suite itself: its options page (module on/off + settings shared by every module), the
+-- Profiles page, the minimap button, /robotools and the first-login welcome.
 -- It loads before the modules, so it's the first module the core sets up at login.
 
 local _, ns = ...
@@ -43,13 +44,13 @@ local S = Core:NewModule("Suite", {
       if sv.global then sv.global.matchTheme = nil end
     end,
   },
-  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = 0.75, welcomed = false }, profile = {} },
+  defaults = { global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
+    profile = {} },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
 
-UI.Opacity = function() return S.db and S.db.global.opacity or 0.75 end
-Core.Theme.Enabled = function() return true end -- always the player's TSM theme (the toggle is gone)
+UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 
 -- ============================================================================
 -- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
@@ -74,15 +75,16 @@ function S.AddSetupStep(M, label, isDone, open, order)
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
+-- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
+-- "Group Mail Fix status"; fn does it), so the Suite's code never calls into a module.
+function S.SetMinimapAction(M, label, fn)
+  S.minimapAction = { module = M, label = label, fn = fn }
+end
+
 -- Troubleshooting commands: /robotools dev <name>, kept out of the normal help list
 function S.AddDevCommand(name, M, help, fn)
   S.devCommands[name] = { module = M, help = help, fn = fn }
   S.devOrder[#S.devOrder + 1] = name
-end
-
-local function Version()
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get(Core.ADDON_NAME, "Version") or "?"
 end
 
 -- Why a module isn't running this session, or nil if it is
@@ -93,7 +95,7 @@ end
 S.OffMessage = OffMessage
 
 local function PrintHelp()
-  S:Print(("v%s. Commands (/robotools or /rts):"):format(Version()))
+  S:Print(("v%s. Commands (/robotools or /rts):"):format(Core.Version()))
   S:Print("  /robotools opt - open the options")
   for _, name in ipairs(S.commandOrder) do
     S:Print(("  /robotools %s - %s"):format(name, S.commands[name].help))
@@ -182,18 +184,25 @@ local function CreateMinimapButton()
     text = TITLE,
     icon = ICON,
     OnClick = function(_, button)
-      if button == "RightButton" and S.commands.status then
-        SlashCmdList.ROBOTOOLS("status")
+      local action = S.minimapAction
+      if button == "RightButton" and action then
+        local off = OffMessage(action.module)
+        if off then
+          S:Print(off)
+        else
+          Core.SafeCall(action.module, "running the minimap button's right-click", action.fn)
+        end
       else
         Core.SafeCall(S, "opening the options", OpenOptions)
       end
     end,
     OnTooltipShow = function(tt)
-      tt:AddLine(TITLE)
-      tt:AddLine(Core.RealmFaction(), 0.7, 0.7, 0.7)
-      tt:AddLine("Profile: " .. S.db:GetProfileName(), 0.7, 0.7, 0.7)
-      tt:AddLine("Left-click: options", 1, 1, 1)
-      tt:AddLine("Right-click: Group Mail Fix status", 1, 1, 1)
+      local Theme = Core.Theme
+      tt:AddLine(TITLE, Theme.Color("accent"))
+      tt:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
+      tt:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
+      tt:AddLine("Left-click: options", Theme.Color("text"))
+      if S.minimapAction then tt:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text")) end
     end,
   })
   dbicon:Register("RoboTools_TSMSuite", obj, S.db.global.minimap)
@@ -280,7 +289,7 @@ local function CreateOptions()
   page:Loader(function()
     for _, r in ipairs(stepRows) do
       local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
-      r.mark:SetText(done and "|cff4ff720Done|r" or "|cff999999To do|r")
+      r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
     end
   end)
   anchor = BuildSections(page, "main", anchor)
@@ -306,7 +315,7 @@ local function CreateOptions()
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
-    "github.com/RoboToolsDev/robotools-addons/issues with the error log below.")
+    Core.Config.BUG_URL .. " with the error log below.")
   local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
   errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
@@ -317,7 +326,7 @@ local function CreateOptions()
     local text = #now == 0 and "No errors this session." or
       (#now == 1 and "1 error this session." or (#now .. " errors this session."))
     if #earlier > 0 then
-      text = text .. (" |cff888888(%d from the last %d days)|r"):format(#earlier, Core.Errors.KEEP_DAYS)
+      text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
     errorsText:SetText(text)
   end)
@@ -355,21 +364,32 @@ local function CreateOffPage(M)
   page:Register()
 end
 
+-- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
+-- child pages for the ones that are off; the welcome on a new install
+local function AfterModules()
+  for _, M in ipairs(Core.moduleOrder) do
+    if M ~= S and not M.enabled and not M.spec.alwaysOn then CreateOffPage(M) end
+  end
+  -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
+  Options.RegisterChildren(function(page) return page == S.profilesPage end)
+  if not S.db.global.welcomed then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
+  end
+end
+
 function S:OnEnable()
   CreateOptions()
   CreateProfilesPage()
   CreateMinimapButton()
+  S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
 end
 
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
 -- Waits for the login screen to settle and for combat to end (the settings panel is protected).
 S.WELCOME_DELAY = 3
-StaticPopupDialogs.ROBOTOOLS_WELCOME = {
-  text = "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the RoboTools Preferred TSM " ..
-    "Settings and set your mail alts.",
-  button1 = "Set up", button2 = "Later", timeout = 0, whileDead = true, hideOnEscape = true,
-  OnAccept = function() Core.SafeCall(S, "opening the setup", OpenOptions) end,
-}
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the " ..
+  "RoboTools Preferred TSM Settings and set your mail alts.", OpenOptions,
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
 
 function S.Welcome()
   if S.db.global.welcomed then return end
@@ -381,15 +401,3 @@ function S.Welcome()
   S.db.global.welcomed = true
   StaticPopup_Show("ROBOTOOLS_WELCOME")
 end
-
--- After every module had its turn at login: child pages for the ones that are off; the welcome on a new install
-S:RegisterEvent("PLAYER_LOGIN", function()
-  for _, M in ipairs(Core.moduleOrder) do
-    if M ~= S and not M.enabled and not M.spec.alwaysOn then CreateOffPage(M) end
-  end
-  -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
-  Options.RegisterChildren(function(page) return page == S.profilesPage end)
-  if not S.db.global.welcomed then
-    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
-  end
-end, "adding pages for turned-off modules")

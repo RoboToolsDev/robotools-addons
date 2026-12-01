@@ -1,5 +1,7 @@
--- RoboToolsCore, part 1 of 4: modules, saved settings (profiles), events, realm helpers.
--- (TSM.lua = TSM + item/chat helpers, UI.lua = tooltip + widgets, Options.lua = options pages.)
+-- RoboToolsCore: modules, saved settings (profiles), events, realm helpers.
+-- The core's files, in load order. Back end: Core.lua (this), Config.lua (shared values), Errors.lua (error
+-- capture), TSM.lua (every TSM call + item / chat helpers). Front end: Theme.lua (colors, fonts, sizes),
+-- UI.lua (tooltip + widgets), Options.lua (settings pages).
 --
 -- Rules that keep modules easy to edit on their own:
 --   * A module lives in its own folder and only talks to the core and its own M.db, never to
@@ -7,7 +9,7 @@
 --   * A module registers events, frames and panels only in M:OnEnable, so a turned-off module costs nothing.
 
 local ADDON_NAME, ns = ...
-local Core = { VERSION = 2, modules = {}, moduleOrder = {} }
+local Core = { modules = {}, moduleOrder = {} }
 ns.Core = Core
 Core.ADDON_NAME = ADDON_NAME
 
@@ -32,6 +34,21 @@ function Core.Fill(t, defaults)
     end
   end
   return t
+end
+
+-- ============================================================================
+-- Addon info (the TOC's fields)
+-- ============================================================================
+
+-- A TOC field ("Version") of an addon (default: this one), or nil
+function Core.Meta(field, addon)
+  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return get and get(addon or ADDON_NAME, field) or nil
+end
+
+-- This addon's version ("1.3.0"), or "?"
+function Core.Version()
+  return Core.Meta("Version") or "?"
 end
 
 -- ============================================================================
@@ -150,8 +167,13 @@ end
 function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event, fn, context) end
 function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
 
+-- One chat line, "<name>: msg", with the name in the Suite's chat color (Config.CHAT)
+function Core.Print(name, msg)
+  print(Core.Config.CHAT.name .. name .. "|r: " .. msg)
+end
+
 function Module:Print(msg)
-  print("|cff33ff99" .. self.title .. "|r: " .. msg)
+  Core.Print(self.title, msg)
 end
 
 -- key is the SlashCmdList key ("ROBOTOOLS"); commands = { "/robotools", "/rts" }
@@ -400,7 +422,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       -- Saved by a newer version (an older copy was installed over it): leave it alone, run on defaults
       root = { modules = {} }
       Core.newerSettings = true
-      print("|cff33ff99" .. Core.ADDON_NAME .. "|r: your settings are from a newer version. Update the addon; "
+      Core.Print(Core.ADDON_NAME, "your settings are from a newer version. Update the addon; "
         .. "until then it runs on defaults and leaves your saved settings alone.")
     end
     root.modules = root.modules or {}

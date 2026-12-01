@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.MailFix, ns.Suite
-local TSM, Options = Core.TSM, Core.Options
+local Options = Core.Options
 local KINDS, MAX_ATTACH = M.KINDS, M.MAX_ATTACH
 
 local page
@@ -13,8 +13,8 @@ local page
 
 local function PrintStatus()
   local p = M.db.profile
-  M:Print(("Profile \"%s\"  |cff888888(%s, %s)|r"):format(M.db:GetProfileName(), Core.PlayerFullName(),
-    Core.RealmFaction()))
+  M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
+    Core.PlayerFullName(), Core.RealmFaction()))
   for _, kind in ipairs(KINDS) do
     M:Print(("  %s: %s -> %s"):format(kind.label, M.GetFlag(kind), M.GetAlt(kind) or "not set"))
   end
@@ -25,6 +25,7 @@ local function PrintStatus()
 end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
+S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt
 S.AddSetupStep(M, "Set your AH and DE alts", function() return M.IsSetUp(M.db.profile) end,
@@ -46,19 +47,12 @@ end
 -- ============================================================================
 
 local function CheckFlag(fs, flag)
-  local ok, err = TSM.IsPriceValid(flag)
-  if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err or "Not a valid TSM source") end
+  local ok, err = M.CheckFlag(flag)
+  if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err) end
 end
 
 local function CheckGroups(fs)
-  local known = {}
-  for _, path in ipairs(TSM.GroupPaths()) do
-    for _, level in ipairs(TSM.GroupLevels(path)) do known[level] = true end
-  end
-  local missing = {}
-  for _, name in ipairs(M.db.profile.dnmGroups) do
-    if not known[name] then missing[#missing + 1] = name end
-  end
+  local missing = M.MissingDnmGroups()
   if #missing == 0 then
     Options.SetCheckStatus(fs, true, #M.db.profile.dnmGroups > 0 and "OK" or "")
   else
@@ -76,7 +70,7 @@ local function CreateOptions()
   -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
   local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
   page:Loader(function()
-    profileLine:SetText(("Profile: |cffffffff%s|r"):format(M.db:GetProfileName()))
+    profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it on the " ..
     "Profiles page.")
@@ -127,7 +121,7 @@ local function CreateOptions()
       local flag = M.GetFlag(vendor)
       if flag == "" then
         fs:SetText("Off")
-        fs:SetTextColor(0.6, 0.6, 0.6)
+        fs:SetTextColor(Options.RGB("dim"))
       else
         CheckFlag(fs, flag)
       end

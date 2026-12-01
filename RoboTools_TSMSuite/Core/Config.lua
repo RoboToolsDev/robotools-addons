@@ -1,0 +1,35 @@
+-- RoboToolsCore: shared values. Anything two or more modules use with the same meaning lives here, once, so
+-- one edit changes it everywhere. (A value only one module uses stays a named constant at the top of that
+-- module's file.) Look values (colors, fonts, sizes) live in Theme.lua; TSM's saved-data keys in TSM.lua.
+
+local _, ns = ...
+local Core = ns.Core
+
+local Config = {}
+Core.Config = Config
+
+-- The guide's TSM custom sources (Quick Setup adds them): each gives 1 for an item to post on the AH, mail to
+-- the disenchanter, or vendor. Group Mail Fix, RoboTools Bags and Price Tooltip all read them from here.
+Config.SOURCES = {
+  ah = "zpostaucnow",
+  de = "zdenow",
+  vendor = "zvendornow",
+}
+
+-- The guide's "do not sell" TSM group: kept out of mail (Group Mail Fix) and shown on its own (RoboTools Bags)
+Config.DNS_GROUP = "DNS"
+
+-- Side panel background opacity until the player changes it (the Suite's Window background setting)
+Config.PANEL_OPACITY = 0.75
+
+-- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
+-- to type, and less important details
+Config.CHAT = {
+  name = "|cff33ff99",
+  error = "|cffff5555",
+  command = "|cffffd100",
+  dim = "|cff888888",
+}
+
+-- Where bug reports go (the error report and the Suite page point here)
+Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"
