@@ -735,6 +735,7 @@ ns.QuickSetupData = {
       ["i:213547"] = "Sell`Misc",
       ["i:213564"] = "DNS",
       ["i:216483"] = "Sell`Misc",
+      ["i:22246"] = "Sell`Bags",
       ["i:2251"] = "Sell`Food",
       ["i:2288"] = "DNS",
       ["i:2318"] = "Sell`Skinning",
@@ -1198,7 +1199,7 @@ ns.QuickSetupData = {
       },
     },
     ["settings"] = {
-      ["accountingOptions@autoTrackTrades"] = false,
+      ["accountingOptions@autoTrackTrades"] = true,
       ["accountingOptions@trackTrades"] = true,
       ["auctionUIContext@auctioningBagScrollingTable"] = {
         ["cols"] = {
@@ -1346,7 +1347,7 @@ ns.QuickSetupData = {
       ["tooltipOptions@tooltipShowModifier"] = "none",
       ["tooltipOptions@vendorBuyTooltip"] = false,
       ["tooltipOptions@vendorSellTooltip"] = false,
-      ["vendoringOptions@displayMoneyCollected"] = false,
+      ["vendoringOptions@displayMoneyCollected"] = true,
       ["vendoringOptions@qsMarketValue"] = "dbmarket",
     },
     ["sourceFormats"] = {
