@@ -32,13 +32,7 @@ local function Line(source, label, format, on, hideZero, color)
 end
 
 -- The default lines' own colors (the player can change any of them on the page; nil = TSM's text color)
-local LINE_COLORS = {
-  vendorBuy = { 0, 0.957, 0.827 },      -- teal
-  vendorSell = { 0.31, 0.969, 0.129 },  -- green
-  ah = { 0.969, 0.89, 0 },              -- yellow
-  de = { 0.886, 0, 0.969 },             -- magenta
-  vendor = { 0.969, 0.388, 0 },         -- orange
-}
+local LINE_COLORS = Core.Config.LINE_COLORS
 
 -- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
 -- extras (off)
@@ -225,7 +219,7 @@ end
 -- ============================================================================
 
 local cache = { item = nil, time = 0, lines = nil }
-local validity = {} -- source -> true/false, checked once per source until the settings change
+local validity = {} -- source -> true once TSM said it's valid, until the settings change
 
 -- Call after the line list or a line changes
 function M.SettingsChanged()
@@ -233,9 +227,11 @@ function M.SettingsChanged()
   validity = {}
 end
 
+-- Only a yes is remembered: a source TSM doesn't have yet is asked about again, so a custom source made in
+-- TSM after login shows up without a reload
 local function IsValid(source)
-  if validity[source] == nil then validity[source] = TSM.IsPriceValid(source) and true or false end
-  return validity[source]
+  if not validity[source] and TSM.IsPriceValid(source) then validity[source] = true end
+  return validity[source] == true
 end
 
 -- Whether TSM has this source right now (the options page marks lines whose source is gone)

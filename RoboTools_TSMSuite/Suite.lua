@@ -275,7 +275,7 @@ Options.EnableRow = function(page)
     SetOn(M, b:GetChecked() and true or false)
     S.UpdateReload()
   end))
-  Options.AddTip(cb, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.")
+  Options.AddTip(cb, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.", S)
   page.enableCheck = cb
   page:Loader(function() cb:SetChecked(IsOn(M)) end)
 end
@@ -376,16 +376,16 @@ local function CreateProfilesPage()
     },
   })
   S.profilesPage = page
-  page:ProfileSection(page.title, "Settings that differ by realm (like Group Mail Fix's alts) follow this profile.",
-    true)
+  page:ProfileSection(page.title, "Settings that differ by realm (like Group Mail Fix's alts) follow this profile.")
   page:Register()
 end
 
--- A turned-off module still gets a child page, saying why it's off
+-- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on
 local function CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page })
   M.offPage = page
   local note = page:Text(page.title, "", "GameFontNormal", -12)
+  page:EnableUnder(note)
   page:Loader(function() note:SetText(OffMessage(M) or "") end)
   page:Register()
 end

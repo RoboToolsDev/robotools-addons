@@ -114,13 +114,13 @@ function Options.SmallButton(parent, text, width)
 end
 
 -- Opens the game's color picker on color = { r, g, b }; onPick({ r, g, b }) runs as it changes, and
--- again with the starting color if it's cancelled. Modern picker where the client has it, else the old one.
+-- onPick(the starting color, true) if it's cancelled. Modern picker where the client has it, else the old one.
 function Options.PickColor(color, onPick)
   local cp = ColorPickerFrame
   if not cp then return end
   local r, g, b = color[1], color[2], color[3]
   local function Current() return { cp:GetColorRGB() } end
-  local function Cancel() onPick({ r, g, b }) end
+  local function Cancel() onPick({ r, g, b }, true) end
   if cp.SetupColorPickerAndShow then
     cp:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
       swatchFunc = function() onPick(Current()) end, cancelFunc = Cancel })
@@ -134,9 +134,13 @@ function Options.PickColor(color, onPick)
 end
 
 -- A small color square: click opens the color picker, right-click goes back to the default.
--- getColor() = { r, g, b } to show; setColor({ r, g, b }) or setColor(nil) for the default. Call
--- swatch.Update() after the color changes some other way. M = the module, for error messages.
+-- getColor() = { r, g, b } to show, then true when that's the default (nothing picked yet);
+-- setColor({ r, g, b }) or setColor(nil) for the default. Cancelling the picker puts back what was there,
+-- so a default stays the default. Call swatch.Update() after the color changes some other way, and
+-- swatch.Detach() when the swatch now stands for something else (a list row reused for another entry):
+-- a picker still open for the old one is ignored from then on. M = the module, for error messages.
 function Options.ColorSwatch(parent, M, getColor, setColor)
+  local pickId = 0 -- which opening of the picker may still set this swatch's color
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(18, 18)
   local border = b:CreateTexture(nil, "BACKGROUND")
@@ -150,14 +154,22 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
     local c = getColor()
     fill:SetColorTexture(c[1], c[2], c[3])
   end
+  function b.Detach()
+    pickId = pickId + 1
+  end
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnClick", Core.Guard(M, "picking a color", function(_, button)
+    b.Detach() -- (a picker left open from an earlier click no longer counts)
     if button == "RightButton" then
       setColor(nil)
       b.Update()
       return
     end
-    Options.PickColor(getColor(), Core.Guard(M, "picking a color", function(c)
+    local mine = pickId
+    local start, wasDefault = getColor()
+    Options.PickColor(start, Core.Guard(M, "picking a color", function(c, cancelled)
+      if mine ~= pickId then return end
+      if cancelled and wasDefault then c = nil end
       setColor(c)
       b.Update()
     end))
@@ -165,7 +177,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
   b:SetScript("OnEnter", function(self)
     Core.Tooltip.Show(self, function(tt)
       tt:AddLine("Click: pick a color. Right-click: default color.", Core.Theme.Color("text"))
-    end, { module = M })
+    end, { module = M, context = "showing a color swatch's tip" })
   end)
   b:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   return b
@@ -220,7 +232,7 @@ function Options.NewPage(M, opts)
   local reloadBtn = Options.SmallButton(outer, "Reload UI", 120)
   reloadBtn:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
   reloadBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RELOAD_UI") end)
-  Options.AddTip(reloadBtn, "Reload UI", "Some changes on these pages take effect after a reload.")
+  Options.AddTip(reloadBtn, "Reload UI", "Some changes on these pages take effect after a reload.", M)
   reloadBtn:SetShown(Options.reloadNeeded)
   page.reloadBtn = reloadBtn
   Options.pages[#Options.pages + 1] = page
@@ -371,8 +383,8 @@ function Page:Loader(load)
 end
 
 -- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
--- in its text color. text may be a function, read each time it shows.
-function Options.AddTip(frame, title, text)
+-- in its text color. text may be a function, read each time it shows. M = the page's module, for error messages.
+function Options.AddTip(frame, title, text, M)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
   local Theme = Core.Theme
@@ -382,7 +394,7 @@ function Options.AddTip(frame, title, text)
       local body = type(text) == "function" and text() or text
       local r, g, b = Theme.Color("text")
       if body and body ~= "" then tt:AddLine(body, r, g, b, true) end
-    end)
+    end, { module = M, context = "showing a setting's tip" })
   end)
   frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
 end
@@ -391,7 +403,7 @@ end
 function Page:TipOver(fs, title, text)
   local hit = CreateFrame("Frame", nil, self.panel)
   hit:SetAllPoints(fs)
-  Options.AddTip(hit, title, text)
+  Options.AddTip(hit, title, text, self.M)
   return hit
 end
 
@@ -413,6 +425,12 @@ local function PlaceEnableRow(page, anchor)
   page.enablePlaced = true
   row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   return row
+end
+
+-- For a page with no sections (a turned-off module's): puts the Enable row under anchor. Returns what to
+-- anchor the next thing under.
+function Page:EnableUnder(anchor)
+  return PlaceEnableRow(self, anchor)
 end
 
 -- A section's header. Everything from here to the next header is that section and gets a box around it
@@ -517,7 +535,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip)
   box:SetScript("OnEditFocusLost", function() row.Commit() end)
   if tip then
     page:TipOver(text, label, tip)
-    Options.AddTip(box, label, tip)
+    Options.AddTip(box, label, tip, page.M)
   end
   return self:Add(text, row)
 end
@@ -541,7 +559,7 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local page = self
   local function Load() cb:SetChecked(getter()) end
   if tip then
-    Options.AddTip(cb, label, tip)
+    Options.AddTip(cb, label, tip, page.M)
     page:TipOver(text, label, tip)
   end
   cb:SetScript("OnClick", function(b)
@@ -674,8 +692,8 @@ end
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
 -- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
--- intro = an extra sentence for the description; noHeader = the page is just this (its title says Profiles).
-function Page:ProfileSection(anchor, intro, noHeader)
+-- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
+function Page:ProfileSection(anchor, intro)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
   local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
@@ -708,7 +726,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
       Done()
     end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
 
-  local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
+  local profHeader = self:Header(anchor, "Profile")
   local WIDTH = 400
 
   local function Label(a, text, y)
@@ -730,7 +748,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
     local name = db():GetProfileName()
     StaticPopup_Show(prefix .. "_RESET_PROFILE", name, nil, name)
   end)
-  Options.AddTip(resetBtn, "Reset Profile", "Puts the active profile back to its defaults. Asks first.")
+  Options.AddTip(resetBtn, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
   page.profileText = curText
 
   -- New, or pick an existing profile
@@ -1041,7 +1059,13 @@ function Page:RegisterNow()
   end
 end
 
+-- Opens the game's settings on this page. Not in combat: the game blocks addons from opening its settings
+-- then, so every way in (slash commands, the minimap button, a window's gear) says so instead.
 function Page:Open()
+  if InCombatLockdown and InCombatLockdown() then
+    self.M:Print("Settings open after combat.")
+    return
+  end
   if self.category and Settings and Settings.OpenToCategory then
     Settings.OpenToCategory(self.category:GetID())
     -- Some clients open the parent for a child page's ID; select the child directly then

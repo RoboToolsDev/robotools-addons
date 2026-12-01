@@ -254,14 +254,29 @@ local function Same(a, b)
 end
 M.Same = Same
 
--- What applying `snap` would change in the current TSM:
--- { sources = { new, replaced = { names } }, groups = { new }, items = { new, moved }, operations = { new,
+-- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
+-- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay.
+-- shipped = the setup's operations by module.
+local function MergedGroup(theirs, mine, shipped)
+  if type(theirs) ~= "table" then return theirs end
+  local out = Core.Copy(theirs)
+  if type(mine) == "table" then
+    for module, assigned in pairs(mine) do
+      if shipped[module] == nil then out[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned end
+    end
+  end
+  return out
+end
+
+-- What applying `snap` would change in the current TSM (the same rules Write follows, so "nothing to change"
+-- is only said when Apply would write nothing):
+-- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
 --   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
 --   total = changes in all }
 function M.Preview(snap)
   local db = TSMDB() or {}
   local f = snap.fields
-  local out = { sources = { new = 0, replaced = {} }, groups = { new = 0 }, items = { new = 0, moved = 0 },
+  local out = { sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
     operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0 }
   local function Cur(field)
     local key = M.Key(field)
@@ -278,8 +293,13 @@ function M.Preview(snap)
     if formats[name] ~= value then out.formats = out.formats + 1 end
   end
   local groups = Cur("groups")
+  local shipped = f.operations or {}
   for path, value in pairs(f.groups or {}) do
-    if groups[path] == nil then out.groups.new = out.groups.new + 1 end
+    if groups[path] == nil then
+      out.groups.new = out.groups.new + 1
+    elseif not Same(MergedGroup(value, groups[path], shipped), groups[path]) then
+      out.groups.changed = out.groups.changed + 1 -- (its operations get replaced)
+    end
   end
   local items = Cur("items")
   for item, path in pairs(f.items or {}) do
@@ -298,14 +318,18 @@ function M.Preview(snap)
     end
   end
   table.sort(out.operations.replaced)
+  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's Put would write)
   for key, value in pairs(f.settings or {}) do
-    local tsmKey = M.Key(key)
-    if tsmKey and not Same(db[tsmKey], value) then out.settings.changed[#out.settings.changed + 1] = key end
+    local tsmKey = M.SETTING_NAMES[key] and M.Key(key)
+    local cur = tsmKey and db[tsmKey]
+    if cur ~= nil and type(cur) == type(value) and not Same(cur, value) then
+      out.settings.changed[#out.settings.changed + 1] = key
+    end
   end
   table.sort(out.settings.changed)
   out.gathering = f.gatheringSources ~= nil and not Same(Cur("gatheringSources"), f.gatheringSources)
-  out.total = out.sources.new + #out.sources.replaced + out.formats + out.groups.new + out.items.new
-    + out.items.moved + out.operations.new + #out.operations.replaced + #out.settings.changed
+  out.total = out.sources.new + #out.sources.replaced + out.formats + out.groups.new + out.groups.changed
+    + out.items.new + out.items.moved + out.operations.new + #out.operations.replaced + #out.settings.changed
     + (out.gathering and 1 or 0)
   return out
 end
@@ -345,10 +369,12 @@ function M.Capture()
   return snap
 end
 
+-- Too many saves: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
+-- the one just made, and an Apply / Restore counts on it being there.
 local function Trim(saves)
   while #saves > M.MAX_SAVES do
     local drop
-    for i = #saves, 1, -1 do -- the oldest automatic save goes first
+    for i = #saves, 2, -1 do
       if saves[i].auto then drop = i break end
     end
     table.remove(saves, drop or #saves)
@@ -366,6 +392,14 @@ function M.Save(auto)
   table.insert(saves, 1, snap)
   Trim(saves)
   return snap
+end
+
+-- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
+-- deleted, so anything that asks first (a popup) holds on to the save itself and looks its spot up after.
+function M.SaveIndex(save)
+  for i, s in ipairs(M.db.global.saves) do
+    if s == save then return i end
+  end
 end
 
 function M.Delete(index)
@@ -428,6 +462,9 @@ local function Write(snap, merge, report)
           for opName, op in pairs(list) do ops[module][opName] = Core.Copy(op) end
         end
       end
+    elseif field == "groups" then
+      local cur, shipped = db[key], f.operations or {}
+      for path, group in pairs(value) do cur[path] = MergedGroup(group, cur[path], shipped) end
     else
       local cur = db[key]
       for k, v in pairs(value) do cur[k] = type(v) == "table" and Core.Copy(v) or v end

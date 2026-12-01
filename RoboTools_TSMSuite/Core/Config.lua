@@ -34,5 +34,15 @@ Config.CHAT = {
   dim = "|cff888888",
 }
 
+-- Price Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
+-- not part of a TSM theme: the player can change any line's color on its page.
+Config.LINE_COLORS = {
+  vendorBuy = { 0, 0.957, 0.827 },     -- teal
+  vendorSell = { 0.31, 0.969, 0.129 }, -- green
+  ah = { 0.969, 0.89, 0 },             -- yellow
+  de = { 0.886, 0, 0.969 },            -- magenta
+  vendor = { 0.969, 0.388, 0 },        -- orange
+}
+
 -- Where bug reports go (the error report and the Suite page point here)
 Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"

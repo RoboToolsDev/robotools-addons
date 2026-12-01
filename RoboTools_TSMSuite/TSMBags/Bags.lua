@@ -169,6 +169,7 @@ function M.ClearCache()
 end
 
 local function Flagged(source, itemString)
+  if not itemString then return false end -- (an item TSM has no item string for: nothing to price)
   local cache = flagCache[source]
   if not cache then
     cache = {}

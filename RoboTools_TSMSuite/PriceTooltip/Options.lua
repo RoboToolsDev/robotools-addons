@@ -285,7 +285,7 @@ local function LineRow(i)
   row.format, row.formatUpdate = formatDD, formatUpdate
 
   local color = Options.ColorSwatch(row, M,
-    function() return M.LineColor(row.entry) end,
+    function() return M.LineColor(row.entry), row.entry.color == nil end,
     function(c)
       row.entry.color = c
       Changed()
@@ -298,6 +298,7 @@ local function LineRow(i)
 end
 
 local function FillLineRow(row, entry)
+  if row.entry ~= entry then row.color.Detach() end -- (a color picker left open was for the row's old line)
   row.entry = entry
   row.label:SetText(entry.label or "")
   row.label:SetCursorPosition(0)
@@ -466,7 +467,7 @@ local function CreateOptions()
   headingBox:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   M.headingBox = headingBox
   local headingColor = Options.ColorSwatch(panel, M,
-    function() return draft.headingColor or M.DefaultHeadingColor() end,
+    function() return draft.headingColor or M.DefaultHeadingColor(), draft.headingColor == nil end,
     function(c)
       draft.headingColor = c
       Changed()
