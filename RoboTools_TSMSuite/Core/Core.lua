@@ -7,7 +7,7 @@
 --   * A module registers events, frames and panels only in M:OnEnable, so a turned-off module costs nothing.
 
 local ADDON_NAME, ns = ...
-local Core = { VERSION = 2, modules = {}, moduleOrder = {} }
+local Core = { modules = {}, moduleOrder = {} }
 ns.Core = Core
 Core.ADDON_NAME = ADDON_NAME
 

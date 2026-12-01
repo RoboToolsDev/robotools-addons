@@ -592,7 +592,9 @@ end
 
 local LIST_ROW_H = 24
 
-local function Grip(parent, onStart, onStop)
+-- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
+-- (pass them guarded). The caller places it.
+function Options.Grip(parent, onStart, onStop)
   local g = CreateFrame("Frame", nil, parent)
   g:SetSize(22, 22)
   local bars = {}
@@ -692,7 +694,7 @@ function Options.ReorderList(page, anchor, opts)
         list.Refresh()
       end))
     end
-    row.grip = Grip(row,
+    row.grip = Options.Grip(row,
       Core.Guard(M, context, function()
         dragKey = row.key
         ghost.text:SetText(row.label)

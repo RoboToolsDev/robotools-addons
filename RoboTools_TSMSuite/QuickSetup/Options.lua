@@ -21,12 +21,6 @@ local function Names(list)
   return text
 end
 
-local function Count(t)
-  local n = 0
-  for _ in pairs(t or {}) do n = n + 1 end
-  return n
-end
-
 -- What applying a setup changes, as a short list: the Preferred settings (no snap given) or an imported one
 function M.PreviewText(snap)
   local data = M.UpgradeSnapshot(snap or ns.QuickSetupData)
@@ -35,7 +29,6 @@ function M.PreviewText(snap)
   if not ok then return ERR .. why .. "|r" end
   local p = M.Preview(data)
   if p.total == 0 then return "Already applied. Nothing to change." end
-  local f = data.fields
   local lines = { GOLD .. "Will change:|r" }
   local function Line(n, what, detail)
     if n > 0 then lines[#lines + 1] = "- " .. Plural(n, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "") end
