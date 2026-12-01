@@ -74,6 +74,58 @@ function UI.ListWidth(width)
   return width - SIZE.pad - SIZE.gutter
 end
 
+-- ============================================================================
+-- Esc. UI.CloseOnEscape(name): Esc closes that named window (the game's own list of such windows).
+-- UI.EscapeFirst(frame, name): a popup that sits on top of our other windows (the group picker). While it's
+-- shown, our other windows come off the game's list, so the first Esc closes only the popup and the next
+-- one the windows under it. They go back on the list the moment it hides. Call it after the popup's own
+-- SetScript("OnShow" / "OnHide") calls, since it hooks them.
+-- ============================================================================
+
+local escNames, escFirst = {}, {} -- every window name of ours on the list; the popups that close first
+local escFirstShown = 0
+
+local function EscListed(name)
+  for i, n in ipairs(UISpecialFrames) do
+    if n == name then return i end
+  end
+end
+
+-- Puts our windows on (or takes them off) the game's Esc list, to match whether a close-first popup is up
+local function SyncEscList()
+  for name in pairs(escNames) do
+    local wanted = escFirstShown == 0 or escFirst[name] == true
+    local at = EscListed(name)
+    if wanted and not at then
+      table.insert(UISpecialFrames, name)
+    elseif not wanted and at then
+      table.remove(UISpecialFrames, at)
+    end
+  end
+end
+
+function UI.CloseOnEscape(name)
+  if not UISpecialFrames then return end
+  escNames[name] = true
+  SyncEscList()
+end
+
+function UI.EscapeFirst(frame, name)
+  if not UISpecialFrames then return end
+  escFirst[name] = true
+  UI.CloseOnEscape(name)
+  local shown = false -- (counted once per show, whatever order the game fires things in)
+  local function Set(now)
+    if now == shown then return end
+    shown = now
+    escFirstShown = escFirstShown + (now and 1 or -1)
+    SyncEscList()
+  end
+  frame:HookScript("OnShow", function() Set(true) end)
+  frame:HookScript("OnHide", function() Set(false) end)
+  if frame:IsShown() then Set(true) end
+end
+
 -- Background opacity for every side panel. The Suite points this at its setting.
 function UI.Opacity()
   return Core.Config.PANEL_OPACITY
@@ -744,7 +796,7 @@ function UI.TextWindow(name, opts)
   w:SetScript("OnDragStart", w.StartMoving)
   w:SetScript("OnDragStop", w.StopMovingOrSizing)
   UI.PopupBox(w)
-  if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
+  UI.CloseOnEscape(name)
 
   w.close = UI.CloseButton(w, function() w:Hide() end, opts.module)
   w.close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -SIZE.pad, -SIZE.pad)

@@ -472,14 +472,33 @@ end
 -- ============================================================================
 -- Sharing: export your setup as a string, import someone else's
 --
--- A string is "RTQS:<format>:<D or R>:<payload>". The payload is the snapshot in our own little text format
--- (below), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there (R).
+-- A string is "RTQS:<format>:<D or R>:<payload>~<checksum>". The payload is the snapshot in our own little
+-- text format (below), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there
+-- (R). The checksum (8 hex digits over everything before the ~) catches a string that was cut off or mangled
+-- in a paste; strings from 1.3.0 / 1.3.1 have none and still import.
 -- Imported strings come from other people, so they're never run as code: a strict parser reads only
 -- tables, strings, numbers and true / false, with size and depth limits, and the result is checked part by
 -- part before anything is shown or written. Only the allow-listed settings can ever be written (see Write).
+-- (The checksum is no lock: anyone can work one out. The parser and the allow-list are what keep a made-up
+-- string from doing harm.)
+-- What the player is told when a string is refused never describes the format.
 -- ============================================================================
 
 local PREFIX = "RTQS"
+local CHECK_MARK = "~" -- between the string and its checksum (never in a D payload; the last 9 characters)
+local NOT_VALID = "That isn't a valid setup string. (A TSM group string goes in /tsm > Groups > Import.)"
+local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
+
+-- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations)
+local function Checksum(s)
+  local a, b = 1, 0
+  for i = 1, #s do
+    a = (a + s:byte(i)) % 65521
+    b = (b + a) % 65521
+  end
+  return ("%04x%04x"):format(b, a)
+end
+M.Checksum = Checksum
 local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
 local MAX_DEPTH = 12
 M.OP_MODULES = { Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true }
@@ -598,11 +617,13 @@ function M.Export()
   snap.label = (M.Profile() or "TSM") .. " setup"
   local text = M.Serialize(snap)
   local lib = Deflate()
+  local body
   if lib then
     local packed = lib:EncodeForPrint(lib:CompressDeflate(text))
-    if packed then return ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, packed) end
+    if packed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, packed) end
   end
-  return ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
+  body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
+  return body .. CHECK_MARK .. Checksum(body)
 end
 
 -- Keeps only what Quick Setup can use from an imported snapshot, in the shapes it expects. Returns the
@@ -650,29 +671,33 @@ end
 -- Reads a pasted string: the snapshot, or nil + why (in plain words)
 function M.Decode(text)
   text = strtrim(text or "")
-  if text == "" then return nil, "Paste a Quick Setup string first." end
-  if #text > MAX_STRING then return nil, "That string is too long to be a Quick Setup string." end
-  local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
-  if not format then
-    return nil, "That isn't a Quick Setup string (they start with " .. PREFIX .. ":). A TSM group string goes in /tsm > Groups > Import."
+  if text == "" then return nil, "Paste a setup string first." end
+  if #text > MAX_STRING then return nil, NOT_VALID end
+  if not text:match("^" .. PREFIX .. ":%d+:[DR]:.") then return nil, NOT_VALID end
+  -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
+  local body, sum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
+  if body then
+    if Checksum(body) ~= sum:lower() then return nil, DAMAGED end
+    text = body
   end
+  local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
-    return nil, "That string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
+    return nil, "That setup string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
   end
   if kind == "D" then
     local lib = Deflate()
-    if not lib then return nil, "This string is compressed, and TSM's LibDeflate isn't loaded." end
+    if not lib then return nil, "That setup string can't be read until TradeSkillMaster is loaded." end
     local packed = lib:DecodeForPrint(payload)
     payload = packed and lib:DecompressDeflate(packed)
-    if type(payload) ~= "string" then return nil, "That string is damaged (was it copied in full?)." end
+    if type(payload) ~= "string" then return nil, DAMAGED end
   end
-  local snap, why = M.Deserialize(payload)
-  if not snap then return nil, "That string is damaged (" .. tostring(why) .. "). Was it copied in full?" end
+  local snap = M.Deserialize(payload)
+  if not snap then return nil, DAMAGED end
   snap.format = tonumber(format)
-  local clean, cleanWhy = Clean(snap)
-  if not clean then return nil, "That string can't be used: " .. cleanWhy .. "." end
+  local clean = Clean(snap)
+  if not clean then return nil, NOT_VALID end
   local upgraded = M.UpgradeSnapshot(clean)
-  if not upgraded then return nil, "That string can't be read by this version." end
+  if not upgraded then return nil, NOT_VALID end
   return upgraded
 end
 
