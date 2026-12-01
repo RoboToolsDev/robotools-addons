@@ -16,6 +16,7 @@ local Lang = ns.SourceLang
 --   schema = 1 (1: first saved settings)
 --   global.testItem = the last test item's link
 --   global.lastSave = { [uvar] = its value before the last Save } (for Undo last save)
+--   global.lastFormats = { [name] = its TSM format before the last Save, or false } (Undo; absent on older saves)
 --   global.report = { what = "saved" / "undone", names = { ... } }: one chat line after the reload, then cleared
 -- ============================================================================
 
@@ -157,6 +158,39 @@ local function Num(v)
   return (("%.2f"):format(v):gsub("0+$", ""):gsub("%.$", ""))
 end
 
+-- ============================================================================
+-- Result formats: how TSM shows a source ("gold" / "number" / "pct")
+-- ============================================================================
+
+M.formats = {} -- unsaved format picks this session: name -> format
+
+-- Every source's format with unsaved picks (and extra = { [name] = format }) on top
+function M.Formats(extra)
+  local out = TSM.CustomSources()
+  for k, v in pairs(M.formats) do out[k] = v end
+  for k, v in pairs(extra or {}) do out[k] = v end
+  return out
+end
+
+-- A source's format: the unsaved pick, else TSM's (gold when TSM has none), else for a new one what its
+-- formula gives (tree; "30" -> number), else gold
+function M.FormatOf(name, tree)
+  if M.formats[name] then return M.formats[name] end
+  if M.Sources()[name] then return TSM.CustomSources()[name] or "gold" end
+  if tree then
+    local kind = M.Kind(tree, M.Formats())
+    if TSM.FORMATS[kind] then return kind end
+  end
+  return "gold"
+end
+
+-- Picks a source's format (saved with its next Save). false + why for anything but TSM's three.
+function M.SetFormat(name, format)
+  if not TSM.FORMATS[format] then return false, "pick gold, number or pct" end
+  M.formats[name] = format
+  return true
+end
+
 function M.Format(value, kind)
   if type(value) ~= "number" then return "|cff888888-|r" end
   if kind == "gold" then return TSM.Money(value) end
@@ -174,8 +208,8 @@ local COMPARE = {
 -- comparison text for "if" lines, and dim = true for branches TSM didn't take.
 -- Returns lines, or nil + error + position when the source can't be read.
 -- text may also be a tree (a cell's compiled formula); extra = a cell's unsaved values (see M.Subst);
--- rename = how names read (Python.rename)
-function M.View(text, itemString, extra, rename)
+-- rename = how names read (Python.rename); extraFormats = a cell's formats for names TSM doesn't have yet
+function M.View(text, itemString, extra, rename, extraFormats)
   local tree
   if type(text) == "table" then
     tree = text
@@ -189,7 +223,7 @@ function M.View(text, itemString, extra, rename)
   Lang.Python.rename = nil
   if not itemString then return lines end
   local subst = M.Subst(extra)
-  local formats = TSM.CustomSources()
+  local formats = M.Formats(extraFormats)
   local values = {}
   local function V(node)
     if values[node] == nil then
@@ -343,17 +377,18 @@ end
 
 -- Back to what's saved in TSM (a new source goes back to empty)
 function M.Revert(name)
-  M.cells[name] = nil
+  M.cells[name], M.formats[name] = nil, nil
 end
 
 -- Runs a cell: compiles it, checks it with TSM (everything unsaved folded in), and with a test item works
--- out the values. Returns { result, text (the TSM string it saves), uvars = { { name, py, text, status =
--- "new" / "changed" / "same", old, usedBy, value }, ... }, valid, why, value, lines } or nil + why + line.
+-- out the values. Returns { result, text (the TSM string it saves), format, uvars = { { name, py, text,
+-- status = "new" / "changed" / "same", old, usedBy, value, format }, ... }, valid, why, value, lines } or
+-- nil + why + line.
 function M.Run(name, cell, itemString)
   local compiled, err, line = Lang.Python.Compile(cell, M.Resolve)
   if not compiled then return nil, err, line end
   local sources = M.Sources()
-  local run = { result = compiled.result, text = Lang.ToTSM(compiled.result), uvars = {}, pending = {} }
+  local run = { result = compiled.result, text = Lang.ToTSM(compiled.result), uvars = {}, pending = {}, formats = {} }
   for _, u in ipairs(compiled.uvars) do
     local text = Lang.ToTSM(u.tree)
     local old = M.edits[u.name] or sources[u.name]
@@ -362,11 +397,15 @@ function M.Run(name, cell, itemString)
       if other ~= name then users[#users + 1] = other end
     end
     local status = not old and "new" or (old ~= text and "changed" or "same")
+    local format = M.FormatOf(u.name, u.tree)
     run.uvars[#run.uvars + 1] = { name = u.name, py = u.py, tree = u.tree, text = text, old = old, usedBy = users,
-      status = status, line = u.line }
+      status = status, line = u.line, format = format }
+    run.formats[u.name] = format
     if status ~= "same" then run.pending[u.name] = text end -- unchanged ones TSM already has
   end
   run.pending[name] = run.text
+  run.format = M.FormatOf(name, compiled.result)
+  run.formats[name] = run.format
   -- TSM checks the formula with every unsaved value in place (a new uvar isn't in TSM yet)
   local subst = M.Subst(run.pending)
   local expanded = Lang.ToTSM(compiled.result, function(n) if n ~= name then return subst and subst(n) end end)
@@ -379,29 +418,39 @@ function M.Run(name, cell, itemString)
   if itemString then
     run.value = TSM.PriceValue(expanded, itemString)
     for _, u in ipairs(run.uvars) do u.value = TSM.PriceValue(Lang.ToTSM(u.tree, subst), itemString) end
-    run.lines = M.View(compiled.result, itemString, run.pending, M.Rename)
+    run.lines = M.View(compiled.result, itemString, run.pending, M.Rename, run.formats)
   else
     run.lines = M.View(compiled.result, nil, nil, M.Rename)
   end
   return run
 end
 
+-- TSM's source list and format table, for writing: both, or nil + why (then nothing is written)
 local function Writable()
   local sources, why = TSM.WritableSources()
   if not sources then return nil, why end
-  return sources
+  local formats, fwhy = TSM.WritableFormats()
+  if not formats then return nil, fwhy end
+  return sources, formats
 end
 
--- Writes { [name] = text or false (delete) } into TSM, remembering what was there for Undo.
-local function Write(changes, report)
-  local sources, why = Writable()
-  if not sources then return false, why end
-  local before = {}
+-- Writes { [name] = text or false (delete) } and { [name] = format } into TSM, remembering what was there
+-- for Undo. A deleted source loses its format too.
+local function Write(changes, formatChanges, report)
+  local sources, formats = Writable()
+  if not sources then return false, formats end
+  local before, beforeFormats = {}, {}
   for name, text in pairs(changes) do
     before[name] = sources[name] or false
+    beforeFormats[name] = formats[name] or false
     sources[name] = text or nil
+    if not text then formats[name] = nil end
+  end
+  for name, format in pairs(formatChanges or {}) do
+    if TSM.FORMATS[format] and changes[name] then formats[name] = format end
   end
   M.db.global.lastSave = before
+  M.db.global.lastFormats = beforeFormats
   M.db.global.report = report
   return true
 end
@@ -411,15 +460,17 @@ function M.Save(name, run)
   if not run then return false, "Run it first." end
   if not run.valid then return false, ("TSM won't take it: %s. Nothing was saved."):format(tostring(run.why)) end
   local changes, names = { [name] = run.text }, { name }
+  local formats = { [name] = run.format or M.FormatOf(name, run.result) }
   for _, u in ipairs(run.uvars) do
     if u.status ~= "same" then
       changes[u.name] = u.text
       names[#names + 1] = ("%s = %s"):format(u.name, u.text)
+      if u.status == "new" then formats[u.name] = u.format end -- existing uvars keep theirs
     end
   end
-  local ok, why = Write(changes, { what = "saved", names = names })
+  local ok, why = Write(changes, formats, { what = "saved", names = names })
   if not ok then return false, why end
-  M.drafts[name], M.cells[name] = nil, nil
+  M.drafts[name], M.cells[name], M.formats[name] = nil, nil, nil
   for u in pairs(changes) do M.edits[u] = nil end
   return true
 end
@@ -427,12 +478,12 @@ end
 -- Deletes a source (or uvar). true, or false + why. The caller reloads the UI.
 function M.Delete(name)
   if M.drafts[name] and not M.Sources()[name] then
-    M.drafts[name], M.cells[name] = nil, nil
+    M.drafts[name], M.cells[name], M.formats[name] = nil, nil, nil
     return true, "draft"
   end
-  local ok, why = Write({ [name] = false }, { what = "deleted", names = { name } })
+  local ok, why = Write({ [name] = false }, nil, { what = "deleted", names = { name } })
   if not ok then return false, why end
-  M.cells[name], M.edits[name] = nil, nil
+  M.cells[name], M.edits[name], M.formats[name] = nil, nil, nil
   return true
 end
 
@@ -511,15 +562,17 @@ end
 -- Saves every unsaved uvar value (changed and new) into TSM. true, or false + why. The caller reloads the UI.
 function M.SaveEdits()
   if not M.HasEdits() then return false, "Nothing to save." end
-  local changes, names = {}, {}
+  local changes, names, formats = {}, {}, {}
+  local sources = M.Sources()
   for name, text in pairs(M.edits) do
     local ok, why = M.CheckValue(text)
     if not ok then return false, ("%s: %s. Nothing was saved."):format(name, tostring(why)) end
     changes[name] = text
     names[#names + 1] = ("%s = %s"):format(name, text)
+    if not sources[name] then formats[name] = M.FormatOf(name, M.Tree(text).tree) end -- new: "5" -> number
   end
   table.sort(names)
-  local ok, why = Write(changes, { what = "saved", names = names })
+  local ok, why = Write(changes, formats, { what = "saved", names = names })
   if not ok then return false, why end
   M.edits = {}
   return true
@@ -530,15 +583,21 @@ end
 function M.UndoLastSave()
   local before = M.db.global.lastSave
   if type(before) ~= "table" or not next(before) then return false, "No save to undo." end
-  local sources, why = Writable()
-  if not sources then return false, why end
+  local sources, formats = Writable()
+  if not sources then return false, formats end
   local names = {}
   for name, text in pairs(before) do
     sources[name] = text or nil
     names[#names + 1] = text and ("%s = %s"):format(name, tostring(text)) or (name .. " removed")
   end
+  local beforeFormats = M.db.global.lastFormats
+  if type(beforeFormats) == "table" then
+    for name, format in pairs(beforeFormats) do
+      formats[name] = (TSM.FORMATS[format] and sources[name]) and format or nil
+    end
+  end
   table.sort(names)
-  M.db.global.lastSave = nil
+  M.db.global.lastSave, M.db.global.lastFormats = nil, nil
   M.db.global.report = { what = "undone", names = names }
   M.edits = {}
   return true

@@ -85,6 +85,34 @@ function M.AskDelete(name)
   StaticPopup_Show("ROBOTOOLS_SE_DELETE", name, warn, name)
 end
 
+-- The tooltip on a delete button: what it deletes and what stops working. name() = the source it's for.
+local function DeleteTooltip(button, name)
+  button:HookScript("OnEnter", function(self)
+    local n = name()
+    if not n then return end
+    Core.Tooltip.Show(self, function(tt)
+      if not M.Sources()[n] then
+        tt:AddLine("Remove " .. n)
+        tt:AddLine("Not saved yet, so this just drops it.", 1, 1, 1, true)
+        return
+      end
+      tt:AddLine("Delete " .. n .. " from TSM")
+      local users = M.UsedBy(n)
+      if #users > 0 then
+        tt:AddLine("These use it and will stop working:", 1, 0.38, 0.38, true)
+        tt:AddLine(table.concat(users, ", "), 1, 1, 1, true)
+      else
+        tt:AddLine("Nothing uses it.", 1, 1, 1, true)
+      end
+      tt:AddLine("Asks first, then reloads. Undo last save puts it back.", 0.6, 0.6, 0.6, true)
+    end, { module = M, context = "showing what Delete does" })
+  end)
+  button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+end
+
+-- Result format buttons: TSM's key and the label
+local FORMATS = { { key = "gold", label = "Gold" }, { key = "number", label = "Number" }, { key = "pct", label = "Percent" } }
+
 -- ============================================================================
 -- Left: the list
 -- ============================================================================
@@ -198,7 +226,7 @@ local function RunText(run)
   local out = {}
   local _, itemString = M.TestItem()
   if itemString then
-    out[#out + 1] = GOLD .. "Value:|r " .. M.Format(run.value, M.Kind(run.result, formats))
+    out[#out + 1] = GOLD .. "Value:|r " .. M.Format(run.value, run.format or M.Kind(run.result, formats))
   end
   out[#out + 1] = GOLD .. "Saves as:|r " .. DIM .. run.text .. "|r"
   for _, u in ipairs(run.uvars) do
@@ -211,11 +239,18 @@ local function RunText(run)
       status = DIM .. "unchanged|r"
     end
     local shared = (#u.usedBy > 0 and u.status ~= "same") and (ERR .. "  also changes " .. table.concat(u.usedBy, ", ") .. "|r") or ""
-    local value = itemString and ("  = " .. M.Format(u.value, M.Kind(u.tree, formats))) or ""
+    local value = itemString and ("  = " .. M.Format(u.value, u.format or M.Kind(u.tree, formats))) or ""
     out[#out + 1] = ("%s = %s  %s%s%s"):format(u.name, u.text, status, value, shared)
   end
   if not run.valid then out[#out + 1] = ERR .. "TSM won't take it: " .. tostring(run.why) .. "|r" end
   return table.concat(out, "\n")
+end
+
+-- Lights up the picked result format
+local function DrawFormats(format)
+  for _, b in ipairs(win.formatBtns) do
+    b:SetText(b.format == format and (GOLD .. "> " .. b.formatName .. "|r") or b.formatName)
+  end
 end
 
 -- Runs the cell on screen and shows the output
@@ -226,6 +261,7 @@ function M.RunCell()
   local _, itemString = M.TestItem()
   local run, err, line = M.Run(selected, cell, itemString)
   win.run, win.runCell = run, cell
+  DrawFormats(run and run.format or M.FormatOf(selected))
   if not run then
     win.output:SetText(ERR .. ("Line %s: %s"):format(tostring(line or "?"), tostring(err)) .. "|r")
     ShowLines({})
@@ -286,6 +322,7 @@ local function UvarRow(i)
   row.delete:SetPoint("RIGHT", row, "RIGHT", -2, 0)
   row.delete:SetScript("OnClick", Core.Guard(M, "deleting a uvar", function()
     if not row.uvar then return end
+    Core.Tooltip.Hide()
     if not M.Sources()[row.uvar] then -- an unsaved new one: just drop it
       M.edits[row.uvar] = nil
       M.Redraw()
@@ -293,6 +330,7 @@ local function UvarRow(i)
     end
     M.AskDelete(row.uvar)
   end))
+  DeleteTooltip(row.delete, function() return row.uvar end)
   row.info = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   row.info:SetPoint("LEFT", row.box, "RIGHT", 10, 0)
   row.info:SetPoint("RIGHT", row.delete, "LEFT", -6, 0)
@@ -406,7 +444,16 @@ local function CreateWindow()
   end))
   win.delete = Button(pane, "Delete", 64)
   win.delete:SetPoint("RIGHT", win.copy, "LEFT", -6, 0)
-  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete(selected) end))
+  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function()
+    Core.Tooltip.Hide()
+    if not M.Sources()[selected] then -- a new one, not saved: nothing in TSM to delete
+      M.Delete(selected)
+      M.Select(nil)
+      return
+    end
+    M.AskDelete(selected)
+  end))
+  DeleteTooltip(win.delete, function() return selected ~= VARIABLES and selected or nil end)
   win.revert = Button(pane, "Revert", 64)
   win.revert:SetPoint("RIGHT", win.delete, "LEFT", -6, 0)
   win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
@@ -442,11 +489,19 @@ local function CreateWindow()
   cell:SetWidth(PANE_W - 34)
   cell:SetTextInsets(4, 4, 4, 4)
   cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(self, user)
-    if user and selected ~= VARIABLES then
+  local function Edited(self)
+    if selected ~= VARIABLES then
       M.SetCell(selected, self:GetText())
       win.output:SetText(DIM .. "Edited: Run to see the result.|r")
     end
+  end
+  cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(self, user)
+    if user then Edited(self) end
+  end))
+  -- Tab indents 4 spaces, like a Python editor (instead of leaving the box)
+  cell:SetScript("OnTabPressed", Core.Guard(M, "indenting a cell", function(self)
+    self:Insert("    ")
+    Edited(self)
   end))
   cellScroll:SetScrollChild(cell)
   win.cell = cell
@@ -475,6 +530,37 @@ local function CreateWindow()
   win.clearTest = Button(pane, "Clear", 60)
   win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
   win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
+
+  -- Result format: how TSM shows the value (saved with Save & Reload)
+  win.formatBtns = {}
+  local prev
+  for i = #FORMATS, 1, -1 do
+    local f = FORMATS[i]
+    local b = Button(pane, f.label, 76)
+    b.format, b.formatName = f.key, f.label
+    if prev then
+      b:SetPoint("RIGHT", prev, "LEFT", -4, 0)
+    else
+      b:SetPoint("TOPRIGHT", cellScroll, "BOTTOMRIGHT", 24, -14)
+    end
+    b:SetScript("OnClick", Core.Guard(M, "picking a result format", function()
+      if selected == VARIABLES then return end
+      M.SetFormat(selected, f.key)
+      M.RunCell()
+    end))
+    b:HookScript("OnEnter", function(self)
+      Core.Tooltip.Show(self, function(tt)
+        tt:AddLine("Result as " .. f.label)
+        tt:AddLine("How TSM shows this source's value. Saved with Save & Reload.", 1, 1, 1, true)
+      end, { module = M, context = "explaining result formats" })
+    end)
+    b:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+    win.formatBtns[i] = b
+    prev = b
+  end
+  local formatLabel = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
+  formatLabel:SetPoint("RIGHT", prev, "LEFT", -8, 0)
+  formatLabel:SetText("Result as")
 
   -- Run's output, then each line's value
   win.output = pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")

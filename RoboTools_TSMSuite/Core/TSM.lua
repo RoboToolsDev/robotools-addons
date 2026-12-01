@@ -110,6 +110,19 @@ function TSM.WritableSources()
   return sources
 end
 
+-- TSM's custom source formats, for writing: the live table { [name] = "gold" / "number" / "pct" }, or nil +
+-- why. TSM errors on any other value, so only write those three. Read at load, like the sources.
+TSM.FORMATS = { gold = true, number = true, pct = true }
+function TSM.WritableFormats()
+  local db = type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB
+  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  local formats = db[FORMAT_KEY]
+  if type(formats) ~= "table" then
+    return nil, "TSM doesn't keep its custom source formats where this version expects (built for TSM 4.15). Nothing was changed."
+  end
+  return formats
+end
+
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
 function TSM.Money(copper)
   local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
