@@ -246,11 +246,10 @@ local function RunText(run)
   return table.concat(out, "\n")
 end
 
--- Lights up the picked result format
+-- Shows the picked result format in the dropdown
 local function DrawFormats(format)
-  for _, b in ipairs(win.formatBtns) do
-    b:SetText(b.format == format and (GOLD .. "> " .. b.formatName .. "|r") or b.formatName)
-  end
+  win.shownFormat = format
+  win.formatUpdate()
 end
 
 -- Runs the cell on screen and shows the output
@@ -531,35 +530,21 @@ local function CreateWindow()
   win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
   win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
 
-  -- Result format: how TSM shows the value (saved with Save & Reload)
-  win.formatBtns = {}
-  local prev
-  for i = #FORMATS, 1, -1 do
-    local f = FORMATS[i]
-    local b = Button(pane, f.label, 76)
-    b.format, b.formatName = f.key, f.label
-    if prev then
-      b:SetPoint("RIGHT", prev, "LEFT", -4, 0)
-    else
-      b:SetPoint("TOPRIGHT", cellScroll, "BOTTOMRIGHT", 24, -14)
-    end
-    b:SetScript("OnClick", Core.Guard(M, "picking a result format", function()
-      if selected == VARIABLES then return end
-      M.SetFormat(selected, f.key)
-      M.RunCell()
-    end))
-    b:HookScript("OnEnter", function(self)
-      Core.Tooltip.Show(self, function(tt)
-        tt:AddLine("Result as " .. f.label)
-        tt:AddLine("How TSM shows this source's value. Saved with Save & Reload.", 1, 1, 1, true)
-      end, { module = M, context = "explaining result formats" })
-    end)
-    b:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-    win.formatBtns[i] = b
-    prev = b
-  end
+  -- Result format dropdown: how TSM shows the value (saved with Save & Reload; TSM's default is Gold)
+  local labels, keyOf, labelOf = {}, {}, {}
+  for i, f in ipairs(FORMATS) do labels[i], keyOf[f.label], labelOf[f.key] = f.label, f.key, f.label end
+  win.formatIsSelected = function(label) return labelOf[win.shownFormat or "gold"] == label end
+  win.formatPick = Core.Guard(M, "picking a result format", function(label)
+    if selected == VARIABLES or not keyOf[label] then return end
+    M.SetFormat(selected, keyOf[label])
+    M.RunCell()
+  end)
+  local dd, update, x = Core.Options.ProfileDropdown(pane, 110, "Gold", function() return labels end,
+    win.formatIsSelected, win.formatPick)
+  win.formatDropdown, win.formatUpdate = dd, update
+  dd:SetPoint("TOPRIGHT", cellScroll, "BOTTOMRIGHT", 24 - x, -12)
   local formatLabel = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
-  formatLabel:SetPoint("RIGHT", prev, "LEFT", -8, 0)
+  formatLabel:SetPoint("RIGHT", dd, "LEFT", -8 + x, 0)
   formatLabel:SetText("Result as")
 
   -- Run's output, then each line's value
