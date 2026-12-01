@@ -8,7 +8,7 @@ local Options = Core.Options
 
 local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
-local BACKUP_LIST_WIDTH = 340 -- the backups dropdown
+local BACKUP_LIST_WIDTH = 250 -- the backups dropdown (after its "Saved backups" label)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 
 local function Plural(n, one, many)
@@ -68,8 +68,11 @@ function M.InfoText()
   return text
 end
 
-local function BackupLine(save)
-  local text = ("%s  %s%s, TSM %s|r"):format(tostring(save.label), DIM, tostring(save.date), tostring(save.tsmVersion))
+-- A backup's line: its name, date and TSM version. current = the line under the backups dropdown, which
+-- already names it: "Current: <date>, TSM <version>".
+local function BackupLine(save, current)
+  local text = current and ("Current: %s%s, TSM %s|r"):format(DIM, tostring(save.date), tostring(save.tsmVersion))
+    or ("%s  %s%s, TSM %s|r"):format(tostring(save.label), DIM, tostring(save.date), tostring(save.tsmVersion))
   if save.tsmVersion and save.tsmVersion ~= M.TSMVersion() then
     text = text .. "\n" .. WARN .. "Other TSM version: parts that don't fit are skipped.|r"
   end
@@ -85,7 +88,7 @@ local function Popups()
   local function ApplyThen(apply)
     return function(popup, data)
       local ok, why = apply(popup, data)
-      if ok then Core.UI.Reload() else M:Print(why) end
+      if ok then Core.UI.Reload(M.importWin) else M:Print(why) end
     end
   end
   Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,
@@ -110,35 +113,57 @@ local function Popups()
   end, { editBox = true, module = M, context = "renaming a TSM backup" })
 end
 
--- The paste box for importing: the core's text window, with Import and a status line under the box
+-- The import popup (its own window, not on the settings page): paste a string, Import reads it and shows
+-- which setup it is and what applying it changes, then Apply (asks first, then reloads). Changing the pasted
+-- text puts it back to Import.
+local IMPORT_W, IMPORT_H = 560, 440
+local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the buttons
 local importWin
 function M.ShowImportWindow()
   local UI, Theme = Core.UI, Core.Theme
   if not importWin then
-    importWin = UI.TextWindow("RoboToolsQuickSetupImport", { width = 560, height = 340, strata = "DIALOG",
-      title = "Import a setup", hint = "Paste a Quick Setup string, then Import. Nothing changes until you apply it.",
-      bottom = 48, module = M })
+    importWin = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_W, height = IMPORT_H, strata = "DIALOG",
+      title = "Import a setup", hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
+      bottom = IMPORT_BOTTOM, module = M })
     local w, box = importWin, importWin.box
     w.status = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-    w.status:SetPoint("BOTTOMLEFT", 12, 16)
+    w.status:SetPoint("TOPLEFT", w, "BOTTOMLEFT", 12, IMPORT_BOTTOM - 8)
     w.status:SetPoint("RIGHT", w, "RIGHT", -130, 0)
     w.status:SetJustifyH("LEFT")
+    w.status:SetJustifyV("TOP")
     w.import = UI.Button(w, 100)
     w.import:SetText("Import")
     w.import:SetPoint("BOTTOMRIGHT", -12, 12)
+    w.apply = UI.Button(w, 100)
+    w.apply:SetText("Apply")
+    w.apply:SetPoint("BOTTOM", w.import, "TOP", 0, 6)
+    w.apply:Hide()
+    local function Reset()
+      w.status:SetText("")
+      w.apply:Hide()
+    end
     w.import:SetScript("OnClick", Core.Guard(M, "importing a setup", function()
+      Reset()
       local ok, why = M.Import(box:GetText())
-      if ok then
-        w:Hide()
-        if M.page then M.page:Reload() end
-      else
+      if not ok then
         w.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
+        return
       end
+      local snap = M.imported
+      w.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
+        tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
+      w.apply:Show()
+      w.apply:SetEnabled((M.Check() and M.Preview(snap).total > 0) and true or false)
     end))
+    w.apply:SetScript("OnClick", function()
+      if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
+    end)
+    box:HookScript("OnTextChanged", function(_, user) if user then Reset() end end)
     M.importWin = w
   end
   importWin.box:SetText("")
   importWin.status:SetText("")
+  importWin.apply:Hide()
   importWin:Show()
   importWin.box:SetFocus()
   return importWin
@@ -168,7 +193,7 @@ local function BuildPreferred(page, anchor)
   return applyBtn
 end
 
--- After Getting started: Share (export / import a setup), Backups
+-- After the Preferred settings: Share (export / import a setup, each in its own window), Backups
 local function BuildShareAndBackups(page, anchor)
   -- Share
   anchor = page:Header(anchor, "Share")
@@ -188,34 +213,10 @@ local function BuildShareAndBackups(page, anchor)
   importBtn:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
   Options.AddTip(importBtn, "Import a setup", "Paste a setup string from a friend. You see what it changes before applying.")
   page.exportBtn, page.importBtn = exportBtn, importBtn
-  local imported = page:Text(exportBtn, "", nil, -10)
-  page.imported = imported
-  local applyImport = Options.SmallButton(page.panel, "Apply imported setup", 200)
-  applyImport:SetPoint("TOPLEFT", imported, "BOTTOMLEFT", 0, -10)
-  applyImport:SetScript("OnClick", function()
-    if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
-  end)
-  page.applyImport = applyImport
-  -- (the rest of the page sits under whatever of this is shown)
-  local shareEnd = CreateFrame("Frame", nil, page.panel)
-  shareEnd:SetSize(1, 1)
-  page:Loader(function()
-    local snap = M.imported
-    applyImport:SetShown(snap ~= nil)
-    shareEnd:ClearAllPoints()
-    if not snap then
-      imported:SetText("")
-      shareEnd:SetPoint("TOPLEFT", exportBtn, "BOTTOMLEFT", 0, 0)
-      return
-    end
-    shareEnd:SetPoint("TOPLEFT", applyImport, "BOTTOMLEFT", 0, 0)
-    imported:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
-      tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
-    applyImport:SetEnabled(M.Check() and M.Preview(snap).total > 0)
-  end)
+  -- (export and import each open their own window; nothing about them stays on the page)
 
   -- Backups
-  anchor = page:Header(shareEnd, "Backups")
+  anchor = page:Header(exportBtn, "Backups")
   local backupsNote = page:Text(anchor, "", nil, -6)
   page.savesNote = backupsNote
   local backupBtn = Options.SmallButton(page.panel, "Back up my setup now", 200)
@@ -246,7 +247,12 @@ local function BuildShareAndBackups(page, anchor)
     end,
     function(i) return i == picked end,
     function(i) page.PickBackup(i) end)
-  pickDD:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", ddX, -10)
+  -- (labelled, so it's clear the dropdown holds your saved backups to restore)
+  local pickLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  pickLabel:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", 0, -16)
+  pickLabel:SetText("Saved backups")
+  pickDD:SetPoint("LEFT", pickLabel, "RIGHT", 8 + ddX, 0)
+  page.backupLabel = pickLabel
   local buttons, prev = {}, pickDD
   for _, act in ipairs({ { "restore", "Restore", "ROBOTOOLS_QS_RESTORE" }, { "rename", "Rename", "ROBOTOOLS_QS_RENAME" },
     { "delete", "Delete", "ROBOTOOLS_QS_DELETE" } }) do
@@ -270,9 +276,10 @@ local function BuildShareAndBackups(page, anchor)
     picked = math.max(1, math.min(picked, #saves))
     local save = saves[picked]
     pickDD:SetShown(save ~= nil)
+    pickLabel:SetShown(save ~= nil)
     for _, b in pairs(buttons) do b:SetShown(save ~= nil) end
     pickedLine:SetShown(save ~= nil)
-    pickedLine:SetText(save and BackupLine(save) or "")
+    pickedLine:SetText(save and BackupLine(save, true) or "")
     pickUpdate()
     backupsEnd:ClearAllPoints()
     backupsEnd:SetPoint("TOPLEFT", save and pickedLine or backupBtn, "BOTTOMLEFT", 0, 0)

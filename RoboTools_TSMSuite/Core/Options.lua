@@ -48,6 +48,7 @@ local GROUP = {
   pad = 8,          -- its box's bottom edge below its last section's box
   space = 6,        -- extra room above a group's header
   edgeAlpha = 0.9,  -- a stronger outline than a section's
+  dividerAlpha = 0.35, -- the thin line between two of its sections
 }
 
 -- r, g, b (0-1) for a role
@@ -237,6 +238,13 @@ local function SectionBox(panel, edgeAlpha)
   function box:SetShown(shown)
     for _, t in ipairs(self.parts) do t:SetShown(shown) end
   end
+  -- Inside a group a section has no box of its own: a thin dim line above it divides it from the one before
+  local r, g, b = Options.RGB("sectionEdge")
+  box.divider = panel:CreateTexture(nil, "BORDER")
+  box.divider:SetColorTexture(r, g, b, GROUP.dividerAlpha)
+  box.divider:SetHeight(SECTION.line)
+  box.divider.rtSectionBox = true
+  box.divider:Hide()
   return box
 end
 
@@ -253,6 +261,7 @@ function Page:LayoutSections(panelTop, lowest)
         shown[#shown + 1] = s
       else
         s.box:SetShown(false)
+        s.box.divider:Hide()
       end
     end
   end
@@ -277,10 +286,23 @@ function Page:LayoutSections(panelTop, lowest)
       if s.group and nextOne and nextOne.group ~= s.group then bottom = bottom + GROUP.pad end
     end
     local side = SECTION.side + (s.group and GROUP.indent or 0)
-    s.box.fill:ClearAllPoints()
-    s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, s.top + SECTION.pad - panelTop)
-    s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -side, bottom - panelTop)
-    s.box:SetShown(true)
+    local top = s.top + SECTION.pad - panelTop
+    if s.group then
+      -- No box in a group: a divider line above it, unless it's the group's first section
+      s.box:SetShown(false)
+      local prev = shown[i - 1]
+      local first = prev == nil or prev.group ~= s.group
+      s.box.divider:ClearAllPoints()
+      s.box.divider:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, top)
+      s.box.divider:SetPoint("TOPRIGHT", self.panel, "TOPRIGHT", -side, top)
+      s.box.divider:SetShown(not first)
+    else
+      s.box.divider:Hide()
+      s.box.fill:ClearAllPoints()
+      s.box.fill:SetPoint("TOPLEFT", self.panel, "TOPLEFT", side, top)
+      s.box.fill:SetPoint("BOTTOMRIGHT", self.panel, "TOPRIGHT", -side, bottom - panelTop)
+      s.box:SetShown(true)
+    end
   end
 end
 
@@ -344,8 +366,19 @@ end
 
 -- A section's header. Everything from here to the next header is that section and gets a box around it
 -- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
+-- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
+-- section: the first header or group goes under it. Returns the anchor to put that header under.
+local function PlaceEnableRow(page, anchor)
+  local row = page.enableRow
+  if not row or page.enablePlaced then return anchor end
+  page.enablePlaced = true
+  row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  return row
+end
+
 -- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
 function Page:Header(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
   fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
@@ -368,6 +401,7 @@ end
 -- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
 -- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
 function Page:Group(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or -16) - SECTION.space - GROUP.space)
   fs:SetText(text)

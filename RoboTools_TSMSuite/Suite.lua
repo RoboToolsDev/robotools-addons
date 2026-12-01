@@ -243,17 +243,21 @@ local function SetOn(M, v) -- on = nothing saved (an and/or one-liner can't give
   if v then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
 end
 
--- Every module's own page gets an Enable checkbox at its top right: the same setting as its box in the
--- Suite page's Modules list (they always match)
+-- Every module's own page gets an Enable checkbox on the left, under its title and description (the page
+-- puts page.enableRow just above its first section): the same setting as its box in the Suite page's
+-- Modules list (they always match)
 Options.EnableRow = function(page)
   local M = page.M
   if M == S or M.spec.alwaysOn then return end
-  local cb = CreateFrame("CheckButton", nil, page.panel, "UICheckButtonTemplate")
+  local row = CreateFrame("Frame", nil, page.panel)
+  row:SetSize(200, 26)
+  local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
   cb:SetSize(26, 26)
-  cb:SetPoint("TOPLEFT", page.panel, "TOPLEFT", 540, -12)
-  local text = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  cb:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
+  local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
   text:SetText("Enable")
+  page.enableRow = row
   cb:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(b)
     SetOn(M, b:GetChecked() and true or false)
     S.UpdateReload()
