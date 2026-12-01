@@ -353,14 +353,26 @@ local function ItemFromSlot(bag, slot, info, order)
   }
 end
 
+-- Bags that only hold some items (reagent bag, soul bag, quiver / ammo pouch, herb / enchanting bags...): the
+-- game gives them a bag family; the reagent bag always counts
+M.specialBags = {} -- bag -> true, from the last bags scan (their empty slots show the bag's icon)
+function M.IsSpecialBag(bag)
+  if M.IsReagentBag(bag) then return true end
+  if not C_Container.GetContainerNumFreeSlots then return false end
+  local _, family = C_Container.GetContainerNumFreeSlots(bag)
+  return type(family) == "number" and family ~= 0
+end
+
 -- What's in the bags (or the bank: bank = true) now: { items, byKey = { ["bag:slot"] = item }, all =
--- { "bag:slot", ... } (every slot in bag order, empty ones too, the keyring left out), free, reagentFree, slots }
+-- { "bag:slot", ... } (every slot in bag order, empty ones too, the keyring left out), free, reagentFree, slots,
+-- special = { [bag] = true } }
 function M.Scan(bank)
-  local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0 }
+  local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
   local inSet = M.SetSlots()
   for _, bag in ipairs(bank and M.BankIDs() or M.BagIDs()) do
     local keyring = not bank and M.IsKeyring(bag)
     local reagent = not bank and M.IsReagentBag(bag)
+    if not bank and not keyring and M.IsSpecialBag(bag) then scan.special[bag] = true end
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       scan.slots = scan.slots + 1
       local key = bag .. ":" .. slot
@@ -378,6 +390,7 @@ function M.Scan(bank)
       end
     end
   end
+  if not bank then M.specialBags = scan.special end
   return scan
 end
 
@@ -402,8 +415,13 @@ local function ArrangeAll(state, scan, sort)
     table.sort(items, M.Before)
     local list = {}
     for _, item in ipairs(items) do list[#list + 1] = item.key end
+    -- then the empty slots: normal bags first, then each special bag's (reagent, soul, quiver...) together
+    local special = scan.special or {}
     for _, key in ipairs(scan.all) do
-      if not scan.byKey[key] then list[#list + 1] = key end
+      if not scan.byKey[key] and not special[tonumber(key:match("^(-?%d+):"))] then list[#list + 1] = key end
+    end
+    for _, key in ipairs(scan.all) do
+      if not scan.byKey[key] and special[tonumber(key:match("^(-?%d+):"))] then list[#list + 1] = key end
     end
     state.allOrder = list
     return
