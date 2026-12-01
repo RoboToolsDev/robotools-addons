@@ -14,13 +14,13 @@ local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
--- Top: a 12px strip above the top row (room to grab and drag the window; the same margin as below the gold
--- line), the row, a small gap. Bottom: the free slots + gold line, 12px off the edge.
-local EDGE = 12
+-- The top and bottom bands mirror each other, so the dark space above the first box and below the last one
+-- is the same: edge (12px, room to grab and drag the window), a 24px row (top: search + buttons; bottom:
+-- free slots, a warning, gold), an 8px gap to the boxes.
+local EDGE, ROW_GAP = 12, 8
 local ROW_TOP = EDGE -- the top row's distance from the top edge
-local TOP_BAND = EDGE + ROW_H + 6 -- where the sections start
-local BAND = 36 -- the bottom band: the last box to the bottom edge
-local FOOT_Y = EDGE -- the bottom line's text, 12px off the edge
+local BAND = EDGE + ROW_H + ROW_GAP -- each band: where the sections start / end
+local TOP_BAND = BAND
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
@@ -653,15 +653,20 @@ function View:CreateWindow()
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
 
-  -- Bottom: free slots, a warning when a TSM flag source is missing, and your gold (hover: every
-  -- character's on this realm + faction)
-  win.free = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, FOOT_Y)
-  win.note = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.note:SetPoint("BOTTOM", win, "BOTTOM", 0, FOOT_Y)
-  local gold = CreateFrame("Frame", nil, win)
-  gold:SetSize(220, 20)
-  gold:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, FOOT_Y - 4)
+  -- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
+  -- gold (hover: every character's on this realm + faction)
+  local foot = CreateFrame("Frame", nil, win)
+  foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, EDGE)
+  foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, EDGE)
+  foot:SetHeight(ROW_H)
+  win.foot = foot
+  win.free = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
+  win.note = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.note:SetPoint("CENTER", foot, "CENTER", 0, 0)
+  local gold = CreateFrame("Frame", nil, foot)
+  gold:SetSize(220, ROW_H)
+  gold:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
   gold:EnableMouse(true)
   win.money = Theme.Text(gold:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
