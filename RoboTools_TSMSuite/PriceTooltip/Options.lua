@@ -30,11 +30,8 @@ local function Changed()
   end
 end
 
-StaticPopupDialogs.ROBOTOOLS_PT_RESET = {
-  text = "Put the tooltip lines and heading back to the defaults?", button1 = ACCEPT, button2 = CANCEL,
-  timeout = 0, whileDead = true, hideOnEscape = true,
-  OnAccept = function() Core.SafeCall(M, "resetting the tooltip lines", function() M.ResetEditor() end) end,
-}
+UI.Confirm("ROBOTOOLS_PT_RESET", "Put the tooltip lines and heading back to the defaults?",
+  function() M.ResetEditor() end, { module = M, context = "resetting the tooltip lines" })
 
 local function IsValid(source)
   local key = source:lower()

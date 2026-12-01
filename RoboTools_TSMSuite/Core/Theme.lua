@@ -165,6 +165,20 @@ function Theme.Code(role)
 end
 
 -- ============================================================================
+-- Sizes (px) every window shares. Change one here and every module follows.
+-- ============================================================================
+
+Theme.SIZE = {
+  panel = 280,  -- side panels and popups next to TSM's windows (Craft Links, Group Mail Fix, Group Picker)
+  row = 20,     -- a list row in a side panel
+  tsmRow = 24,  -- TSM's own row height (its group tree, its toolbars)
+  button = 22,  -- buttons, dropdowns, tabs
+  pad = 8,      -- padding inside a window
+  gutter = 16,  -- room a scroll list leaves on its right for the thin scrollbar
+  icon = 14,    -- TSM's icons
+}
+
+-- ============================================================================
 -- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
 -- ============================================================================
 

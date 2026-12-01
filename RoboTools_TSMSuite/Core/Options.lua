@@ -93,10 +93,7 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-StaticPopupDialogs.ROBOTOOLS_RELOAD_UI = {
-  text = "Reload UI now?", button1 = ACCEPT, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
-  OnAccept = function() ReloadUI() end,
-}
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() ReloadUI() end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
 function Options.SetReloadNeeded(needed)
@@ -440,53 +437,28 @@ function Page:ProfileSection(anchor, intro, noHeader)
     page.onChange()
   end
 
-  StaticPopupDialogs[prefix .. "_COPY_PROFILE"] = {
-    text = texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
-    button1 = ACCEPT,
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, source)
-      Safe(page, "copying a profile", function()
-        local target = db():GetProfileName()
-        db():CopyProfile(source)
-        M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
-        Done()
-      end)
-    end,
-  }
-  StaticPopupDialogs[prefix .. "_RESET_PROFILE"] = {
-    text = texts.reset or "Reset profile \"%s\" to the defaults?",
-    button1 = OKAY or "Okay",
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, name)
-      Safe(page, "resetting a profile", function()
-        db():ResetProfile(name)
-        M:Print(("Reset profile \"%s\" to the defaults."):format(name))
-        Done()
-      end)
-    end,
-  }
-  StaticPopupDialogs[prefix .. "_DELETE_PROFILE"] = {
-    text = "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
-    button1 = DELETE or "Delete",
-    button2 = CANCEL,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    OnAccept = function(_, name)
-      Safe(page, "deleting a profile", function()
-        if db():DeleteProfile(name) then
-          M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
-        end
-        Done()
-      end)
-    end,
-  }
+  UI.Confirm(prefix .. "_COPY_PROFILE",
+    texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
+    function(_, source)
+      local target = db():GetProfileName()
+      db():CopyProfile(source)
+      M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
+      Done()
+    end, { module = M, context = "copying a profile" })
+  UI.Confirm(prefix .. "_RESET_PROFILE", texts.reset or "Reset profile \"%s\" to the defaults?",
+    function(_, name)
+      db():ResetProfile(name)
+      M:Print(("Reset profile \"%s\" to the defaults."):format(name))
+      Done()
+    end, { accept = OKAY or "Okay", module = M, context = "resetting a profile" })
+  UI.Confirm(prefix .. "_DELETE_PROFILE",
+    "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
+    function(_, name)
+      if db():DeleteProfile(name) then
+        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
+      end
+      Done()
+    end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
 
   local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
   local WIDTH = 400

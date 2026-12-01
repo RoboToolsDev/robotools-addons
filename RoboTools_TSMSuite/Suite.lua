@@ -375,12 +375,9 @@ end
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
 -- Waits for the login screen to settle and for combat to end (the settings panel is protected).
 S.WELCOME_DELAY = 3
-StaticPopupDialogs.ROBOTOOLS_WELCOME = {
-  text = "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the RoboTools Preferred TSM " ..
-    "Settings and set your mail alts.",
-  button1 = "Set up", button2 = "Later", timeout = 0, whileDead = true, hideOnEscape = true,
-  OnAccept = function() Core.SafeCall(S, "opening the setup", OpenOptions) end,
-}
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to RoboTools TSM Suite!\n\nSet it up now? It takes a minute: apply the " ..
+  "RoboTools Preferred TSM Settings and set your mail alts.", OpenOptions,
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
 
 function S.Welcome()
   if S.db.global.welcomed then return end

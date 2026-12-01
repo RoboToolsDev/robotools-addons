@@ -19,10 +19,13 @@ GroupMailFix\Mail.lua
 GroupMailFix\Panel.lua
 GroupMailFix\Options.lua
 CraftLinks\CraftLinks.lua
+CraftLinks\Window.lua
 CraftLinks\Options.lua
 PriceTooltip\PriceTooltip.lua
+PriceTooltip\Tooltip.lua
 PriceTooltip\Options.lua
 GroupPicker\GroupPicker.lua
+GroupPicker\Picker.lua
 GroupPicker\Options.lua
 QuickSetup\Data.lua
 QuickSetup\QuickSetup.lua

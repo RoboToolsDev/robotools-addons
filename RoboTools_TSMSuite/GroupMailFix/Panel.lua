@@ -9,8 +9,9 @@ local Core, M = ns.Core, ns.MailFix
 local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 local KINDS = M.KINDS
 
-local WIN_W, ROW_H = 280, 20
-local LIST_W = WIN_W - 24 -- 8px padding left, then the list, its thin scrollbar and 8px on the right
+local SIZE = Theme.SIZE
+local WIN_W, ROW_H = SIZE.panel, SIZE.row
+local LIST_W = UI.ListWidth(WIN_W)
 local BOTTOM_SHARE = 0.35 -- Do Not Send gets this much of the list space
 local watcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)
@@ -101,6 +102,26 @@ local function RowTooltip(row)
       tt:AddLine("Moved in with + from " .. (SECTION_NAMES[g.why] or "Do Not Send") .. ".", r, gr, b, true)
     end
   end, { module = M, context = "showing an item's tooltip" })
+end
+
+-- Send button tooltip: what this click mails, plus how many of this kind's stacks are held back with -
+local function AddSendPreview(tt, list, held)
+  if #list == 0 then
+    tt:AddLine("Nothing to send in this tab.", Theme.Color("textDim"))
+  else
+    local batch, left = M.NextBatch(list)
+    tt:AddLine(("This mail (%d of %d stacks):"):format(#list - left, #list), Theme.Color("accent"))
+    for _, e in ipairs(batch) do
+      local extra = e.stacks > 1 and (" %s(%d stacks)|r"):format(Theme.Code("textDim"), e.stacks) or ""
+      tt:AddLine(("%s x%d%s"):format(e.link, e.count, extra), Theme.Color("text"))
+    end
+    if left > 0 then
+      tt:AddLine(("+%d more stacks on the next click(s)"):format(left), Theme.Color("textDim"))
+    end
+  end
+  if held > 0 then
+    tt:AddLine(("%d stacks held back in Grouped items ignored"):format(held), Theme.Color("textDim"))
+  end
 end
 
 -- rowType "send": - button. "held": + button. Both one line (the reason is in the tooltip).
@@ -215,7 +236,7 @@ local function CreateWindow()
   altText:SetJustifyH("LEFT")
   altText:SetWordWrap(false)
 
-  send = UI.Button(body, WIN_W - 16, 22)
+  send = UI.Button(body, WIN_W - 2 * SIZE.pad)
   send:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -50)
   send:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
     local kind = M.OpenKind()
@@ -231,7 +252,7 @@ local function CreateWindow()
       local view = M.View()
       tt:AddLine("Send " .. kind.label .. " to " .. (M.GetAlt(kind) or (Theme.Code("negative") .. "no alt set|r")),
         Theme.Color("accent"))
-      M.AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
+      AddSendPreview(tt, view.send[kind.key].all, M.HeldCount(view, kind))
     end, { module = M, context = "previewing the next mail" })
   end)
   send:HookScript("OnLeave", Tooltip.Hide)
