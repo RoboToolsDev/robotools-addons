@@ -141,7 +141,7 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() UI.Reload() end, { context = "reloading the UI" })
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function(popup) UI.Reload(popup) end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
 function Options.SetReloadNeeded(needed)

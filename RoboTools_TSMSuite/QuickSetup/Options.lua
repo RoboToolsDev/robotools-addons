@@ -153,7 +153,9 @@ function M.ShowImportWindow()
       w.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
         tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
       w.apply:Show()
-      w.apply:SetEnabled((M.Check() and M.Preview(snap).total > 0) and true or false)
+      -- (the same upgraded copy the summary was made from, so "Nothing to change" always means greyed out)
+      local data = M.UpgradeSnapshot(snap)
+      w.apply:SetEnabled((data ~= nil and M.Check() and M.Preview(data).total > 0) and true or false)
     end))
     w.apply:SetScript("OnClick", function()
       if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
