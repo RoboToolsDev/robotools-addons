@@ -364,7 +364,7 @@ end
 -- The source as a cell: this session's edits, or built from TSM's string (its uvars on top)
 function M.Cell(name)
   if M.cells[name] then return M.cells[name] end
-  if M.drafts[name] then return "# " .. name .. ": write its formula on the last line\n" end
+  if M.drafts[name] then return "" end
   local text = M.Sources()[name]
   local entry = text and M.Tree(text)
   if not (entry and entry.tree) then return "# TSM's text (it doesn't read cleanly):\n# " .. tostring(text) .. "\n" end

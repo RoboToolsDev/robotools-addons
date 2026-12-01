@@ -277,6 +277,14 @@ function M.RunCell()
   if not win or selected == VARIABLES then return end
   local cell = win.cell:GetText() or ""
   M.SetCell(selected, cell)
+  if not cell:find("%S") then -- a new source, nothing written yet
+    win.run, win.runCell = nil, cell
+    DrawFormats(M.FormatOf(selected))
+    win.output:SetText(DIM .. "Write the formula on the last line (name = value lines above it become uvars), then Run.|r")
+    ShowLines({})
+    win.save:SetEnabled(false)
+    return
+  end
   local _, itemString = M.TestItem()
   local run, err, line = M.Run(selected, cell, itemString)
   win.run, win.runCell = run, cell
@@ -551,20 +559,20 @@ local function CreateWindow()
   win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
 
   -- Result format dropdown: how TSM shows the value (saved with Save & Reload; TSM's default is Gold)
-  local labels, keyOf, labelOf = {}, {}, {}
-  for i, f in ipairs(FORMATS) do labels[i], keyOf[f.label], labelOf[f.key] = f.label, f.key, f.label end
-  win.formatIsSelected = function(label) return labelOf[win.shownFormat or "gold"] == label end
-  win.formatPick = Core.Guard(M, "picking a result format", function(label)
-    if selected == VARIABLES or not keyOf[label] then return end
-    M.SetFormat(selected, keyOf[label])
-    M.RunCell()
-  end)
-  local dd, update, x = Core.Options.ProfileDropdown(pane, 110, "Gold", function() return labels end,
-    win.formatIsSelected, win.formatPick)
-  win.formatDropdown, win.formatUpdate = dd, update
-  dd:SetPoint("TOPRIGHT", cellScroll, "BOTTOMRIGHT", 24 - x, -12)
+  local dd = UI.Dropdown(pane, {
+    width = 110, items = FORMATS, module = M, context = "picking a result format",
+    get = function() return win.shownFormat or "gold" end,
+    set = function(key)
+      if selected == VARIABLES then return end
+      M.SetFormat(selected, key)
+      M.RunCell()
+    end,
+  })
+  win.formatDropdown = dd
+  win.formatUpdate = function() dd:Refresh() end
+  dd:SetPoint("TOPRIGHT", cellScroll, "BOTTOMRIGHT", 24, -14)
   local formatLabel = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
-  formatLabel:SetPoint("RIGHT", dd, "LEFT", -8 + x, 0)
+  formatLabel:SetPoint("RIGHT", dd, "LEFT", -8, 0)
   formatLabel:SetText("Result as")
 
   -- Run's output, then each line's value
@@ -606,7 +614,7 @@ local function CreateWindow()
   win.addName = EditBox(up, 170)
   win.addName:SetPoint("BOTTOMLEFT", win.saveUvars, "TOPLEFT", 0, 12)
   Placeholder(win.addName, "minprofit")
-  win.addNameLabel = Label(up, win.addName, "New uvar name " .. DIM .. "(uvar is added for you)|r")
+  win.addNameLabel = Label(up, win.addName, "New uvar name")
   win.addValue = EditBox(up, 120)
   win.addValue:SetPoint("LEFT", win.addName, "RIGHT", 10, 0)
   Placeholder(win.addValue, "10g")
@@ -617,7 +625,7 @@ local function CreateWindow()
   win.addStatus:SetPoint("LEFT", win.add, "RIGHT", 10, 0)
   win.addStatus:SetPoint("RIGHT", up, "RIGHT", 0, 0)
   win.addStatus:SetJustifyH("LEFT")
-  win.addStatus:SetText("")
+  win.addStatus:SetText(DIM .. "uvar is added to the name for you|r")
   win.add:SetScript("OnClick", Core.Guard(M, "adding a uvar", function()
     local name, why = M.AddUvar(win.addName:GetText(), win.addValue:GetText())
     if not name then

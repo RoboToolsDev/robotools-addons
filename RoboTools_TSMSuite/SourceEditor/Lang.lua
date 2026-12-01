@@ -711,7 +711,7 @@ function Python.CellText(result, uvars, rename)
   local ok, text = pcall(function()
     local out = {}
     if #uvars > 0 then
-      out[#out + 1] = "# uvars: shared with every source that uses them"
+      out[#out + 1] = "# user variables"
       for _, u in ipairs(uvars) do out[#out + 1] = ShowName(u.name) .. " = " .. Python.Inline(u.tree) end
       out[#out + 1] = ""
     end

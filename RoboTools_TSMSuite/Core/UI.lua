@@ -218,6 +218,94 @@ function UI.Button(parent, width, height)
   return b
 end
 
+-- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
+UI.ICON_FILE = "Interface\\Addons\\TradeSkillMaster\\Media\\IconPack.tga"
+UI.ICONS = { caretDown = { 40, 54, 160, 174 }, check = { 40, 54, 208, 222 } }
+
+function UI.SetIcon(tex, name, role)
+  local c = UI.ICONS[name]
+  tex:SetTexture(UI.ICON_FILE)
+  tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
+  tex:SetSize(14, 14)
+  tex:SetVertexColor(Theme.Color(role or "text"))
+end
+
+-- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
+-- (TSM's checkmark on the choice). A pick, Esc-less click anywhere else, or hiding the box closes it.
+-- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
+-- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
+local DD_ROW_H = 22
+function UI.Dropdown(parent, opts)
+  local dd = UI.Button(parent, opts.width or 120, 22)
+  dd.items = opts.items
+  dd.label:ClearAllPoints()
+  dd.label:SetPoint("LEFT", dd, "LEFT", 8, 0)
+  dd.label:SetPoint("RIGHT", dd, "RIGHT", -24, 0)
+  dd.label:SetJustifyH("LEFT")
+  dd.caret = dd:CreateTexture(nil, "ARTWORK")
+  dd.caret:SetPoint("RIGHT", dd, "RIGHT", -6, 0)
+  UI.SetIcon(dd.caret, "caretDown", "textDim")
+
+  local menu = CreateFrame("Frame", nil, dd, UI.BACKDROP_TEMPLATE)
+  dd.menu = menu
+  menu:SetFrameStrata("FULLSCREEN_DIALOG")
+  menu:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -2)
+  menu:SetPoint("TOPRIGHT", dd, "BOTTOMRIGHT", 0, -2)
+  menu:SetHeight(#opts.items * DD_ROW_H + 8)
+  menu:EnableMouse(true)
+  menu:Hide()
+  UI.Box(menu, 0.97, "bg", "border", 4)
+  menu.rows = {}
+  for i, item in ipairs(opts.items) do
+    local row = CreateFrame("Button", nil, menu)
+    row:SetHeight(DD_ROW_H)
+    row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - (i - 1) * DD_ROW_H)
+    row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -4, -4 - (i - 1) * DD_ROW_H)
+    row.key = item.key
+    row.hl = row:CreateTexture(nil, "BACKGROUND")
+    row.hl:SetAllPoints()
+    row.hl:SetColorTexture(Theme.Color("boxHigh"))
+    row.hl:Hide()
+    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
+    row.text:SetText(item.label)
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    row.check:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    UI.SetIcon(row.check, "check", "accent")
+    row:SetScript("OnEnter", function(self) self.hl:SetColorTexture(Theme.Color("boxHigh")) self.hl:Show() end)
+    row:SetScript("OnLeave", function(self) self.hl:Hide() end)
+    row:SetScript("OnClick", function(self) dd:Pick(self.key) end)
+    menu.rows[i] = row
+  end
+
+  function dd:Refresh()
+    local current = opts.get()
+    for _, item in ipairs(opts.items) do
+      if item.key == current then self:SetText(item.label) end
+    end
+    for _, row in ipairs(menu.rows) do row.check:SetShown(row.key == current) end
+  end
+  function dd:Pick(key)
+    menu:Hide()
+    Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key)
+    self:Refresh()
+  end
+  local function Close() menu:Hide() end
+  menu:SetScript("OnShow", function()
+    -- A click anywhere else closes it (the click that opened it was already down)
+    Core.RegisterEvent(menu, "GLOBAL_MOUSE_DOWN", function()
+      if not (menu:IsMouseOver() or dd:IsMouseOver()) then Close() end
+    end, "closing a dropdown")
+  end)
+  menu:SetScript("OnHide", function() Core.UnregisterEvent(menu, "GLOBAL_MOUSE_DOWN") end)
+  dd:SetScript("OnClick", function()
+    if menu:IsShown() then Close() else dd:Refresh() menu:Show() end
+  end)
+  dd:SetScript("OnHide", Close)
+  dd:Refresh()
+  return dd
+end
+
 -- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
 -- as the share of the list you can see. Checked on every list update and whenever the scroll area
 -- resizes or shows. Height 0 = not laid out yet; OnSizeChanged rechecks.
