@@ -24,6 +24,7 @@ local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
+local BUY_W = 100 -- the bank's Buy tab / Buy bag slot button
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -60,7 +61,9 @@ local function PaintSlot(b)
 end
 
 -- A button's key in its window: area "top" (the sections; "bag:slot") or "all" (All items; "a:bag:slot").
--- The same slot can have one of each.
+-- The same slot can have one of each. A bank bag slot (area BAG_SLOT_AREA) is keyed like "top": its
+-- container isn't a bag you can open, so it can't clash.
+local BAG_SLOT_AREA = "bagslot"
 local function ButtonKey(area, slotKey)
   return area == "all" and ("a:" .. slotKey) or slotKey
 end
@@ -97,8 +100,13 @@ end
 local function UpdateButton(b)
   local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
   local special = not info and not b.rtBank and M.specialBags[b.bag]
-  if special then b.rtBagIcon:SetTexture(M.BagIcon(b.bag)) end
-  b.rtBagIcon:SetShown(special and true or false)
+  local openBagSlot = not info and b.area == BAG_SLOT_AREA -- an open bank bag slot: a faint bag ("one goes here")
+  if special then
+    b.rtBagIcon:SetTexture(M.BagIcon(b.bag))
+  elseif openBagSlot then
+    b.rtBagIcon:SetTexture(M.BAG_ICON)
+  end
+  b.rtBagIcon:SetShown((special or openBagSlot) and true or false)
   b.rtSpecialEmpty = special and true or false
   Global("ClearItemButtonOverlay", b)
   SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
@@ -266,6 +274,18 @@ function View:Button(area, bag, slot)
       if twin then SetNewGlow(twin, false) end
     end
   end))
+  -- An open bank bag slot says what it's for (with a bag in it, the game shows the bag's own tooltip)
+  if area == BAG_SLOT_AREA then
+    b:HookScript("OnEnter", function(btn)
+      if not btn.rtEmpty then return end
+      Core.Tooltip.Show(btn, function(tt)
+        tt:AddLine("Bank bag slot", Theme.Color("accent"))
+        local r, g, bl = Theme.Color("text")
+        tt:AddLine("Drop a bag here to add its slots to your bank.", r, g, bl, true)
+      end, { module = M, context = "explaining a bank bag slot" })
+    end)
+    b:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  end
   self.buttons[key] = b
   return b
 end
@@ -383,6 +403,14 @@ function View:Blocks(order)
         end
       end
     end
+  end
+  -- The bank's bag slots (WoW Forever), always last, full-size squares so a bag is easy to drop on one
+  local bagSlots = self.spec.bank and M.BankBagSlots() or {}
+  if #bagSlots > 0 then
+    local u = M.BANK_BAGS_UNIT
+    local folded = M.IsCollapsed(u.key, self.key)
+    blocks[#blocks + 1] = { label = folded and ("%s (%d)"):format(u.label, #bagSlots) or u.label,
+      keys = folded and {} or bagSlots, area = BAG_SLOT_AREA, unit = u, folded = folded }
   end
   return blocks
 end
@@ -562,13 +590,15 @@ end
 function View:CreateBuyButton()
   local bt = M.BankType()
   if not bt then return end
-  local ok, buy = pcall(UI.Button, self.win, 90, ROW_H, "BankPanelPurchaseButtonScriptTemplate")
+  -- Where bank tabs are bag slots (WoW Forever), it says so: what you buy needs a bag before it holds anything
+  local bagSlots = M.BankTabsAreBags()
+  local ok, buy = pcall(UI.Button, self.win, BUY_W, ROW_H, "BankPanelPurchaseButtonScriptTemplate")
   if not ok or not buy then return end
   buy:SetAttribute("overrideBankType", bt)
-  buy:SetText("Buy tab")
+  buy:SetText(bagSlots and "Buy bag slot" or "Buy tab")
   buy:HookScript("OnEnter", function(b)
     Core.Tooltip.Show(b, function(tt)
-      tt:AddLine("Buy a bank tab", Theme.Color("accent"))
+      tt:AddLine(bagSlots and "Buy a bank bag slot" or "Buy a bank tab", Theme.Color("accent"))
       local cost = M.BankTabCost()
       if cost then
         if (GetMoney and GetMoney() or 0) >= cost then
@@ -578,7 +608,8 @@ function View:CreateBuyButton()
         end
       end
       local dr, dg, db = Theme.RGB("textDim")
-      tt:AddLine("Asks first. More bank slots, right away.", dr, dg, db, true)
+      tt:AddLine(bagSlots and "Asks first. Then drop a bag on the new slot under Bank bags."
+        or "Asks first. More bank slots, right away.", dr, dg, db, true)
     end, { module = M, context = "showing the bank tab cost" })
   end)
   buy:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -875,6 +906,7 @@ function M.EnableBags()
   end
   M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
   M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
+  M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
     for _, v in pairs(M.views) do

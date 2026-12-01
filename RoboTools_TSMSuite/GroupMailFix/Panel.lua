@@ -1,5 +1,5 @@
 -- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to AH alt /
--- Mail to DE alt): Items to Send on top (~65%), Do Not Send (Ignored items) below (~35%), with
+-- Mail to DE alt): Items to Send on top (60%), Do Not Send (Ignored items) below (40%), with
 -- Grouped items ignored / Ungrouped / Do Not Mail / Vendor sections.
 -- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
 -- mail window is showing (Blizzard's or TSM's).
@@ -12,7 +12,8 @@ local KINDS = M.KINDS
 local SIZE = Theme.SIZE
 local WIN_W, ROW_H = SIZE.panel, SIZE.row
 local LIST_W = UI.ListWidth(WIN_W)
-local BOTTOM_SHARE = 0.35 -- Do Not Send gets this much of the list space
+local BOTTOM_SHARE = 0.40 -- Do Not Send gets this much of the list space; Items to Send the other 60%
+local TOP_CHROME = 112 -- above the lists: tabs, alt line, Send button and the Items to Send header
 local watcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)
 local tabs, altText, send, sendList, heldHeader, heldList
@@ -144,12 +145,11 @@ local function Section(list, key, title, items, rowType)
     rowHeight = ROW_H, fill = FillRow }
 end
 
--- Do Not Send gets the bottom ~35% of the list space; Items to Send the rest
+-- Do Not Send gets the bottom BOTTOM_SHARE of the list space; Items to Send the rest
 local function PlaceSplit()
   local h = body and body:GetHeight()
   if type(h) ~= "number" or h <= 0 then return end
-  local top = 112 -- tabs, alt line, Send button and the Items to Send header
-  local bottom = math.floor((h - top - 8) * BOTTOM_SHARE)
+  local bottom = math.floor((h - TOP_CHROME - SIZE.pad) * BOTTOM_SHARE)
   heldHeader:ClearAllPoints()
   heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 10, 8 + bottom + 4)
 end
@@ -284,7 +284,7 @@ local function CreateWindow()
   body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceSplit))
 
   M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = send, sendList = sendList,
-    heldList = heldList, note = note, toggle = panel.toggle }
+    heldHeader = heldHeader, heldList = heldList, note = note, toggle = panel.toggle }
 end
 
 -- Dock the panel to whichever mail window is showing, top to bottom, so its height follows

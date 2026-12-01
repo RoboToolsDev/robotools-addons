@@ -582,11 +582,11 @@ function M.IsNewItem(bag, slot)
 end
 
 -- A bag's own icon (for its empty slots), or a plain bag icon
-local BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
+M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 function M.BagIcon(bag)
   local inv = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
   local tex = inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv)
-  return tex or BAG_ICON
+  return tex or M.BAG_ICON
 end
 
 -- ============================================================================
@@ -651,6 +651,36 @@ function M.BankTabCost()
     return type(d) == "table" and d.tabCost or nil
   end
   if C_Bank.FetchNextPurchasableBankTabCost then return C_Bank.FetchNextPurchasableBankTabCost(bt) end
+end
+
+-- ============================================================================
+-- Bank bag slots (WoW Forever). There, a bank "tab" you buy is a bag slot: tab 1 is the bank itself, and
+-- every tab after it only has slots once a bag sits in it. The game keeps those bags as items in their own
+-- container (Enum.BagIndex.Characterbanktab), the bag of tab N in its slot N, so a normal item button on
+-- that slot takes a dropped bag and gives it back (the game's own drag and drop).
+-- On clients where bank tabs are real tabs (retail) there are no bag slots, and all of this is empty.
+-- ============================================================================
+
+local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
+M.BANK_BAGS_UNIT = { key = "bankbags", label = "Bank bags" } -- its box in the bank window (folds like any other)
+
+-- Whether this client's bank tabs are bag slots
+function M.BankTabsAreBags()
+  return C_Bank ~= nil and C_Bank.ShouldUsePlayerBagsInBank ~= nil and C_Bank.ShouldUsePlayerBagsInBank()
+    and Enum.BagIndex ~= nil and Enum.BagIndex.Characterbanktab ~= nil or false
+end
+
+-- The purchased bank bag slots, as squares the window can show: { "container:slot", ... } (the same
+-- "bag:slot" keys every other square uses; empty ones too). {} when the bank has none.
+function M.BankBagSlots()
+  local out = {}
+  local bt = M.BankType()
+  if not (bt and M.BankTabsAreBags() and C_Bank.FetchPurchasedBankTabData) then return out end
+  local tabs = C_Bank.FetchPurchasedBankTabData(bt)
+  for index = FIRST_BANK_BAG_TAB, type(tabs) == "table" and #tabs or 0 do
+    out[#out + 1] = Enum.BagIndex.Characterbanktab .. ":" .. index
+  end
+  return out
 end
 
 -- ============================================================================
