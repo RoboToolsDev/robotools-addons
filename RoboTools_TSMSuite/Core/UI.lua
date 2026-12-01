@@ -273,6 +273,15 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
   return b
 end
 
+-- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
+-- error capture; module = M and context = "closing your bags" name it in error messages). size defaults to
+-- a button's height. The caller places it (a window's top-right corner).
+function UI.CloseButton(parent, onClose, module, context, size)
+  local b = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
+  b:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
+  return b
+end
+
 -- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
 -- changes (Core.Theme.Refresh). tex.icon = the icon's name.
 local icons = setmetatable({}, { __mode = "k" }) -- texture -> its role
@@ -737,9 +746,8 @@ function UI.TextWindow(name, opts)
   UI.PopupBox(w)
   if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
 
-  w.close = UI.IconButton(w, SIZE.button, "close", nil, nil, opts.module)
+  w.close = UI.CloseButton(w, function() w:Hide() end, opts.module)
   w.close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  w.close:SetScript("OnClick", function() w:Hide() end)
   w.title = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   w.title:SetPoint("TOPLEFT", w, "TOPLEFT", TEXT_EDGE, -TEXT_EDGE)
   w.title:SetPoint("RIGHT", w.close, "LEFT", -SIZE.pad, 0)

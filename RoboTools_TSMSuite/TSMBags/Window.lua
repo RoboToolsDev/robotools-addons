@@ -594,9 +594,8 @@ function View:CreateTopRow()
   win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(DRAG_H / 2 + 1))
   win.title:SetText(self.spec.title)
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
-  win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
+  win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_H) -- as tall as the row
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
-  win.close:SetScript("OnClick", Core.Guard(M, "closing your bags", function() view:Close() end))
   win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenSettings() end))
