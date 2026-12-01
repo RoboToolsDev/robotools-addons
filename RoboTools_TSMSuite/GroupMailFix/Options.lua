@@ -76,7 +76,7 @@ local function CreateOptions()
   -- Which profile these settings belong to (picked on the Suite page, shared by every module)
   local profileLine = page:Text(page.title, "", "GameFontNormal", -6)
   page:Loader(function()
-    profileLine:SetText(("Profile: |cffffffff%s|r  |cff888888(change it on the RoboTools TSM Suite page)|r")
+    profileLine:SetText(("Profile: |cffffffff%s|r  |cff888888(change it on the Profiles page)|r")
       :format(M.db:GetProfileName()))
   end)
 
@@ -85,14 +85,13 @@ local function CreateOptions()
     "to that alt.\n" ..
     "- |cffffd100-|r holds an item back, |cffffd100+|r sends a held-back one (until /reload).\n" ..
     "- Do Not Send lists what the rules below hold back, and items to vendor. Soulbound items never go.\n" ..
-    "|cff999999Type in a box, then Save (or Enter). Checkboxes save right away.|r")
+    "|cff999999Changes save when you click Save (or press Enter in a box).|r")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(desc, "", "GameFontNormal", -10)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
-      ("First-time setup for %s: enter your AH and DE alts below, then click Save. " ..
-      "DNS is already set as a Do Not Mail group."):format(Core.RealmFaction()))
+      ("Set your AH and DE alts for %s below, then click Save."):format(Core.RealmFaction()))
   end)
 
   -- Alts
@@ -111,8 +110,8 @@ local function CreateOptions()
     function() return M.db.profile.skipUngrouped end,
     function(v) M.db.profile.skipUngrouped = v end)
 
-  -- Flag sources
-  anchor = page:Header(anchor, "TSM flag sources")
+  -- Flag sources: most players leave these as they are (Quick Setup adds the sources they use)
+  anchor = page:Header(anchor, "Advanced: TSM flag sources")
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " flag source",
       function() return M.GetFlag(kind) end,
@@ -132,8 +131,8 @@ local function CreateOptions()
         CheckFlag(fs, flag)
       end
     end)
-  anchor = page:Note(anchor, "A TSM custom source that returns 1 for items to send. Blank AH / DE = the default; " ..
-    "blank Vendor = off. Vendor items stay in your bags even if AH or DE flags them.")
+  anchor = page:Note(anchor, "Each is a TSM source that gives 1 for items to send. Blank AH / DE: the default. " ..
+    "Blank Vendor: off. Vendor items stay in your bags.")
 
   page:Register()
 end

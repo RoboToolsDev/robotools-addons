@@ -202,18 +202,10 @@ end
 -- ============================================================================
 
 local function CreateOptions()
-  local page = Options.NewPage(S, {
-    noSave = true,
-    popupPrefix = "ROBOTOOLS",
-    profileText = {
-      copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like Group Mail Fix's alts.",
-      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, like Group Mail Fix's alts.",
-    },
-  })
+  local page = Options.NewPage(S, { noSave = true })
   S.page = page
-  local anchor = page:Text(page.title, "Quality-of-life fixes for TradeSkillMaster. Each module has its own " ..
-    "settings page: click the + next to RoboTools TSM Suite in this list.")
+  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page: click the + " ..
+    "next to RoboTools TSM Suite in this list.")
 
   -- Getting started: one row per step (modules that are on), a ✓ when done
   anchor = page:Header(anchor, "Getting started")
@@ -270,7 +262,7 @@ local function CreateOptions()
 
   -- Shared by every module
   anchor = page:Header(anchor, "Look (all modules)")
-  anchor = page:SliderRow(anchor, "Side panel background", 0.2, 1, 0.05,
+  anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(v) S.db.global.opacity = v end,
     UI.RelayoutPanels)
@@ -287,14 +279,9 @@ local function CreateOptions()
     function() return S.db.global.minimap.hide end,
     SetMinimapHidden, function() end)
 
-  -- One profile for every module: each module's per-realm settings (like Group Mail Fix's alts)
-  -- follow the profile picked here
-  anchor = page:ProfileSection(anchor, "Every module's realm-specific settings (like Group Mail Fix's alts and " ..
-    "Do Not Mail groups) follow this profile.")
-
   anchor = page:Header(anchor, "Help")
-  anchor = page:Text(anchor, "Type /robotools (or /rts) for commands. Found a bug? Report it at " ..
-    "github.com/RoboToolsDev/robotools-addons/issues and paste in the error log below.")
+  anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
+    "github.com/RoboToolsDev/robotools-addons/issues with the error log below.")
   local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
   errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
@@ -314,6 +301,26 @@ local function CreateOptions()
   page:Register()
 end
 
+-- Profiles: its own page under the Suite's. One profile for every module: each module's per-realm settings
+-- (like Group Mail Fix's alts) follow the profile picked here. The Suite still owns the list.
+local function CreateProfilesPage()
+  local page = Options.NewPage(S, {
+    title = "Profiles",
+    parent = S.page,
+    noSave = true,
+    popupPrefix = "ROBOTOOLS",
+    profileText = {
+      copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
+        .. "like Group Mail Fix's alts.",
+      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, like Group Mail Fix's alts.",
+    },
+  })
+  S.profilesPage = page
+  page:ProfileSection(page.title, "Settings that differ by realm (like Group Mail Fix's alts) follow this profile.",
+    true)
+  page:Register()
+end
+
 -- A turned-off module still gets a child page, saying why it's off
 local function CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page, noSave = true })
@@ -325,6 +332,7 @@ end
 
 function S:OnEnable()
   CreateOptions()
+  CreateProfilesPage()
   CreateMinimapButton()
 end
 
