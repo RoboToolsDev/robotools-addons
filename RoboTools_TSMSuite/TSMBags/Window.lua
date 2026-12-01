@@ -12,6 +12,7 @@ local UI, Theme, TSM = Core.UI, Core.Theme, Core.TSM
 local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local COLS = 12
+local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local GRID_W = COLS * CELL - GAP
 local PAD, ROW_H, TOP_H, BOTTOM_H, HEADER_H, SECTION_GAP = 10, 24, 34, 30, 16, 12
 local W = GRID_W + PAD * 2 + 10 -- room on the right for the scrollbar
@@ -140,8 +141,10 @@ local function ApplySearch(b, item)
 end
 
 -- ============================================================================
--- Layout: sections packed left to right, each a header over a grid; a section wider than what's left on
--- the line starts a new line. The empty slots come last. Returns the content height.
+-- Layout: every square sits on one shared column grid, so they're all the same distance apart. Sections
+-- are packed left to right in the player's order, each a header over its squares; a section that doesn't
+-- fit in the columns left on the line starts a new line. A small section (Keys) gets its own line and
+-- smaller squares. Returns the content height.
 -- ============================================================================
 
 local function Header(i)
@@ -158,41 +161,51 @@ end
 local function Layout(scan, order)
   local sections = M.Sections()
   local blocks = {}
-  for i, keys in ipairs(order) do
-    if #keys > 0 then blocks[#blocks + 1] = { label = sections[i].label, keys = keys } end
+  for i, s in ipairs(sections) do
+    local keys = s.empty and scan.empty or order[i]
+    if keys and #keys > 0 then blocks[#blocks + 1] = { label = s.label, keys = keys, small = s.small } end
   end
-  if #scan.empty > 0 then blocks[#blocks + 1] = { label = M.EMPTY_LABEL, keys = scan.empty } end
 
-  local x, y, lineH, used = 0, 0, 0, {}
+  local col, y, lineH, used = 0, 0, 0, {}
+  local function NewLine()
+    if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
+  end
   for n, block in ipairs(blocks) do
     local keys = block.keys
-    local cols = math.min(#keys, COLS)
-    local blockW = cols * CELL - GAP
-    if x > 0 and x + blockW > GRID_W then
-      x, y, lineH = 0, y - lineH - SECTION_GAP, 0
+    local scale = block.small and SMALL or 1
+    local cell = CELL * scale
+    local cols
+    if block.small then
+      NewLine()
+      cols = math.max(1, math.floor((GRID_W + GAP * scale) / cell))
+    else
+      cols = math.min(#keys, COLS)
+      if col + cols > COLS then NewLine() end
     end
+    local x = col * CELL
     local h = Header(n)
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", win.child, "TOPLEFT", x, y)
-    h:SetWidth(math.max(blockW, CELL - GAP))
+    h:SetWidth(block.small and GRID_W or (cols * CELL - GAP))
     h:SetText(block.label)
     h:Show()
     for k, key in ipairs(keys) do
       local item = scan.byKey[key]
       local bag, slot = key:match("^(-?%d+):(%d+)$")
       local b = Button(tonumber(bag), tonumber(slot))
-      local col, row = (k - 1) % cols, math.floor((k - 1) / cols)
+      local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
+      b:SetScale(scale)
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", win.child, "TOPLEFT", x + col * CELL, y - HEADER_H - row * CELL)
+      -- (a scaled button's offsets are in its own scale)
+      b:SetPoint("TOPLEFT", win.child, "TOPLEFT", (x + c * cell) / scale, (y - HEADER_H - r * cell) / scale)
       UpdateButton(b)
       ApplySearch(b, item)
       b:Show()
       used[key] = true
     end
     local rows = math.ceil(#keys / cols)
-    lineH = math.max(lineH, HEADER_H + rows * CELL - GAP)
-    x = x + blockW + SECTION_GAP
-    if cols == COLS then x = GRID_W end -- a full-width section ends its line
+    lineH = math.max(lineH, HEADER_H + rows * cell - GAP * scale)
+    col = block.small and COLS or (col + cols)
   end
   for i = #blocks + 1, #headers do headers[i]:Hide() end
   for key, b in pairs(buttons) do
@@ -211,10 +224,50 @@ local function FooterText(scan)
   return free
 end
 
-local function Money()
-  local copper = GetMoney and GetMoney() or 0
+local function MoneyText(copper)
   if GetMoneyString then return GetMoneyString(copper, true) end
   return TSM.Money(copper)
+end
+
+local function Money()
+  return MoneyText(GetMoney and GetMoney() or 0)
+end
+
+-- Gold on every character of this realm + faction (from TSM's saved data; this character's is live):
+-- realmFaction, { { name, copper, me }, ... } richest first (characters with none left out), total
+function M.Gold()
+  local rf, me = Core.RealmFaction(), Core.PlayerFullName()
+  local live = GetMoney and GetMoney() or nil
+  local list, found = {}, false
+  for _, c in ipairs(TSM.CharacterGold(rf)) do
+    if c.name == me then
+      found = true
+      list[#list + 1] = { name = c.name, copper = live or c.copper, me = true }
+    elseif c.copper > 0 then
+      list[#list + 1] = { name = c.name, copper = c.copper }
+    end
+  end
+  if not found and live then list[#list + 1] = { name = me, copper = live, me = true } end
+  table.sort(list, function(a, b)
+    if a.copper ~= b.copper then return a.copper > b.copper end
+    return a.name < b.name
+  end)
+  local total = 0
+  for _, c in ipairs(list) do total = total + c.copper end
+  return rf, list, total
+end
+
+local function GoldTooltip(tt)
+  local rf, list, total = M.Gold()
+  tt:AddLine("Gold on " .. rf)
+  for _, c in ipairs(list) do
+    if c.me then
+      tt:AddDoubleLine(c.name, MoneyText(c.copper), 1, 0.82, 0, 1, 1, 1)
+    else
+      tt:AddDoubleLine(c.name, MoneyText(c.copper), 1, 1, 1, 1, 1, 1)
+    end
+  end
+  tt:AddDoubleLine("Total", MoneyText(total), 1, 0.82, 0, 1, 1, 1)
 end
 
 -- Redraws from the bags. sort = re-sort (else items keep their spots). fit = size the window to the content
@@ -351,8 +404,18 @@ local function CreateWindow()
   -- Bottom: free slots and your gold
   win.free = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.free:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, 12)
-  win.money = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.money:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, 12)
+  -- Your gold; hover: every character's on this realm + faction
+  local gold = CreateFrame("Frame", nil, win)
+  gold:SetSize(220, 20)
+  gold:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, 8)
+  gold:EnableMouse(true)
+  win.money = Theme.Text(gold:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.money:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
+  gold:SetScript("OnEnter", function(self)
+    Core.Tooltip.Show(self, GoldTooltip, { module = M, context = "showing your gold" })
+  end)
+  gold:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  win.goldTile = gold
 
   -- Closing clears the search, so the bags always open showing everything
   win:SetScript("OnHide", function() SetSearch("") end)
@@ -462,6 +525,9 @@ function M.EnableBags()
       if b:IsShown() then UpdateButton(b) end
     end
   end, "updating item cooldowns")
+  M:RegisterEvent("EQUIPMENT_SETS_CHANGED", function()
+    if M.IsOpen() then M.Refresh(true) else M.dirty = true end
+  end, "updating your equipment sets")
   M:RegisterEvent("PLAYER_MONEY", function()
     if M.IsOpen() then win.money:SetText(Money()) end
   end, "updating your gold")
