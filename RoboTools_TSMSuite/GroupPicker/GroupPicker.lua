@@ -1,5 +1,5 @@
--- Group Picker (RoboTools TSM Suite module): Ctrl+Shift+right-click an item and pick its TSM group from a menu
--- of your group tree. While Ctrl+Shift is held over a bag or bank item, its tooltip shows only the group
+-- Group Picker (RoboTools TSM Suite module): Ctrl+Alt+right-click an item and pick its TSM group from a menu
+-- of your group tree. While Ctrl+Alt is held over a bag or bank item, its tooltip shows only the group
 -- (focus mode). (Not Alt: other addons take Alt+right-click on bag items, like OneForAll's junk list.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
@@ -26,7 +26,7 @@ local TSM = Core.TSM
 
 -- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
 -- here for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
-local KEYS_TEXT = "Ctrl+Shift"
+local KEYS_TEXT = "Ctrl+Alt"
 
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
