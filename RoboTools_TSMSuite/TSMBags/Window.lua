@@ -14,13 +14,14 @@ local BUTTON, GAP = 37, 4
 local CELL = BUTTON + GAP
 local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, 24, 16, 12
--- The top and bottom bands mirror each other, so the dark space above the first box and below the last one
--- is the same: edge (12px, room to grab and drag the window), a 24px row (top: search + buttons; bottom:
--- free slots, a warning, gold), an 8px gap to the boxes.
-local EDGE, ROW_GAP = 12, 8
-local ROW_TOP = EDGE -- the top row's distance from the top edge
-local BAND = EDGE + ROW_H + ROW_GAP -- each band: where the sections start / end
-local TOP_BAND = BAND
+-- Top: a title bar (the window's name, settings, close; the rest of it is open, to grab and drag the window),
+-- then the search row (search, Buy tab on the bank, Sort), then the boxes. Bottom: a row with free slots, a
+-- warning and gold. Each row 24px, 12px from the edge, 8px from the boxes.
+local EDGE, ROW_GAP, ROWS_GAP = 12, 8, 6
+local TITLE_TOP = EDGE -- the title bar's distance from the top edge
+local SEARCH_TOP = EDGE + ROW_H + ROWS_GAP -- the search row's
+local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
+local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
@@ -482,7 +483,7 @@ function View:UpdateTopRow()
   local canBuy = buy ~= nil and M.CanBuyBankTab()
   if buy then buy:SetShown(canBuy) end
   win.search:ClearAllPoints()
-  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -ROW_TOP)
+  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
   win.search:SetPoint("RIGHT", canBuy and buy or win.sort, "LEFT", -6, 0)
 end
 
@@ -571,16 +572,21 @@ end
 
 function View:CreateTopRow()
   local win, view = self.win, self
-  -- Right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest. All one line.
+  -- Title bar: the window's name on the left, settings + close on the right, open space between (grab it to
+  -- drag the window)
+  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(TITLE_TOP + ROW_H / 2))
+  win.title:SetText(self.spec.title)
   win.close = UI.IconButton(win, ROW_H, "close", nil, nil, M)
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -ROW_TOP)
+  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -TITLE_TOP)
   win.close:SetScript("OnClick", function() view:Close() end)
   win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open TSM Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening TSM Bags' settings", function() M.OpenSettings() end))
+  -- Search row, right to left: Sort, (bank: Buy tab); the search box takes the rest
   win.sort = UI.Button(win, 64, ROW_H)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+  win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Refresh(true) end))
   win.sort:HookScript("OnEnter", function(b)
     Core.Tooltip.Show(b, function(tt)
@@ -748,9 +754,9 @@ local function EndBankVisit()
   end
 end
 
-M.bags = M.NewView({ key = "bags", frameName = "RoboToolsTSMBags", pointKey = "point",
+M.bags = M.NewView({ key = "bags", title = "Bags", frameName = "RoboToolsTSMBags", pointKey = "point",
   defaultPoint = { "BOTTOMRIGHT", -60, 120 } })
-M.bank = M.NewView({ key = "bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
+M.bank = M.NewView({ key = "bank", title = "Bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
   defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
