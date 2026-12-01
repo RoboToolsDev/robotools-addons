@@ -19,6 +19,8 @@ Core.Theme = Theme
 
 -- ============================================================================
 -- OKLCH -> sRGB (ported from LibTSMUtil UI/OKLCH.lua)
+-- Copyright (c) 2019-present TradeSkillMaster LLC (https://tradeskillmaster.com). MIT License: the same
+-- terms as this addon's own LICENSE file.
 -- ============================================================================
 
 local DEG_TO_RAD = math.pi / 180

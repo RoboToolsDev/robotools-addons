@@ -1,6 +1,6 @@
 -- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Alt+right-click an item), and the small
--- group box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through GroupPicker.lua
--- (the module's logic); this file never touches TSM.
+-- group box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
+-- GroupPicker.lua (the module's logic); this file never touches TSM.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.GroupPicker
@@ -59,7 +59,9 @@ local function CreateBar()
   bar.cancel = UI.Button(bar, half)
   bar.cancel:SetText("Cancel moves")
   bar.cancel:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -10, 10)
-  bar.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function() M.CancelPending() end))
+  bar.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
+    M.CancelPending()
+  end))
   local function Tip(btn, lines)
     btn:HookScript("OnEnter", function(self)
       Core.Tooltip.Show(self, function(tt)
@@ -367,9 +369,9 @@ local function CreateFocus()
   M.focus = focus
 end
 
-local focusSig -- what the box shows now, so the client's tooltip refreshes (~5 a second) don't redo it
--- The frame the box was placed by (GameTooltip's owner then). The client's refreshes hide and re-show the
--- tooltip on the same owner; the box stays put through them (no hide, no re-anchor), so it never jitters.
+-- The client refreshes an item tooltip about 5 times a second, hiding and re-showing it on the same owner. The
+-- box stays put through those refreshes (no hide, no re-anchor), so it never jitters. Three things do that:
+local focusSig -- what the box shows now, so a refresh for the same item and group redraws nothing
 local tooltipHid -- GameTooltip hid since the box was last confirmed; if nothing re-shows it this frame, the box goes
 -- Where the box was last placed: { link, corner, x, y, at }. The box is pinned to that screen spot (not hung off
 -- the item or the normal tooltip, which can move with the cursor), and reused when the same item comes back
@@ -443,9 +445,10 @@ local function ShowFocus(link)
 end
 
 -- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
--- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits somewhere else, so while
--- our box is up they line up against it instead: on its side away from the item, along the same edge.
--- The game re-places them whenever the tooltip refreshes, so this runs every frame the box is up.
+-- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits
+-- somewhere else, so while our box is up they line up against it instead: on its side away from the item,
+-- along the same edge. The game re-places them whenever the tooltip refreshes, so this runs every frame the
+-- box is up.
 local COMPARE_GAP = 2
 local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
 local placingTips = false -- (our own SetPoint calls don't re-trigger the hook below)
@@ -560,7 +563,8 @@ end
 -- ============================================================================
 
 -- Added at load time, so a turned-off module's command can still say it's off
-ns.Suite.AddDevCommand("group", M, "Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
+ns.Suite.AddDevCommand("group", M,
+  "Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
   function() M.ToggleDebug() end)
 
 function M.EnableUI()

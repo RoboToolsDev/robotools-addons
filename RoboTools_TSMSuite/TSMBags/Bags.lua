@@ -1,8 +1,8 @@
--- RoboTools Bags (RoboTools TSM Suite module; key and folder TSMBags): your bags (and your bank, in the same window design) with
--- quick-access sections on top (Equipment, DNS, the
--- AH / Disenchant / Vendor flags, ...) and an "All items" grid below that always shows every slot in its real
--- bag spot, so nothing shifts when you sell or loot. Items shown in an open section above are dimmed in All
--- items; fold a section (click its header) and its items show normally down there again.
+-- RoboTools Bags (RoboTools TSM Suite module; key and folder TSMBags): your bags (and your bank, in the same
+-- window design) with quick-access sections on top (Equipment, DNS, the AH / Disenchant / Vendor flags, ...)
+-- and an "All items" grid below that always shows every slot in its real bag spot, so nothing shifts when you
+-- sell or loot. Items shown in an open section above are dimmed in All items; fold a section (click its
+-- header) and its items show normally down there again.
 -- It's only a view: items never move in your real bags, so sorting is instant. Blizzard's own item buttons
 -- (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail attach, splitting and dragging
 -- work like the default bags (an item shown twice has two buttons for the same slot; both work).
@@ -10,7 +10,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
+local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
@@ -191,7 +191,9 @@ local function InGroups(path, groups)
   return false
 end
 
-local GEAR = { [2] = true, [4] = true } -- Weapon, Armor
+-- Blizzard's item class IDs (Enum.ItemClass) this module names
+local CLASS_WEAPON, CLASS_ARMOR, CLASS_QUEST, CLASS_KEY = 2, 4, 12, 13
+local GEAR = { [CLASS_WEAPON] = true, [CLASS_ARMOR] = true }
 
 -- Whether this character can disenchant (knows Enchanting's Disenchant spell). Read each time the bags are
 -- arranged, so learning Enchanting shows up right away.
@@ -272,8 +274,8 @@ end
 
 -- Blizzard item class IDs (Enum.ItemClass) in the order they're shown
 local CLASS_ORDER = {
-  [2] = 1, -- Weapon
-  [4] = 2, -- Armor
+  [CLASS_WEAPON] = 1,
+  [CLASS_ARMOR] = 2,
   [0] = 3, -- Consumable (food, potions, flasks...)
   [3] = 4, -- Gem
   [8] = 5, -- Item Enhancement
@@ -285,8 +287,8 @@ local CLASS_ORDER = {
   [1] = 10, -- Container
   [6] = 11, -- Projectile
   [11] = 11, -- Quiver
-  [12] = 12, -- Quest
-  [13] = 13, -- Key
+  [CLASS_QUEST] = 12,
+  [CLASS_KEY] = 13,
   [15] = 14, -- Miscellaneous
   [17] = 15, -- Battle Pet
 }
@@ -310,15 +312,15 @@ end
 -- Every bag the window shows: backpack, bags, reagent bag, keyring (where the client has them)
 function M.BagIDs()
   local ids = {}
-  local reagent = Constants and Constants.InventoryConstants and Constants.InventoryConstants.NumReagentBagSlots or 0
-  for bag = 0, (NUM_BAG_SLOTS or 4) + reagent do ids[#ids + 1] = bag end
+  for bag = 0, Item.LastBag() do ids[#ids + 1] = bag end
   if Enum and Enum.BagIndex and Enum.BagIndex.Keyring then ids[#ids + 1] = Enum.BagIndex.Keyring end
   return ids
 end
 
+-- The reagent bag sits after the normal bags (the last bag ID, where the client has one)
 function M.IsReagentBag(bag)
-  local reagent = Constants and Constants.InventoryConstants and Constants.InventoryConstants.NumReagentBagSlots or 0
-  return reagent > 0 and bag > (NUM_BAG_SLOTS or 4) and bag <= (NUM_BAG_SLOTS or 4) + reagent
+  local lastBag = Item.LastBag()
+  return bag <= lastBag and bag > lastBag - Item.ReagentBagCount()
 end
 
 function M.IsKeyring(bag)
@@ -350,7 +352,7 @@ local function ItemFromSlot(bag, slot, info, order)
     classID, subclassID = c, s
   end
   local itemString = TSM.ItemString(link)
-  local isQuest = classID == 12
+  local isQuest = classID == CLASS_QUEST
   if not isQuest and C_Container.GetContainerItemQuestInfo then
     local q = C_Container.GetContainerItemQuestInfo(bag, slot)
     isQuest = type(q) == "table" and (q.isQuestItem or q.questID) and true or false
@@ -361,7 +363,7 @@ local function ItemFromSlot(bag, slot, info, order)
     name = (link:match("%[(.-)%]") or ""):lower(),
     classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
     isBound = info.isBound and true or false, isQuest = isQuest,
-    isKey = classID == 13 or M.IsKeyring(bag),
+    isKey = classID == CLASS_KEY or M.IsKeyring(bag),
     group = itemString and TSM.GroupPath(itemString) or nil,
     order = order,
   }

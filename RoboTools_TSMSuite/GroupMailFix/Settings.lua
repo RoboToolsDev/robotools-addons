@@ -209,8 +209,8 @@ end
 function M.IsOwnCharacter(name)
   local mine = Core.TSM.Characters(Core.RealmFaction())
   if not mine then return nil end
-  name = strtrim(name or ""):match("^[^%-]+") -- (a "Name-Realm" typed in counts as Name)
-  return mine[strtrim(name or ""):lower()] == true
+  local character = strtrim(name or ""):match("^[^%-]+") or "" -- (a "Name-Realm" typed in counts as Name)
+  return mine[strtrim(character):lower()] == true
 end
 
 -- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking

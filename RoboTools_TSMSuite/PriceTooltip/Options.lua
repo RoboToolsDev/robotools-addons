@@ -278,7 +278,7 @@ local function LineRow(i)
     end
     return list
   end
-  local formatDD, formatUpdate, ddX = Options.ProfileDropdown(row, 110, "", row.formatList,
+  local formatDD, formatUpdate, ddX = Options.Dropdown(row, 110, "", row.formatList,
     function(name) return row.entry and FORMAT_NAMES[row.entry.format] == name end,
     row.pickFormat)
   formatDD:SetPoint("LEFT", source, "RIGHT", 6 + ddX, 0)
@@ -440,7 +440,7 @@ local function CreateOptions()
       Changed()
     end)
   end
-  showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
+  showDD, showUpdate, ddX = Options.Dropdown(panel, 260, "",
     function()
       local list = {}
       for _, key in ipairs(M.SHOW_ORDER) do list[#list + 1] = M.SHOW[key] end

@@ -1,6 +1,7 @@
 -- Quick Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
 -- (what Apply changes, then Apply) under Getting started; then Share (export / import a setup) and Backups
--- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI. Keep the player-facing text short.
+-- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI.
+-- Keep the player-facing text short.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
@@ -33,16 +34,17 @@ function M.PreviewText(snap)
   if p.total == 0 then return "Already applied. Nothing to change." end
   local lines = { GOLD .. "Will change:|r" }
   local function Line(n, what, detail)
-    if n > 0 then lines[#lines + 1] = "- " .. Plural(n, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "") end
+    if n == 0 then return end
+    lines[#lines + 1] = "- " .. Plural(n, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
   end
-  local function Replaced(new, replaced)
+  local function Replaced(replaced)
     if #replaced == 0 then return nil end
     return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", Names(replaced))
   end
-  Line(p.sources.new + #p.sources.replaced, "custom source", Replaced(p.sources.new, p.sources.replaced))
+  Line(p.sources.new + #p.sources.replaced, "custom source", Replaced(p.sources.replaced))
   Line(p.groups.new, "new group")
   Line(p.items.new + p.items.moved, "grouped item", p.items.moved > 0 and (p.items.moved .. " move") or nil)
-  Line(p.operations.new + #p.operations.replaced, "operation", Replaced(p.operations.new, p.operations.replaced))
+  Line(p.operations.new + #p.operations.replaced, "operation", Replaced(p.operations.replaced))
   Line(#p.settings.changed + (p.gathering and 1 or 0) + (p.formats > 0 and 1 or 0), "setting")
   lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
   return table.concat(lines, "\n")
@@ -153,9 +155,7 @@ function M.ShowImportWindow()
       w.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
         tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
       w.apply:Show()
-      -- (the same upgraded copy the summary was made from, so "Nothing to change" always means greyed out)
-      local data = M.UpgradeSnapshot(snap)
-      w.apply:SetEnabled((data ~= nil and M.Check() and M.Preview(data).total > 0) and true or false)
+      w.apply:SetEnabled(M.HasChanges(snap)) -- ("Nothing to change" always means greyed out)
     end))
     w.apply:SetScript("OnClick", function()
       if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
@@ -189,8 +189,7 @@ local function BuildPreferred(page, anchor)
   page:Loader(function()
     info:SetText(M.InfoText())
     preview:SetText(M.PreviewText())
-    local data = M.UpgradeSnapshot(ns.QuickSetupData)
-    local todo = (data ~= nil and M.Check() and M.Preview(data).total > 0) and true or false
+    local todo = M.HasChanges()
     applyBtn:SetEnabled(todo)
     Options.Glow(applyBtn, todo) -- (glows while there's something to apply, like a setup step still to do)
   end)
@@ -215,7 +214,8 @@ local function BuildShareAndBackups(page, anchor)
   local importBtn = Options.SmallButton(page.panel, "Import a setup", 160)
   importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 8, 0)
   importBtn:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
-  Options.AddTip(importBtn, "Import a setup", "Paste a setup string from a friend. You see what it changes before applying.")
+  Options.AddTip(importBtn, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
+    "before applying.")
   page.exportBtn, page.importBtn = exportBtn, importBtn
   -- (export and import each open their own window; nothing about them stays on the page)
 
@@ -241,7 +241,7 @@ local function BuildShareAndBackups(page, anchor)
   -- full line (name, date, TSM version) shows underneath.
   local picked = 1 -- index into the saves; a new backup lands at 1
   local function Saves() return M.db.global.saves end
-  local pickDD, pickUpdate, ddX = Options.ProfileDropdown(page.panel, BACKUP_LIST_WIDTH, "",
+  local pickDD, pickUpdate, ddX = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local list = {}
       for i, save in ipairs(Saves()) do
@@ -260,16 +260,21 @@ local function BuildShareAndBackups(page, anchor)
   pickLabel:SetText("Saved backups")
   pickDD:SetPoint("LEFT", pickLabel, "RIGHT", 8 + ddX, 0)
   page.backupLabel = pickLabel
+  -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
+  local BACKUP_ACTIONS = {
+    { key = "restore", label = "Restore", popup = "ROBOTOOLS_QS_RESTORE" },
+    { key = "rename", label = "Rename", popup = "ROBOTOOLS_QS_RENAME" },
+    { key = "delete", label = "Delete", popup = "ROBOTOOLS_QS_DELETE" },
+  }
   local buttons, prev = {}, pickDD
-  for _, act in ipairs({ { "restore", "Restore", "ROBOTOOLS_QS_RESTORE" }, { "rename", "Rename", "ROBOTOOLS_QS_RENAME" },
-    { "delete", "Delete", "ROBOTOOLS_QS_DELETE" } }) do
-    local b = Options.SmallButton(page.panel, act[2], BACKUP_BUTTON_WIDTH)
+  for _, action in ipairs(BACKUP_ACTIONS) do
+    local b = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
     b:SetPoint("LEFT", prev, "RIGHT", prev == pickDD and 8 or 4, 0)
     b:SetScript("OnClick", function()
       local save = Saves()[picked]
-      if save then StaticPopup_Show(act[3], tostring(save.label), nil, picked) end
+      if save then StaticPopup_Show(action.popup, tostring(save.label), nil, picked) end
     end)
-    buttons[act[1]], prev = b, b
+    buttons[action.key], prev = b, b
   end
   local pickedLine = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
   pickedLine:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", 0, -42)
@@ -300,7 +305,9 @@ local function BuildShareAndBackups(page, anchor)
   page:Loader(function()
     local lines = {}
     local was = M.TSMChangedSince()
-    if was then lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was) end
+    if was then
+      lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was)
+    end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
     backupsNote:SetText(table.concat(lines, "\n"))
     ShowPicked()

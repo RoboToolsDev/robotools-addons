@@ -187,7 +187,9 @@ local function UpdateButton(b)
     end
   end
   Call(b, "UpdateItemContextMatching")
-  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1) end
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then
+    b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1)
+  end
 end
 
 -- A darkened square (shown in a section above, or a search miss) is just the dark item: no new-item glow,
@@ -748,8 +750,8 @@ function View:CreateTopRow()
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Refresh(true) end))
-  win.sort:HookScript("OnEnter", function(b)
-    Core.Tooltip.Show(b, function(tt)
+  win.sort:HookScript("OnEnter", function(button)
+    Core.Tooltip.Show(button, function(tt)
       tt:AddLine("Sort", Theme.Color("accent"))
       local r, g, b = Theme.RGB("text")
       tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b, true)
@@ -910,10 +912,14 @@ local function EndBankVisit()
   end
 end
 
-M.bags = M.NewView({ key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags", pointKey = "point",
-  defaultPoint = { "BOTTOMRIGHT", -60, 120 } })
-M.bank = M.NewView({ key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
-  defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit })
+M.bags = M.NewView({
+  key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags",
+  pointKey = "point", defaultPoint = { "BOTTOMRIGHT", -60, 120 },
+})
+M.bank = M.NewView({
+  key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true,
+  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit,
+})
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
 -- The bags window, by name (the rest of the module, the options page and the tests use these)
@@ -1019,7 +1025,8 @@ function M.EnableBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)
   local function Hook(name, fn)
-    if type(_G[name]) == "function" and hooksecurefunc then hooksecurefunc(name, Core.Guard(M, "opening your bags", fn)) end
+    if type(_G[name]) ~= "function" or not hooksecurefunc then return end
+    hooksecurefunc(name, Core.Guard(M, "opening your bags", fn))
   end
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)

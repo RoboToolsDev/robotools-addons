@@ -241,7 +241,9 @@ end
 function UI.Box(f, alpha, fill, edge, radius, square)
   if not f.SetBackdrop then return end
   if edge == nil then edge = "border" end
-  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square }
+  local box = {
+    alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square,
+  }
   Theme.boxes[f] = box
   ApplyBox(f, box)
 end
@@ -313,9 +315,15 @@ end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
-UI.ICONS = { caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
+UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 sheet
+  caretDown = { 40, 54, 160, 174 },
+  caretRight = { 40, 54, 176, 190 },
+  check = { 40, 54, 208, 222 },
   search = { 236, 250, 72, 86 },
-  close = { 56, 70, 144, 158 }, configure = { 56, 70, 160, 174 } }
+  close = { 56, 70, 144, 158 },
+  configure = { 56, 70, 160, 174 },
+}
+local ICON_SHEET_SIZE = 256
 
 -- A square box button with one of TSM's icons in the middle (like the X on TSM's windows). tip = its
 -- tooltip title, tipText = a line under it. module = M, for error messages.
@@ -356,7 +364,8 @@ local icons = setmetatable({}, { __mode = "k" }) -- texture -> its role
 function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
   tex:SetTexture(UI.ICON_FILE)
-  tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
+  local sheet = ICON_SHEET_SIZE
+  tex:SetTexCoord(c[1] / sheet, c[2] / sheet, c[3] / sheet, c[4] / sheet)
   tex:SetSize(SIZE.icon, SIZE.icon)
   tex.icon = name
   icons[tex] = role or "text"
@@ -367,7 +376,7 @@ Theme.OnRefresh(function()
 end)
 
 -- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
--- (TSM's checkmark on the choice). A pick, Esc-less click anywhere else, or hiding the box closes it.
+-- (TSM's checkmark on the choice). A pick, a click anywhere else, or hiding the box closes it.
 -- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
 -- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
 local DD_ROW_H = SIZE.button
@@ -478,7 +487,8 @@ function UI.SearchBox(parent, opts)
     clear:SetShown(not empty)
   end
   local function Changed()
-    if opts.onChange then Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "") end
+    if not opts.onChange then return end
+    Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "")
   end
   function box:SetSearch(text)
     self:SetText(text or "")
@@ -519,8 +529,8 @@ end
 local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows
 
 -- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
--- ~10px on its right for the scrollbar. TSM-style scrollbar: a thin thumb in the theme's outline color
--- (lighter while hovered); the mouse wheel scrolls.
+-- Theme.SIZE.gutter on its right for the scrollbar (UI.ListWidth works the width out). TSM-style scrollbar:
+-- a thin thumb in the theme's outline color (lighter while hovered); the mouse wheel scrolls.
 function UI.ScrollList(parent, width)
   local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
@@ -631,12 +641,16 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
+-- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
+-- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
+local TOGGLE_W, TOGGLE_H = 18, 40
+
 -- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
 -- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
 -- messages.
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
-  toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
+  toggle:SetSize(TOGGLE_W, TOGGLE_H) -- placed by UI.ApplyCollapsed
   toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
   toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
@@ -653,10 +667,6 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   end)
   return toggle
 end
-
--- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
--- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
-local TOGGLE_W, TOGGLE_H = 18, 40
 
 -- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
 -- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
@@ -769,21 +779,24 @@ function UI.RelayoutPanels()
 end
 
 -- ============================================================================
+-- Reload: every UI reload goes through UI.Reload.
+-- ============================================================================
+
+-- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
+-- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
+-- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
+function UI.Reload(frame)
+  if frame and frame.Hide then frame:Hide() end
+  ReloadUI()
+end
+
+-- ============================================================================
 -- Confirm popup: the game's yes / no box, set up once under `name`; show it with
 -- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
-
--- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
--- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
--- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
--- Every reload goes through this.
-function UI.Reload(frame)
-  if frame and frame.Hide then frame:Hide() end
-  ReloadUI()
-end
 
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}

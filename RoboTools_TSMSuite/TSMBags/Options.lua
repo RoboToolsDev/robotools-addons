@@ -33,7 +33,7 @@ function M.CreateOptions()
       update()
     end)
   end
-  dd, update, ddX = Options.ProfileDropdown(page.panel, 260, "",
+  dd, update, ddX = Options.Dropdown(page.panel, 260, "",
     function() return labels end,
     function(label) return M.SORT_LABELS[M.SortMode()] == label end,
     PickSort)

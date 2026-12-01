@@ -59,10 +59,7 @@ local function Gold(copper)
   local coin = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
   if coin then return coin(copper) end
   if GetMoneyString then return GetMoneyString(copper, true) end
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  return Core.Item.PlainMoney(copper)
 end
 
 -- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),

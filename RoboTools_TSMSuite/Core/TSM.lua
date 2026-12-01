@@ -11,6 +11,10 @@ local Core = ns.Core
 local TSM = {}
 Core.TSM = TSM
 
+-- The TSM version this was built and tested against. Every "TSM changed under us" message names it, so a
+-- bug report shows right away whether a TSM update is the cause.
+TSM.BUILT_FOR = "4.15"
+
 -- Each TSM_API function that's missing or throws is logged once per session (no chat line: the
 -- callers fall back quietly), so a TSM update that changes its API shows up clearly in the error log.
 local reported = {}
@@ -21,11 +25,16 @@ local function Report(name, message)
   Core.Errors.Record("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
 end
 
+local function MissingMessage(name)
+  return ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
+    .. "(this was built for TSM %s)."):format(name, TSM.BUILT_FOR)
+end
+
+-- Calls TSM_API[name](...) safely. Returns true + its results, or false + why it failed.
 local function Call(name, ...)
   local fn = TSM_API and TSM_API[name]
   if not fn then
-    local why = ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
-      .. "(this was built for TSM 4.15)."):format(name)
+    local why = MissingMessage(name)
     Report(name, why)
     return false, why
   end
@@ -153,14 +162,18 @@ function TSM.CustomSourceStrings()
   return out
 end
 
+-- Said when a part of TSM's saved data isn't laid out the way this version expects, before anything is written
+local function NotWhereExpected(what)
+  return ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed.")
+    :format(what, TSM.BUILT_FOR)
+end
+
 -- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
 -- TSM only reads it at load, so a write takes a /reload to show up in TSM.
 function TSM.WritableSources()
   if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then
-    return nil, "TSM doesn't keep its custom sources where this version expects (built for TSM 4.15). Nothing was changed."
-  end
+  if type(sources) ~= "table" then return nil, NotWhereExpected("custom sources") end
   return sources
 end
 
@@ -170,9 +183,7 @@ TSM.FORMATS = { gold = true, number = true, pct = true }
 function TSM.WritableFormats()
   if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
   local formats = TSM.Global("customFormats")
-  if type(formats) ~= "table" then
-    return nil, "TSM doesn't keep its custom source formats where this version expects (built for TSM 4.15). Nothing was changed."
-  end
+  if type(formats) ~= "table" then return nil, NotWhereExpected("custom source formats") end
   return formats
 end
 
@@ -234,11 +245,7 @@ end
 function TSM.Money(copper)
   local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
   if ok and type(text) == "string" then return text end
-  copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  return Core.Item.PlainMoney(copper)
 end
 
 function TSM.GroupPath(itemString)
@@ -261,7 +268,8 @@ end
 local function ReadQueue(list)
   for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
     if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
-      list[#list + 1] = { recipe = recipeString, item = type(itemString) == "string" and itemString or nil, num = num }
+      local item = type(itemString) == "string" and itemString or nil
+      list[#list + 1] = { recipe = recipeString, item = item, num = num }
     end
   end
 end
@@ -270,8 +278,7 @@ end
 function TSM.Queue()
   local list = {}
   if not (TSM_API and TSM_API.CraftingQueueIterator) then
-    Report("CraftingQueueIterator", "TSM_API.CraftingQueueIterator is missing: TradeSkillMaster isn't loaded, "
-      .. "or an update changed its API (this was built for TSM 4.15).")
+    Report("CraftingQueueIterator", MissingMessage("CraftingQueueIterator"))
     return {}
   end
   local ok, err = pcall(ReadQueue, list)
@@ -311,7 +318,7 @@ function TSM.RegisterUICallback(ui, name, fn)
 end
 
 -- ============================================================================
--- Items + chat
+-- Items, bags, money + chat (game helpers that more than one module needs)
 -- ============================================================================
 
 local Item = {}
@@ -320,6 +327,27 @@ Core.Item = Item
 local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
 local MAX_CHAT = 255
+local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
+
+-- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
+function Item.ReagentBagCount()
+  local inventory = Constants and Constants.InventoryConstants
+  return inventory and inventory.NumReagentBagSlots or 0
+end
+
+-- The last bag you carry: bags run from 0 (the backpack) to this, the reagent bag included
+function Item.LastBag()
+  return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
+end
+
+-- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
+function Item.PlainMoney(copper)
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
+  if s > 0 then return ("%ds %dc"):format(s, c) end
+  return ("%dc"):format(c)
+end
 
 -- Icon for an item ID, link or "i:123" item string
 function Item.Icon(item)
