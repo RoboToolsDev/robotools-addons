@@ -308,10 +308,15 @@ end
 -- Saves: your own setup, kept in the Suite's saved settings
 -- ============================================================================
 
+-- Now, in UTC, to the second: "2026-12-01 18:13:45 UTC" (a backup's name and every snapshot's date)
+function M.Stamp()
+  return date and (date("!%Y-%m-%d %H:%M:%S") .. " UTC") or "?"
+end
+
 -- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
 function M.Capture()
   local db = TSMDB() or {}
-  local snap = { format = M.FORMAT, date = date and date("%Y-%m-%d %H:%M") or "?", tsmVersion = M.TSMVersion(),
+  local snap = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
     tsmDBVersion = M.DBVersion(), fields = { settings = {} } }
   for _, field in ipairs(M.FIELDS) do
     local key = M.Key(field)
@@ -337,10 +342,11 @@ local function Trim(saves)
   end
 end
 
--- Saves the current TSM setup; label = its name in the list, auto = made before an Apply / Restore
-function M.Save(label, auto)
+-- Saves the current TSM setup, named for when it was made (UTC, to the second; Rename changes it).
+-- auto = made before an Apply / Restore (those go first when there are too many).
+function M.Save(auto)
   local snap = M.Capture()
-  snap.label = label or "My backup"
+  snap.label = snap.date
   snap.auto = auto and true or nil
   snap.profile = M.Profile()
   local saves = M.db.global.saves
@@ -432,7 +438,7 @@ function M.Apply(snap)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = preferred and M.PREFERRED or ("\"" .. tostring(snap.label or "?") .. "\"")
-  M.Save("Before " .. label, true)
+  M.Save(true)
   local report = { what = "applied", label = label, skipped = {} }
   Write(snap, true, report)
   if preferred then M.db.global.applied = { date = snap.date, at = time and time() or 0 } end
@@ -448,7 +454,7 @@ function M.Restore(index)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = save.label
-  M.Save("Before restoring " .. tostring(label), true)
+  M.Save(true)
   local report = { what = "restored", label = label, skipped = {} }
   Write(snap, false, report)
   M.db.global.report = report

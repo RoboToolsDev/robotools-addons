@@ -68,6 +68,39 @@ local function Safe(page, context, fn, ...)
   return Core.SafeCall(page.M, context, fn, ...)
 end
 
+-- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
+-- Options.Glow(button, on) turns it on / off; made the first time it's turned on.
+local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
+function Options.Glow(button, on)
+  local glow = button.rtGlow
+  if not glow then
+    if not on then return end
+    glow = button:CreateTexture(nil, "BACKGROUND")
+    glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
+    glow:SetTexCoord(0, 0.75, 0, 0.609375)
+    glow:SetBlendMode("ADD")
+    glow:SetVertexColor(Options.RGB("key"))
+    glow:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
+    glow:SetPoint("BOTTOMRIGHT", GLOW.pad, -GLOW.pad)
+    local anim = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
+    if anim and anim.CreateAnimation then
+      anim:SetLooping("BOUNCE")
+      local fade = anim:CreateAnimation("Alpha")
+      if fade then
+        fade:SetFromAlpha(GLOW.alphaLow)
+        fade:SetToAlpha(GLOW.alphaHigh)
+        fade:SetDuration(GLOW.pulse)
+      end
+      glow.anim = anim
+    end
+    button.rtGlow = glow
+  end
+  glow:SetShown(on and true or false)
+  if glow.anim then
+    if on then glow.anim:Play() else glow.anim:Stop() end
+  end
+end
+
 function Options.SmallButton(parent, text, width)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, 22)
