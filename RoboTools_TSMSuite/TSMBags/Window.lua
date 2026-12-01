@@ -517,24 +517,31 @@ function View:Layout(scan, order)
     local keys = block.keys
     local scale = block.small and SMALL or 1
     local cell = CELL * scale
-    local cols
+    local h = self:Header(n)
+    h.text:SetText(block.label)
+    -- Columns the full header needs (arrow + name), so a short section never cuts its name off
+    local textW = h.text.GetStringWidth and h.text:GetStringWidth()
+    if type(textW) ~= "number" or textW <= 0 then textW = #block.label * 6.5 end
+    local labelCols = math.min(COLS, math.max(1, math.ceil((textW + 16 + GAP) / CELL)))
+    local cols, span -- cols: squares per row; span: columns the block takes on its line (at least its name)
     if block.small or block.area == "all" then -- their own line(s)
       NewLine()
       cols = block.small and math.max(1, math.floor((GRID_W + GAP * scale) / cell)) or COLS
-    elseif block.folded then -- room for the header
-      cols = math.min(COLS, math.max(2, math.ceil((#block.label * 6 + 16) / CELL)))
-      if col + cols > COLS then NewLine() end
+      span = COLS
+    elseif block.folded then -- just the header
+      cols = labelCols
+      span = labelCols
+      if col + span > COLS then NewLine() end
     else
       cols = math.min(#keys, COLS)
-      if col + cols > COLS then NewLine() end
+      span = math.max(cols, labelCols)
+      if col + span > COLS then NewLine() end
     end
     local x = UNIT_PAD + col * CELL
-    local h = self:Header(n)
     h.unitKey = block.unit.key
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", child, "TOPLEFT", x, y)
-    h:SetWidth(block.small and GRID_W or (cols * CELL - GAP))
-    h.text:SetText(block.label)
+    h:SetWidth(block.small and GRID_W or (span * CELL - GAP))
     UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
     h:Show()
     for k, key in ipairs(keys) do
@@ -566,7 +573,7 @@ function View:Layout(scan, order)
     -- (a short last row in All items just leaves the rest of that row open)
     local rows = math.ceil(#keys / cols)
     lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
-    col = (block.small or block.area == "all") and COLS or (col + cols)
+    col = (block.small or block.area == "all") and COLS or (col + span)
   end
   FinishUnit()
   for i = holeN + 1, #self.holes do self.holes[i]:Hide() end
