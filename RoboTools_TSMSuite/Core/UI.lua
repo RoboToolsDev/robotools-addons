@@ -764,22 +764,27 @@ function UI.TextWindow(name, opts)
   frame:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
   UI.InputBox(frame)
   local textW = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
-  local scroll, child = UI.ScrollList(frame, textW)
+  local scroll = UI.ScrollList(frame, textW)
   scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", SIZE.pad, -6)
   scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -SIZE.gutter, 6)
-  local box = CreateFrame("EditBox", nil, child)
+  -- The text box itself is what scrolls (the scroll frame's child, like the game's own scrolling text boxes):
+  -- a multi-line box only draws and grows with its text there. Inside another holder frame it stays blank.
+  local box = CreateFrame("EditBox", nil, scroll)
   box:SetMultiLine(true)
   box:SetAutoFocus(false)
   box:SetMaxLetters(0)
-  box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, 0)
   box:SetWidth(textW)
+  scroll:SetScrollChild(box)
   local font = Theme.Font("text")
   if font then box:SetFontObject(font) end
   local function Paint() box:SetTextColor(Theme.Color("text")) end
   Theme.OnRefresh(Paint)
   Paint()
   -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
-  box:SetScript("OnSizeChanged", function(self) UI.SetListHeight(scroll, child, self:GetHeight() or 0) end)
+  box:SetScript("OnSizeChanged", function(self)
+    scroll.contentH = self:GetHeight() or 0 -- (its height is the box's own business: only the scrollbar follows)
+    UI.FitScrollBar(scroll)
+  end)
   box:SetScript("OnCursorChanged", function(_, _, y, _, h)
     local bar, view = scroll.ScrollBar, scroll:GetHeight()
     if not (bar:IsShown() and type(y) == "number" and type(view) == "number") then return end
