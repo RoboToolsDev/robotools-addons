@@ -770,7 +770,7 @@ function View:CreateWindow()
     M.db.global[view.spec.pointKey] = { point, x, y, relPoint }
   end))
   win:Hide()
-  if UISpecialFrames then table.insert(UISpecialFrames, name) end -- Esc closes it
+  UI.CloseOnEscape(name)
 
   self:CreateTopRow()
 

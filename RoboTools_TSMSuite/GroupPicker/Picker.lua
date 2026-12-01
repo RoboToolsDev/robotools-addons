@@ -174,7 +174,6 @@ local function CreatePicker()
   f:Hide()
   f.rowPool = {}
   UI.PopupBox(f)
-  if UISpecialFrames then table.insert(UISpecialFrames, "RoboToolsGroupPicker") end -- Esc closes it
 
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(18, 18)
@@ -220,6 +219,8 @@ local function CreatePicker()
     M.menuOpen = false
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
   end)
+  -- Esc closes the picker by itself first; the bags under it take a second Esc
+  UI.EscapeFirst(f, "RoboToolsGroupPicker")
 end
 
 -- Redraws the tree for the current search and open / closed groups
@@ -387,12 +388,37 @@ local function ShowFocus(link)
   local w = math.max(Width(focus.name), Width(focus.group), Width(focus.note), Width(focus.hint))
   focus:SetSize(math.max(180, w + 42), move and 84 or 66)
   -- By the item (its corner nearest the item), not where the much taller normal tooltip starts
-  if not M.AnchorToItem(focus, GameTooltip.GetOwner and GameTooltip:GetOwner()) then
+  focus.corner = M.AnchorToItem(focus, GameTooltip.GetOwner and GameTooltip:GetOwner())
+  if not focus.corner then
     focus:ClearAllPoints()
     focus:SetPoint("BOTTOMRIGHT", GameTooltip, "BOTTOMRIGHT", 0, 0)
   end
   focus:Show()
   GameTooltip:SetAlpha(0)
+  M.PlaceCompareTooltips()
+end
+
+-- The game's "currently equipped" comparison tooltips (Shift is one of our keys, and Shift shows them on
+-- gear). They hang off the normal tooltip, which is hidden under our box and sits somewhere else, so while
+-- our box is up they line up against it instead: on its side away from the item, along the same edge.
+-- The game re-places them whenever the tooltip refreshes, so this runs every frame the box is up.
+local COMPARE_GAP = 2
+local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+function M.PlaceCompareTooltips()
+  if not (focus and focus:IsShown()) then return end
+  local corner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
+  local edge = corner:find("TOP") and "TOP" or "BOTTOM"
+  local away = corner:find("RIGHT") and "LEFT" or "RIGHT"
+  local toward = away == "LEFT" and "RIGHT" or "LEFT"
+  local nextTo = focus
+  for _, name in ipairs(COMPARE_TOOLTIPS) do
+    local tip = _G[name]
+    if type(tip) == "table" and tip.IsShown and tip:IsShown() then
+      tip:ClearAllPoints()
+      tip:SetPoint(edge .. toward, nextTo, edge .. away, away == "LEFT" and -COMPARE_GAP or COMPARE_GAP, 0)
+      nextTo = tip
+    end
+  end
 end
 
 function M.HideFocus()
@@ -441,8 +467,9 @@ local function FocusOnUpdate()
   elseif not KeysHeld() then
     M.HideFocus()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
-  elseif GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then
-    GameTooltip:SetAlpha(0)
+  else
+    if GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
+    M.PlaceCompareTooltips()
   end
 end
 M.FocusOnUpdate = FocusOnUpdate
