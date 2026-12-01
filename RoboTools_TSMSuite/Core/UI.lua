@@ -782,9 +782,11 @@ end
 -- Reload: every UI reload goes through UI.Reload.
 -- ============================================================================
 
--- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
--- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
--- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
+-- Reloads the UI. Right away, inside the click: the game only lets an addon reload during a real click (put
+-- off even one frame, it's blocked: "Interface action failed because of an AddOn").
+-- frame (optional) = one of OUR OWN frames to hide first (the bar or window whose button was clicked), so it
+-- isn't left on screen while the game reloads. Never the game's popup: from a UI.Confirm accept, call
+-- UI.Reload() with nothing. Hiding the game's popup inside its own accept gets the reload blocked too.
 function UI.Reload(frame)
   if frame and frame.Hide then frame:Hide() end
   ReloadUI()

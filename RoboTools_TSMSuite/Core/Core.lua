@@ -89,7 +89,7 @@ function Core.RealmFaction()
   return (UnitFactionGroup("player") or "?") .. " - " .. Core.RealmName()
 end
 
--- Full character name. Forever characters can have a surname ("Dha Bankha").
+-- Full character name. Forever characters can have a surname ("Firstname Surname").
 function Core.PlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then

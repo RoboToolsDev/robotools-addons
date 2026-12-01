@@ -86,11 +86,12 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
 
 local function Popups()
   local Confirm = Core.UI.Confirm
-  -- Runs apply(popup, data); reloads when it worked, else says why
+  -- Runs apply(popup, data); reloads when it worked, else says why. The reload comes straight away with
+  -- nothing hidden first: this runs inside the game's popup (see UI.Reload).
   local function ApplyThen(apply)
     return function(popup, data)
       local ok, why = apply(popup, data)
-      if ok then Core.UI.Reload(M.importWin) else M:Print(why) end
+      if ok then Core.UI.Reload() else M:Print(why) end
     end
   end
   Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,
