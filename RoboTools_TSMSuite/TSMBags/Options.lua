@@ -21,9 +21,9 @@ function M.CreateOptions()
   anchor = page:Text(anchor,
     "- |cffffd100B|r opens it, like your normal bags. Your bank opens in the same design at the banker.\n" ..
     "- Bank: |cffffd100Buy tab|r on top buys your next bank tab (it asks first).\n" ..
-    "- Sections on top: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your " ..
-    "TSM flag sources), Other, Quest. Click a header to fold it.\n" ..
-    "- |cffffd100All items|r shows every slot in its bag spot. Items in an open section above are dimmed there.\n" ..
+    "- |cffffd100All items|r (on top) shows every slot. Items that are in an open section below are dimmed there.\n" ..
+    "- Sections: Equipment (your equipment sets + soulbound gear), DNS, AH / Disenchant / Vendor (your TSM " ..
+    "flag sources), Other, Quest. Click a header to fold it.\n" ..
     "- Hover your gold to see every character's on this realm and faction.\n" ..
     "- |cffffd100Search|r darkens everything else. |cffffd100Sort|r orders each section by item type.\n" ..
     "|cff999999Items never move in your real bags.|r", nil, -6)
