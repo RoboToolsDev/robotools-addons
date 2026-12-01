@@ -662,7 +662,8 @@ end
 -- ============================================================================
 
 local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
-M.BANK_BAGS_UNIT = { key = "bankbags", label = "Bank bags" } -- its box in the bank window (folds like any other)
+-- Its box in the bank window: first, with small squares like Keys (folds like any other)
+M.BANK_BAGS_UNIT = { key = "bankbags", label = "Bank bags", small = true }
 
 -- Whether this client's bank tabs are bag slots
 function M.BankTabsAreBags()
