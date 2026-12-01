@@ -136,7 +136,13 @@ local function UpdateButton(b)
   Global("ClearItemButtonOverlay", b)
   SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
   local unusable = info ~= nil and M.IsUnusable(b.bag, b.slot, info.hyperlink)
-  if unusable and b.rtUnusable.SetBackdropBorderColor then b.rtUnusable:SetBackdropBorderColor(Theme.RGB("negative")) end
+  if unusable then
+    local r, g, bl = Theme.RGB("negative")
+    local u = b.rtUnusable
+    if u.SetBackdropBorderColor then u:SetBackdropBorderColor(r, g, bl) end
+    u.glow:SetVertexColor(r, g, bl, 0.9)
+    u.tint:SetColorTexture(r, g, bl, 0.3)
+  end
   b.rtUnusable:SetShown(unusable)
   b.rtIsUnusable = unusable
   if not info then
@@ -315,12 +321,21 @@ function View:Button(area, bag, slot)
   end
   outline:Hide()
   b.rtOutline = outline
-  -- A red outline (TSM's red) on gear you can't use
+  -- Gear you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
+  -- tinted) and a see-through layer over the icon. One frame above the item, so it all shows / hides together.
   local unusable = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
   unusable:SetAllPoints()
   if unusable.SetBackdrop then
     unusable:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
   end
+  unusable.glow = unusable:CreateTexture(nil, "BACKGROUND")
+  unusable.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  unusable.glow:SetBlendMode("ADD")
+  unusable.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+  unusable.glow:SetSize(BUTTON * 1.8, BUTTON * 1.8)
+  unusable.tint = unusable:CreateTexture(nil, "ARTWORK")
+  unusable.tint:SetPoint("TOPLEFT", 2, -2)
+  unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
   b.rtUnusable = unusable
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
