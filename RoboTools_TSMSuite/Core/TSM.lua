@@ -361,7 +361,7 @@ end
 -- Has TSM call fn(frame) whenever one of its windows is shown. Returns ok, err.
 ---@param ui string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
----@param fn fun(frame: table)
+---@param fn fun(frame: Frame)
 ---@return boolean ok, string|nil err
 function TSM.RegisterUICallback(ui, name, fn)
   return Call("RegisterUICallback", ui, name, fn)
