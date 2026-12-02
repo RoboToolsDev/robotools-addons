@@ -281,7 +281,11 @@ Options.EnableRow = function(page)
 end
 
 local function CreateOptions()
-  local page = Options.NewPage(S, {})
+  -- Named by the TOC's title when it adds to ours (a test build's "RoboTools TSM Suite (beta)"), so the
+  -- Options list shows which copy this is; otherwise the usual name
+  local tocTitle = Core.Meta("Title")
+  local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
+  local page = Options.NewPage(S, { title = name })
   S.page = page
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
