@@ -134,6 +134,7 @@ end
 
 local PICKER_NAME = "RoboToolsGroupPicker" -- the picker's global frame name (Esc closes windows by name)
 local PICKER_WIDTH = SIZE.panel
+local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name and the X still fit)
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
@@ -191,6 +192,19 @@ local function CreatePicker()
   picker.list, picker.search, picker.rowPool = tree, tree.search, tree.rowPool
   picker.empty, picker.scroll, picker.child = tree.empty, tree.scroll, tree.child
 
+  -- The grip: a new width, and the most the group list grows to (the picker stays as tall as what it shows).
+  -- The Ungroup row counts as always there, so the list's room doesn't jump when the item leaves its group.
+  local frameRoom = SEARCH_TOP + UNGROUP_ROOM + PICKER_EDGE -- the picker's height around its tree
+  picker.applySize = function(width, height)
+    picker:SetWidth(width)
+    picker.ungroup:SetWidth(width - 2 * PICKER_EDGE)
+    tree:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
+  end
+  picker.grip = UI.SavedSizeGrip(picker, PICKER_NAME, { module = M, context = "resizing the group picker",
+    sizes = function() return M.db.global.sizes end, apply = picker.applySize,
+    minWidth = PICKER_MIN_WIDTH, minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
+    defaultWidth = PICKER_WIDTH, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
+
   picker:SetScript("OnHide", function()
     M.pickerOpen = false
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
@@ -221,6 +235,7 @@ function M.OpenPicker(link, owner)
   picker.icon:SetTexture(Core.Item.Icon(itemString))
   picker.title:SetText(link)
   picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
+  picker.applySize(picker.grip:SavedSize()) -- (at the size it was left at)
   picker.list:Open(picker.current) -- your groups as they are now, only the item's branch open
   if not M.AnchorToItem(picker, owner) then
     picker:ClearAllPoints()

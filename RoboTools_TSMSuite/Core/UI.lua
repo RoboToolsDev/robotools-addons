@@ -324,6 +324,7 @@ UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 she
   search = { 236, 250, 72, 86 },
   close = { 56, 70, 144, 158 },
   configure = { 56, 70, 160, 174 },
+  resize = { 188, 202, 60, 74 }, -- the corner grip on TSM's windows
 }
 local ICON_SHEET_SIZE = 256
 
@@ -370,6 +371,215 @@ function UI.CloseButton(parent, onClose, module, context, size)
   local button = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
   button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
   return button
+end
+
+-- ============================================================================
+-- Resize grip: TSM's corner icon in a window's bottom-right corner, the same on every window. Drag it and the
+-- corner follows the mouse (the window's top-left stays put); right-click puts the window back to its default
+-- size, like TSM's. Two kinds:
+--   UI.ResizeGrip(win, opts): resizes win. opts = {
+--     module = M, context = what resizing does ("resizing your bags"),
+--     minWidth, minHeight (the smallest it goes; the largest is what fits on screen),
+--     widthStep, widthBase = width snaps to widthBase + a whole number of widthStep (the bags' item columns),
+--     apply = fn(width, height): sizes the window and lays it out again (default: win:SetSize),
+--     save = fn(width, height) when a drag ends, reset = fn() on a right-click,
+--     canResize = fn() -> false while it can't (combat), tip = the tooltip's first line ("Drag to resize") }
+--   UI.ForwardGrip(win, getTarget, opts): a grip on a panel docked to a TSM window that resizes the TSM window
+--     instead, by handing the drag to that window's own corner (so TSM sizes and saves it its usual way).
+-- Sizes are saved by the window's own module; UI.SavedSizes() is the table the core's own windows use, and
+-- UI.SavedSizeGrip(win, name, opts) is a grip that keeps win's size there under its name.
+-- ============================================================================
+
+local GRIP_SIZE = SIZE.icon -- the grip is just its icon, like TSM's
+local GRIP_LEVELS_ABOVE = 10 -- frame levels above its window, so the window's content never covers it
+
+-- The table the core's own windows (text windows, group popups) keep their sizes in, by window name; nil
+-- until saved settings are loaded. The Suite points this at its setting.
+---@return table<string, { width: number, height: number }>|nil
+function UI.SavedSizes()
+  return nil
+end
+
+-- The grip itself: TSM's icon, dim until hovered, a tooltip, on top of win in its bottom-right corner
+local function NewGrip(win, tipLines, module)
+  local grip = CreateFrame("Button", nil, win)
+  grip:SetSize(GRIP_SIZE, GRIP_SIZE)
+  grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", 0, 0)
+  grip:SetFrameLevel(win:GetFrameLevel() + GRIP_LEVELS_ABOVE)
+  grip:RegisterForClicks("RightButtonUp")
+  grip.icon = grip:CreateTexture(nil, "OVERLAY")
+  grip.icon:SetPoint("CENTER")
+  UI.SetIcon(grip.icon, "resize", "textDim")
+  grip:SetScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.Color("text"))
+    if self.dragging then return end
+    Tooltip.Show(self, function(tooltip)
+      for index, line in ipairs(tipLines) do
+        if index == 1 then tooltip:AddLine(line, Theme.Color("accent")) else Tooltip.AddWrapped(tooltip, line) end
+      end
+    end, { module = module })
+  end)
+  grip:SetScript("OnLeave", function(self)
+    self.icon:SetVertexColor(Theme.Color("textDim"))
+    Tooltip.Hide()
+  end)
+  return grip
+end
+
+-- Pins win by its top-left corner where it is now, so a new size grows it right and down
+local function PinTopLeft(win)
+  local left, top = win:GetLeft(), win:GetTop()
+  if not (left and top) then return end
+  win:ClearAllPoints()
+  win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+end
+
+-- The cursor in win's own units (the units its size and offsets are counted in)
+local function CursorIn(win)
+  local cursorX, cursorY = GetCursorPosition()
+  local scale = win:GetEffectiveScale()
+  return cursorX / scale, cursorY / scale
+end
+
+-- width snapped to the nearest widthBase + whole steps, never past maximum (one step less then), at least minimum
+local function SnapWidth(width, opts, minimum, maximum)
+  if not opts.widthStep then return width end
+  local base, step = opts.widthBase or 0, opts.widthStep
+  local steps = math.floor((width - base) / step + 0.5)
+  if base + steps * step > maximum then steps = math.floor((maximum - base) / step) end
+  return math.max(base + steps * step, minimum)
+end
+
+---@param win Frame
+---@param opts table
+---@return Button grip
+function UI.ResizeGrip(win, opts)
+  local module = opts.module
+  local grip = NewGrip(win, { opts.tip or "Drag to resize", "Right-click: back to the default size." }, module)
+  local minWidth, minHeight = opts.minWidth or 1, opts.minHeight or 1
+  local start -- while dragging: { cursorX, cursorY, width, height } at the press
+  local lastWidth, lastHeight
+
+  local function Apply(width, height)
+    if opts.apply then opts.apply(width, height) else win:SetSize(width, height) end
+  end
+
+  -- Every frame of a drag: the corner follows the cursor, kept on screen and above the minimum size
+  local function Follow()
+    if not IsMouseButtonDown("LeftButton") then
+      grip:StopDrag()
+      return
+    end
+    local cursorX, cursorY = CursorIn(win)
+    local left, top = win:GetLeft() or 0, win:GetTop() or 0
+    local screenRight = UIParent:GetRight() * UIParent:GetEffectiveScale() / win:GetEffectiveScale()
+    local maxWidth = screenRight - left -- (the window's top-left stays put: it can grow to the screen's edges)
+    local width = math.min(start.width + cursorX - start.cursorX, maxWidth)
+    local height = math.min(start.height - (cursorY - start.cursorY), top)
+    width = SnapWidth(math.max(width, minWidth), opts, minWidth, maxWidth)
+    height = math.max(height, minHeight)
+    if width == lastWidth and height == lastHeight then return end
+    lastWidth, lastHeight = width, height
+    Apply(width, height)
+  end
+
+  function grip:StopDrag()
+    if not start then return end
+    start = nil
+    self.dragging = false
+    self:SetScript("OnUpdate", nil)
+    if opts.save and lastWidth then
+      Core.SafeCall(module, opts.context or "resizing a window", opts.save, lastWidth, lastHeight)
+    end
+  end
+
+  grip:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" then return end
+    if opts.canResize and not opts.canResize() then return end
+    Tooltip.Hide()
+    PinTopLeft(win)
+    local cursorX, cursorY = CursorIn(win)
+    start = { cursorX = cursorX, cursorY = cursorY, width = win:GetWidth(), height = win:GetHeight() }
+    lastWidth, lastHeight = nil, nil
+    self.dragging = true
+    self:SetScript("OnUpdate", Core.Guard(module, opts.context or "resizing a window", Follow))
+  end)
+  grip:SetScript("OnMouseUp", function(self) self:StopDrag() end)
+  grip:SetScript("OnHide", function(self) self:StopDrag() end)
+  grip:SetScript("OnClick", Core.Guard(module, opts.context or "resizing a window", function()
+    if opts.canResize and not opts.canResize() then return end
+    if opts.reset then opts.reset() end
+  end))
+  return grip
+end
+
+-- A grip whose size is kept under name, in opts.sizes() (a module's own table) or else UI.SavedSizes(); opts
+-- as UI.ResizeGrip's, plus defaultWidth / defaultHeight (what a right-click goes back to).
+-- grip:SavedSize() = the kept width, height (or the defaults).
+---@param win Frame
+---@param name string
+---@param opts table
+---@return Button grip
+function UI.SavedSizeGrip(win, name, opts)
+  local apply = opts.apply or function(width, height) win:SetSize(width, height) end
+  local function Sizes() return (opts.sizes or UI.SavedSizes)() end
+  local gripOpts = setmetatable({
+    save = function(width, height)
+      local sizes = Sizes()
+      if sizes then sizes[name] = { width = width, height = height } end
+    end,
+    reset = function()
+      local sizes = Sizes()
+      if sizes then sizes[name] = nil end
+      apply(opts.defaultWidth, opts.defaultHeight)
+    end,
+  }, { __index = opts })
+  local grip = UI.ResizeGrip(win, gripOpts)
+  function grip:SavedSize()
+    local sizes = Sizes()
+    local saved = sizes and sizes[name]
+    if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then
+      return math.max(saved.width, opts.minWidth or 1), math.max(saved.height, opts.minHeight or 1)
+    end
+    return opts.defaultWidth, opts.defaultHeight
+  end
+  return grip
+end
+
+-- getTarget() = the TSM window the panel is docked to (or nil). The grip shows only while that window's own
+-- corner does (TSM hides it when its windows are locked); call grip:Refresh() after docking or a layout change.
+---@param win Frame the panel
+---@param getTarget fun(): Frame|nil
+---@param opts table { module = M, context = what it does }
+---@return Button grip
+function UI.ForwardGrip(win, getTarget, opts)
+  local module = opts.module
+  local grip = NewGrip(win, { "Drag to resize TSM's window",
+    "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot." }, module)
+  local context = opts.context or "resizing TSM's window"
+  -- The TSM window's own corner button, while it shows
+  local function TSMCorner()
+    local target = getTarget()
+    local corner = target and target.resizeBtn
+    if type(corner) == "table" and corner.IsShown and corner:IsShown() and corner.GetScript then return corner end
+  end
+  -- Runs the TSM corner's own script for this mouse event, as if it had been pressed itself
+  local function Forward(scriptName, button)
+    local corner = TSMCorner()
+    local script = corner and corner:GetScript(scriptName)
+    if script then script(corner, button) end
+  end
+  grip:SetScript("OnMouseDown", Core.Guard(module, context, function(_, button)
+    Tooltip.Hide()
+    Forward("OnMouseDown", button)
+  end))
+  grip:SetScript("OnMouseUp", Core.Guard(module, context, function(_, button) Forward("OnMouseUp", button) end))
+  grip:SetScript("OnClick", Core.Guard(module, context, function(_, button) Forward("OnClick", button) end))
+  function grip:Refresh()
+    self:SetFrameLevel(win:GetFrameLevel() + GRIP_LEVELS_ABOVE) -- (the panel's level moves when it docks)
+    self:SetShown(TSMCorner() ~= nil)
+  end
+  return grip
 end
 
 -- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
@@ -792,7 +1002,8 @@ end
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional) }.
 -- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
--- collapsed state and opacity.
+-- collapsed state and opacity. Its width never changes; its corner grip (panel.grip, open only) resizes the TSM
+-- window it's docked to (UI.ForwardGrip), and the panel follows that window's height.
 -- ============================================================================
 
 local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
@@ -814,11 +1025,16 @@ function UI.SidePanel(opts)
   -- the window's top-right (those corners square, so they read as one shape) in the same background;
   -- collapsed it sits inside the strip with no background of its own.
   local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
+  -- (on the body, so it goes when the panel collapses to its strip)
+  panel.grip = UI.ForwardGrip(body, function() return panel.target end,
+    { module = opts.module, context = "resizing TSM's window" })
+
   function panel:Layout()
     local collapsed = opts.collapsed()
     UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH)
     UI.WindowBox(win, not collapsed and JOIN_WINDOW or nil)
     UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "bg", false, SIZE.windowRadius, JOIN_TAB)
+    panel.grip:Refresh()
   end
 
   panel.toggle = UI.CollapseToggle(win,
@@ -830,6 +1046,7 @@ function UI.SidePanel(opts)
     end, opts.module)
 
   function panel:Dock(target)
+    panel.target = target
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
       UI.DockRight(win, target)
@@ -894,15 +1111,18 @@ function UI.Confirm(name, text, onAccept, opts)
 end
 
 -- ============================================================================
--- Text window: a movable TSM-style window with a title, a hint line, the TSM close X and a big text box
--- (TSM's font, a thin scrollbar). UI.TextWindow(name, opts) makes one (Esc closes it):
+-- Text window: a movable TSM-style window with a title, a hint line, the TSM close X, a big text box
+-- (TSM's font, a thin scrollbar) and the resize grip (its size kept under its name). UI.TextWindow(name, opts)
+-- makes one (Esc closes it):
 --   opts = { width (620), height (420), title, hint, readOnly = true (typing puts win.text back),
---   bottom = room left under the text box for buttons (12), strata ("FULLSCREEN_DIALOG"), module = M }
--- win.box is the text box, win.title / win.hint the lines on top.
+--   bottom = room left under the text box for buttons (12), strata ("FULLSCREEN_DIALOG"), module = M,
+--   minWidth / minHeight = the smallest a drag makes it (360 x 240) }
+-- win.box is the text box, win.title / win.hint the lines on top, win.grip the grip.
 -- UI.ShowCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
 -- ============================================================================
 
 local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / opts.height say otherwise
+local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = 360, 240 -- unless opts.minWidth / opts.minHeight say otherwise
 local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
 local TEXT_BOX_TOP = 54 -- the text box starts this far down, under the title and hint lines
 ---@param name string the window's global name
@@ -986,6 +1206,16 @@ function UI.TextWindow(name, opts)
   textFrame:EnableMouse(true)
   textFrame:SetScript("OnMouseDown", function() box:SetFocus() end)
   win.box, win.scroll = box, scroll
+
+  -- The grip: the window and its text box take the new size; it opens at the size it was left at
+  local function ApplySize(newWidth, newHeight)
+    win:SetSize(newWidth, newHeight)
+    box:SetWidth(UI.ListWidth(newWidth - 2 * TEXT_EDGE))
+  end
+  win.grip = UI.SavedSizeGrip(win, name, { module = opts.module, context = "resizing a text window",
+    minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
+    defaultWidth = width, defaultHeight = opts.height or TEXT_WINDOW_HEIGHT, apply = ApplySize })
+  win:HookScript("OnShow", function() ApplySize(win.grip:SavedSize()) end)
   return win
 end
 
@@ -1018,7 +1248,9 @@ end
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
 -- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
--- are; tree:Refresh() redraws. Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
+-- are; tree:Refresh() redraws; tree:Resize(width, maxHeight) gives it a new width and the most it grows to
+-- (search box included; a resize grip's drag).
+-- Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
 -- shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check, row.expander),
 -- tree.collapsed = { [path] = true }, tree.filter = the search text.
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
@@ -1028,6 +1260,7 @@ local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's Grou
 local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
 local TREE_GAP = 6 -- between the search box and the tree
 local TREE_SCROLLBAR_ROOM = 10 -- room on the tree's right for the thin scrollbar
+local TREE_MIN_ROWS = 3 -- however small a drag makes it, the list shows this many rows
 
 ---@param parent Frame
 ---@param opts table
@@ -1170,13 +1403,32 @@ function UI.GroupTree(parent, opts)
     self.current = current
     self:Refresh()
   end
+
+  ---@param width number
+  ---@param maxHeight number the whole tree's, search box included
+  function tree:Resize(width, maxHeight)
+    listWidth = width - TREE_SCROLLBAR_ROOM
+    maxListHeight = math.max(maxHeight - rowHeight - TREE_GAP, TREE_MIN_ROWS * rowHeight)
+    self:SetWidth(width)
+    self.scroll:SetWidth(listWidth)
+    self.child:SetWidth(listWidth)
+    self.empty:SetWidth(listWidth - 10)
+    for _, row in ipairs(self.rowPool) do row:SetWidth(listWidth) end
+    self:Refresh()
+  end
   return tree
 end
+
+-- The tallest a group tree gets by default (its search box and TREE_MAX_ROWS rows)
+UI.GROUP_TREE_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MAX_ROWS * SIZE.tsmRow
+UI.GROUP_TREE_MIN_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MIN_ROWS * SIZE.tsmRow
 
 -- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
 -- shows it under anchor (the button that asked). A pick, Esc, the X or a click anywhere else closes it.
 -- opts = { title ("Pick a TSM group"), width (a side panel's), module = M, context = what picking does,
---   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree) }. popup.tree is the tree.
+--   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree), sizes = fn() -> the module's table its size
+--   is kept in (under name; default UI.SavedSizes()) }. popup.tree is the tree, popup.grip its resize grip
+-- (width, and the most the list grows to).
 local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
 ---@param name string the popup's global name
 ---@param opts table
@@ -1209,6 +1461,16 @@ function UI.GroupPopup(name, opts)
     onLayout = function(treeHeight) popup:SetHeight(treeTop + treeHeight + GROUP_POPUP_EDGE) end,
   })
   popup.tree:SetPoint("TOPLEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -treeTop)
+  -- The grip: a new width, and the most the list grows to (the popup stays as tall as what it shows)
+  local frameRoom = treeTop + GROUP_POPUP_EDGE -- the popup's height around its tree
+  local function ApplySize(newWidth, newHeight)
+    popup:SetWidth(newWidth)
+    popup.tree:Resize(newWidth - 2 * GROUP_POPUP_EDGE, newHeight - frameRoom)
+  end
+  popup.grip = UI.SavedSizeGrip(popup, name, { module = opts.module, context = "resizing the group list",
+    sizes = opts.sizes, apply = ApplySize, minWidth = SIZE.panel * 0.75,
+    minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
+    defaultWidth = width, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
   popup:SetScript("OnShow", function()
     -- A click anywhere else closes it (not one on the button that opens it: that button closes it itself)
     Core.RegisterEvent(popup, "GLOBAL_MOUSE_DOWN", function()
@@ -1222,6 +1484,7 @@ function UI.GroupPopup(name, opts)
   function popup:OpenAt(anchor, current)
     Theme.Refresh() -- picks up a TSM theme switch
     self.anchor = anchor
+    ApplySize(self.grip:SavedSize())
     self.tree:Open(current)
     self:ClearAllPoints()
     self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)

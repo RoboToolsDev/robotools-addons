@@ -143,6 +143,7 @@ end
 -- text puts it back to Import.
 local IMPORT_WIDTH, IMPORT_HEIGHT = 560, 440
 local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the buttons
+local IMPORT_MIN_HEIGHT = 320 -- the shortest its grip makes it: the paste box keeps a few lines
 local IMPORT_EDGE = 12 -- the window's edge to the summary and the buttons (a text window's own margin)
 local IMPORT_BUTTON_WIDTH = 100
 local importWindow
@@ -152,7 +153,7 @@ function M.ShowImportWindow()
     importWindow = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
       strata = "DIALOG", title = "Import a setup",
       hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
-      bottom = IMPORT_BOTTOM, module = M })
+      bottom = IMPORT_BOTTOM, minHeight = IMPORT_MIN_HEIGHT, module = M })
     local win, pasteBox = importWindow, importWindow.box
     -- The summary under the paste box: the error, or which setup it is and what applying it changes
     win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")

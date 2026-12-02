@@ -34,7 +34,8 @@ local M = Core:NewModule("GroupPicker", {
   schema = 1,
   migrations = {},
   profiles = false,
-  defaults = { global = { pending = {} }, profile = {} },
+  -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
+  defaults = { global = { pending = {}, sizes = {} }, profile = {} },
 })
 ns.GroupPicker = M
 M.KEYS_TEXT = KEYS_TEXT

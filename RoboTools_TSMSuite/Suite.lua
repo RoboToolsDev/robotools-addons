@@ -23,6 +23,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
+--   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 4 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -47,7 +48,8 @@ local S = Core:NewModule("Suite", {
     end,
   },
   defaults = {
-    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
+    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
+      windowSizes = {} },
     profile = {},
   },
 })
@@ -56,6 +58,7 @@ Core.SetProfileOwner(S)
 S.WELCOME_DELAY = WELCOME_DELAY
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
+UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
 -- Whether a module can be turned off: every module but the Suite itself and its always-on parts (Quick Setup)
 local function IsOptional(M)

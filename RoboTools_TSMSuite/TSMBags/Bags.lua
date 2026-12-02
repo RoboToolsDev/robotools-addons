@@ -78,7 +78,9 @@ local M = Core:NewModule("TSMBags", {
     end,
   },
   profiles = false,
-  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED }, profile = {} },
+  -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
+  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {} },
+    profile = {} },
 })
 ns.TSMBags = M
 
