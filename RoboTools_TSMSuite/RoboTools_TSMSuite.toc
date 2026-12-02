@@ -33,5 +33,6 @@ QuickSetup\Data.lua
 QuickSetup\QuickSetup.lua
 QuickSetup\Options.lua
 TSMBags\Bags.lua
+TSMBags\Tidy.lua
 TSMBags\Window.lua
 TSMBags\Options.lua

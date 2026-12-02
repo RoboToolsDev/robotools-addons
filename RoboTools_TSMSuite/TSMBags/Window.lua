@@ -33,6 +33,7 @@ local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
+local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the real bags (they can't be clicked then)
 
 -- A window's width comes from its slot count: the column count (12-16) that fills All items' rows best
 -- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the window opens.
@@ -693,6 +694,41 @@ function View:Refresh(sort, fit)
     missing[1]) or "")
 end
 
+-- While a Sort moves items in the real bags, the squares would show what was in each slot a moment ago: they
+-- dim, a cover takes the clicks, and the button says so
+function View:ShowSorting(on)
+  local win = self.win
+  win.sort:SetText(on and "Sorting" or "Sort")
+  if on then win.sort:Disable() else win.sort:Enable() end
+  win.scroll:SetAlpha(on and SORTING_ALPHA or 1)
+  win.busy:SetShown(on)
+end
+
+-- Why a Sort stopped before the bags were tidy (the result's `stopped`)
+local SORT_STOPPED = {
+  locked = "Sort stopped: an item stayed locked. Press Sort again.",
+  cursor = "Sort stopped: you picked something up. Press Sort again.",
+  passes = "Sort stopped early. Press Sort again to finish.",
+}
+
+-- The Sort button. The bags are tidied for real first (stacks combine, special bags fill, then one bag at a
+-- time: Tidy.lua), then everything shown is ordered. The bank is only ordered.
+function View:Sort()
+  local view = self
+  if self.spec.bank or not M.TidyOn() then return self:Refresh(true) end
+  local started, why = M.StartTidy(function(result)
+    if not view:IsOpen() then return end
+    view:ShowSorting(false)
+    view:Refresh(true)
+    if result.stopped then M:Print(SORT_STOPPED[result.stopped]) end
+  end)
+  if started then
+    if M.IsTidying() then self:ShowSorting(true) end
+  elseif why then
+    M:Print(why)
+  end
+end
+
 -- Re-checks the search on every shown slot (no layout change)
 function View:ApplySearch()
   if not (self.win and self.scan) then return end
@@ -795,12 +831,22 @@ function View:CreateTopRow()
   win.sort = UI.Button(win, 64, ROW_H)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
-  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Refresh(true) end))
+  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   win.sort:HookScript("OnEnter", function(button)
     Core.Tooltip.Show(button, function(tt)
       tt:AddLine("Sort", Theme.Color("accent"))
       local r, g, b = Theme.RGB("text")
-      tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b, true)
+      if view.spec.bank then
+        tt:AddLine("Orders each section and All items by item type. Items don't move in your real bank.", r, g, b,
+          true)
+      elseif not M.TidyOn() then
+        tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b,
+          true)
+      else
+        tt:AddLine("Tidies your real bags: stacks of the same item combine, the reagent bag and other special " ..
+          "bags fill first, then one bag at a time. Then orders each section and All items by item type.", r, g, b,
+          true)
+      end
     end, { module = M, context = "explaining Sort" })
   end)
   win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -852,6 +898,12 @@ function View:CreateWindow()
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
+  -- Over the squares while a Sort runs, so a click can't land on a slot whose item just moved
+  win.busy = CreateFrame("Frame", nil, win)
+  win.busy:SetAllPoints(win.scroll)
+  win.busy:SetFrameStrata("HIGH") -- (the window and its squares are MEDIUM)
+  win.busy:EnableMouse(true)
+  win.busy:Hide()
 
   -- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
   -- gold (hover: every character's on this realm + faction)
@@ -927,6 +979,10 @@ end
 function View:OnClosed()
   if self.closing then return end
   self.closing = true
+  if not self.spec.bank and M.IsTidying() then -- a Sort in progress stops with its window
+    M.StopTidy()
+    self:ShowSorting(false)
+  end
   self:SetSearch("")
   if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
   for _, b in pairs(self.buttons) do
@@ -1100,9 +1156,17 @@ function M.EnableBags()
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
+    local tidying = M.IsTidying() -- (the bags window waits for a Sort to finish: it redraws once, at the end)
     for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(false) else v.dirty = true end -- (never sorts while open: nothing shifts)
+      if tidying and not v.spec.bank then
+        v.dirty = true
+      elseif v:IsOpen() then
+        v:Refresh(false) -- (never sorts while open: nothing shifts)
+      else
+        v.dirty = true
+      end
     end
+    M.TidyCheck()
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
     if bag and slot then EachButton(bag, slot, UpdateButton) end
