@@ -940,7 +940,8 @@ end
 -- nested = true: rows can sit inside other rows, one level deep (containers and what's in them). The items
 -- come in the order shown, each with depth = 0 or 1 (1 = inside the depth-0 row above it); holds = true marks
 -- a row others can be dragged into (drawn with a faint band; it moves with what it holds and never goes
--- inside another); top = true a row that only ever moves between the depth-0 rows. Where a dragged row lands
+-- inside another); top = true a row that only ever moves between the depth-0 rows. The minus sits on the
+-- right here, by the grip (on the left, a row's minus would sit right under its holder's). Where a dragged row lands
 -- (the gold line shows it, indented when that's inside a holder):
 --   * between two rows inside a holder, or right under a holder that has rows: inside it, at that spot;
 --   * on the lower half of a holder's last row (or of an empty holder itself): inside it, at the end;
@@ -1153,7 +1154,11 @@ function Options.ReorderList(page, anchor, opts)
     Changed()
   end
 
-  local nameX = opts.remove and 24 or 2 -- where a row's name starts (right of the minus)
+  -- Where a row's name starts: right of the minus. A nested list has its minus on the right instead, by the
+  -- grip, so the left edge only shows what's inside what (and no two minuses sit stacked).
+  local minusRight = opts.nested and opts.remove and true or false
+  local nameX = (opts.remove and not minusRight) and 24 or 2
+  local rightRoom = (opts.move and 28 or 4) + (minusRight and 24 or 0) -- the grip's and that minus's room
   local nameW = opts.nameWidth or LIST_NAME_W
 
   -- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
@@ -1194,13 +1199,20 @@ function Options.ReorderList(page, anchor, opts)
     end
     if opts.remove then
       row.minus = Options.SmallButton(row, "-", 20)
-      row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
+      if minusRight then
+        row.minus:SetPoint("RIGHT", row, "RIGHT", -28, 0)
+      else
+        row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
+      end
       row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
     end
     if opts.rename then
       AddNameBox(row)
       row.note = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
       row.note:SetPoint("LEFT", row, "LEFT", nameX + nameW + 12, 0)
+      row.note:SetPoint("RIGHT", row, "RIGHT", -rightRoom, 0) -- (a long note stops short of the controls)
+      row.note:SetJustifyH("LEFT")
+      row.note:SetWordWrap(false)
     end
     if not opts.move then
       list.rows[i] = row
