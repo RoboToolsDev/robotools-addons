@@ -317,7 +317,7 @@ local lastPlacement
 local SAME_SPOT_SECONDS = 1
 
 local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
-local function Now() return GetTime and GetTime() or 0 end
+local Now = Core.Now
 
 -- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen)
 local function PinFocus()

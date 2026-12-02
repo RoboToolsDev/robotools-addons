@@ -65,10 +65,10 @@ local CARET_UP, CARET_DOWN = "104:92", "92:104"
 -- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, "[---]" with no trend
 function M.FormatTrend(trend)
   if not trend then return "[---]" end
-  local up = trend >= 0
-  local r, g, b = unpack(up and Theme.POSITIVE or Theme.NEGATIVE) -- (0 to 255, what the texture code takes)
-  local caret = CARET:format(up and CARET_UP or CARET_DOWN, r, g, b)
-  return "[" .. caret .. Theme.Code(up and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
+  local isUp = trend >= 0
+  local r, g, b = unpack(isUp and Theme.POSITIVE or Theme.NEGATIVE) -- (0 to 255, what the texture code takes)
+  local caret = CARET:format(isUp and CARET_UP or CARET_DOWN, r, g, b)
+  return "[" .. caret .. Theme.Code(isUp and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
 end
 
 -- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies

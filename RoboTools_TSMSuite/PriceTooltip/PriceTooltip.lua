@@ -251,7 +251,7 @@ end
 -- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item).
 -- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
 function M.BuildLines(itemString)
-  local now = GetTime and GetTime() or 0
+  local now = Core.Now()
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
   local priced = {}
   for _, line in ipairs(M.Lines()) do

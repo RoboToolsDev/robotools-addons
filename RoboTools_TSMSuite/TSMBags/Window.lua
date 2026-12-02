@@ -72,11 +72,7 @@ local function CallGlobal(name, ...)
   if type(fn) == "function" then return fn(...) end
 end
 
--- "bag:slot" -> bag, slot (as numbers; a bag ID can be negative)
-local function BagAndSlot(slotKey)
-  local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
-  return tonumber(bag), tonumber(slot)
-end
+local SlotKey, BagAndSlot = M.SlotKey, M.BagAndSlot -- "bag:slot" for a bag slot, and back
 
 -- ============================================================================
 -- Item buttons: shared look and fill (empty slots too: drop an item on one to put it there)
@@ -320,7 +316,7 @@ local UNUSABLE_GLOW_SCALE = 1.8 -- the glow around an unusable item, as a multip
 -- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
 -- first time it's needed
 function View:Button(area, bag, slot)
-  local slotKey = bag .. ":" .. slot
+  local slotKey = SlotKey(bag, slot)
   local key = ButtonKey(area, slotKey)
   local button = self.buttons[key]
   if button then return button end
@@ -1198,7 +1194,7 @@ end
 -- request = "toggle" / "open" / "shut".
 local press -- { at = GetTime(), wasOpen, toggled }
 local function RequestBags(request)
-  local now = GetTime and GetTime() or 0
+  local now = Core.Now()
   if not press or press.at ~= now then press = { at = now, wasOpen = M.bags:IsOpen() } end
   local shouldOpen
   if request == "toggle" then
@@ -1224,7 +1220,7 @@ end
 local function EachButton(bag, slot, fn)
   for _, view in pairs(M.views) do
     for _, area in ipairs({ "top", "all" }) do
-      local button = view.buttons[ButtonKey(area, bag .. ":" .. slot)]
+      local button = view.buttons[ButtonKey(area, SlotKey(bag, slot))]
       if button and button:IsShown() then fn(button) end
     end
   end

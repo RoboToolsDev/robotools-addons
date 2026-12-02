@@ -54,6 +54,20 @@ function Core.Fill(target, defaults)
   return target
 end
 
+-- Sorts a list of names a to z, ignoring letter case (in place)
+---@param names string[]
+---@return string[] names
+function Core.SortNames(names)
+  table.sort(names, function(a, b) return a:lower() < b:lower() end)
+  return names
+end
+
+-- Seconds since the game started (with fractions), for timing things; 0 where the client can't say
+---@return number
+function Core.Now()
+  return GetTime and GetTime() or 0
+end
+
 -- ============================================================================
 -- Addon info (the TOC's fields)
 -- ============================================================================
@@ -382,8 +396,7 @@ function DB:ListProfiles()
   if owner then return owner:ListProfiles() end
   local names = {}
   for name in pairs(self.saved.profiles) do names[#names + 1] = name end
-  table.sort(names, function(a, b) return a:lower() < b:lower() end)
-  return names
+  return Core.SortNames(names)
 end
 
 -- Profile names other than the active one (for Copy From and Delete)
