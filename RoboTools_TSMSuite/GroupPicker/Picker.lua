@@ -124,8 +124,9 @@ end
 -- ============================================================================
 -- The picker: a TSM-style popup by the item. The item on top, then the core's TSM group tree (a search box
 -- over your groups, drawn like TSM's own), the item's group checked and its branch in gold, Ungroup at the
--- bottom. Click a group to move the item there; it stays open on the new group. Esc, the X or a click outside
--- closes it.
+-- bottom. Click a group to move the item there; it stays open on the new group. The X or a click outside closes
+-- it; so does Esc, together with the bags (the game's normal Esc, so the bags and the game menu work as always);
+-- and it goes when the item it opened from does (bags or bank closed).
 -- ============================================================================
 
 M.ICONS = UI.ICONS -- TSM's icons come from the core (tinted in the theme)
@@ -172,7 +173,6 @@ local function CreatePicker()
   local tree = UI.GroupTree(f, { width = PICKER_W - 2 * PICKER_EDGE, module = M,
     context = "moving an item to a TSM group",
     onPick = function(path) M.PickGroup(path) end,
-    onEscape = function() M.ClosePicker() end,
     onLayout = function(height)
       f.rows, f.collapsed, f.filter = f.list.rows, f.list.collapsed, f.list.filter
       f.ungroup:SetShown(f.current ~= nil)
@@ -187,8 +187,13 @@ local function CreatePicker()
     M.menuOpen = false
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
   end)
-  -- Esc closes the picker by itself first; the bags under it take a second Esc
-  UI.EscapeFirst(f, "RoboToolsGroupPicker")
+  -- The item it opened from went away (bags closed with B, the bank shut): the picker goes with it.
+  -- (OnUpdate only runs while the picker is shown.)
+  f:SetScript("OnUpdate", Core.Guard(M, "closing the group picker with its bag", function(self)
+    if self.owner and not self.owner:IsVisible() then M.ClosePicker() end
+  end))
+  -- Esc closes it like any window: the same press closes the bags too (Esc in its search box just leaves the box)
+  UI.CloseOnEscape("RoboToolsGroupPicker")
 end
 
 function M.OpenPicker(link, owner)
@@ -203,7 +208,7 @@ function M.OpenPicker(link, owner)
   M.HideFocus()
   Theme.Refresh() -- picks up a TSM theme switch
   local f = picker
-  f.itemString, f.link = itemString, link
+  f.itemString, f.link, f.owner = itemString, link, owner
   f.current = M.CurrentGroup(itemString)
   f.icon:SetTexture(Core.Item.Icon(itemString))
   f.title:SetText(link)
