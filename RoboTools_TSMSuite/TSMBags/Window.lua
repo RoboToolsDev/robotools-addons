@@ -979,7 +979,8 @@ function View:Open()
   -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
   self:Place()
-  if M.SortMode() == "open" then self:Sort(true) end -- (sorting when the bags open tidies the real bags too)
+  -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
+  if M.SortMode() == "open" and M.NeedsTidy() then self:Sort(true) end
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
@@ -1173,10 +1174,12 @@ function M.EnableBags()
         v.dirty = true
       end
     end
+    M.BagsChanged()
     M.TidyCheck()
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
     if bag and slot then EachButton(bag, slot, UpdateButton) end
+    M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     for _, v in pairs(M.views) do
