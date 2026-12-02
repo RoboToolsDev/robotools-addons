@@ -1,11 +1,11 @@
 name: Report a bug
-description: Something in RoboTools TSM Suite (Group Mail Fix or Craft Links) isn't working right.
+description: Something in RoboTools TSM Suite isn't working right.
 title: "Bug: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting! The error log and a screenshot are the most helpful things you can add.
+      value: Thanks for reporting! The error log, your steps and a screenshot are the most helpful things you can add.
   - type: dropdown
     id: addon
     attributes:
@@ -13,22 +13,51 @@ body:
       options:
         - Group Mail Fix
         - Craft Links
+        - Price Tooltip
+        - RoboTools Bags
+        - Group Picker
+        - Quick Setup
         - The Suite itself (options, minimap button, /robotools)
         - Not sure
+    validations:
+      required: true
+  - type: input
+    id: suite_version
+    attributes:
+      label: RoboTools TSM Suite version
+      description: Shown on the CurseForge app, or at the top of Options > AddOns > RoboTools TSM Suite.
+      placeholder: e.g. 1.5.0
+    validations:
+      required: true
+  - type: input
+    id: tsm_version
+    attributes:
+      label: TSM version
+      description: Shown in /tsm at the bottom of the window, or in the CurseForge app.
+      placeholder: e.g. 4.15.3
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      description: What you clicked or typed, in order, starting from login if you can.
+      placeholder: |
+        1. Open the mailbox on my bank alt
+        2. Click Send on the Mail to AH alt tab
+        3. ...
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
       label: What happened?
-      description: What you did, what you expected, and what happened instead.
+      description: What you expected, and what happened instead. Does it happen every time?
     validations:
       required: true
   - type: textarea
     id: error
     attributes:
       label: Error log
-      description: Type /robotools errors in game, press Ctrl+A then Ctrl+C in the window that opens, and paste it here. It includes the addon, WoW and TSM versions.
+      description: Type /robotools errors in game, press Ctrl+A then Ctrl+C in the window that opens, and paste it here. Paste any red Lua error text too.
       render: text
   - type: textarea
     id: screenshots
