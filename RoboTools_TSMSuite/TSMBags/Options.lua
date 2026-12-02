@@ -151,7 +151,7 @@ function M.CreateOptions()
     if not page.groupPopup then
       page.groupPopup = Core.UI.GroupPopup("RoboToolsBagsGroupPopup", {
         title = "Add a section for a TSM group", module = M, context = "adding a bag section",
-        onPick = page.AddSection, isChecked = M.HasSection,
+        onPick = page.AddSection, isChecked = M.HasSection, sizes = function() return M.db.global.sizes end,
       })
     end
     if page.groupPopup:IsShown() then page.groupPopup:Hide() else page.groupPopup:OpenAt(button) end
