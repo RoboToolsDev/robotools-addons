@@ -996,6 +996,30 @@ function UI.FindTSMWindow(tsmWindow)
   end
 end
 
+-- TSM's small "TSM" button on one of Blizzard's windows, or nil. TSM puts it there (LibTSMUI SwitchButton,
+-- parented to that window) while the player uses Blizzard's window on purpose, to switch back. Found by its
+-- text, on the button itself or one frame down.
+local TSM_SWITCH_TEXT = "TSM"
+local function HasText(frame, text)
+  for _, region in ipairs({ frame:GetRegions() }) do
+    if region.GetText and region:GetText() == text then return true end
+  end
+  return false
+end
+---@param frame Frame Blizzard's window (MailFrame)
+---@return Frame|nil
+function UI.TSMSwitchButton(frame)
+  if not (frame and frame.GetChildren) then return end
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if child.IsShown and child:IsShown() and child.GetRegions then
+      if HasText(child, TSM_SWITCH_TEXT) then return child end
+      for _, grandchild in ipairs({ child:GetChildren() }) do
+        if grandchild.GetRegions and HasText(grandchild, TSM_SWITCH_TEXT) then return child end
+      end
+    end
+  end
+end
+
 -- ============================================================================
 -- Side panel: the window every module docks next to a TSM or Blizzard window.
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that

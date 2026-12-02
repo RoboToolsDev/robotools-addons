@@ -22,6 +22,21 @@ local dockWatcher -- shown while the mailbox is open; checks which mail window t
 local panel, win, body -- the side panel (Core.UI.SidePanel)
 local tabs, altText, sendButton, sendList, heldHeader, heldList
 local mailOpen = false
+-- TSM swaps its own mail window in a frame or two after the mailbox opens; past this, it isn't coming
+local TSM_STUCK_AFTER_SECONDS = 1.5
+local mailShownAt -- when the mailbox opened (Core.Now)
+local tsmStuck = false -- TSM's mail is stuck (TSMMailStuck), as last drawn
+
+-- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
+-- Options and TSM's mail window together leaves TSM thinking the mail is still open, so at the next mailbox
+-- it shows nothing and Blizzard's inbox is left on screen with no TSM switch button, until a reload. Told apart
+-- from a player who picked Blizzard's window on purpose by that switch button, which TSM shows then.
+local function TSMMailStuck()
+  if not (mailShownAt and Core.Now() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.TSMLoaded()) then
+    return false
+  end
+  return MailFrame:IsVisible() and not UI.FindTSMWindow("MAILING") and not UI.TSMSwitchButton(MailFrame)
+end
 M.frames = {}
 
 -- Before mailing a character that isn't yours (M.ShouldConfirmRecipient): Accept sends that one mail (its
@@ -185,14 +200,19 @@ function M.Redraw()
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local missingFlag = M.MissingFlag(kind)
   local red = Theme.Code("negative")
-  if not alt then
+  if tsmStuck then
+    altText:SetText(red .. "TSM's mail window is stuck (a TSM bug).|r")
+  elseif not alt then
     altText:SetText(red .. ("No %s set for this realm yet.|r"):format(kind.role))
   elseif missingFlag then
     altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(missingFlag))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end
-  if alt then
+  if tsmStuck then -- the button reloads (only a reload brings TSM's mail back)
+    sendButton:SetText("Reload UI to fix it")
+    sendButton:SetEnabled(true)
+  elseif alt then
     sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
     sendButton:SetEnabled(not M.pending)
   else -- not set up on this realm + faction yet: the button takes you there
@@ -261,6 +281,10 @@ local function CreateWindow()
   sendButton = UI.Button(body, PANEL_WIDTH - 2 * SIZE.pad)
   sendButton:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -SEND_BUTTON_TOP)
   sendButton:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
+    if tsmStuck then -- (right here in the click: a reload only works inside one)
+      UI.Reload()
+      return
+    end
     local kind = M.OpenKind()
     if not M.GetAlt(kind) then
       M.OpenOptions()
@@ -274,6 +298,14 @@ local function CreateWindow()
   end))
   sendButton:HookScript("OnEnter", function(self)
     Tooltip.Show(self, function(tooltip)
+      if tsmStuck then
+        tooltip:AddLine("Reload UI", Theme.Color("accent"))
+        Tooltip.AddWrapped(tooltip, "TSM lost track of its mail window, so Blizzard's opened without TSM's " ..
+          "switch button. A reload brings TSM's mail back.")
+        Tooltip.AddWrapped(tooltip, "It's a TSM bug: one Esc that closes the game's Options and TSM's mail " ..
+          "window together. Close Options first to avoid it.")
+        return
+      end
       local kind = M.OpenKind()
       local view = M.View()
       local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
@@ -336,6 +368,12 @@ local function UpdateAnchor()
     currentAnchor = target
     panel:Dock(target)
   end
+  -- (the same watch notices TSM's mail getting stuck, or coming back)
+  local stuck = TSMMailStuck()
+  if stuck ~= tsmStuck then
+    tsmStuck = stuck
+    M.Redraw()
+  end
 end
 
 local function CreatePanel()
@@ -343,6 +381,7 @@ local function CreatePanel()
   dockWatcher:SetSize(1, 1)
   dockWatcher:Hide()
   CreateWindow()
+  M.frames.dockWatcher = dockWatcher
   UI.Throttle(dockWatcher, DOCK_CHECK_SECONDS, UpdateAnchor, M, "docking its window to the mailbox")
 end
 
@@ -359,7 +398,7 @@ function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then CreatePanel() end
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
-    currentAnchor = false
+    currentAnchor, mailShownAt, tsmStuck = false, Core.Now(), false
     dockWatcher:Show()
     UpdateAnchor() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
     -- bag changes only matter while the mailbox is open
@@ -368,7 +407,7 @@ function M.EnablePanel()
   end, "opening the mailbox window")
 
   M:RegisterEvent("MAIL_CLOSED", function()
-    mailOpen, M.pending = false, false
+    mailOpen, M.pending, mailShownAt, tsmStuck = false, false, nil, false
     M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
     if dockWatcher then dockWatcher:Hide() end
