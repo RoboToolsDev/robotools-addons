@@ -24,18 +24,24 @@ local tabs, altText, sendButton, sendList, heldHeader, heldList
 local mailOpen = false
 -- TSM swaps its own mail window in a frame or two after the mailbox opens; past this, it isn't coming
 local TSM_STUCK_AFTER_SECONDS = 1.5
+-- How long the stuck look has to last before we say so (a normal close hides the window a moment before the
+-- game says the mailbox closed)
+local TSM_STUCK_FOR_SECONDS = 1
 local mailShownAt -- when the mailbox opened (Core.Now)
-local tsmStuck = false -- TSM's mail is stuck (TSMMailStuck), as last drawn
+local stuckSince -- when the stuck look started (nil = not stuck right now)
+local askedWithInbox -- the popup was shown while Blizzard's inbox was up (true) / gone (false); nil = not yet
 
 -- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
--- Options and TSM's mail window together leaves TSM thinking the mail is still open, so at the next mailbox
--- it shows nothing and Blizzard's inbox is left on screen with no TSM switch button, until a reload. Told apart
--- from a player who picked Blizzard's window on purpose by that switch button, which TSM shows then.
-local function TSMMailStuck()
+-- Options and TSM's mail window together leaves TSM thinking the mail is still open. At the next mailbox it
+-- shows nothing: Blizzard's inbox is left on screen with no TSM switch button, and once that's closed the
+-- mailbox opens nothing at all, until a reload. Told apart from a player who picked Blizzard's window on
+-- purpose by that switch button, which TSM shows then.
+local function TSMMailStuckLook()
   if not (mailShownAt and Core.Now() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.TSMLoaded()) then
     return false
   end
-  return MailFrame:IsVisible() and not UI.FindTSMWindow("MAILING") and not UI.TSMSwitchButton(MailFrame)
+  if UI.FindTSMWindow("MAILING") then return false end
+  return not (MailFrame:IsVisible() and UI.TSMSwitchButton(MailFrame))
 end
 M.frames = {}
 
@@ -45,6 +51,15 @@ UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send M
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
   end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours" })
+
+-- TSM's mail got stuck (TSMMailStuckLook above): a popup of its own says so and offers the reload (Accept
+-- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
+-- then on that mailbox opens nothing, so the reload has to be obvious), with one chat line the first time.
+local TSM_STUCK_POPUP = "ROBOTOOLS_GMF_TSM_MAIL_STUCK"
+UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window is stuck (a TSM bug), so Blizzard's inbox opened instead." ..
+  "\n\nReload UI to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's mail " ..
+  "together. Close Options first to avoid it.)", function() UI.Reload() end,
+  { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail" })
 
 -- The scan gives one entry per stack; the lists show one line per item:
 -- { item, link, count = every stack added up, why, group, kinds }, in bag order
@@ -200,19 +215,14 @@ function M.Redraw()
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local missingFlag = M.MissingFlag(kind)
   local red = Theme.Code("negative")
-  if tsmStuck then
-    altText:SetText(red .. "TSM's mail window is stuck (a TSM bug).|r")
-  elseif not alt then
+  if not alt then
     altText:SetText(red .. ("No %s set for this realm yet.|r"):format(kind.role))
   elseif missingFlag then
     altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(missingFlag))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end
-  if tsmStuck then -- the button reloads (only a reload brings TSM's mail back)
-    sendButton:SetText("Reload UI to fix it")
-    sendButton:SetEnabled(true)
-  elseif alt then
+  if alt then
     sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
     sendButton:SetEnabled(not M.pending)
   else -- not set up on this realm + faction yet: the button takes you there
@@ -281,10 +291,6 @@ local function CreateWindow()
   sendButton = UI.Button(body, PANEL_WIDTH - 2 * SIZE.pad)
   sendButton:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -SEND_BUTTON_TOP)
   sendButton:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
-    if tsmStuck then -- (right here in the click: a reload only works inside one)
-      UI.Reload()
-      return
-    end
     local kind = M.OpenKind()
     if not M.GetAlt(kind) then
       M.OpenOptions()
@@ -298,14 +304,6 @@ local function CreateWindow()
   end))
   sendButton:HookScript("OnEnter", function(self)
     Tooltip.Show(self, function(tooltip)
-      if tsmStuck then
-        tooltip:AddLine("Reload UI", Theme.Color("accent"))
-        Tooltip.AddWrapped(tooltip, "TSM lost track of its mail window, so Blizzard's opened without TSM's " ..
-          "switch button. A reload brings TSM's mail back.")
-        Tooltip.AddWrapped(tooltip, "It's a TSM bug: one Esc that closes the game's Options and TSM's mail " ..
-          "window together. Close Options first to avoid it.")
-        return
-      end
       local kind = M.OpenKind()
       local view = M.View()
       local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
@@ -368,12 +366,19 @@ local function UpdateAnchor()
     currentAnchor = target
     panel:Dock(target)
   end
-  -- (the same watch notices TSM's mail getting stuck, or coming back)
-  local stuck = TSMMailStuck()
-  if stuck ~= tsmStuck then
-    tsmStuck = stuck
-    M.Redraw()
+  -- (the same watch notices TSM's mail getting stuck)
+  if not TSMMailStuckLook() then
+    stuckSince = nil
+    return
   end
+  stuckSince = stuckSince or Core.Now()
+  local inboxUp = MailFrame:IsVisible() and true or false
+  if Core.Now() - stuckSince < TSM_STUCK_FOR_SECONDS or askedWithInbox == inboxUp then return end
+  if askedWithInbox == nil then
+    M:Print("TSM's mail window is stuck (a TSM bug). /reload brings it back.")
+  end
+  askedWithInbox = inboxUp
+  StaticPopup_Show(TSM_STUCK_POPUP)
 end
 
 local function CreatePanel()
@@ -398,7 +403,7 @@ function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then CreatePanel() end
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
-    currentAnchor, mailShownAt, tsmStuck = false, Core.Now(), false
+    currentAnchor, mailShownAt, stuckSince, askedWithInbox = false, Core.Now(), nil, nil
     dockWatcher:Show()
     UpdateAnchor() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
     -- bag changes only matter while the mailbox is open
@@ -407,7 +412,8 @@ function M.EnablePanel()
   end, "opening the mailbox window")
 
   M:RegisterEvent("MAIL_CLOSED", function()
-    mailOpen, M.pending, mailShownAt, tsmStuck = false, false, nil, false
+    mailOpen, M.pending, mailShownAt, stuckSince, askedWithInbox = false, false, nil, nil, nil
+    if StaticPopup_Hide then StaticPopup_Hide(TSM_STUCK_POPUP) end -- (walked away: the question goes too)
     M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
     if dockWatcher then dockWatcher:Hide() end
