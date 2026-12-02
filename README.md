@@ -47,4 +47,4 @@ Type `/robotools` (or `/rts`) for all commands.
 
 [Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (free GitHub account needed). Type `/robotools errors` in game and paste what it shows; a screenshot helps a lot too.
 
-Made by MrSKRobot, with assistance by Tobor (Claude).
+Made by Robot, with coding assistance from Tobor.
