@@ -122,50 +122,18 @@ function M.AnchorToItem(f, owner)
 end
 
 -- ============================================================================
--- The picker: a TSM-style popup by the item. The item on top, a search box, your TSM group tree drawn like
--- TSM's own (24px rows, 13px indents, its carets and checkmark), the item's group checked and its branch in
--- gold, Ungroup at the bottom. Click a group to move the item there. Esc, the X or a click outside closes it.
+-- The picker: a TSM-style popup by the item. The item on top, then the core's TSM group tree (a search box
+-- over your groups, drawn like TSM's own), the item's group checked and its branch in gold, Ungroup at the
+-- bottom. Click a group to move the item there. Esc, the X or a click outside closes it.
 -- ============================================================================
 
 M.ICONS = UI.ICONS -- TSM's icons come from the core (tinted in the theme)
-local SetIcon = UI.SetIcon
-local ROW_H, INDENT, EXPANDER_W = SIZE.tsmRow, 13, 16 -- TSM's GroupTree
-local PICKER_W, LIST_MAX = SIZE.panel, 14 * SIZE.tsmRow
-local LIST_W = PICKER_W - 30 -- the tree, with room on the right for the scrollbar
+local PICKER_W = SIZE.panel
+local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
+local UNGROUP_ROOM = 32 -- the Ungroup button's row, when the item is in a group
 
 local picker
-
-local function PickerRow(i)
-  local row = picker.rowPool[i]
-  if row then return row end
-  row = CreateFrame("Button", nil, picker.child)
-  row:SetSize(LIST_W, ROW_H)
-  UI.HoverFill(row)
-  row.expander = CreateFrame("Button", nil, row)
-  row.expander:SetSize(EXPANDER_W, ROW_H)
-  row.expander.row = row
-  row.expander.tex = row.expander:CreateTexture(nil, "ARTWORK")
-  row.expander.tex:SetPoint("CENTER")
-  row.check = row:CreateTexture(nil, "ARTWORK")
-  row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-  SetIcon(row.check, "check", "accent")
-  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  row.text:SetJustifyH("LEFT")
-  row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
-  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-  row:SetScript("OnClick", Core.Guard(M, "moving an item to a TSM group", function(self)
-    M.PickGroup(self.node.path)
-  end))
-  row.expander:SetScript("OnClick", Core.Guard(M, "opening a group in the picker", function(self)
-    local path = self.row.node.path
-    picker.collapsed[path] = not picker.collapsed[path] or nil
-    M.RefreshPicker()
-  end))
-  picker.rowPool[i] = row
-  return row
-end
 
 local function CreatePicker()
   local f = CreateFrame("Frame", "RoboToolsGroupPicker", UIParent, UI.BACKDROP_TEMPLATE)
@@ -175,7 +143,6 @@ local function CreatePicker()
   f:EnableMouse(true)
   f:SetWidth(PICKER_W)
   f:Hide()
-  f.rowPool = {}
   UI.PopupBox(f)
 
   f.icon = f:CreateTexture(nil, "ARTWORK")
@@ -195,40 +162,25 @@ local function CreatePicker()
   f.group:SetJustifyH("LEFT")
   f.group:SetWordWrap(false)
 
-  -- Search (the core's TSM-style search box)
-  local search = UI.SearchBox(f, { hint = "Search groups", module = M, context = "searching your groups",
-    onChange = function(text)
-      f.filter = text
-      M.RefreshPicker()
-    end })
-  f.search = search
-  search:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -SEARCH_TOP)
-  search:SetPoint("TOPRIGHT", f, "TOPRIGHT", -10, -SEARCH_TOP)
-  search:SetScript("OnEscapePressed", Core.Guard(M, "closing the group picker", function() M.ClosePicker() end))
-  -- Enter picks the first match of what's typed. With nothing typed the first row is just the top of the
-  -- whole tree, so Enter picks nothing then.
-  search:SetScript("OnEnterPressed", Core.Guard(M, "picking the first matching group", function(box)
-    if strtrim(f.filter or "") == "" then
-      box:ClearFocus()
-      return
-    end
-    local first = f.rows and f.rows[1]
-    if first then M.PickGroup(first.node.path) end
-  end))
-
-  -- The tree
-  f.scroll, f.child = UI.ScrollList(f, LIST_W)
-  f.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -6)
-  f.scroll:SetWidth(LIST_W) -- leaves room on the right for the scrollbar
-  f.empty = Theme.Text(f.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  f.empty:SetPoint("TOPLEFT", f.child, "TOPLEFT", 4, -6)
-  f.empty:SetWidth(PICKER_W - 40)
-  f.empty:SetJustifyH("LEFT")
-
-  f.ungroup = UI.Button(f, PICKER_W - 20)
+  f.ungroup = UI.Button(f, PICKER_W - 2 * PICKER_EDGE)
   f.ungroup:SetText("Ungroup")
-  f.ungroup:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 10, 10)
+  f.ungroup:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PICKER_EDGE, PICKER_EDGE)
   f.ungroup:SetScript("OnClick", Core.Guard(M, "taking an item out of its TSM group", function() M.PickGroup(nil) end))
+
+  -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
+  local tree = UI.GroupTree(f, { width = PICKER_W - 2 * PICKER_EDGE, module = M,
+    context = "moving an item to a TSM group",
+    onPick = function(path) M.PickGroup(path) end,
+    onEscape = function() M.ClosePicker() end,
+    onLayout = function(height)
+      f.rows, f.collapsed, f.filter = f.list.rows, f.list.collapsed, f.list.filter
+      f.ungroup:SetShown(f.current ~= nil)
+      f:SetHeight(SEARCH_TOP + height + (f.current and UNGROUP_ROOM or 0) + PICKER_EDGE)
+    end })
+  tree:SetPoint("TOPLEFT", f, "TOPLEFT", PICKER_EDGE, -SEARCH_TOP)
+  -- (its parts under the picker's own names too)
+  f.list, f.search, f.rowPool, f.empty, f.scroll, f.child = tree, tree.search, tree.rowPool, tree.empty,
+    tree.scroll, tree.child
 
   f:SetScript("OnHide", function()
     M.menuOpen = false
@@ -236,46 +188,6 @@ local function CreatePicker()
   end)
   -- Esc closes the picker by itself first; the bags under it take a second Esc
   UI.EscapeFirst(f, "RoboToolsGroupPicker")
-end
-
--- Redraws the tree for the current search and open / closed groups
-function M.RefreshPicker()
-  local f = picker
-  local rows = M.VisibleRows(f.tree, f.collapsed, f.filter)
-  f.rows = rows
-  local searching = strtrim(f.filter or "") ~= ""
-  for i, r in ipairs(rows) do
-    local row = PickerRow(i)
-    row.node = r.node
-    local indent = 4 + r.depth * INDENT
-    local hasKids = #r.node.children > 0 and not searching
-    row.expander:ClearAllPoints()
-    row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
-    row.expander:SetShown(hasKids)
-    if hasKids then SetIcon(row.expander.tex, f.collapsed[r.node.path] and "caretRight" or "caretDown", "textDim") end
-    row.text:ClearAllPoints()
-    row.text:SetPoint("LEFT", row, "LEFT", indent + EXPANDER_W + 2, 0)
-    row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
-    row.text:SetText(r.label)
-    local isCurrent = r.node.path == f.current
-    -- The item's group and the groups above it in gold (TSM's accent), the rest in its text color
-    Theme.Text(row.text, M.Contains(r.node, f.current) and "header" or "text")
-    row.check:SetShown(isCurrent)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", f.child, "TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:Show()
-  end
-  for i = #rows + 1, #f.rowPool do f.rowPool[i]:Hide() end
-  local empty = ""
-  if #rows == 0 then
-    empty = #f.tree == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
-  end
-  f.empty:SetText(empty)
-  local listH = math.min(math.max(#rows, 1) * ROW_H, LIST_MAX)
-  f.scroll:SetHeight(listH)
-  UI.SetListHeight(f.scroll, f.child, #rows * ROW_H)
-  f.ungroup:SetShown(f.current ~= nil)
-  f:SetHeight(SEARCH_TOP + SIZE.tsmRow + 6 + listH + (f.current and 32 or 0) + 10)
 end
 
 function M.OpenPicker(link, owner)
@@ -292,14 +204,10 @@ function M.OpenPicker(link, owner)
   local f = picker
   f.itemString, f.link = itemString, link
   f.current = M.CurrentGroup(itemString)
-  f.tree = M.GroupTree()
-  f.collapsed = M.StartCollapsed(f.tree, f.current)
-  f.filter = ""
-  f.search:SetSearch("")
   f.icon:SetTexture(Core.Item.Icon(itemString))
   f.title:SetText(link)
   f.group:SetText("TSM group: " .. M.FormatPath(f.current))
-  M.RefreshPicker()
+  f.list:Open(f.current) -- your groups as they are now, only the item's branch open
   if not M.AnchorToItem(f, owner) then
     f:ClearAllPoints()
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)

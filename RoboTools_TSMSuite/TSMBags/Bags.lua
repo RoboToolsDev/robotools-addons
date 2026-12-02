@@ -325,7 +325,7 @@ end
 local function InPath(group, path)
   if not group then return false end
   group, path = group:lower(), path:lower()
-  return group == path or group:sub(1, #path + 1) == path .. "`"
+  return group == path or group:sub(1, #path + 1) == path .. TSM.GROUP_SEP
 end
 
 -- Blizzard's item class IDs (Enum.ItemClass) this module names
@@ -411,26 +411,34 @@ function M.GroupExists(path)
   return false
 end
 
--- TSM's group paths that aren't a section of the player's yet (what the page's + offers), A to Z
-function M.GroupChoices()
-  local taken, out = {}, {}
+-- Whether a TSM group already has a section of the player's (the group list checks those off)
+function M.HasSection(path)
+  if type(path) ~= "string" then return false end
   for _, c in ipairs(M.CustomSections()) do
-    if type(c.group) == "string" then taken[c.group:lower()] = true end
+    if type(c.group) == "string" and c.group:lower() == path:lower() then return true end
   end
-  for _, p in ipairs(TSM.GroupPaths()) do
-    if type(p) == "string" and p ~= "" and not taken[p:lower()] then out[#out + 1] = p end
-  end
-  table.sort(out, function(a, b) return a:lower() < b:lower() end)
-  return out
+  return false
 end
 
--- What the settings page lists: every section with its name, whether it's built in (those can't be renamed or
--- removed), and for the player's own the TSM group it shows (missing = TSM has no such group anymore)
+-- What the settings page lists: each container's sections together, in their order, then the sections that
+-- stand on their own. Each row: its name, the container it's in, whether it's built in (those can't be
+-- renamed or removed), and for the player's own the TSM group it shows, as text (missing = TSM has no such
+-- group anymore).
 function M.SectionRows()
-  local rows = {}
-  for _, s in ipairs(sections) do
-    rows[#rows + 1] = { key = s.key, label = s.label, builtIn = not s.custom, group = s.path,
+  local rows, listed = {}, {}
+  local function Add(s, containerKey)
+    listed[s.key] = true
+    rows[#rows + 1] = { key = s.key, label = s.label, container = containerKey, builtIn = not s.custom,
+      group = s.path and TSM.FormatGroup(s.path) or nil,
       missing = s.custom and not M.GroupExists(s.path) or false }
+  end
+  for _, u in ipairs(defaultUnits) do
+    if u.container then
+      for _, part in ipairs(u.parts) do Add(sectionByKey[part], u.key) end
+    end
+  end
+  for _, s in ipairs(sections) do
+    if not listed[s.key] then Add(s, nil) end
   end
   return rows
 end
@@ -537,12 +545,41 @@ function M.RemoveContainer(key)
   return true
 end
 
--- Moves a section to a position inside its container (1 = leftmost)
-function M.MovePartTo(sectionKey, index)
-  local c = FindByKey(M.Containers(), M.ContainerOf(sectionKey))
-  if not c then return false end
+-- Moves a section to a place in the settings page's list (M.SectionRows; index counts the rows without the
+-- one being moved, 1 = the top). Where it lands decides its container and its place in it:
+--   * moved within its own container, it just changes place there (also to the front);
+--   * dropped under a row that's in a container, it joins that container right after that row;
+--   * dropped under a row that stands on its own, it stands on its own too.
+function M.MoveSectionTo(sectionKey, index)
+  if not sectionByKey[sectionKey] then return false end
+  local rows = {}
+  for _, row in ipairs(M.SectionRows()) do
+    if row.key ~= sectionKey then rows[#rows + 1] = row end
+  end
+  index = math.max(1, math.min(index, #rows + 1))
+  local above, below = rows[index - 1], rows[index]
+  local own = M.ContainerOf(sectionKey)
+  local targetKey
+  if own and below and below.container == own then
+    targetKey = own
+  elseif above then
+    targetKey = above.container
+  elseif below then
+    targetKey = below.container
+  end
+  local target = targetKey and FindByKey(M.Containers(), targetKey)
   TakeOut(sectionKey)
-  table.insert(c.parts, math.max(1, math.min(index, #c.parts + 1)), sectionKey)
+  if target then
+    -- (rebuilt from the rows, so a leftover of a section that's gone doesn't shift the place)
+    local parts = {}
+    for i, row in ipairs(rows) do
+      if i == index then parts[#parts + 1] = sectionKey end
+      if row.container == targetKey then parts[#parts + 1] = row.key end
+    end
+    if index > #rows then parts[#parts + 1] = sectionKey end
+    target.parts = parts
+  end
+  if targetKey ~= own then ForgetUnit(sectionKey) end
   M.Rebuild()
   return true
 end
