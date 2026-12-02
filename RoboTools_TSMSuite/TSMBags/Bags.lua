@@ -424,6 +424,17 @@ function M.GroupChoices()
   return out
 end
 
+-- What the settings page lists: every section with its name, whether it's built in (those can't be renamed or
+-- removed), and for the player's own the TSM group it shows (missing = TSM has no such group anymore)
+function M.SectionRows()
+  local rows = {}
+  for _, s in ipairs(sections) do
+    rows[#rows + 1] = { key = s.key, label = s.label, builtIn = not s.custom, group = s.path,
+      missing = s.custom and not M.GroupExists(s.path) or false }
+  end
+  return rows
+end
+
 -- A new section for a TSM group, named after the group. Returns its key, or nil + why.
 function M.AddSection(path)
   path = Trimmed(path)
