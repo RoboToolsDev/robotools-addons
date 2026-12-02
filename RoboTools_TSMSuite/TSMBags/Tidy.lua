@@ -7,7 +7,8 @@
 -- M.TidyMoves works out the next moves from what's in the bags right now (plain data in, moves out, so it's
 -- tested without the game). The run sends those, and the moment the game is done with them (their items
 -- unlock) asks again, until nothing's left. A move the game refuses (an item a bag won't take, two stacks
--- that won't combine) is left out for the rest of the run, so a run always ends.
+-- that won't combine) is left out for the rest of the run, so a run always ends; a bag refusing an item is
+-- remembered for the session, so it can't cost an error line on every sort.
 -- A sort starts one: the Sort button, and the bags opening when they're set to sort then, if anything in
 -- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open. The bank is tidied the
 -- same way, on its own (its bags never mix with the ones you carry), while you're at the banker.
@@ -60,8 +61,17 @@ local function ItemFacts(itemID, link)
   return known
 end
 
+-- Bags that refused an item while they read as normal bags (taking anything), so the game must know better:
+-- nothing is put in them again this session. Keyed by the container and the bag item in it, so a bag swapped
+-- into that spot is read afresh.
+local refusedBags = {}
+local function BagSessionKey(bag)
+  return bag .. ":" .. (M.BagItemID(bag) or 0)
+end
+
 -- The bags (where = "bags") or the bank's ("bank") as the tidy sees them:
---   bags = { { id, size, reagent = true for the reagent bag, family = its bag family (0 = takes anything) },
+--   bags = { { id, size, reagent = true for the reagent bag, family = its bag family (0 = takes anything,
+--     M.UNKNOWN_FAMILY = takes nothing from the tidy) },
 --     ... } in bag order (the keyring left out),
 --   items = { ["bag:slot"] = { id, count, max, reagent, family, locked } } (an empty slot has none)
 function M.TidyState(where)
@@ -71,9 +81,10 @@ function M.TidyState(where)
     local size = not M.IsKeyring(bag) and C_Container.GetContainerNumSlots(bag) or 0
     if size > 0 then
       local isReagentBag, bagFamily = not isBank and M.IsReagentBag(bag), 0
-      if not isReagentBag and C_Container.GetContainerNumFreeSlots then
-        local _, family = C_Container.GetContainerNumFreeSlots(bag)
-        bagFamily = type(family) == "number" and family or 0
+      if refusedBags[BagSessionKey(bag)] then
+        bagFamily = M.UNKNOWN_FAMILY -- (it refused an item while read as a normal bag: nothing goes in it now)
+      elseif not isReagentBag then
+        bagFamily = M.BagFamily(bag)
       end
       state.bags[#state.bags + 1] = { id = bag, size = size, reagent = isReagentBag, family = bagFamily }
       for slot = 1, size do
@@ -214,7 +225,6 @@ local changedSinceTidy = { bags = true, bank = true }
 local tidyFinishedAt = {} -- when that tidy finished
 -- "fit:" blocks from earlier runs: a bag that refused an item isn't asked again this session
 local refusedFits = {}
-local FIT_BLOCK_PREFIX = "fit:"
 
 -- Whether a run is going (where = only one for those bags)
 function M.IsTidying(where)
@@ -276,10 +286,21 @@ local function Send(fromKey, toKey)
   return true
 end
 
--- Leaves a move out for the rest of the run (and a bag that won't take an item, for the session)
-local function Block(block)
-  run.blocked[block] = true
-  if block:sub(1, #FIT_BLOCK_PREFIX) == FIT_BLOCK_PREFIX then refusedFits[block] = true end
+-- Leaves a move out for the rest of the run. A special bag that won't take an item isn't asked for it again
+-- this session. A bag that refused a pack move on the spot (the item stayed on the cursor) isn't a normal
+-- bag, whatever it read as: nothing goes in it again this session, so it can't cost an error every sort.
+local function Block(move, refusedOnTheSpot)
+  run.blocked[move.block] = true
+  if move.kind == "special" then
+    refusedFits[move.block] = true
+  elseif move.kind == "pack" and refusedOnTheSpot then
+    refusedBags[BagSessionKey((BagAndSlot(move.to)))] = true
+  end
+end
+
+-- Whether a bag refused a pack move this session (the moves planned before that, into it, aren't sent)
+local function IsRefusedBag(slotKey)
+  return refusedBags[BagSessionKey((BagAndSlot(slotKey)))] == true
 end
 
 -- What's in a slot, as text ("<item ID>x<count>", "" when it's empty): two looks that differ mean it changed
@@ -321,10 +342,10 @@ local function SentDone(state)
         move.done = true
         run.moved = run.moved + 1
         -- (a stack move that didn't make the target stack bigger: the two just swapped places)
-        if move.kind == "stack" and CountAt(state, move.to) <= move.toCountBefore then Block(move.block) end
+        if move.kind == "stack" and CountAt(state, move.to) <= move.toCountBefore then Block(move) end
       elseif now - run.sentAt >= REFUSE_AFTER_SECONDS then
         move.done = true
-        Block(move.block)
+        Block(move)
       else
         stillWaiting = true
       end
@@ -350,14 +371,25 @@ local function Look()
     if #moves == 0 then return Finish() end
     if run.passes >= MAX_PASSES then return Finish("passes") end
     run.passes = run.passes + 1
-    local sent = {}
+    local sent, refusedAny = {}, false
     for _, move in ipairs(moves) do
       -- (what both slots hold before the move, to tell later whether it landed)
       move.fromBefore, move.toBefore = SlotSignature(state, move.from), SlotSignature(state, move.to)
       move.toCountBefore = CountAt(state, move.to)
-      if Send(move.from, move.to) then sent[#sent + 1] = move else Block(move.block) end
+      if move.kind == "pack" and IsRefusedBag(move.to) then
+        refusedAny = true -- (that bag refused one of this pass already: the next plan leaves it out)
+      elseif Send(move.from, move.to) then
+        sent[#sent + 1] = move
+      else
+        Block(move, true)
+        refusedAny = true
+      end
     end
-    if #sent > 0 then run.sent, run.sentAt = sent, Now() end -- (all refused on the spot: plan again right away)
+    if #sent > 0 then
+      run.sent, run.sentAt = sent, Now()
+    elseif refusedAny then
+      state = M.TidyState(run.where) -- (all refused on the spot: plan again right away, from a fresh look)
+    end
   end
   LookLater()
 end
