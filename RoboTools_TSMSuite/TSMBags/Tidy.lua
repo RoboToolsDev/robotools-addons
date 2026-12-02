@@ -9,8 +9,9 @@
 -- unlock) asks again, until nothing's left. A move the game refuses (an item a bag won't take, two stacks
 -- that won't combine) is left out for the rest of the run, so a run always ends.
 -- A sort starts one: the Sort button, and the bags opening when they're set to sort then, if anything in
--- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open, and only for the bags
--- (the bank is ordered, not tidied). global.tidy = false turns it off: a sort then only orders the window.
+-- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open. The bank is tidied the
+-- same way, on its own (its bags never mix with the ones you carry), while you're at the banker.
+-- global.tidy = false turns it off: a sort then only orders the window.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
@@ -54,16 +55,17 @@ local function Facts(itemID, link)
   return f
 end
 
--- The bags as the tidy sees them:
+-- The bags (where = "bags") or the bank's ("bank") as the tidy sees them:
 --   bags = { { id, size, reagent = true for the reagent bag, family = its bag family (0 = takes anything) },
 --     ... } in bag order (the keyring left out),
 --   items = { ["bag:slot"] = { id, count, max, reagent, family, locked } } (an empty slot has none)
-function M.TidyState()
+function M.TidyState(where)
   local state = { bags = {}, items = {} }
-  for _, bag in ipairs(M.BagIDs()) do
+  local bank = where == "bank"
+  for _, bag in ipairs(bank and M.BankIDs() or M.BagIDs()) do
     local size = not M.IsKeyring(bag) and C_Container.GetContainerNumSlots(bag) or 0
     if size > 0 then
-      local reagent, family = M.IsReagentBag(bag), 0
+      local reagent, family = not bank and M.IsReagentBag(bag), 0
       if not reagent and C_Container.GetContainerNumFreeSlots then
         local _, f = C_Container.GetContainerNumFreeSlots(bag)
         family = type(f) == "number" and f or 0
@@ -192,30 +194,36 @@ end
 -- A run: send the moves, wait for the game, ask for the next ones
 -- ============================================================================
 
-local run -- the run in progress: { onDone, blocked, passes, moved, sent = the moves on their way, sentAt, waiting }
-local touched = true -- whether anything changed in the bags since the last tidy that finished (login: yes)
-local settledAt -- when that tidy finished
+-- One run at a time, for the bags or for the bank (`where`, a window's key: "bags" / "bank"). The run in
+-- progress: { where, onDone, blocked, passes, moved, sent = the moves on their way, sentAt, waiting }
+local run
+local touched = { bags = true, bank = true } -- whether anything changed there since its last tidy that finished
+local settledAt = {} -- when that tidy finished
 local wontFit = {} -- "fit:" blocks from earlier runs: a bag that refused an item isn't asked again this session
 
-function M.IsTidying()
-  return run ~= nil
+-- Whether a run is going (where = only one for those bags)
+function M.IsTidying(where)
+  return run ~= nil and (where == nil or run.where == where)
 end
 
--- Whether the Sort button tidies the real bags: a setting, on unless the player turned it off
+-- Whether a sort tidies the real bags and bank: a setting, on unless the player turned it off
 function M.TidyOn()
   return M.db.global.tidy ~= false
 end
 
--- The game says the bags changed (loot, a sale, a split stack, ...): the next sort has something to tidy.
--- Not counted: updates during a run and right after it, which are its own moves landing.
+-- The game says the bags changed (loot, a sale, a split stack, a bank move, ...): the next sort has
+-- something to tidy. The game doesn't say which bags, so both count, except the ones a run is working on or
+-- has just finished: those updates are its own moves landing.
 function M.BagsChanged()
-  if run or (settledAt and Now() - settledAt < SETTLE) then return end
-  touched = true
+  for where in pairs(touched) do
+    local own = (run and run.where == where) or (settledAt[where] and Now() - settledAt[where] < SETTLE)
+    if not own then touched[where] = true end
+  end
 end
 
--- Whether anything changed in the bags since the last tidy that finished
-function M.NeedsTidy()
-  return touched
+-- Whether anything changed in those bags since their last tidy that finished
+function M.NeedsTidy(where)
+  return touched[where]
 end
 
 local function Holding()
@@ -226,14 +234,15 @@ end
 local function Finish(stopped)
   local done = run
   run = nil
-  if not stopped then touched, settledAt = false, Now() end
-  if done and done.onDone then done.onDone({ moved = done.moved, stopped = stopped }) end
+  if not stopped then touched[done.where], settledAt[done.where] = false, Now() end
+  if done.onDone then done.onDone({ moved = done.moved, stopped = stopped }) end
 end
 
--- Stops a run without telling anyone (the bags closed). Moves already sent still land; the rest waits for
--- the next sort.
-function M.StopTidy()
-  run, touched = nil, true
+-- Stops those bags' run without telling anyone (their window closed). Moves already sent still land; the
+-- rest waits for the next sort.
+function M.StopTidy(where)
+  if not M.IsTidying(where) then return end
+  run, touched[where] = nil, true
 end
 
 -- Sends one move. False when the game refused it on the spot (the item is back where it was).
@@ -305,7 +314,7 @@ end
 -- One look at the bags during a run. Once the moves that were sent are done, the next ones go out. Nothing
 -- left to move ends the run.
 local function Look()
-  local state = M.TidyState()
+  local state = M.TidyState(run.where)
   if run.sent then
     if not SentDone(state) then
       if Now() - run.sentAt > LOCK_TIMEOUT then return Finish("locked") end
@@ -339,13 +348,14 @@ function M.TidyCheck()
   mine.looking = false
 end
 
--- Starts a run. onDone({ moved = how many moves landed, stopped = nil when the bags are tidy, else "locked"
--- (an item stayed locked), "cursor" (the player picked something up) or "passes" (it went on too long) })
--- runs when it ends, right away when there's nothing to move. Returns false + why when it can't start.
-function M.StartTidy(onDone)
-  if run then return false end
-  if Holding() then return false, "Put down what you're holding, then sort." end
-  run = { onDone = onDone, blocked = {}, passes = 0, moved = 0 }
+-- Starts a run for the bags or the bank. onDone({ moved = how many moves landed, stopped = nil when they're
+-- tidy, else "locked" (an item stayed locked), "cursor" (the player picked something up) or "passes" (it
+-- went on too long) }) runs when it ends, right away when there's nothing to move. Returns false when it
+-- can't start: + "busy" while another run is going, + "holding" while the player holds an item.
+function M.StartTidy(where, onDone)
+  if run then return false, "busy" end
+  if Holding() then return false, "holding" end
+  run = { where = where, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(wontFit) do run.blocked[block] = true end
   M.TidyCheck()
   return true

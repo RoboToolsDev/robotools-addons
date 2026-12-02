@@ -704,34 +704,49 @@ function View:ShowSorting(on)
   win.busy:SetShown(on)
 end
 
--- Why a Sort stopped before the bags were tidy (the result's `stopped`)
-local SORT_STOPPED = {
+-- Why a Sort didn't start ("holding"), or stopped before the bags were tidy (the result's `stopped`)
+local SORT_SAID = {
+  holding = "Put down what you're holding, then sort.",
   locked = "Sort stopped: an item stayed locked. Press Sort again.",
   cursor = "Sort stopped: you picked something up. Press Sort again.",
   passes = "Sort stopped early. Press Sort again to finish.",
 }
 
--- A sort: the Sort button, or the bags opening when they sort themselves then (opening = true). The bags are
--- tidied for real first (stacks combine, special bags fill, then one bag at a time: Tidy.lua), then
--- everything shown is ordered. The bank is only ordered.
+-- One tidy runs at a time. A window whose sort was asked for while the other window's tidy was going
+-- (view.sortWaiting = { opening }) gets its turn when that one ends.
+local function SortWaiting()
+  for _, v in pairs(M.views) do
+    local waiting = v.sortWaiting
+    v.sortWaiting = nil
+    if waiting and v:IsOpen() and not M.IsTidying() then v:Sort(waiting.opening) end
+  end
+end
+
+-- A sort: the Sort button, or the window opening when it sorts itself then (opening = true). Its bags (the
+-- bank's, for the bank window) are tidied for real first (stacks combine, special bags fill, then one bag at
+-- a time: Tidy.lua), then everything shown is ordered.
 -- Opening is quiet: holding an item (to drop it in a bag) just skips the tidy, and bags that were tidy
 -- already aren't drawn a second time (opening has just ordered them).
 function View:Sort(opening)
   local view = self
-  if self.spec.bank or not M.TidyOn() then
+  if not M.TidyOn() then
     if not opening then self:Refresh(true) end
     return
   end
-  local started, why = M.StartTidy(function(result)
-    if not view:IsOpen() then return end
-    view:ShowSorting(false)
-    if result.moved > 0 or not opening then view:Refresh(true) end
-    if result.stopped then M:Print(SORT_STOPPED[result.stopped]) end
+  local started, why = M.StartTidy(self.key, function(result)
+    if view:IsOpen() then
+      view:ShowSorting(false)
+      if result.moved > 0 or view.dirty or not opening then view:Refresh(true) end
+      if result.stopped then M:Print(SORT_SAID[result.stopped]) end
+    end
+    SortWaiting()
   end)
   if started then
-    if M.IsTidying() then self:ShowSorting(true) end
-  elseif why and not opening then
-    M:Print(why)
+    if M.IsTidying(self.key) then self:ShowSorting(true) end
+  elseif why == "busy" then
+    if not M.IsTidying(self.key) then self.sortWaiting = { opening = opening } end
+  elseif not opening then
+    M:Print(SORT_SAID[why])
   end
 end
 
@@ -842,16 +857,14 @@ function View:CreateTopRow()
     Core.Tooltip.Show(button, function(tt)
       tt:AddLine("Sort", Theme.Color("accent"))
       local r, g, b = Theme.RGB("text")
-      if view.spec.bank then
-        tt:AddLine("Orders each section and All items by item type. Items don't move in your real bank.", r, g, b,
-          true)
-      elseif not M.TidyOn() then
-        tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b,
-          true)
+      local what = view.spec.bank and "bank" or "bags"
+      if M.TidyOn() then
+        tt:AddLine(("Tidies your real %s: stacks of the same item combine, the reagent bag and other special " ..
+          "bags fill first, then one bag at a time. Then orders each section and All items by item type."):format(
+          what), r, g, b, true)
       else
-        tt:AddLine("Tidies your real bags: stacks of the same item combine, the reagent bag and other special " ..
-          "bags fill first, then one bag at a time. Then orders each section and All items by item type.", r, g, b,
-          true)
+        tt:AddLine(("Orders each section and All items by item type. Items don't move in your real %s."):format(
+          what), r, g, b, true)
       end
     end, { module = M, context = "explaining Sort" })
   end)
@@ -980,16 +993,18 @@ function View:Open()
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
   self:Place()
   -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
-  if M.SortMode() == "open" and M.NeedsTidy() then self:Sort(true) end
+  if M.SortMode() == "open" and M.NeedsTidy(self.key) then self:Sort(true) end
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
 function View:OnClosed()
   if self.closing then return end
   self.closing = true
-  if not self.spec.bank and M.IsTidying() then -- a Sort in progress stops with its window
-    M.StopTidy()
+  self.sortWaiting = nil
+  if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
+    M.StopTidy(self.key)
     self:ShowSorting(false)
+    SortWaiting()
   end
   self:SetSearch("")
   if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
@@ -1027,11 +1042,11 @@ end
 
 M.bags = M.NewView({
   key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags",
-  pointKey = "point", defaultPoint = { "BOTTOMRIGHT", -60, 120 },
+  pointKey = "point", defaultPoint = { "RIGHT", -70, -18 },
 })
 M.bank = M.NewView({
   key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true,
-  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit,
+  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 155, -92 }, onClose = EndBankVisit,
 })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
@@ -1157,17 +1172,20 @@ function M.EnableBags()
     M.bags:Close()
   end, "closing your bank")
   local function BankChanged()
-    if M.bank:IsOpen() then M.bank:Refresh(false) end
+    if M.IsTidying("bank") then
+      M.bank.dirty = true -- (it redraws once, when its Sort is done)
+    elseif M.bank:IsOpen() then
+      M.bank:Refresh(false)
+    end
   end
   M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
   M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
-    local tidying = M.IsTidying() -- (the bags window waits for a Sort to finish: it redraws once, at the end)
     for _, v in pairs(M.views) do
-      if tidying and not v.spec.bank then
-        v.dirty = true
+      if M.IsTidying(v.key) then
+        v.dirty = true -- (a window waits for its Sort to finish: it redraws once, at the end)
       elseif v:IsOpen() then
         v:Refresh(false) -- (never sorts while open: nothing shifts)
       else
