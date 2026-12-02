@@ -23,6 +23,8 @@ local SEARCH_TOP = DRAG_H -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
+local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
+local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -379,9 +381,10 @@ end
 
 -- ============================================================================
 -- Layout: every square sits on one shared column grid, so they're all the same distance apart. Each unit
--- sits in its own light box on its own line(s), in the player's order: a header over its squares (AH /
--- Disenchant / Vendor are three blocks side by side in one box, folding together). A folded unit is just
--- its header with a count. A small unit (Keys) gets smaller squares. Returns the content height.
+-- sits in its own light box on its own line(s), in the player's order: a header over its squares. A
+-- container (AH / Disenchant / Vendor, or one the player made) has one header for the whole box and its
+-- sections side by side under it. A folded unit is just its header with a count. A small section (Keys)
+-- gets smaller squares. Returns the content height.
 -- ============================================================================
 
 -- A section header: TSM's arrow + the label; click folds / unfolds its unit
@@ -393,7 +396,7 @@ function View:Header(i)
     h.caret = h:CreateTexture(nil, "ARTWORK")
     h.caret:SetPoint("LEFT", h, "LEFT", -2, 0)
     h.text = Theme.Text(h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    h.text:SetPoint("LEFT", h, "LEFT", 12, 0)
+    h.text:SetPoint("LEFT", h, "LEFT", HEADER_INDENT, 0)
     h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0)
     h.text:SetJustifyH("LEFT")
     h.text:SetWordWrap(false)
@@ -437,7 +440,11 @@ function View:UnitBox(i)
   return f
 end
 
--- What's shown, in order: { label, keys, area, unit, small, folded }
+-- What's shown, in order: { label, keys, area, unit, small, folded, heading, plain }.
+-- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
+-- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
+-- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
+-- Folded, either one is just a header with its item count.
 function View:Blocks(order)
   local blocks = {}
   for _, u in ipairs(M.Units()) do
@@ -455,11 +462,12 @@ function View:Blocks(order)
         if folded then
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, items), keys = {}, unit = u, folded = true }
         else
+          if u.container then blocks[#blocks + 1] = { label = u.label, keys = {}, unit = u, heading = true } end
           for _, part in ipairs(u.parts) do
             if #order[part] > 0 then
               local section = M.sectionByKey[part]
               blocks[#blocks + 1] = { label = section.label, keys = order[part], area = "top", unit = u,
-                small = section.small }
+                small = section.small, plain = u.container }
             end
           end
         end
@@ -505,7 +513,10 @@ function View:Layout(scan, order)
     if type(textW) ~= "number" or textW <= 0 then textW = #block.label * 6.5 end
     local labelCols = math.min(COLS, math.max(1, math.ceil((textW + 16 + GAP) / CELL)))
     local cols, span -- cols: squares per row; span: columns the block takes on its line (at least its name)
-    if block.small or block.area == "all" then -- their own line(s)
+    if block.heading then -- a container's own header: a line to itself
+      NewLine()
+      cols, span = COLS, COLS
+    elseif block.small or block.area == "all" then -- their own line(s)
       NewLine()
       cols = block.small and math.max(1, math.floor((GRID_W + GAP * scale) / cell)) or COLS
       span = COLS
@@ -519,10 +530,15 @@ function View:Layout(scan, order)
       if col + span > COLS then NewLine() end
     end
     local x = UNIT_PAD + col * CELL
-    h.unitKey = block.unit.key
+    -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
+    h.unitKey = not block.plain and block.unit.key or nil
+    h:EnableMouse(not block.plain)
+    h.caret:SetShown(not block.plain)
+    h.text:SetPoint("LEFT", h, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
+    Theme.Text(h.text, block.plain and "dim" or "header")
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", child, "TOPLEFT", x, y)
-    h:SetWidth(block.small and GRID_W or (span * CELL - GAP))
+    h:SetWidth((block.small or block.heading) and GRID_W or (span * CELL - GAP))
     UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
     h:Show()
     for k, key in ipairs(keys) do
@@ -553,8 +569,12 @@ function View:Layout(scan, order)
     end
     -- (a short last row in All items just leaves the rest of that row open)
     local rows = math.ceil(#keys / cols)
-    lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
-    col = (block.small or block.area == "all") and COLS or (col + span)
+    if block.heading then -- its sections start right under it
+      col, y, lineH = 0, y - HEADER_H - HEADING_GAP, 0
+    else
+      lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
+      col = (block.small or block.area == "all") and COLS or (col + span)
+    end
   end
   FinishUnit()
   for i = holeN + 1, #self.holes do self.holes[i]:Hide() end
