@@ -11,15 +11,21 @@ local page
 -- Status (/robotools status, minimap right-click)
 -- ============================================================================
 
+-- "zdenow" or "zdenow (missing)", for chat
+local function FlagText(kind)
+  local flag = M.GetFlag(kind)
+  if M.CheckFlag(flag) then return flag end
+  return ("%s %s(missing)|r"):format(flag, Core.Config.CHAT.error)
+end
+
 local function PrintStatus()
   local p = M.db.profile
   M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
     Core.PlayerFullName(), Core.RealmFaction()))
   for _, kind in ipairs(KINDS) do
-    M:Print(("  %s: %s -> %s"):format(kind.label, M.GetFlag(kind), M.GetAlt(kind) or "not set"))
+    M:Print(("  %s: %s -> %s"):format(kind.label, FlagText(kind), M.GetAlt(kind) or "not set"))
   end
-  local vendor = M.GetFlag(M.VENDOR)
-  M:Print("  Vendor (kept in bags): " .. (vendor ~= "" and vendor or "off"))
+  M:Print("  Vendor (kept in bags): " .. (M.VendorHold() and FlagText(M.VENDOR) or "off"))
   M:Print("  Do Not Mail groups: " .. (M.DnmText() ~= "" and M.DnmText() or "none"))
   M:Print("  Skip ungrouped items: " .. (p.skipUngrouped and "on" or "off"))
 end
@@ -46,9 +52,37 @@ end
 -- Options page
 -- ============================================================================
 
-local function CheckFlag(fs, flag)
-  local ok, err = M.CheckFlag(flag)
-  if ok then Options.SetCheckStatus(fs, true, "OK") else Options.SetCheckStatus(fs, false, err) end
+-- A flag's line: its source name, then Found, or a red Missing that says how to get it (Off for Vendor when
+-- its hold is turned off)
+local function ShowFlag(kind, value, status)
+  value:SetText(M.FlagName(kind))
+  if kind == M.VENDOR and not M.VendorHold() then
+    value:SetTextColor(Options.RGB("dim"))
+    status:SetText("Off")
+    status:SetTextColor(Options.RGB("dim"))
+    return
+  end
+  value:SetTextColor(Options.RGB("value"))
+  if M.CheckFlag(M.GetFlag(kind)) then
+    Options.SetCheckStatus(status, true, "Found")
+  else
+    Options.SetCheckStatus(status, false, "Missing: run Quick Setup or add it in TSM")
+  end
+end
+
+-- Hover help for a flag's line: what it does, plus TSM's own reason when it's missing
+local function FlagTip(kind, does)
+  return function()
+    local flag = M.GetFlag(kind)
+    local ok, err = M.CheckFlag(flag)
+    local tip = ("A TSM custom source that gives 1 for items to %s. Found in your TSM custom sources on its own, " ..
+      "nothing to set up."):format(does)
+    if flag ~= "" and not ok then
+      tip = tip .. ("\n\nMissing: %s. Quick Setup on the RoboTools TSM Suite page adds it, or make a custom " ..
+        "source named %s in TSM."):format(err, flag)
+    end
+    return tip
+  end
 end
 
 -- Next to an alt's box: red when it isn't one of your characters (a typo, or someone else), else nothing
@@ -120,29 +154,22 @@ local function CreateOptions()
     function() return M.db.profile.skipUngrouped end,
     function(v) M.db.profile.skipUngrouped = v end)
 
-  -- Flag sources: most players leave these as they are (Quick Setup adds the sources they use)
-  anchor = page:Header(anchor, "TSM flag sources")
-  local FLAG_TIP = "A TSM source that gives 1 for items to send. Blank: the default."
+  -- The TSM flags, found on their own (Quick Setup adds them for a new player)
+  anchor = page:Header(anchor, "TSM flags")
   for _, kind in ipairs(KINDS) do
-    anchor = page:EditRow(anchor, kind.label .. " flag source",
-      function() return M.GetFlag(kind) end,
-      function(v) M.SetFlag(kind, v) end,
-      function(fs) CheckFlag(fs, M.GetFlag(kind)) end, FLAG_TIP)
+    anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,
+      FlagTip(kind, "mail to your " .. kind.label .. " alt"))
   end
   local vendor = M.VENDOR
-  anchor = page:EditRow(anchor, "Vendor flag source",
-    function() return M.GetFlag(vendor) end,
-    function(v) M.SetFlag(vendor, v) end,
-    function(fs)
-      local flag = M.GetFlag(vendor)
-      if flag == "" then
-        fs:SetText("Off")
-        fs:SetTextColor(Options.RGB("dim"))
-      else
-        CheckFlag(fs, flag)
-      end
-    end, "A TSM source that gives 1 for items to vendor. Blank: off. Vendor items stay in your bags, even if " ..
-    "AH or DE flags them.")
+  anchor = page:InfoRow(anchor, "Vendor flag", function(value, status) ShowFlag(vendor, value, status) end,
+    FlagTip(vendor, "vendor"))
+  anchor = page:CheckRow(anchor, "Keep items to vendor in your bags", M.VendorHold,
+    function(on)
+      M.SetVendorHold(on)
+      page:Reload() -- the Vendor flag line shows Off / Found
+    end, nil,
+    "Items your vendor flag marks stay in your bags (Do Not Send > Vendor), even when the AH or DE flag marks " ..
+    "them too.")
 
   page:Register()
 end
