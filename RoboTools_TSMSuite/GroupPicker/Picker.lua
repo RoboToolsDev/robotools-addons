@@ -126,10 +126,11 @@ end
 
 -- ============================================================================
 -- The picker: a TSM-style popup by the item. The item on top, then the core's TSM group tree (a search box
--- over your groups, drawn like TSM's own), the item's group checked and its branch in gold, Ungroup at the
--- bottom. Click a group to move the item there; it stays open on the new group. The X or a click outside closes
--- it; so does Esc, together with the bags (the game's normal Esc, so the bags and the game menu work as always);
--- and it goes when the item it opened from does (bags or bank closed).
+-- over your groups, drawn like TSM's own; the top two levels open), the item's group checked and its branch
+-- in gold, Ungroup at the bottom. Never taller than the screen: the list scrolls. Click a group to move the
+-- item there; it stays open on the new group. The X or a click outside closes it; so does Esc, together with
+-- the bags (the game's normal Esc, so the bags and the game menu work as always); and it goes when the item it
+-- opened from does (bags or bank closed).
 -- ============================================================================
 
 local PICKER_NAME = "RoboToolsGroupPicker" -- the picker's global frame name (Esc closes windows by name)
@@ -139,6 +140,8 @@ local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
 local UNGROUP_ROOM = 32 -- the Ungroup button's row, when the item is in a group
+local OPEN_LEVELS = 2 -- it opens with the top-level groups and their subgroups open (deeper ones shut)
+local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
 
 -- The picker frame. While it's open it also carries the item it's for: picker.itemString, picker.link,
 -- picker.owner (the item's button) and picker.current (the item's group path now, nil = none).
@@ -180,7 +183,7 @@ local function CreatePicker()
 
   -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
   local tree = UI.GroupTree(picker, { width = PICKER_WIDTH - 2 * PICKER_EDGE, module = M,
-    context = "moving an item to a TSM group",
+    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS,
     onPick = function(path) M.PickGroup(path) end,
     onLayout = function(treeHeight)
       picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter
@@ -196,6 +199,11 @@ local function CreatePicker()
   -- The Ungroup row counts as always there, so the list's room doesn't jump when the item leaves its group.
   local frameRoom = SEARCH_TOP + UNGROUP_ROOM + PICKER_EDGE -- the picker's height around its tree
   picker.applySize = function(width, height)
+    -- (never taller than the screen: more groups than fit scroll inside it)
+    local screenHeight = UIParent.GetHeight and UIParent:GetHeight()
+    if type(screenHeight) == "number" and screenHeight > 0 then
+      height = math.min(height, screenHeight - SCREEN_MARGIN)
+    end
     picker:SetWidth(width)
     picker.ungroup:SetWidth(width - 2 * PICKER_EDGE)
     tree:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
@@ -236,7 +244,7 @@ function M.OpenPicker(link, owner)
   picker.title:SetText(link)
   picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
   picker.applySize(picker.grip:SavedSize()) -- (at the size it was left at)
-  picker.list:Open(picker.current) -- your groups as they are now, only the item's branch open
+  picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
   if not M.AnchorToItem(picker, owner) then
     picker:ClearAllPoints()
     picker:SetPoint("CENTER", UIParent, "CENTER", 0, 0)

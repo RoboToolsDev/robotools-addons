@@ -1247,8 +1247,10 @@ end
 --   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box; without it, Esc
 --   empties the search and leaves the box, like the bags' search),
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
---   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
--- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
+--   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
+--   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0) }
+-- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
+-- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
 -- are; tree:Refresh() redraws; tree:Resize(width, maxHeight) gives it a new width and the most it grows to
 -- (search box included; a resize grip's drag).
@@ -1394,7 +1396,7 @@ function UI.GroupTree(parent, opts)
   function tree:Open(current)
     self.current = current
     self.nodes = TSM.GroupTree()
-    self.collapsed = TSM.CollapsedGroups(self.nodes, current)
+    self.collapsed = TSM.CollapsedGroups(self.nodes, current, opts.openLevels)
     self.filter = ""
     search:SetSearch("")
     self:Refresh()

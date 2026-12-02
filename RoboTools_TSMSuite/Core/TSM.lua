@@ -407,21 +407,24 @@ function TSM.GroupRows(tree, collapsed, filter)
   return rows
 end
 
--- Groups that start collapsed: every one with subgroups, except the branch holding `current`
+-- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
+-- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0)
 ---@param tree table[] from TSM.GroupTree
 ---@param current string|nil a group path
+---@param openLevels number|nil
 ---@return table<string, boolean>
-function TSM.CollapsedGroups(tree, current)
+function TSM.CollapsedGroups(tree, current, openLevels)
   local collapsed = {}
-  local function Walk(nodes)
+  local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        if not TSM.GroupContains(node, current) then collapsed[node.path] = true end
-        Walk(node.children)
+        local startsOpen = depth < (openLevels or 0) or TSM.GroupContains(node, current)
+        if not startsOpen then collapsed[node.path] = true end
+        Walk(node.children, depth + 1)
       end
     end
   end
-  Walk(tree)
+  Walk(tree, 0)
   return collapsed
 end
 
