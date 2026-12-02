@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-01 (night)
+
+**RoboTools TSM Suite 1.5.0**
+- RoboTools Bags: make your own sections. On its page, hit **Add a section** and pick any TSM group: its items (subgroups too) get their own section in your bags.
+- Containers: a box that shows several sections side by side with one fold arrow, like AH / Disenchant / Vendor. Make your own with **New container**.
+- One list on the Bags page is your whole layout, top to bottom. Drag a row by its grip to move it, drag a section onto a container to put it in.
+- Don't want a built-in section? Hit its minus. It waits under **Turned off** with a + to bring it back.
+- **Sort now tidies your real bags:** stacks of the same item combine, the reagent bag and other special bags fill first, then one bag at a time. Same for the bank. If your bags sort when they open, that tidies too, but only when something changed. Rather not have items moved? Untick **Sorting also tidies your real bags**.
+- Equipment is now just two things: items in a TSM group named Equipment, and anything in an equipment set (those get a small shield mark). Soulbound gear follows its flags like everything else.
+- New installs start with Equipment, DNS, Quest and Keys folded and Vendor first in the flag box. If you already had Bags, yours stays how it was.
+- Fixed: Reload UI popups (Group Picker's Confirm & Reload, Quick Setup's Apply and Restore) didn't always reload.
+- Fixed: a handful of Quick Setup preview and backup details, and a source made in TSM after login now shows in Price Tooltip without a reload.
+- `/robotools errors` also logs actions the game blocks now.
+- New file this time: **fully restart WoW** after updating, don't just /reload.
+
 ## 2026-12-01 (evening)
 
 **RoboTools TSM Suite 1.4.0**
