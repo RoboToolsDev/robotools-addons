@@ -26,7 +26,9 @@ local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
-local SET_MARK, SET_MARK_INSET = 14, 2 -- an equipment set item's corner mark: its dark chip, the star's gap inside
+-- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
+-- border drawn in; SET_MARK_CROP cuts it off.
+local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 16, 1, 0.9, 0.08
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -303,17 +305,21 @@ function View:Button(area, bag, slot)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
   b.rtUnusable = unusable
-  -- An item from one of your equipment sets: TSM's star in the accent color, on a dark chip in the top-right
-  -- corner (the count sits bottom-right, the game's quest and junk marks top-left)
+  -- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
+  -- bag's empty slot) in the top-right corner, on a thin edge in the theme's background so it stands off the
+  -- item. (The count sits bottom-right, the game's quest and junk marks top-left.)
   local setMark = CreateFrame("Frame", nil, b)
   setMark:SetSize(SET_MARK, SET_MARK)
   setMark:SetPoint("TOPRIGHT", -1, -1)
   setMark.chip = setMark:CreateTexture(nil, "BACKGROUND")
   setMark.chip:SetAllPoints()
-  setMark.star = setMark:CreateTexture(nil, "ARTWORK")
-  UI.SetIcon(setMark.star, "star", "accent")
-  setMark.star:SetSize(SET_MARK - SET_MARK_INSET, SET_MARK - SET_MARK_INSET)
-  setMark.star:SetPoint("CENTER", 0, 0)
+  setMark.icon = setMark:CreateTexture(nil, "ARTWORK")
+  setMark.icon:SetPoint("TOPLEFT", SET_MARK_EDGE, -SET_MARK_EDGE)
+  setMark.icon:SetPoint("BOTTOMRIGHT", -SET_MARK_EDGE, SET_MARK_EDGE)
+  setMark.icon:SetTexture(M.SET_ICON)
+  setMark.icon:SetTexCoord(SET_MARK_CROP, 1 - SET_MARK_CROP, SET_MARK_CROP, 1 - SET_MARK_CROP)
+  setMark.icon:SetDesaturated(true)
+  setMark.icon:SetAlpha(SET_MARK_ALPHA)
   setMark:Hide()
   b.rtSetMark = setMark
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
