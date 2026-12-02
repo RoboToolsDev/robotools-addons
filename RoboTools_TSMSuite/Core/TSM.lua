@@ -545,6 +545,42 @@ function Item.Icon(item)
   if GetItemIcon then return GetItemIcon(item) end
 end
 
+-- The link of the item a tooltip is showing, or nil
+---@param tooltip GameTooltip
+---@return string|nil
+function Item.TooltipLink(tooltip)
+  -- (both calls give the item's name first, then its link)
+  if TooltipUtil and TooltipUtil.GetDisplayedItem then
+    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+    if link then return link end
+  end
+  if tooltip.GetItem then
+    local _, link = tooltip:GetItem()
+    if type(link) == "string" then return link end
+  end
+end
+
+-- How the game filled a tooltip: { getterName = the game function that filled it ("GetBagItem" for a bag
+-- slot, "GetInboxItem" for mail), getterArgs = what it was called with }, or nil when the client doesn't say
+---@param tooltip GameTooltip
+---@return { getterName: string|nil, getterArgs: table|nil }|nil
+function Item.TooltipSource(tooltip)
+  local info = tooltip.processingInfo
+  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
+  return type(info) == "table" and info or nil
+end
+
+-- The bag or bank slot an item tooltip's data points at (the game's ItemLocation, found through the item's
+-- GUID), or nil when the item isn't in one
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return table|nil location
+function Item.TooltipBagLocation(data)
+  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
+    local location = C_Item.GetItemLocation(data.guid)
+    if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
+  end
+end
+
 -- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
 -- which look fine in UI but the chat server silently drops messages containing them.
 -- Returns link, name; or nil, nil, true while the client is still loading the item.

@@ -241,20 +241,9 @@ end
 -- Clients differ in what they hand tooltips, so three ways: the item's GUID, the tooltip's getter, or the
 -- button under it being a bag / bank slot that holds this very item.
 function M.BagItemCheck(tooltip, data, link)
-  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
-    local location = C_Item.GetItemLocation(data.guid)
-    if location and location.IsBagAndSlot and location:IsBagAndSlot() then
-      return true, "item GUID is in a bag slot"
-    end
-  end
-  -- How the tooltip was filled: getterName = the game function that filled it ("GetBagItem" for a bag slot)
-  local tooltipInfo = tooltip.processingInfo
-  if type(tooltipInfo) ~= "table" and tooltip.GetPrimaryTooltipInfo then
-    tooltipInfo = tooltip:GetPrimaryTooltipInfo()
-  end
-  if type(tooltipInfo) == "table" and tooltipInfo.getterName == "GetBagItem" then
-    return true, "tooltip getter is GetBagItem"
-  end
+  if Core.Item.TooltipBagLocation(data) then return true, "item GUID is in a bag slot" end
+  local filledBy = Core.Item.TooltipSource(tooltip) -- (which game function filled the tooltip)
+  if filledBy and filledBy.getterName == "GetBagItem" then return true, "tooltip getter is GetBagItem" end
   local owner = tooltip.GetOwner and tooltip:GetOwner()
   local ok, bag, slot = pcall(ButtonBagSlot, owner)
   if ok and bag and C_Container and C_Container.GetContainerItemLink then
@@ -265,7 +254,7 @@ function M.BagItemCheck(tooltip, data, link)
     return false, ("the button is bag %d slot %d, which holds %s"):format(bag, slot, tostring(slotLink))
   end
   return false, ("not a bag item (getter %s, no GUID match, owner isn't a bag slot)"):format(
-    type(tooltipInfo) == "table" and tostring(tooltipInfo.getterName) or "unknown")
+    filledBy and tostring(filledBy.getterName) or "unknown")
 end
 
 -- ============================================================================
