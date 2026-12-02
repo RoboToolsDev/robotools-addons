@@ -452,9 +452,7 @@ local function OnItemTooltip(tooltip, data)
     if focusLink then M.HideFocus() end
     return
   end
-  local link -- (both calls give the item's name first, then its link)
-  if TooltipUtil and TooltipUtil.GetDisplayedItem then link = select(2, TooltipUtil.GetDisplayedItem(tooltip)) end
-  if not link and tooltip.GetItem then link = select(2, tooltip:GetItem()) end
+  local link = Core.Item.TooltipLink(tooltip)
   if type(link) ~= "string" then
     DebugPrint(M.KEYS_TEXT .. " held, but the tooltip has no item link")
     return
