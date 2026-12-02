@@ -1216,6 +1216,8 @@ function UI.TextWindow(name, opts)
     minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
     defaultWidth = width, defaultHeight = opts.height or TEXT_WINDOW_HEIGHT, apply = ApplySize })
   win:HookScript("OnShow", function() ApplySize(win.grip:SavedSize()) end)
+  -- (and now: a new frame counts as shown already, so the caller's first Show() runs no OnShow)
+  ApplySize(win.grip:SavedSize())
   return win
 end
 
