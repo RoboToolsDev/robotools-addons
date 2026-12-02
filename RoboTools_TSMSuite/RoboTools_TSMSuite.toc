@@ -6,6 +6,7 @@
 ## RequiredDeps: TradeSkillMaster
 ## OptionalDeps: TradeSkillMaster_AppHelper
 ## SavedVariables: RoboTools_TSMSuiteDB
+## X-Curse-Project-ID: 1845835
 
 Core\Core.lua
 Core\Config.lua
