@@ -1,7 +1,8 @@
 # Publishes to CurseForge when a version tag is pushed. Nothing else triggers it.
-#   v1.2.3          a release: the newest CHANGELOG.md entry is its notes
-#   v1.2.3-alpha.1  a test build from dev for friends (CurseForge's Alpha channel; the packager marks any tag
-#                   with "alpha" in it as Alpha, so Release-channel players never get it)
+#   v1.2.3        a release: the newest CHANGELOG.md entry is its notes
+#   v1.2.4-alpha  a test build from dev for friends (CurseForge's Alpha channel; the packager marks any tag
+#                 with "alpha" in it as Alpha, so Release-channel players never get it). Each alpha takes the
+#                 next patch number; the release then ships as the last alpha's number.
 # CurseForge only: no GitHub release, no other sites. Needs the repo secret CF_API_TOKEN.
 name: Release to CurseForge
 
@@ -9,7 +10,7 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
-      - "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha"
 
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
       # /robotools errors names the build a tester is on. (The TOC in git keeps the release version.)
       - name: Release notes and version
         run: |
-          if [[ "$GITHUB_REF_NAME" == *-alpha.* ]]; then
+          if [[ "$GITHUB_REF_NAME" == *-alpha ]]; then
             last_release=$(git describe --tags --abbrev=0 --exclude='*-alpha*' --exclude='*-working' HEAD)
             {
               echo "## $GITHUB_REF_NAME (alpha test build)"
