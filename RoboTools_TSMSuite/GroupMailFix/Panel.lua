@@ -314,17 +314,22 @@ local function CreateWindow()
     heldHeader = heldHeader, heldList = heldList, note = note, toggle = panel.toggle }
 end
 
--- Dock the panel to whichever mail window is showing, top to bottom, so its height follows
+-- The mail window the player can see: TSM's while it's up, else Blizzard's while it's really on screen.
+-- Blizzard's can be left flagged shown out of sight (a mailbox broken by one Esc that closed the Suite's
+-- settings and the mail together, robotools-addons#5): docked to that, the panel vanished at every mailbox
+-- until /reload. TSM's goes first, so that can't happen.
+local function VisibleMailWindow()
+  local tsmWindow = UI.FindTSMWindow("MAILING")
+  if tsmWindow then return tsmWindow end
+  if MailFrame:IsVisible() then return MailFrame end
+end
+
+-- Dock the panel to the mail window you can see, top to bottom, so its height follows
 -- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
 -- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
 local currentAnchor
 local function UpdateAnchor()
-  -- Already attached to a window that's still up: nothing to do (Blizzard's wins if both show)
-  if currentAnchor and currentAnchor:IsShown()
-    and (currentAnchor == MailFrame or not MailFrame:IsShown()) then
-    return
-  end
-  local target = MailFrame:IsShown() and MailFrame or UI.FindTSMWindow("MAILING")
+  local target = VisibleMailWindow()
   if target ~= currentAnchor then
     currentAnchor = target
     panel:Dock(target)
