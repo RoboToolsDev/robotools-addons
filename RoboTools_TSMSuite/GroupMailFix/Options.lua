@@ -37,6 +37,22 @@ S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2)
 
+-- First-run setup, step 2: who gets the mail. The button opens this page, the one page that shows its
+-- settings during this step; the step is done once a Banker or Disenchanter is set.
+S.AddSetupGateStep(M, {
+  key = "mail", order = 2,
+  title = "Who gets your mail?",
+  yes = "Open Group Mail Fix settings", no = "Skip",
+  isOpen = function() return not M.IsSetUp(M.db.profile) end,
+  text = function()
+    return "Group Mail Fix mails your flagged items in one click: auction items to your Banker, gear to " ..
+      "disenchant to your Disenchanter.\n\nSet them on Group Mail Fix's page: pick one of your characters or " ..
+      "type a name. Any character works, even your main."
+  end,
+  onYes = function() if page then page:Open() end end,
+  page = function() return page end,
+})
+
 -- Opens this page (the mailbox window's "Set up alts" button)
 function M.OpenOptions()
   if page then page:Open() end
