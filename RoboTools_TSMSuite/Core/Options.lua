@@ -16,6 +16,15 @@ local ADDON_NAME = Core.ADDON_NAME
 
 local Options = {}
 Core.Options = Options
+
+---@alias RoboTools.Anchor Frame|FontString what the next thing on a page goes under
+
+---@class RoboTools.Page
+---@field M RoboTools.Module the module whose page it is
+---@field outer Frame what the game's settings show
+---@field panel Frame the scrolling panel everything sits on
+---@field rows table[] every row with a Load()
+---@field opts table what Options.NewPage was given
 local Page = {}
 Page.__index = Page
 
@@ -56,12 +65,16 @@ local GROUP = {
 }
 
 -- r, g, b (0-1) for a role
+---@param role string an Options.COLORS key
+---@return number r, number g, number b
 function Options.RGB(role)
   local c = Options.COLORS[role]
   return c[1], c[2], c[3]
 end
 
 -- "|cffRRGGBB" for a role, to color part of a line; close it with "|r"
+---@param role string an Options.COLORS key
+---@return string
 function Options.Code(role)
   local r, g, b = Options.RGB(role)
   local function Byte(v) return math.floor(v * 255 + 0.5) end
@@ -76,6 +89,8 @@ end
 -- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
 -- Options.Glow(button, on) turns it on / off; made the first time it's turned on.
 local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
+---@param button Button
+---@param on boolean
 function Options.Glow(button, on)
   local glow = button.rtGlow
   if not glow then
@@ -106,6 +121,11 @@ function Options.Glow(button, on)
   end
 end
 
+-- A settings-page button (the game's own look, like the rest of the page)
+---@param parent Frame
+---@param text string
+---@param width number
+---@return Button
 function Options.SmallButton(parent, text, width)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, 22)
@@ -115,6 +135,8 @@ end
 
 -- Opens the game's color picker on color = { r, g, b }; onPick({ r, g, b }) runs as it changes, and
 -- onPick(the starting color, true) if it's cancelled. Modern picker where the client has it, else the old one.
+---@param color number[] { r, g, b }, each 0 to 1
+---@param onPick fun(color: number[], cancelled: boolean|nil)
 function Options.PickColor(color, onPick)
   local cp = ColorPickerFrame
   if not cp then return end
@@ -139,6 +161,11 @@ end
 -- so a default stays the default. Call swatch.Update() after the color changes some other way, and
 -- swatch.Detach() when the swatch now stands for something else (a list row reused for another entry):
 -- a picker still open for the old one is ignored from then on. M = the module, for error messages.
+---@param parent Frame
+---@param M RoboTools.Module
+---@param getColor fun(): number[], boolean|nil
+---@param setColor fun(color: number[]|nil)
+---@return Button swatch
 function Options.ColorSwatch(parent, M, getColor, setColor)
   local pickId = 0 -- which opening of the picker may still set this swatch's color
   local b = CreateFrame("Button", nil, parent)
@@ -194,6 +221,7 @@ Options.reloadNeeded = false
 UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() UI.Reload() end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
+---@param needed boolean
 function Options.SetReloadNeeded(needed)
   Options.reloadNeeded = needed and true or false
   for _, page in ipairs(Options.pages) do
@@ -210,6 +238,9 @@ Options.EnableRow = nil
 -- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
 -- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles).
 -- Every setting saves right away; there's no Save button.
+---@param M RoboTools.Module
+---@param opts table|nil
+---@return RoboTools.Page
 function Options.NewPage(M, opts)
   opts = opts or {}
   local outer = CreateFrame("Frame")
@@ -304,6 +335,8 @@ end
 -- Places each box: from just above its header down to where the next box starts (or the lowest thing on the
 -- page). A group's box runs to the first thing after it that isn't one of its sections; its last section's
 -- box stops GROUP.pad above that. panelTop / lowest are screen heights, as FitHeight measured them.
+---@param panelTop number
+---@param lowest number
 function Page:LayoutSections(panelTop, lowest)
   local shown = {}
   local function Collect(list)
@@ -372,18 +405,26 @@ function Page:Relayout()
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
+---@param anchor RoboTools.Anchor
+---@param row { Load: fun() }
+---@return RoboTools.Anchor anchor
 function Page:Add(anchor, row)
   self.rows[#self.rows + 1] = row
   return anchor
 end
 
 -- A row that only refreshes something when the page loads
+---@param load fun()
 function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end
 
 -- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
 -- in its text color. text may be a function, read each time it shows. M = the page's module, for error messages.
+---@param frame Frame
+---@param title string
+---@param text string|(fun(): string)|nil
+---@param M RoboTools.Module
 function Options.AddTip(frame, title, text, M)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
@@ -400,6 +441,10 @@ function Options.AddTip(frame, title, text, M)
 end
 
 -- A see-through frame over a font string, so hovering the text shows a tooltip
+---@param fs FontString
+---@param title string
+---@param text string|(fun(): string)|nil
+---@return Frame hit
 function Page:TipOver(fs, title, text)
   local hit = CreateFrame("Frame", nil, self.panel)
   hit:SetAllPoints(fs)
@@ -408,6 +453,12 @@ function Page:TipOver(fs, title, text)
 end
 
 -- Text under anchor. font defaults to white (the page's normal size), y to -6, width to 600.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param font string|nil a Blizzard font object's name
+---@param y number|nil
+---@param width number|nil
+---@return FontString
 function Page:Text(anchor, text, font, y, width)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
   fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -6)
@@ -429,6 +480,8 @@ end
 
 -- For a page with no sections (a turned-off module's): puts the Enable row under anchor. Returns what to
 -- anchor the next thing under.
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
 function Page:EnableUnder(anchor)
   return PlaceEnableRow(self, anchor)
 end
@@ -436,6 +489,10 @@ end
 -- A section's header. Everything from here to the next header is that section and gets a box around it
 -- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
 function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
@@ -451,6 +508,8 @@ end
 -- A header a page places itself (inside a frame that lays itself out, like Price Tooltip's line editor) that
 -- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
 Options.SECTION_SPACE = SECTION.space
+---@param fs FontString the header
+---@return FontString fs
 function Page:AddSection(fs)
   self.sections = self.sections or {}
   self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = self.openGroup }
@@ -459,6 +518,10 @@ end
 
 -- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
 -- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -472,6 +535,8 @@ function Page:Group(anchor, text, gap)
 end
 
 -- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
 function Page:EndGroup(anchor)
   local group = self.openGroup
   self.openGroup = nil
@@ -483,6 +548,9 @@ function Page:EndGroup(anchor)
 end
 
 -- Green "OK" or a red error next to a box
+---@param fs FontString
+---@param ok boolean
+---@param text string|nil
 function Options.SetCheckStatus(fs, ok, text)
   fs:SetText(text or "")
   fs:SetTextColor(Options.RGB(ok and "good" or "bad"))
@@ -490,6 +558,13 @@ end
 
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
 -- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): string
+---@param setter fun(text: string)
+---@param check (fun(status: FontString))|nil
+---@param tip string|nil
+---@return RoboTools.Anchor
 function Page:EditRow(anchor, label, getter, setter, check, tip)
   local panel, page = self.panel, self
   local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -542,6 +617,13 @@ end
 
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): boolean
+---@param setter fun(on: boolean)
+---@param after (fun())|nil
+---@param tip string|nil
+---@return Frame holder
 function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
@@ -574,6 +656,16 @@ end
 
 -- Label + slider + percent text, saving as it moves. Built by hand (no template) so it looks the
 -- same on every client. after() runs on each step (default: the page's onChange). tip = hover help.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param minV number
+---@param maxV number
+---@param step number
+---@param getter fun(): number
+---@param setter fun(value: number)
+---@param after (fun())|nil
+---@param tip string|nil
+---@return RoboTools.Anchor
 function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
@@ -647,6 +739,13 @@ end
 -- two entries can share a name (backups).
 -- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
 -- Returns the frame, an update function and the x offset to line it up with labels.
+---@param parent Frame
+---@param width number
+---@param placeholder string
+---@param getList fun(): (string|{ text: string, value: any })[]
+---@param isSelected (fun(value: any): boolean)|nil
+---@param onPick fun(value: any)
+---@return Frame dropdown, fun() update, number xOffset
 function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dd and dd.SetupMenu then
@@ -693,6 +792,9 @@ end
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
 -- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
 -- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
+---@param anchor RoboTools.Anchor
+---@param intro string|nil
+---@return RoboTools.Anchor
 function Page:ProfileSection(anchor, intro)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
@@ -831,6 +933,10 @@ local LIST_ROW_H = 24
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
 -- (pass them guarded). The caller places it.
+---@param parent Frame
+---@param onStart fun()
+---@param onStop fun()
+---@return Frame grip
 function Options.Grip(parent, onStart, onStop)
   local g = CreateFrame("Frame", nil, parent)
   g:SetSize(22, 22)
@@ -854,6 +960,8 @@ end
 
 -- What follows the cursor while a row is dragged: a small box with the row's name (ghost.text). Hidden
 -- until the drag starts.
+---@param width number
+---@return Frame ghost
 function Options.DragGhost(width)
   local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   ghost:SetSize(width, 22)
@@ -866,6 +974,9 @@ function Options.DragGhost(width)
 end
 
 -- The line that shows where a dragged row lands. Hidden until the drag starts.
+---@param parent Frame
+---@param width number
+---@return Texture marker
 function Options.DropMarker(parent, width)
   local marker = parent:CreateTexture(nil, "OVERLAY")
   marker:SetColorTexture(Options.RGB("key"))
@@ -874,6 +985,10 @@ function Options.DropMarker(parent, width)
   return marker
 end
 
+---@param page RoboTools.Page
+---@param anchor RoboTools.Anchor
+---@param opts table
+---@return Frame list
 function Options.ReorderList(page, anchor, opts)
   local width = opts.width or 300
   local M = opts.module or page.M
@@ -1028,6 +1143,7 @@ function Page:Register()
 end
 
 -- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest a-z by name
+---@param first (fun(page: RoboTools.Page): boolean)|nil
 function Options.RegisterChildren(first)
   local list = Options.pendingChildren
   table.sort(list, function(a, b)
@@ -1044,6 +1160,7 @@ function Options.RegisterChildren(first)
   Options.pendingChildren = {}
 end
 
+-- Puts the page in the game's settings now (the modern Settings panel, or the old options frame)
 function Page:RegisterNow()
   local parent = self.opts.parent
   if Settings and Settings.RegisterCanvasLayoutCategory then

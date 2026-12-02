@@ -268,7 +268,7 @@ end
 
 -- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded
 ---@param role RoboTools.TextRole
----@return table font
+---@return Font
 function Theme.Font(role)
   return TSMFont(role) or _G[TEXT_ROLES[role][4]]
 end
@@ -289,9 +289,9 @@ local function ApplyText(fs, role)
 end
 
 -- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh
----@param fs table a FontString
+---@param fs FontString
 ---@param role RoboTools.TextRole
----@return table fs
+---@return FontString fs
 function Theme.Text(fs, role)
   texts[fs] = role
   ApplyText(fs, role)
