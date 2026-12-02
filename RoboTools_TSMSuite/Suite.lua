@@ -376,7 +376,7 @@ end
 -- (like Group Mail Fix's alts) follow the profile picked here. The Suite still owns the list.
 local function CreateProfilesPage()
   local page = Options.NewPage(S, {
-    title = "Profiles (optional)",
+    title = "Profiles",
     parent = S.page,
     noEnable = true,
     popupPrefix = "ROBOTOOLS",
