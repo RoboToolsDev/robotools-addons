@@ -928,14 +928,17 @@ end
 -- (added at the bottom). Saves right away (the callbacks write the setting).
 -- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex) (optional: no grip without it),
 --   remove = fn(key) (optional), available = fn() -> { { key, label }, ... } and add = fn(key) (optional),
+--   availableTitle (optional): a short label over the rows you can add ("Turned off"),
 --   width (300), rowHeight (24), module, context,
 --   rename = fn(key, text) (optional): the row's name is a box you can type in (saves on Enter / click-away),
 --   nameWidth (150): the name's width when rename is used,
 --   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
 -- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
--- and note = a short line after its controls (bad = true shows it in red).
--- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key)
--- and list.Rename(key, text) do what the row's controls do.
+-- plain = true (no name box, but it can be removed), and note = a short line after its controls (bad = true
+-- shows it in red).
+-- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
+-- list.Rename(key, text) and list.Add(key) do what the row's controls do. list.addRows = the rows you can add
+-- (row.key, row.plus), list.addTitle = their label.
 --
 -- nested = true: rows can sit inside other rows, one level deep (containers and what's in them). The items
 -- come in the order shown, each with depth = 0 or 1 (1 = inside the depth-0 row above it); holds = true marks
@@ -957,6 +960,7 @@ local LIST_NAME_W = 150 -- a row's name box
 local LIST_EDIT_INSET = 6 -- the game's input box draws its left edge this far outside itself
 local LIST_INDENT = 22 -- how far in a row inside another sits (nested lists)
 local LIST_HOLDER_ALPHA = 0.1 -- the faint band behind a row that holds others
+local LIST_ADD_GAP, LIST_TITLE_H = 8, 18 -- above the rows you can add; their label's line
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
 -- (pass them guarded). The caller places it.
@@ -1154,6 +1158,18 @@ function Options.ReorderList(page, anchor, opts)
     Changed()
   end
 
+  function list.Add(key)
+    Core.SafeCall(M, context, opts.add, key)
+    Changed()
+  end
+
+  if opts.availableTitle then
+    list.addTitle = list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    list.addTitle:SetText(opts.availableTitle)
+    list.addTitle:SetTextColor(Options.RGB("dim"))
+    list.addTitle:Hide()
+  end
+
   -- Where a row's name starts: right of the minus. A nested list has its minus on the right instead, by the
   -- grip, so the left edge only shows what's inside what (and no two minuses sit stacked).
   local minusRight = opts.nested and opts.remove and true or false
@@ -1255,10 +1271,7 @@ function Options.ReorderList(page, anchor, opts)
     row:SetSize(width, rowH)
     row.plus = Options.SmallButton(row, "+", 20)
     row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.plus:SetScript("OnClick", Core.Guard(M, context, function()
-      opts.add(row.key)
-      Changed()
-    end))
+    row.plus:SetScript("OnClick", function() list.Add(row.key) end)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.text:SetPoint("LEFT", row, "LEFT", 24, 0)
     list.addRows[i] = row
@@ -1272,10 +1285,11 @@ function Options.ReorderList(page, anchor, opts)
       row.key, row.label = item.key, item.label
       row.text:SetText(item.label)
       local fixed = item.fixed and true or false
+      local plain = fixed or (item.plain and true or false)
       if row.minus then row.minus:SetShown(not fixed) end
       if row.edit then
-        row.edit:SetShown(not fixed)
-        row.text:SetShown(fixed)
+        row.edit:SetShown(not plain)
+        row.text:SetShown(plain)
         if not (row.edit.HasFocus and row.edit:HasFocus()) then -- (never under what's being typed)
           row.edit:SetText(item.label)
           row.edit:SetCursorPosition(0)
@@ -1297,16 +1311,23 @@ function Options.ReorderList(page, anchor, opts)
     for i = #items + 1, #list.rows do list.rows[i]:Hide() end
     local height = #items * rowH
     local available = opts.available and opts.available() or {}
+    local addTop = height + LIST_ADD_GAP -- where the rows you can add start
+    if list.addTitle then
+      list.addTitle:ClearAllPoints()
+      list.addTitle:SetPoint("TOPLEFT", list, "TOPLEFT", 2, -addTop)
+      list.addTitle:SetShown(#available > 0)
+      addTop = addTop + LIST_TITLE_H
+    end
     for i, item in ipairs(available) do
       local row = AddRow(i)
       row.key = item.key
       row.text:SetText(item.label)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(height + 8 + (i - 1) * rowH))
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(addTop + (i - 1) * rowH))
       row:Show()
     end
     for i = #available + 1, #list.addRows do list.addRows[i]:Hide() end
-    if #available > 0 then height = height + 8 + #available * rowH end
+    if #available > 0 then height = addTop + #available * rowH end
     list:SetHeight(math.max(height, 1))
   end
   page:Loader(list.Refresh)

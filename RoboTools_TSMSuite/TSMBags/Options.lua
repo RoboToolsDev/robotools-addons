@@ -71,14 +71,17 @@ function M.CreateOptions()
   -- Sections: the bags' layout in one list, top to bottom. A container (a shaded row) is followed by the
   -- sections in it, set in; everything is moved by its grip: a section onto a container to put it in, to
   -- another spot in it, or out from under it to stand on its own; a container moves with what's in it. Yours
-  -- (sections, one per TSM group, and containers) can be renamed and removed; the built-in sections and All
-  -- items only move. Saves right away.
+  -- (sections, one per TSM group, and containers) can be renamed and removed. A built-in section's minus
+  -- only turns it off: it waits in "Turned off" under the list, with a plus that puts it back (the built-in
+  -- container too). All items always stays. Saves right away.
   anchor = page:Header(anchor, "Sections")
   page:TipOver(anchor, "Sections", "Your bags, top to bottom. Drag a row by its grip to move it.\n\n" ..
     "A container (the shaded rows) shows its sections side by side in one box, with one arrow that folds " ..
     "them all. Drag a section onto a container to put it in, and out from under it to take it out.\n\n" ..
     "Add a section for any TSM group: its items (subgroups too) show there. Yours are checked after DNS and " ..
-    "before the AH / Disenchant / Vendor flags. Keys use smaller squares.")
+    "before the AH / Disenchant / Vendor flags. Keys use smaller squares.\n\n" ..
+    "The minus takes a row out of your bags. The built-in ones (Equipment, DNS, ...) wait under Turned off: " ..
+    "click the plus to put one back.")
   local sectionList = Options.ReorderList(page, anchor, {
     module = M, context = "changing your bags' sections", width = SECTIONS_W, rowHeight = ROW_H, nested = true,
     items = function()
@@ -92,10 +95,20 @@ function M.CreateOptions()
         end
         out[#out + 1] = { key = r.key, label = r.label, note = note, bad = r.missing,
           depth = r.container and 1 or 0, holds = r.kind == "container", top = r.kind == "all",
-          fixed = r.kind == "all" or r.builtIn }
+          fixed = r.kind == "all", plain = r.builtIn }
       end
       return out
     end,
+    -- What's turned off waits under the list, with a plus to put it back
+    availableTitle = "Turned off",
+    available = function()
+      local out = {}
+      for _, r in ipairs(M.TurnedOff()) do
+        out[#out + 1] = { key = r.key, label = r.kind == "container" and (r.label .. " (container)") or r.label }
+      end
+      return out
+    end,
+    add = function(key) M.PutBack(key) end,
     move = function(key, before, into) M.Place(key, before, into) end,
     remove = function(key)
       if M.IsContainer(key) then M.RemoveContainer(key) else M.RemoveSection(key) end
