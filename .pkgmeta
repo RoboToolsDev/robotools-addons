@@ -6,11 +6,10 @@ package-as: RoboTools_TSMSuite
 move-folders:
   RoboTools_TSMSuite/RoboTools_TSMSuite: RoboTools_TSMSuite
 
-# CurseForge project slugs.
+# CurseForge project slugs. (TSM's AppHelper isn't on CurseForge: it comes with the TSM desktop app, so it's
+# only named in the TOC's OptionalDeps.)
 required-dependencies:
   - tradeskill-master
-optional-dependencies:
-  - tradeskillmaster_apphelper
 
 # Release notes: the newest CHANGELOG.md entry, which the workflow cuts out into this file.
 manual-changelog:
