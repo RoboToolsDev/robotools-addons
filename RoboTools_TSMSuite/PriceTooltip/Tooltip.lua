@@ -151,7 +151,8 @@ local function AddBlock(tooltip, data)
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
-  for _, priced in ipairs(M.BuildLines(itemString)) do -- priced = { line, source, value, reference }
+  local isBound = Core.Item.TooltipIsBound(data) -- (a soulbound copy may get Vendor Item for Disenchant)
+  for _, priced in ipairs(M.ForCopy(M.BuildLines(itemString), isBound)) do -- { line, source, value, reference }
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
     if text then
