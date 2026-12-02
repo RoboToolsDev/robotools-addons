@@ -322,6 +322,7 @@ UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 she
   search = { 236, 250, 72, 86 },
   close = { 56, 70, 144, 158 },
   configure = { 56, 70, 160, 174 },
+  star = { 140, 154, 76, 90 },
 }
 local ICON_SHEET_SIZE = 256
 
