@@ -1,27 +1,33 @@
--- RoboTools Bags: tidying the real bags (what the Sort button does before it orders the window).
--- The window is only a view, so on its own a sort never moves an item. A tidy does, in three steps:
+-- RoboTools Bags: tidying the real bags (what a sort does before it orders the window).
+-- The window is only a view, so on its own a sort never moves an item. A tidy does, three ways at once:
 --   1. stacks: partial stacks of the same item are combined, up to the item's max stack;
 --   2. special bags: an item that fits the reagent bag or another special bag (soul bag, quiver, herb bag,
 --      ...) goes there while it has room;
 --   3. packing: the normal bags are filled front to back, so one bag is full before the next one starts.
--- M.TidyMoves works out the next few moves from what's in the bags right now (plain data in, moves out, so
--- it's tested without the game). The run sends those, waits for the game to finish them, and asks again
--- until nothing's left. A move the game refuses (an item a bag won't take, two stacks that won't combine) is
--- left out for the rest of the run, so a run always ends.
--- A sort starts one: the Sort button, and the bags opening when they're set to sort then. Never while the
--- bags are open, and only for the bags (the bank is ordered, not tidied). global.tidy = false turns it off:
--- a sort then only orders the window, like before.
+-- M.TidyMoves works out the next moves from what's in the bags right now (plain data in, moves out, so it's
+-- tested without the game). The run sends those, and the moment the game is done with them (their items
+-- unlock) asks again, until nothing's left. A move the game refuses (an item a bag won't take, two stacks
+-- that won't combine) is left out for the rest of the run, so a run always ends.
+-- A sort starts one: the Sort button, and the bags opening when they're set to sort then, if anything in
+-- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open, and only for the bags
+-- (the bank is ordered, not tidied). global.tidy = false turns it off: a sort then only orders the window.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
 
-local MOVES_PER_PASS = 8 -- moves sent at once (each on slots of its own); the next ones wait for these
+local MOVES_PER_PASS = 16 -- moves sent at once (each on slots of its own); the next ones wait for these
 local MAX_PASSES = 200 -- a run never goes on longer than this
-local STEP_TIMEOUT = 1 -- seconds to wait for the game's bag update before looking anyway (a refused move sends none)
+local POLL = 0.1 -- seconds between looks while moves are on their way (the game's own events look sooner)
+local REFUSE_AFTER = 1 -- seconds after which a move that changed nothing, with nothing locked, counts as refused
 local LOCK_TIMEOUT = 5 -- seconds an item may stay locked before the run gives up
+local SETTLE = 1 -- seconds after a tidy in which bag updates are still its own moves landing, not a change
 
 -- Blizzard's equip slots of bags (an item that is a bag reports the family of what it holds, not where it fits)
 local BAG_EQUIP = { INVTYPE_BAG = true, INVTYPE_QUIVER = true }
+
+local function Now()
+  return GetTime and GetTime() or 0
+end
 
 -- ============================================================================
 -- Reading the bags
@@ -101,13 +107,19 @@ end
 
 -- The next moves for these bags: { { kind = "stack" / "special" / "pack", from = "bag:slot", to = "bag:slot",
 -- block = the name this move is left out under once the game refused it }, ... }, at most `limit`, no slot
--- in two of them. One step at a time: while stacks can be combined only those, then only moves into
--- special bags, then the packing. Empty = the bags are tidy. blocked = { [block] = true }.
+-- in two of them (so they can all go out at once; what they free up is used by the moves after them).
+-- Empty = the bags are tidy. blocked = { [block] = true }.
 function M.TidyMoves(state, blocked, limit)
   blocked, limit = blocked or {}, limit or MOVES_PER_PASS
-  local items, moves = state.items, {}
+  local items, moves, used = state.items, {}, {}
   local function Add(kind, from, to, block)
+    used[from], used[to] = true, true
     moves[#moves + 1] = { kind = kind, from = from, to = to, block = block }
+  end
+  -- An item that can be picked up now: there, not locked, not in a move already
+  local function Free(key)
+    local it = items[key]
+    return it and not it.locked and not used[key] and it or nil
   end
 
   -- Every slot, the special bags' first: that's the order things are filled in
@@ -117,7 +129,7 @@ function M.TidyMoves(state, blocked, limit)
     for slot = 1, bag.size do list[#list + 1] = { key = SlotKey(bag.id, slot), bag = bag } end
   end
 
-  -- 1. Stacks: the last partial stack of an item goes onto its first one
+  -- 1. Stacks: an item's partial stacks pair up, the last onto the first, the one before it onto the second
   local partial, ids = {}, {}
   for _, list in ipairs({ special, normal }) do
     for _, s in ipairs(list) do
@@ -132,30 +144,26 @@ function M.TidyMoves(state, blocked, limit)
     end
   end
   for _, id in ipairs(ids) do
-    local keys, found = partial[id], false
-    for i = 1, #keys - 1 do
+    local keys = partial[id]
+    for i = 1, #keys do
       for j = #keys, i + 1, -1 do
         local block = "stack:" .. keys[j] .. ">" .. keys[i]
-        if not found and not blocked[block] then
+        if not used[keys[i]] and not used[keys[j]] and not blocked[block] then
           Add("stack", keys[j], keys[i], block)
-          found = true
         end
       end
+      if #moves >= limit then return moves end
     end
-    if #moves >= limit then return moves end
   end
-  if #moves > 0 then return moves end
 
   -- 2. Special bags: what fits one goes to its first free slot (from the back of the normal bags, so their
   -- front stays filled)
-  local given = {}
   for j = #normal, 1, -1 do
-    local it = items[normal[j].key]
-    if it and not it.locked then
+    local it = Free(normal[j].key)
+    if it then
       for _, s in ipairs(special) do
         local block = "fit:" .. it.id .. ">" .. s.bag.id
-        if not items[s.key] and not given[s.key] and not blocked[block] and Fits(it, s.bag) then
-          given[s.key] = true
+        if not items[s.key] and not used[s.key] and not blocked[block] and Fits(it, s.bag) then
           Add("special", normal[j].key, s.key, block)
           break
         end
@@ -163,19 +171,17 @@ function M.TidyMoves(state, blocked, limit)
       if #moves >= limit then return moves end
     end
   end
-  if #moves > 0 then return moves end
 
   -- 3. Packing: the last item of the normal bags goes into their first empty slot, until the two meet
   local i, j = 1, #normal
   while i < j and #moves < limit do
-    local it = items[normal[j].key]
-    local block = "pack:" .. normal[j].key .. ">" .. normal[i].key
-    if items[normal[i].key] then
+    local from, to = normal[j].key, normal[i].key
+    if items[to] or used[to] then
       i = i + 1
-    elseif not it or it.locked or blocked[block] then
+    elseif not Free(from) or blocked["pack:" .. from .. ">" .. to] then
       j = j - 1
     else
-      Add("pack", normal[j].key, normal[i].key, block)
+      Add("pack", from, to, "pack:" .. from .. ">" .. to)
       i, j = i + 1, j - 1
     end
   end
@@ -183,18 +189,16 @@ function M.TidyMoves(state, blocked, limit)
 end
 
 -- ============================================================================
--- A run: send a few moves, wait for the game, ask for the next ones
+-- A run: send the moves, wait for the game, ask for the next ones
 -- ============================================================================
 
-local run -- the run in progress: { onDone, blocked, passes, moved, sent = the moves being waited for, sentAt, wait }
+local run -- the run in progress: { onDone, blocked, passes, moved, sent = the moves on their way, sentAt, waiting }
+local touched = true -- whether anything changed in the bags since the last tidy that finished (login: yes)
+local settledAt -- when that tidy finished
+local wontFit = {} -- "fit:" blocks from earlier runs: a bag that refused an item isn't asked again this session
 
 function M.IsTidying()
   return run ~= nil
-end
-
-local function Holding()
-  if GetCursorInfo then return GetCursorInfo() ~= nil end
-  return CursorHasItem ~= nil and CursorHasItem() or false
 end
 
 -- Whether the Sort button tidies the real bags: a setting, on unless the player turned it off
@@ -202,23 +206,53 @@ function M.TidyOn()
   return M.db.global.tidy ~= false
 end
 
+-- The game says the bags changed (loot, a sale, a split stack, ...): the next sort has something to tidy.
+-- Not counted: updates during a run and right after it, which are its own moves landing.
+function M.BagsChanged()
+  if run or (settledAt and Now() - settledAt < SETTLE) then return end
+  touched = true
+end
+
+-- Whether anything changed in the bags since the last tidy that finished
+function M.NeedsTidy()
+  return touched
+end
+
+local function Holding()
+  if GetCursorInfo then return GetCursorInfo() ~= nil end
+  return CursorHasItem ~= nil and CursorHasItem() or false
+end
+
 local function Finish(stopped)
   local done = run
   run = nil
+  if not stopped then touched, settledAt = false, Now() end
   if done and done.onDone then done.onDone({ moved = done.moved, stopped = stopped }) end
 end
 
--- Stops a run without telling anyone (the bags closed). Moves already sent still land.
+-- Stops a run without telling anyone (the bags closed). Moves already sent still land; the rest waits for
+-- the next sort.
 function M.StopTidy()
-  run = nil
+  run, touched = nil, true
 end
 
+-- Sends one move. False when the game refused it on the spot (the item is back where it was).
 local function Send(from, to)
   local fromBag, fromSlot = from:match("^(-?%d+):(%d+)$")
   local toBag, toSlot = to:match("^(-?%d+):(%d+)$")
   C_Container.PickupContainerItem(tonumber(fromBag), tonumber(fromSlot))
-  if Holding() then C_Container.PickupContainerItem(tonumber(toBag), tonumber(toSlot)) end
-  if Holding() then ClearCursor() end -- (refused: back where it was)
+  if not Holding() then return false end
+  C_Container.PickupContainerItem(tonumber(toBag), tonumber(toSlot))
+  if Holding() then
+    ClearCursor()
+    return false
+  end
+  return true
+end
+
+local function Block(block)
+  run.blocked[block] = true
+  if block:sub(1, 4) == "fit:" then wontFit[block] = true end
 end
 
 local function Signature(state, key)
@@ -226,49 +260,83 @@ local function Signature(state, key)
   return it and (it.id .. "x" .. it.count) or ""
 end
 
--- Looks again in a moment even if the game sends no bag update (a refused move sends none)
+local function CountAt(state, key)
+  local it = state.items[key]
+  return it and it.count or 0
+end
+
+-- Looks again in a moment, in case the game sends nothing more (one wait at a time)
 local function LookLater()
-  run.wait = (run.wait or 0) + 1
-  local wait = run.wait
-  C_Timer.After(STEP_TIMEOUT, Core.Guard(M, "sorting your bags", function()
-    if run and run.wait == wait then M.TidyCheck() end
+  if run.waiting then return end
+  run.waiting = true
+  local mine = run
+  C_Timer.After(POLL, Core.Guard(M, "sorting your bags", function()
+    if run ~= mine then return end
+    run.waiting = false
+    M.TidyCheck()
   end))
 end
 
--- One look at the bags during a run: after the game's bag update, or the wait above. Once the moves that
--- were sent are done (nothing of theirs is locked anymore), the ones that changed nothing are left out from
--- now on, and the next ones go out. Nothing left to move ends the run.
-function M.TidyCheck()
-  if not run then return end
-  local state = M.TidyState()
-  if run.sent then
-    for _, m in ipairs(run.sent) do
+-- Whether the moves that were sent are all done. One that landed counts; one that changed nothing with
+-- nothing locked is given a moment, then left out for the rest of the run. Two stacks that swapped places
+-- instead of combining are left out too.
+local function SentDone(state)
+  local waiting, now = false, Now()
+  for _, m in ipairs(run.sent) do
+    if not m.done then
       local a, b = state.items[m.from], state.items[m.to]
       if (a and a.locked) or (b and b.locked) then
-        if (GetTime and GetTime() or 0) - run.sentAt > LOCK_TIMEOUT then return Finish("locked") end
-        return LookLater()
+        waiting = true
+      elseif Signature(state, m.from) ~= m.fromWas or Signature(state, m.to) ~= m.toWas then
+        m.done = true
+        run.moved = run.moved + 1
+        if m.kind == "stack" and CountAt(state, m.to) <= m.toCount then Block(m.block) end
+      elseif now - run.sentAt >= REFUSE_AFTER then
+        m.done = true
+        Block(m.block)
+      else
+        waiting = true
       end
     end
-    for _, m in ipairs(run.sent) do
-      if Signature(state, m.from) == m.fromWas and Signature(state, m.to) == m.toWas then
-        run.blocked[m.block] = true
-      else
-        run.moved = run.moved + 1
-      end
+  end
+  return not waiting
+end
+
+-- One look at the bags during a run. Once the moves that were sent are done, the next ones go out. Nothing
+-- left to move ends the run.
+local function Look()
+  local state = M.TidyState()
+  if run.sent then
+    if not SentDone(state) then
+      if Now() - run.sentAt > LOCK_TIMEOUT then return Finish("locked") end
+      return LookLater()
     end
     run.sent = nil
   end
   if Holding() then return Finish("cursor") end -- (the player picked something up: hands off)
-  local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
-  if #moves == 0 then return Finish() end
-  if run.passes >= MAX_PASSES then return Finish("passes") end
-  run.passes = run.passes + 1
-  for _, m in ipairs(moves) do
-    m.fromWas, m.toWas = Signature(state, m.from), Signature(state, m.to)
-    Send(m.from, m.to)
+  while not run.sent do
+    local moves = M.TidyMoves(state, run.blocked, MOVES_PER_PASS)
+    if #moves == 0 then return Finish() end
+    if run.passes >= MAX_PASSES then return Finish("passes") end
+    run.passes = run.passes + 1
+    local sent = {}
+    for _, m in ipairs(moves) do
+      m.fromWas, m.toWas, m.toCount = Signature(state, m.from), Signature(state, m.to), CountAt(state, m.to)
+      if Send(m.from, m.to) then sent[#sent + 1] = m else Block(m.block) end
+    end
+    if #sent > 0 then run.sent, run.sentAt = sent, Now() end -- (all refused on the spot: plan again right away)
   end
-  run.sent, run.sentAt = moves, GetTime and GetTime() or 0
   LookLater()
+end
+
+-- Called when the game unlocks an item or updates the bags, and after the short wait above. Does nothing
+-- outside a run, or from inside a look (picking an item up can make the game say so right then).
+function M.TidyCheck()
+  if not run or run.looking then return end
+  local mine = run
+  mine.looking = true
+  Look()
+  mine.looking = false
 end
 
 -- Starts a run. onDone({ moved = how many moves landed, stopped = nil when the bags are tidy, else "locked"
@@ -278,6 +346,7 @@ function M.StartTidy(onDone)
   if run then return false end
   if Holding() then return false, "Put down what you're holding, then sort." end
   run = { onDone = onDone, blocked = {}, passes = 0, moved = 0 }
+  for block in pairs(wontFit) do run.blocked[block] = true end
   M.TidyCheck()
   return true
 end
