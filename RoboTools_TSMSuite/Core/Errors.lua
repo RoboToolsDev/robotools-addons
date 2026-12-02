@@ -64,9 +64,10 @@ local function Save(entry)
     return
   end
   for index, existing in ipairs(log) do
-    if existing.key == entry.key then -- same error again: count it, move it to the top
+    if existing.key == entry.key then -- same error again: count it, move it to the top (its newest stack kept)
       existing.count = (existing.count or 1) + 1
       existing.time, existing.t, existing.version = entry.time, entry.t, entry.version
+      existing.stack = entry.stack or existing.stack
       table.remove(log, index)
       table.insert(log, 1, existing)
       return
@@ -164,12 +165,84 @@ end
 -- ============================================================================
 
 local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the call that got blocked sits under the event's own frames
+local MAX_WRITTEN_NAMES = 80 -- the most "written by an addon" names one log entry lists
+
+-- Why the game blocks a click on one of its own buttons (using a bag item, say): on the way, its code read
+-- something an addon wrote last, and from there on it treats the whole click as that addon's. The stack only
+-- shows the game's code, so a blocked action's log entry also lists which of the things below an addon wrote
+-- ("BankFrame.selectedTab (SomeAddon)"): the game's tables and functions its item-click code reads, and every
+-- field of the frame under the mouse (the button that was clicked). Whatever is on that list in a blocked
+-- entry and not after a fresh login is the cause.
+local CLICK_PATH_TABLES = {
+  "BankFrame", "BankFrame.BankPanel", "MerchantFrame", "StackSplitFrame", "AuctionHouseFrame",
+  "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4", "StaticPopup_DisplayedFrames",
+  "ContainerFrameItemButtonMixin", "ItemButtonMixin", "ItemLocation", "ItemLocationMixin", "ItemButtonUtil",
+  "EventRegistry", "C_Container", "C_Item", "C_Bank",
+}
+local CLICK_PATH_FUNCTIONS = {
+  "ContainerFrameItemButton_OnClick", "ContainerFrame_GetExtendedPriceString", "MerchantFrame_ResetRefundItem",
+  "BankUtil_IsAccountBankDepositRefundable", "HandleModifiedItemClick", "IsModifiedClick", "SpellIsTargeting",
+  "StaticPopup_Show", "StaticPopup_Visible", "StaticPopup_FindVisible",
+}
+
+-- The game's table at a dotted name ("BankFrame.BankPanel"), or nil when this client doesn't have it
+local function GameTable(path)
+  local found = _G
+  for name in path:gmatch("[^.]+") do
+    if type(found) ~= "table" then return nil end
+    found = found[name]
+  end
+  return type(found) == "table" and found or nil
+end
+
+-- Adds "label.field (addon)" to names for every field of a table that an addon wrote last
+local function AddWrittenFields(names, label, fields)
+  for field in pairs(fields) do
+    if type(field) == "string" then
+      local isSecure, addon = issecurevariable(fields, field)
+      if not isSecure then names[#names + 1] = ("%s.%s (%s)"):format(label, field, tostring(addon)) end
+    end
+  end
+end
+
+-- The lines a blocked action's log entry gets under its stack: everything on the click path that an addon
+-- wrote, a-z ("" when the client can't say, or nothing was)
+local function WrittenByAddons()
+  if not issecurevariable then return "" end
+  local names = {}
+  for _, name in ipairs(CLICK_PATH_FUNCTIONS) do
+    local isSecure, addon = issecurevariable(name)
+    if not isSecure then names[#names + 1] = ("%s (%s)"):format(name, tostring(addon)) end
+  end
+  for _, path in ipairs(CLICK_PATH_TABLES) do
+    local rootName = path:match("^[^.]+")
+    local isSecure, addon = issecurevariable(rootName)
+    if not isSecure and rootName == path then names[#names + 1] = ("%s (%s)"):format(path, tostring(addon)) end
+    local fields = GameTable(path)
+    if fields then AddWrittenFields(names, path, fields) end
+  end
+  local underMouse = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
+  if type(underMouse) == "table" then
+    AddWrittenFields(names, "clicked", underMouse)
+    local parent = underMouse.GetParent and underMouse:GetParent()
+    if type(parent) == "table" then AddWrittenFields(names, "clicked's parent", parent) end
+  end
+  if #names == 0 then return "" end
+  table.sort(names)
+  local lines = { "Written by an addon (what the game's click code may read):" }
+  for index = 1, math.min(#names, MAX_WRITTEN_NAMES) do lines[#lines + 1] = names[index] end
+  if #names > MAX_WRITTEN_NAMES then lines[#lines + 1] = ("... and %d more"):format(#names - MAX_WRITTEN_NAMES) end
+  return "\n" .. table.concat(lines, "\n")
+end
 
 local function OnBlocked(event, addon, blockedFunction)
   if addon ~= Core.ADDON_NAME then return end
   blockedFunction = tostring(blockedFunction or "?")
+  local stack = debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or ""
+  -- (pcall: the list is a help for the report; the blocked action is logged even if making it fails)
+  local listed, written = pcall(WrittenByAddons)
   Errors.Record(nil, ("calling %s, which the game blocked"):format(blockedFunction),
-    event .. ": " .. blockedFunction, debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or "")
+    event .. ": " .. blockedFunction, stack .. (listed and written or ""))
 end
 
 for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
