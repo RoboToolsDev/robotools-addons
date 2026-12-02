@@ -971,7 +971,8 @@ end
 -- carets and checkmark). Click a group to pick it; its caret opens and closes its subgroups; typing searches
 -- every group by name (a flat list with full paths); Enter picks the first match of what's typed.
 -- UI.GroupTree(parent, opts): opts = { width, maxRows (14: more scroll), module = M, context = what picking
---   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box),
+--   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box; without it, Esc
+--   empties the search and leaves the box, like the bags' search),
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
 -- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
@@ -1013,6 +1014,10 @@ function UI.GroupTree(parent, opts)
     if opts.onEscape then
       Core.SafeCall(module, "closing the group list", opts.onEscape)
     else
+      -- Like the bags' search: Esc empties the search and leaves the box (the tree shows every group again)
+      box:SetSearch("")
+      t.filter = ""
+      t:Refresh()
       box:ClearFocus()
     end
   end)
