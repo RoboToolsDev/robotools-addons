@@ -57,20 +57,21 @@ local M = Core:NewModule("TSMBags", {
     -- under the same key, so the saved order and folds still fit.
     -- A player who had Bags before keeps what they saw: the flag sections in their old order, and nothing
     -- newly folded (a new install has no global table yet here, and starts on the defaults below).
-    [2] = function(sv)
-      local had = sv.global ~= nil
-      sv.global = sv.global or {}
-      local g = sv.global
-      if type(g.customSections) ~= "table" then g.customSections = {} end
-      if type(g.containers) ~= "table" then
-        g.containers = { Core.Copy(FLAGS_CONTAINER) }
-        if had then g.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER) end
+    [2] = function(saved)
+      local hadBagsBefore = saved.global ~= nil
+      saved.global = saved.global or {}
+      local global = saved.global
+      if type(global.customSections) ~= "table" then global.customSections = {} end
+      if type(global.containers) ~= "table" then
+        global.containers = { Core.Copy(FLAGS_CONTAINER) }
+        if hadBagsBefore then global.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER) end
       end
-      if had then
-        for name, folded in pairs({ collapsed = FOLDED, bankCollapsed = BANK_FOLDED }) do
-          if type(g[name]) ~= "table" then g[name] = {} end
-          for key in pairs(folded) do
-            if g[name][key] == nil then g[name][key] = false end
+      if hadBagsBefore then
+        -- (what a new install starts folded is saved as "opened" for them, so nothing folds on its own)
+        for setting, startsFolded in pairs({ collapsed = FOLDED, bankCollapsed = BANK_FOLDED }) do
+          if type(global[setting]) ~= "table" then global[setting] = {} end
+          for unitKey in pairs(startsFolded) do
+            if global[setting][unitKey] == nil then global[setting][unitKey] = false end
           end
         end
       end
@@ -93,11 +94,12 @@ end
 M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
   "LiteBag", "Sorted", "OneBag3", "ElvUI" }
 
+-- The name of another bag addon that's on, or nil
 function M.OtherBagAddon()
-  local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if not loaded then return nil end
+  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  if not isAddOnLoaded then return nil end
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if loaded(name) then return name end
+    if isAddOnLoaded(name) then return name end
   end
 end
 
@@ -137,12 +139,17 @@ M.SECTIONS = {
 local sections, sectionByKey, checkOrder = {}, {}, {}
 M.sectionByKey = sectionByKey
 
+-- The module's account-wide saved settings, or nil until they're loaded
+local function Saved()
+  return M.db and M.db.global
+end
+
 -- The built-in sections the player turned off: { [key] = true } (saved)
 local function Hidden()
-  local g = M.db and M.db.global
-  if not g then return {} end
-  if type(g.hidden) ~= "table" then g.hidden = {} end
-  return g.hidden
+  local saved = Saved()
+  if not saved then return {} end
+  if type(saved.hidden) ~= "table" then saved.hidden = {} end
+  return saved.hidden
 end
 
 function M.AllSections()
@@ -151,17 +158,17 @@ end
 
 -- The player's own sections and containers, as saved (the built-in container until the settings are loaded)
 function M.CustomSections()
-  local g = M.db and M.db.global
-  if not g then return {} end
-  if type(g.customSections) ~= "table" then g.customSections = {} end
-  return g.customSections
+  local saved = Saved()
+  if not saved then return {} end
+  if type(saved.customSections) ~= "table" then saved.customSections = {} end
+  return saved.customSections
 end
 
 function M.Containers()
-  local g = M.db and M.db.global
-  if not g then return { FLAGS_CONTAINER } end
-  if type(g.containers) ~= "table" then g.containers = {} end
-  return g.containers
+  local saved = Saved()
+  if not saved then return { FLAGS_CONTAINER } end
+  if type(saved.containers) ~= "table" then saved.containers = {} end
+  return saved.containers
 end
 
 -- "Sell`Herbs" -> "Herbs": a TSM group's own name, the default label of its section
@@ -173,22 +180,23 @@ end
 local function RebuildSections()
   sections, checkOrder = {}, {}
   for key in pairs(sectionByKey) do sectionByKey[key] = nil end
-  local function Add(s)
-    s.index = #sections + 1
-    sections[s.index] = s
-    sectionByKey[s.key] = s
-    checkOrder[s.index] = s
+  local function Add(section)
+    section.index = #sections + 1
+    sections[section.index] = section
+    sectionByKey[section.key] = section
+    checkOrder[section.index] = section
   end
   local hidden = Hidden()
-  for _, s in ipairs(M.SECTIONS) do
-    if not hidden[s.key] then Add(s) end
+  for _, section in ipairs(M.SECTIONS) do
+    if not hidden[section.key] then Add(section) end
   end
-  for _, c in ipairs(M.CustomSections()) do
-    if type(c.key) == "string" and type(c.group) == "string" and not sectionByKey[c.key] then
-      Add({ key = c.key, label = c.label or GroupName(c.group), path = c.group, custom = true,
-        check = CUSTOM_CHECK, depth = #TSM.GroupLevels(c.group) })
+  for _, custom in ipairs(M.CustomSections()) do -- custom = { key, group, label }, as saved
+    if type(custom.key) == "string" and type(custom.group) == "string" and not sectionByKey[custom.key] then
+      Add({ key = custom.key, label = custom.label or GroupName(custom.group), path = custom.group, custom = true,
+        check = CUSTOM_CHECK, depth = #TSM.GroupLevels(custom.group) })
     end
   end
+  -- Lowest check first; of the player's own (same check), the deeper group first; then the order they were added
   table.sort(checkOrder, function(a, b)
     if a.check ~= b.check then return a.check < b.check end
     if (a.depth or 0) ~= (b.depth or 0) then return (a.depth or 0) > (b.depth or 0) end
@@ -218,46 +226,52 @@ local function RebuildUnits()
   defaultUnits = {}
   for key in pairs(unitByKey) do unitByKey[key] = nil end
   for key in pairs(unitOfSection) do unitOfSection[key] = nil end
-  local function Add(u)
-    if unitByKey[u.key] then return end
-    defaultUnits[#defaultUnits + 1] = u
-    unitByKey[u.key] = u
-    for _, part in ipairs(u.parts or {}) do unitOfSection[part] = u end
+  -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true for a container }
+  -- (All items is { key, label, all = true })
+  local function Add(unit)
+    if unitByKey[unit.key] then return end
+    defaultUnits[#defaultUnits + 1] = unit
+    unitByKey[unit.key] = unit
+    for _, sectionKey in ipairs(unit.parts or {}) do unitOfSection[sectionKey] = unit end
   end
   -- The containers, each with the sections it really holds (a section is only ever in one)
-  local held, boxes = {}, {}
-  for _, c in ipairs(M.Containers()) do
-    if type(c.key) == "string" and not sectionByKey[c.key] and c.key ~= ALL_ITEMS.key then
+  local inAContainer, containerUnits = {}, {} -- section key -> true; the containers as units
+  for _, container in ipairs(M.Containers()) do -- container = { key, label, parts }, as saved
+    if type(container.key) == "string" and not sectionByKey[container.key] and container.key ~= ALL_ITEMS.key then
       local parts = {}
-      for _, part in ipairs(type(c.parts) == "table" and c.parts or {}) do
-        if sectionByKey[part] and not held[part] then
-          parts[#parts + 1] = part
-          held[part] = true
+      for _, sectionKey in ipairs(type(container.parts) == "table" and container.parts or {}) do
+        if sectionByKey[sectionKey] and not inAContainer[sectionKey] then
+          parts[#parts + 1] = sectionKey
+          inAContainer[sectionKey] = true
         end
       end
-      boxes[#boxes + 1] = { key = c.key, label = c.label or "Container", parts = parts, container = true }
+      containerUnits[#containerUnits + 1] = { key = container.key, label = container.label or "Container",
+        parts = parts, container = true }
     end
   end
-  local function Loose(key)
+  -- The unit for a key that stands on its own: All items, or a section that's in no container (else nil)
+  local function LooseUnit(key)
     if key == ALL_ITEMS.key then return ALL_ITEMS end
-    local s = sectionByKey[key]
-    if s and not held[key] then return { key = s.key, label = s.label, parts = { s.key } } end
+    local section = sectionByKey[key]
+    if section and not inAContainer[key] then
+      return { key = section.key, label = section.label, parts = { section.key } }
+    end
   end
-  local placed = {}
-  for _, key in ipairs(FIRST_UNITS) do placed[key] = true end
-  for _, key in ipairs(LAST_UNITS) do placed[key] = true end
+  local hasFixedSpot = {} -- the keys FIRST_UNITS and LAST_UNITS place
+  for _, key in ipairs(FIRST_UNITS) do hasFixedSpot[key] = true end
+  for _, key in ipairs(LAST_UNITS) do hasFixedSpot[key] = true end
   for _, key in ipairs(FIRST_UNITS) do
-    local u = Loose(key)
-    if u then Add(u) end
+    local unit = LooseUnit(key)
+    if unit then Add(unit) end
   end
-  for _, u in ipairs(boxes) do Add(u) end
-  for _, s in ipairs(sections) do
-    local u = not placed[s.key] and Loose(s.key)
-    if u then Add(u) end
+  for _, unit in ipairs(containerUnits) do Add(unit) end
+  for _, section in ipairs(sections) do
+    local unit = not hasFixedSpot[section.key] and LooseUnit(section.key)
+    if unit then Add(unit) end
   end
   for _, key in ipairs(LAST_UNITS) do
-    local u = Loose(key)
-    if u then Add(u) end
+    local unit = LooseUnit(key)
+    if unit then Add(unit) end
   end
 end
 
@@ -275,33 +289,34 @@ end
 
 -- The units in the player's order
 function M.Units()
-  local saved = M.db and M.db.global.order
-  if type(saved) ~= "table" then return defaultUnits end
-  local out, seen = {}, {}
-  for _, key in ipairs(saved) do
-    if unitByKey[key] and not seen[key] then
-      out[#out + 1] = unitByKey[key]
-      seen[key] = true
+  local savedOrder = M.db and M.db.global.order
+  if type(savedOrder) ~= "table" then return defaultUnits end
+  local units, listed = {}, {}
+  for _, key in ipairs(savedOrder) do
+    if unitByKey[key] and not listed[key] then
+      units[#units + 1] = unitByKey[key]
+      listed[key] = true
     end
   end
-  for i, u in ipairs(defaultUnits) do
-    if not seen[u.key] then table.insert(out, math.min(i, #out + 1), u) end
+  -- a unit the saved order doesn't list (a new section) goes in at its default spot
+  for defaultIndex, unit in ipairs(defaultUnits) do
+    if not listed[unit.key] then table.insert(units, math.min(defaultIndex, #units + 1), unit) end
   end
-  return out
+  return units
 end
 
 -- Moves a unit to right above the unit beforeKey (nil, or one that isn't there = to the end); saved right away
 local function OrderUnit(key, beforeKey)
   if not unitByKey[key] then return false end
-  local list, at = {}, nil
-  for _, u in ipairs(M.Units()) do
-    if u.key ~= key then
-      if u.key == beforeKey then at = #list + 1 end
-      list[#list + 1] = u.key
+  local order, insertAt = {}, nil -- the other units' keys in order; where `key` goes among them
+  for _, unit in ipairs(M.Units()) do
+    if unit.key ~= key then
+      if unit.key == beforeKey then insertAt = #order + 1 end
+      order[#order + 1] = unit.key
     end
   end
-  table.insert(list, at or #list + 1, key)
-  M.db.global.order = list
+  table.insert(order, insertAt or #order + 1, key)
+  M.db.global.order = order
   return true
 end
 
@@ -311,9 +326,9 @@ end
 
 -- Folded sections are kept per window: viewKey "bags" (default) or "bank"
 local function CollapsedTable(viewKey)
-  local name = viewKey == "bank" and "bankCollapsed" or "collapsed"
-  if type(M.db.global[name]) ~= "table" then M.db.global[name] = {} end
-  return M.db.global[name]
+  local setting = viewKey == "bank" and "bankCollapsed" or "collapsed"
+  if type(M.db.global[setting]) ~= "table" then M.db.global[setting] = {} end
+  return M.db.global[setting]
 end
 
 function M.IsCollapsed(unitKey, viewKey)
@@ -328,8 +343,8 @@ end
 
 -- Whether an item is on show in an open section above (so All items dims it)
 function M.ShownAbove(item, viewKey)
-  local u = item and item.section and unitOfSection[item.section]
-  return u ~= nil and not M.IsCollapsed(u.key, viewKey)
+  local unit = item and item.section and unitOfSection[item.section]
+  return unit ~= nil and not M.IsCollapsed(unit.key, viewKey)
 end
 
 -- ============================================================================
@@ -342,25 +357,27 @@ function M.ClearCache()
   flagCache = {}
 end
 
+-- Whether a TSM source marks an item (gives it a value above 0)
 local function Flagged(source, itemString)
   if not itemString then return false end -- (an item TSM has no item string for: nothing to price)
-  local cache = flagCache[source]
-  if not cache then
-    cache = {}
-    flagCache[source] = cache
+  local flaggedByItem = flagCache[source]
+  if not flaggedByItem then
+    flaggedByItem = {}
+    flagCache[source] = flaggedByItem
   end
-  if cache[itemString] == nil then
+  if flaggedByItem[itemString] == nil then
     local value = TSM.PriceValue(source, itemString)
-    cache[itemString] = value ~= nil and value > 0
+    flaggedByItem[itemString] = value ~= nil and value > 0
   end
-  return cache[itemString]
+  return flaggedByItem[itemString]
 end
 
-local function InGroups(path, groups)
+-- Whether any level of a group path is one of these group names (any letter case)
+local function InGroups(path, groupNames)
   if not path then return false end
   for _, level in ipairs(TSM.GroupLevels(path)) do
-    for _, g in ipairs(groups) do
-      if level:lower() == g:lower() then return true end
+    for _, groupName in ipairs(groupNames) do
+      if level:lower() == groupName:lower() then return true end
     end
   end
   return false
@@ -404,8 +421,8 @@ end
 
 -- The key of the section an item goes in, or nil (only in All items)
 function M.SectionOf(item)
-  for _, s in ipairs(checkOrder) do
-    if Matches(s, item) then return s.key end
+  for _, section in ipairs(checkOrder) do
+    if Matches(section, item) then return section.key end
   end
 end
 
@@ -414,12 +431,14 @@ end
 -- works the sections and units out again (M.Rebuild); the page then redraws the open windows.
 -- ============================================================================
 
+-- What a new section's / container's saved key starts with ("g3", "c4"). Saved keys: never change these.
 local SECTION_PREFIX, CONTAINER_PREFIX = "g", "c"
 
+-- The next unused key: the prefix plus the next number (one counter for sections and containers)
 local function NewKey(prefix)
-  local g = M.db.global
-  g.nextId = (tonumber(g.nextId) or 0) + 1
-  return prefix .. g.nextId
+  local saved = M.db.global
+  saved.nextId = (tonumber(saved.nextId) or 0) + 1
+  return prefix .. saved.nextId
 end
 
 local function Trimmed(text)
@@ -428,20 +447,21 @@ end
 
 -- Takes a unit's key out of the saved order and folds (after its section or container is gone)
 local function ForgetUnit(key)
-  local g = M.db.global
-  if type(g.order) == "table" then
-    for i = #g.order, 1, -1 do
-      if g.order[i] == key then table.remove(g.order, i) end
+  local saved = M.db.global
+  if type(saved.order) == "table" then
+    for index = #saved.order, 1, -1 do
+      if saved.order[index] == key then table.remove(saved.order, index) end
     end
   end
-  for _, name in ipairs({ "collapsed", "bankCollapsed" }) do
-    if type(g[name]) == "table" then g[name][key] = nil end
+  for _, setting in ipairs({ "collapsed", "bankCollapsed" }) do
+    if type(saved[setting]) == "table" then saved[setting][key] = nil end
   end
 end
 
+-- The entry of a list with this key, and where it is in the list (nothing when there's none)
 local function FindByKey(list, key)
-  for i, entry in ipairs(list) do
-    if entry.key == key then return entry, i end
+  for index, entry in ipairs(list) do
+    if entry.key == key then return entry, index end
   end
 end
 
@@ -449,8 +469,8 @@ end
 -- the settings page says so)
 function M.GroupExists(path)
   if type(path) ~= "string" then return false end
-  for _, p in ipairs(TSM.GroupPaths()) do
-    if type(p) == "string" and p:lower() == path:lower() then return true end
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if type(existing) == "string" and existing:lower() == path:lower() then return true end
   end
   return false
 end
@@ -458,8 +478,8 @@ end
 -- Whether a TSM group already has a section of the player's (the group list checks those off)
 function M.HasSection(path)
   if type(path) ~= "string" then return false end
-  for _, c in ipairs(M.CustomSections()) do
-    if type(c.group) == "string" and c.group:lower() == path:lower() then return true end
+  for _, custom in ipairs(M.CustomSections()) do
+    if type(custom.group) == "string" and custom.group:lower() == path:lower() then return true end
   end
   return false
 end
@@ -472,20 +492,20 @@ end
 --     shows, as text (group; missing = TSM has no such group anymore).
 function M.LayoutRows()
   local rows = {}
-  local function Section(key, containerKey)
-    local s = sectionByKey[key]
-    rows[#rows + 1] = { key = s.key, label = s.label, kind = "section", container = containerKey,
-      builtIn = not s.custom, group = s.path and TSM.FormatGroup(s.path) or nil,
-      missing = s.custom and not M.GroupExists(s.path) or false }
+  local function AddSectionRow(key, containerKey)
+    local section = sectionByKey[key]
+    rows[#rows + 1] = { key = section.key, label = section.label, kind = "section", container = containerKey,
+      builtIn = not section.custom, group = section.path and TSM.FormatGroup(section.path) or nil,
+      missing = section.custom and not M.GroupExists(section.path) or false }
   end
-  for _, u in ipairs(M.Units()) do
-    if u.container then
-      rows[#rows + 1] = { key = u.key, label = u.label, kind = "container", empty = #u.parts == 0 }
-      for _, part in ipairs(u.parts) do Section(part, u.key) end
-    elseif u.all then
-      rows[#rows + 1] = { key = u.key, label = u.label, kind = "all" }
+  for _, unit in ipairs(M.Units()) do
+    if unit.container then
+      rows[#rows + 1] = { key = unit.key, label = unit.label, kind = "container", empty = #unit.parts == 0 }
+      for _, sectionKey in ipairs(unit.parts) do AddSectionRow(sectionKey, unit.key) end
+    elseif unit.all then
+      rows[#rows + 1] = { key = unit.key, label = unit.label, kind = "all" }
     else
-      Section(u.key, nil)
+      AddSectionRow(unit.key, nil)
     end
   end
   return rows
@@ -504,28 +524,29 @@ end
 
 -- Renames one of the player's sections (an empty name puts the group's own name back)
 function M.RenameSection(key, label)
-  local c = FindByKey(M.CustomSections(), key)
-  if not c then return false end
+  local custom = FindByKey(M.CustomSections(), key)
+  if not custom then return false end
   label = Trimmed(label)
-  c.label = label ~= "" and label or GroupName(c.group)
+  custom.label = label ~= "" and label or GroupName(custom.group)
   M.Rebuild()
   return true
 end
 
 -- The container a section is in (its key), or nil when it stands on its own
 function M.ContainerOf(sectionKey)
-  for _, c in ipairs(M.Containers()) do
-    for _, part in ipairs(type(c.parts) == "table" and c.parts or {}) do
-      if part == sectionKey then return c.key end
+  for _, container in ipairs(M.Containers()) do
+    for _, heldKey in ipairs(type(container.parts) == "table" and container.parts or {}) do
+      if heldKey == sectionKey then return container.key end
     end
   end
 end
 
+-- Takes a section out of whatever container holds it
 local function TakeOut(sectionKey)
-  for _, c in ipairs(M.Containers()) do
-    if type(c.parts) == "table" then
-      for i = #c.parts, 1, -1 do
-        if c.parts[i] == sectionKey then table.remove(c.parts, i) end
+  for _, container in ipairs(M.Containers()) do
+    if type(container.parts) == "table" then
+      for index = #container.parts, 1, -1 do
+        if container.parts[index] == sectionKey then table.remove(container.parts, index) end
       end
     end
   end
@@ -539,21 +560,21 @@ end
 -- (containerKey doesn't count for them).
 function M.Place(key, beforeKey, containerKey)
   if not sectionByKey[key] then return OrderUnit(key, beforeKey) end
-  local target = containerKey and FindByKey(M.Containers(), containerKey)
-  if containerKey and not target then return false end
-  local wasLoose = M.ContainerOf(key) == nil
+  local intoContainer = containerKey and FindByKey(M.Containers(), containerKey)
+  if containerKey and not intoContainer then return false end
+  local stoodOnItsOwn = M.ContainerOf(key) == nil
   TakeOut(key)
-  if not target then
+  if not intoContainer then
     M.Rebuild() -- (it's a unit of its own now)
     return OrderUnit(key, beforeKey)
   end
-  if type(target.parts) ~= "table" then target.parts = {} end
-  local at = #target.parts + 1
-  for i, part in ipairs(target.parts) do
-    if part == beforeKey then at = i end
+  if type(intoContainer.parts) ~= "table" then intoContainer.parts = {} end
+  local insertAt = #intoContainer.parts + 1
+  for index, heldKey in ipairs(intoContainer.parts) do
+    if heldKey == beforeKey then insertAt = index end
   end
-  table.insert(target.parts, at, key)
-  if wasLoose then ForgetUnit(key) end -- (its own place in the order and its fold are gone)
+  table.insert(intoContainer.parts, insertAt, key)
+  if stoodOnItsOwn then ForgetUnit(key) end -- (its own place in the order and its fold are gone)
   M.Rebuild()
   return true
 end
@@ -562,10 +583,10 @@ end
 -- good. A built-in one is only turned off: it waits in M.TurnedOff() and M.PutBack brings it back, into the
 -- container it was in (if that's still there).
 function M.RemoveSection(key)
-  local list = M.CustomSections()
-  local c, at = FindByKey(list, key)
-  if c then
-    table.remove(list, at)
+  local customSections = M.CustomSections()
+  local custom, index = FindByKey(customSections, key)
+  if custom then
+    table.remove(customSections, index)
     TakeOut(key)
   elseif FindByKey(M.SECTIONS, key) and not Hidden()[key] then
     Hidden()[key] = true
@@ -580,14 +601,16 @@ end
 -- What the player turned off and can put back, for the settings page: the built-in sections (kind =
 -- "section"), and the built-in container once it's deleted (kind = "container"). { { key, label, kind }, ... }
 function M.TurnedOff()
-  local out, hidden = {}, Hidden()
-  for _, s in ipairs(M.SECTIONS) do
-    if hidden[s.key] then out[#out + 1] = { key = s.key, label = s.label, kind = "section" } end
+  local turnedOff, hidden = {}, Hidden()
+  for _, section in ipairs(M.SECTIONS) do
+    if hidden[section.key] then
+      turnedOff[#turnedOff + 1] = { key = section.key, label = section.label, kind = "section" }
+    end
   end
   if not FindByKey(M.Containers(), FLAGS_CONTAINER.key) then
-    out[#out + 1] = { key = FLAGS_CONTAINER.key, label = FLAGS_CONTAINER.label, kind = "container" }
+    turnedOff[#turnedOff + 1] = { key = FLAGS_CONTAINER.key, label = FLAGS_CONTAINER.label, kind = "container" }
   end
-  return out
+  return turnedOff
 end
 
 -- Puts back what M.TurnedOff() lists: a built-in section, or the built-in container (it takes its three
@@ -627,20 +650,20 @@ function M.AddContainer(label)
 end
 
 function M.RenameContainer(key, label)
-  local c = FindByKey(M.Containers(), key)
+  local container = FindByKey(M.Containers(), key)
   label = Trimmed(label)
-  if not c or label == "" then return false end
-  c.label = label
+  if not container or label == "" then return false end
+  container.label = label
   M.Rebuild()
   return true
 end
 
 -- Deletes a container; the sections that were in it stand on their own (nothing else is lost)
 function M.RemoveContainer(key)
-  local list = M.Containers()
-  local c, at = FindByKey(list, key)
-  if not c then return false end
-  table.remove(list, at)
+  local containers = M.Containers()
+  local container, index = FindByKey(containers, key)
+  if not container then return false end
+  table.remove(containers, index)
   ForgetUnit(key)
   M.Rebuild()
   return true
@@ -648,34 +671,41 @@ end
 
 -- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
 function M.MissingSources()
-  local out = {}
-  for _, s in ipairs(sections) do -- (not the ones turned off)
-    if s.source and not TSM.IsPriceValid(s.source) then out[#out + 1] = s.source end
+  local missing = {}
+  for _, section in ipairs(sections) do -- (not the ones turned off)
+    if section.source and not TSM.IsPriceValid(section.source) then missing[#missing + 1] = section.source end
   end
-  return out
+  return missing
 end
+
+-- An equipment set's item locations are numbers; these three mean "no item here" (-1 = missing, 0 = an empty
+-- slot the set ignores, 1 = a slot the set leaves alone)
+local NOT_AN_ITEM = { [-1] = true, [0] = true, [1] = true }
 
 -- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true }
 function M.SetSlots()
-  local out = {}
-  local sets = C_EquipmentSet
-  if not (sets and sets.GetEquipmentSetIDs and sets.GetItemLocations) then return out end
-  for _, setID in ipairs(sets.GetEquipmentSetIDs() or {}) do
-    for _, loc in pairs(sets.GetItemLocations(setID) or {}) do
-      if type(loc) == "number" and loc ~= -1 and loc ~= 0 and loc ~= 1 then
-        local bags, slot, bag
+  local setSlots = {}
+  local equipmentSets = C_EquipmentSet
+  if not (equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemLocations) then
+    return setSlots
+  end
+  for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
+    for _, location in pairs(equipmentSets.GetItemLocations(setID) or {}) do
+      if type(location) == "number" and not NOT_AN_ITEM[location] then
+        -- The game packs where the item is into that one number; its own helpers unpack it
+        local inBags, slot, bag
         if EquipmentManager_GetLocationData then
-          local d = EquipmentManager_GetLocationData(loc)
-          if type(d) == "table" then bags, slot, bag = d.isBags, d.slot, d.bag end
+          local where = EquipmentManager_GetLocationData(location)
+          if type(where) == "table" then inBags, slot, bag = where.isBags, where.slot, where.bag end
         elseif EquipmentManager_UnpackLocation then
-          local r = { EquipmentManager_UnpackLocation(loc) } -- player, bank, bags, voidStorage, slot, bag
-          bags, slot, bag = r[3], r[5], r[6]
+          local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
+          inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
         end
-        if bags and bag and slot then out[bag .. ":" .. slot] = true end
+        if inBags and bag and slot then setSlots[bag .. ":" .. slot] = true end
       end
     end
   end
-  return out
+  return setSlots
 end
 
 -- ============================================================================
@@ -704,6 +734,8 @@ local CLASS_ORDER = {
 }
 M.CLASS_ORDER = CLASS_ORDER
 
+-- Whether item a goes before item b inside a section: by item type (rank), then subtype, the better quality
+-- first, name, and the bigger stack first
 function M.Before(a, b)
   if a.inSet ~= b.inSet then return a.inSet end -- equipment set items first
   if a.rank ~= b.rank then return a.rank < b.rank end
@@ -739,33 +771,43 @@ end
 
 -- Every bank container: WoW Forever's bank tabs (CharacterBankTab_1..9, retail style; no warband bank),
 -- or the old bank + bank bags where a client doesn't have tabs
+local MAX_BANK_TABS = 9 -- the game's bank tab containers are CharacterBankTab_1 .. _9
+-- Old clients, where the game's own constants aren't there: the bank's container ID, its bag slots, and the
+-- bags you carry
+local OLD_BANK_CONTAINER, OLD_BANK_BAG_SLOTS, OLD_BAG_SLOTS = -1, 7, 4
+
 function M.BankIDs()
-  local ids, bi = {}, Enum and Enum.BagIndex
-  if bi and bi.CharacterBankTab_1 then
-    for i = 1, 9 do
-      local id = bi["CharacterBankTab_" .. i]
+  local ids, bagIndex = {}, Enum and Enum.BagIndex
+  if bagIndex and bagIndex.CharacterBankTab_1 then
+    for tab = 1, MAX_BANK_TABS do
+      local id = bagIndex["CharacterBankTab_" .. tab]
       if id then ids[#ids + 1] = id end
     end
     return ids
   end
-  ids[1] = BANK_CONTAINER or -1
-  for i = 1, NUM_BANKBAGSLOTS or 7 do ids[#ids + 1] = (NUM_BAG_SLOTS or 4) + i end
+  ids[1] = BANK_CONTAINER or OLD_BANK_CONTAINER
+  for bankBag = 1, NUM_BANKBAGSLOTS or OLD_BANK_BAG_SLOTS do
+    ids[#ids + 1] = (NUM_BAG_SLOTS or OLD_BAG_SLOTS) + bankBag
+  end
   return ids
 end
 
+-- One item in a bag slot, with everything the sections and the sort need. info = the game's info for that
+-- slot; order = where it comes in the scan (the last tie-breaker when sorting).
 local function ItemFromSlot(bag, slot, info, order)
   local link = info.hyperlink
   local itemID = info.itemID or tonumber(link:match("item:(%d+)")) or 0
   local classID, subclassID
   if C_Item and C_Item.GetItemInfoInstant then
-    local _, _, _, _, _, c, s = C_Item.GetItemInfoInstant(link)
-    classID, subclassID = c, s
+    -- (its 6th and 7th returns are the item's class and subclass IDs)
+    local _, _, _, _, _, itsClassID, itsSubclassID = C_Item.GetItemInfoInstant(link)
+    classID, subclassID = itsClassID, itsSubclassID
   end
   local itemString = TSM.ItemString(link)
   local isQuest = classID == CLASS_QUEST
   if not isQuest and C_Container.GetContainerItemQuestInfo then
-    local q = C_Container.GetContainerItemQuestInfo(bag, slot)
-    isQuest = type(q) == "table" and (q.isQuestItem or q.questID) and true or false
+    local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+    isQuest = type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
   end
   return {
     bag = bag, slot = slot, key = bag .. ":" .. slot, link = link, itemID = itemID, itemString = itemString,
@@ -830,82 +872,91 @@ end
 -- `state` is the window's own (bags and bank each keep theirs): { order, allOrder }.
 -- ============================================================================
 
+-- The bag a "bag:slot" key is in (bag IDs can be negative: the old bank, the keyring)
+local function BagOfKey(slotKey)
+  return tonumber(slotKey:match("^(-?%d+):"))
+end
+
+-- A slot key below is "bag:slot": one square of the grid.
 local function ArrangeAll(state, scan, sort)
-  local exists = {}
-  for _, key in ipairs(scan.all) do exists[key] = true end
+  local slotExists = {}
+  for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
   if sort or not state.allOrder then
     local items = {}
     for _, item in ipairs(scan.items) do
-      if exists[item.key] then items[#items + 1] = item end -- (not the keyring)
+      if slotExists[item.key] then items[#items + 1] = item end -- (not the keyring)
     end
     table.sort(items, M.Before)
-    local list = {}
-    for _, item in ipairs(items) do list[#list + 1] = item.key end
+    local allOrder = {}
+    for _, item in ipairs(items) do allOrder[#allOrder + 1] = item.key end
     -- then the empty slots: normal bags first, then each special bag's (reagent, soul, quiver...) together
-    local special = scan.special or {}
-    for _, key in ipairs(scan.all) do
-      if not scan.byKey[key] and not special[tonumber(key:match("^(-?%d+):"))] then list[#list + 1] = key end
+    local isSpecialBag = scan.special or {}
+    for _, slotKey in ipairs(scan.all) do
+      if not scan.byKey[slotKey] and not isSpecialBag[BagOfKey(slotKey)] then allOrder[#allOrder + 1] = slotKey end
     end
-    for _, key in ipairs(scan.all) do
-      if not scan.byKey[key] and special[tonumber(key:match("^(-?%d+):"))] then list[#list + 1] = key end
+    for _, slotKey in ipairs(scan.all) do
+      if not scan.byKey[slotKey] and isSpecialBag[BagOfKey(slotKey)] then allOrder[#allOrder + 1] = slotKey end
     end
-    state.allOrder = list
+    state.allOrder = allOrder
     return
   end
-  local kept, list = {}, {}
-  for _, key in ipairs(state.allOrder) do
-    if exists[key] then
-      list[#list + 1] = key
-      kept[key] = true
+  -- Not sorting: every slot keeps its spot; slots that are gone drop out, new ones go at the end
+  local kept, allOrder = {}, {}
+  for _, slotKey in ipairs(state.allOrder) do
+    if slotExists[slotKey] then
+      allOrder[#allOrder + 1] = slotKey
+      kept[slotKey] = true
     end
   end
-  for _, key in ipairs(scan.all) do -- a new bag's (or bank tab's) slots
-    if not kept[key] then list[#list + 1] = key end
+  for _, slotKey in ipairs(scan.all) do -- a new bag's (or bank tab's) slots
+    if not kept[slotKey] then allOrder[#allOrder + 1] = slotKey end
   end
-  state.allOrder = list
+  state.allOrder = allOrder
 end
+
+local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:<number>" (never a real "bag:slot")
 
 function M.Arrange(state, scan, sort)
   M.canDisenchant = M.CanDisenchant()
   ArrangeAll(state, scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
-  local order = {}
-  for _, s in ipairs(sections) do order[s.key] = {} end
+  local order = {} -- [section key] = the keys of its squares, in order
+  for _, section in ipairs(sections) do order[section.key] = {} end
   if sort or not state.order then
-    local lists = {}
-    for _, s in ipairs(sections) do lists[s.key] = {} end
+    local itemsBySection = {}
+    for _, section in ipairs(sections) do itemsBySection[section.key] = {} end
     for _, item in ipairs(scan.items) do
-      if item.section then table.insert(lists[item.section], item) end
+      if item.section then table.insert(itemsBySection[item.section], item) end
     end
-    for key, list in pairs(lists) do
-      table.sort(list, M.Before)
-      for _, item in ipairs(list) do table.insert(order[key], item.key) end
+    for sectionKey, items in pairs(itemsBySection) do
+      table.sort(items, M.Before)
+      for _, item in ipairs(items) do table.insert(order[sectionKey], item.key) end
     end
   else
     -- Between sorts every square keeps its spot: a sold / moved item leaves its (now empty) slot's square;
     -- if another section's item lands in that slot, a placeholder square ("x:N") holds the spot instead
-    local exists, placed = {}, {}
-    for _, key in ipairs(scan.all) do exists[key] = true end
-    state.holeN = state.holeN or 0
-    local function Hole()
-      state.holeN = state.holeN + 1
-      return "x:" .. state.holeN
+    local slotExists, placed = {}, {} -- placed: slot key -> true once it has a square in some section
+    for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
+    state.holeCount = state.holeCount or 0
+    local function NewHole()
+      state.holeCount = state.holeCount + 1
+      return HOLE_PREFIX .. state.holeCount
     end
-    for sectionKey, keys in pairs(state.order) do
-      local list = order[sectionKey]
-      if list then
-        for _, key in ipairs(keys) do
+    for sectionKey, oldSquares in pairs(state.order) do
+      local squares = order[sectionKey]
+      if squares then
+        for _, key in ipairs(oldSquares) do
           local item = scan.byKey[key]
           if M.IsHole(key) then
-            list[#list + 1] = key
+            squares[#squares + 1] = key
           elseif item and item.section == sectionKey and not placed[key] then
-            list[#list + 1] = key
+            squares[#squares + 1] = key
             placed[key] = true
-          elseif not item and exists[key] and not placed[key] then
-            list[#list + 1] = key -- emptied: its square stays (drop something back on it)
+          elseif not item and slotExists[key] and not placed[key] then
+            squares[#squares + 1] = key -- emptied: its square stays (drop something back on it)
             placed[key] = true
           else
-            list[#list + 1] = Hole()
+            squares[#squares + 1] = NewHole()
           end
         end
       end
@@ -913,15 +964,15 @@ function M.Arrange(state, scan, sort)
     -- New items take the first open square (placeholder or empty slot) in their section, else go at the end
     for _, item in ipairs(scan.items) do
       if item.section and not placed[item.key] then
-        local list, filled = order[item.section], false
-        for i, key in ipairs(list) do
+        local squares, tookOpenSquare = order[item.section], false
+        for index, key in ipairs(squares) do
           if M.IsHole(key) or not scan.byKey[key] then
-            list[i] = item.key
-            filled = true
+            squares[index] = item.key
+            tookOpenSquare = true
             break
           end
         end
-        if not filled then list[#list + 1] = item.key end
+        if not tookOpenSquare then squares[#squares + 1] = item.key end
         placed[item.key] = true
       end
     end
@@ -932,16 +983,16 @@ end
 
 -- A placeholder square (a spot kept for an item that left; not a bag slot)
 function M.IsHole(key)
-  return type(key) == "string" and key:sub(1, 2) == "x:"
+  return type(key) == "string" and key:sub(1, #HOLE_PREFIX) == HOLE_PREFIX
 end
 
 -- How many items a section's order holds (not its open squares)
 function M.CountItems(scan, keys)
-  local n = 0
+  local count = 0
   for _, key in ipairs(keys) do
-    if scan.byKey[key] then n = n + 1 end
+    if scan.byKey[key] then count = count + 1 end
   end
-  return n
+  return count
 end
 
 -- Whether an item matches a search (lowercase, trimmed): its name or its TSM group
@@ -959,29 +1010,35 @@ end
 -- already know; potions and other items above your level or skill): its tooltip has a red line, the way the
 -- game marks it. Not counted: red lines that don't stop you using it (can't scrap / disenchant, can't swap in
 -- combat). Remembered per item link; forgotten when you level up.
-local unusableCache = {}
-local function IsRed(c)
-  return type(c) == "table" and type(c.r) == "number" and c.r > 0.99 and (c.g or 1) < 0.2 and (c.b or 1) < 0.2
+local unusableCache = {} -- item link -> true / false
+-- Whether a tooltip line's color (the game's { r, g, b }) is the red it uses for "you can't use this"
+local function IsRed(color)
+  return type(color) == "table" and type(color.r) == "number" and color.r > 0.99
+    and (color.g or 1) < 0.2 and (color.b or 1) < 0.2
 end
-local HARMLESS = {}
-for _, name in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
-  if type(_G[name]) == "string" then HARMLESS[_G[name]] = true end
+-- The game's own texts for the red lines that don't count (looked up by their global names, so they match
+-- in every language)
+local HARMLESS_RED_LINES = {}
+for _, globalName in ipairs({ "ITEM_SCRAPABLE_NOT", "CANNOT_UNEQUIP_COMBAT", "ITEM_DISENCHANT_NOT_DISENCHANTABLE" }) do
+  if type(_G[globalName]) == "string" then HARMLESS_RED_LINES[_G[globalName]] = true end
 end
 
 function M.IsUnusable(bag, slot, link)
   if type(link) ~= "string" or not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
   if unusableCache[link] ~= nil then return unusableCache[link] end
-  local data = C_TooltipInfo.GetBagItem(bag, slot)
-  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
-  local red = false
-  for _, row in ipairs(data.lines) do
-    if (IsRed(row.leftColor) and not HARMLESS[row.leftText]) or IsRed(row.rightColor) then
-      red = true
+  local tooltipData = C_TooltipInfo.GetBagItem(bag, slot)
+  if type(tooltipData) ~= "table" or type(tooltipData.lines) ~= "table" then
+    return false -- not loaded yet: ask again later
+  end
+  local hasRedLine = false
+  for _, line in ipairs(tooltipData.lines) do
+    if (IsRed(line.leftColor) and not HARMLESS_RED_LINES[line.leftText]) or IsRed(line.rightColor) then
+      hasRedLine = true
       break
     end
   end
-  unusableCache[link] = red
-  return red
+  unusableCache[link] = hasRedLine
+  return hasRedLine
 end
 
 function M.ForgetUnusable()
@@ -996,9 +1053,10 @@ end
 -- A bag's own icon (for its empty slots), or a plain bag icon
 M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 function M.BagIcon(bag)
-  local inv = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
-  local tex = inv and GetInventoryItemTexture and GetInventoryItemTexture("player", inv)
-  return tex or M.BAG_ICON
+  -- (a bag you carry is equipped in an inventory slot of its own: its icon is that slot's item texture)
+  local inventorySlot = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
+  local icon = inventorySlot and GetInventoryItemTexture and GetInventoryItemTexture("player", inventorySlot)
+  return icon or M.BAG_ICON
 end
 
 -- The mark on an equipment set item: a shield (shown small and grey in the square's corner)
@@ -1022,50 +1080,54 @@ end
 -- Gold on every character of this realm + faction (from TSM's saved data; this character's is live):
 -- realmFaction, { { name, copper, me }, ... } richest first (characters with none left out), total
 function M.Gold()
-  local rf, me = Core.RealmFaction(), Core.PlayerFullName()
-  local live = GetMoney and GetMoney() or nil
-  local list, found = {}, false
-  for _, c in ipairs(TSM.CharacterGold(rf)) do
-    if c.name == me then
-      found = true
-      list[#list + 1] = { name = c.name, copper = live or c.copper, me = true }
-    elseif c.copper > 0 then
-      list[#list + 1] = { name = c.name, copper = c.copper }
+  local realmFaction, myName = Core.RealmFaction(), Core.PlayerFullName()
+  local myCopperNow = GetMoney and GetMoney() or nil
+  local characters, foundMe = {}, false
+  for _, character in ipairs(TSM.CharacterGold(realmFaction)) do
+    if character.name == myName then
+      foundMe = true
+      characters[#characters + 1] = { name = myName, copper = myCopperNow or character.copper, me = true }
+    elseif character.copper > 0 then
+      characters[#characters + 1] = { name = character.name, copper = character.copper }
     end
   end
-  if not found and live then list[#list + 1] = { name = me, copper = live, me = true } end
-  table.sort(list, function(a, b)
+  if not foundMe and myCopperNow then
+    characters[#characters + 1] = { name = myName, copper = myCopperNow, me = true }
+  end
+  table.sort(characters, function(a, b)
     if a.copper ~= b.copper then return a.copper > b.copper end
     return a.name < b.name
   end)
   local total = 0
-  for _, c in ipairs(list) do total = total + c.copper end
-  return rf, list, total
+  for _, character in ipairs(characters) do total = total + character.copper end
+  return realmFaction, characters, total
 end
 
 -- ============================================================================
 -- Bank tabs: buying the next one (Blizzard's own secure purchase script does the confirm and the buy)
 -- ============================================================================
 
+-- The game's ID for this character's own bank (as opposed to an account-wide one), or nil on old clients
 function M.BankType()
   return Enum and Enum.BankType and Enum.BankType.Character
 end
 
 function M.CanBuyBankTab()
-  local bt = M.BankType()
-  if not (bt and C_Bank and C_Bank.CanPurchaseBankTab) then return false end
-  if C_Bank.HasMaxBankTabs and C_Bank.HasMaxBankTabs(bt) then return false end
-  return C_Bank.CanPurchaseBankTab(bt) and true or false
+  local bankType = M.BankType()
+  if not (bankType and C_Bank and C_Bank.CanPurchaseBankTab) then return false end
+  if C_Bank.HasMaxBankTabs and C_Bank.HasMaxBankTabs(bankType) then return false end
+  return C_Bank.CanPurchaseBankTab(bankType) and true or false
 end
 
+-- What the next bank tab costs, in copper (nil when the client doesn't say)
 function M.BankTabCost()
-  local bt = M.BankType()
-  if not (bt and C_Bank) then return nil end
+  local bankType = M.BankType()
+  if not (bankType and C_Bank) then return nil end
   if C_Bank.FetchNextPurchasableBankTabData then
-    local d = C_Bank.FetchNextPurchasableBankTabData(bt)
-    return type(d) == "table" and d.tabCost or nil
+    local nextTab = C_Bank.FetchNextPurchasableBankTabData(bankType)
+    return type(nextTab) == "table" and nextTab.tabCost or nil
   end
-  if C_Bank.FetchNextPurchasableBankTabCost then return C_Bank.FetchNextPurchasableBankTabCost(bt) end
+  if C_Bank.FetchNextPurchasableBankTabCost then return C_Bank.FetchNextPurchasableBankTabCost(bankType) end
 end
 
 -- ============================================================================
@@ -1092,14 +1154,14 @@ end
 -- The purchased bank bag slots, as squares the window can show: { "container:slot", ... } (the same
 -- "bag:slot" keys every other square uses; empty ones too). {} when the bank has none.
 function M.BankBagSlots()
-  local out = {}
-  local bt, container = M.BankType(), M.BankBagContainer()
-  if not (bt and container and C_Bank.FetchPurchasedBankTabData) then return out end
-  local tabs = C_Bank.FetchPurchasedBankTabData(bt)
-  for index = FIRST_BANK_BAG_TAB, type(tabs) == "table" and #tabs or 0 do
-    out[#out + 1] = container .. ":" .. index
+  local slotKeys = {}
+  local bankType, container = M.BankType(), M.BankBagContainer()
+  if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then return slotKeys end
+  local boughtTabs = C_Bank.FetchPurchasedBankTabData(bankType)
+  for tab = FIRST_BANK_BAG_TAB, type(boughtTabs) == "table" and #boughtTabs or 0 do
+    slotKeys[#slotKeys + 1] = container .. ":" .. tab
   end
-  return out
+  return slotKeys
 end
 
 -- ============================================================================
