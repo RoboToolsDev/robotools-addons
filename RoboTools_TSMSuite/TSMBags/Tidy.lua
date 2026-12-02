@@ -8,8 +8,9 @@
 -- it's tested without the game). The run sends those, waits for the game to finish them, and asks again
 -- until nothing's left. A move the game refuses (an item a bag won't take, two stacks that won't combine) is
 -- left out for the rest of the run, so a run always ends.
--- Only the Sort button starts one (never on its own), and only for the bags (the bank is ordered, not
--- tidied). global.tidy = false turns it off: Sort then only orders the window, like before.
+-- A sort starts one: the Sort button, and the bags opening when they're set to sort then. Never while the
+-- bags are open, and only for the bags (the bank is ordered, not tidied). global.tidy = false turns it off:
+-- a sort then only orders the window, like before.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
