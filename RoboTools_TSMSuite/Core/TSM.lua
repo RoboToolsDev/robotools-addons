@@ -157,8 +157,7 @@ function TSM.Profiles()
   for _, name in ipairs(list) do
     if type(name) == "string" then names[#names + 1] = name end
   end
-  table.sort(names, function(a, b) return a:lower() < b:lower() end)
-  return names
+  return Core.SortNames(names)
 end
 
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
@@ -353,7 +352,8 @@ function TSM.GroupTree()
       byPath[path] = false
     end
   end
-  table.sort(paths, function(a, b) return a:lower() < b:lower() end)
+  Core.SortNames(paths)
+  -- The node for a path, made (with the nodes above it) the first time it's asked for
   local function Node(path)
     if byPath[path] then return byPath[path] end
     local levels = TSM.GroupLevels(path)
@@ -500,8 +500,9 @@ end
 local Item = {}
 Core.Item = Item
 
-local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
+-- (the game's own functions: newer clients keep them under C_Item, older ones as globals)
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local RequestItemLoad = C_Item and C_Item.RequestLoadItemDataByID
 local DEFAULT_CHAT_LIMIT = 255 -- a chat message's length where the chat box doesn't say its own limit
 local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where the chat box doesn't say
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
@@ -589,9 +590,9 @@ end
 function Item.ChatLink(itemString)
   local id = tonumber(itemString:match("^i:(%d+)"))
   if not id then return nil end
-  local name, link = GetInfo(id)
+  local name, link = GetItemInfo(id)
   if link then return link, name end
-  if RequestLoad then RequestLoad(id) end
+  if RequestItemLoad then RequestItemLoad(id) end
   return nil, nil, true
 end
 

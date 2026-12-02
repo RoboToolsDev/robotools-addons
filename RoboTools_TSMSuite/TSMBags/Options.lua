@@ -44,10 +44,7 @@ function M.CreateOptions()
   sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -6)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
   page:Loader(updateSortDropdown)
-  -- (an unseen 1px frame under the dropdown, for the next row to anchor under)
-  local afterSort = CreateFrame("Frame", nil, page.panel)
-  afterSort:SetSize(1, 1)
-  afterSort:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
+  local afterSort = page:Marker(anchor, 0, -36) -- (under the dropdown)
 
   -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
   anchor = page:CheckRow(afterSort, "Sorting also tidies your real bags",

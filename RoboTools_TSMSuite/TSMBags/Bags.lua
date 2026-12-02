@@ -82,6 +82,17 @@ local M = Core:NewModule("TSMBags", {
 })
 ns.TSMBags = M
 
+-- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
+function M.SlotKey(bag, slot)
+  return bag .. ":" .. slot
+end
+
+-- A slot key's bag and slot, as numbers (a bag ID can be negative: the old bank, the keyring)
+function M.BagAndSlot(slotKey)
+  local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
+  return tonumber(bag), tonumber(slot)
+end
+
 M.SORT_MODES = { "open", "button" }
 M.SORT_LABELS = { open = "When the bags open", button = "Only with the Sort button" }
 
@@ -701,7 +712,7 @@ function M.SetSlots()
           local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
           inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
         end
-        if inBags and bag and slot then setSlots[bag .. ":" .. slot] = true end
+        if inBags and bag and slot then setSlots[M.SlotKey(bag, slot)] = true end
       end
     end
   end
@@ -810,7 +821,7 @@ local function ItemFromSlot(bag, slot, info, order)
     isQuest = type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
   end
   return {
-    bag = bag, slot = slot, key = bag .. ":" .. slot, link = link, itemID = itemID, itemString = itemString,
+    bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemID = itemID, itemString = itemString,
     count = info.stackCount or 1, quality = info.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
     classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
@@ -843,7 +854,7 @@ function M.Scan(bank)
     if not bank and not keyring and M.IsSpecialBag(bag) then scan.special[bag] = true end
     for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
       scan.slots = scan.slots + 1
-      local key = bag .. ":" .. slot
+      local key = M.SlotKey(bag, slot)
       if not keyring then scan.all[#scan.all + 1] = key end
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
@@ -872,12 +883,11 @@ end
 -- `state` is the window's own (bags and bank each keep theirs): { order, allOrder }.
 -- ============================================================================
 
--- The bag a "bag:slot" key is in (bag IDs can be negative: the old bank, the keyring)
+-- The bag a slot key is in
 local function BagOfKey(slotKey)
-  return tonumber(slotKey:match("^(-?%d+):"))
+  return (M.BagAndSlot(slotKey))
 end
 
--- A slot key below is "bag:slot": one square of the grid.
 local function ArrangeAll(state, scan, sort)
   local slotExists = {}
   for _, slotKey in ipairs(scan.all) do slotExists[slotKey] = true end
@@ -1159,7 +1169,7 @@ function M.BankBagSlots()
   if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then return slotKeys end
   local boughtTabs = C_Bank.FetchPurchasedBankTabData(bankType)
   for tab = FIRST_BANK_BAG_TAB, type(boughtTabs) == "table" and #boughtTabs or 0 do
-    slotKeys[#slotKeys + 1] = container .. ":" .. tab
+    slotKeys[#slotKeys + 1] = M.SlotKey(container, tab)
   end
   return slotKeys
 end

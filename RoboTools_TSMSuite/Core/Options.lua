@@ -322,12 +322,12 @@ local function SectionBox(panel, edgeAlpha)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
     local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
     -- A flat edge (top / bottom) runs corner to corner along that side; an upright one (left / right) likewise
-    local flat = side == "TOP" or side == "BOTTOM"
-    local from = flat and (side .. "LEFT") or ("TOP" .. side)
-    local to = flat and (side .. "RIGHT") or ("BOTTOM" .. side)
-    edge:SetPoint(from, box.fill, from)
-    edge:SetPoint(to, box.fill, to)
-    if flat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
+    local isFlat = side == "TOP" or side == "BOTTOM"
+    local startCorner = isFlat and (side .. "LEFT") or ("TOP" .. side)
+    local endCorner = isFlat and (side .. "RIGHT") or ("BOTTOM" .. side)
+    edge:SetPoint(startCorner, box.fill, startCorner)
+    edge:SetPoint(endCorner, box.fill, endCorner)
+    if isFlat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
   end
   function box:SetShown(shown)
     for _, part in ipairs(self.parts) do part:SetShown(shown) end
@@ -557,11 +557,21 @@ function Page:EndGroup(anchor)
   local group = self.openGroup
   self.openGroup = nil
   if not group or anchor == group.header then return anchor end
-  -- (an unseen 1px frame, stepped back out by the group's indent, for the next thing to anchor under)
-  local outdent = CreateFrame("Frame", nil, self.panel)
-  outdent:SetSize(1, 1)
-  outdent:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -GROUP.indent, 0)
-  return outdent
+  return self:Marker(anchor, -GROUP.indent, 0) -- (stepped back out by the group's indent)
+end
+
+-- An unseen 1px frame at an offset from under `anchor`, for the next thing on the page to anchor under: where
+-- a row has to start somewhere its neighbor's own edges don't give (below a dropdown, back out of an indent).
+-- Without an anchor it's left unplaced, for a page that moves it around itself.
+---@param anchor RoboTools.Anchor|nil
+---@param x number|nil
+---@param y number|nil
+---@return Frame marker
+function Page:Marker(anchor, x, y)
+  local marker = CreateFrame("Frame", nil, self.panel)
+  marker:SetSize(1, 1)
+  if anchor then marker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or 0) end
+  return marker
 end
 
 -- Green "OK" or a red error next to a box
@@ -969,10 +979,7 @@ function Page:ProfileSection(anchor, intro)
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
 
-  -- (an unseen 1px frame under the last dropdown, for whatever comes after the section to anchor under)
-  local sectionEnd = CreateFrame("Frame", nil, panel)
-  sectionEnd:SetSize(1, 1)
-  sectionEnd:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -30)
+  local sectionEnd = self:Marker(deleteLabel, 0, -30) -- (under the last dropdown)
 
   -- Copy From / Delete labels go grey when there's nothing to pick, like Ace3
   local function SetLabelEnabled(label, enabled)

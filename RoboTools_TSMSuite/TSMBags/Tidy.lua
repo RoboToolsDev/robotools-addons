@@ -32,23 +32,11 @@ local BAG_EQUIP_SLOTS = { INVTYPE_BAG = true, INVTYPE_QUIVER = true }
 -- Where the game's GetItemInfo gives what the tidy needs, among its many returns
 local MAX_STACK_RETURN, EQUIP_SLOT_RETURN, IS_REAGENT_RETURN = 8, 9, 17
 
-local function Now()
-  return GetTime and GetTime() or 0
-end
+local Now, SlotKey, BagAndSlot = Core.Now, M.SlotKey, M.BagAndSlot
 
 -- ============================================================================
 -- Reading the bags
 -- ============================================================================
-
-local function SlotKey(bag, slot)
-  return bag .. ":" .. slot
-end
-
--- The bag and slot of a slot key, as numbers
-local function BagAndSlot(slotKey)
-  local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
-  return tonumber(bag), tonumber(slot)
-end
 
 -- What decides where an item can go: { max = its max stack, reagent = whether the reagent bag takes it,
 -- family = its bag family (a bit per kind of special bag it fits) }. Remembered per item ID once the game
