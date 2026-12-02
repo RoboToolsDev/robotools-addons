@@ -16,8 +16,11 @@ Core.ADDON_NAME = ADDON_NAME
 -- Two copies of the Suite on at once (an old copy left in a second folder, or a test build next to the
 -- released one): only the first one runs. They'd share the saved settings, slash commands, popups and minimap
 -- button and break each other, so a second copy does nothing but say so at login (see Lifecycle).
--- Core.otherCopy = the folder the first copy loaded from, or nil when this is the only one.
-Core.otherCopy = type(RoboTools_TSMSuiteLoadedFrom) == "string" and RoboTools_TSMSuiteLoadedFrom or nil
+-- Core.otherCopy = the folder the first copy loaded from; true for a copy from before this check (it doesn't
+-- say its folder, but every version registers /robotools as it loads); nil when this is the only one.
+Core.SLASH_KEY = "ROBOTOOLS" -- the Suite's SlashCmdList key (/robotools, /rts)
+Core.otherCopy = type(RoboTools_TSMSuiteLoadedFrom) == "string" and RoboTools_TSMSuiteLoadedFrom
+  or (type(SlashCmdList) == "table" and SlashCmdList[Core.SLASH_KEY] ~= nil) or nil
 if not Core.otherCopy then RoboTools_TSMSuiteLoadedFrom = ADDON_NAME end
 
 -- ============================================================================
@@ -499,8 +502,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
   if Core.otherCopy then
     -- A second copy: no settings, modules, pages or events, just one line at login naming the copy that runs
     if event == "PLAYER_LOGIN" then
-      Core.Print(Core.Meta("Title") or ADDON_NAME, ("another copy is already on (the %s folder), so this one "
-        .. "stays off. Turn one of them off in the AddOns list."):format(Core.otherCopy))
+      local which = Core.otherCopy == true and "an older version" or ("the %s folder"):format(Core.otherCopy)
+      Core.Print(Core.Meta("Title") or ADDON_NAME, ("another copy is already on (%s), so this one stays off. "
+        .. "Turn one of them off in the AddOns list."):format(which))
     end
     return
   end

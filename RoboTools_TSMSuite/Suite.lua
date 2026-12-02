@@ -137,7 +137,7 @@ end
 S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
   ShowErrors)
 
-S:RegisterSlash("ROBOTOOLS", { "/robotools", "/rts" }, function(msg)
+S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(msg)
   local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
   cmd = (cmd or ""):lower()
   if cmd == "opt" or cmd == "options" then
