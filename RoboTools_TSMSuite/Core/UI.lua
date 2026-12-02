@@ -1023,6 +1023,215 @@ function UI.ShowCopyWindow(title, text)
 end
 
 -- ============================================================================
+-- TSM group tree: a search box over your TSM groups, drawn like TSM's own tree (24px rows, 13px indents, its
+-- carets and checkmark). Click a group to pick it; its caret opens and closes its subgroups; typing searches
+-- every group by name (a flat list with full paths); Enter picks the first match of what's typed.
+-- UI.GroupTree(parent, opts): opts = { width, maxRows (14: more scroll), module = M, context = what picking
+--   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box),
+--   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
+--   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
+-- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
+-- tree:Refresh() redraws. Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
+-- shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check, row.expander),
+-- tree.collapsed = { [path] = true }, tree.filter = the search text.
+-- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
+-- ============================================================================
+
+local TREE_INDENT, TREE_EXPANDER_W, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
+local TREE_GAP = 6 -- between the search box and the tree
+local TREE_SCROLL_W = 10 -- room on the tree's right for the thin scrollbar
+
+---@param parent Frame
+---@param opts table
+---@return Frame tree
+function UI.GroupTree(parent, opts)
+  local module, rowH = opts.module, SIZE.tsmRow
+  local listW = opts.width - TREE_SCROLL_W
+  local listMax = (opts.maxRows or TREE_MAX_ROWS) * rowH
+  local t = CreateFrame("Frame", nil, parent)
+  t:SetWidth(opts.width)
+  t.rowPool, t.rows, t.collapsed, t.nodes, t.filter = {}, {}, {}, {}, ""
+
+  local function Pick(path)
+    Core.SafeCall(module, opts.context or "picking a TSM group", opts.onPick, path)
+  end
+
+  local search = UI.SearchBox(t, { hint = "Search groups", module = module, context = "searching your groups",
+    onChange = function(text)
+      t.filter = text
+      t:Refresh()
+    end })
+  t.search = search
+  search:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+  search:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+  search:SetScript("OnEscapePressed", function(box)
+    if opts.onEscape then
+      Core.SafeCall(module, "closing the group list", opts.onEscape)
+    else
+      box:ClearFocus()
+    end
+  end)
+  -- Enter picks the first match of what's typed. With nothing typed the first row is just the top of the
+  -- whole tree, so Enter picks nothing then.
+  search:SetScript("OnEnterPressed", function(box)
+    if strtrim(t.filter or "") == "" then
+      box:ClearFocus()
+      return
+    end
+    local first = t.rows[1]
+    if first then Pick(first.node.path) end
+  end)
+
+  t.scroll, t.child = UI.ScrollList(t, listW)
+  t.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -TREE_GAP)
+  t.scroll:SetWidth(listW)
+  t.empty = Theme.Text(t.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  t.empty:SetPoint("TOPLEFT", t.child, "TOPLEFT", 4, -6)
+  t.empty:SetWidth(listW - 10)
+  t.empty:SetJustifyH("LEFT")
+
+  local function Row(i)
+    local row = t.rowPool[i]
+    if row then return row end
+    row = CreateFrame("Button", nil, t.child)
+    row:SetSize(listW, rowH)
+    UI.HoverFill(row)
+    row.expander = CreateFrame("Button", nil, row)
+    row.expander:SetSize(TREE_EXPANDER_W, rowH)
+    row.expander.row = row
+    row.expander.tex = row.expander:CreateTexture(nil, "ARTWORK")
+    row.expander.tex:SetPoint("CENTER")
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    UI.SetIcon(row.check, "check", "accent")
+    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+    row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+    row:SetScript("OnClick", function(self) Pick(self.node.path) end)
+    row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
+      local path = self.row.node.path
+      t.collapsed[path] = not t.collapsed[path] or nil
+      t:Refresh()
+    end))
+    t.rowPool[i] = row
+    return row
+  end
+
+  -- Redraws the tree for the current search and open / closed groups
+  function t:Refresh()
+    local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+    self.rows = rows
+    local searching = strtrim(self.filter or "") ~= ""
+    for i, r in ipairs(rows) do
+      local row = Row(i)
+      row.node = r.node
+      local indent = 4 + r.depth * TREE_INDENT
+      local hasKids = #r.node.children > 0 and not searching
+      row.expander:ClearAllPoints()
+      row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
+      row.expander:SetShown(hasKids)
+      if hasKids then
+        UI.SetIcon(row.expander.tex, self.collapsed[r.node.path] and "caretRight" or "caretDown", "textDim")
+      end
+      row.text:ClearAllPoints()
+      row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_W + 2, 0)
+      row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.text:SetText(r.label)
+      -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
+      Theme.Text(row.text, TSM.GroupContains(r.node, self.current) and "header" or "text")
+      local checked = r.node.path == self.current
+      if opts.isChecked then checked = opts.isChecked(r.node.path) and true or false end
+      row.check:SetShown(checked)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(i - 1) * rowH)
+      row:Show()
+    end
+    for i = #rows + 1, #self.rowPool do self.rowPool[i]:Hide() end
+    local empty = ""
+    if #rows == 0 then
+      empty = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
+    end
+    self.empty:SetText(empty)
+    local listH = math.min(math.max(#rows, 1) * rowH, listMax)
+    self.scroll:SetHeight(listH)
+    UI.SetListHeight(self.scroll, self.child, #rows * rowH)
+    local height = rowH + TREE_GAP + listH
+    self:SetHeight(height)
+    if opts.onLayout then opts.onLayout(height) end
+  end
+
+  function t:Open(current)
+    self.current = current
+    self.nodes = TSM.GroupTree()
+    self.collapsed = TSM.CollapsedGroups(self.nodes, current)
+    self.filter = ""
+    search:SetSearch("")
+    self:Refresh()
+  end
+  return t
+end
+
+-- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
+-- shows it under anchor (the button that asked). A pick, Esc, the X or a click anywhere else closes it.
+-- opts = { title ("Pick a TSM group"), width (a side panel's), module = M, context = what picking does,
+--   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree) }. popup.tree is the tree.
+local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
+---@param name string the popup's global name
+---@param opts table
+---@return Frame popup
+function UI.GroupPopup(name, opts)
+  local width = opts.width or SIZE.panel
+  local f = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  f:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
+  f:SetClampedToScreen(true)
+  f:EnableMouse(true)
+  f:SetWidth(width)
+  f:Hide()
+  UI.PopupBox(f)
+  f.close = UI.CloseButton(f, function() f:Hide() end, opts.module, "closing the group list")
+  f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  f.title = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  f.title:SetPoint("LEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
+  f.title:SetPoint("RIGHT", f.close, "LEFT", -SIZE.pad, 0)
+  f.title:SetJustifyH("LEFT")
+  f.title:SetWordWrap(false)
+  f.title:SetText(opts.title or "Pick a TSM group")
+  local top = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
+  f.tree = UI.GroupTree(f, {
+    width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,
+    onPick = function(path)
+      f:Hide()
+      opts.onPick(path)
+    end,
+    onEscape = function() f:Hide() end,
+    onLayout = function(height) f:SetHeight(top + height + GROUP_POPUP_EDGE) end,
+  })
+  f.tree:SetPoint("TOPLEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -top)
+  f:SetScript("OnShow", function()
+    -- A click anywhere else closes it (not one on the button that opens it: that button closes it itself)
+    Core.RegisterEvent(f, "GLOBAL_MOUSE_DOWN", function()
+      if f:IsMouseOver() or (f.anchor and f.anchor:IsMouseOver()) then return end
+      f:Hide()
+    end, "closing the group list")
+  end)
+  f:SetScript("OnHide", function() Core.UnregisterEvent(f, "GLOBAL_MOUSE_DOWN") end)
+  UI.CloseOnEscape(name)
+
+  function f:OpenAt(anchor, current)
+    Theme.Refresh() -- picks up a TSM theme switch
+    self.anchor = anchor
+    self.tree:Open(current)
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    self:Show()
+    self:Raise()
+  end
+  return f
+end
+
+-- ============================================================================
 -- Tabs and sectioned lists
 -- ============================================================================
 

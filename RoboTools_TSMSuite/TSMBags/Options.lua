@@ -6,7 +6,7 @@ local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
 local Options = Core.Options
 
 local SECTIONS_W, ROW_H = 600, 30 -- the Sections list: wide enough for a name, a dropdown and the group's path
-local ADD_W = 300 -- the "add a section" dropdown (TSM group paths can be long)
+local ADD_W = 120 -- the Add a section button
 local NO_CONTAINER = "" -- the Container dropdown's value for a section that stands on its own
 
 function M.CreateOptions()
@@ -64,28 +64,30 @@ function M.CreateOptions()
     page.sectionList.Refresh()
     page.containerList.Refresh()
     page.orderList.Refresh()
-    page.addSectionUpdate()
     M.RefreshAll(true)
     page:Relayout()
   end
 
-  -- Sections: every section with the container it's in. Yours (one per TSM group) can be renamed and removed;
-  -- the built-in ones only move between containers. Saves right away.
+  -- Sections: each container's sections together, then the ones on their own. Yours (one per TSM group) can
+  -- be renamed and removed; the built-in ones only move. Drag one by its grip: under a section that's in a
+  -- container to join it there (or to reorder a container), under one on its own to take it out. Saves right
+  -- away.
   anchor = page:Header(anchor, "Sections")
   page:TipOver(anchor, "Sections", "Add a section for any TSM group: its items (subgroups too) show there. " ..
-    "Yours are checked after DNS and before the AH / Disenchant / Vendor flags. Put sections in a container to " ..
-    "show them side by side in one box.")
+    "Yours are checked after DNS and before the AH / Disenchant / Vendor flags. Sections in the same container " ..
+    "show side by side in one box, in this order: drag one by its grip to reorder them, or under another " ..
+    "container's section to move it there.")
   local sectionList = Options.ReorderList(page, anchor, {
     module = M, context = "changing a bag section", width = SECTIONS_W, rowHeight = ROW_H,
     items = function()
       local out = {}
       for _, s in ipairs(M.SectionRows()) do
-        local path = s.group and s.group:gsub("`", " > ")
         out[#out + 1] = { key = s.key, label = s.label, fixed = s.builtIn, bad = s.missing,
-          note = s.missing and ("TSM group not found: " .. path) or path }
+          note = s.missing and ("TSM group not found: " .. s.group) or s.group }
       end
       return out
     end,
+    move = function(key, index) M.MoveSectionTo(key, index) end,
     remove = function(key) M.RemoveSection(key) end,
     rename = function(key, text) M.RenameSection(key, text) end,
     choice = {
@@ -101,15 +103,8 @@ function M.CreateOptions()
   })
   page.sectionList = sectionList
 
-  -- A new section: pick the TSM group
-  local addLabel = page:Text(sectionList, "Add a section for a TSM group", nil, -10)
-  local addDD, addUpdate, addX = Options.Dropdown(page.panel, ADD_W, "Pick a TSM group",
-    function()
-      local out = {}
-      for _, path in ipairs(M.GroupChoices()) do out[#out + 1] = { text = path:gsub("`", " > "), value = path } end
-      return out
-    end, nil,
-    function(path) page.AddSection(path) end)
+  -- A new section: pick the TSM group in the core's group tree (the same searchable list Group Picker shows;
+  -- groups that already have a section are checked)
   function page.AddSection(path)
     Core.SafeCall(M, "adding a bag section", function()
       local key, why = M.AddSection(path)
@@ -117,15 +112,23 @@ function M.CreateOptions()
       Redraw()
     end)
   end
-  addDD:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", addX, -4)
-  page.addSection, page.addSectionUpdate = addDD, addUpdate
-  page:Loader(addUpdate)
-  local afterAdd = CreateFrame("Frame", nil, page.panel)
-  afterAdd:SetSize(1, 1)
-  afterAdd:SetPoint("TOPLEFT", addLabel, "BOTTOMLEFT", 0, -36)
+  local addSection = Options.SmallButton(page.panel, "Add a section", ADD_W)
+  addSection:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
+  addSection:SetScript("OnClick", Core.Guard(M, "opening the TSM group list", function(button)
+    if not page.groupPopup then
+      page.groupPopup = Core.UI.GroupPopup("RoboToolsBagsGroupPopup", {
+        title = "Add a section for a TSM group", module = M, context = "adding a bag section",
+        onPick = page.AddSection, isChecked = M.HasSection,
+      })
+    end
+    if page.groupPopup:IsShown() then page.groupPopup:Hide() else page.groupPopup:OpenAt(button) end
+  end))
+  Options.AddTip(addSection, "Add a section", "Pick one of your TSM groups. Type to search them. A checked " ..
+    "group already has a section.", M)
+  page.addSection = addSection
 
   -- Containers: boxes that show their sections side by side and fold as one
-  anchor = page:Header(afterAdd, "Containers")
+  anchor = page:Header(addSection, "Containers")
   page:TipOver(anchor, "Containers", "A container shows its sections side by side in one box, with one arrow " ..
     "that folds them all. Deleting a container keeps its sections: they go back to standing on their own.")
   local containerList = Options.ReorderList(page, anchor, {

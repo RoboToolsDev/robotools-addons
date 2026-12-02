@@ -300,6 +300,102 @@ function TSM.GroupLevels(path)
   return levels
 end
 
+-- ============================================================================
+-- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
+-- ============================================================================
+
+TSM.GROUP_SEP = "`" -- what TSM puts between the levels of a group path
+
+-- "Sell > Mats" from "Sell`Mats"
+---@param path string
+---@return string
+function TSM.FormatGroup(path)
+  return table.concat(TSM.GroupLevels(path), " > ")
+end
+
+-- { name, path, children = { ... } } nodes for every group, a-z at every level
+---@return table[] nodes the top-level groups
+function TSM.GroupTree()
+  local root, byPath = { children = {} }, {}
+  local paths = {}
+  for _, path in ipairs(TSM.GroupPaths()) do
+    if type(path) == "string" and not byPath[path] then
+      paths[#paths + 1] = path
+      byPath[path] = false
+    end
+  end
+  table.sort(paths, function(a, b) return a:lower() < b:lower() end)
+  local function Node(path)
+    if byPath[path] then return byPath[path] end
+    local levels = TSM.GroupLevels(path)
+    local node = { name = levels[#levels] or path, path = path, children = {} }
+    byPath[path] = node
+    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1) or nil
+    local parent = parentPath and Node(parentPath) or root
+    parent.children[#parent.children + 1] = node
+    return node
+  end
+  for _, path in ipairs(paths) do Node(path) end
+  local function Sort(node)
+    table.sort(node.children, function(a, b) return a.name:lower() < b.name:lower() end)
+    for _, child in ipairs(node.children) do Sort(child) end
+  end
+  Sort(root)
+  return root.children
+end
+
+-- true when path is node's own group or one of its subgroups
+---@param node table a TSM.GroupTree node
+---@param path string|nil
+---@return boolean
+function TSM.GroupContains(node, path)
+  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEP)
+end
+
+-- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
+-- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
+---@param tree table[] from TSM.GroupTree
+---@param collapsed table<string, boolean> group paths whose subgroups are folded away
+---@param filter string|nil the search text
+---@return { node: table, depth: number, label: string }[]
+function TSM.GroupRows(tree, collapsed, filter)
+  local rows = {}
+  filter = strtrim(filter or ""):lower()
+  local function Walk(nodes, depth)
+    for _, node in ipairs(nodes) do
+      if filter ~= "" then
+        if node.name:lower():find(filter, 1, true) then
+          rows[#rows + 1] = { node = node, depth = 0, label = TSM.FormatGroup(node.path) }
+        end
+        Walk(node.children, depth + 1)
+      else
+        rows[#rows + 1] = { node = node, depth = depth, label = node.name }
+        if not collapsed[node.path] then Walk(node.children, depth + 1) end
+      end
+    end
+  end
+  Walk(tree, 0)
+  return rows
+end
+
+-- Groups that start collapsed: every one with subgroups, except the branch holding `current`
+---@param tree table[] from TSM.GroupTree
+---@param current string|nil a group path
+---@return table<string, boolean>
+function TSM.CollapsedGroups(tree, current)
+  local collapsed = {}
+  local function Walk(nodes)
+    for _, node in ipairs(nodes) do
+      if #node.children > 0 then
+        if not TSM.GroupContains(node, current) then collapsed[node.path] = true end
+        Walk(node.children)
+      end
+    end
+  end
+  Walk(tree)
+  return collapsed
+end
+
 local function ReadQueue(list)
   for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
     if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
