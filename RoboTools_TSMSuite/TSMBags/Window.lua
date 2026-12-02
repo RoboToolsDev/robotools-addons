@@ -28,7 +28,7 @@ local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real 
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
-local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 16, 1, 0.9, 0.08
+local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -306,11 +306,11 @@ function View:Button(area, bag, slot)
   unusable:Hide()
   b.rtUnusable = unusable
   -- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
-  -- bag's empty slot) in the top-right corner, on a thin edge in the theme's background so it stands off the
-  -- item. (The count sits bottom-right, the game's quest and junk marks top-left.)
+  -- bag's empty slot) in the bottom-right corner, on a thin edge in the theme's background so it stands off
+  -- the item. (That's where a stack's count goes, but set items are gear: they don't stack.)
   local setMark = CreateFrame("Frame", nil, b)
   setMark:SetSize(SET_MARK, SET_MARK)
-  setMark:SetPoint("TOPRIGHT", -1, -1)
+  setMark:SetPoint("BOTTOMRIGHT", -1, 1)
   setMark.chip = setMark:CreateTexture(nil, "BACKGROUND")
   setMark.chip:SetAllPoints()
   setMark.icon = setMark:CreateTexture(nil, "ARTWORK")
@@ -319,7 +319,7 @@ function View:Button(area, bag, slot)
   setMark.icon:SetTexture(M.SET_ICON)
   setMark.icon:SetTexCoord(SET_MARK_CROP, 1 - SET_MARK_CROP, SET_MARK_CROP, 1 - SET_MARK_CROP)
   setMark.icon:SetDesaturated(true)
-  setMark.icon:SetAlpha(SET_MARK_ALPHA)
+  setMark:SetAlpha(SET_MARK_ALPHA) -- (the whole mark, edge included, so the item shows through it)
   setMark:Hide()
   b.rtSetMark = setMark
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
