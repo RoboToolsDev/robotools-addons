@@ -29,7 +29,8 @@ local function PrintStatus()
   M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
 end
 
-S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
+S.AddCommand("status", M, "Group Mail Fix: show who gets your mail (Banker, Disenchanter), flags and rules",
+  PrintStatus)
 S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt
