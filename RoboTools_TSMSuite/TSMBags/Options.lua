@@ -5,8 +5,8 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
 local Options = Core.Options
 
-local SECTIONS_W, ROW_H = 520, 30 -- the Sections list: wide enough for a name and the group's path
-local BUTTON_W, BUTTON_GAP = 120, 8 -- the buttons under it
+local SECTIONS_WIDTH, ROW_HEIGHT = 520, 30 -- the Sections list: wide enough for a name and the group's path
+local BUTTON_WIDTH, BUTTON_GAP = 120, 8 -- the buttons under it
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -25,24 +25,26 @@ function M.CreateOptions()
   local anchor = page:Header(status, "Sort", -10)
   page:TipOver(anchor, "Sort", "When your bags sort themselves. The Sort button always works. Nothing ever sorts " ..
     "while the bags are open, so nothing moves under your cursor.")
+  -- The dropdown lists the modes by their labels on screen; picking one saves its key ("open" / "button")
   local labels = {}
-  for i, mode in ipairs(M.SORT_MODES) do labels[i] = M.SORT_LABELS[mode] end
-  local dd, update, ddX
-  local function PickSort(label)
+  for index, mode in ipairs(M.SORT_MODES) do labels[index] = M.SORT_LABELS[mode] end
+  local sortDropdown, updateSortDropdown, dropdownOffset
+  local function PickSort(pickedLabel)
     Core.SafeCall(M, "saving when your bags sort", function()
-      for mode, text in pairs(M.SORT_LABELS) do
-        if text == label then M.db.global.autoSort = mode end
+      for mode, label in pairs(M.SORT_LABELS) do
+        if label == pickedLabel then M.db.global.autoSort = mode end
       end
-      update()
+      updateSortDropdown()
     end)
   end
-  dd, update, ddX = Options.Dropdown(page.panel, 260, "",
+  sortDropdown, updateSortDropdown, dropdownOffset = Options.Dropdown(page.panel, 260, "",
     function() return labels end,
     function(label) return M.SORT_LABELS[M.SortMode()] == label end,
     PickSort)
-  dd:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", ddX, -6)
-  page.sortDropdown, page.PickSort = dd, PickSort
-  page:Loader(update)
+  sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -6)
+  page.sortDropdown, page.PickSort = sortDropdown, PickSort
+  page:Loader(updateSortDropdown)
+  -- (an unseen 1px frame under the dropdown, for the next row to anchor under)
   local afterSort = CreateFrame("Frame", nil, page.panel)
   afterSort:SetSize(1, 1)
   afterSort:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
@@ -50,8 +52,8 @@ function M.CreateOptions()
   -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
   anchor = page:CheckRow(afterSort, "Sorting also tidies your real bags",
     function() return M.TidyOn() end,
-    function(v) -- on = nothing saved
-      if v then M.db.global.tidy = nil else M.db.global.tidy = false end
+    function(on) -- on = nothing saved
+      if on then M.db.global.tidy = nil else M.db.global.tidy = false end
     end,
     nil,
     "On: every sort (the Sort button, and opening your bags when that's picked above) first moves items in " ..
@@ -64,21 +66,22 @@ function M.CreateOptions()
   anchor = page:Header(anchor, "Look")
   anchor = page:CheckRow(anchor, "Highlight newly looted items",
     function() return M.db.global.newItemGlow ~= false end,
-    function(v) -- on = nothing saved
-      if v then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
+    function(on) -- on = nothing saved
+      if on then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
     end,
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.")
   page.glowCheck = anchor.check
 
   -- After a change to the sections or containers: the open bags, and the page's height
-  local function Shown()
+  local function RedrawBags()
     M.RefreshAll(true)
     page:Relayout()
   end
-  local function Redraw()
+  -- ...and the Sections list itself, when the change didn't come from the list
+  local function RedrawListAndBags()
     page.sectionList.Refresh()
-    Shown()
+    RedrawBags()
   end
 
   -- Sections: the bags' layout in one list, top to bottom. A container (a shaded row) is followed by the
@@ -96,40 +99,43 @@ function M.CreateOptions()
     "The minus takes a row out of your bags. The built-in ones (Equipment, DNS, ...) wait under Turned off: " ..
     "click the plus to put one back.")
   local sectionList = Options.ReorderList(page, anchor, {
-    module = M, context = "changing your bags' sections", width = SECTIONS_W, rowHeight = ROW_H, nested = true,
+    module = M, context = "changing your bags' sections", width = SECTIONS_WIDTH, rowHeight = ROW_HEIGHT,
+    nested = true,
+    -- The layout's rows (M.LayoutRows) as the list's items (see Options.ReorderList for what each field does)
     items = function()
-      local out = {}
-      for _, r in ipairs(M.LayoutRows()) do
-        local note = r.group
-        if r.missing then
-          note = "TSM group not found: " .. r.group
-        elseif r.empty then
+      local items = {}
+      for _, row in ipairs(M.LayoutRows()) do
+        local note = row.group
+        if row.missing then
+          note = "TSM group not found: " .. row.group
+        elseif row.empty then
           note = "Empty: drag sections here"
         end
-        out[#out + 1] = { key = r.key, label = r.label, note = note, bad = r.missing,
-          depth = r.container and 1 or 0, holds = r.kind == "container", top = r.kind == "all",
-          fixed = r.kind == "all", plain = r.builtIn }
+        items[#items + 1] = { key = row.key, label = row.label, note = note, bad = row.missing,
+          depth = row.container and 1 or 0, holds = row.kind == "container", top = row.kind == "all",
+          fixed = row.kind == "all", plain = row.builtIn }
       end
-      return out
+      return items
     end,
     -- What's turned off waits under the list, with a plus to put it back
     availableTitle = "Turned off",
     available = function()
-      local out = {}
-      for _, r in ipairs(M.TurnedOff()) do
-        out[#out + 1] = { key = r.key, label = r.kind == "container" and (r.label .. " (container)") or r.label }
+      local items = {}
+      for _, turnedOff in ipairs(M.TurnedOff()) do
+        local label = turnedOff.kind == "container" and (turnedOff.label .. " (container)") or turnedOff.label
+        items[#items + 1] = { key = turnedOff.key, label = label }
       end
-      return out
+      return items
     end,
     add = function(key) M.PutBack(key) end,
-    move = function(key, before, into) M.Place(key, before, into) end,
+    move = function(key, beforeKey, containerKey) M.Place(key, beforeKey, containerKey) end,
     remove = function(key)
       if M.IsContainer(key) then M.RemoveContainer(key) else M.RemoveSection(key) end
     end,
     rename = function(key, text)
       if M.IsContainer(key) then M.RenameContainer(key, text) else M.RenameSection(key, text) end
     end,
-    changed = Shown,
+    changed = RedrawBags,
   })
   page.sectionList = sectionList
 
@@ -139,10 +145,10 @@ function M.CreateOptions()
     Core.SafeCall(M, "adding a bag section", function()
       local key, why = M.AddSection(path)
       if not key then M:Print(why) end
-      Redraw()
+      RedrawListAndBags()
     end)
   end
-  local addSection = Options.SmallButton(page.panel, "Add a section", BUTTON_W)
+  local addSection = Options.SmallButton(page.panel, "Add a section", BUTTON_WIDTH)
   addSection:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
   addSection:SetScript("OnClick", Core.Guard(M, "opening the TSM group list", function(button)
     if not page.groupPopup then
@@ -158,24 +164,24 @@ function M.CreateOptions()
   page.addSection = addSection
 
   -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
-  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_W)
+  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_WIDTH)
   newContainer:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
   newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
     M.AddContainer()
-    Redraw()
+    RedrawListAndBags()
   end))
   Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
     "sections onto it. Deleting a container keeps its sections: they go back to standing on their own.", M)
   page.newContainer = newContainer
 
-  local reset = Options.SmallButton(page.panel, "Reset order", BUTTON_W)
-  reset:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
-  reset:SetScript("OnClick", Core.Guard(M, "resetting the bag section order", function()
+  local resetOrder = Options.SmallButton(page.panel, "Reset order", BUTTON_WIDTH)
+  resetOrder:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
+  resetOrder:SetScript("OnClick", Core.Guard(M, "resetting the bag section order", function()
     M.ResetOrder()
-    Redraw()
+    RedrawListAndBags()
   end))
-  Options.AddTip(reset, "Reset order", "Puts the sections and containers back in their default order. What's " ..
-    "in each container stays.", M)
-  page.resetOrder = reset
+  Options.AddTip(resetOrder, "Reset order", "Puts the sections and containers back in their default order. " ..
+    "What's in each container stays.", M)
+  page.resetOrder = resetOrder
   page:Register()
 end
