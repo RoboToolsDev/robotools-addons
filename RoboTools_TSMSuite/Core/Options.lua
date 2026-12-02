@@ -615,6 +615,43 @@ function Page:EditRow(anchor, label, getter, setter, check, tip)
   return self:Add(text, row)
 end
 
+-- Label + a value the player can't edit + status text, lined up with EditRow's label, box and status:
+-- for something found on its own (fill(value, status) fills both each time the page loads). tip = hover help
+-- on the whole row. Returns the label, for anchoring.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param fill fun(value: FontString, status: FontString)
+---@param tip string|(fun(): string)|nil
+---@return RoboTools.Anchor
+function Page:InfoRow(anchor, label, fill, tip)
+  local panel = self.panel
+  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  text:SetWidth(170)
+  text:SetJustifyH("LEFT")
+  text:SetText(label)
+
+  local value = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  value:SetPoint("LEFT", text, "RIGHT", 14, 0) -- where EditRow's typed text starts
+  value:SetWidth(174)
+  value:SetJustifyH("LEFT")
+  value:SetWordWrap(false)
+
+  local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  status:SetPoint("LEFT", value, "RIGHT", 10, 0)
+  status:SetWidth(240)
+  status:SetJustifyH("LEFT")
+
+  if tip then
+    local hit = CreateFrame("Frame", nil, panel)
+    hit:SetPoint("TOPLEFT", text, "TOPLEFT")
+    hit:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT")
+    Options.AddTip(hit, label, tip, self.M)
+  end
+  local page = self
+  return self:Add(text, { Load = function() Safe(page, "showing " .. label, fill, value, status) end })
+end
+
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
 ---@param anchor RoboTools.Anchor

@@ -9,8 +9,8 @@ local _, ns = ...
 local Core = ns.Core
 local SOURCES = Core.Config.SOURCES
 
--- One row per Send button. flag is the default TSM source (the guide's, from Core/Config.lua; changeable
--- per profile). Add a row here to mail another flag to another alt.
+-- One row per Send button. flag is the TSM source it mails (the guide's, from Core/Config.lua), found in the
+-- player's TSM custom sources with no setup. Add a row here to mail another flag to another alt.
 -- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the DE alt
 -- only ever disenchants BoE gear, so anything else held back is just noise there).
 local KINDS = {
@@ -19,8 +19,8 @@ local KINDS = {
 }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
--- flag marks them too. Its source lives in profile.flags like the others; blank turns it off.
-local VENDOR = { key = "vendor", label = "Vendor", flag = SOURCES.vendor, canTurnOff = true }
+-- flag marks them too. It can be turned off (profile.flags.vendor = "").
+local VENDOR = { key = "vendor", label = "Vendor", flag = SOURCES.vendor }
 
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
@@ -42,7 +42,9 @@ end
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.MailFix)
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
 --     flags[key] = nil means that kind's default source; flags.vendor = "" means the Vendor hold is off
---     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump)
+--     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
+--     Another source name in flags[key] was typed into the old flag boxes (the page only shows flags now);
+--     still honored.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
@@ -226,6 +228,27 @@ function M.GetFlag(kind)
   return M.db.profile.flags[kind.key] or kind.flag
 end
 
+-- The source a kind uses or would use when on (for showing: never "")
+function M.FlagName(kind)
+  local flag = M.GetFlag(kind)
+  return flag ~= "" and flag or kind.flag
+end
+
+-- Whether the Vendor hold is on
+function M.VendorHold()
+  return M.GetFlag(VENDOR) ~= ""
+end
+
+-- Turning it back on keeps a source typed into the old flag boxes, if there was one
+function M.SetVendorHold(on)
+  local flags = M.db.profile.flags
+  if not on then
+    flags.vendor = ""
+  elseif flags.vendor == "" then
+    flags.vendor = nil
+  end
+end
+
 -- Whether TSM has this source: true, or false + TSM's reason
 function M.CheckFlag(flag)
   local ok, err = Core.TSM.IsPriceValid(flag)
@@ -250,16 +273,6 @@ function M.MissingDnmGroups()
     if not known[name] then missing[#missing + 1] = name end
   end
   return missing
-end
-
--- Blank resets AH / DE to their default source, and turns Vendor off
-function M.SetFlag(kind, v)
-  v = strtrim(v or "")
-  if v == "" and kind.canTurnOff then
-    M.db.profile.flags[kind.key] = ""
-    return
-  end
-  M.db.profile.flags[kind.key] = (v ~= "" and v ~= kind.flag) and v or nil
 end
 
 function M.DnmText()
