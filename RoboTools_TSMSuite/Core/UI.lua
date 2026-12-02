@@ -82,75 +82,18 @@ function UI.ListWidth(width)
 end
 
 -- ============================================================================
--- Esc. UI.CloseOnEscape(name): Esc closes that named window (the game's own list of such windows).
--- UI.EscapeFirst(frame, name): a popup that sits on top of our other windows (the group picker). While it's
--- shown, our other windows come off the game's list, so the first Esc closes only the popup and the next
--- one the windows under it. They go back on the list the moment it hides. Call it after the popup's own
--- SetScript("OnShow" / "OnHide") calls, since it hooks them.
+-- Esc. UI.CloseOnEscape(name): Esc closes that named window (the game's own list of such windows), along with
+-- every other open one, the game's normal way: one Esc closes them all, and only an Esc with nothing to close
+-- opens the game menu.
 -- ============================================================================
-
-local escNames, escFirst = {}, {} -- every window name of ours on the list; the popups that close first
-local escFirstShown = 0
-
-local function EscListed(name)
-  for i, n in ipairs(UISpecialFrames) do
-    if n == name then return i end
-  end
-end
-
--- Puts our windows on (or takes them off) the game's Esc list, to match whether a close-first popup is up
-local function SyncEscList()
-  for name in pairs(escNames) do
-    local wanted = escFirstShown == 0 or escFirst[name] == true
-    local at = EscListed(name)
-    if wanted and not at then
-      table.insert(UISpecialFrames, name)
-    elseif not wanted and at then
-      table.remove(UISpecialFrames, at)
-    end
-  end
-end
 
 ---@param name string the window's global name
 function UI.CloseOnEscape(name)
   if not UISpecialFrames then return end
-  escNames[name] = true
-  SyncEscList()
-end
-
-local escFirstHidAt -- GetTime() when a close-first popup last hid
-
--- True while a close-first popup is up, or it closed this very frame (the same Esc press). Esc also runs the
--- game's "close all bags", so windows that close on that (our bags) ask this first and stay open.
----@return boolean
-function UI.EscapeFirstBusy()
-  if escFirstShown > 0 then return true end
-  return escFirstHidAt ~= nil and GetTime ~= nil and GetTime() == escFirstHidAt
-end
-
----@param frame Frame the popup
----@param name string its global name
-function UI.EscapeFirst(frame, name)
-  if not UISpecialFrames then return end
-  escFirst[name] = true
-  UI.CloseOnEscape(name)
-  local shown = false -- (counted once per show, whatever order the game fires things in)
-  local function Set(now)
-    if now == shown then return end
-    shown = now
-    escFirstShown = escFirstShown + (now and 1 or -1)
-    if now then
-      SyncEscList()
-      return
-    end
-    if GetTime then escFirstHidAt = GetTime() end
-    -- Our windows go back on the list next frame, not now: the popup is usually closing because the game is
-    -- going through that same list for this Esc press, and it would close them in the same pass.
-    if C_Timer then C_Timer.After(0, SyncEscList) else SyncEscList() end
+  for _, listed in ipairs(UISpecialFrames) do
+    if listed == name then return end
   end
-  frame:HookScript("OnShow", function() Set(true) end)
-  frame:HookScript("OnHide", function() Set(false) end)
-  if frame:IsShown() then Set(true) end
+  table.insert(UISpecialFrames, name)
 end
 
 -- Background opacity for every side panel. The Suite points this at its setting.
