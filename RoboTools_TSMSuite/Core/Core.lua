@@ -17,6 +17,9 @@ Core.ADDON_NAME = ADDON_NAME
 -- Tables
 -- ============================================================================
 
+-- A deep copy (nil gives an empty table)
+---@param t table|nil
+---@return table
 function Core.Copy(t)
   local out = {}
   for k, v in pairs(t or {}) do out[k] = type(v) == "table" and Core.Copy(v) or v end
@@ -25,6 +28,9 @@ end
 
 -- Fill missing keys from defaults (tables are copied). Goes into nested tables, but not into
 -- lists ({ "DNS" }), so a list the user emptied stays empty.
+---@param t table
+---@param defaults table|nil
+---@return table t
 function Core.Fill(t, defaults)
   for k, v in pairs(defaults or {}) do
     if t[k] == nil then
@@ -41,12 +47,16 @@ end
 -- ============================================================================
 
 -- A TOC field ("Version") of an addon (default: this one), or nil
+---@param field string
+---@param addon string|nil
+---@return string|nil
 function Core.Meta(field, addon)
   local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
   return get and get(addon or ADDON_NAME, field) or nil
 end
 
 -- This addon's version ("1.3.0"), or "?"
+---@return string
 function Core.Version()
   return Core.Meta("Version") or "?"
 end
@@ -55,6 +65,8 @@ end
 -- Realm, faction, character
 -- ============================================================================
 
+-- Whether this is the WoW Forever client
+---@return boolean
 function Core.IsForever()
   return WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
 end
@@ -64,6 +76,7 @@ end
 -- Cached: the ruleset can't change mid-session. First call is at PLAYER_LOGIN,
 -- when the game rules are ready.
 local cachedRealm
+---@return string realm "?" until the game knows it
 function Core.RealmName()
   if not cachedRealm then
     local name
@@ -85,11 +98,13 @@ function Core.RealmName()
 end
 
 -- TSM's factionrealm format: "Horde - Roleplay PvP". Also the name of each realm + faction's own profile.
+---@return string
 function Core.RealmFaction()
   return (UnitFactionGroup("player") or "?") .. " - " .. Core.RealmName()
 end
 
 -- Full character name. Forever characters can have a surname ("Firstname Surname").
+---@return string
 function Core.PlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then
@@ -101,6 +116,7 @@ function Core.PlayerFullName()
 end
 
 -- Matches TSM's disambiguated name: just the full name on Forever (names are unique), Name-Realm elsewhere.
+---@return string
 function Core.CharKey()
   if Core.IsForever() then return Core.PlayerFullName() end
   return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
@@ -118,6 +134,10 @@ local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true }
 
 -- context = what the handler does, in plain words, for error messages ("opening the mailbox");
 -- defaults to "reacting to EVENT_NAME"
+---@param owner table the module (or any table) the handler belongs to: one handler per owner per event
+---@param event string
+---@param fn fun(event: string, ...: any)
+---@param context string|nil
 function Core.RegisterEvent(owner, event, fn, context)
   local list = handlers[event]
   if not list then
@@ -128,6 +148,8 @@ function Core.RegisterEvent(owner, event, fn, context)
   list[owner] = { fn = fn, context = context or ("reacting to " .. event) }
 end
 
+---@param owner table
+---@param event string
 function Core.UnregisterEvent(owner, event)
   local list = handlers[event]
   if not list or not list[owner] then return end
@@ -135,6 +157,9 @@ function Core.UnregisterEvent(owner, event)
   if not next(list) and not LIFECYCLE[event] then frame:UnregisterEvent(event) end
 end
 
+---@param owner table
+---@param event string
+---@return boolean
 function Core.IsRegistered(owner, event)
   return handlers[event] ~= nil and handlers[event][owner] ~= nil
 end
@@ -143,6 +168,12 @@ end
 -- Modules
 -- ============================================================================
 
+---@class RoboTools.Module
+---@field name string its key in the saved settings ("MailFix")
+---@field title string its name on screen ("Group Mail Fix")
+---@field spec table what Core:NewModule was given
+---@field enabled boolean
+---@field db RoboTools.DB its saved settings, from login on
 local Module = {}
 Module.__index = Module
 
@@ -153,6 +184,9 @@ Module.__index = Module
 -- Lifecycle at PLAYER_LOGIN: settings migrated and filled (M.db) for every module in load order, each
 -- followed by M:OnSettingsLoaded() if it has one; shared profiles merged; then M:OnEnable() for every
 -- module that's turned on (M.enabled). Turned-off modules get M.db but nothing runs.
+---@param name string
+---@param spec table
+---@return RoboTools.Module
 function Core:NewModule(name, spec)
   local M = setmetatable({ name = name, spec = spec, title = spec.title or name, enabled = false }, Module)
   self.modules[name] = M
@@ -160,23 +194,37 @@ function Core:NewModule(name, spec)
   return M
 end
 
+---@param name string
+---@return RoboTools.Module|nil
 function Core:GetModule(name)
   return self.modules[name]
 end
 
+-- The module's own event handlers (see Core.RegisterEvent)
+---@param event string
+---@param fn fun(event: string, ...: any)
+---@param context string|nil
 function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event, fn, context) end
+---@param event string
 function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
 
 -- One chat line, "<name>: msg", with the name in the Suite's chat color (Config.CHAT)
+---@param name string
+---@param msg string
 function Core.Print(name, msg)
   print(Core.Config.CHAT.name .. name .. "|r: " .. msg)
 end
 
+-- A chat line under the module's own name
+---@param msg string
 function Module:Print(msg)
   Core.Print(self.title, msg)
 end
 
 -- key is the SlashCmdList key ("ROBOTOOLS"); commands = { "/robotools", "/rts" }
+---@param key string
+---@param commands string[]
+---@param fn fun(msg: string)
 function Module:RegisterSlash(key, commands, fn)
   for i, cmd in ipairs(commands) do _G["SLASH_" .. key .. i] = cmd end
   SlashCmdList[key] = fn
@@ -185,6 +233,8 @@ end
 -- The SavedVariables global that holds every module's settings: root.modules[module name].
 -- The root has its own schema too, for changes to the file's layout itself (not a module's settings):
 -- spec = { schema = N, migrations = { [n] = fn(root) } }.
+---@param svName string
+---@param spec table|nil
 function Core.SetSavedRoot(svName, spec)
   Core.rootName, Core.rootSpec = svName, spec or {}
 end
@@ -201,6 +251,7 @@ local function Migrate(sv, latest, migrations)
 end
 
 -- Decides at login whether a module runs this session: fn(M) -> true/false (default: all on)
+---@param fn fun(M: RoboTools.Module): boolean
 function Core.SetEnabledCheck(fn)
   Core.enabledCheck = fn
 end
@@ -218,14 +269,23 @@ end
 -- delete) go to the owner, which applies them to every module.
 -- ============================================================================
 
+---@class RoboTools.DB
+---@field sv table the module's saved settings, as stored
+---@field module RoboTools.Module
+---@field global table account-wide settings
+---@field profile table the active profile's settings (always filled with the defaults)
+---@field defaults table a profile's defaults
 local DB = {}
 DB.__index = DB
 
+-- The module that owns the profile list and the realm + faction assignments (the Suite)
+---@param M RoboTools.Module
 function Core.SetProfileOwner(M)
   Core.profileOwner = M
 end
 
 -- The owner's db when profiles are shared and this db isn't the owner's
+---@return RoboTools.DB|nil
 function DB:Owner()
   local o = Core.profileOwner
   if o and o ~= self.module and o.db then return o.db end
@@ -252,10 +312,15 @@ local function NewDB(M, sv)
   return db
 end
 
+-- p with any setting it's missing filled in from the defaults
+---@param p table
+---@return table p
 function DB:FillProfile(p)
   return Core.Fill(p, self.defaults)
 end
 
+-- The profile this realm + faction uses
+---@return string
 function DB:GetProfileName()
   local owner = self:Owner()
   if owner then return owner:GetProfileName() end
@@ -267,6 +332,7 @@ end
 
 -- Re-reads the active profile (creating and filling it if needed) into db.profile.
 -- Every profile change below calls it, so db.profile is always the active, filled profile.
+---@return table profile
 function DB:Refresh()
   local name = self:GetProfileName()
   self.sv.profiles[name] = self:FillProfile(self.sv.profiles[name] or {})
@@ -287,12 +353,16 @@ function DB:Changed()
   end
 end
 
+---@param name string
+---@return boolean
 function DB:HasProfile(name)
   local owner = self:Owner()
   if owner then return owner:HasProfile(name) end
   return self.sv.profiles[name] ~= nil
 end
 
+-- Every profile name, A to Z
+---@return string[]
 function DB:ListProfiles()
   local owner = self:Owner()
   if owner then return owner:ListProfiles() end
@@ -303,6 +373,7 @@ function DB:ListProfiles()
 end
 
 -- Profile names other than the active one (for Copy From and Delete)
+---@return string[]
 function DB:OtherProfiles()
   local list, current = {}, self:GetProfileName()
   for _, name in ipairs(self:ListProfiles()) do
@@ -312,6 +383,7 @@ function DB:OtherProfiles()
 end
 
 -- Point this realm + faction at a profile (created with defaults if new)
+---@param name string
 function DB:UseProfile(name)
   local owner = self:Owner()
   if owner then return owner:UseProfile(name) end
@@ -331,6 +403,7 @@ local function Everywhere(self, fn)
 end
 
 -- Copy every setting from another profile into the active one (in every module)
+---@param source string the profile to copy from
 function DB:CopyProfile(source)
   local owner = self:Owner()
   if owner then return owner:CopyProfile(source) end
@@ -340,6 +413,8 @@ function DB:CopyProfile(source)
   end)
 end
 
+-- Puts a profile back to the defaults (in every module)
+---@param name string
 function DB:ResetProfile(name)
   local owner = self:Owner()
   if owner then return owner:ResetProfile(name) end
@@ -347,6 +422,8 @@ function DB:ResetProfile(name)
 end
 
 -- Anything using it goes back to its own realm - faction profile. The active one can't be deleted.
+---@param name string
+---@return boolean deleted
 function DB:DeleteProfile(name)
   local owner = self:Owner()
   if owner then return owner:DeleteProfile(name) end

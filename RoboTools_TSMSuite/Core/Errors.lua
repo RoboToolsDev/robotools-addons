@@ -31,6 +31,7 @@ local function Now()
 end
 
 -- Versions for the report header
+---@return string suite, string wow, string tsm
 function Errors.Versions()
   local wow = "?"
   if GetBuildInfo then
@@ -95,6 +96,12 @@ end
 
 -- Records an error. owner = the module (or a label); context = what it was doing, in plain words
 -- ("sending a mail"); message = the Lua error; stack = debugstack text; quiet = no chat line.
+---@param owner table|string|nil
+---@param context string|nil
+---@param message any
+---@param stack string|nil
+---@param quiet boolean|nil
+---@return number count times this error has happened this session
 function Errors.Record(owner, context, message, stack, quiet)
   message = tostring(message or "?")
   local name = OwnerName(owner)
@@ -118,6 +125,11 @@ end
 
 -- Runs fn(...) and catches any error. Returns fn's results, or nothing if it failed.
 -- owner = module (or a label) and context = what it was doing ("sending a mail"), for the message.
+---@param owner table|string|nil
+---@param context string|nil
+---@param fn function
+---@param ... any passed to fn
+---@return any ... fn's results (nothing if it failed)
 function Core.SafeCall(owner, context, fn, ...)
   local n, args = select("#", ...), { ... }
   local results = { xpcall(function() return fn(unpack(args, 1, n)) end, function(err)
@@ -132,6 +144,10 @@ function Core.SafeCall(owner, context, fn, ...)
 end
 
 -- fn wrapped in Core.SafeCall, for SetScript and callbacks
+---@param owner table|string|nil
+---@param context string|nil
+---@param fn function
+---@return function
 function Core.Guard(owner, context, fn)
   return function(...) return Core.SafeCall(owner, context, fn, ...) end
 end
@@ -161,11 +177,13 @@ end
 -- ============================================================================
 
 -- Every saved error, newest first
+---@return table[] entries { key, time, t, version, module, context, message, stack, count }
 function Errors.List()
   return Log() or pending
 end
 
 -- The saved errors split into this session's and earlier ones (both newest first)
+---@return table[] now, table[] earlier
 function Errors.Split()
   local now, earlier = {}, {}
   for _, e in ipairs(Errors.List()) do
@@ -180,6 +198,7 @@ function Errors.Clear()
   pending, seen = {}, {}
 end
 
+---@return string report plain text, one error after another
 function Errors.Report()
   local now, earlier = Errors.Split()
   local version, wow, tsm = Errors.Versions()
