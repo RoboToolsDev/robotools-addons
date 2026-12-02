@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.MailFix
-local TSM = Core.TSM
+local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
 M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCESS / MAIL_FAILED
@@ -54,13 +54,6 @@ local function IsFlagged(itemString, flag)
   return value ~= nil and value >= 1
 end
 
--- Bags 0-4 plus the reagent bag on clients that have one (same as TSM's Container.lua on Forever)
-local function LastBag()
-  local reagent = Constants and Constants.InventoryConstants
-    and Constants.InventoryConstants.NumReagentBagSlots or 0
-  return NUM_BAG_SLOTS + reagent
-end
-
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
 --   moves[itemString] = "ah" / "de"  a held-back item (Ungrouped / Do Not Mail) moved into that tab with +
@@ -86,7 +79,7 @@ function M.Scan()
   local entries, seen, flags, profile = {}, {}, {}, M.db.profile
   for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
   local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
-  for bag = 0, LastBag() do
+  for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
     for slot = 1, (GetNumSlots(bag) or 0) do
       local link, locked, bound, count = GetSlotInfo(bag, slot)
       if link and not bound then

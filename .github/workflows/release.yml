@@ -1,0 +1,32 @@
+# Publishes a release to CurseForge when a version tag (v1.2.3) is pushed. Nothing else triggers it.
+# CurseForge only: no GitHub release, no other sites. Needs the repo secret CF_API_TOKEN.
+name: Release to CurseForge
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # The release notes are the newest entry in CHANGELOG.md (from its first "## " heading to the next).
+      - name: Cut the release notes from CHANGELOG.md
+        run: awk '/^## /{n++} n==1' CHANGELOG.md > RELEASE_NOTES.md
+
+      # -g forever: list the file under WoW Forever only. The TOC's Interface line names other clients too,
+      # and without this the packager would list every one of them.
+      - name: Package and upload
+        uses: BigWigsMods/packager@v2.7.0
+        with:
+          args: -g forever
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}

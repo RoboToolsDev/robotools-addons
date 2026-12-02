@@ -19,6 +19,8 @@ Core.Theme = Theme
 
 -- ============================================================================
 -- OKLCH -> sRGB (ported from LibTSMUtil UI/OKLCH.lua)
+-- Copyright (c) 2019-present TradeSkillMaster LLC (https://tradeskillmaster.com). MIT License: the same
+-- terms as this addon's own LICENSE file.
 -- ============================================================================
 
 local DEG_TO_RAD = math.pi / 180
@@ -64,6 +66,10 @@ local function Channel(v)
 end
 
 -- Lightness 0-100, chroma, hue in degrees -> r, g, b from 0 to 255 (chroma capped to the RGB gamut)
+---@param l number
+---@param c number
+---@param h number
+---@return number r, number g, number b
 function Theme.ToRGB(l, c, h)
   if l <= 0 then return 0, 0, 0 end
   if l >= 100 then return 255, 255, 255 end
@@ -88,6 +94,7 @@ Theme.THEMES = THEMES
 local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
 
 -- Our roles -> TSM's color token (ramp, lightness step)
+---@alias RoboTools.ColorRole "bg"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
 local ROLES = {
   bg = { "neutral", 18 },      -- surface/main: window background
   box = { "neutral", 22 },     -- container/low: tabs, buttons
@@ -104,12 +111,42 @@ local ROLES = {
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
 
+-- TSM's auction percent colors (its Theme AUCTION_PCT_COLORS), the same in every theme: a percent under the
+-- first number gets that r, g, b (0-255). Blue, green, yellow, orange, red.
+Theme.AUCTION_PCT = {
+  { 50, 32, 118, 247 }, { 80, 79, 247, 32 }, { 110, 225, 247, 32 }, { 135, 247, 122, 32 }, { math.huge, 247, 45, 32 },
+}
+
+local function PercentBand(pct)
+  for _, band in ipairs(Theme.AUCTION_PCT) do
+    if pct < band[1] then return band end
+  end
+end
+
+-- r, g, b (0-1) for a percent, in TSM's auction percent colors
+---@param pct number
+---@return number r, number g, number b
+function Theme.PercentColor(pct)
+  local band = PercentBand(pct)
+  return band[2] / 255, band[3] / 255, band[4] / 255
+end
+
+-- "|cffRRGGBB" for a percent, in TSM's auction percent colors; close it with "|r"
+---@param pct number
+---@return string
+function Theme.PercentCode(pct)
+  local band = PercentBand(pct)
+  return ("|cff%02x%02x%02x"):format(band[2], band[3], band[4])
+end
+
 local function Ramp(v)
   if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
 end
 
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
 -- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
+---@return table ramps each ramp is { hue, chroma }
+---@return string key
 function Theme.TSMTheme()
   local key = Core.TSM.Global("theme")
   if key == "custom" then
@@ -126,6 +163,7 @@ end
 local palette, paletteSig
 
 -- { role = { r, g, b } (0-1) } for the active TSM theme
+---@return table<RoboTools.ColorRole, number[]>
 function Theme.Palette()
   local ramps = Theme.TSMTheme()
   local sig = table.concat({ ramps.neutral[1], ramps.neutral[2], ramps.primary[1], ramps.primary[2],
@@ -143,12 +181,16 @@ function Theme.Palette()
 end
 
 -- r, g, b (0-1) for a role
+---@param role RoboTools.ColorRole
+---@return number r, number g, number b
 function Theme.Color(role)
   local c = Theme.Palette()[role]
   return c[1], c[2], c[3]
 end
 
 -- r, g, b (0-1) for a role, or "positive" / "negative" (TSM's green / red, the same in every theme)
+---@param role RoboTools.ColorRole|"positive"|"negative"
+---@return number r, number g, number b
 function Theme.RGB(role)
   if role == "positive" or role == "negative" then
     local c = role == "positive" and Theme.POSITIVE or Theme.NEGATIVE
@@ -158,6 +200,8 @@ function Theme.RGB(role)
 end
 
 -- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"
+---@param role RoboTools.ColorRole|"positive"|"negative"
+---@return string
 function Theme.Code(role)
   local r, g, b = Theme.RGB(role)
   local function Byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
@@ -194,6 +238,7 @@ Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
 local FONT_DIR = Theme.MEDIA .. "Fonts\\"
 -- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font used if TSM's
 -- file can't be loaded
+---@alias RoboTools.TextRole "title"|"header"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
 local TEXT_ROLES = {
   title = { "Montserrat\\Montserrat-SemiBold.ttf", 13, "text", "GameFontNormal" },        -- body/medium/small
   header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall" }, -- body/medium/x-small
@@ -222,6 +267,8 @@ local function TSMFont(role)
 end
 
 -- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded
+---@param role RoboTools.TextRole
+---@return Font
 function Theme.Font(role)
   return TSMFont(role) or _G[TEXT_ROLES[role][4]]
 end
@@ -242,12 +289,17 @@ local function ApplyText(fs, role)
 end
 
 -- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh
+---@param fs FontString
+---@param role RoboTools.TextRole
+---@return FontString fs
 function Theme.Text(fs, role)
   texts[fs] = role
   ApplyText(fs, role)
   return fs
 end
 
+-- Runs fn after every Theme.Refresh, for anything that paints its own colors
+---@param fn fun()
 function Theme.OnRefresh(fn)
   refreshers[#refreshers + 1] = fn
 end

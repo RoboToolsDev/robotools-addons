@@ -11,6 +11,10 @@ local Core = ns.Core
 local TSM = {}
 Core.TSM = TSM
 
+-- The TSM version this was built and tested against. Every "TSM changed under us" message names it, so a
+-- bug report shows right away whether a TSM update is the cause.
+TSM.BUILT_FOR = "4.15"
+
 -- Each TSM_API function that's missing or throws is logged once per session (no chat line: the
 -- callers fall back quietly), so a TSM update that changes its API shows up clearly in the error log.
 local reported = {}
@@ -21,11 +25,16 @@ local function Report(name, message)
   Core.Errors.Record("TradeSkillMaster", "calling TSM_API." .. name, message, nil, true)
 end
 
+local function MissingMessage(name)
+  return ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
+    .. "(this was built for TSM %s)."):format(name, TSM.BUILT_FOR)
+end
+
+-- Calls TSM_API[name](...) safely. Returns true + its results, or false + why it failed.
 local function Call(name, ...)
   local fn = TSM_API and TSM_API[name]
   if not fn then
-    local why = ("TSM_API.%s is missing: TradeSkillMaster isn't loaded, or an update changed its API "
-      .. "(this was built for TSM 4.15)."):format(name)
+    local why = MissingMessage(name)
     Report(name, why)
     return false, why
   end
@@ -37,6 +46,8 @@ local function Call(name, ...)
 end
 
 -- TSM's item string for a link, or "i:<id>" if TSM can't make one
+---@param link string an item link
+---@return string|nil itemString
 function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then return itemString end
@@ -44,12 +55,18 @@ function TSM.ItemString(link)
   return id and ("i:" .. id)
 end
 
+-- What a price source (or any custom price string) gives for an item, in copper, or nil
+---@param source string
+---@param itemString string
+---@return number|nil
 function TSM.PriceValue(source, itemString)
   local ok, value = Call("GetCustomPriceValue", source, itemString)
   return ok and type(value) == "number" and value or nil
 end
 
 -- true, or false + TSM's error message
+---@param source string
+---@return boolean valid, string|nil err
 function TSM.IsPriceValid(source)
   local ok, valid, err = Call("IsCustomPriceValid", source)
   if not ok then return false, tostring(valid) end
@@ -57,6 +74,7 @@ function TSM.IsPriceValid(source)
 end
 
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
+---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()
   local ok, keys = Call("GetPriceSourceKeys", {})
   if not ok or type(keys) ~= "table" then return {} end
@@ -94,28 +112,36 @@ TSM.KEYS = {
 }
 
 -- TSM's saved-data table, or nil when TSM isn't loaded
+---@return table|nil
 function TSM.DB()
   return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
 end
 
 -- "g@ @<key>": an account-wide key
+---@param key string
+---@return string
 function TSM.GlobalKey(key)
   return "g@ @" .. key
 end
 
 -- "p@<profile>@<key>": a key of the active TSM profile, or nil when TSM doesn't say which profile is active
+---@param key string
+---@return string|nil
 function TSM.ProfileKey(key)
   local profile = TSM.Profile()
   return profile and ("p@" .. profile .. "@" .. key) or nil
 end
 
 -- An account-wide value (TSM.KEYS name or a raw "namespace@key"), or nil
+---@param name string
+---@return any
 function TSM.Global(name)
   local db = TSM.DB()
   return db and db[TSM.GlobalKey(TSM.KEYS[name] or name)]
 end
 
 -- The active TSM profile's name, or nil
+---@return string|nil
 function TSM.Profile()
   if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
   local ok, p = pcall(TSM_API.GetActiveProfile)
@@ -123,12 +149,14 @@ function TSM.Profile()
 end
 
 -- The installed TSM's version ("v4.15.10"), or "?"
+---@return string
 function TSM.Version()
   return Core.Meta("Version", "TradeSkillMaster") or "?"
 end
 
 -- The player's TSM custom sources: { [name] = TSM's format for it ("gold" / "number" / "pct") }.
 -- Read-only; empty if TSM ever stores them differently.
+---@return table<string, string>
 function TSM.CustomSources()
   local out = {}
   local sources = TSM.Global("customSources")
@@ -143,6 +171,7 @@ end
 
 -- The player's TSM custom sources with their strings: { [name] = "string" } (read-only copy; {} if TSM
 -- stores them differently)
+---@return table<string, string>
 function TSM.CustomSourceStrings()
   local out = {}
   local sources = TSM.Global("customSources")
@@ -153,32 +182,38 @@ function TSM.CustomSourceStrings()
   return out
 end
 
+-- Said when a part of TSM's saved data isn't laid out the way this version expects, before anything is written
+local function NotWhereExpected(what)
+  return ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed.")
+    :format(what, TSM.BUILT_FOR)
+end
+
 -- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
 -- TSM only reads it at load, so a write takes a /reload to show up in TSM.
+---@return table<string, string>|nil sources, string|nil why
 function TSM.WritableSources()
   if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then
-    return nil, "TSM doesn't keep its custom sources where this version expects (built for TSM 4.15). Nothing was changed."
-  end
+  if type(sources) ~= "table" then return nil, NotWhereExpected("custom sources") end
   return sources
 end
 
 -- TSM's custom source formats, for writing: the live table { [name] = "gold" / "number" / "pct" }, or nil +
 -- why. TSM errors on any other value, so only write those three. Read at load, like the sources.
 TSM.FORMATS = { gold = true, number = true, pct = true }
+---@return table<string, string>|nil formats, string|nil why
 function TSM.WritableFormats()
   if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
   local formats = TSM.Global("customFormats")
-  if type(formats) ~= "table" then
-    return nil, "TSM doesn't keep its custom source formats where this version expects (built for TSM 4.15). Nothing was changed."
-  end
+  if type(formats) ~= "table" then return nil, NotWhereExpected("custom source formats") end
   return formats
 end
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it
 -- differently.
+---@param realmFaction string
+---@return { name: string, copper: number }[]
 function TSM.CharacterGold(realmFaction)
   local out = {}
   local db = TSM.DB()
@@ -200,6 +235,8 @@ end
 -- Every character of yours TSM knows on one realm + faction ("Horde - Roleplay PvP"): this account's, and
 -- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = true }, or nil when TSM's data
 -- isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in isn't in it.
+---@param realmFaction string
+---@return table<string, boolean>|nil
 function TSM.Characters(realmFaction)
   local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return nil end
@@ -231,47 +268,149 @@ function TSM.Characters(realmFaction)
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
+---@param copper number
+---@return string
 function TSM.Money(copper)
   local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
   if ok and type(text) == "string" then return text end
-  copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  return Core.Item.PlainMoney(copper)
 end
 
+-- The TSM group an item is in ("Farming`DNS"), or nil when it's in none
+---@param itemString string
+---@return string|nil
 function TSM.GroupPath(itemString)
   local ok, path = Call("GetGroupPathByItem", itemString)
   return ok and path or nil
 end
 
+-- Every TSM group's path
+---@return string[]
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
   return ok and type(paths) == "table" and paths or {}
 end
 
 -- TSM group paths use ` between levels: "Farming`DNS" -> { "Farming", "DNS" }
+---@param path string|nil
+---@return string[]
 function TSM.GroupLevels(path)
   local levels = {}
   for level in (path or ""):gmatch("[^`]+") do levels[#levels + 1] = level end
   return levels
 end
 
+-- ============================================================================
+-- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
+-- ============================================================================
+
+TSM.GROUP_SEP = "`" -- what TSM puts between the levels of a group path
+
+-- "Sell > Mats" from "Sell`Mats"
+---@param path string
+---@return string
+function TSM.FormatGroup(path)
+  return table.concat(TSM.GroupLevels(path), " > ")
+end
+
+-- { name, path, children = { ... } } nodes for every group, a-z at every level
+---@return table[] nodes the top-level groups
+function TSM.GroupTree()
+  local root, byPath = { children = {} }, {}
+  local paths = {}
+  for _, path in ipairs(TSM.GroupPaths()) do
+    if type(path) == "string" and not byPath[path] then
+      paths[#paths + 1] = path
+      byPath[path] = false
+    end
+  end
+  table.sort(paths, function(a, b) return a:lower() < b:lower() end)
+  local function Node(path)
+    if byPath[path] then return byPath[path] end
+    local levels = TSM.GroupLevels(path)
+    local node = { name = levels[#levels] or path, path = path, children = {} }
+    byPath[path] = node
+    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1) or nil
+    local parent = parentPath and Node(parentPath) or root
+    parent.children[#parent.children + 1] = node
+    return node
+  end
+  for _, path in ipairs(paths) do Node(path) end
+  local function Sort(node)
+    table.sort(node.children, function(a, b) return a.name:lower() < b.name:lower() end)
+    for _, child in ipairs(node.children) do Sort(child) end
+  end
+  Sort(root)
+  return root.children
+end
+
+-- true when path is node's own group or one of its subgroups
+---@param node table a TSM.GroupTree node
+---@param path string|nil
+---@return boolean
+function TSM.GroupContains(node, path)
+  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEP)
+end
+
+-- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
+-- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
+---@param tree table[] from TSM.GroupTree
+---@param collapsed table<string, boolean> group paths whose subgroups are folded away
+---@param filter string|nil the search text
+---@return { node: table, depth: number, label: string }[]
+function TSM.GroupRows(tree, collapsed, filter)
+  local rows = {}
+  filter = strtrim(filter or ""):lower()
+  local function Walk(nodes, depth)
+    for _, node in ipairs(nodes) do
+      if filter ~= "" then
+        if node.name:lower():find(filter, 1, true) then
+          rows[#rows + 1] = { node = node, depth = 0, label = TSM.FormatGroup(node.path) }
+        end
+        Walk(node.children, depth + 1)
+      else
+        rows[#rows + 1] = { node = node, depth = depth, label = node.name }
+        if not collapsed[node.path] then Walk(node.children, depth + 1) end
+      end
+    end
+  end
+  Walk(tree, 0)
+  return rows
+end
+
+-- Groups that start collapsed: every one with subgroups, except the branch holding `current`
+---@param tree table[] from TSM.GroupTree
+---@param current string|nil a group path
+---@return table<string, boolean>
+function TSM.CollapsedGroups(tree, current)
+  local collapsed = {}
+  local function Walk(nodes)
+    for _, node in ipairs(nodes) do
+      if #node.children > 0 then
+        if not TSM.GroupContains(node, current) then collapsed[node.path] = true end
+        Walk(node.children)
+      end
+    end
+  end
+  Walk(tree)
+  return collapsed
+end
+
 local function ReadQueue(list)
   for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
     if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
-      list[#list + 1] = { recipe = recipeString, item = type(itemString) == "string" and itemString or nil, num = num }
+      local item = type(itemString) == "string" and itemString or nil
+      list[#list + 1] = { recipe = recipeString, item = item, num = num }
     end
   end
 end
 
 -- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, num = 3 }, ... }
+---@return { recipe: string, item: string|nil, num: number }[]
 function TSM.Queue()
   local list = {}
   if not (TSM_API and TSM_API.CraftingQueueIterator) then
-    Report("CraftingQueueIterator", "TSM_API.CraftingQueueIterator is missing: TradeSkillMaster isn't loaded, "
-      .. "or an update changed its API (this was built for TSM 4.15).")
+    Report("CraftingQueueIterator", MissingMessage("CraftingQueueIterator"))
     return {}
   end
   local ok, err = pcall(ReadQueue, list)
@@ -283,35 +422,49 @@ function TSM.Queue()
 end
 
 -- Mats for one craft: { [itemString] = quantity }, or nil if TSM failed
+---@param recipe string a recipe string from TSM.Queue ("r:123")
+---@return table<string, number>|nil
 function TSM.QueueMats(recipe)
   local mats = {}
   if not Call("GetCraftingQueueItemMaterials", recipe, mats) then return nil end
   return mats
 end
 
+-- An item's name as TSM knows it, or nil
+---@param itemString string
+---@return string|nil
 function TSM.ItemName(itemString)
   local ok, name = Call("GetItemName", itemString)
   return ok and name or nil
 end
 
 -- TSM's hand-built link: fine in UI, but chat drops it (use Core.Item.ChatLink for chat)
+---@param itemString string
+---@return string|nil
 function TSM.ItemLink(itemString)
   local ok, link = Call("GetItemLink", itemString)
   return ok and link or nil
 end
 
+-- Whether one of TSM's windows is open
+---@param ui string TSM's name for it ("MAILING", "CRAFTING")
+---@return boolean
 function TSM.IsUIVisible(ui)
   local ok, visible = Call("IsUIVisible", ui)
   return ok and visible or false
 end
 
--- ok, err
+-- Has TSM call fn(frame) whenever one of its windows is shown. Returns ok, err.
+---@param ui string TSM's name for the window ("CRAFTING")
+---@param name string a name for this callback
+---@param fn fun(frame: Frame)
+---@return boolean ok, string|nil err
 function TSM.RegisterUICallback(ui, name, fn)
   return Call("RegisterUICallback", ui, name, fn)
 end
 
 -- ============================================================================
--- Items + chat
+-- Items, bags, money + chat (game helpers that more than one module needs)
 -- ============================================================================
 
 local Item = {}
@@ -320,8 +473,35 @@ Core.Item = Item
 local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
 local MAX_CHAT = 255
+local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
+
+-- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
+---@return number
+function Item.ReagentBagCount()
+  local inventory = Constants and Constants.InventoryConstants
+  return inventory and inventory.NumReagentBagSlots or 0
+end
+
+-- The last bag you carry: bags run from 0 (the backpack) to this, the reagent bag included
+---@return number
+function Item.LastBag()
+  return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
+end
+
+-- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
+---@param copper number
+---@return string
+function Item.PlainMoney(copper)
+  copper = math.floor(copper + 0.5)
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
+  if s > 0 then return ("%ds %dc"):format(s, c) end
+  return ("%dc"):format(c)
+end
 
 -- Icon for an item ID, link or "i:123" item string
+---@param item number|string
+---@return number|string|nil icon a texture the game can show
 function Item.Icon(item)
   if type(item) == "string" then
     local id = item:match("^i:(%d+)")
@@ -334,6 +514,8 @@ end
 -- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
 -- which look fine in UI but the chat server silently drops messages containing them.
 -- Returns link, name; or nil, nil, true while the client is still loading the item.
+---@param itemString string
+---@return string|nil link, string|nil name, boolean|nil loading
 function Item.ChatLink(itemString)
   local id = tonumber(itemString:match("^i:(%d+)"))
   if not id then return nil end
@@ -344,6 +526,8 @@ function Item.ChatLink(itemString)
 end
 
 -- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
+---@param s string
+---@return string
 function Item.VisibleText(s)
   s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
   s = s:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
@@ -352,6 +536,7 @@ end
 
 -- Limits from the real chat box, so a message is exactly what you could type yourself.
 -- Modern clients cap the *visible* text at 255 and allow more raw bytes for links.
+---@return number visible, number raw
 function Item.ChatLimits()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
   local visible, raw = MAX_CHAT, MAX_CHAT

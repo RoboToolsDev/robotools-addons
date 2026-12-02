@@ -82,13 +82,13 @@ local function CreateOptions()
   page:Loader(function()
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
-  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it on the " ..
-    "Profiles page.")
+  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
+    "on the Profiles page.")
 
   local desc = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " .. MAX_ATTACH ..
     " flagged bag items to that alt.")
-  page:TipOver(desc, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). Do Not Send " ..
-    "lists what the rules below hold back, and items to vendor. Soulbound items never go.")
+  page:TipOver(desc, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). Do Not " ..
+    "Send lists what the rules below hold back, and items to vendor. Soulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(desc, "", "GameFontNormal", -8)

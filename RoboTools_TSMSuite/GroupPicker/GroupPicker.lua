@@ -39,7 +39,7 @@ local M = Core:NewModule("GroupPicker", {
 ns.GroupPicker = M
 M.KEYS_TEXT = KEYS_TEXT
 
-M.SEP = "`" -- TSM's group path separator
+M.SEP = TSM.GROUP_SEP -- TSM's group path separator
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
 -- Picker.lua redraws the waiting-moves bar here; called whenever the waiting moves change
@@ -62,7 +62,8 @@ function M.ItemsTable()
   if not key then return nil, "TSM didn't say which profile is active." end
   local items = db[key]
   if type(items) ~= "table" then
-    return nil, "TSM's saved groups aren't where this version expects them (built for TSM 4.15). Nothing was changed."
+    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
   end
   return items
 end
@@ -109,7 +110,7 @@ end
 -- "Sell > Mats" from "Sell`Mats"
 function M.FormatPath(path)
   if not path then return "Not in a group" end
-  return table.concat(TSM.GroupLevels(path), " > ")
+  return TSM.FormatGroup(path)
 end
 
 -- Number of moves waiting for a reload
@@ -213,78 +214,6 @@ function M.CancelPending()
   M.db.global.pending = {}
   M.PendingChanged()
   return n
-end
-
--- ============================================================================
--- Your TSM group tree
--- ============================================================================
-
--- { name, path, children = { ... } } nodes for every group, a-z at every level
-function M.GroupTree()
-  local root, byPath = { children = {} }, {}
-  local paths = {}
-  for path in pairs(GroupSet()) do paths[#paths + 1] = path end
-  table.sort(paths, function(a, b) return a:lower() < b:lower() end)
-  local function Node(path)
-    if byPath[path] then return byPath[path] end
-    local levels = TSM.GroupLevels(path)
-    local node = { name = levels[#levels] or path, path = path, children = {} }
-    byPath[path] = node
-    local parentPath = #levels > 1 and table.concat(levels, M.SEP, 1, #levels - 1) or nil
-    local parent = parentPath and Node(parentPath) or root
-    parent.children[#parent.children + 1] = node
-    return node
-  end
-  for _, path in ipairs(paths) do Node(path) end
-  local function Sort(node)
-    table.sort(node.children, function(a, b) return a.name:lower() < b.name:lower() end)
-    for _, child in ipairs(node.children) do Sort(child) end
-  end
-  Sort(root)
-  return root.children
-end
-
--- true when path is node's own group or one of its subgroups
-function M.Contains(node, path)
-  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. M.SEP)
-end
-
--- The rows the picker shows: the tree without collapsed groups' subgroups, indented by depth; or, while
--- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
--- { { node, depth, label }, ... }
-function M.VisibleRows(tree, collapsed, filter)
-  local rows = {}
-  filter = strtrim(filter or ""):lower()
-  local function Walk(nodes, depth)
-    for _, node in ipairs(nodes) do
-      if filter ~= "" then
-        if node.name:lower():find(filter, 1, true) then
-          rows[#rows + 1] = { node = node, depth = 0, label = M.FormatPath(node.path) }
-        end
-        Walk(node.children, depth + 1)
-      else
-        rows[#rows + 1] = { node = node, depth = depth, label = node.name }
-        if not collapsed[node.path] then Walk(node.children, depth + 1) end
-      end
-    end
-  end
-  Walk(tree, 0)
-  return rows
-end
-
--- Groups that start collapsed: every one with subgroups, except the branch holding the item's group
-function M.StartCollapsed(tree, current)
-  local collapsed = {}
-  local function Walk(nodes)
-    for _, node in ipairs(nodes) do
-      if #node.children > 0 then
-        if not M.Contains(node, current) then collapsed[node.path] = true end
-        Walk(node.children)
-      end
-    end
-  end
-  Walk(tree)
-  return collapsed
 end
 
 -- ============================================================================

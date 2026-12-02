@@ -278,14 +278,14 @@ local function LineRow(i)
     end
     return list
   end
-  local formatDD, formatUpdate, ddX = Options.ProfileDropdown(row, 110, "", row.formatList,
+  local formatDD, formatUpdate, ddX = Options.Dropdown(row, 110, "", row.formatList,
     function(name) return row.entry and FORMAT_NAMES[row.entry.format] == name end,
     row.pickFormat)
   formatDD:SetPoint("LEFT", source, "RIGHT", 6 + ddX, 0)
   row.format, row.formatUpdate = formatDD, formatUpdate
 
   local color = Options.ColorSwatch(row, M,
-    function() return M.LineColor(row.entry) end,
+    function() return M.LineColor(row.entry), row.entry.color == nil end,
     function(c)
       row.entry.color = c
       Changed()
@@ -298,6 +298,7 @@ local function LineRow(i)
 end
 
 local function FillLineRow(row, entry)
+  if row.entry ~= entry then row.color.Detach() end -- (a color picker left open was for the row's old line)
   row.entry = entry
   row.label:SetText(entry.label or "")
   row.label:SetCursorPosition(0)
@@ -440,7 +441,7 @@ local function CreateOptions()
       Changed()
     end)
   end
-  showDD, showUpdate, ddX = Options.ProfileDropdown(panel, 260, "",
+  showDD, showUpdate, ddX = Options.Dropdown(panel, 260, "",
     function()
       local list = {}
       for _, key in ipairs(M.SHOW_ORDER) do list[#list + 1] = M.SHOW[key] end
@@ -466,7 +467,7 @@ local function CreateOptions()
   headingBox:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   M.headingBox = headingBox
   local headingColor = Options.ColorSwatch(panel, M,
-    function() return draft.headingColor or M.DefaultHeadingColor() end,
+    function() return draft.headingColor or M.DefaultHeadingColor(), draft.headingColor == nil end,
     function(c)
       draft.headingColor = c
       Changed()

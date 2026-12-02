@@ -18,6 +18,7 @@ Core.Errors = Errors
 
 local MAX_SAVED = 20 -- errors kept in the saved log
 local KEEP_DAYS = 7 -- older saved errors drop off at login
+local SECONDS_PER_DAY = 86400
 local MAX_FORWARD = 3 -- times per session each error goes to the game's error handler
 local seen = {} -- this session: key -> times seen
 local pending = {} -- errors from before the saved settings were ready (saved once they are)
@@ -30,20 +31,21 @@ local function Now()
 end
 
 -- Versions for the report header
+---@return string suite, string wow, string tsm
 function Errors.Versions()
   local wow = "?"
   if GetBuildInfo then
     local version, build = GetBuildInfo()
     wow = tostring(version) .. " (" .. tostring(build) .. ")"
   end
-  return Core.Version(), wow, Core.Meta("Version", "TradeSkillMaster") or "?"
+  return Core.Version(), wow, Core.TSM.Version()
 end
 
 -- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
 local function OwnerName(owner)
   if type(owner) == "table" and owner.title then return owner.title end
   if type(owner) == "string" then return owner end
-  return "RoboTools TSM Suite"
+  return Core.Config.TITLE
 end
 
 -- The saved log (a list, newest first); nil until the saved settings are loaded
@@ -78,7 +80,7 @@ local function Prune(log)
   if not now then return end
   for i = #log, 1, -1 do
     local t = log[i].t
-    if type(t) ~= "number" or now - t > KEEP_DAYS * 86400 then table.remove(log, i) end
+    if type(t) ~= "number" or now - t > KEEP_DAYS * SECONDS_PER_DAY then table.remove(log, i) end
   end
 end
 
@@ -94,6 +96,12 @@ end
 
 -- Records an error. owner = the module (or a label); context = what it was doing, in plain words
 -- ("sending a mail"); message = the Lua error; stack = debugstack text; quiet = no chat line.
+---@param owner table|string|nil
+---@param context string|nil
+---@param message any
+---@param stack string|nil
+---@param quiet boolean|nil
+---@return number count times this error has happened this session
 function Errors.Record(owner, context, message, stack, quiet)
   message = tostring(message or "?")
   local name = OwnerName(owner)
@@ -117,6 +125,11 @@ end
 
 -- Runs fn(...) and catches any error. Returns fn's results, or nothing if it failed.
 -- owner = module (or a label) and context = what it was doing ("sending a mail"), for the message.
+---@param owner table|string|nil
+---@param context string|nil
+---@param fn function
+---@param ... any passed to fn
+---@return any ... fn's results (nothing if it failed)
 function Core.SafeCall(owner, context, fn, ...)
   local n, args = select("#", ...), { ... }
   local results = { xpcall(function() return fn(unpack(args, 1, n)) end, function(err)
@@ -131,8 +144,32 @@ function Core.SafeCall(owner, context, fn, ...)
 end
 
 -- fn wrapped in Core.SafeCall, for SetScript and callbacks
+---@param owner table|string|nil
+---@param context string|nil
+---@param fn function
+---@return function
 function Core.Guard(owner, context, fn)
   return function(...) return Core.SafeCall(owner, context, fn, ...) end
+end
+
+-- ============================================================================
+-- Blocked actions: the game refusing something our code did ("Interface action failed because of an
+-- AddOn"). That's not a Lua error, so nothing above sees it, and the game's own message doesn't say what
+-- was blocked. The game does tell addons which function it was, so it goes in the log like an error, with
+-- the stack it was called from.
+-- ============================================================================
+
+local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the call that got blocked sits under the event's own frames
+
+local function OnBlocked(event, addon, func)
+  if addon ~= Core.ADDON_NAME then return end
+  func = tostring(func or "?")
+  Errors.Record(nil, ("calling %s, which the game blocked"):format(func), event .. ": " .. func,
+    debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or "")
+end
+
+for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+  Core.RegisterEvent(Errors, event, OnBlocked, "noting an action the game blocked")
 end
 
 -- ============================================================================
@@ -140,11 +177,13 @@ end
 -- ============================================================================
 
 -- Every saved error, newest first
+---@return table[] entries { key, time, t, version, module, context, message, stack, count }
 function Errors.List()
   return Log() or pending
 end
 
 -- The saved errors split into this session's and earlier ones (both newest first)
+---@return table[] now, table[] earlier
 function Errors.Split()
   local now, earlier = {}, {}
   for _, e in ipairs(Errors.List()) do
@@ -159,11 +198,12 @@ function Errors.Clear()
   pending, seen = {}, {}
 end
 
+---@return string report plain text, one error after another
 function Errors.Report()
   local now, earlier = Errors.Split()
   local version, wow, tsm = Errors.Versions()
   local lines = {
-    ("RoboTools TSM Suite %s error log: %d this session, %d earlier (last %d days)"):format(version, #now,
+    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(Core.Config.TITLE, version, #now,
       #earlier, KEEP_DAYS),
     ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,

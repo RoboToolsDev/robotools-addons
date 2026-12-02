@@ -1,0 +1,21 @@
+# How the BigWigs packager builds the CurseForge download. It runs from .github/workflows/release.yml when a
+# version tag (v1.2.3) is pushed.
+package-as: RoboTools_TSMSuite
+
+# The addon sits in its own folder in this repo; its files become the package itself.
+move-folders:
+  RoboTools_TSMSuite/RoboTools_TSMSuite: RoboTools_TSMSuite
+
+# CurseForge project slugs. (TSM's AppHelper isn't on CurseForge: it comes with the TSM desktop app, so it's
+# only named in the TOC's OptionalDeps.)
+required-dependencies:
+  - tradeskill-master
+
+# Release notes: the newest CHANGELOG.md entry, which the workflow cuts out into this file.
+manual-changelog:
+  filename: RELEASE_NOTES.md
+  markup-type: markdown
+
+ignore:
+  - README.md
+  - RELEASE_NOTES.md
