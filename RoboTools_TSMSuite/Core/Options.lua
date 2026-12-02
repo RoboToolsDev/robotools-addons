@@ -410,9 +410,90 @@ function Page:LayoutSections(panelTop, lowest)
   end
 end
 
+-- ============================================================================
+-- First-run setup steps: while one is waiting, every settings page shows only that step in place of its
+-- settings (a new player goes through setup before anything else). The Suite decides
+-- which step is up; the core only shows it:
+--   Options.SetGate(currentStep): currentStep() -> nil when there's nothing to ask, else { title,
+--     text = fn() -> the step's words, yes = its button, no = the other (false = none), onYes / onNo =
+--     fn() (inside the click, so onYes may reload), page = a page that shows its settings anyway (the one
+--     the step sends you to), module }
+-- ============================================================================
+
+Options.gate = nil
+---@param currentStep fun(): table|nil
+function Options.SetGate(currentStep)
+  Options.gate = currentStep
+end
+
+local GATE_TEXT_WIDTH = 560
+local GATE_YES_WIDTH, GATE_NO_WIDTH = 220, 140
+
+-- After an answer: every page that's open shows what it should now (the question or its settings)
+local function ReloadOpenPages()
+  for _, page in ipairs(Options.pages) do
+    if page.outer:IsShown() then page:Reload() end
+  end
+end
+
+-- The question on one page, made the first time it's needed
+local function GateFrame(page)
+  if page.gateFrame then return page.gateFrame end
+  local gateFrame = CreateFrame("Frame", nil, page.outer)
+  gateFrame:SetPoint("TOPLEFT", page.outer, "TOPLEFT", 16, -16)
+  gateFrame:SetPoint("BOTTOMRIGHT", page.outer, "BOTTOMRIGHT", -16, 40)
+  gateFrame.title = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  gateFrame.title:SetPoint("TOPLEFT", 0, 0)
+  gateFrame.text = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  gateFrame.text:SetPoint("TOPLEFT", gateFrame.title, "BOTTOMLEFT", 0, -12)
+  gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.text:SetJustifyH("LEFT")
+  gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_YES_WIDTH)
+  gateFrame.yes:SetPoint("TOPLEFT", gateFrame.text, "BOTTOMLEFT", 0, -16)
+  gateFrame.no = Options.SmallButton(gateFrame, "", GATE_NO_WIDTH)
+  gateFrame.no:SetPoint("LEFT", gateFrame.yes, "RIGHT", 10, 0)
+  -- (each button answers the step it was drawn for)
+  gateFrame.yes:SetScript("OnClick", function(button)
+    local step = button:GetParent().step
+    if step and step.onYes then Core.SafeCall(step.module, "going on with the setup", step.onYes) end
+    ReloadOpenPages()
+  end)
+  gateFrame.no:SetScript("OnClick", function(button)
+    local step = button:GetParent().step
+    if step and step.onNo then Core.SafeCall(step.module, "skipping a setup step", step.onNo) end
+    ReloadOpenPages()
+  end)
+  page.gateFrame = gateFrame
+  return gateFrame
+end
+
+-- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
+-- Returns whether it did.
+local function ShowGate(page)
+  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
+  if type(step) ~= "table" or step.page == page then
+    if page.gateFrame then page.gateFrame:Hide() end
+    page.scroll:Show()
+    return false
+  end
+  local gateFrame = GateFrame(page)
+  gateFrame.step = step
+  gateFrame.title:SetText(step.title or "")
+  gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
+  gateFrame.yes:SetText(step.yes or YES or "Yes")
+  gateFrame.no:SetText(step.no or NO or "No")
+  gateFrame.no:SetShown(step.no ~= false)
+  Options.Glow(gateFrame.yes, true)
+  page.scroll:Hide()
+  gateFrame:Show()
+  return true
+end
+
 -- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
--- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
+-- section boxes to what's showing, so a long page never cuts off and a box follows what's in it. While the
+-- question (Options.SetGate) is still asked, it shows that instead.
 function Page:Reload()
+  if ShowGate(self) then return end
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
   self:Relayout()
 end
