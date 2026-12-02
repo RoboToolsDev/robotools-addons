@@ -2,8 +2,12 @@
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
--- the bottom (Options.SetReloadNeeded). Help goes in hover tooltips (Options.AddTip), not gray text. Pages are built from rows that each have Load() (show the saved value) and optionally
--- IsDirty() / Commit(). A page with opts.parent shows as a child (+) under that page in the AddOns list.
+-- the bottom (Options.SetReloadNeeded). Help goes in hover tooltips (Options.AddTip), not gray text.
+--
+-- How a page is built: Options.NewPage(M) makes it, then each widget call (page:Header, page:CheckRow,
+-- page:EditRow, ...) takes the thing to sit under (`anchor`) and returns the next anchor, so a page reads top to
+-- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
+-- A page with opts.parent shows as a child (+) under that page in the AddOns list.
 
 local _, ns = ...
 local Core = ns.Core
@@ -12,12 +16,21 @@ local ADDON_NAME = Core.ADDON_NAME
 
 local Options = {}
 Core.Options = Options
+
+---@alias RoboTools.Anchor Frame|FontString what the next thing on a page goes under
+
+---@class RoboTools.Page
+---@field M RoboTools.Module the module whose page it is
+---@field outer Frame what the game's settings show
+---@field panel Frame the scrolling panel everything sits on
+---@field rows table[] every row with a Load()
+---@field opts table what Options.NewPage was given
 local Page = {}
 Page.__index = Page
 
--- Settings-page colors, by role. These pages are on Blizzard's widgets until the TSM-styled settings window
--- (#36), so they use Blizzard's palette, kept here once for every page: when #36 lands, point these at
--- Core.Theme and every page follows.
+-- Settings-page colors, by role. These pages are built on Blizzard's widgets (a TSM-styled settings window
+-- is planned), so they use Blizzard's palette, kept here once for every page: when that window lands, point
+-- these at Core.Theme and every page follows.
 Options.COLORS = {
   key = { 1, 0.82, 0 },    -- gold: headers, the word to notice, drop markers
   value = { 1, 1, 1 },     -- white: values, hovered handles
@@ -52,15 +65,20 @@ local GROUP = {
 }
 
 -- r, g, b (0-1) for a role
+---@param role string an Options.COLORS key
+---@return number r, number g, number b
 function Options.RGB(role)
   local c = Options.COLORS[role]
   return c[1], c[2], c[3]
 end
 
 -- "|cffRRGGBB" for a role, to color part of a line; close it with "|r"
+---@param role string an Options.COLORS key
+---@return string
 function Options.Code(role)
   local r, g, b = Options.RGB(role)
-  return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5))
+  local function Byte(v) return math.floor(v * 255 + 0.5) end
+  return ("|cff%02x%02x%02x"):format(Byte(r), Byte(g), Byte(b))
 end
 
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
@@ -71,6 +89,8 @@ end
 -- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
 -- Options.Glow(button, on) turns it on / off; made the first time it's turned on.
 local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
+---@param button Button
+---@param on boolean
 function Options.Glow(button, on)
   local glow = button.rtGlow
   if not glow then
@@ -101,6 +121,11 @@ function Options.Glow(button, on)
   end
 end
 
+-- A settings-page button (the game's own look, like the rest of the page)
+---@param parent Frame
+---@param text string
+---@param width number
+---@return Button
 function Options.SmallButton(parent, text, width)
   local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   b:SetSize(width, 22)
@@ -109,13 +134,15 @@ function Options.SmallButton(parent, text, width)
 end
 
 -- Opens the game's color picker on color = { r, g, b }; onPick({ r, g, b }) runs as it changes, and
--- again with the starting color if it's cancelled. Modern picker where the client has it, else the old one.
+-- onPick(the starting color, true) if it's cancelled. Modern picker where the client has it, else the old one.
+---@param color number[] { r, g, b }, each 0 to 1
+---@param onPick fun(color: number[], cancelled: boolean|nil)
 function Options.PickColor(color, onPick)
   local cp = ColorPickerFrame
   if not cp then return end
   local r, g, b = color[1], color[2], color[3]
   local function Current() return { cp:GetColorRGB() } end
-  local function Cancel() onPick({ r, g, b }) end
+  local function Cancel() onPick({ r, g, b }, true) end
   if cp.SetupColorPickerAndShow then
     cp:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
       swatchFunc = function() onPick(Current()) end, cancelFunc = Cancel })
@@ -129,9 +156,18 @@ function Options.PickColor(color, onPick)
 end
 
 -- A small color square: click opens the color picker, right-click goes back to the default.
--- getColor() = { r, g, b } to show; setColor({ r, g, b }) or setColor(nil) for the default. Call
--- swatch.Update() after the color changes some other way. M = the module, for error messages.
+-- getColor() = { r, g, b } to show, then true when that's the default (nothing picked yet);
+-- setColor({ r, g, b }) or setColor(nil) for the default. Cancelling the picker puts back what was there,
+-- so a default stays the default. Call swatch.Update() after the color changes some other way, and
+-- swatch.Detach() when the swatch now stands for something else (a list row reused for another entry):
+-- a picker still open for the old one is ignored from then on. M = the module, for error messages.
+---@param parent Frame
+---@param M RoboTools.Module
+---@param getColor fun(): number[], boolean|nil
+---@param setColor fun(color: number[]|nil)
+---@return Button swatch
 function Options.ColorSwatch(parent, M, getColor, setColor)
+  local pickId = 0 -- which opening of the picker may still set this swatch's color
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(18, 18)
   local border = b:CreateTexture(nil, "BACKGROUND")
@@ -145,14 +181,22 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
     local c = getColor()
     fill:SetColorTexture(c[1], c[2], c[3])
   end
+  function b.Detach()
+    pickId = pickId + 1
+  end
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnClick", Core.Guard(M, "picking a color", function(_, button)
+    b.Detach() -- (a picker left open from an earlier click no longer counts)
     if button == "RightButton" then
       setColor(nil)
       b.Update()
       return
     end
-    Options.PickColor(getColor(), Core.Guard(M, "picking a color", function(c)
+    local mine = pickId
+    local start, wasDefault = getColor()
+    Options.PickColor(start, Core.Guard(M, "picking a color", function(c, cancelled)
+      if mine ~= pickId then return end
+      if cancelled and wasDefault then c = nil end
       setColor(c)
       b.Update()
     end))
@@ -160,7 +204,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
   b:SetScript("OnEnter", function(self)
     Core.Tooltip.Show(self, function(tt)
       tt:AddLine("Click: pick a color. Right-click: default color.", Core.Theme.Color("text"))
-    end, { module = M })
+    end, { module = M, context = "showing a color swatch's tip" })
   end)
   b:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   return b
@@ -174,9 +218,10 @@ end
 Options.pages = {}
 Options.reloadNeeded = false
 
-UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function(popup) UI.Reload(popup) end, { context = "reloading the UI" })
+UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() UI.Reload() end, { context = "reloading the UI" })
 
 -- needed = true / false: whether something waits for a reload (shows / hides the button on every page)
+---@param needed boolean
 function Options.SetReloadNeeded(needed)
   Options.reloadNeeded = needed and true or false
   for _, page in ipairs(Options.pages) do
@@ -193,6 +238,9 @@ Options.EnableRow = nil
 -- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
 -- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles).
 -- Every setting saves right away; there's no Save button.
+---@param M RoboTools.Module
+---@param opts table|nil
+---@return RoboTools.Page
 function Options.NewPage(M, opts)
   opts = opts or {}
   local outer = CreateFrame("Frame")
@@ -215,7 +263,7 @@ function Options.NewPage(M, opts)
   local reloadBtn = Options.SmallButton(outer, "Reload UI", 120)
   reloadBtn:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
   reloadBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RELOAD_UI") end)
-  Options.AddTip(reloadBtn, "Reload UI", "Some changes on these pages take effect after a reload.")
+  Options.AddTip(reloadBtn, "Reload UI", "Some changes on these pages take effect after a reload.", M)
   reloadBtn:SetShown(Options.reloadNeeded)
   page.reloadBtn = reloadBtn
   Options.pages[#Options.pages + 1] = page
@@ -263,9 +311,12 @@ local function SectionBox(panel, edgeAlpha)
   box.fill = Part("BACKGROUND", "section", SECTION.fillAlpha)
   for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
     local edge = Part("BORDER", "sectionEdge", edgeAlpha or SECTION.edgeAlpha)
+    -- A flat edge (top / bottom) runs corner to corner along that side; an upright one (left / right) likewise
     local flat = side == "TOP" or side == "BOTTOM"
-    edge:SetPoint(flat and (side .. "LEFT") or ("TOP" .. side), box.fill, flat and (side .. "LEFT") or ("TOP" .. side))
-    edge:SetPoint(flat and (side .. "RIGHT") or ("BOTTOM" .. side), box.fill, flat and (side .. "RIGHT") or ("BOTTOM" .. side))
+    local from = flat and (side .. "LEFT") or ("TOP" .. side)
+    local to = flat and (side .. "RIGHT") or ("BOTTOM" .. side)
+    edge:SetPoint(from, box.fill, from)
+    edge:SetPoint(to, box.fill, to)
     if flat then edge:SetHeight(SECTION.line) else edge:SetWidth(SECTION.line) end
   end
   function box:SetShown(shown)
@@ -284,6 +335,8 @@ end
 -- Places each box: from just above its header down to where the next box starts (or the lowest thing on the
 -- page). A group's box runs to the first thing after it that isn't one of its sections; its last section's
 -- box stops GROUP.pad above that. panelTop / lowest are screen heights, as FitHeight measured them.
+---@param panelTop number
+---@param lowest number
 function Page:LayoutSections(panelTop, lowest)
   local shown = {}
   local function Collect(list)
@@ -352,19 +405,27 @@ function Page:Relayout()
 end
 
 -- Adds a row (anything with Load()); returns anchor so calls chain
+---@param anchor RoboTools.Anchor
+---@param row { Load: fun() }
+---@return RoboTools.Anchor anchor
 function Page:Add(anchor, row)
   self.rows[#self.rows + 1] = row
   return anchor
 end
 
 -- A row that only refreshes something when the page loads
+---@param load fun()
 function Page:Loader(load)
   self.rows[#self.rows + 1] = { Load = load }
 end
 
 -- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
--- in its text color. text may be a function, read each time it shows.
-function Options.AddTip(frame, title, text)
+-- in its text color. text may be a function, read each time it shows. M = the page's module, for error messages.
+---@param frame Frame
+---@param title string
+---@param text string|(fun(): string)|nil
+---@param M RoboTools.Module
+function Options.AddTip(frame, title, text, M)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
   local Theme = Core.Theme
@@ -374,20 +435,30 @@ function Options.AddTip(frame, title, text)
       local body = type(text) == "function" and text() or text
       local r, g, b = Theme.Color("text")
       if body and body ~= "" then tt:AddLine(body, r, g, b, true) end
-    end)
+    end, { module = M, context = "showing a setting's tip" })
   end)
   frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
 end
 
 -- A see-through frame over a font string, so hovering the text shows a tooltip
+---@param fs FontString
+---@param title string
+---@param text string|(fun(): string)|nil
+---@return Frame hit
 function Page:TipOver(fs, title, text)
   local hit = CreateFrame("Frame", nil, self.panel)
   hit:SetAllPoints(fs)
-  Options.AddTip(hit, title, text)
+  Options.AddTip(hit, title, text, self.M)
   return hit
 end
 
 -- Text under anchor. font defaults to white (the page's normal size), y to -6, width to 600.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param font string|nil a Blizzard font object's name
+---@param y number|nil
+---@param width number|nil
+---@return FontString
 function Page:Text(anchor, text, font, y, width)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
   fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y or -6)
@@ -397,8 +468,6 @@ function Page:Text(anchor, text, font, y, width)
   return fs
 end
 
--- A section's header. Everything from here to the next header is that section and gets a box around it
--- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
 -- section: the first header or group goes under it. Returns the anchor to put that header under.
 local function PlaceEnableRow(page, anchor)
@@ -409,7 +478,21 @@ local function PlaceEnableRow(page, anchor)
   return row
 end
 
+-- For a page with no sections (a turned-off module's): puts the Enable row under anchor. Returns what to
+-- anchor the next thing under.
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
+function Page:EnableUnder(anchor)
+  return PlaceEnableRow(self, anchor)
+end
+
+-- A section's header. Everything from here to the next header is that section and gets a box around it
+-- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
 function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
@@ -425,6 +508,8 @@ end
 -- A header a page places itself (inside a frame that lays itself out, like Price Tooltip's line editor) that
 -- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
 Options.SECTION_SPACE = SECTION.space
+---@param fs FontString the header
+---@return FontString fs
 function Page:AddSection(fs)
   self.sections = self.sections or {}
   self.sections[#self.sections + 1] = { header = fs, box = SectionBox(self.panel), group = self.openGroup }
@@ -433,6 +518,10 @@ end
 
 -- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
 -- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local fs = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -446,6 +535,8 @@ function Page:Group(anchor, text, gap)
 end
 
 -- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
 function Page:EndGroup(anchor)
   local group = self.openGroup
   self.openGroup = nil
@@ -456,12 +547,10 @@ function Page:EndGroup(anchor)
   return back
 end
 
--- (No gray notes on the pages: help goes in a tooltip. Kept for a module page's off-state line.)
-function Page:Note(anchor, text)
-  return self:Text(anchor, text)
-end
-
 -- Green "OK" or a red error next to a box
+---@param fs FontString
+---@param ok boolean
+---@param text string|nil
 function Options.SetCheckStatus(fs, ok, text)
   fs:SetText(text or "")
   fs:SetTextColor(Options.RGB(ok and "good" or "bad"))
@@ -469,6 +558,13 @@ end
 
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
 -- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): string
+---@param setter fun(text: string)
+---@param check (fun(status: FontString))|nil
+---@param tip string|nil
+---@return RoboTools.Anchor
 function Page:EditRow(anchor, label, getter, setter, check, tip)
   local panel, page = self.panel, self
   local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -514,13 +610,20 @@ function Page:EditRow(anchor, label, getter, setter, check, tip)
   box:SetScript("OnEditFocusLost", function() row.Commit() end)
   if tip then
     page:TipOver(text, label, tip)
-    Options.AddTip(box, label, tip)
+    Options.AddTip(box, label, tip, page.M)
   end
   return self:Add(text, row)
 end
 
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): boolean
+---@param setter fun(on: boolean)
+---@param after (fun())|nil
+---@param tip string|nil
+---@return Frame holder
 function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
@@ -538,7 +641,7 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local page = self
   local function Load() cb:SetChecked(getter()) end
   if tip then
-    Options.AddTip(cb, label, tip)
+    Options.AddTip(cb, label, tip, page.M)
     page:TipOver(text, label, tip)
   end
   cb:SetScript("OnClick", function(b)
@@ -553,6 +656,16 @@ end
 
 -- Label + slider + percent text, saving as it moves. Built by hand (no template) so it looks the
 -- same on every client. after() runs on each step (default: the page's onChange). tip = hover help.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param minV number
+---@param maxV number
+---@param step number
+---@param getter fun(): number
+---@param setter fun(value: number)
+---@param after (fun())|nil
+---@param tip string|nil
+---@return RoboTools.Anchor
 function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
@@ -605,13 +718,10 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, 
   end })
 end
 
--- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
--- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
--- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
--- two entries can share a name (backups).
--- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
--- Returns the frame, an update function and the x offset to line it up with labels.
-local dropdownCount = 0
+local dropdownCount = 0 -- old-style dropdowns need a frame name each
+local DROPDOWN_MAX_H = 400 -- a dropdown's list scrolls past this height (a TSM group list can be very long)
+
+-- getList()'s entries as { text, value }: a plain name is both
 local function DropdownEntries(getList)
   local entries = {}
   for i, item in ipairs(getList()) do
@@ -624,12 +734,26 @@ local function DropdownEntries(getList)
   return entries
 end
 
-function Options.ProfileDropdown(parent, width, placeholder, getList, isSelected, onPick)
+-- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
+-- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
+-- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
+-- two entries can share a name (backups).
+-- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
+-- Returns the frame, an update function and the x offset to line it up with labels.
+---@param parent Frame
+---@param width number
+---@param placeholder string
+---@param getList fun(): (string|{ text: string, value: any })[]
+---@param isSelected (fun(value: any): boolean)|nil
+---@param onPick fun(value: any)
+---@return Frame dropdown, fun() update, number xOffset
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dd = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dd and dd.SetupMenu then
     dd:SetWidth(width)
     if dd.SetDefaultText then dd:SetDefaultText(placeholder) end
     dd:SetupMenu(function(_, root)
+      if root.SetScrollMode then root:SetScrollMode(DROPDOWN_MAX_H) end -- a long list scrolls
       for _, e in ipairs(DropdownEntries(getList)) do
         if isSelected then
           root:CreateRadio(e.text, function() return isSelected(e.value) end, function() onPick(e.value) end)
@@ -669,8 +793,11 @@ end
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
 -- a short description above each control. Reset / New / Set active / Copy From / Delete,
 -- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
--- intro = an extra sentence for the description; noHeader = the page is just this (its title says Profiles).
-function Page:ProfileSection(anchor, intro, noHeader)
+-- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
+---@param anchor RoboTools.Anchor
+---@param intro string|nil
+---@return RoboTools.Anchor
+function Page:ProfileSection(anchor, intro)
   local page, M, panel = self, self.M, self.panel
   local db = function() return M.db end
   local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
@@ -703,7 +830,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
       Done()
     end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
 
-  local profHeader = noHeader and anchor or self:Header(anchor, "Profile")
+  local profHeader = self:Header(anchor, "Profile")
   local WIDTH = 400
 
   local function Label(a, text, y)
@@ -725,7 +852,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
     local name = db():GetProfileName()
     StaticPopup_Show(prefix .. "_RESET_PROFILE", name, nil, name)
   end)
-  Options.AddTip(resetBtn, "Reset Profile", "Puts the active profile back to its defaults. Asks first.")
+  Options.AddTip(resetBtn, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
   page.profileText = curText
 
   -- New, or pick an existing profile
@@ -754,7 +881,7 @@ function Page:ProfileSection(anchor, intro, noHeader)
   page.newProfileBox = newBox
 
   local activeLabel = Label(newLabel, "Set active profile", -30)
-  local activeDD, activeUpdate, ddX = Options.ProfileDropdown(panel, WIDTH, "",
+  local activeDD, activeUpdate, ddX = Options.Dropdown(panel, WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
     function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
@@ -763,14 +890,14 @@ function Page:ProfileSection(anchor, intro, noHeader)
   -- Copy From
   local copyLabel = Label(activeLabel, "Copy From", -40)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDD, copyUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
+  local copyDD, copyUpdate = Options.Dropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDD:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", ddX, -4)
 
   -- Delete a Profile
   local delLabel = Label(copyLabel, "Delete a Profile", -40)
   page:TipOver(delLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local delDD, delUpdate = Options.ProfileDropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
+  local delDD, delUpdate = Options.Dropdown(panel, WIDTH, "", function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   delDD:SetPoint("TOPLEFT", delLabel, "BOTTOMLEFT", ddX, -4)
 
@@ -799,15 +926,48 @@ end
 -- Reorder list: rows you drag by their grip (three bars on the right) to reorder; a gold line shows where
 -- it lands. Optionally a minus on each row removes it, and a second list of what you can add with a plus
 -- (added at the bottom). Saves right away (the callbacks write the setting).
--- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex), remove = fn(key) (optional),
---   available = fn() -> { { key, label }, ... } and add = fn(key) (optional), width (300), module, context }
--- Returns the list frame (anchor below it); list.Refresh() redraws, list.MoveTo(key, index) moves.
+-- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex) (optional: no grip without it),
+--   remove = fn(key) (optional), available = fn() -> { { key, label }, ... } and add = fn(key) (optional),
+--   availableTitle (optional): a short label over the rows you can add ("Turned off"),
+--   width (300), rowHeight (24), module, context,
+--   rename = fn(key, text) (optional): the row's name is a box you can type in (saves on Enter / click-away),
+--   nameWidth (150): the name's width when rename is used,
+--   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
+-- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
+-- plain = true (no name box, but it can be removed), and note = a short line after its controls (bad = true
+-- shows it in red).
+-- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
+-- list.Rename(key, text) and list.Add(key) do what the row's controls do. list.addRows = the rows you can add
+-- (row.key, row.plus), list.addTitle = their label.
+--
+-- nested = true: rows can sit inside other rows, one level deep (containers and what's in them). The items
+-- come in the order shown, each with depth = 0 or 1 (1 = inside the depth-0 row above it); holds = true marks
+-- a row others can be dragged into (drawn with a faint band; it moves with what it holds and never goes
+-- inside another); top = true a row that only ever moves between the depth-0 rows. The minus sits on the
+-- right here, by the grip (on the left, a row's minus would sit right under its holder's). Where a dragged row lands
+-- (the gold line shows it, indented when that's inside a holder):
+--   * between two rows inside a holder, or right under a holder that has rows: inside it, at that spot;
+--   * on the lower half of a holder's last row (or of an empty holder itself): inside it, at the end;
+--   * anywhere else: between the depth-0 rows.
+-- move is then fn(key, beforeKey, intoKey): beforeKey = the row it lands right above at its level (nil = at
+-- the end), intoKey = the holder it lands in (nil = between the depth-0 rows). list.DropSlot(key, rowsDown)
+-- works that out for a cursor rowsDown rows below the list's top ({ before, into, after = the row the gold
+-- line sits under }); list.Place(key, beforeKey, intoKey) does what the drop does.
 -- ============================================================================
 
 local LIST_ROW_H = 24
+local LIST_NAME_W = 150 -- a row's name box
+local LIST_EDIT_INSET = 6 -- the game's input box draws its left edge this far outside itself
+local LIST_INDENT = 22 -- how far in a row inside another sits (nested lists)
+local LIST_HOLDER_ALPHA = 0.1 -- the faint band behind a row that holds others
+local LIST_ADD_GAP, LIST_TITLE_H = 8, 18 -- above the rows you can add; their label's line
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
 -- (pass them guarded). The caller places it.
+---@param parent Frame
+---@param onStart fun()
+---@param onStop fun()
+---@return Frame grip
 function Options.Grip(parent, onStart, onStop)
   local g = CreateFrame("Frame", nil, parent)
   g:SetSize(22, 22)
@@ -831,6 +991,8 @@ end
 
 -- What follows the cursor while a row is dragged: a small box with the row's name (ghost.text). Hidden
 -- until the drag starts.
+---@param width number
+---@return Frame ghost
 function Options.DragGhost(width)
   local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   ghost:SetSize(width, 22)
@@ -843,6 +1005,9 @@ function Options.DragGhost(width)
 end
 
 -- The line that shows where a dragged row lands. Hidden until the drag starts.
+---@param parent Frame
+---@param width number
+---@return Texture marker
 function Options.DropMarker(parent, width)
   local marker = parent:CreateTexture(nil, "OVERLAY")
   marker:SetColorTexture(Options.RGB("key"))
@@ -851,8 +1016,13 @@ function Options.DropMarker(parent, width)
   return marker
 end
 
+---@param page RoboTools.Page
+---@param anchor RoboTools.Anchor
+---@param opts table
+---@return Frame list
 function Options.ReorderList(page, anchor, opts)
   local width = opts.width or 300
+  local rowH = opts.rowHeight or LIST_ROW_H
   local M = opts.module or page.M
   local context = opts.context or "reordering a list"
   local list = CreateFrame("Frame", nil, page.panel)
@@ -860,20 +1030,79 @@ function Options.ReorderList(page, anchor, opts)
   list:SetWidth(width)
   list.rows, list.addRows = {}, {}
 
+  -- After a change the list made: redraw it, then let the page redraw whatever else shows the same thing
+  local function Changed()
+    list.Refresh()
+    if opts.changed then Core.SafeCall(M, context, opts.changed) end
+  end
+
   -- Dragging: a ghost of the row follows the cursor; the gold line shows where it lands
   local ghost = Options.DragGhost(width - 40)
   local marker = Options.DropMarker(list, width)
   local dragKey
 
-  -- The index the cursor points at (1 = top, #items + 1 = after the last)
-  local function TargetIndex()
+  -- How many rows below the list's top edge the cursor is (1.5 = halfway down the second row)
+  local function CursorRows()
     local top = list:GetTop()
     if not (GetCursorPosition and type(top) == "number") then return nil end
     local _, y = GetCursorPosition()
     local scale = list:GetEffectiveScale()
     if type(y) ~= "number" or type(scale) ~= "number" or scale == 0 then return nil end
-    local n = #opts.items()
-    return math.max(1, math.min(n + 1, math.floor((top - y / scale) / LIST_ROW_H + 0.5) + 1))
+    return (top - y / scale) / rowH
+  end
+
+  -- The index the cursor points at (1 = top, #items + 1 = after the last)
+  local function TargetIndex()
+    local at = CursorRows()
+    if not at then return nil end
+    return math.max(1, math.min(#opts.items() + 1, math.floor(at + 0.5) + 1))
+  end
+
+  -- Nested lists: where the row `key` lands for a cursor `at` rows below the list's top (see the notes above
+  -- Options.ReorderList). Returns { before, into, after }, or nil when the list has no such row.
+  function list.DropSlot(key, at)
+    local items = opts.items()
+    local n = #items
+    local function Depth(i) return items[i] and items[i].depth or 0 end
+    local from
+    for i, item in ipairs(items) do
+      if item.key == key then from = i end
+    end
+    if not from then return nil end
+    local dragged, last = items[from], from -- (a holder's rows travel with it)
+    while dragged.holds and items[last + 1] and Depth(last + 1) > 0 do last = last + 1 end
+    local function Holder(i) -- the holder row i is in
+      while i > 1 and Depth(i) > 0 do i = i - 1 end
+      return items[i].holds and items[i].key or nil
+    end
+    at = math.max(0, math.min(n, at))
+    local after, into -- the gold line sits under row `after`
+    if dragged.holds or dragged.top then
+      -- between whole depth-0 rows: above or below the one under the cursor, whichever is nearer
+      local first = math.max(1, math.min(n, math.floor(at) + 1))
+      while first > 1 and Depth(first) > 0 do first = first - 1 end
+      local final = first
+      while items[final + 1] and Depth(final + 1) > 0 do final = final + 1 end
+      after = at < (first - 1 + final) / 2 and first - 1 or final
+    else
+      after = math.max(0, math.min(n, math.floor(at + 0.5)))
+      local above = items[after]
+      if items[after + 1] and Depth(after + 1) > 0 then
+        into = Holder(after + 1)
+      elseif above and (Depth(after) > 0 or above.holds) and at < after then
+        into = Holder(after)
+      end
+    end
+    local before
+    for i = after + 1, n do
+      local moving = i >= from and i <= last
+      if into and Depth(i) == 0 then break end
+      if not moving and (into or Depth(i) == 0) then
+        before = items[i].key
+        break
+      end
+    end
+    return { before = before, into = into, after = after }
   end
 
   local updater = CreateFrame("Frame", nil, list)
@@ -884,10 +1113,19 @@ function Options.ReorderList(page, anchor, opts)
     local s = UIParent:GetEffectiveScale()
     ghost:ClearAllPoints()
     ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / s + 16, y / s)
-    local target = TargetIndex()
-    if target then
+    local after, inset
+    if opts.nested then
+      local at = CursorRows()
+      local slot = at and list.DropSlot(dragKey, at)
+      if slot then after, inset = slot.after, slot.into and LIST_INDENT or 0 end
+    else
+      local target = TargetIndex()
+      if target then after, inset = target - 1, 0 end
+    end
+    if after then
       marker:ClearAllPoints()
-      marker:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(target - 1) * LIST_ROW_H + 1)
+      marker:SetPoint("TOPLEFT", list, "TOPLEFT", inset, -after * rowH + 1)
+      marker:SetWidth(width - inset)
       marker:Show()
     end
   end)
@@ -902,24 +1140,99 @@ function Options.ReorderList(page, anchor, opts)
 
   function list.MoveTo(key, index)
     Core.SafeCall(M, context, opts.move, key, index)
-    list.Refresh()
+    Changed()
+  end
+
+  function list.Remove(key)
+    Core.SafeCall(M, context, opts.remove, key)
+    Changed()
+  end
+
+  function list.Rename(key, text)
+    Core.SafeCall(M, context, opts.rename, key, text)
+    Changed()
+  end
+
+  function list.Place(key, before, into)
+    Core.SafeCall(M, context, opts.move, key, before, into)
+    Changed()
+  end
+
+  function list.Add(key)
+    Core.SafeCall(M, context, opts.add, key)
+    Changed()
+  end
+
+  if opts.availableTitle then
+    list.addTitle = list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    list.addTitle:SetText(opts.availableTitle)
+    list.addTitle:SetTextColor(Options.RGB("dim"))
+    list.addTitle:Hide()
+  end
+
+  -- Where a row's name starts: right of the minus. A nested list has its minus on the right instead, by the
+  -- grip, so the left edge only shows what's inside what (and no two minuses sit stacked).
+  local minusRight = opts.nested and opts.remove and true or false
+  local nameX = (opts.remove and not minusRight) and 24 or 2
+  local rightRoom = (opts.move and 28 or 4) + (minusRight and 24 or 0) -- the grip's and that minus's room
+  local nameW = opts.nameWidth or LIST_NAME_W
+
+  -- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
+  local function AddNameBox(row)
+    local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+    box:SetSize(nameW - LIST_EDIT_INSET, 20)
+    box:SetPoint("LEFT", row, "LEFT", nameX + LIST_EDIT_INSET, 0)
+    box:SetAutoFocus(false)
+    local function Commit()
+      local text = strtrim(box:GetText() or "")
+      if text ~= (row.label or "") then list.Rename(row.key, text) end
+    end
+    box:SetScript("OnEnterPressed", function(b)
+      Commit()
+      b:ClearFocus()
+    end)
+    box:SetScript("OnEscapePressed", function(b)
+      b:SetText(row.label or "")
+      b:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusLost", Commit)
+    row.edit = box
   end
 
   local function Row(i)
     local row = list.rows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, list)
-    row:SetSize(width, LIST_ROW_H)
-    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * LIST_ROW_H)
+    row:SetSize(width, rowH)
+    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * rowH)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.text:SetPoint("LEFT", row, "LEFT", opts.remove and 24 or 2, 0)
+    row.text:SetPoint("LEFT", row, "LEFT", nameX, 0)
+    if opts.nested then
+      row.band = row:CreateTexture(nil, "BACKGROUND")
+      row.band:SetAllPoints(row)
+      row.band:SetColorTexture(Options.RGB("key"))
+      row.band:SetAlpha(LIST_HOLDER_ALPHA)
+    end
     if opts.remove then
       row.minus = Options.SmallButton(row, "-", 20)
-      row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
-      row.minus:SetScript("OnClick", Core.Guard(M, context, function()
-        opts.remove(row.key)
-        list.Refresh()
-      end))
+      if minusRight then
+        row.minus:SetPoint("RIGHT", row, "RIGHT", -28, 0)
+      else
+        row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
+      end
+      row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
+    end
+    if opts.rename then
+      AddNameBox(row)
+      row.note = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      row.note:SetPoint("LEFT", row, "LEFT", nameX + nameW + 12, 0)
+      row.note:SetPoint("RIGHT", row, "RIGHT", -rightRoom, 0) -- (a long note stops short of the controls)
+      row.note:SetJustifyH("LEFT")
+      row.note:SetWordWrap(false)
+    end
+    if not opts.move then
+      list.rows[i] = row
+      return row
     end
     row.grip = Options.Grip(row,
       Core.Guard(M, context, function()
@@ -929,9 +1242,14 @@ function Options.ReorderList(page, anchor, opts)
         updater:Show()
       end),
       Core.Guard(M, context, function()
-        local key, target = dragKey, TargetIndex()
+        local key = dragKey
+        local at = opts.nested and CursorRows()
+        local target = not opts.nested and TargetIndex()
         EndDrag()
-        if key and target then
+        if key and at then
+          local slot = list.DropSlot(key, at)
+          if slot then list.Place(key, slot.before, slot.into) end
+        elseif key and target then
           local from
           for j, item in ipairs(opts.items()) do
             if item.key == key then from = j end
@@ -950,13 +1268,10 @@ function Options.ReorderList(page, anchor, opts)
     local row = list.addRows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, list)
-    row:SetSize(width, LIST_ROW_H)
+    row:SetSize(width, rowH)
     row.plus = Options.SmallButton(row, "+", 20)
     row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
-    row.plus:SetScript("OnClick", Core.Guard(M, context, function()
-      opts.add(row.key)
-      list.Refresh()
-    end))
+    row.plus:SetScript("OnClick", function() list.Add(row.key) end)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.text:SetPoint("LEFT", row, "LEFT", 24, 0)
     list.addRows[i] = row
@@ -969,21 +1284,50 @@ function Options.ReorderList(page, anchor, opts)
       local row = Row(i)
       row.key, row.label = item.key, item.label
       row.text:SetText(item.label)
+      local fixed = item.fixed and true or false
+      local plain = fixed or (item.plain and true or false)
+      if row.minus then row.minus:SetShown(not fixed) end
+      if row.edit then
+        row.edit:SetShown(not plain)
+        row.text:SetShown(plain)
+        if not (row.edit.HasFocus and row.edit:HasFocus()) then -- (never under what's being typed)
+          row.edit:SetText(item.label)
+          row.edit:SetCursorPosition(0)
+        end
+      end
+      if opts.nested then -- a row inside another sits further in; its grip stays at the list's right edge
+        local indent = (item.depth or 0) * LIST_INDENT
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(i - 1) * rowH)
+        row:SetWidth(width - indent)
+        row.band:SetShown(item.holds and true or false)
+      end
+      if row.note then
+        row.note:SetText(item.note or "")
+        row.note:SetTextColor(Options.RGB(item.bad and "bad" or "dim"))
+      end
       row:Show()
     end
     for i = #items + 1, #list.rows do list.rows[i]:Hide() end
-    local height = #items * LIST_ROW_H
+    local height = #items * rowH
     local available = opts.available and opts.available() or {}
+    local addTop = height + LIST_ADD_GAP -- where the rows you can add start
+    if list.addTitle then
+      list.addTitle:ClearAllPoints()
+      list.addTitle:SetPoint("TOPLEFT", list, "TOPLEFT", 2, -addTop)
+      list.addTitle:SetShown(#available > 0)
+      addTop = addTop + LIST_TITLE_H
+    end
     for i, item in ipairs(available) do
       local row = AddRow(i)
       row.key = item.key
       row.text:SetText(item.label)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(height + 8 + (i - 1) * LIST_ROW_H))
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(addTop + (i - 1) * rowH))
       row:Show()
     end
     for i = #available + 1, #list.addRows do list.addRows[i]:Hide() end
-    if #available > 0 then height = height + 8 + #available * LIST_ROW_H end
+    if #available > 0 then height = addTop + #available * rowH end
     list:SetHeight(math.max(height, 1))
   end
   page:Loader(list.Refresh)
@@ -1005,6 +1349,7 @@ function Page:Register()
 end
 
 -- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest a-z by name
+---@param first (fun(page: RoboTools.Page): boolean)|nil
 function Options.RegisterChildren(first)
   local list = Options.pendingChildren
   table.sort(list, function(a, b)
@@ -1021,6 +1366,7 @@ function Options.RegisterChildren(first)
   Options.pendingChildren = {}
 end
 
+-- Puts the page in the game's settings now (the modern Settings panel, or the old options frame)
 function Page:RegisterNow()
   local parent = self.opts.parent
   if Settings and Settings.RegisterCanvasLayoutCategory then
@@ -1036,7 +1382,13 @@ function Page:RegisterNow()
   end
 end
 
+-- Opens the game's settings on this page. Not in combat: the game blocks addons from opening its settings
+-- then, so every way in (slash commands, the minimap button, a window's gear) says so instead.
 function Page:Open()
+  if InCombatLockdown and InCombatLockdown() then
+    self.M:Print("Settings open after combat.")
+    return
+  end
   if self.category and Settings and Settings.OpenToCategory then
     Settings.OpenToCategory(self.category:GetID())
     -- Some clients open the parent for a child page's ID; select the child directly then

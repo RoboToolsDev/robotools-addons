@@ -23,11 +23,17 @@ local SEARCH_TOP = DRAG_H -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
 local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
+local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
+local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
+-- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
+-- border drawn in; SET_MARK_CROP cuts it off.
+local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
+local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the real bags (they can't be clicked then)
 
 -- A window's width comes from its slot count: the column count (12-16) that fills All items' rows best
 -- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the window opens.
@@ -187,7 +193,9 @@ local function UpdateButton(b)
     end
   end
   Call(b, "UpdateItemContextMatching")
-  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1) end
+  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then
+    b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1)
+  end
 end
 
 -- A darkened square (shown in a section above, or a search miss) is just the dark item: no new-item glow,
@@ -196,6 +204,10 @@ local function ShowMarks(b)
   local lit = b.rtMatch ~= false
   SetNewGlow(b, b.rtNewGlow)
   b.rtUnusable:SetShown((b.rtIsUnusable and lit) and true or false)
+  if b.rtSetMark then
+    b.rtSetMark.chip:SetColorTexture(Theme.Color("bg"))
+    b.rtSetMark:SetShown((b.rtInSet and lit) and true or false)
+  end
   if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(lit and 1 or 0) end
 end
 
@@ -296,6 +308,23 @@ function View:Button(area, bag, slot)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
   b.rtUnusable = unusable
+  -- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
+  -- bag's empty slot) in the bottom-right corner, on a thin edge in the theme's background so it stands off
+  -- the item. (That's where a stack's count goes, but set items are gear: they don't stack.)
+  local setMark = CreateFrame("Frame", nil, b)
+  setMark:SetSize(SET_MARK, SET_MARK)
+  setMark:SetPoint("BOTTOMRIGHT", -1, 1)
+  setMark.chip = setMark:CreateTexture(nil, "BACKGROUND")
+  setMark.chip:SetAllPoints()
+  setMark.icon = setMark:CreateTexture(nil, "ARTWORK")
+  setMark.icon:SetPoint("TOPLEFT", SET_MARK_EDGE, -SET_MARK_EDGE)
+  setMark.icon:SetPoint("BOTTOMRIGHT", -SET_MARK_EDGE, SET_MARK_EDGE)
+  setMark.icon:SetTexture(M.SET_ICON)
+  setMark.icon:SetTexCoord(SET_MARK_CROP, 1 - SET_MARK_CROP, SET_MARK_CROP, 1 - SET_MARK_CROP)
+  setMark.icon:SetDesaturated(true)
+  setMark:SetAlpha(SET_MARK_ALPHA) -- (the whole mark, edge included, so the item shows through it)
+  setMark:Hide()
+  b.rtSetMark = setMark
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
   local view = self
   b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(btn)
@@ -347,14 +376,16 @@ function View:Look(b, item)
     outline:Hide()
   end
   b.rtMatch = match
+  b.rtInSet = item ~= nil and item.inSet or false
   ShowMarks(b)
 end
 
 -- ============================================================================
 -- Layout: every square sits on one shared column grid, so they're all the same distance apart. Each unit
--- sits in its own light box on its own line(s), in the player's order: a header over its squares (AH /
--- Disenchant / Vendor are three blocks side by side in one box, folding together). A folded unit is just
--- its header with a count. A small unit (Keys) gets smaller squares. Returns the content height.
+-- sits in its own light box on its own line(s), in the player's order: a header over its squares. A
+-- container (AH / Disenchant / Vendor, or one the player made) has one header for the whole box and its
+-- sections side by side under it. A folded unit is just its header with a count. A small section (Keys)
+-- gets smaller squares. Returns the content height.
 -- ============================================================================
 
 -- A section header: TSM's arrow + the label; click folds / unfolds its unit
@@ -366,7 +397,7 @@ function View:Header(i)
     h.caret = h:CreateTexture(nil, "ARTWORK")
     h.caret:SetPoint("LEFT", h, "LEFT", -2, 0)
     h.text = Theme.Text(h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    h.text:SetPoint("LEFT", h, "LEFT", 12, 0)
+    h.text:SetPoint("LEFT", h, "LEFT", HEADER_INDENT, 0)
     h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0)
     h.text:SetJustifyH("LEFT")
     h.text:SetWordWrap(false)
@@ -410,7 +441,11 @@ function View:UnitBox(i)
   return f
 end
 
--- What's shown, in order: { label, keys, area, unit, small, folded }
+-- What's shown, in order: { label, keys, area, unit, small, folded, heading, plain }.
+-- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
+-- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
+-- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
+-- Folded, either one is just a header with its item count.
 function View:Blocks(order)
   local blocks = {}
   for _, u in ipairs(M.Units()) do
@@ -428,10 +463,12 @@ function View:Blocks(order)
         if folded then
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, items), keys = {}, unit = u, folded = true }
         else
+          if u.container then blocks[#blocks + 1] = { label = u.label, keys = {}, unit = u, heading = true } end
           for _, part in ipairs(u.parts) do
             if #order[part] > 0 then
-              blocks[#blocks + 1] = { label = M.sectionByKey[part].label, keys = order[part], area = "top", unit = u,
-                small = u.small }
+              local section = M.sectionByKey[part]
+              blocks[#blocks + 1] = { label = section.label, keys = order[part], area = "top", unit = u,
+                small = section.small, plain = u.container }
             end
           end
         end
@@ -477,7 +514,10 @@ function View:Layout(scan, order)
     if type(textW) ~= "number" or textW <= 0 then textW = #block.label * 6.5 end
     local labelCols = math.min(COLS, math.max(1, math.ceil((textW + 16 + GAP) / CELL)))
     local cols, span -- cols: squares per row; span: columns the block takes on its line (at least its name)
-    if block.small or block.area == "all" then -- their own line(s)
+    if block.heading then -- a container's own header: a line to itself
+      NewLine()
+      cols, span = COLS, COLS
+    elseif block.small or block.area == "all" then -- their own line(s)
       NewLine()
       cols = block.small and math.max(1, math.floor((GRID_W + GAP * scale) / cell)) or COLS
       span = COLS
@@ -491,10 +531,15 @@ function View:Layout(scan, order)
       if col + span > COLS then NewLine() end
     end
     local x = UNIT_PAD + col * CELL
-    h.unitKey = block.unit.key
+    -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
+    h.unitKey = not block.plain and block.unit.key or nil
+    h:EnableMouse(not block.plain)
+    h.caret:SetShown(not block.plain)
+    h.text:SetPoint("LEFT", h, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
+    Theme.Text(h.text, block.plain and "dim" or "header")
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", child, "TOPLEFT", x, y)
-    h:SetWidth(block.small and GRID_W or (span * CELL - GAP))
+    h:SetWidth((block.small or block.heading) and GRID_W or (span * CELL - GAP))
     UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
     h:Show()
     for k, key in ipairs(keys) do
@@ -525,8 +570,12 @@ function View:Layout(scan, order)
     end
     -- (a short last row in All items just leaves the rest of that row open)
     local rows = math.ceil(#keys / cols)
-    lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
-    col = (block.small or block.area == "all") and COLS or (col + span)
+    if block.heading then -- its sections start right under it
+      col, y, lineH = 0, y - HEADER_H - HEADING_GAP, 0
+    else
+      lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
+      col = (block.small or block.area == "all") and COLS or (col + span)
+    end
   end
   FinishUnit()
   for i = holeN + 1, #self.holes do self.holes[i]:Hide() end
@@ -645,6 +694,62 @@ function View:Refresh(sort, fit)
     missing[1]) or "")
 end
 
+-- While a Sort moves items in the real bags, the squares would show what was in each slot a moment ago: they
+-- dim, a cover takes the clicks, and the button says so
+function View:ShowSorting(on)
+  local win = self.win
+  win.sort:SetText(on and "Sorting" or "Sort")
+  if on then win.sort:Disable() else win.sort:Enable() end
+  win.scroll:SetAlpha(on and SORTING_ALPHA or 1)
+  win.busy:SetShown(on)
+end
+
+-- Why a Sort didn't start ("holding"), or stopped before the bags were tidy (the result's `stopped`)
+local SORT_SAID = {
+  holding = "Put down what you're holding, then sort.",
+  locked = "Sort stopped: an item stayed locked. Press Sort again.",
+  cursor = "Sort stopped: you picked something up. Press Sort again.",
+  passes = "Sort stopped early. Press Sort again to finish.",
+}
+
+-- One tidy runs at a time. A window whose sort was asked for while the other window's tidy was going
+-- (view.sortWaiting = { opening }) gets its turn when that one ends.
+local function SortWaiting()
+  for _, v in pairs(M.views) do
+    local waiting = v.sortWaiting
+    v.sortWaiting = nil
+    if waiting and v:IsOpen() and not M.IsTidying() then v:Sort(waiting.opening) end
+  end
+end
+
+-- A sort: the Sort button, or the window opening when it sorts itself then (opening = true). Its bags (the
+-- bank's, for the bank window) are tidied for real first (stacks combine, special bags fill, then one bag at
+-- a time: Tidy.lua), then everything shown is ordered.
+-- Opening is quiet: holding an item (to drop it in a bag) just skips the tidy, and bags that were tidy
+-- already aren't drawn a second time (opening has just ordered them).
+function View:Sort(opening)
+  local view = self
+  if not M.TidyOn() then
+    if not opening then self:Refresh(true) end
+    return
+  end
+  local started, why = M.StartTidy(self.key, function(result)
+    if view:IsOpen() then
+      view:ShowSorting(false)
+      if result.moved > 0 or view.dirty or not opening then view:Refresh(true) end
+      if result.stopped then M:Print(SORT_SAID[result.stopped]) end
+    end
+    SortWaiting()
+  end)
+  if started then
+    if M.IsTidying(self.key) then self:ShowSorting(true) end
+  elseif why == "busy" then
+    if not M.IsTidying(self.key) then self.sortWaiting = { opening = opening } end
+  elseif not opening then
+    M:Print(SORT_SAID[why])
+  end
+end
+
 -- Re-checks the search on every shown slot (no layout change)
 function View:ApplySearch()
   if not (self.win and self.scan) then return end
@@ -747,12 +852,20 @@ function View:CreateTopRow()
   win.sort = UI.Button(win, 64, ROW_H)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
-  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Refresh(true) end))
-  win.sort:HookScript("OnEnter", function(b)
-    Core.Tooltip.Show(b, function(tt)
+  win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
+  win.sort:HookScript("OnEnter", function(button)
+    Core.Tooltip.Show(button, function(tt)
       tt:AddLine("Sort", Theme.Color("accent"))
       local r, g, b = Theme.RGB("text")
-      tt:AddLine("Orders each section and All items by item type. Items don't move in your real bags.", r, g, b, true)
+      local what = view.spec.bank and "bank" or "bags"
+      if M.TidyOn() then
+        tt:AddLine(("Tidies your real %s: stacks of the same item combine, the reagent bag and other special " ..
+          "bags fill first, then one bag at a time. Then orders each section and All items by item type."):format(
+          what), r, g, b, true)
+      else
+        tt:AddLine(("Orders each section and All items by item type. Items don't move in your real %s."):format(
+          what), r, g, b, true)
+      end
     end, { module = M, context = "explaining Sort" })
   end)
   win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
@@ -804,6 +917,12 @@ function View:CreateWindow()
   win.scroll, win.child = UI.ScrollList(win, self.contentW)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
+  -- Over the squares while a Sort runs, so a click can't land on a slot whose item just moved
+  win.busy = CreateFrame("Frame", nil, win)
+  win.busy:SetAllPoints(win.scroll)
+  win.busy:SetFrameStrata("HIGH") -- (the window and its squares are MEDIUM)
+  win.busy:EnableMouse(true)
+  win.busy:Hide()
 
   -- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
   -- gold (hover: every character's on this realm + faction)
@@ -870,12 +989,23 @@ function View:Open()
   self:Place()
   self.win:Show()
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)
+  -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
+  -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
+  self:Place()
+  -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
+  if M.SortMode() == "open" and M.NeedsTidy(self.key) then self:Sort(true) end
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
 function View:OnClosed()
   if self.closing then return end
   self.closing = true
+  self.sortWaiting = nil
+  if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
+    M.StopTidy(self.key)
+    self:ShowSorting(false)
+    SortWaiting()
+  end
   self:SetSearch("")
   if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
   for _, b in pairs(self.buttons) do
@@ -910,10 +1040,14 @@ local function EndBankVisit()
   end
 end
 
-M.bags = M.NewView({ key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags", pointKey = "point",
-  defaultPoint = { "BOTTOMRIGHT", -60, 120 } })
-M.bank = M.NewView({ key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true, pointKey = "bankPoint",
-  defaultPoint = { "TOPLEFT", 60, -120 }, onClose = EndBankVisit })
+M.bags = M.NewView({
+  key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags",
+  pointKey = "point", defaultPoint = { "RIGHT", -70, -18 },
+})
+M.bank = M.NewView({
+  key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true,
+  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 155, -92 }, onClose = EndBankVisit,
+})
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 
 -- The bags window, by name (the rest of the module, the options page and the tests use these)
@@ -931,12 +1065,8 @@ function M.RefreshAll(sort)
   end
 end
 
--- The settings button: RoboTools Bags' page (the game's settings can't open in combat)
+-- The settings button: RoboTools Bags' page (in combat the page says it opens after)
 function M.OpenSettings()
-  if InCombatLockdown and InCombatLockdown() then
-    M:Print("Settings open after combat.")
-    return
-  end
   if M.optionsPage then M.optionsPage:Open() end
 end
 
@@ -1019,7 +1149,8 @@ function M.EnableBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)
   local function Hook(name, fn)
-    if type(_G[name]) == "function" and hooksecurefunc then hooksecurefunc(name, Core.Guard(M, "opening your bags", fn)) end
+    if type(_G[name]) ~= "function" or not hooksecurefunc then return end
+    hooksecurefunc(name, Core.Guard(M, "opening your bags", fn))
   end
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)
@@ -1041,7 +1172,11 @@ function M.EnableBags()
     M.bags:Close()
   end, "closing your bank")
   local function BankChanged()
-    if M.bank:IsOpen() then M.bank:Refresh(false) end
+    if M.IsTidying("bank") then
+      M.bank.dirty = true -- (it redraws once, when its Sort is done)
+    elseif M.bank:IsOpen() then
+      M.bank:Refresh(false)
+    end
   end
   M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
   M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
@@ -1049,11 +1184,20 @@ function M.EnableBags()
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
     for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(false) else v.dirty = true end -- (never sorts while open: nothing shifts)
+      if M.IsTidying(v.key) then
+        v.dirty = true -- (a window waits for its Sort to finish: it redraws once, at the end)
+      elseif v:IsOpen() then
+        v:Refresh(false) -- (never sorts while open: nothing shifts)
+      else
+        v.dirty = true
+      end
     end
+    M.BagsChanged()
+    M.TidyCheck()
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
     if bag and slot then EachButton(bag, slot, UpdateButton) end
+    M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     for _, v in pairs(M.views) do

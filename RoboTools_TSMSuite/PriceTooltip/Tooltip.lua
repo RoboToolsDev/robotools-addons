@@ -13,10 +13,8 @@ local INDENT = "  " -- lines sit indented under the heading, like TSM's own sect
 -- auction percent colors (the same in every theme), the trend in TSM's green / red
 -- ============================================================================
 
-local PERCENT_COLORS = { -- below value: color (TSM's Theme AUCTION_PCT_COLORS)
-  { 50, "ff2076f7" }, { 80, "ff4ff720" }, { 110, "ffe1f720" }, { 135, "fff77a20" }, { math.huge, "fff72d20" },
-}
-M.FLAG_COLOR = { 0.31, 0.97, 0.13 } -- that same green (ff4ff720)
+local FLAG_PERCENT = 50 -- a flag line is the green TSM gives 50% to 80%
+M.FLAG_COLOR = { Theme.PercentColor(FLAG_PERCENT) }
 
 -- Default heading / text colors: the TSM theme's gold and text color
 function M.DefaultHeadingColor()
@@ -47,22 +45,13 @@ local function Number(v)
   return big and big(v) or tostring(v)
 end
 
-local function PercentColor(v)
-  for _, c in ipairs(PERCENT_COLORS) do
-    if v < c[1] then return c[2] end
-  end
-end
-
 -- Copper as gold/silver/copper with coin icons (the client's own helper where it has one)
 local function Gold(copper)
   copper = math.floor(copper + 0.5)
   local coin = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
   if coin then return coin(copper) end
   if GetMoneyString then return GetMoneyString(copper, true) end
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  return Core.Item.PlainMoney(copper)
 end
 
 -- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
@@ -75,7 +64,7 @@ function M.FormatTrend(trend)
   local up = trend >= 0
   local c = up and Theme.POSITIVE or Theme.NEGATIVE
   local caret = CARET:format(up and "104:92" or "92:104", c[1], c[2], c[3])
-  return "[" .. caret .. ("|cff%02x%02x%02x%d%%|r"):format(c[1], c[2], c[3], math.abs(trend)) .. "]"
+  return "[" .. caret .. Theme.Code(up and "positive" or "negative") .. ("%d%%|r"):format(math.abs(trend)) .. "]"
 end
 
 -- The text for one value, or nil when the line should be hidden. quantity (default 1) multiplies
@@ -91,7 +80,7 @@ function M.FormatValue(line, value, quantity, reference)
     if reference == nil then return gold end -- called without a reference: just the price
     return M.FormatTrend(M.Trend(value, reference)) .. " " .. gold
   end
-  if line.format == "percent" then return "|c" .. PercentColor(value) .. Number(value) .. "%|r" end
+  if line.format == "percent" then return Theme.PercentCode(value) .. Number(value) .. "%|r" end
   return Number(value)
 end
 

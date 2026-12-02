@@ -8,6 +8,9 @@ local Core = ns.Core
 local Config = {}
 Core.Config = Config
 
+-- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
+Config.TITLE = "RoboTools TSM Suite"
+
 -- The guide's TSM custom sources (Quick Setup adds them): each gives 1 for an item to post on the AH, mail to
 -- the disenchanter, or vendor. Group Mail Fix, RoboTools Bags and Price Tooltip all read them from here.
 Config.SOURCES = {
@@ -19,6 +22,9 @@ Config.SOURCES = {
 -- The guide's "do not sell" TSM group: kept out of mail (Group Mail Fix) and shown on its own (RoboTools Bags)
 Config.DNS_GROUP = "DNS"
 
+-- The TSM group for gear you keep (at any level, like DNS`Equipment): RoboTools Bags shows it under Equipment
+Config.EQUIPMENT_GROUP = "Equipment"
+
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 0.75
 
@@ -29,6 +35,16 @@ Config.CHAT = {
   error = "|cffff5555",
   command = "|cffffd100",
   dim = "|cff888888",
+}
+
+-- Price Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
+-- not part of a TSM theme: the player can change any line's color on its page.
+Config.LINE_COLORS = {
+  vendorBuy = { 0, 0.957, 0.827 },     -- teal
+  vendorSell = { 0.31, 0.969, 0.129 }, -- green
+  ah = { 0.969, 0.89, 0 },             -- yellow
+  de = { 0.886, 0, 0.969 },            -- magenta
+  vendor = { 0.969, 0.388, 0 },        -- orange
 }
 
 -- Where bug reports go (the error report and the Suite page point here)

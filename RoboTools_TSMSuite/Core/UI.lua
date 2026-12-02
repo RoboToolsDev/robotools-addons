@@ -40,6 +40,9 @@ end
 
 -- build(tooltip) adds the lines; opts = { modifier = true, items = true, module = M (for error messages),
 -- context = "previewing a craft's message" (default "showing a tooltip") }
+---@param owner Frame
+---@param build fun(tooltip: GameTooltip)
+---@param opts table|nil
 function Tooltip.Show(owner, build, opts)
   ttOwner, ttBuild, ttOpts = owner, build, opts or {}
   StopTooltipEvents()
@@ -49,10 +52,12 @@ function Tooltip.Show(owner, build, opts)
 end
 
 -- Redraw now (after a click changed what it says), if owner's tooltip is still up
+---@param owner Frame
 function Tooltip.Refresh(owner)
   if ttOwner == owner and GameTooltip:IsOwned(owner) then DrawTooltip() end
 end
 
+-- Hides the tooltip, whoever's it is
 function Tooltip.Hide()
   ttOwner, ttBuild = nil, nil
   StopTooltipEvents()
@@ -70,6 +75,8 @@ local Theme = Core.Theme
 local SIZE = Theme.SIZE
 
 -- The width a list gets inside a window `width` wide: padding on the left, the scrollbar's gutter on the right
+---@param width number
+---@return number
 function UI.ListWidth(width)
   return width - SIZE.pad - SIZE.gutter
 end
@@ -104,6 +111,7 @@ local function SyncEscList()
   end
 end
 
+---@param name string the window's global name
 function UI.CloseOnEscape(name)
   if not UISpecialFrames then return end
   escNames[name] = true
@@ -114,11 +122,14 @@ local escFirstHidAt -- GetTime() when a close-first popup last hid
 
 -- True while a close-first popup is up, or it closed this very frame (the same Esc press). Esc also runs the
 -- game's "close all bags", so windows that close on that (our bags) ask this first and stay open.
+---@return boolean
 function UI.EscapeFirstBusy()
   if escFirstShown > 0 then return true end
   return escFirstHidAt ~= nil and GetTime ~= nil and GetTime() == escFirstHidAt
 end
 
+---@param frame Frame the popup
+---@param name string its global name
 function UI.EscapeFirst(frame, name)
   if not UISpecialFrames then return end
   escFirst[name] = true
@@ -143,6 +154,7 @@ function UI.EscapeFirst(frame, name)
 end
 
 -- Background opacity for every side panel. The Suite points this at its setting.
+---@return number alpha 0 to 1
 function UI.Opacity()
   return Core.Config.PANEL_OPACITY
 end
@@ -172,6 +184,7 @@ local function NewRoundRect(f, sublevel, inset)
   return rr
 end
 
+---@param r number
 function RoundRect:SetRadius(r)
   if self.radius == r then return end
   self.radius = r
@@ -190,6 +203,10 @@ function RoundRect:SetRadius(r)
 end
 
 -- self.square = { TOPRIGHT = true, ... }: those corners are drawn square (where two boxes join)
+---@param r number
+---@param g number
+---@param b number
+---@param a number|nil
 function RoundRect:SetColor(r, g, b, a)
   for i, t in ipairs(self.corners) do
     local c = CORNERS[i]
@@ -205,6 +222,7 @@ function RoundRect:SetColor(r, g, b, a)
   for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
 end
 
+---@param shown boolean
 function RoundRect:SetShown(shown)
   for _, t in ipairs(self.corners) do t:SetShown(shown) end
   for _, t in ipairs(self.bands) do t:SetShown(shown) end
@@ -238,10 +256,18 @@ end
 -- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
 -- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
 -- corners square (where two boxes join). Follows theme changes (Core.Theme.Refresh).
+---@param f Frame
+---@param alpha number 0 to 1
+---@param fill RoboTools.ColorRole|nil
+---@param edge RoboTools.ColorRole|false|nil
+---@param radius number|nil
+---@param square table<string, boolean>|nil
 function UI.Box(f, alpha, fill, edge, radius, square)
   if not f.SetBackdrop then return end
   if edge == nil then edge = "border" end
-  local box = { alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square }
+  local box = {
+    alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square,
+  }
   Theme.boxes[f] = box
   ApplyBox(f, box)
 end
@@ -249,27 +275,34 @@ end
 -- The named looks, so every window of a kind matches (use these, not UI.Box with your own numbers):
 -- A window (a side panel, the bags): the player's Window background opacity, no outline, like TSM's windows.
 -- square = the corners to keep square where another box joins it.
+---@param f Frame
+---@param square table<string, boolean>|nil
 function UI.WindowBox(f, square)
   UI.Box(f, UI.Opacity(), "bg", false, SIZE.windowRadius, square)
 end
 
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
+---@param f Frame
 function UI.PopupBox(f)
   UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.windowRadius)
 end
 
 -- A menu that drops out of a control: like a popup, with a control's smaller corners
+---@param f Frame
 function UI.MenuBox(f)
   UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.radius)
 end
 
 -- An input (a search box, the box around editable text): the control color, outlined
+---@param f Frame
 function UI.InputBox(f)
   UI.Box(f, 1, "box", "border", SIZE.radius)
 end
 
 -- A row's hover highlight: a fill in the theme's hover color behind its text, like TSM's lists. Make it
 -- once (row.hl), then UI.SetHover(row, true / false) from the row's OnEnter / OnLeave.
+---@param row Frame
+---@return Texture
 function UI.HoverFill(row)
   local hl = row:CreateTexture(nil, "BACKGROUND")
   hl:SetAllPoints()
@@ -278,6 +311,8 @@ function UI.HoverFill(row)
   return hl
 end
 
+---@param row Frame a row UI.HoverFill was called on
+---@param on boolean
 function UI.SetHover(row, on)
   if on then row.hl:SetColorTexture(Theme.Color("boxHigh")) end -- read each time, so it follows the theme
   row.hl:SetShown(on and true or false)
@@ -287,6 +322,11 @@ end
 -- hovered, dim text while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
 -- OnLeave so the hover look stays.
 -- template = an extra Blizzard template to inherit too (e.g. one that brings its own secure click script)
+---@param parent Frame
+---@param width number
+---@param height number|nil
+---@param template string|nil
+---@return Button
 function UI.Button(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
   if template then templates = templates and (templates .. "," .. template) or template end
@@ -313,12 +353,25 @@ end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
-UI.ICONS = { caretDown = { 40, 54, 160, 174 }, caretRight = { 40, 54, 176, 190 }, check = { 40, 54, 208, 222 },
+UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 sheet
+  caretDown = { 40, 54, 160, 174 },
+  caretRight = { 40, 54, 176, 190 },
+  check = { 40, 54, 208, 222 },
   search = { 236, 250, 72, 86 },
-  close = { 56, 70, 144, 158 }, configure = { 56, 70, 160, 174 } }
+  close = { 56, 70, 144, 158 },
+  configure = { 56, 70, 160, 174 },
+}
+local ICON_SHEET_SIZE = 256
 
 -- A square box button with one of TSM's icons in the middle (like the X on TSM's windows). tip = its
 -- tooltip title, tipText = a line under it. module = M, for error messages.
+---@param parent Frame
+---@param size number
+---@param icon string a UI.ICONS name
+---@param tip string|nil
+---@param tipText string|nil
+---@param module RoboTools.Module|nil
+---@return Button
 function UI.IconButton(parent, size, icon, tip, tipText, module)
   local b = UI.Button(parent, size, size)
   b.icon = b:CreateTexture(nil, "ARTWORK")
@@ -344,6 +397,12 @@ end
 -- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
 -- error capture; module = M and context = "closing your bags" name it in error messages). size defaults to
 -- a button's height. The caller places it (a window's top-right corner).
+---@param parent Frame
+---@param onClose fun()
+---@param module RoboTools.Module|nil
+---@param context string|nil
+---@param size number|nil
+---@return Button
 function UI.CloseButton(parent, onClose, module, context, size)
   local b = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
   b:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
@@ -353,10 +412,14 @@ end
 -- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
 -- changes (Core.Theme.Refresh). tex.icon = the icon's name.
 local icons = setmetatable({}, { __mode = "k" }) -- texture -> its role
+---@param tex Texture
+---@param name string a UI.ICONS name
+---@param role RoboTools.ColorRole|nil
 function UI.SetIcon(tex, name, role)
   local c = UI.ICONS[name]
   tex:SetTexture(UI.ICON_FILE)
-  tex:SetTexCoord(c[1] / 256, c[2] / 256, c[3] / 256, c[4] / 256)
+  local sheet = ICON_SHEET_SIZE
+  tex:SetTexCoord(c[1] / sheet, c[2] / sheet, c[3] / sheet, c[4] / sheet)
   tex:SetSize(SIZE.icon, SIZE.icon)
   tex.icon = name
   icons[tex] = role or "text"
@@ -367,10 +430,13 @@ Theme.OnRefresh(function()
 end)
 
 -- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
--- (TSM's checkmark on the choice). A pick, Esc-less click anywhere else, or hiding the box closes it.
+-- (TSM's checkmark on the choice). A pick, a click anywhere else, or hiding the box closes it.
 -- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
 -- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
 local DD_ROW_H = SIZE.button
+---@param parent Frame
+---@param opts table
+---@return Button
 function UI.Dropdown(parent, opts)
   local dd = UI.Button(parent, opts.width or 120)
   dd.items = opts.items
@@ -445,6 +511,9 @@ end
 -- The caller anchors it and sets its own OnEscapePressed (Enter just leaves the box, unless the caller sets
 -- OnEnterPressed too). box.icon / box.hint / box.clear are its parts.
 local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and ends left of the x
+---@param parent Frame
+---@param opts table|nil
+---@return EditBox
 function UI.SearchBox(parent, opts)
   opts = opts or {}
   local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
@@ -478,7 +547,8 @@ function UI.SearchBox(parent, opts)
     clear:SetShown(not empty)
   end
   local function Changed()
-    if opts.onChange then Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "") end
+    if not opts.onChange then return end
+    Core.SafeCall(opts.module, opts.context or "searching", opts.onChange, box:GetText() or "")
   end
   function box:SetSearch(text)
     self:SetText(text or "")
@@ -499,6 +569,7 @@ end
 -- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
 -- as the share of the list you can see. Checked on every list update and whenever the scroll area
 -- resizes or shows. Height 0 = not laid out yet; OnSizeChanged rechecks.
+---@param sf ScrollFrame one made by UI.ScrollList
 function UI.FitScrollBar(sf)
   local sb, h = sf.ScrollBar, sf:GetHeight()
   if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
@@ -519,8 +590,11 @@ end
 local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows
 
 -- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
--- ~10px on its right for the scrollbar. TSM-style scrollbar: a thin thumb in the theme's outline color
--- (lighter while hovered); the mouse wheel scrolls.
+-- Theme.SIZE.gutter on its right for the scrollbar (UI.ListWidth works the width out). TSM-style scrollbar:
+-- a thin thumb in the theme's outline color (lighter while hovered); the mouse wheel scrolls.
+---@param parent Frame
+---@param width number
+---@return ScrollFrame scroll, Frame child
 function UI.ScrollList(parent, width)
   local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
@@ -563,6 +637,9 @@ function UI.ScrollList(parent, width)
 end
 
 -- Content height of a list, then show or hide its scrollbar
+---@param scroll ScrollFrame
+---@param child Frame
+---@param h number
 function UI.SetListHeight(scroll, child, h)
   child:SetHeight(math.max(h, 1))
   scroll.contentH = h
@@ -571,6 +648,11 @@ end
 
 -- Small bold text button (+, -) in TSM's gold and font, white while hovered. tipText(button) gives its
 -- cursor tooltip. module = M, for error messages.
+---@param parent Frame
+---@param size number
+---@param tipText (fun(button: Button): string)|nil
+---@param module RoboTools.Module|nil
+---@return Button
 function UI.GlyphButton(parent, size, tipText, module)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(size, size)
@@ -597,6 +679,11 @@ end
 -- for its tooltip); opts.inset = icon/count distance from the edges (default 0); opts.highlight = the row
 -- lights up in the theme's hover color on mouseover (like TSM's lists); opts.module = M, for error messages.
 -- For a tooltip, set row.onEnter(row) / row.onLeave(row) (not SetScript, which would drop the highlight).
+---@param parent Frame
+---@param width number
+---@param height number
+---@param opts table|nil
+---@return Button
 function UI.ListRow(parent, width, height, opts)
   opts = opts or {}
   local inset = opts.inset or 0
@@ -631,12 +718,21 @@ function UI.ListRow(parent, width, height, opts)
   return row
 end
 
+-- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
+-- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
+local TOGGLE_W, TOGGLE_H = 18, 40
+
 -- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
 -- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
 -- messages.
+---@param parent Frame
+---@param tipText fun(): string
+---@param onClick fun(toggle: Button)
+---@param module RoboTools.Module|nil
+---@return Button
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
-  toggle:SetSize(18, 40) -- placed and sized by UI.ApplyCollapsed
+  toggle:SetSize(TOGGLE_W, TOGGLE_H) -- placed by UI.ApplyCollapsed
   toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
   toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
@@ -654,13 +750,15 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   return toggle
 end
 
--- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
--- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
-local TOGGLE_W, TOGGLE_H = 18, 40
-
 -- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
 -- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
 -- < collapses, > expands.
+---@param f Frame the window
+---@param body Frame everything in it but the toggle
+---@param toggle Button from UI.CollapseToggle
+---@param collapsed boolean
+---@param width number
+---@param stripWidth number
 function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
   f:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
@@ -675,6 +773,8 @@ function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
 end
 
 -- Dock f to the right edge of target, top to bottom, so its height follows target's
+---@param f Frame
+---@param target Frame
 function UI.DockRight(f, target)
   f:ClearAllPoints()
   f:SetPoint("TOPLEFT", target, "TOPRIGHT", 2, 0)
@@ -685,6 +785,11 @@ end
 
 -- Run fn every `seconds` while f is shown. module + context ("updating the craft list") name it in
 -- error messages; an error is logged once and chat hears about it once, not every tick.
+---@param f Frame
+---@param seconds number
+---@param fn fun()
+---@param module RoboTools.Module|nil
+---@param context string|nil
 function UI.Throttle(f, seconds, fn, module, context)
   local elapsed = 0
   f:SetScript("OnUpdate", function(_, dt)
@@ -697,6 +802,8 @@ end
 
 -- A TSM window that has no API callback (e.g. "MAILING"). Every TSM window registers itself
 -- in UISpecialFrames (so Esc closes it) and has a resize button.
+---@param ui string TSM's name for the window ("MAILING")
+---@return Frame|nil
 function UI.FindTSMWindow(ui)
   if not TSM.IsUIVisible(ui) then return end
   for _, name in ipairs(UISpecialFrames) do
@@ -718,6 +825,8 @@ end
 
 local panels = {}
 
+---@param opts table
+---@return table panel { win, body, toggle, Layout, Dock }
 function UI.SidePanel(opts)
   local p = { opts = opts }
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -769,6 +878,23 @@ function UI.RelayoutPanels()
 end
 
 -- ============================================================================
+-- Reload: every UI reload goes through UI.Reload.
+-- ============================================================================
+
+-- Reloads the UI. Right away, inside the click: the game only lets an addon reload during a real click (put
+-- off even one frame, it's blocked: "Interface action failed because of an AddOn").
+-- The reload is asked for first, before anything else runs: hiding a frame runs other scripts (its OnHide, a
+-- tooltip closing), and the game can stop counting the click as a click after those.
+-- frame (optional) = one of OUR OWN frames to hide after that (the bar or window whose button was clicked), so
+-- it isn't left on screen while the game reloads. Never the game's popup: from a UI.Confirm accept, call
+-- UI.Reload() with nothing. Hiding the game's popup inside its own accept gets the reload blocked too.
+---@param frame Frame|nil
+function UI.Reload(frame)
+  ReloadUI()
+  if frame and frame.Hide then frame:Hide() end
+end
+
+-- ============================================================================
 -- Confirm popup: the game's yes / no box, set up once under `name`; show it with
 -- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
@@ -776,15 +902,11 @@ end
 -- context = what accepting does, in plain words ("deleting a backup") }.
 -- ============================================================================
 
--- Reloads the UI after hiding `frame` (the bar, window or popup whose button asked for it), so it isn't left on
--- screen while the game reloads. Right away, inside the click: the game only lets an addon reload during a
--- real click (put off even one frame, it's blocked: "Interface action failed because of an AddOn").
--- Every reload goes through this.
-function UI.Reload(frame)
-  if frame and frame.Hide then frame:Hide() end
-  ReloadUI()
-end
-
+---@param name string the popup's key in StaticPopupDialogs
+---@param text string
+---@param onAccept fun(popup: Frame, data: any)
+---@param opts table|nil
+---@return table dialog the StaticPopupDialogs entry
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}
   StaticPopupDialogs[name] = {
@@ -807,6 +929,9 @@ end
 -- ============================================================================
 
 local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
+---@param name string the window's global name
+---@param opts table
+---@return Frame win
 function UI.TextWindow(name, opts)
   local width = opts.width or 620
   local w = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
@@ -880,6 +1005,9 @@ function UI.TextWindow(name, opts)
 end
 
 local copyWin
+---@param title string
+---@param text string
+---@return Frame win
 function UI.ShowCopyWindow(title, text)
   if not copyWin then
     copyWin = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
@@ -895,6 +1023,215 @@ function UI.ShowCopyWindow(title, text)
 end
 
 -- ============================================================================
+-- TSM group tree: a search box over your TSM groups, drawn like TSM's own tree (24px rows, 13px indents, its
+-- carets and checkmark). Click a group to pick it; its caret opens and closes its subgroups; typing searches
+-- every group by name (a flat list with full paths); Enter picks the first match of what's typed.
+-- UI.GroupTree(parent, opts): opts = { width, maxRows (14: more scroll), module = M, context = what picking
+--   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box),
+--   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
+--   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
+-- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
+-- tree:Refresh() redraws. Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
+-- shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check, row.expander),
+-- tree.collapsed = { [path] = true }, tree.filter = the search text.
+-- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
+-- ============================================================================
+
+local TREE_INDENT, TREE_EXPANDER_W, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
+local TREE_GAP = 6 -- between the search box and the tree
+local TREE_SCROLL_W = 10 -- room on the tree's right for the thin scrollbar
+
+---@param parent Frame
+---@param opts table
+---@return Frame tree
+function UI.GroupTree(parent, opts)
+  local module, rowH = opts.module, SIZE.tsmRow
+  local listW = opts.width - TREE_SCROLL_W
+  local listMax = (opts.maxRows or TREE_MAX_ROWS) * rowH
+  local t = CreateFrame("Frame", nil, parent)
+  t:SetWidth(opts.width)
+  t.rowPool, t.rows, t.collapsed, t.nodes, t.filter = {}, {}, {}, {}, ""
+
+  local function Pick(path)
+    Core.SafeCall(module, opts.context or "picking a TSM group", opts.onPick, path)
+  end
+
+  local search = UI.SearchBox(t, { hint = "Search groups", module = module, context = "searching your groups",
+    onChange = function(text)
+      t.filter = text
+      t:Refresh()
+    end })
+  t.search = search
+  search:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
+  search:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+  search:SetScript("OnEscapePressed", function(box)
+    if opts.onEscape then
+      Core.SafeCall(module, "closing the group list", opts.onEscape)
+    else
+      box:ClearFocus()
+    end
+  end)
+  -- Enter picks the first match of what's typed. With nothing typed the first row is just the top of the
+  -- whole tree, so Enter picks nothing then.
+  search:SetScript("OnEnterPressed", function(box)
+    if strtrim(t.filter or "") == "" then
+      box:ClearFocus()
+      return
+    end
+    local first = t.rows[1]
+    if first then Pick(first.node.path) end
+  end)
+
+  t.scroll, t.child = UI.ScrollList(t, listW)
+  t.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -TREE_GAP)
+  t.scroll:SetWidth(listW)
+  t.empty = Theme.Text(t.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  t.empty:SetPoint("TOPLEFT", t.child, "TOPLEFT", 4, -6)
+  t.empty:SetWidth(listW - 10)
+  t.empty:SetJustifyH("LEFT")
+
+  local function Row(i)
+    local row = t.rowPool[i]
+    if row then return row end
+    row = CreateFrame("Button", nil, t.child)
+    row:SetSize(listW, rowH)
+    UI.HoverFill(row)
+    row.expander = CreateFrame("Button", nil, row)
+    row.expander:SetSize(TREE_EXPANDER_W, rowH)
+    row.expander.row = row
+    row.expander.tex = row.expander:CreateTexture(nil, "ARTWORK")
+    row.expander.tex:SetPoint("CENTER")
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    UI.SetIcon(row.check, "check", "accent")
+    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+    row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+    row:SetScript("OnClick", function(self) Pick(self.node.path) end)
+    row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
+      local path = self.row.node.path
+      t.collapsed[path] = not t.collapsed[path] or nil
+      t:Refresh()
+    end))
+    t.rowPool[i] = row
+    return row
+  end
+
+  -- Redraws the tree for the current search and open / closed groups
+  function t:Refresh()
+    local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+    self.rows = rows
+    local searching = strtrim(self.filter or "") ~= ""
+    for i, r in ipairs(rows) do
+      local row = Row(i)
+      row.node = r.node
+      local indent = 4 + r.depth * TREE_INDENT
+      local hasKids = #r.node.children > 0 and not searching
+      row.expander:ClearAllPoints()
+      row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
+      row.expander:SetShown(hasKids)
+      if hasKids then
+        UI.SetIcon(row.expander.tex, self.collapsed[r.node.path] and "caretRight" or "caretDown", "textDim")
+      end
+      row.text:ClearAllPoints()
+      row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_W + 2, 0)
+      row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.text:SetText(r.label)
+      -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
+      Theme.Text(row.text, TSM.GroupContains(r.node, self.current) and "header" or "text")
+      local checked = r.node.path == self.current
+      if opts.isChecked then checked = opts.isChecked(r.node.path) and true or false end
+      row.check:SetShown(checked)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(i - 1) * rowH)
+      row:Show()
+    end
+    for i = #rows + 1, #self.rowPool do self.rowPool[i]:Hide() end
+    local empty = ""
+    if #rows == 0 then
+      empty = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
+    end
+    self.empty:SetText(empty)
+    local listH = math.min(math.max(#rows, 1) * rowH, listMax)
+    self.scroll:SetHeight(listH)
+    UI.SetListHeight(self.scroll, self.child, #rows * rowH)
+    local height = rowH + TREE_GAP + listH
+    self:SetHeight(height)
+    if opts.onLayout then opts.onLayout(height) end
+  end
+
+  function t:Open(current)
+    self.current = current
+    self.nodes = TSM.GroupTree()
+    self.collapsed = TSM.CollapsedGroups(self.nodes, current)
+    self.filter = ""
+    search:SetSearch("")
+    self:Refresh()
+  end
+  return t
+end
+
+-- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
+-- shows it under anchor (the button that asked). A pick, Esc, the X or a click anywhere else closes it.
+-- opts = { title ("Pick a TSM group"), width (a side panel's), module = M, context = what picking does,
+--   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree) }. popup.tree is the tree.
+local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
+---@param name string the popup's global name
+---@param opts table
+---@return Frame popup
+function UI.GroupPopup(name, opts)
+  local width = opts.width or SIZE.panel
+  local f = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  f:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
+  f:SetClampedToScreen(true)
+  f:EnableMouse(true)
+  f:SetWidth(width)
+  f:Hide()
+  UI.PopupBox(f)
+  f.close = UI.CloseButton(f, function() f:Hide() end, opts.module, "closing the group list")
+  f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  f.title = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  f.title:SetPoint("LEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
+  f.title:SetPoint("RIGHT", f.close, "LEFT", -SIZE.pad, 0)
+  f.title:SetJustifyH("LEFT")
+  f.title:SetWordWrap(false)
+  f.title:SetText(opts.title or "Pick a TSM group")
+  local top = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
+  f.tree = UI.GroupTree(f, {
+    width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,
+    onPick = function(path)
+      f:Hide()
+      opts.onPick(path)
+    end,
+    onEscape = function() f:Hide() end,
+    onLayout = function(height) f:SetHeight(top + height + GROUP_POPUP_EDGE) end,
+  })
+  f.tree:SetPoint("TOPLEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -top)
+  f:SetScript("OnShow", function()
+    -- A click anywhere else closes it (not one on the button that opens it: that button closes it itself)
+    Core.RegisterEvent(f, "GLOBAL_MOUSE_DOWN", function()
+      if f:IsMouseOver() or (f.anchor and f.anchor:IsMouseOver()) then return end
+      f:Hide()
+    end, "closing the group list")
+  end)
+  f:SetScript("OnHide", function() Core.UnregisterEvent(f, "GLOBAL_MOUSE_DOWN") end)
+  UI.CloseOnEscape(name)
+
+  function f:OpenAt(anchor, current)
+    Theme.Refresh() -- picks up a TSM theme switch
+    self.anchor = anchor
+    self.tree:Open(current)
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    self:Show()
+    self:Raise()
+  end
+  return f
+end
+
+-- ============================================================================
 -- Tabs and sectioned lists
 -- ============================================================================
 
@@ -902,6 +1239,11 @@ end
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
 -- onSelect. The tabs share the bar's width evenly; anchor the bar's left and right edges.
 -- module = M, for error messages.
+---@param parent Frame
+---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
+---@param onSelect fun(key: string)
+---@param module RoboTools.Module|nil
+---@return Frame bar
 function UI.TabBar(parent, tabs, onSelect, module)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
@@ -963,6 +1305,10 @@ end
 -- makeRow(rowType, child) builds a row of that type (rows are pooled per type).
 -- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
 -- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
+---@param parent Frame
+---@param width number
+---@param makeRow fun(rowType: string, child: Frame): Frame
+---@return table list
 function UI.SectionList(parent, width, makeRow)
   local scroll, child = UI.ScrollList(parent, width)
   local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
