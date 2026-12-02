@@ -404,7 +404,8 @@ local function InPath(group, path)
 end
 
 -- Blizzard's item class IDs (Enum.ItemClass) this module names
-local CLASS_WEAPON, CLASS_ARMOR, CLASS_QUEST, CLASS_KEY = 2, 4, 12, 13
+local CLASS_CONTAINER, CLASS_WEAPON, CLASS_ARMOR, CLASS_QUIVER, CLASS_QUEST, CLASS_KEY = 1, 2, 4, 11, 12, 13
+local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subclasses are soul, herb, ... bags
 
 -- Whether this character can disenchant (knows Enchanting's Disenchant spell). Read each time the bags are
 -- arranged, so learning Enchanting shows up right away.
@@ -834,14 +835,54 @@ local function ItemFromSlot(bag, slot, info, order)
   }
 end
 
--- Bags that only hold some items (reagent bag, soul bag, quiver / ammo pouch, herb / enchanting bags...): the
--- game gives them a bag family; the reagent bag always counts
+-- The item ID of the bag that makes up a container (nil for the backpack, the bank itself, an empty slot).
+-- A bag you carry sits in an inventory slot of its own; a bank tab's bag is an item in the bank's bag
+-- container, tab N's in slot N.
+function M.BagItemID(bag)
+  local bagIndex = Enum and Enum.BagIndex
+  if bagIndex and bagIndex.Characterbanktab then
+    for tab = 1, MAX_BANK_TABS do
+      if bagIndex["CharacterBankTab_" .. tab] == bag then
+        local info = C_Container.GetContainerItemInfo(bagIndex.Characterbanktab, tab)
+        return info and info.itemID or nil
+      end
+    end
+  end
+  if bag < 1 or not (C_Container.ContainerIDToInventoryID and GetInventoryItemID) then return nil end
+  local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- (it throws on a bag it doesn't know)
+  return ok and inventorySlot and GetInventoryItemID("player", inventorySlot) or nil
+end
+
+-- What a bag takes: 0 = anything (a normal bag), else its bag family (a bit per kind of special bag: soul
+-- shards, arrows, bullets, herbs, ...), or M.UNKNOWN_FAMILY for a special bag whose family the game won't
+-- say (nothing is ever put in that one). The game's free-slots call says it, but not on every client for every
+-- bag (a warlock's soul bag read as normal on WoW Forever, robotools-addons#4), so the bag item is asked too.
+M.UNKNOWN_FAMILY = -1 -- (shares no bit with any item's family: nothing fits it)
+function M.BagFamily(bag)
+  if C_Container.GetContainerNumFreeSlots then
+    local _, family = C_Container.GetContainerNumFreeSlots(bag)
+    if type(family) == "number" and family ~= 0 then return family end
+  end
+  local bagItemID = M.BagItemID(bag)
+  if not (bagItemID and C_Item) then return 0 end
+  -- (an item that is a bag reports the family of what it holds)
+  local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItemID)
+  if type(family) == "number" and family ~= 0 then return family end
+  if C_Item.GetItemInfoInstant then
+    -- (its 6th and 7th returns are the item's class and subclass IDs)
+    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(bagItemID)
+    if classID == CLASS_QUIVER or (classID == CLASS_CONTAINER and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
+      return M.UNKNOWN_FAMILY
+    end
+  end
+  return 0
+end
+
+-- Bags that only hold some items (reagent bag, soul bag, quiver / ammo pouch, herb / enchanting bags...): a
+-- bag family of their own; the reagent bag always counts
 M.specialBags = {} -- bag -> true, from the last bags scan (their empty slots show the bag's icon)
 function M.IsSpecialBag(bag)
-  if M.IsReagentBag(bag) then return true end
-  if not C_Container.GetContainerNumFreeSlots then return false end
-  local _, family = C_Container.GetContainerNumFreeSlots(bag)
-  return type(family) == "number" and family ~= 0
+  return M.IsReagentBag(bag) or M.BagFamily(bag) ~= 0
 end
 
 -- What's in the bags (or the bank: bank = true) now: { items, byKey = { ["bag:slot"] = item }, all =
