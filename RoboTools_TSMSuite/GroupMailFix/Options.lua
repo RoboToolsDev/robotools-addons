@@ -22,7 +22,7 @@ local function PrintStatus()
   M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
     Core.PlayerFullName(), Core.RealmFaction()))
   for _, kind in ipairs(KINDS) do
-    M:Print(("  %s: %s -> %s"):format(kind.label, FlagText(kind), M.GetAlt(kind) or "not set"))
+    M:Print(("  %s (%s): %s -> %s"):format(kind.role, kind.label, FlagText(kind), M.GetAlt(kind) or "not set"))
   end
   M:Print("  Vendor (kept in bags): " .. (M.VendorHold() and FlagText(M.VENDOR) or "off"))
   M:Print("  Do Not Mail groups: " .. (M.DoNotMailText() ~= "" and M.DoNotMailText() or "none"))
@@ -33,7 +33,7 @@ S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flag
 S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt
-S.AddSetupStep(M, "Set your AH and DE alts", function() return M.IsSetUp(M.db.profile) end,
+S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2)
 
 -- Opens this page (the mailbox window's "Set up alts" button)
@@ -128,17 +128,20 @@ local function CreateOptions()
   local setupBanner = page:Text(description, "", "GameFontNormal", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
-      ("Set your AH and DE alts for %s below."):format(Core.RealmFaction()))
+      ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
   end)
 
-  -- Alts
-  local anchor = page:Header(setupBanner, "Alts")
+  -- Who gets the mail (saved under alts: the saved name stays)
+  local anchor = page:Header(setupBanner, "Who gets the mail")
   for _, kind in ipairs(KINDS) do
-    anchor = page:EditRow(anchor, kind.label .. " alt",
+    anchor = page:EditRow(anchor, kind.role,
       function() return M.db.profile.alts[kind.key] end,
       function(name) M.SetAlt(kind, name) end,
       function(status) CheckAlt(status, kind) end,
-      ("The character that gets your %s mail. Saves when you press Enter or click away."):format(kind.label))
+      ("The character who %s: they get your %s mail. Any character works: your main, an alt, or another " ..
+        "player. Pick one of yours, or type a name. Saves when you press Enter or click away.")
+        :format(kind.job, kind.label),
+      M.OwnCharacters)
   end
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
@@ -158,7 +161,7 @@ local function CreateOptions()
   anchor = page:Header(anchor, "TSM flags")
   for _, kind in ipairs(KINDS) do
     anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,
-      FlagTip(kind, "mail to your " .. kind.label .. " alt"))
+      FlagTip(kind, "mail to your " .. kind.role))
   end
   local vendor = M.VENDOR
   anchor = page:InfoRow(anchor, "Vendor flag", function(value, status) ShowFlag(vendor, value, status) end,

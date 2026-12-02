@@ -241,6 +241,7 @@ local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on
 local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
+local PICK_WIDTH = 90 -- an edit row's Pick menu (Page:EditRow's choices)
 
 -- opts.title (default M.title), opts.parent (a page: this one shows under it),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
@@ -591,8 +592,9 @@ end
 ---@param setter fun(text: string)
 ---@param check (fun(status: FontString))|nil
 ---@param tip string|nil
+---@param choices (fun(): string[])|nil a Pick menu after the box: picking one fills the box and saves it
 ---@return RoboTools.Anchor
-function Page:EditRow(anchor, label, getter, setter, check, tip)
+function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
   local panel, page = self.panel, self
   local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
@@ -606,15 +608,28 @@ function Page:EditRow(anchor, label, getter, setter, check, tip)
   box:SetAutoFocus(false)
 
   local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  status:SetPoint("LEFT", box, "RIGHT", 10, 0)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
-  local row = {}
+  local row, updatePicks = {}, nil
+  if choices then -- (typing stays open: the menu only fills the box)
+    local picks, update, offset = Options.Dropdown(panel, PICK_WIDTH, "Pick", choices, nil, function(choice)
+      box:SetText(choice)
+      row.Commit()
+    end)
+    picks:SetPoint("LEFT", box, "RIGHT", 8 + offset, 0)
+    status:SetPoint("LEFT", picks, "RIGHT", 10, 0)
+    if tip then Options.AddTip(picks, label, tip, page.M) end
+    updatePicks = update
+  else
+    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+  end
+
   function row.Load()
     box:SetText(getter() or "")
     box:SetCursorPosition(0)
     if check then check(status) end
+    if updatePicks then updatePicks() end
   end
   function row.IsDirty()
     return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
@@ -1010,8 +1025,8 @@ end
 --   nameWidth (150): the name's width when rename is used,
 --   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
 -- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
--- plain = true (no name box, but it can be removed), and note = a short line after its controls (bad = true
--- shows it in red).
+-- plain = true (no name box, but it can be removed), note = a short line after its controls (bad = true
+-- shows it in red), and removeTip = what hovering its minus says. opts.addTip = what hovering a plus says.
 -- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
 -- list.Rename(key, text) and list.Add(key) do what the row's controls do. list.addRows = the rows you can add
 -- (row.key, row.plus), list.addTitle = their label.
@@ -1042,6 +1057,8 @@ local LIST_BUTTON_SIZE = 20 -- a row's + or - button
 local LIST_BUTTON_ROOM = 24 -- that button plus the gap to what's next to it
 local LIST_GRIP_ROOM = 28 -- the grip plus its gap, on a row's right
 local GRIP_SIZE = 22 -- a row's drag handle
+-- What hovering a row's - or + says, unless the row (item.removeTip) or the list (opts.addTip) says more
+local LIST_REMOVE_TIP, LIST_ADD_TIP = "Takes this row out of the list.", "Adds this row back to the list."
 local GRIP_BAR_WIDTH, GRIP_BAR_HEIGHT, GRIP_BAR_SPACING = 12, 2, 5 -- its three bars
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
@@ -1313,6 +1330,7 @@ function Options.ReorderList(page, anchor, opts)
         row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
       end
       row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
+      Options.AddTip(row.minus, "Remove", function() return row.removeTip or LIST_REMOVE_TIP end, M)
     end
     if opts.rename then
       AddNameBox(row)
@@ -1365,6 +1383,7 @@ function Options.ReorderList(page, anchor, opts)
     row.plus = Options.SmallButton(row, "+", LIST_BUTTON_SIZE)
     row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
     row.plus:SetScript("OnClick", function() list.Add(row.key) end)
+    Options.AddTip(row.plus, "Put back", function() return opts.addTip or LIST_ADD_TIP end, M)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.text:SetPoint("LEFT", row, "LEFT", LIST_BUTTON_ROOM, 0)
     list.addRows[index] = row
@@ -1375,7 +1394,7 @@ function Options.ReorderList(page, anchor, opts)
     local items = opts.items()
     for index, item in ipairs(items) do
       local row = ListRow(index)
-      row.key, row.label = item.key, item.label
+      row.key, row.label, row.removeTip = item.key, item.label, item.removeTip
       row.text:SetText(item.label)
       local fixed = item.fixed and true or false
       local plain = fixed or (item.plain and true or false)

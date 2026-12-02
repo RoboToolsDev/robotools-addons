@@ -11,11 +11,14 @@ local SOURCES = Core.Config.SOURCES
 
 -- One row per Send button. flag is the TSM source it mails (the guide's, from Core/Config.lua), found in the
 -- player's TSM custom sources with no setup. Add a row here to mail another flag to another alt.
--- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the DE alt
+-- label = the short name on buttons and in the mail's subject; role = who gets that mail, as players see it on
+-- the page and in the tabs (any character works: your main, an alt, another player).
+-- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the disenchanter
 -- only ever disenchants BoE gear, so anything else held back is just noise there).
 local KINDS = {
-  { key = "ah", label = "AH", flag = SOURCES.ah },
-  { key = "de", label = "DE", flag = SOURCES.de, heldBoEOnly = true },
+  { key = "ah", label = "AH", role = "Banker", job = "posts your auctions", flag = SOURCES.ah },
+  { key = "de", label = "DE", role = "Disenchanter", job = "disenchants your gear", flag = SOURCES.de,
+    heldBoEOnly = true },
 }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
@@ -183,7 +186,7 @@ local migrations = {
 
 local M = Core:NewModule("MailFix", {
   title = "Group Mail Fix",
-  description = "Mails flagged bag items to your AH and DE alts, one click per mail.",
+  description = "Mails flagged bag items to your Banker and Disenchanter, one click per mail.",
   schema = 7,
   migrations = migrations,
   defaults = {
@@ -212,13 +215,18 @@ function M.SetAlt(kind, name)
   M.db.profile.alts[kind.key] = name ~= "" and name or nil
 end
 
+-- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list)
+function M.OwnCharacters()
+  return Core.TSM.CharacterNames(Core.RealmFaction())
+end
+
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
 -- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
 function M.IsOwnCharacter(name)
   local myCharacters = Core.TSM.Characters(Core.RealmFaction())
   if not myCharacters then return nil end
   local character = strtrim(name or ""):match("^[^%-]+") or "" -- (a "Name-Realm" typed in counts as Name)
-  return myCharacters[strtrim(character):lower()] == true
+  return myCharacters[strtrim(character):lower()] ~= nil
 end
 
 -- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking

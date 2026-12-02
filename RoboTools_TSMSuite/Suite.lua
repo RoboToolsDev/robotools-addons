@@ -376,19 +376,23 @@ end
 -- (like Group Mail Fix's alts) follow the profile picked here. The Suite still owns the list.
 local function CreateProfilesPage()
   local page = Options.NewPage(S, {
-    title = "Profiles",
+    title = "Profiles (optional)",
     parent = S.page,
     noEnable = true,
     popupPrefix = "ROBOTOOLS",
     profileText = {
       copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like Group Mail Fix's alts.",
+        .. "like Group Mail Fix's Banker and Disenchanter.",
       reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
-        .. "like Group Mail Fix's alts.",
+        .. "like Group Mail Fix's Banker and Disenchanter.",
     },
   })
   S.profilesPage = page
-  page:ProfileSection(page.title, "Settings that differ by realm (like Group Mail Fix's alts) follow this profile.")
+  -- (a new player wondered whether they had to do something here: the first line says they don't)
+  local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
+    "profile on its own, and your characters there share it.", nil, -8)
+  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like Group Mail Fix's Banker and " ..
+    "Disenchanter.")
   page:Register()
 end
 
