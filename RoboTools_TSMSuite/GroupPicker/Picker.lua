@@ -124,7 +124,8 @@ end
 -- ============================================================================
 -- The picker: a TSM-style popup by the item. The item on top, then the core's TSM group tree (a search box
 -- over your groups, drawn like TSM's own), the item's group checked and its branch in gold, Ungroup at the
--- bottom. Click a group to move the item there. Esc, the X or a click outside closes it.
+-- bottom. Click a group to move the item there; it stays open on the new group. Esc, the X or a click outside
+-- closes it.
 -- ============================================================================
 
 M.ICONS = UI.ICONS -- TSM's icons come from the core (tinted in the theme)
@@ -220,12 +221,15 @@ function M.OpenPicker(link, owner)
   end, "closing the group picker")
 end
 
--- Moves the open picker's item to path (nil = Ungroup) and closes the picker
+-- Moves the open picker's item to path (nil = Ungroup). The picker stays open showing the new group, so a
+-- misclick is one more click to fix (picking where it was cancels the move); the X, Esc or a click off it close it.
 function M.PickGroup(path)
   local f = picker
   if not (f and f:IsShown()) then return end
   M.Assign(f.itemString, path, f.link)
-  M.ClosePicker()
+  f.current = M.CurrentGroup(f.itemString)
+  f.group:SetText("TSM group: " .. M.FormatPath(f.current))
+  f.list:SetCurrent(f.current) -- (its redraw shows or hides Ungroup and fits the height)
 end
 
 function M.ClosePicker()
