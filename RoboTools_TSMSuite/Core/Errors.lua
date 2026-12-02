@@ -137,6 +137,26 @@ function Core.Guard(owner, context, fn)
 end
 
 -- ============================================================================
+-- Blocked actions: the game refusing something our code did ("Interface action failed because of an
+-- AddOn"). That's not a Lua error, so nothing above sees it, and the game's own message doesn't say what
+-- was blocked. The game does tell addons which function it was, so it goes in the log like an error, with
+-- the stack it was called from.
+-- ============================================================================
+
+local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the call that got blocked sits under the event's own frames
+
+local function OnBlocked(event, addon, func)
+  if addon ~= Core.ADDON_NAME then return end
+  func = tostring(func or "?")
+  Errors.Record(nil, ("calling %s, which the game blocked"):format(func), event .. ": " .. func,
+    debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or "")
+end
+
+for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+  Core.RegisterEvent(Errors, event, OnBlocked, "noting an action the game blocked")
+end
+
+-- ============================================================================
 -- The report (/robotools errors): plain text to copy into a bug report
 -- ============================================================================
 
