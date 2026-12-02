@@ -3,9 +3,12 @@
 -- Theme.lua, so they all look and act the same. Clicks, tooltips and window updates in these widgets run
 -- through Core.SafeCall (Errors.lua), so errors land in the log.
 
+-- Naming: a field we add to a frame that isn't ours alone (a Blizzard template's, or one a test looks at)
+-- starts with "rt" (frame.rtRound), so it can't collide with the game's own fields.
+
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
+local TSM, Theme = Core.TSM, Core.Theme
 
 -- ============================================================================
 -- Tooltip at the cursor. Show() remembers the owner and redraws while it still owns
@@ -15,11 +18,11 @@ local TSM = Core.TSM
 
 local Tooltip = {}
 Core.Tooltip = Tooltip
-local ttOwner, ttBuild, ttOpts
+local shownOwner, shownBuild, shownOptions -- the tooltip that's up: its frame, what draws it, Show's opts
 
 local function DrawTooltip()
-  GameTooltip:SetOwner(ttOwner, "ANCHOR_CURSOR")
-  Core.SafeCall(ttOpts.module, ttOpts.context or "showing a tooltip", ttBuild, GameTooltip)
+  GameTooltip:SetOwner(shownOwner, "ANCHOR_CURSOR")
+  Core.SafeCall(shownOptions.module, shownOptions.context or "showing a tooltip", shownBuild, GameTooltip)
   GameTooltip:Show()
 end
 
@@ -29,9 +32,9 @@ local function StopTooltipEvents()
 end
 
 local function OnTooltipEvent()
-  if not ttOwner then return end
-  if not GameTooltip:IsOwned(ttOwner) then
-    ttOwner, ttBuild = nil, nil
+  if not shownOwner then return end
+  if not GameTooltip:IsOwned(shownOwner) then
+    shownOwner, shownBuild = nil, nil
     StopTooltipEvents()
     return
   end
@@ -44,24 +47,34 @@ end
 ---@param build fun(tooltip: GameTooltip)
 ---@param opts table|nil
 function Tooltip.Show(owner, build, opts)
-  ttOwner, ttBuild, ttOpts = owner, build, opts or {}
+  shownOwner, shownBuild, shownOptions = owner, build, opts or {}
   StopTooltipEvents()
   DrawTooltip()
-  if ttOpts.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
-  if ttOpts.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
+  if shownOptions.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
+  if shownOptions.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
 end
 
 -- Redraw now (after a click changed what it says), if owner's tooltip is still up
 ---@param owner Frame
 function Tooltip.Refresh(owner)
-  if ttOwner == owner and GameTooltip:IsOwned(owner) then DrawTooltip() end
+  if shownOwner == owner and GameTooltip:IsOwned(owner) then DrawTooltip() end
 end
 
 -- Hides the tooltip, whoever's it is
 function Tooltip.Hide()
-  ttOwner, ttBuild = nil, nil
+  shownOwner, shownBuild = nil, nil
   StopTooltipEvents()
   GameTooltip_Hide()
+end
+
+-- A tooltip line that wraps when it's long, in a theme color (default the text color). A short line that
+-- never wraps can go straight to tooltip:AddLine(text, Theme.Color(role)).
+---@param tooltip GameTooltip
+---@param text string
+---@param role RoboTools.ColorRole|"positive"|"negative"|nil
+function Tooltip.AddWrapped(tooltip, text, role)
+  local r, g, b = Theme.RGB(role or "text")
+  tooltip:AddLine(text, r, g, b, true)
 end
 
 -- ============================================================================
@@ -71,7 +84,6 @@ end
 local UI = {}
 Core.UI = UI
 UI.BACKDROP_TEMPLATE = BackdropTemplateMixin and "BackdropTemplate" or nil
-local Theme = Core.Theme
 local SIZE = Theme.SIZE
 
 -- The width a list gets inside a window `width` wide: padding on the left, the scrollbar's gutter on the right
@@ -102,47 +114,53 @@ function UI.Opacity()
   return Core.Config.PANEL_OPACITY
 end
 
--- A filled rounded rectangle on f's BACKGROUND layer, `inset` from f's edges, like TSM's rounded boxes.
--- WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
--- see-through color stays even). rr:SetRadius(r), rr:SetColor(r, g, b, a), rr:SetShown(v).
+-- A filled rounded rectangle on a frame's BACKGROUND layer, `inset` from the frame's edges, like TSM's rounded
+-- boxes. WoW has no rounded-rect texture, so it's 4 quarter-circle corners and 3 bands that never overlap (a
+-- see-through color stays even). roundRect:SetRadius(radius), :SetColor(r, g, b, a), :SetShown(shown).
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle, part of the game
-local CORNERS = { -- point, texcoords of that quarter of the circle, x / y direction into the frame
-  { "TOPLEFT", 0, 0.5, 0, 0.5, 1, -1 }, { "TOPRIGHT", 0.5, 1, 0, 0.5, -1, -1 },
-  { "BOTTOMLEFT", 0, 0.5, 0.5, 1, 1, 1 }, { "BOTTOMRIGHT", 0.5, 1, 0.5, 1, -1, 1 },
+-- Each corner: the frame point it sits on, the quarter of the circle texture it shows (left / right / top /
+-- bottom, 0 to 1), and which way x and y run from that point into the frame (1 or -1)
+local CORNERS = {
+  { point = "TOPLEFT", left = 0, right = 0.5, top = 0, bottom = 0.5, intoX = 1, intoY = -1 },
+  { point = "TOPRIGHT", left = 0.5, right = 1, top = 0, bottom = 0.5, intoX = -1, intoY = -1 },
+  { point = "BOTTOMLEFT", left = 0, right = 0.5, top = 0.5, bottom = 1, intoX = 1, intoY = 1 },
+  { point = "BOTTOMRIGHT", left = 0.5, right = 1, top = 0.5, bottom = 1, intoX = -1, intoY = 1 },
 }
+local OUTER_SUBLEVEL, INNER_SUBLEVEL = -8, -7 -- draw order on the BACKGROUND layer: the outline under the fill
 
 local RoundRect = {}
 RoundRect.__index = RoundRect
 
-local function NewRoundRect(f, sublevel, inset)
-  local rr = setmetatable({ f = f, inset = inset, corners = {}, bands = {} }, RoundRect)
-  for i, c in ipairs(CORNERS) do
-    local t = f:CreateTexture(nil, "BACKGROUND", nil, sublevel)
-    t:SetTexture(CIRCLE)
-    t:SetTexCoord(c[2], c[3], c[4], c[5])
-    t:SetPoint(c[1], f, c[1], c[6] * inset, c[7] * inset)
-    rr.corners[i] = t
+local function NewRoundRect(frame, sublevel, inset)
+  local roundRect = setmetatable({ frame = frame, inset = inset, corners = {}, bands = {} }, RoundRect)
+  for index, corner in ipairs(CORNERS) do
+    local texture = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    texture:SetTexture(CIRCLE)
+    texture:SetTexCoord(corner.left, corner.right, corner.top, corner.bottom)
+    texture:SetPoint(corner.point, frame, corner.point, corner.intoX * inset, corner.intoY * inset)
+    roundRect.corners[index] = texture
   end
-  for i = 1, 3 do rr.bands[i] = f:CreateTexture(nil, "BACKGROUND", nil, sublevel) end
-  return rr
+  -- bands: 1 = between the top corners, 2 = between the bottom corners, 3 = the full-width middle
+  for index = 1, 3 do roundRect.bands[index] = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel) end
+  return roundRect
 end
 
----@param r number
-function RoundRect:SetRadius(r)
-  if self.radius == r then return end
-  self.radius = r
-  local f, i = self.f, self.inset
-  for _, t in ipairs(self.corners) do t:SetSize(r, r) end
+---@param radius number
+function RoundRect:SetRadius(radius)
+  if self.radius == radius then return end
+  self.radius = radius
+  local frame, inset = self.frame, self.inset
+  for _, corner in ipairs(self.corners) do corner:SetSize(radius, radius) end
   local top, bottom, middle = self.bands[1], self.bands[2], self.bands[3]
   top:ClearAllPoints()
-  top:SetPoint("TOPLEFT", f, "TOPLEFT", i + r, -i)
-  top:SetPoint("BOTTOMRIGHT", f, "TOPRIGHT", -i - r, -i - r)
+  top:SetPoint("TOPLEFT", frame, "TOPLEFT", inset + radius, -inset)
+  top:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -inset - radius, -inset - radius)
   bottom:ClearAllPoints()
-  bottom:SetPoint("TOPLEFT", f, "BOTTOMLEFT", i + r, i + r)
-  bottom:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i - r, i)
+  bottom:SetPoint("TOPLEFT", frame, "BOTTOMLEFT", inset + radius, inset + radius)
+  bottom:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset - radius, inset)
   middle:ClearAllPoints()
-  middle:SetPoint("TOPLEFT", f, "TOPLEFT", i, -i - r)
-  middle:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -i, i + r)
+  middle:SetPoint("TOPLEFT", frame, "TOPLEFT", inset, -inset - radius)
+  middle:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -inset, inset + radius)
 end
 
 -- self.square = { TOPRIGHT = true, ... }: those corners are drawn square (where two boxes join)
@@ -151,114 +169,117 @@ end
 ---@param b number
 ---@param a number|nil
 function RoundRect:SetColor(r, g, b, a)
-  for i, t in ipairs(self.corners) do
-    local c = CORNERS[i]
-    if self.square and self.square[c[1]] then
-      t:SetVertexColor(1, 1, 1, 1)
-      t:SetColorTexture(r, g, b, a)
+  for index, texture in ipairs(self.corners) do
+    local corner = CORNERS[index]
+    if self.square and self.square[corner.point] then
+      texture:SetVertexColor(1, 1, 1, 1)
+      texture:SetColorTexture(r, g, b, a)
     else
-      t:SetTexture(CIRCLE)
-      t:SetTexCoord(c[2], c[3], c[4], c[5])
-      t:SetVertexColor(r, g, b, a)
+      texture:SetTexture(CIRCLE)
+      texture:SetTexCoord(corner.left, corner.right, corner.top, corner.bottom)
+      texture:SetVertexColor(r, g, b, a)
     end
   end
-  for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
+  for _, band in ipairs(self.bands) do band:SetColorTexture(r, g, b, a) end
 end
 
 ---@param shown boolean
 function RoundRect:SetShown(shown)
-  for _, t in ipairs(self.corners) do t:SetShown(shown) end
-  for _, t in ipairs(self.bands) do t:SetShown(shown) end
+  for _, corner in ipairs(self.corners) do corner:SetShown(shown) end
+  for _, band in ipairs(self.bands) do band:SetShown(shown) end
 end
 
-local function ApplyBox(f, box)
-  local rr = f.rtRound
-  if not rr then
-    rr = { outer = NewRoundRect(f, -8, 0), inner = NewRoundRect(f, -7, 1) }
-    f.rtRound = rr
+-- Draws (or redraws) a frame's box. frame.rtRound = { outer, inner }: two rounded rectangles, the inner one
+-- 1px inside the outer, so an outlined box is the outline color with the fill on top of it.
+local function ApplyBox(frame, box)
+  local rounded = frame.rtRound
+  if not rounded then
+    rounded = { outer = NewRoundRect(frame, OUTER_SUBLEVEL, 0), inner = NewRoundRect(frame, INNER_SUBLEVEL, 1) }
+    frame.rtRound = rounded
   end
   local r, g, b = Theme.Color(box.fill)
-  rr.outer.square, rr.inner.square = box.square, box.square
-  rr.outer:SetRadius(box.radius)
-  rr.outer:SetShown(true)
+  rounded.outer.square, rounded.inner.square = box.square, box.square
+  rounded.outer:SetRadius(box.radius)
+  rounded.outer:SetShown(true)
   if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
-    rr.outer:SetColor(Theme.Color(box.edge))
-    rr.inner:SetRadius(box.radius - 1)
-    rr.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
-    rr.inner:SetShown(true)
+    rounded.outer:SetColor(Theme.Color(box.edge))
+    rounded.inner:SetRadius(box.radius - 1)
+    rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
+    rounded.inner:SetShown(true)
   else
-    rr.outer:SetColor(r, g, b, box.alpha)
-    rr.inner:SetShown(false)
+    rounded.outer:SetColor(r, g, b, box.alpha)
+    rounded.inner:SetShown(false)
   end
 end
 Theme.ApplyBoxes = function()
-  for f, box in pairs(Theme.boxes) do ApplyBox(f, box) end
+  for frame, box in pairs(Theme.boxes) do ApplyBox(frame, box) end
 end
 
 -- A box in the theme's look: TSM-style rounded corners (radius, default 4) filled with the theme's
 -- `fill` color (default the window background) at `alpha`, with a 1px rounded outline in `edge` (default
 -- the border color; false = no outline, like TSM's windows). square = { TOPRIGHT = true, ... } keeps those
 -- corners square (where two boxes join). Follows theme changes (Core.Theme.Refresh).
----@param f Frame
+---@param frame Frame
 ---@param alpha number 0 to 1
 ---@param fill RoboTools.ColorRole|nil
 ---@param edge RoboTools.ColorRole|false|nil
 ---@param radius number|nil
 ---@param square table<string, boolean>|nil
-function UI.Box(f, alpha, fill, edge, radius, square)
-  if not f.SetBackdrop then return end
+function UI.Box(frame, alpha, fill, edge, radius, square)
+  if not frame.SetBackdrop then return end
   if edge == nil then edge = "border" end
   local box = {
     alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square,
   }
-  Theme.boxes[f] = box
-  ApplyBox(f, box)
+  Theme.boxes[frame] = box
+  ApplyBox(frame, box)
 end
 
 -- The named looks, so every window of a kind matches (use these, not UI.Box with your own numbers):
 -- A window (a side panel, the bags): the player's Window background opacity, no outline, like TSM's windows.
 -- square = the corners to keep square where another box joins it.
----@param f Frame
+---@param frame Frame
 ---@param square table<string, boolean>|nil
-function UI.WindowBox(f, square)
-  UI.Box(f, UI.Opacity(), "bg", false, SIZE.windowRadius, square)
+function UI.WindowBox(frame, square)
+  UI.Box(frame, UI.Opacity(), "bg", false, SIZE.windowRadius, square)
 end
 
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
----@param f Frame
-function UI.PopupBox(f)
-  UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.windowRadius)
+---@param frame Frame
+function UI.PopupBox(frame)
+  UI.Box(frame, Theme.POPUP_ALPHA, "bg", "border", SIZE.windowRadius)
 end
 
 -- A menu that drops out of a control: like a popup, with a control's smaller corners
----@param f Frame
-function UI.MenuBox(f)
-  UI.Box(f, Theme.POPUP_ALPHA, "bg", "border", SIZE.radius)
+---@param frame Frame
+function UI.MenuBox(frame)
+  UI.Box(frame, Theme.POPUP_ALPHA, "bg", "border", SIZE.radius)
 end
 
 -- An input (a search box, the box around editable text): the control color, outlined
----@param f Frame
-function UI.InputBox(f)
-  UI.Box(f, 1, "box", "border", SIZE.radius)
+---@param frame Frame
+function UI.InputBox(frame)
+  UI.Box(frame, 1, "box", "border", SIZE.radius)
 end
 
 -- A row's hover highlight: a fill in the theme's hover color behind its text, like TSM's lists. Make it
--- once (row.hl), then UI.SetHover(row, true / false) from the row's OnEnter / OnLeave.
+-- once (row.hoverFill), then UI.SetHover(row, true / false) from the row's OnEnter / OnLeave.
 ---@param row Frame
 ---@return Texture
 function UI.HoverFill(row)
-  local hl = row:CreateTexture(nil, "BACKGROUND")
-  hl:SetAllPoints()
-  hl:Hide()
-  row.hl = hl
-  return hl
+  local fill = row:CreateTexture(nil, "BACKGROUND")
+  fill:SetAllPoints()
+  fill:Hide()
+  row.hoverFill = fill
+  return fill
 end
 
 ---@param row Frame a row UI.HoverFill was called on
----@param on boolean
-function UI.SetHover(row, on)
-  if on then row.hl:SetColorTexture(Theme.Color("boxHigh")) end -- read each time, so it follows the theme
-  row.hl:SetShown(on and true or false)
+---@param hovered boolean
+function UI.SetHover(row, hovered)
+  -- (the color is read each time, so it follows the theme)
+  if hovered then row.hoverFill:SetColorTexture(Theme.Color("boxHigh")) end
+  row.hoverFill:SetShown(hovered and true or false)
 end
 
 -- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
@@ -273,25 +294,25 @@ end
 function UI.Button(parent, width, height, template)
   local templates = UI.BACKDROP_TEMPLATE
   if template then templates = templates and (templates .. "," .. template) or template end
-  local b = CreateFrame("Button", nil, parent, templates)
-  b:SetSize(width, height or SIZE.button)
-  local label = b:CreateFontString(nil, "ARTWORK")
+  local button = CreateFrame("Button", nil, parent, templates)
+  button:SetSize(width, height or SIZE.button)
+  local label = button:CreateFontString(nil, "ARTWORK")
   Theme.Text(label, "title")
   label:SetPoint("CENTER", 0, 0)
-  b:SetFontString(label)
-  b.label = label
-  local function Paint(hover)
-    local enabled = b:IsEnabled()
-    UI.Box(b, 1, hover and enabled and "boxHigh" or "box", "border")
+  button:SetFontString(label)
+  button.label = label
+  local function Paint(hovered)
+    local enabled = button:IsEnabled()
+    UI.Box(button, 1, hovered and enabled and "boxHigh" or "box", "border")
     label:SetTextColor(Theme.Color(enabled and "text" or "textDim"))
   end
-  b:SetScript("OnEnter", function() Paint(true) end)
-  b:SetScript("OnLeave", function() Paint(false) end)
-  b:SetScript("OnEnable", function() Paint(false) end)
-  b:SetScript("OnDisable", function() Paint(false) end)
+  button:SetScript("OnEnter", function() Paint(true) end)
+  button:SetScript("OnLeave", function() Paint(false) end)
+  button:SetScript("OnEnable", function() Paint(false) end)
+  button:SetScript("OnDisable", function() Paint(false) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
-  return b
+  return button
 end
 
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
@@ -316,25 +337,24 @@ local ICON_SHEET_SIZE = 256
 ---@param module RoboTools.Module|nil
 ---@return Button
 function UI.IconButton(parent, size, icon, tip, tipText, module)
-  local b = UI.Button(parent, size, size)
-  b.icon = b:CreateTexture(nil, "ARTWORK")
-  b.icon:SetPoint("CENTER")
-  UI.SetIcon(b.icon, icon, "textDim")
-  b:HookScript("OnEnter", function(self)
+  local button = UI.Button(parent, size, size)
+  button.icon = button:CreateTexture(nil, "ARTWORK")
+  button.icon:SetPoint("CENTER")
+  UI.SetIcon(button.icon, icon, "textDim")
+  button:HookScript("OnEnter", function(self)
     self.icon:SetVertexColor(Theme.Color("text"))
     if tip then
-      Core.Tooltip.Show(self, function(tt)
-        tt:AddLine(tip, Theme.Color("accent"))
-        local r, g, bl = Theme.Color("text")
-        if tipText then tt:AddLine(tipText, r, g, bl, true) end
+      Tooltip.Show(self, function(tooltip)
+        tooltip:AddLine(tip, Theme.Color("accent"))
+        if tipText then Tooltip.AddWrapped(tooltip, tipText) end
       end, { module = module })
     end
   end)
-  b:HookScript("OnLeave", function(self)
+  button:HookScript("OnLeave", function(self)
     self.icon:SetVertexColor(Theme.Color("textDim"))
-    if tip then Core.Tooltip.Hide() end
+    if tip then Tooltip.Hide() end
   end)
-  return b
+  return button
 end
 
 -- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
@@ -347,65 +367,68 @@ end
 ---@param size number|nil
 ---@return Button
 function UI.CloseButton(parent, onClose, module, context, size)
-  local b = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
-  b:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
-  return b
+  local button = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
+  button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
+  return button
 end
 
 -- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
--- changes (Core.Theme.Refresh). tex.icon = the icon's name.
-local icons = setmetatable({}, { __mode = "k" }) -- texture -> its role
----@param tex Texture
+-- changes (Core.Theme.Refresh). texture.icon = the icon's name.
+local iconRoles = setmetatable({}, { __mode = "k" }) -- texture -> the role it's tinted in
+---@param texture Texture
 ---@param name string a UI.ICONS name
 ---@param role RoboTools.ColorRole|nil
-function UI.SetIcon(tex, name, role)
-  local c = UI.ICONS[name]
-  tex:SetTexture(UI.ICON_FILE)
+function UI.SetIcon(texture, name, role)
+  local left, right, top, bottom = unpack(UI.ICONS[name])
   local sheet = ICON_SHEET_SIZE
-  tex:SetTexCoord(c[1] / sheet, c[2] / sheet, c[3] / sheet, c[4] / sheet)
-  tex:SetSize(SIZE.icon, SIZE.icon)
-  tex.icon = name
-  icons[tex] = role or "text"
-  tex:SetVertexColor(Theme.Color(icons[tex]))
+  texture:SetTexture(UI.ICON_FILE)
+  texture:SetTexCoord(left / sheet, right / sheet, top / sheet, bottom / sheet)
+  texture:SetSize(SIZE.icon, SIZE.icon)
+  texture.icon = name
+  iconRoles[texture] = role or "text"
+  texture:SetVertexColor(Theme.Color(iconRoles[texture]))
 end
 Theme.OnRefresh(function()
-  for tex, role in pairs(icons) do tex:SetVertexColor(Theme.Color(role)) end
+  for texture, role in pairs(iconRoles) do texture:SetVertexColor(Theme.Color(role)) end
 end)
 
 -- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
 -- (TSM's checkmark on the choice). A pick, a click anywhere else, or hiding the box closes it.
 -- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
 -- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
-local DD_ROW_H = SIZE.button
+local DROPDOWN_WIDTH = 120 -- unless opts.width says otherwise
+local DROPDOWN_ROW_HEIGHT = SIZE.button
+local MENU_EDGE = 4 -- a dropdown menu's edge to its rows
 ---@param parent Frame
 ---@param opts table
 ---@return Button
 function UI.Dropdown(parent, opts)
-  local dd = UI.Button(parent, opts.width or 120)
-  dd.items = opts.items
-  dd.label:ClearAllPoints()
-  dd.label:SetPoint("LEFT", dd, "LEFT", 8, 0)
-  dd.label:SetPoint("RIGHT", dd, "RIGHT", -24, 0)
-  dd.label:SetJustifyH("LEFT")
-  dd.caret = dd:CreateTexture(nil, "ARTWORK")
-  dd.caret:SetPoint("RIGHT", dd, "RIGHT", -6, 0)
-  UI.SetIcon(dd.caret, "caretDown", "textDim")
+  local dropdown = UI.Button(parent, opts.width or DROPDOWN_WIDTH)
+  dropdown.items = opts.items
+  dropdown.label:ClearAllPoints()
+  dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
+  dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)
+  dropdown.label:SetJustifyH("LEFT")
+  dropdown.caret = dropdown:CreateTexture(nil, "ARTWORK")
+  dropdown.caret:SetPoint("RIGHT", dropdown, "RIGHT", -6, 0)
+  UI.SetIcon(dropdown.caret, "caretDown", "textDim")
 
-  local menu = CreateFrame("Frame", nil, dd, UI.BACKDROP_TEMPLATE)
-  dd.menu = menu
+  local menu = CreateFrame("Frame", nil, dropdown, UI.BACKDROP_TEMPLATE)
+  dropdown.menu = menu
   menu:SetFrameStrata("FULLSCREEN_DIALOG")
-  menu:SetPoint("TOPLEFT", dd, "BOTTOMLEFT", 0, -2)
-  menu:SetPoint("TOPRIGHT", dd, "BOTTOMRIGHT", 0, -2)
-  menu:SetHeight(#opts.items * DD_ROW_H + 8)
+  menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -2)
+  menu:SetPoint("TOPRIGHT", dropdown, "BOTTOMRIGHT", 0, -2)
+  menu:SetHeight(#opts.items * DROPDOWN_ROW_HEIGHT + 2 * MENU_EDGE)
   menu:EnableMouse(true)
   menu:Hide()
   UI.MenuBox(menu)
   menu.rows = {}
-  for i, item in ipairs(opts.items) do
+  for index, item in ipairs(opts.items) do
     local row = CreateFrame("Button", nil, menu)
-    row:SetHeight(DD_ROW_H)
-    row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - (i - 1) * DD_ROW_H)
-    row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -4, -4 - (i - 1) * DD_ROW_H)
+    local rowTop = -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT
+    row:SetHeight(DROPDOWN_ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, rowTop)
+    row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE, rowTop)
     row.key = item.key
     UI.HoverFill(row)
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -416,18 +439,18 @@ function UI.Dropdown(parent, opts)
     UI.SetIcon(row.check, "check", "accent")
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    row:SetScript("OnClick", function(self) dd:Pick(self.key) end)
-    menu.rows[i] = row
+    row:SetScript("OnClick", function(self) dropdown:Pick(self.key) end)
+    menu.rows[index] = row
   end
 
-  function dd:Refresh()
+  function dropdown:Refresh()
     local current = opts.get()
     for _, item in ipairs(opts.items) do
       if item.key == current then self:SetText(item.label) end
     end
     for _, row in ipairs(menu.rows) do row.check:SetShown(row.key == current) end
   end
-  function dd:Pick(key)
+  function dropdown:Pick(key)
     menu:Hide()
     Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key)
     self:Refresh()
@@ -436,16 +459,16 @@ function UI.Dropdown(parent, opts)
   menu:SetScript("OnShow", function()
     -- A click anywhere else closes it (the click that opened it was already down)
     Core.RegisterEvent(menu, "GLOBAL_MOUSE_DOWN", function()
-      if not (menu:IsMouseOver() or dd:IsMouseOver()) then Close() end
+      if not (menu:IsMouseOver() or dropdown:IsMouseOver()) then Close() end
     end, "closing a dropdown")
   end)
   menu:SetScript("OnHide", function() Core.UnregisterEvent(menu, "GLOBAL_MOUSE_DOWN") end)
-  dd:SetScript("OnClick", function()
-    if menu:IsShown() then Close() else dd:Refresh() menu:Show() end
+  dropdown:SetScript("OnClick", function()
+    if menu:IsShown() then Close() else dropdown:Refresh() menu:Show() end
   end)
-  dd:SetScript("OnHide", Close)
-  dd:Refresh()
-  return dd
+  dropdown:SetScript("OnHide", Close)
+  dropdown:Refresh()
+  return dropdown
 end
 
 -- A TSM-style search box: a rounded input with TSM's search icon, a dim hint while it's empty and an x that
@@ -478,13 +501,13 @@ function UI.SearchBox(parent, opts)
   local clear = CreateFrame("Button", nil, box)
   clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
   clear:SetPoint("RIGHT", box, "RIGHT", -6, 0)
-  clear.tex = clear:CreateTexture(nil, "ARTWORK")
-  clear.tex:SetPoint("CENTER")
-  UI.SetIcon(clear.tex, "close", "textDim")
+  clear.texture = clear:CreateTexture(nil, "ARTWORK")
+  clear.texture:SetPoint("CENTER")
+  UI.SetIcon(clear.texture, "close", "textDim")
   clear:Hide()
   box.clear = clear
 
-  local function Sync() -- the hint shows while it's empty, the x while it isn't
+  local function ShowHintOrClear() -- the hint shows while it's empty, the x while it isn't
     local empty = (box:GetText() or "") == ""
     box.hint:SetShown(empty)
     clear:SetShown(not empty)
@@ -495,11 +518,11 @@ function UI.SearchBox(parent, opts)
   end
   function box:SetSearch(text)
     self:SetText(text or "")
-    Sync()
+    ShowHintOrClear()
   end
-  box:SetScript("OnTextChanged", function(_, user)
-    Sync()
-    if user then Changed() end
+  box:SetScript("OnTextChanged", function(_, typedByPlayer) -- (false when our own SetText changed it)
+    ShowHintOrClear()
+    if typedByPlayer then Changed() end
   end)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   clear:SetScript("OnClick", function()
@@ -509,28 +532,31 @@ function UI.SearchBox(parent, opts)
   return box
 end
 
--- Scrollbar only when the list (scroll.contentH) is taller than the space it has, with a thumb as long
+local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows; px per wheel notch
+local MIN_THUMB_HEIGHT = 20 -- however long the list, the thumb stays big enough to grab
+
+-- Scrollbar only when the list (scroll.contentHeight) is taller than the space it has, with a thumb as long
 -- as the share of the list you can see. Checked on every list update and whenever the scroll area
 -- resizes or shows. Height 0 = not laid out yet; OnSizeChanged rechecks.
----@param sf ScrollFrame one made by UI.ScrollList
-function UI.FitScrollBar(sf)
-  local sb, h = sf.ScrollBar, sf:GetHeight()
-  if type(sb) ~= "table" or type(h) ~= "number" or h <= 0 then return end
-  local content = sf.contentH or 0
-  local overflow = content > h + 1
-  sb:SetShown(overflow)
-  if not overflow then
-    sf:SetVerticalScroll(0)
+---@param scroll ScrollFrame one made by UI.ScrollList
+function UI.FitScrollBar(scroll)
+  local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
+  if type(bar) ~= "table" or type(viewHeight) ~= "number" or viewHeight <= 0 then return end
+  local contentHeight = scroll.contentHeight or 0
+  local overflows = contentHeight > viewHeight + 1
+  bar:SetShown(overflows)
+  if not overflows then
+    scroll:SetVerticalScroll(0)
     return
   end
-  local range = content - h
-  sb:SetMinMaxValues(0, range)
-  if sb.thumb then sb.thumb:SetHeight(math.max(20, h * h / content)) end
-  local v = sb:GetValue()
-  if type(v) == "number" and v > range then sb:SetValue(range) end
+  local scrollRange = contentHeight - viewHeight
+  bar:SetMinMaxValues(0, scrollRange)
+  if bar.thumb then
+    bar.thumb:SetHeight(math.max(MIN_THUMB_HEIGHT, viewHeight * viewHeight / contentHeight))
+  end
+  local scrolled = bar:GetValue()
+  if type(scrolled) == "number" and scrolled > scrollRange then bar:SetValue(scrollRange) end
 end
-
-local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows
 
 -- A scroll frame with a `width`-wide child for rows. The caller anchors the scroll frame and leaves
 -- Theme.SIZE.gutter on its right for the scrollbar (UI.ListWidth works the width out). TSM-style scrollbar:
@@ -553,26 +579,26 @@ function UI.ScrollList(parent, width)
   bar:SetValueStep(1)
   if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
   local thumb = bar:CreateTexture(nil, "OVERLAY")
-  thumb:SetSize(SCROLLBAR_WIDTH, 20)
+  thumb:SetSize(SCROLLBAR_WIDTH, MIN_THUMB_HEIGHT)
   bar:SetThumbTexture(thumb)
   bar.thumb = thumb
-  local function Paint(hover)
-    thumb:SetColorTexture(Theme.Color(hover and "textDim" or "outline"))
+  local function Paint(hovered)
+    thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
   end
   bar:SetScript("OnEnter", function() Paint(true) end)
   bar:SetScript("OnLeave", function() Paint(false) end)
-  bar:SetScript("OnValueChanged", function(_, v) scroll:SetVerticalScroll(v) end)
+  bar:SetScript("OnValueChanged", function(_, scrolled) scroll:SetVerticalScroll(scrolled) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   bar:Hide()
   scroll.ScrollBar = bar
 
   scroll:EnableMouseWheel(true)
-  scroll:SetScript("OnMouseWheel", function(self, delta)
-    local sb = self.ScrollBar
-    if not sb:IsShown() then return end
-    local _, max = sb:GetMinMaxValues()
-    sb:SetValue(math.min(math.max(sb:GetValue() - delta * SCROLL_STEP, 0), max or 0))
+  scroll:SetScript("OnMouseWheel", function(_, wheelDirection) -- 1 = wheel up, -1 = wheel down
+    if not bar:IsShown() then return end
+    local _, scrollRange = bar:GetMinMaxValues()
+    local target = bar:GetValue() - wheelDirection * SCROLL_STEP
+    bar:SetValue(math.min(math.max(target, 0), scrollRange or 0))
   end)
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
@@ -582,10 +608,10 @@ end
 -- Content height of a list, then show or hide its scrollbar
 ---@param scroll ScrollFrame
 ---@param child Frame
----@param h number
-function UI.SetListHeight(scroll, child, h)
-  child:SetHeight(math.max(h, 1))
-  scroll.contentH = h
+---@param height number
+function UI.SetListHeight(scroll, child, height)
+  child:SetHeight(math.max(height, 1))
+  scroll.contentHeight = height
   UI.FitScrollBar(scroll)
 end
 
@@ -597,25 +623,24 @@ end
 ---@param module RoboTools.Module|nil
 ---@return Button
 function UI.GlyphButton(parent, size, tipText, module)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(size, size)
-  b.glyph = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
-  b.glyph:SetPoint("CENTER", 0, 1)
-  b:SetScript("OnEnter", function(self)
+  local button = CreateFrame("Button", nil, parent)
+  button:SetSize(size, size)
+  button.glyph = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
+  button.glyph:SetPoint("CENTER", 0, 1)
+  button:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(Theme.Color("text"))
     if tipText then
-      Tooltip.Show(self, function(tt)
-        local r, g, bl = Theme.Color("text")
-        tt:AddLine(tipText(self), r, g, bl, true)
-      end, { module = module })
+      Tooltip.Show(self, function(tooltip) Tooltip.AddWrapped(tooltip, tipText(self)) end, { module = module })
     end
   end)
-  b:SetScript("OnLeave", function(self)
+  button:SetScript("OnLeave", function(self)
     Theme.Text(self.glyph, "action")
     Tooltip.Hide()
   end)
-  return b
+  return button
 end
+
+local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its + / - button
 
 -- List row: icon, no-wrap text, and a right-aligned count the text can't push out of view.
 -- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
@@ -634,17 +659,17 @@ function UI.ListRow(parent, width, height, opts)
   row:SetSize(width, height)
   if opts.highlight then UI.HoverFill(row) end
   row:SetScript("OnEnter", function(self)
-    if self.hl then UI.SetHover(self, true) end
+    if self.hoverFill then UI.SetHover(self, true) end
     if self.onEnter then self.onEnter(self) end
   end)
   row:SetScript("OnLeave", function(self)
-    if self.hl then UI.SetHover(self, false) end
+    if self.hoverFill then UI.SetHover(self, false) end
     if self.onLeave then self.onLeave(self) end
   end)
   row.icon = row:CreateTexture(nil, "ARTWORK")
-  row.icon:SetSize(16, 16)
+  row.icon:SetSize(ROW_ICON_SIZE, ROW_ICON_SIZE)
   if opts.action then
-    row.action = UI.GlyphButton(row, 18, opts.actionTip, opts.module)
+    row.action = UI.GlyphButton(row, ROW_ACTION_SIZE, opts.actionTip, opts.module)
     row.action.row = row
     row.action:SetPoint("LEFT", 0, 0)
     row.icon:SetPoint("LEFT", row.action, "RIGHT", 2, 0)
@@ -663,7 +688,7 @@ end
 
 -- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
 -- as tall as that header, so its < / > lines up with the X (side panels dock top to top with TSM's window).
-local TOGGLE_W, TOGGLE_H = 18, 40
+local TOGGLE_WIDTH, TOGGLE_HEIGHT = 18, 40
 
 -- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
 -- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
@@ -675,7 +700,7 @@ local TOGGLE_W, TOGGLE_H = 18, 40
 ---@return Button
 function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
-  toggle:SetSize(TOGGLE_W, TOGGLE_H) -- placed by UI.ApplyCollapsed
+  toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT) -- placed by UI.ApplyCollapsed
   toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
   toggle.glyph:SetPoint("CENTER", 0, 0)
   toggle:SetScript("OnClick", function(self)
@@ -684,7 +709,8 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   end)
   toggle:SetScript("OnEnter", function(self)
     self.glyph:SetTextColor(Theme.Color("accent"))
-    Tooltip.Show(self, function(tt) tt:AddLine(tipText(), Theme.Color("accent")) end, { module = module })
+    Tooltip.Show(self, function(tooltip) tooltip:AddLine(tipText(), Theme.Color("accent")) end,
+      { module = module })
   end)
   toggle:SetScript("OnLeave", function(self)
     Theme.Text(self.glyph, "glyph")
@@ -696,63 +722,66 @@ end
 -- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
 -- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
 -- < collapses, > expands.
----@param f Frame the window
+---@param window Frame
 ---@param body Frame everything in it but the toggle
 ---@param toggle Button from UI.CollapseToggle
 ---@param collapsed boolean
 ---@param width number
 ---@param stripWidth number
-function UI.ApplyCollapsed(f, body, toggle, collapsed, width, stripWidth)
-  f:SetWidth(collapsed and stripWidth or width)
+function UI.ApplyCollapsed(window, body, toggle, collapsed, width, stripWidth)
+  window:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
   toggle.glyph:SetText(collapsed and ">" or "<")
-  toggle:SetSize(TOGGLE_W, TOGGLE_H)
+  toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT)
   toggle:ClearAllPoints()
   if collapsed then
-    toggle:SetPoint("TOP", f, "TOP", 0, 0)
+    toggle:SetPoint("TOP", window, "TOP", 0, 0)
   else
-    toggle:SetPoint("TOPLEFT", f, "TOPRIGHT", 0, 0)
+    toggle:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, 0)
   end
 end
 
--- Dock f to the right edge of target, top to bottom, so its height follows target's
----@param f Frame
+local DOCK_GAP = 2 -- between a docked window and the window it docks to
+local DOCK_LEVELS_ABOVE = 20 -- frame levels above the target, so the target's own children never cover it
+
+-- Dock a frame to the right edge of target, top to bottom, so its height follows target's
+---@param frame Frame
 ---@param target Frame
-function UI.DockRight(f, target)
-  f:ClearAllPoints()
-  f:SetPoint("TOPLEFT", target, "TOPRIGHT", 2, 0)
-  f:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", 2, 0)
-  f:SetFrameStrata(target:GetFrameStrata())
-  f:SetFrameLevel(target:GetFrameLevel() + 20)
+function UI.DockRight(frame, target)
+  frame:ClearAllPoints()
+  frame:SetPoint("TOPLEFT", target, "TOPRIGHT", DOCK_GAP, 0)
+  frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", DOCK_GAP, 0)
+  frame:SetFrameStrata(target:GetFrameStrata())
+  frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
 end
 
--- Run fn every `seconds` while f is shown. module + context ("updating the craft list") name it in
+-- Run fn every `seconds` while a frame is shown. module + context ("updating the craft list") name it in
 -- error messages; an error is logged once and chat hears about it once, not every tick.
----@param f Frame
+---@param frame Frame
 ---@param seconds number
 ---@param fn fun()
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
-function UI.Throttle(f, seconds, fn, module, context)
-  local elapsed = 0
-  f:SetScript("OnUpdate", function(_, dt)
-    elapsed = elapsed + dt
-    if elapsed < seconds then return end
-    elapsed = 0
+function UI.Throttle(frame, seconds, fn, module, context)
+  local waited = 0
+  frame:SetScript("OnUpdate", function(_, sinceLastFrame)
+    waited = waited + sinceLastFrame
+    if waited < seconds then return end
+    waited = 0
     Core.SafeCall(module, context or "updating its window", fn)
   end)
 end
 
 -- A TSM window that has no API callback (e.g. "MAILING"). Every TSM window registers itself
 -- in UISpecialFrames (so Esc closes it) and has a resize button.
----@param ui string TSM's name for the window ("MAILING")
+---@param tsmWindow string TSM's name for the window ("MAILING")
 ---@return Frame|nil
-function UI.FindTSMWindow(ui)
-  if not TSM.IsUIVisible(ui) then return end
+function UI.FindTSMWindow(tsmWindow)
+  if not TSM.IsUIVisible(tsmWindow) then return end
   for _, name in ipairs(UISpecialFrames) do
-    local f = _G[name]
-    if type(f) == "table" and f.resizeBtn and f.resizeIcon and f.IsShown and f:IsShown() then
-      return f
+    local frame = _G[name]
+    if type(frame) == "table" and frame.resizeBtn and frame.resizeIcon and frame.IsShown and frame:IsShown() then
+      return frame
     end
   end
 end
@@ -766,58 +795,59 @@ end
 -- collapsed state and opacity.
 -- ============================================================================
 
-local panels = {}
+local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
+local DEFAULT_STRIP_WIDTH = 24 -- a collapsed side panel, unless opts.stripWidth says otherwise
 
 ---@param opts table
 ---@return table panel { win, body, toggle, Layout, Dock }
 function UI.SidePanel(opts)
-  local p = { opts = opts }
+  local panel = { opts = opts }
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
   win:EnableMouse(true) -- don't click through to the world
   win:Hide()
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
-  p.win, p.body = win, body
+  panel.win, panel.body = win, body
 
   -- Like TSM's windows: 6px rounded corners and no outline. While open, the toggle is a tab joined to
   -- the window's top-right (those corners square, so they read as one shape) in the same background;
   -- collapsed it sits inside the strip with no background of its own.
   local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
-  function p:Layout()
+  function panel:Layout()
     local collapsed = opts.collapsed()
-    UI.ApplyCollapsed(win, body, p.toggle, collapsed, opts.width, opts.stripWidth or 24)
+    UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH)
     UI.WindowBox(win, not collapsed and JOIN_WINDOW or nil)
-    UI.Box(p.toggle, collapsed and 0 or UI.Opacity(), "bg", false, SIZE.windowRadius, JOIN_TAB)
+    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "bg", false, SIZE.windowRadius, JOIN_TAB)
   end
 
-  p.toggle = UI.CollapseToggle(win,
+  panel.toggle = UI.CollapseToggle(win,
     function() return (opts.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(opts.name) end,
     function()
       opts.setCollapsed(not opts.collapsed())
-      p:Layout()
+      panel:Layout()
       if opts.onToggle then opts.onToggle() end
     end, opts.module)
 
-  function p:Dock(target)
+  function panel:Dock(target)
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
       UI.DockRight(win, target)
       win:Show()
-      p:Layout()
+      panel:Layout()
     else
       win:Hide()
     end
   end
 
-  panels[#panels + 1] = p
-  p:Layout()
-  return p
+  sidePanels[#sidePanels + 1] = panel
+  panel:Layout()
+  return panel
 end
 
 -- After a shared look setting changed (opacity): re-apply it to every side panel
 function UI.RelayoutPanels()
-  for _, p in ipairs(panels) do p:Layout() end
+  for _, panel in ipairs(sidePanels) do panel:Layout() end
 end
 
 -- ============================================================================
@@ -872,54 +902,56 @@ end
 -- UI.ShowCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
 -- ============================================================================
 
+local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / opts.height say otherwise
 local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
+local TEXT_BOX_TOP = 54 -- the text box starts this far down, under the title and hint lines
 ---@param name string the window's global name
 ---@param opts table
 ---@return Frame win
 function UI.TextWindow(name, opts)
-  local width = opts.width or 620
-  local w = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  w:SetSize(width, opts.height or 420)
-  w:SetPoint("CENTER")
-  w:SetFrameStrata(opts.strata or "FULLSCREEN_DIALOG") -- above the options it's opened from
-  w:SetToplevel(true)
-  w:SetClampedToScreen(true)
-  w:EnableMouse(true)
-  w:SetMovable(true)
-  w:RegisterForDrag("LeftButton")
-  w:SetScript("OnDragStart", w.StartMoving)
-  w:SetScript("OnDragStop", w.StopMovingOrSizing)
-  UI.PopupBox(w)
+  local width = opts.width or TEXT_WINDOW_WIDTH
+  local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  win:SetSize(width, opts.height or TEXT_WINDOW_HEIGHT)
+  win:SetPoint("CENTER")
+  win:SetFrameStrata(opts.strata or "FULLSCREEN_DIALOG") -- above the options it's opened from
+  win:SetToplevel(true)
+  win:SetClampedToScreen(true)
+  win:EnableMouse(true)
+  win:SetMovable(true)
+  win:RegisterForDrag("LeftButton")
+  win:SetScript("OnDragStart", win.StartMoving)
+  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  UI.PopupBox(win)
   UI.CloseOnEscape(name)
 
-  w.close = UI.CloseButton(w, function() w:Hide() end, opts.module)
-  w.close:SetPoint("TOPRIGHT", w, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  w.title = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  w.title:SetPoint("TOPLEFT", w, "TOPLEFT", TEXT_EDGE, -TEXT_EDGE)
-  w.title:SetPoint("RIGHT", w.close, "LEFT", -SIZE.pad, 0)
-  w.title:SetJustifyH("LEFT")
-  w.title:SetWordWrap(false)
-  w.title:SetText(opts.title or "")
-  w.hint = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  w.hint:SetPoint("TOPLEFT", w.title, "BOTTOMLEFT", 0, -6)
-  w.hint:SetText(opts.hint or "")
+  win.close = UI.CloseButton(win, function() win:Hide() end, opts.module)
+  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  win.title:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -TEXT_EDGE)
+  win.title:SetPoint("RIGHT", win.close, "LEFT", -SIZE.pad, 0)
+  win.title:SetJustifyH("LEFT")
+  win.title:SetWordWrap(false)
+  win.title:SetText(opts.title or "")
+  win.hint = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  win.hint:SetPoint("TOPLEFT", win.title, "BOTTOMLEFT", 0, -6)
+  win.hint:SetText(opts.hint or "")
 
   -- The text sits in an input-style box; it scrolls with the wheel or the thin bar
-  local frame = CreateFrame("Frame", nil, w, UI.BACKDROP_TEMPLATE)
-  frame:SetPoint("TOPLEFT", w, "TOPLEFT", TEXT_EDGE, -54) -- under the title and hint lines
-  frame:SetPoint("BOTTOMRIGHT", w, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
-  UI.InputBox(frame)
-  local textW = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
-  local scroll = UI.ScrollList(frame, textW)
-  scroll:SetPoint("TOPLEFT", frame, "TOPLEFT", SIZE.pad, -6)
-  scroll:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -SIZE.gutter, 6)
+  local textFrame = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  textFrame:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -TEXT_BOX_TOP)
+  textFrame:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
+  UI.InputBox(textFrame)
+  local textWidth = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
+  local scroll = UI.ScrollList(textFrame, textWidth)
+  scroll:SetPoint("TOPLEFT", textFrame, "TOPLEFT", SIZE.pad, -6)
+  scroll:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
   -- The text box itself is what scrolls (the scroll frame's child, like the game's own scrolling text boxes):
   -- a multi-line box only draws and grows with its text there. Inside another holder frame it stays blank.
   local box = CreateFrame("EditBox", nil, scroll)
   box:SetMultiLine(true)
   box:SetAutoFocus(false)
   box:SetMaxLetters(0)
-  box:SetWidth(textW)
+  box:SetWidth(textWidth)
   scroll:SetScrollChild(box)
   local font = Theme.Font("text")
   if font then box:SetFontObject(font) end
@@ -928,42 +960,51 @@ function UI.TextWindow(name, opts)
   Paint()
   -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
   box:SetScript("OnSizeChanged", function(self)
-    scroll.contentH = self:GetHeight() or 0 -- (its height is the box's own business: only the scrollbar follows)
+    -- (its height is the box's own business: only the scrollbar follows)
+    scroll.contentHeight = self:GetHeight() or 0
     UI.FitScrollBar(scroll)
   end)
-  box:SetScript("OnCursorChanged", function(_, _, y, _, h)
-    local bar, view = scroll.ScrollBar, scroll:GetHeight()
-    if not (bar:IsShown() and type(y) == "number" and type(view) == "number") then return end
-    local top, now = -y, scroll:GetVerticalScroll()
-    if top < now then bar:SetValue(top) elseif top + (h or 0) > now + view then bar:SetValue(top + (h or 0) - view) end
+  -- cursorY = the cursor's top edge, counted down from the top of the text (0 or negative)
+  box:SetScript("OnCursorChanged", function(_, _, cursorY, _, cursorHeight)
+    local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
+    if not (bar:IsShown() and type(cursorY) == "number" and type(viewHeight) == "number") then return end
+    local cursorTop, cursorBottom = -cursorY, -cursorY + (cursorHeight or 0)
+    local scrolled = scroll:GetVerticalScroll()
+    if cursorTop < scrolled then
+      bar:SetValue(cursorTop)
+    elseif cursorBottom > scrolled + viewHeight then
+      bar:SetValue(cursorBottom - viewHeight)
+    end
   end)
-  box:SetScript("OnEscapePressed", function() w:Hide() end)
+  box:SetScript("OnEscapePressed", function() win:Hide() end)
   if opts.readOnly then
-    box:SetScript("OnTextChanged", function(self, user) if user then self:SetText(w.text or "") end end)
+    box:SetScript("OnTextChanged", function(self, typedByPlayer)
+      if typedByPlayer then self:SetText(win.text or "") end
+    end)
   end
   -- A click anywhere in the box puts the cursor in it
-  frame:EnableMouse(true)
-  frame:SetScript("OnMouseDown", function() box:SetFocus() end)
-  w.box, w.scroll = box, scroll
-  return w
+  textFrame:EnableMouse(true)
+  textFrame:SetScript("OnMouseDown", function() box:SetFocus() end)
+  win.box, win.scroll = box, scroll
+  return win
 end
 
-local copyWin
+local copyWindow
 ---@param title string
 ---@param text string
 ---@return Frame win
 function UI.ShowCopyWindow(title, text)
-  if not copyWin then
-    copyWin = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
+  if not copyWindow then
+    copyWindow = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
   end
-  copyWin.text = text
-  copyWin.title:SetText(title)
-  copyWin.box:SetText(text)
-  copyWin:Show()
-  copyWin:Raise()
-  copyWin.box:SetFocus()
-  copyWin.box:HighlightText()
-  return copyWin
+  copyWindow.text = text
+  copyWindow.title:SetText(title)
+  copyWindow.box:SetText(text)
+  copyWindow:Show()
+  copyWindow:Raise()
+  copyWindow.box:SetFocus()
+  copyWindow.box:HighlightText()
+  return copyWindow
 end
 
 -- ============================================================================
@@ -983,74 +1024,76 @@ end
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
 -- ============================================================================
 
-local TREE_INDENT, TREE_EXPANDER_W, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
+local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
+local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
 local TREE_GAP = 6 -- between the search box and the tree
-local TREE_SCROLL_W = 10 -- room on the tree's right for the thin scrollbar
+local TREE_SCROLLBAR_ROOM = 10 -- room on the tree's right for the thin scrollbar
 
 ---@param parent Frame
 ---@param opts table
 ---@return Frame tree
 function UI.GroupTree(parent, opts)
-  local module, rowH = opts.module, SIZE.tsmRow
-  local listW = opts.width - TREE_SCROLL_W
-  local listMax = (opts.maxRows or TREE_MAX_ROWS) * rowH
-  local t = CreateFrame("Frame", nil, parent)
-  t:SetWidth(opts.width)
-  t.rowPool, t.rows, t.collapsed, t.nodes, t.filter = {}, {}, {}, {}, ""
+  local module, rowHeight = opts.module, SIZE.tsmRow
+  local listWidth = opts.width - TREE_SCROLLBAR_ROOM
+  local maxListHeight = (opts.maxRows or TREE_MAX_ROWS) * rowHeight
+  local tree = CreateFrame("Frame", nil, parent)
+  tree:SetWidth(opts.width)
+  tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""
 
   local function Pick(path)
     Core.SafeCall(module, opts.context or "picking a TSM group", opts.onPick, path)
   end
 
-  local search = UI.SearchBox(t, { hint = "Search groups", module = module, context = "searching your groups",
+  local search = UI.SearchBox(tree, { hint = "Search groups", module = module, context = "searching your groups",
     onChange = function(text)
-      t.filter = text
-      t:Refresh()
+      tree.filter = text
+      tree:Refresh()
     end })
-  t.search = search
-  search:SetPoint("TOPLEFT", t, "TOPLEFT", 0, 0)
-  search:SetPoint("TOPRIGHT", t, "TOPRIGHT", 0, 0)
+  tree.search = search
+  search:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, 0)
+  search:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
   search:SetScript("OnEscapePressed", function(box)
     if opts.onEscape then
       Core.SafeCall(module, "closing the group list", opts.onEscape)
     else
       -- Like the bags' search: Esc empties the search and leaves the box (the tree shows every group again)
       box:SetSearch("")
-      t.filter = ""
-      t:Refresh()
+      tree.filter = ""
+      tree:Refresh()
       box:ClearFocus()
     end
   end)
   -- Enter picks the first match of what's typed. With nothing typed the first row is just the top of the
   -- whole tree, so Enter picks nothing then.
   search:SetScript("OnEnterPressed", function(box)
-    if strtrim(t.filter or "") == "" then
+    if strtrim(tree.filter or "") == "" then
       box:ClearFocus()
       return
     end
-    local first = t.rows[1]
-    if first then Pick(first.node.path) end
+    local firstMatch = tree.rows[1]
+    if firstMatch then Pick(firstMatch.node.path) end
   end)
 
-  t.scroll, t.child = UI.ScrollList(t, listW)
-  t.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -TREE_GAP)
-  t.scroll:SetWidth(listW)
-  t.empty = Theme.Text(t.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  t.empty:SetPoint("TOPLEFT", t.child, "TOPLEFT", 4, -6)
-  t.empty:SetWidth(listW - 10)
-  t.empty:SetJustifyH("LEFT")
+  tree.scroll, tree.child = UI.ScrollList(tree, listWidth)
+  tree.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -TREE_GAP)
+  tree.scroll:SetWidth(listWidth)
+  tree.empty = Theme.Text(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)
+  tree.empty:SetWidth(listWidth - 10)
+  tree.empty:SetJustifyH("LEFT")
 
-  local function Row(i)
-    local row = t.rowPool[i]
+  -- The index-th row button, made the first time it's needed and reused after
+  local function RowButton(index)
+    local row = tree.rowPool[index]
     if row then return row end
-    row = CreateFrame("Button", nil, t.child)
-    row:SetSize(listW, rowH)
+    row = CreateFrame("Button", nil, tree.child)
+    row:SetSize(listWidth, rowHeight)
     UI.HoverFill(row)
-    row.expander = CreateFrame("Button", nil, row)
-    row.expander:SetSize(TREE_EXPANDER_W, rowH)
+    row.expander = CreateFrame("Button", nil, row) -- the caret that opens / closes its subgroups
+    row.expander:SetSize(TREE_EXPANDER_WIDTH, rowHeight)
     row.expander.row = row
-    row.expander.tex = row.expander:CreateTexture(nil, "ARTWORK")
-    row.expander.tex:SetPoint("CENTER")
+    row.expander.texture = row.expander:CreateTexture(nil, "ARTWORK")
+    row.expander.texture:SetPoint("CENTER")
     row.check = row:CreateTexture(nil, "ARTWORK")
     row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     UI.SetIcon(row.check, "check", "accent")
@@ -1062,57 +1105,58 @@ function UI.GroupTree(parent, opts)
     row:SetScript("OnClick", function(self) Pick(self.node.path) end)
     row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
       local path = self.row.node.path
-      t.collapsed[path] = not t.collapsed[path] or nil
-      t:Refresh()
+      tree.collapsed[path] = not tree.collapsed[path] or nil
+      tree:Refresh()
     end))
-    t.rowPool[i] = row
+    tree.rowPool[index] = row
     return row
   end
 
   -- Redraws the tree for the current search and open / closed groups
-  function t:Refresh()
+  function tree:Refresh()
     local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
     self.rows = rows
     local searching = strtrim(self.filter or "") ~= ""
-    for i, r in ipairs(rows) do
-      local row = Row(i)
-      row.node = r.node
-      local indent = 4 + r.depth * TREE_INDENT
-      local hasKids = #r.node.children > 0 and not searching
+    for index, shown in ipairs(rows) do -- shown = { node, depth, label }
+      local node = shown.node
+      local row = RowButton(index)
+      row.node = node
+      local indent = TREE_EDGE + shown.depth * TREE_INDENT
+      local hasSubgroups = #node.children > 0 and not searching
       row.expander:ClearAllPoints()
       row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
-      row.expander:SetShown(hasKids)
-      if hasKids then
-        UI.SetIcon(row.expander.tex, self.collapsed[r.node.path] and "caretRight" or "caretDown", "textDim")
+      row.expander:SetShown(hasSubgroups)
+      if hasSubgroups then
+        UI.SetIcon(row.expander.texture, self.collapsed[node.path] and "caretRight" or "caretDown", "textDim")
       end
       row.text:ClearAllPoints()
-      row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_W + 2, 0)
+      row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
       row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
-      row.text:SetText(r.label)
+      row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
-      Theme.Text(row.text, TSM.GroupContains(r.node, self.current) and "header" or "text")
-      local checked = r.node.path == self.current
-      if opts.isChecked then checked = opts.isChecked(r.node.path) and true or false end
+      Theme.Text(row.text, TSM.GroupContains(node, self.current) and "header" or "text")
+      local checked = node.path == self.current
+      if opts.isChecked then checked = opts.isChecked(node.path) and true or false end
       row.check:SetShown(checked)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(i - 1) * rowH)
+      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
       row:Show()
     end
-    for i = #rows + 1, #self.rowPool do self.rowPool[i]:Hide() end
-    local empty = ""
+    for index = #rows + 1, #self.rowPool do self.rowPool[index]:Hide() end
+    local emptyText = ""
     if #rows == 0 then
-      empty = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
+      emptyText = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
     end
-    self.empty:SetText(empty)
-    local listH = math.min(math.max(#rows, 1) * rowH, listMax)
-    self.scroll:SetHeight(listH)
-    UI.SetListHeight(self.scroll, self.child, #rows * rowH)
-    local height = rowH + TREE_GAP + listH
+    self.empty:SetText(emptyText)
+    local listHeight = math.min(math.max(#rows, 1) * rowHeight, maxListHeight)
+    self.scroll:SetHeight(listHeight)
+    UI.SetListHeight(self.scroll, self.child, #rows * rowHeight)
+    local height = rowHeight + TREE_GAP + listHeight -- the search box, the gap, the list
     self:SetHeight(height)
     if opts.onLayout then opts.onLayout(height) end
   end
 
-  function t:Open(current)
+  function tree:Open(current)
     self.current = current
     self.nodes = TSM.GroupTree()
     self.collapsed = TSM.CollapsedGroups(self.nodes, current)
@@ -1122,11 +1166,11 @@ function UI.GroupTree(parent, opts)
   end
 
   ---@param current string|nil the group to mark as current (nil = none)
-  function t:SetCurrent(current)
+  function tree:SetCurrent(current)
     self.current = current
     self:Refresh()
   end
-  return t
+  return tree
 end
 
 -- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
@@ -1139,43 +1183,43 @@ local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
 ---@return Frame popup
 function UI.GroupPopup(name, opts)
   local width = opts.width or SIZE.panel
-  local f = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  f:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
-  f:SetClampedToScreen(true)
-  f:EnableMouse(true)
-  f:SetWidth(width)
-  f:Hide()
-  UI.PopupBox(f)
-  f.close = UI.CloseButton(f, function() f:Hide() end, opts.module, "closing the group list")
-  f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  f.title = Theme.Text(f:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  f.title:SetPoint("LEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
-  f.title:SetPoint("RIGHT", f.close, "LEFT", -SIZE.pad, 0)
-  f.title:SetJustifyH("LEFT")
-  f.title:SetWordWrap(false)
-  f.title:SetText(opts.title or "Pick a TSM group")
-  local top = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
-  f.tree = UI.GroupTree(f, {
+  local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  popup:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
+  popup:SetClampedToScreen(true)
+  popup:EnableMouse(true)
+  popup:SetWidth(width)
+  popup:Hide()
+  UI.PopupBox(popup)
+  popup.close = UI.CloseButton(popup, function() popup:Hide() end, opts.module, "closing the group list")
+  popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  popup.title:SetPoint("LEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
+  popup.title:SetPoint("RIGHT", popup.close, "LEFT", -SIZE.pad, 0)
+  popup.title:SetJustifyH("LEFT")
+  popup.title:SetWordWrap(false)
+  popup.title:SetText(opts.title or "Pick a TSM group")
+  local treeTop = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
+  popup.tree = UI.GroupTree(popup, {
     width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,
     onPick = function(path)
-      f:Hide()
+      popup:Hide()
       opts.onPick(path)
     end,
-    onEscape = function() f:Hide() end,
-    onLayout = function(height) f:SetHeight(top + height + GROUP_POPUP_EDGE) end,
+    onEscape = function() popup:Hide() end,
+    onLayout = function(treeHeight) popup:SetHeight(treeTop + treeHeight + GROUP_POPUP_EDGE) end,
   })
-  f.tree:SetPoint("TOPLEFT", f, "TOPLEFT", GROUP_POPUP_EDGE, -top)
-  f:SetScript("OnShow", function()
+  popup.tree:SetPoint("TOPLEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -treeTop)
+  popup:SetScript("OnShow", function()
     -- A click anywhere else closes it (not one on the button that opens it: that button closes it itself)
-    Core.RegisterEvent(f, "GLOBAL_MOUSE_DOWN", function()
-      if f:IsMouseOver() or (f.anchor and f.anchor:IsMouseOver()) then return end
-      f:Hide()
+    Core.RegisterEvent(popup, "GLOBAL_MOUSE_DOWN", function()
+      if popup:IsMouseOver() or (popup.anchor and popup.anchor:IsMouseOver()) then return end
+      popup:Hide()
     end, "closing the group list")
   end)
-  f:SetScript("OnHide", function() Core.UnregisterEvent(f, "GLOBAL_MOUSE_DOWN") end)
+  popup:SetScript("OnHide", function() Core.UnregisterEvent(popup, "GLOBAL_MOUSE_DOWN") end)
   UI.CloseOnEscape(name)
 
-  function f:OpenAt(anchor, current)
+  function popup:OpenAt(anchor, current)
     Theme.Refresh() -- picks up a TSM theme switch
     self.anchor = anchor
     self.tree:Open(current)
@@ -1184,7 +1228,7 @@ function UI.GroupPopup(name, opts)
     self:Show()
     self:Raise()
   end
-  return f
+  return popup
 end
 
 -- ============================================================================
@@ -1195,6 +1239,8 @@ end
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
 -- onSelect. The tabs share the bar's width evenly; anchor the bar's left and right edges.
 -- module = M, for error messages.
+local TAB_GAP = 2 -- between two tabs
+local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
 ---@param onSelect fun(key: string)
@@ -1204,52 +1250,53 @@ function UI.TabBar(parent, tabs, onSelect, module)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
   bar.buttons = {}
-  local n = #tabs
-  for i, tab in ipairs(tabs) do
-    local b = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
-    b.key = tab.key
-    b:SetHeight(SIZE.button)
-    b.text = Theme.Text(b:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    b.text:SetPoint("CENTER", 0, 0)
-    b.text:SetText(tab.label)
-    b:SetScript("OnClick", function(self)
+  for index, tab in ipairs(tabs) do
+    local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+    button.key = tab.key
+    button:SetHeight(SIZE.button)
+    button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    button.text:SetPoint("CENTER", 0, 0)
+    button.text:SetText(tab.label)
+    button:SetScript("OnClick", function(self)
       Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
     end)
-    b:SetScript("OnEnter", function(self)
+    button:SetScript("OnEnter", function(self)
       if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
       if tab.tip then
-        Tooltip.Show(self, function(tt)
-          local r, g, bl = Theme.Color("text")
-          tt:AddLine(type(tab.tip) == "function" and tab.tip() or tab.tip, r, g, bl, true)
+        Tooltip.Show(self, function(tooltip)
+          Tooltip.AddWrapped(tooltip, type(tab.tip) == "function" and tab.tip() or tab.tip)
         end, { module = module })
       end
     end)
-    b:SetScript("OnLeave", function()
+    button:SetScript("OnLeave", function()
       bar:Select(bar.selected)
       Tooltip.Hide()
     end)
-    bar.buttons[i] = b
+    bar.buttons[index] = button
   end
-  local function Place()
-    local w = bar:GetWidth()
-    if type(w) ~= "number" or w <= 0 then return end
-    local each = (w - (n - 1) * 2) / n
-    for i, b in ipairs(bar.buttons) do
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", bar, "TOPLEFT", (i - 1) * (each + 2), 0)
-      b:SetWidth(each)
+  -- The tabs share the bar's width evenly, TAB_GAP apart
+  local function PlaceTabs()
+    local barWidth, tabCount = bar:GetWidth(), #tabs
+    if type(barWidth) ~= "number" or barWidth <= 0 then return end
+    local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
+    for index, button in ipairs(bar.buttons) do
+      button:ClearAllPoints()
+      button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
+      button:SetWidth(tabWidth)
     end
   end
-  bar:SetScript("OnSizeChanged", Place)
+  bar:SetScript("OnSizeChanged", PlaceTabs)
 
   function bar:Select(key)
-    Place() -- in case the bar got its width before OnSizeChanged was hooked
+    PlaceTabs() -- in case the bar got its width before OnSizeChanged was hooked
     self.selected = key
-    for _, b in ipairs(self.buttons) do
-      b.selected = b.key == key
+    for _, button in ipairs(self.buttons) do
+      local open = button.key == key
+      button.selected = open
       -- open tab: brighter box with a gold border and gold text; the others dim
-      UI.Box(b, b.selected and 0.9 or 0.35, b.selected and "boxHigh" or "box", b.selected and "accent" or "border")
-      b.text:SetTextColor(Theme.Color(b.selected and "accent" or "textDim"))
+      UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
+        open and "accent" or "border")
+      button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
     end
   end
   Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
@@ -1261,6 +1308,10 @@ end
 -- makeRow(rowType, child) builds a row of that type (rows are pooled per type).
 -- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
 -- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
+local SECTION_HEADER_HEIGHT = 16 -- a section's title line
+local SECTION_GAP = 4 -- under a section's last row
+local EMPTY_LIST_HEIGHT = 20 -- the "nothing here" line, when every section is empty
+local FOOTER_HEIGHT = 24 -- room for list.footer (2 lines if it wraps)
 ---@param parent Frame
 ---@param width number
 ---@param makeRow fun(rowType: string, child: Frame): Frame
@@ -1273,37 +1324,39 @@ function UI.SectionList(parent, width, makeRow)
   list.empty:SetWidth(width - 4)
   list.empty:SetJustifyH("LEFT")
 
-  local function Header(i)
-    local h = list.headers[i]
-    if not h then
-      h = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-      h:SetJustifyH("LEFT")
-      list.headers[i] = h
+  -- The index-th section's title line, made the first time it's needed
+  local function Header(index)
+    local header = list.headers[index]
+    if not header then
+      header = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+      header:SetJustifyH("LEFT")
+      list.headers[index] = header
     end
-    return h
+    return header
   end
 
   function list:Set(sections, emptyText)
-    local used, y, total = {}, 0, 0
+    local usedRows = {} -- rowType -> how many of that type's pooled rows are in use
+    local y, total = 0, 0 -- how far down the next thing goes; items shown so far
     self.shown = {}
-    for i, section in ipairs(sections) do
-      local h = Header(i)
+    for sectionIndex, section in ipairs(sections) do
+      local header = Header(sectionIndex)
       local items = section.items or {}
       if #items > 0 then
-        h:ClearAllPoints()
-        h:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
-        h:SetText(section.title)
-        h:Show()
-        y = y + 16
+        header:ClearAllPoints()
+        header:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+        header:SetText(section.title)
+        header:Show()
+        y = y + SECTION_HEADER_HEIGHT
         local pool = self.pools[section.rowType] or {}
         self.pools[section.rowType] = pool
         for _, item in ipairs(items) do
-          used[section.rowType] = (used[section.rowType] or 0) + 1
-          local n = used[section.rowType]
-          local row = pool[n]
+          local poolIndex = (usedRows[section.rowType] or 0) + 1
+          usedRows[section.rowType] = poolIndex
+          local row = pool[poolIndex]
           if not row then
             row = makeRow(section.rowType, child)
-            pool[n] = row
+            pool[poolIndex] = row
           end
           row.data, row.section = item, section
           row:ClearAllPoints()
@@ -1314,21 +1367,21 @@ function UI.SectionList(parent, width, makeRow)
           y = y + section.rowHeight
         end
         total = total + #items
-        y = y + 4
+        y = y + SECTION_GAP
       else
-        h:Hide()
+        header:Hide()
       end
     end
-    for i = #sections + 1, #self.headers do self.headers[i]:Hide() end
+    for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
     for rowType, pool in pairs(self.pools) do
-      for n = (used[rowType] or 0) + 1, #pool do pool[n]:Hide() end
+      for index = (usedRows[rowType] or 0) + 1, #pool do pool[index]:Hide() end
     end
     self.empty:SetText(total == 0 and (emptyText or "") or "")
-    if total == 0 then y = 20 end
+    if total == 0 then y = EMPTY_LIST_HEIGHT end
     if self.footer then
       self.footer:ClearAllPoints()
       self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
-      y = y + 24 -- room for the footer (2 lines if it wraps)
+      y = y + FOOTER_HEIGHT
     end
     UI.SetListHeight(scroll, child, y)
     self.count = total

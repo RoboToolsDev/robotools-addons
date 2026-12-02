@@ -144,21 +144,21 @@ end
 ---@return string|nil
 function TSM.Profile()
   if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
-  local ok, p = pcall(TSM_API.GetActiveProfile)
-  return ok and type(p) == "string" and p or nil
+  local ok, profile = pcall(TSM_API.GetActiveProfile)
+  return ok and type(profile) == "string" and profile or nil
 end
 
 -- Every TSM profile's name (TSM profiles are account-wide), or {} when TSM can't say
 ---@return string[]
 function TSM.Profiles()
   local ok, list = Call("GetProfiles", {})
-  local out = {}
-  if not ok or type(list) ~= "table" then return out end
+  local names = {}
+  if not ok or type(list) ~= "table" then return names end
   for _, name in ipairs(list) do
-    if type(name) == "string" then out[#out + 1] = name end
+    if type(name) == "string" then names[#names + 1] = name end
   end
-  table.sort(out, function(a, b) return a:lower() < b:lower() end)
-  return out
+  table.sort(names, function(a, b) return a:lower() < b:lower() end)
+  return names
 end
 
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
@@ -181,28 +181,30 @@ end
 -- Read-only; empty if TSM ever stores them differently.
 ---@return table<string, string>
 function TSM.CustomSources()
-  local out = {}
+  local formatBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return out end
+  if type(sources) ~= "table" then return formatBySource end
   local formats = TSM.Global("customFormats")
   if type(formats) ~= "table" then formats = {} end
   for name in pairs(sources) do
-    if type(name) == "string" then out[name] = type(formats[name]) == "string" and formats[name] or "gold" end
+    if type(name) == "string" then
+      formatBySource[name] = type(formats[name]) == "string" and formats[name] or "gold"
+    end
   end
-  return out
+  return formatBySource
 end
 
 -- The player's TSM custom sources with their strings: { [name] = "string" } (read-only copy; {} if TSM
 -- stores them differently)
 ---@return table<string, string>
 function TSM.CustomSourceStrings()
-  local out = {}
+  local stringBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return out end
+  if type(sources) ~= "table" then return stringBySource end
   for name, text in pairs(sources) do
-    if type(name) == "string" and type(text) == "string" then out[name] = text end
+    if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
   end
-  return out
+  return stringBySource
 end
 
 -- Said when a part of TSM's saved data isn't laid out the way this version expects, before anything is written
@@ -232,27 +234,29 @@ function TSM.WritableFormats()
   return formats
 end
 
+local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
+
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it
 -- differently.
 ---@param realmFaction string
 ---@return { name: string, copper: number }[]
 function TSM.CharacterGold(realmFaction)
-  local out = {}
+  local characters = {}
   local db = TSM.DB()
-  if not db or type(realmFaction) ~= "string" then return out end
+  if not db or type(realmFaction) ~= "string" then return characters end
   local suffix = " - " .. realmFaction .. "@" .. TSM.KEYS.money
   for key, copper in pairs(db) do
-    if type(key) == "string" and type(copper) == "number" and key:sub(1, 2) == "s@"
+    if type(key) == "string" and type(copper) == "number" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
       and key:sub(-#suffix) == suffix then
-      out[#out + 1] = { name = key:sub(3, -#suffix - 1), copper = copper }
+      characters[#characters + 1] = { name = key:sub(#CHARACTER_PREFIX + 1, -#suffix - 1), copper = copper }
     end
   end
-  table.sort(out, function(a, b)
+  table.sort(characters, function(a, b)
     if a.copper ~= b.copper then return a.copper > b.copper end
     return a.name < b.name
   end)
-  return out
+  return characters
 end
 
 -- Every character of yours TSM knows on one realm + faction ("Horde - Roleplay PvP"): this account's, and
@@ -263,31 +267,33 @@ end
 function TSM.Characters(realmFaction)
   local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return nil end
-  local out, found = {}, false
+  local characters, foundData = {}, false
   local suffix = " - " .. realmFaction
-  local function Add(full)
-    if type(full) == "string" and full:sub(-#suffix) == suffix then
-      out[full:sub(1, -#suffix - 1):lower()] = true
+  -- nameAndRealm = "Char Name - Horde - Roleplay PvP": kept (by name) when it's on this realm + faction
+  local function Add(nameAndRealm)
+    if type(nameAndRealm) == "string" and nameAndRealm:sub(-#suffix) == suffix then
+      characters[nameAndRealm:sub(1, -#suffix - 1):lower()] = true
     end
   end
   local scopes = db[TSM.KEYS.scopeKeys]
   if type(scopes) == "table" and type(scopes.sync) == "table" then
-    found = true
-    for _, full in ipairs(scopes.sync) do Add(full) end
+    foundData = true
+    for _, nameAndRealm in ipairs(scopes.sync) do Add(nameAndRealm) end
   end
   local owners = db[TSM.KEYS.syncOwner]
   if type(owners) == "table" then
-    found = true
-    for full in pairs(owners) do Add(full) end
+    foundData = true
+    for nameAndRealm in pairs(owners) do Add(nameAndRealm) end
   end
   local moneySuffix = "@" .. TSM.KEYS.money -- (every character's gold: "s@<name> - <realm + faction>@...")
   for key in pairs(db) do
-    if type(key) == "string" and key:sub(1, 2) == "s@" and key:sub(-#moneySuffix) == moneySuffix then
-      found = true
-      Add(key:sub(3, -#moneySuffix - 1))
+    if type(key) == "string" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
+      and key:sub(-#moneySuffix) == moneySuffix then
+      foundData = true
+      Add(key:sub(#CHARACTER_PREFIX + 1, -#moneySuffix - 1))
     end
   end
-  return found and out or nil
+  return foundData and characters or nil
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
@@ -420,16 +426,17 @@ function TSM.CollapsedGroups(tree, current)
 end
 
 local function ReadQueue(list)
-  for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
-    if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
+  for _, recipeString, itemString, quantity in TSM_API.CraftingQueueIterator() do
+    local isRecipe = type(recipeString) == "string" and recipeString:match("^r:%d+")
+    if isRecipe and type(quantity) == "number" and quantity > 0 then
       local item = type(itemString) == "string" and itemString or nil
-      list[#list + 1] = { recipe = recipeString, item = item, num = num }
+      list[#list + 1] = { recipe = recipeString, item = item, quantity = quantity }
     end
   end
 end
 
--- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, num = 3 }, ... }
----@return { recipe: string, item: string|nil, num: number }[]
+-- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, quantity = 3 }, ... }
+---@return { recipe: string, item: string|nil, quantity: number }[]
 function TSM.Queue()
   local list = {}
   if not (TSM_API and TSM_API.CraftingQueueIterator) then
@@ -470,20 +477,20 @@ function TSM.ItemLink(itemString)
 end
 
 -- Whether one of TSM's windows is open
----@param ui string TSM's name for it ("MAILING", "CRAFTING")
+---@param tsmWindow string TSM's name for it ("MAILING", "CRAFTING")
 ---@return boolean
-function TSM.IsUIVisible(ui)
-  local ok, visible = Call("IsUIVisible", ui)
+function TSM.IsUIVisible(tsmWindow)
+  local ok, visible = Call("IsUIVisible", tsmWindow)
   return ok and visible or false
 end
 
 -- Has TSM call fn(frame) whenever one of its windows is shown. Returns ok, err.
----@param ui string TSM's name for the window ("CRAFTING")
+---@param tsmWindow string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
 ---@param fn fun(frame: Frame)
 ---@return boolean ok, string|nil err
-function TSM.RegisterUICallback(ui, name, fn)
-  return Call("RegisterUICallback", ui, name, fn)
+function TSM.RegisterUICallback(tsmWindow, name, fn)
+  return Call("RegisterUICallback", tsmWindow, name, fn)
 end
 
 -- ============================================================================
@@ -495,7 +502,9 @@ Core.Item = Item
 
 local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
 local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
-local MAX_CHAT = 255
+local DEFAULT_CHAT_LIMIT = 255 -- a chat message's length where the chat box doesn't say its own limit
+local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where the chat box doesn't say
+local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
@@ -516,10 +525,12 @@ end
 ---@return string
 function Item.PlainMoney(copper)
   copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  local gold = math.floor(copper / COPPER_PER_GOLD)
+  local silver = math.floor(copper / COPPER_PER_SILVER) % 100
+  local copperLeft = copper % COPPER_PER_SILVER
+  if gold > 0 then return ("%dg %ds %dc"):format(gold, silver, copperLeft) end
+  if silver > 0 then return ("%ds %dc"):format(silver, copperLeft) end
+  return ("%dc"):format(copperLeft)
 end
 
 -- Icon for an item ID, link or "i:123" item string
@@ -549,12 +560,13 @@ function Item.ChatLink(itemString)
 end
 
 -- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
----@param s string
+---@param text string
 ---@return string
-function Item.VisibleText(s)
-  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
-  s = s:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
-  return s
+function Item.VisibleText(text)
+  -- color codes (hex, item-quality and named), then links, color resets and inline icons
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
+  text = text:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
+  return text
 end
 
 -- Limits from the real chat box, so a message is exactly what you could type yourself.
@@ -562,17 +574,17 @@ end
 ---@return number visible, number raw
 function Item.ChatLimits()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
-  local visible, raw = MAX_CHAT, MAX_CHAT
+  local visible, raw = DEFAULT_CHAT_LIMIT, DEFAULT_CHAT_LIMIT
   if editBox then
-    local v = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
-    if v and v > 0 then
-      visible = v
-      local b = editBox.GetMaxBytes and editBox:GetMaxBytes()
-      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
-      raw = (b and b > 0 and b - 1) or (l and l > 0 and l) or 1000
-    else
-      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
-      if l and l > 0 then visible, raw = l, l end
+    local visibleLimit = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
+    local maxLetters = editBox.GetMaxLetters and editBox:GetMaxLetters()
+    if visibleLimit and visibleLimit > 0 then
+      visible = visibleLimit
+      local maxBytes = editBox.GetMaxBytes and editBox:GetMaxBytes()
+      raw = (maxBytes and maxBytes > 0 and maxBytes - 1) or (maxLetters and maxLetters > 0 and maxLetters)
+        or LINK_CHAT_LIMIT
+    elseif maxLetters and maxLetters > 0 then
+      visible, raw = maxLetters, maxLetters
     end
   end
   return visible, raw
