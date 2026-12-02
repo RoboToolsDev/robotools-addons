@@ -20,6 +20,9 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.containers = { { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } },
 --     ... }: boxes that hold several sections side by side and fold as one. The built-in one is the first.
 --   global.nextId = the number the last new section or container got in its key ("g3", "c4")
+--   global.hidden = { [built-in section key] = true }: built-in sections the player turned off (missing =
+--     none). A turned-off section matches nothing and isn't shown; it keeps its place in a container, so it
+--     comes back there.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
@@ -84,7 +87,8 @@ end
 -- sections), grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the
 -- window stays compact).
 --
--- M.SECTIONS are the built-in ones. The player adds their own, one per TSM group they pick; those are checked
+-- M.SECTIONS are the built-in ones; the player can turn any of them off (global.hidden) and put it back
+-- later. The player adds their own, one per TSM group they pick; those are checked
 -- after DNS and before the flags (a group you picked on purpose beats what the flags say), the deeper group
 -- first when two of them overlap (Sell and Sell`Herbs).
 -- ============================================================================
@@ -102,10 +106,19 @@ M.SECTIONS = {
   { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
 
--- Every section (the built-in ones, then the player's), by key, and in the order they're checked. Filled by
--- M.Rebuild, which runs at login and after every change to the player's sections or containers.
+-- Every section that's on (the built-in ones the player hasn't turned off, then the player's), by key, and in
+-- the order they're checked. Filled by M.Rebuild, which runs at login and after every change to the player's
+-- sections or containers.
 local sections, sectionByKey, checkOrder = {}, {}, {}
 M.sectionByKey = sectionByKey
+
+-- The built-in sections the player turned off: { [key] = true } (saved)
+local function Hidden()
+  local g = M.db and M.db.global
+  if not g then return {} end
+  if type(g.hidden) ~= "table" then g.hidden = {} end
+  return g.hidden
+end
 
 function M.AllSections()
   return sections
@@ -141,7 +154,10 @@ local function RebuildSections()
     sectionByKey[s.key] = s
     checkOrder[s.index] = s
   end
-  for _, s in ipairs(M.SECTIONS) do Add(s) end
+  local hidden = Hidden()
+  for _, s in ipairs(M.SECTIONS) do
+    if not hidden[s.key] then Add(s) end
+  end
   for _, c in ipairs(M.CustomSections()) do
     if type(c.key) == "string" and type(c.group) == "string" and not sectionByKey[c.key] then
       Add({ key = c.key, label = c.label or GroupName(c.group), path = c.group, custom = true,
@@ -354,9 +370,8 @@ local function Matches(section, item)
   if section.source and Flagged(section.source, item.itemString) then return true end
   -- Vendor also takes soulbound items flagged for DE on a character without Enchanting: they can't be mailed
   -- to a DE alt, so selling is what's left
-  if section.boundDE and item.isBound and not M.canDisenchant then
-    local de = sectionByKey.de and sectionByKey.de.source
-    if de and Flagged(de, item.itemString) then return true end
+  if section.boundDE and item.isBound and not M.canDisenchant and Flagged(SOURCES.de, item.itemString) then
+    return true
   end
   return false
 end
@@ -521,14 +536,56 @@ function M.Place(key, beforeKey, containerKey)
   return true
 end
 
--- Removes one of the player's sections (the built-in ones stay); its items go back to what the flags say
+-- Removes a section; its items go where the other sections' rules put them. One of the player's is gone for
+-- good. A built-in one is only turned off: it waits in M.TurnedOff() and M.PutBack brings it back, into the
+-- container it was in (if that's still there).
 function M.RemoveSection(key)
   local list = M.CustomSections()
   local c, at = FindByKey(list, key)
-  if not c then return false end
-  table.remove(list, at)
-  TakeOut(key)
+  if c then
+    table.remove(list, at)
+    TakeOut(key)
+  elseif FindByKey(M.SECTIONS, key) and not Hidden()[key] then
+    Hidden()[key] = true
+  else
+    return false
+  end
   ForgetUnit(key)
+  M.Rebuild()
+  return true
+end
+
+-- What the player turned off and can put back, for the settings page: the built-in sections (kind =
+-- "section"), and the built-in container once it's deleted (kind = "container"). { { key, label, kind }, ... }
+function M.TurnedOff()
+  local out, hidden = {}, Hidden()
+  for _, s in ipairs(M.SECTIONS) do
+    if hidden[s.key] then out[#out + 1] = { key = s.key, label = s.label, kind = "section" } end
+  end
+  if not FindByKey(M.Containers(), FLAGS_CONTAINER.key) then
+    out[#out + 1] = { key = FLAGS_CONTAINER.key, label = FLAGS_CONTAINER.label, kind = "container" }
+  end
+  return out
+end
+
+-- Puts back what M.TurnedOff() lists: a built-in section, or the built-in container (it takes its three
+-- sections back, except any that another container holds by now)
+function M.PutBack(key)
+  local hidden = Hidden()
+  if hidden[key] then
+    hidden[key] = nil
+    M.Rebuild()
+    return true
+  end
+  if key ~= FLAGS_CONTAINER.key or FindByKey(M.Containers(), key) then return false end
+  local parts = {}
+  for _, part in ipairs(FLAGS_CONTAINER.parts) do
+    if not M.ContainerOf(part) then
+      parts[#parts + 1] = part
+      ForgetUnit(part) -- (it stood on its own until now)
+    end
+  end
+  table.insert(M.Containers(), { key = key, label = FLAGS_CONTAINER.label, parts = parts })
   M.Rebuild()
   return true
 end
@@ -570,7 +627,7 @@ end
 -- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
 function M.MissingSources()
   local out = {}
-  for _, s in ipairs(M.SECTIONS) do
+  for _, s in ipairs(sections) do -- (not the ones turned off)
     if s.source and not TSM.IsPriceValid(s.source) then out[#out + 1] = s.source end
   end
   return out
