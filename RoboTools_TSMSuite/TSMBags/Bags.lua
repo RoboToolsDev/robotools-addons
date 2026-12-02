@@ -58,17 +58,17 @@ end
 
 -- ============================================================================
 -- Sections: the rules an item is matched against. `check` is the order (lowest first): an item goes in the
--- first one that matches, so keys and quest items always win, equipment set items and soulbound gear go to
--- Equipment (unless flagged for DE), DNS beats every flag, and Vendor beats DE and AH (like Group Mail Fix).
+-- first one that matches, so keys and quest items always win, Equipment (items you put in a TSM group named
+-- Equipment, and equipment set items) comes next, DNS beats every flag, and Vendor beats DE and AH (like Group
+-- Mail Fix). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything else.
 -- On a character without Enchanting, soulbound items flagged for DE go to Vendor (boundDE).
 -- An item no section matches is only in All items. Rules: source = a TSM source (> 0 = in), groups = TSM
--- group names (any level of the item's group path), grouped, quest, keyItems, gear (equipment set items +
--- soulbound weapons / armor not flagged by the "de" section).
+-- group names (any level of the item's group path), grouped, quest, keyItems, sets (equipment set items).
 -- ============================================================================
 
 local SOURCES, DNS = Core.Config.SOURCES, Core.Config.DNS_GROUP -- the guide's (Core/Config.lua)
 M.SECTIONS = {
-  { key = "gear", label = "Equipment", gear = true, check = 3 },
+  { key = "gear", label = "Equipment", sets = true, groups = { Core.Config.EQUIPMENT_GROUP }, check = 3 },
   { key = "dns", label = DNS, groups = { DNS }, check = 4 },
   { key = "ah", label = "AH", source = SOURCES.ah, check = 7 },
   { key = "de", label = "Disenchant", source = SOURCES.de, check = 6 },
@@ -194,7 +194,6 @@ end
 
 -- Blizzard's item class IDs (Enum.ItemClass) this module names
 local CLASS_WEAPON, CLASS_ARMOR, CLASS_QUEST, CLASS_KEY = 2, 4, 12, 13
-local GEAR = { [CLASS_WEAPON] = true, [CLASS_ARMOR] = true }
 
 -- Whether this character can disenchant (knows Enchanting's Disenchant spell). Read each time the bags are
 -- arranged, so learning Enchanting shows up right away.
@@ -209,11 +208,7 @@ M.canDisenchant = true
 local function Matches(section, item)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
-  if section.gear then
-    if item.inSet then return true end
-    local de = sectionByKey.de and sectionByKey.de.source
-    if item.isBound and GEAR[item.classID] and not (de and Flagged(de, item.itemString)) then return true end
-  end
+  if section.sets and item.inSet then return true end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.source and Flagged(section.source, item.itemString) then return true end

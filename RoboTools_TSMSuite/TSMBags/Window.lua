@@ -26,6 +26,7 @@ local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
+local SET_MARK, SET_MARK_INSET = 14, 2 -- an equipment set item's corner mark: its dark chip, the star's gap inside
 M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
 local MIN_H, MAX_SHARE = 160, 0.8
 
@@ -198,6 +199,10 @@ local function ShowMarks(b)
   local lit = b.rtMatch ~= false
   SetNewGlow(b, b.rtNewGlow)
   b.rtUnusable:SetShown((b.rtIsUnusable and lit) and true or false)
+  if b.rtSetMark then
+    b.rtSetMark.chip:SetColorTexture(Theme.Color("bg"))
+    b.rtSetMark:SetShown((b.rtInSet and lit) and true or false)
+  end
   if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(lit and 1 or 0) end
 end
 
@@ -298,6 +303,19 @@ function View:Button(area, bag, slot)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
   b.rtUnusable = unusable
+  -- An item from one of your equipment sets: TSM's star in the accent color, on a dark chip in the top-right
+  -- corner (the count sits bottom-right, the game's quest and junk marks top-left)
+  local setMark = CreateFrame("Frame", nil, b)
+  setMark:SetSize(SET_MARK, SET_MARK)
+  setMark:SetPoint("TOPRIGHT", -1, -1)
+  setMark.chip = setMark:CreateTexture(nil, "BACKGROUND")
+  setMark.chip:SetAllPoints()
+  setMark.star = setMark:CreateTexture(nil, "ARTWORK")
+  UI.SetIcon(setMark.star, "star", "accent")
+  setMark.star:SetSize(SET_MARK - SET_MARK_INSET, SET_MARK - SET_MARK_INSET)
+  setMark.star:SetPoint("CENTER", 0, 0)
+  setMark:Hide()
+  b.rtSetMark = setMark
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
   local view = self
   b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(btn)
@@ -349,6 +367,7 @@ function View:Look(b, item)
     outline:Hide()
   end
   b.rtMatch = match
+  b.rtInSet = item ~= nil and item.inSet or false
   ShowMarks(b)
 end
 

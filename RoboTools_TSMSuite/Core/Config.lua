@@ -22,6 +22,9 @@ Config.SOURCES = {
 -- The guide's "do not sell" TSM group: kept out of mail (Group Mail Fix) and shown on its own (RoboTools Bags)
 Config.DNS_GROUP = "DNS"
 
+-- The TSM group for gear you keep (at any level, like DNS`Equipment): RoboTools Bags shows it under Equipment
+Config.EQUIPMENT_GROUP = "Equipment"
+
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 0.75
 
