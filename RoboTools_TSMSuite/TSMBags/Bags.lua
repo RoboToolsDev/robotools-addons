@@ -249,14 +249,17 @@ function M.Units()
   return out
 end
 
--- Moves a unit to a position (1 = top); saved right away
-function M.MoveUnitTo(key, index)
-  local list = {}
-  for _, u in ipairs(M.Units()) do
-    if u.key ~= key then list[#list + 1] = u.key end
-  end
+-- Moves a unit to right above the unit beforeKey (nil, or one that isn't there = to the end); saved right away
+local function OrderUnit(key, beforeKey)
   if not unitByKey[key] then return false end
-  table.insert(list, math.max(1, math.min(index, #list + 1)), key)
+  local list, at = {}, nil
+  for _, u in ipairs(M.Units()) do
+    if u.key ~= key then
+      if u.key == beforeKey then at = #list + 1 end
+      list[#list + 1] = u.key
+    end
+  end
+  table.insert(list, at or #list + 1, key)
   M.db.global.order = list
   return true
 end
@@ -420,25 +423,29 @@ function M.HasSection(path)
   return false
 end
 
--- What the settings page lists: each container's sections together, in their order, then the sections that
--- stand on their own. Each row: its name, the container it's in, whether it's built in (those can't be
--- renamed or removed), and for the player's own the TSM group it shows, as text (missing = TSM has no such
--- group anymore).
-function M.SectionRows()
-  local rows, listed = {}, {}
-  local function Add(s, containerKey)
-    listed[s.key] = true
-    rows[#rows + 1] = { key = s.key, label = s.label, container = containerKey, builtIn = not s.custom,
-      group = s.path and TSM.FormatGroup(s.path) or nil,
+-- What the settings page lists: the window's layout, top to bottom. A container's row is followed by the
+-- sections in it (container = that container's key), in their order; a section on its own and All items are rows
+-- between the containers. Each row: key, label, kind ("container", "section" or "all"), and
+--   * a container: empty = nothing in it yet;
+--   * a section: builtIn (those can't be renamed or removed), and for the player's own the TSM group it
+--     shows, as text (group; missing = TSM has no such group anymore).
+function M.LayoutRows()
+  local rows = {}
+  local function Section(key, containerKey)
+    local s = sectionByKey[key]
+    rows[#rows + 1] = { key = s.key, label = s.label, kind = "section", container = containerKey,
+      builtIn = not s.custom, group = s.path and TSM.FormatGroup(s.path) or nil,
       missing = s.custom and not M.GroupExists(s.path) or false }
   end
-  for _, u in ipairs(defaultUnits) do
+  for _, u in ipairs(M.Units()) do
     if u.container then
-      for _, part in ipairs(u.parts) do Add(sectionByKey[part], u.key) end
+      rows[#rows + 1] = { key = u.key, label = u.label, kind = "container", empty = #u.parts == 0 }
+      for _, part in ipairs(u.parts) do Section(part, u.key) end
+    elseif u.all then
+      rows[#rows + 1] = { key = u.key, label = u.label, kind = "all" }
+    else
+      Section(u.key, nil)
     end
-  end
-  for _, s in ipairs(sections) do
-    if not listed[s.key] then Add(s, nil) end
   end
   return rows
 end
@@ -487,19 +494,29 @@ local function TakeOut(sectionKey)
   end
 end
 
--- Puts a section (built-in or the player's) in a container, at the end; containerKey = nil takes it out, so
--- it stands on its own again
-function M.SetContainer(sectionKey, containerKey)
-  if not sectionByKey[sectionKey] then return false end
+-- Puts a row of the settings page's list (M.LayoutRows) somewhere else: what dragging it there does.
+--   beforeKey = the row it lands right above, at its level (nil = at the end of that level);
+--   containerKey = the container it lands in (nil = on its own, between the containers).
+-- A section (built-in or the player's) goes anywhere: into a container at that spot, to another spot in its
+-- own, or out of one to stand on its own. A container and All items only move between the others
+-- (containerKey doesn't count for them).
+function M.Place(key, beforeKey, containerKey)
+  if not sectionByKey[key] then return OrderUnit(key, beforeKey) end
   local target = containerKey and FindByKey(M.Containers(), containerKey)
   if containerKey and not target then return false end
-  if M.ContainerOf(sectionKey) == containerKey then return true end
-  TakeOut(sectionKey)
-  if target then
-    if type(target.parts) ~= "table" then target.parts = {} end
-    table.insert(target.parts, sectionKey)
+  local wasLoose = M.ContainerOf(key) == nil
+  TakeOut(key)
+  if not target then
+    M.Rebuild() -- (it's a unit of its own now)
+    return OrderUnit(key, beforeKey)
   end
-  ForgetUnit(sectionKey) -- (if it stood alone, its own place in the order is gone)
+  if type(target.parts) ~= "table" then target.parts = {} end
+  local at = #target.parts + 1
+  for i, part in ipairs(target.parts) do
+    if part == beforeKey then at = i end
+  end
+  table.insert(target.parts, at, key)
+  if wasLoose then ForgetUnit(key) end -- (its own place in the order and its fold are gone)
   M.Rebuild()
   return true
 end
@@ -514,6 +531,11 @@ function M.RemoveSection(key)
   ForgetUnit(key)
   M.Rebuild()
   return true
+end
+
+-- Whether a key is one of the containers'
+function M.IsContainer(key)
+  return FindByKey(M.Containers(), key) ~= nil
 end
 
 -- A new, empty container. Returns its key.
@@ -541,45 +563,6 @@ function M.RemoveContainer(key)
   if not c then return false end
   table.remove(list, at)
   ForgetUnit(key)
-  M.Rebuild()
-  return true
-end
-
--- Moves a section to a place in the settings page's list (M.SectionRows; index counts the rows without the
--- one being moved, 1 = the top). Where it lands decides its container and its place in it:
---   * moved within its own container, it just changes place there (also to the front);
---   * dropped under a row that's in a container, it joins that container right after that row;
---   * dropped under a row that stands on its own, it stands on its own too.
-function M.MoveSectionTo(sectionKey, index)
-  if not sectionByKey[sectionKey] then return false end
-  local rows = {}
-  for _, row in ipairs(M.SectionRows()) do
-    if row.key ~= sectionKey then rows[#rows + 1] = row end
-  end
-  index = math.max(1, math.min(index, #rows + 1))
-  local above, below = rows[index - 1], rows[index]
-  local own = M.ContainerOf(sectionKey)
-  local targetKey
-  if own and below and below.container == own then
-    targetKey = own
-  elseif above then
-    targetKey = above.container
-  elseif below then
-    targetKey = below.container
-  end
-  local target = targetKey and FindByKey(M.Containers(), targetKey)
-  TakeOut(sectionKey)
-  if target then
-    -- (rebuilt from the rows, so a leftover of a section that's gone doesn't shift the place)
-    local parts = {}
-    for i, row in ipairs(rows) do
-      if i == index then parts[#parts + 1] = sectionKey end
-      if row.container == targetKey then parts[#parts + 1] = row.key end
-    end
-    if index > #rows then parts[#parts + 1] = sectionKey end
-    target.parts = parts
-  end
-  if targetKey ~= own then ForgetUnit(sectionKey) end
   M.Rebuild()
   return true
 end
