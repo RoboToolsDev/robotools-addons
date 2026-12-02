@@ -909,6 +909,7 @@ end
 ---@return table dialog the StaticPopupDialogs entry
 function UI.Confirm(name, text, onAccept, opts)
   opts = opts or {}
+  if Core.otherCopy then return {} end -- (a second copy of the Suite leaves the first copy's popups alone)
   StaticPopupDialogs[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,

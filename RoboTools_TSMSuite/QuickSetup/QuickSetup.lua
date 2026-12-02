@@ -22,9 +22,11 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
---   global.accountProfile = the TSM profile every character on the account uses, or nil = each character
---     keeps its own. Apply (the Preferred settings or an import) sets it to the profile it went into; the page's
---     dropdown changes it. Never a hard-coded name. (A new key with no default: no schema bump.)
+--   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
+--     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
+--     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
+--     setup was applied before this existed, login takes the profile of the newest automatic backup (Apply makes
+--     one first, in the profile it applies to). (A new key with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
@@ -542,9 +544,23 @@ function M.AccountProfile()
   return type(name) == "string" and name ~= "" and name or nil
 end
 
--- Sets it (nil or "" = each character keeps its own)
+-- Sets it (nil or "" = each character keeps its own, remembered as picked so login never fills it in)
 function M.SetAccountProfile(name)
-  M.db.global.accountProfile = type(name) == "string" and name ~= "" and name or nil
+  M.db.global.accountProfile = type(name) == "string" and name ~= "" and name or false
+end
+
+-- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
+-- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
+function M.AdoptAccountProfile()
+  if M.db.global.accountProfile ~= nil or not M.db.global.applied then return end
+  local have = {}
+  for _, name in ipairs(TSM.Profiles()) do have[name] = true end
+  for _, save in ipairs(M.db.global.saves) do
+    if save.auto and type(save.profile) == "string" then
+      if have[save.profile] then M.db.global.accountProfile = save.profile end
+      return
+    end
+  end
 end
 
 -- Puts this character on the account's TSM profile when it's on another one, saying so in one line.
@@ -830,6 +846,7 @@ ns.Suite.AddCommand("setup", M, "Quick Setup: open it (on the RoboTools TSM Suit
   function() if M.page then M.page:Open() end end)
 
 function M:OnEnable()
+  M.AdoptAccountProfile()
   -- (next frame: TSM finishes its own login first, then it's switched before you open anything)
   if M.AccountProfile() then
     C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", M.KeepAccountProfile))
