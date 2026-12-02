@@ -13,6 +13,13 @@ local Core = { modules = {}, moduleOrder = {} }
 ns.Core = Core
 Core.ADDON_NAME = ADDON_NAME
 
+-- Two copies of the Suite on at once (an old copy left in a second folder, or a test build next to the
+-- released one): only the first one runs. They'd share the saved settings, slash commands, popups and minimap
+-- button and break each other, so a second copy does nothing but say so at login (see Lifecycle).
+-- Core.otherCopy = the folder the first copy loaded from, or nil when this is the only one.
+Core.otherCopy = type(RoboTools_TSMSuiteLoadedFrom) == "string" and RoboTools_TSMSuiteLoadedFrom or nil
+if not Core.otherCopy then RoboTools_TSMSuiteLoadedFrom = ADDON_NAME end
+
 -- ============================================================================
 -- Tables
 -- ============================================================================
@@ -226,6 +233,7 @@ end
 ---@param commands string[]
 ---@param fn fun(msg: string)
 function Module:RegisterSlash(key, commands, fn)
+  if Core.otherCopy then return end -- (the commands stay the first copy's)
   for i, cmd in ipairs(commands) do _G["SLASH_" .. key .. i] = cmd end
   SlashCmdList[key] = fn
 end
@@ -488,6 +496,14 @@ local function LoadModuleSettings(M, sv)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
+  if Core.otherCopy then
+    -- A second copy: no settings, modules, pages or events, just one line at login naming the copy that runs
+    if event == "PLAYER_LOGIN" then
+      Core.Print(Core.Meta("Title") or ADDON_NAME, ("another copy is already on (the %s folder), so this one "
+        .. "stays off. Turn one of them off in the AddOns list."):format(Core.otherCopy))
+    end
+    return
+  end
   if event == "ADDON_LOADED" and ... == ADDON_NAME then
     for _, M in ipairs(Core.moduleOrder) do
       if M.OnInitialize then Core.SafeCall(M, "loading", M.OnInitialize, M) end
