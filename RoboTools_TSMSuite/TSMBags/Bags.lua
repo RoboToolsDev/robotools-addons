@@ -587,6 +587,9 @@ function M.BagIcon(bag)
   return tex or M.BAG_ICON
 end
 
+-- The mark on an equipment set item: a shield (shown small and grey in the square's corner)
+M.SET_ICON = "Interface\\Icons\\INV_Shield_04"
+
 -- ============================================================================
 -- Gold (the bottom right of both windows)
 -- ============================================================================
