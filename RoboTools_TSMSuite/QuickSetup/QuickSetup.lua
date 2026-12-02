@@ -22,6 +22,9 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
+--   global.accountProfile = the TSM profile every character on the account uses, or nil = each character
+--     keeps its own. Apply (the Preferred settings or an import) sets it to the profile it went into; the page's
+--     dropdown changes it. Never a hard-coded name. (A new key with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
@@ -490,6 +493,7 @@ function M.Apply(snap)
   local report = { what = "applied", label = label, skipped = {} }
   Write(snap, true, report)
   if preferred then M.db.global.applied = { date = snap.date, at = time and time() or 0 } end
+  M.db.global.accountProfile = M.Profile() -- every character on the account follows this profile from now on
   M.db.global.report = report
   return true
 end
@@ -521,6 +525,52 @@ function M.SayReport()
     line = line .. " Skipped: " .. table.concat(parts, ", ") .. "."
   end
   M:Print(line)
+end
+
+-- ============================================================================
+-- One TSM profile for the whole account. TSM keeps groups and operations per profile and lets each
+-- character pick its own, so a character on another profile sees other groups (a Group Picker move on a main
+-- didn't show on a bank alt). Price sources aren't affected: AuctionDB follows the realm you're on.
+-- ============================================================================
+
+-- Every TSM profile's name, for the page's dropdown
+M.TSMProfiles = TSM.Profiles
+
+-- The TSM profile every character on the account uses, or nil when each keeps its own
+function M.AccountProfile()
+  local name = M.db.global.accountProfile
+  return type(name) == "string" and name ~= "" and name or nil
+end
+
+-- Sets it (nil or "" = each character keeps its own)
+function M.SetAccountProfile(name)
+  M.db.global.accountProfile = type(name) == "string" and name ~= "" and name or nil
+end
+
+-- Puts this character on the account's TSM profile when it's on another one, saying so in one line.
+-- Returns what happened: "off" / "same" / "switched" / "missing" (the profile was renamed or deleted) / "failed"
+function M.KeepAccountProfile()
+  local want = M.AccountProfile()
+  if not want then return "off" end
+  local current = M.Profile()
+  if not current then return "failed" end -- (TSM isn't loaded)
+  if current == want then return "same" end
+  local exists = false
+  for _, name in ipairs(TSM.Profiles()) do
+    if name == want then exists = true break end
+  end
+  if not exists then
+    M:Print(("TSM profile \"%s\" isn't there anymore, so this character stays on \"%s\". Pick one under "
+      .. "TSM profile on the RoboTools TSM Suite page."):format(want, current))
+    return "missing"
+  end
+  local ok, why = TSM.SetProfile(want)
+  if not ok then
+    M:Print(("Couldn't switch TSM to profile \"%s\": %s"):format(want, tostring(why)))
+    return "failed"
+  end
+  M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(want))
+  return "switched"
 end
 
 -- ============================================================================
@@ -780,6 +830,10 @@ ns.Suite.AddCommand("setup", M, "Quick Setup: open it (on the RoboTools TSM Suit
   function() if M.page then M.page:Open() end end)
 
 function M:OnEnable()
+  -- (next frame: TSM finishes its own login first, then it's switched before you open anything)
+  if M.AccountProfile() then
+    C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", M.KeepAccountProfile))
+  end
   if M.db.global.report then
     C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what Quick Setup did", M.SayReport))
   end
