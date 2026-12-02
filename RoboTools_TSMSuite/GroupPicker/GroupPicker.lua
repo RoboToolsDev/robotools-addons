@@ -39,7 +39,6 @@ local M = Core:NewModule("GroupPicker", {
 ns.GroupPicker = M
 M.KEYS_TEXT = KEYS_TEXT
 
-M.SEP = TSM.GROUP_SEP -- TSM's group path separator
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
 -- Picker.lua redraws the waiting-moves bar here; called whenever the waiting moves change
@@ -98,13 +97,12 @@ function M.CurrentGroup(itemString)
   return key and items[key] or nil
 end
 
--- Every group path TSM has, as a set
-local function GroupSet()
-  local set = {}
-  for _, path in ipairs(TSM.GroupPaths()) do
-    if type(path) == "string" then set[path] = true end
+-- Whether TSM has a group with this path
+local function GroupExists(path)
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if existing == path then return true end
   end
-  return set
+  return false
 end
 
 -- "Sell > Mats" from "Sell`Mats"
@@ -115,9 +113,9 @@ end
 
 -- Number of moves waiting for a reload
 function M.PendingCount()
-  local n = 0
-  for _ in pairs(M.db.global.pending) do n = n + 1 end
-  return n
+  local count = 0
+  for _ in pairs(M.db.global.pending) do count = count + 1 end
+  return count
 end
 
 -- The waiting move for an item, or nil
@@ -134,40 +132,41 @@ end
 local warned = false
 
 -- One chat line per session at most when the move can't be done
-function M.Warn(msg)
+function M.Warn(message)
   if warned then return end
   warned = true
-  M:Print(msg)
+  M:Print(message)
 end
 
 -- Puts the item (TSM item string) in `path`, or takes it out of its group when path is nil. Returns true
 -- when it was written. link is kept for the after-reload message.
+-- (In the saved moves, `false` stands for "not in a group": a saved table can't hold nil.)
 function M.Assign(itemString, path, link)
   local items, why = M.ItemsTable()
   if not items then
     M.Warn(why)
     return false
   end
-  if path and not GroupSet()[path] then
+  if path and not GroupExists(path) then
     M.Warn(("TSM has no group %s any more. Nothing was changed."):format(M.FormatPath(path)))
     return false
   end
   local key = M.StoredKey(itemString, items)
-  local old = key and items[key] or nil
+  local groupBefore = key and items[key] or nil
   if not key then
     if not path then return false end -- not grouped, nothing to take out
     key = M.NewKey(itemString)
   end
-  if old == path then return false end
+  if groupBefore == path then return false end
   items[key] = path
   -- Remember where it was before this session's first move, so moving it back cancels the move
   local pending = M.db.global.pending
-  local first = pending[key] and pending[key].from
-  if first == nil then first = old or false end
-  if first == (path or false) then
+  local originalGroup = pending[key] and pending[key].from
+  if originalGroup == nil then originalGroup = groupBefore or false end
+  if originalGroup == (path or false) then
     pending[key] = nil
   else
-    pending[key] = { to = path or false, from = first, link = link }
+    pending[key] = { to = path or false, from = originalGroup, link = link }
   end
   M.PendingChanged()
   return true
@@ -178,10 +177,10 @@ function M.Verify()
   local pending = M.toVerify or {}
   M.toVerify = nil
   if not next(pending) then return end
-  local kept, dropped = 0, {}
+  local kept, dropped = 0, {} -- how many TSM kept; the links (or item strings) of those it didn't
   for key, move in pairs(pending) do
-    local now = TSM.GroupPath(key)
-    if (now or false) == move.to then
+    local groupNow = TSM.GroupPath(key)
+    if (groupNow or false) == move.to then
       kept = kept + 1
     else
       dropped[#dropped + 1] = move.link or key
@@ -202,18 +201,18 @@ end
 -- since is left as /tsm has it. Returns how many were undone.
 function M.CancelPending()
   local items = M.ItemsTable()
-  local pending, n = M.db.global.pending, 0
+  local pending, undone = M.db.global.pending, 0
   if items then
     for key, move in pairs(pending) do
       if (items[key] or false) == move.to then
         items[key] = move.from or nil
-        n = n + 1
+        undone = undone + 1
       end
     end
   end
   M.db.global.pending = {}
   M.PendingChanged()
-  return n
+  return undone
 end
 
 -- ============================================================================
@@ -243,23 +242,30 @@ end
 -- button under it being a bag / bank slot that holds this very item.
 function M.BagItemCheck(tooltip, data, link)
   if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
-    local loc = C_Item.GetItemLocation(data.guid)
-    if loc and loc.IsBagAndSlot and loc:IsBagAndSlot() then return true, "item GUID is in a bag slot" end
+    local location = C_Item.GetItemLocation(data.guid)
+    if location and location.IsBagAndSlot and location:IsBagAndSlot() then
+      return true, "item GUID is in a bag slot"
+    end
   end
-  local info = tooltip.processingInfo
-  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
-  if type(info) == "table" and info.getterName == "GetBagItem" then return true, "tooltip getter is GetBagItem" end
+  -- How the tooltip was filled: getterName = the game function that filled it ("GetBagItem" for a bag slot)
+  local tooltipInfo = tooltip.processingInfo
+  if type(tooltipInfo) ~= "table" and tooltip.GetPrimaryTooltipInfo then
+    tooltipInfo = tooltip:GetPrimaryTooltipInfo()
+  end
+  if type(tooltipInfo) == "table" and tooltipInfo.getterName == "GetBagItem" then
+    return true, "tooltip getter is GetBagItem"
+  end
   local owner = tooltip.GetOwner and tooltip:GetOwner()
   local ok, bag, slot = pcall(ButtonBagSlot, owner)
   if ok and bag and C_Container and C_Container.GetContainerItemLink then
-    local held = C_Container.GetContainerItemLink(bag, slot)
-    if held and ItemID(held) == ItemID(link) then
+    local slotLink = C_Container.GetContainerItemLink(bag, slot)
+    if slotLink and ItemID(slotLink) == ItemID(link) then
       return true, ("the button is bag %d slot %d"):format(bag, slot)
     end
-    return false, ("the button is bag %d slot %d, which holds %s"):format(bag, slot, tostring(held))
+    return false, ("the button is bag %d slot %d, which holds %s"):format(bag, slot, tostring(slotLink))
   end
   return false, ("not a bag item (getter %s, no GUID match, owner isn't a bag slot)"):format(
-    type(info) == "table" and tostring(info.getterName) or "unknown")
+    type(tooltipInfo) == "table" and tostring(tooltipInfo.getterName) or "unknown")
 end
 
 -- ============================================================================
