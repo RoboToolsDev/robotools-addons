@@ -378,3 +378,23 @@ end
 
 S.AddPageSection("start", M, BuildPreferred)
 S.AddPageSection("main", M, BuildShareAndBackups)
+
+-- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes applies the
+-- Preferred settings (backup first) and reloads; No ends the setup, and everything shows as it always did.
+-- Not asked when TSM isn't there to apply them to, or they were applied before.
+S.AddSetupGateStep(M, {
+  key = "preferred", order = 1, endsSetup = true, reloads = true,
+  title = "Use the " .. M.PREFERRED .. "?",
+  yes = "Yes, use them (reloads UI)", no = "No, keep my TSM setup",
+  isOpen = function(replay) return (replay or not M.db.global.applied) and (M.Check()) == true end,
+  text = function()
+    return "Adds the guide's TSM price sources, groups, operations and settings to your TSM, and puts " ..
+      "every character on the same TSM profile.\n\n" .. M.PreviewText() .. "\n\n" ..
+      GOLD .. "Your current TSM setup is backed up first.|r Restore it anytime on the " .. Core.Config.TITLE ..
+      " page under Backups."
+  end,
+  onYes = function()
+    local ok, why = M.Apply()
+    if ok then Core.UI.Reload() else M:Print(why) end
+  end,
+})

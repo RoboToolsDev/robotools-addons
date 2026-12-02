@@ -23,6 +23,10 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
+--   global.setupDone = true once the first-run setup is over (finished, or No on its first step), false while a
+--     new install still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
+--   global.setupSkipped[step key] = true: that setup step was skipped
+--   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
@@ -49,7 +53,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {} },
+      windowSizes = {}, setupSkipped = {} },
     profile = {},
   },
 })
@@ -95,6 +99,22 @@ S.setupSteps = {}
 function S.AddSetupStep(M, label, isDone, open, order)
   S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99 }
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
+end
+
+-- First-run setup: a new install goes through these steps before its settings pages show (each page
+-- shows the step that's up instead, Options.SetGate). Modules add theirs at load time:
+--   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
+--     it's still to do (replay = /robotools dev setup is going through it again), title, text = fn(), yes,
+--     no (false = no second button), onYes = fn() (inside the click),
+--     endsSetup = true: its No ends the whole setup (everything shows as it always did),
+--     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
+--     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
+-- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
+S.setupGateSteps = {}
+function S.AddSetupGateStep(M, step)
+  step.module = M
+  S.setupGateSteps[#S.setupGateSteps + 1] = step
+  table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
 end
 
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
@@ -416,21 +436,102 @@ local function AfterModules()
   Options.RegisterChildren(function(page) return page == S.profilesPage end)
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
+  elseif S.db.global.setupReopen then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "going on with the setup", S.ResumeSetup))
   end
 end
 
 function S:OnEnable()
+  S.MarkSetup() -- (defined with the setup steps below)
   CreateOptions()
   CreateProfilesPage()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
 end
 
+-- ============================================================================
+-- First-run setup: which step is up (Options shows it on every settings page until the setup is over)
+-- ============================================================================
+
+local TOUR_ORDER = 1000 -- the tour comes after every module's step
+
+-- The tour: one line per module that's on (its own description), where its page is, and Got it
+S.AddSetupGateStep(S, {
+  key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
+  title = "You're set. A quick look around",
+  isOpen = function() return true end,
+  text = function()
+    local lines = { "Each part of the Suite has its own page in this list, under " .. TITLE .. ":", "" }
+    for _, M in ipairs(Core.moduleOrder) do
+      if IsOptional(M) and IsOn(M) then
+        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, tostring(M.spec.description or ""))
+      end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "This page has your TSM setup and its backups, and turns each part on or off. " ..
+      "Type /robotools for every command."
+    return table.concat(lines, "\n")
+  end,
+  onYes = function() S.db.global.setupDone = true end,
+})
+
+-- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
+local function CurrentSetupStep()
+  local saved = S.db and S.db.global
+  if not saved or saved.setupDone ~= false then return nil end
+  for _, step in ipairs(S.setupGateSteps) do
+    local isOn = step.module == S or IsOn(step.module)
+    if isOn and not saved.setupSkipped[step.key]
+      and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) then
+      return {
+        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module,
+        page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
+        onYes = function()
+          -- (a Yes that reloads: the settings open again after it, on the next step)
+          if step.reloads then saved.setupReopen = true end
+          step.onYes()
+        end,
+        onNo = function()
+          if step.endsSetup then saved.setupDone = true else saved.setupSkipped[step.key] = true end
+        end,
+      }
+    end
+  end
+end
+Options.SetGate(CurrentSetupStep)
+
+-- /robotools dev setup: go through the setup again, for testing it on a character that has it done. Until the
+-- next reload, steps are asked with replay = true (step 1 then shows even when its settings were applied).
+S.AddDevCommand("setup", S, "Suite: go through the first-run setup again (Yes on its first step applies the " ..
+  "Preferred settings again, backup first)", function()
+    local saved = S.db.global
+    saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
+    OpenOptions()
+  end)
+
+-- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
+function S.MarkSetup()
+  local saved = S.db.global
+  if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
+end
+
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
 -- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
-UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: apply the " ..
-  "RoboTools Preferred TSM Settings and set your mail alts.", OpenOptions,
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
+  "quick questions, then you're done.", OpenOptions,
   { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
+
+-- After a setup step's reload: the settings open again, on the next step (once; after combat if needed)
+function S.ResumeSetup()
+  if not S.db.global.setupReopen then return end
+  if InCombatLockdown() then
+    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.ResumeSetup, "going on with the setup after combat")
+    return
+  end
+  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  S.db.global.setupReopen = nil
+  if S.db.global.setupDone == false then OpenOptions() end
+end
 
 function S.Welcome()
   if S.db.global.welcomed then return end
