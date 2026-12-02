@@ -8,77 +8,87 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
 local Options = Core.Options
 
-local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
+-- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
+-- warn = check this, error = a problem
+local GOLD, DIM, WARN, ERROR_RED = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 local BACKUP_LIST_WIDTH = 250 -- the backups dropdown (after its "Saved backups" label)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
 local PROFILE_OFF = "Off (each character keeps its own)"
 
-local function Plural(n, one, many)
-  return ("%d %s"):format(n, n == 1 and one or (many or one .. "s"))
+-- "1 group" / "3 groups" (many = the plural when it isn't just the word + s)
+local function Plural(count, one, many)
+  return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
 end
 
-local function Names(list)
+-- The first MAX_NAMES names, then "+N more"
+local function Names(names)
   local shown = {}
-  for i = 1, math.min(#list, MAX_NAMES) do shown[i] = list[i] end
+  for index = 1, math.min(#names, MAX_NAMES) do shown[index] = names[index] end
   local text = table.concat(shown, ", ")
-  if #list > MAX_NAMES then text = text .. (" +%d more"):format(#list - MAX_NAMES) end
+  if #names > MAX_NAMES then text = text .. (" +%d more"):format(#names - MAX_NAMES) end
   return text
 end
 
--- What applying a setup changes, as a short list: the Preferred settings (no snap given) or an imported one
-function M.PreviewText(snap)
-  local data = M.UpgradeSnapshot(snap or ns.QuickSetupData)
-  if not data then return ERR .. "This setup can't be read by this version.|r" end
+-- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
+-- one
+function M.PreviewText(snapshot)
+  local setup = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  if not setup then return ERROR_RED .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
-  if not ok then return ERR .. why .. "|r" end
-  local p = M.Preview(data)
-  if p.total == 0 then return "Already applied. Nothing to change." end
+  if not ok then return ERROR_RED .. why .. "|r" end
+  local changes = M.Preview(setup)
+  if changes.total == 0 then return "Already applied. Nothing to change." end
   local lines = { GOLD .. "Will change:|r" }
-  local function Line(n, what, detail)
-    if n == 0 then return end
-    lines[#lines + 1] = "- " .. Plural(n, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
+  -- "- 3 groups (detail)", left out when the count is 0
+  local function AddLine(count, what, detail)
+    if count == 0 then return end
+    lines[#lines + 1] = "- " .. Plural(count, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
   end
-  local function Replaced(replaced)
+  -- "2 replace yours: a, b" for a list of replaced names (nil when there are none)
+  local function ReplacedDetail(replaced)
     if #replaced == 0 then return nil end
     return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", Names(replaced))
   end
-  Line(p.sources.new + #p.sources.replaced, "custom source", Replaced(p.sources.replaced))
-  Line(p.groups.new, "new group")
-  Line(p.groups.changed, "group", "operations replaced")
-  Line(p.items.new + p.items.moved, "grouped item", p.items.moved > 0 and (p.items.moved .. " move") or nil)
-  Line(p.operations.new + #p.operations.replaced, "operation", Replaced(p.operations.replaced))
-  Line(#p.settings.changed + (p.gathering and 1 or 0) + (p.formats > 0 and 1 or 0), "setting")
+  local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
+  AddLine(sources.new + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
+  AddLine(groups.new, "new group")
+  AddLine(groups.changed, "group", "operations replaced")
+  AddLine(items.new + items.moved, "grouped item", items.moved > 0 and (items.moved .. " move") or nil)
+  AddLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
+  -- (the gathering order and the source formats each count as one setting)
+  AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
   lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
   return table.concat(lines, "\n")
 end
 
 -- Version line for the Preferred settings, plus notes when applied before or TSM differs
 function M.InfoText()
-  local data = ns.QuickSetupData
-  if type(data) ~= "table" then return "" end
-  local text = ("Version %s (TSM %s)"):format(tostring(data.date), tostring(data.tsmVersion))
+  local preferred = ns.QuickSetupData
+  if type(preferred) ~= "table" then return "" end
+  local text = ("Version %s (TSM %s)"):format(tostring(preferred.date), tostring(preferred.tsmVersion))
   local applied = M.db.global.applied
   if applied then
-    if applied.date ~= data.date then
+    if applied.date ~= preferred.date then
       text = text .. "\n" .. GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
     else
       text = text .. DIM .. " - applied|r"
     end
   end
-  local mine = M.DBVersion()
-  if mine and data.tsmDBVersion and mine ~= data.tsmDBVersion then
+  local installedDBVersion = M.DBVersion()
+  if installedDBVersion and preferred.tsmDBVersion and installedDBVersion ~= preferred.tsmDBVersion then
     text = text .. "\n" .. WARN .. "Made with another TSM version: anything that doesn't fit is skipped.|r"
   end
   return text
 end
 
--- A backup's line: its name, date and TSM version. current = the line under the backups dropdown, which
--- already names it: "Current: <date>, TSM <version>".
-local function BackupLine(save, current)
-  local text = current and ("Current: %s%s, TSM %s|r"):format(DIM, tostring(save.date), tostring(save.tsmVersion))
-    or ("%s  %s%s, TSM %s|r"):format(tostring(save.label), DIM, tostring(save.date), tostring(save.tsmVersion))
+-- A backup's line: its name, date and TSM version. nameAlreadyShown = the line under the backups dropdown,
+-- which already names it: "Current: <date>, TSM <version>".
+local function BackupLine(save, nameAlreadyShown)
+  local date, tsmVersion = tostring(save.date), tostring(save.tsmVersion)
+  local text = nameAlreadyShown and ("Current: %s%s, TSM %s|r"):format(DIM, date, tsmVersion)
+    or ("%s  %s%s, TSM %s|r"):format(tostring(save.label), DIM, date, tsmVersion)
   if save.tsmVersion and save.tsmVersion ~= M.TSMVersion() then
     text = text .. "\n" .. WARN .. "Other TSM version: parts that don't fit are skipped.|r"
   end
@@ -131,57 +141,61 @@ end
 -- The import popup (its own window, not on the settings page): paste a string, Import reads it and shows
 -- which setup it is and what applying it changes, then Apply (asks first, then reloads). Changing the pasted
 -- text puts it back to Import.
-local IMPORT_W, IMPORT_H = 560, 440
+local IMPORT_WIDTH, IMPORT_HEIGHT = 560, 440
 local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the buttons
-local importWin
+local IMPORT_EDGE = 12 -- the window's edge to the summary and the buttons (a text window's own margin)
+local IMPORT_BUTTON_WIDTH = 100
+local importWindow
 function M.ShowImportWindow()
   local UI, Theme = Core.UI, Core.Theme
-  if not importWin then
-    importWin = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_W, height = IMPORT_H, strata = "DIALOG",
-      title = "Import a setup", hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
+  if not importWindow then
+    importWindow = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
+      strata = "DIALOG", title = "Import a setup",
+      hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
       bottom = IMPORT_BOTTOM, module = M })
-    local w, box = importWin, importWin.box
-    w.status = Theme.Text(w:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-    w.status:SetPoint("TOPLEFT", w, "BOTTOMLEFT", 12, IMPORT_BOTTOM - 8)
-    w.status:SetPoint("RIGHT", w, "RIGHT", -130, 0)
-    w.status:SetJustifyH("LEFT")
-    w.status:SetJustifyV("TOP")
-    w.import = UI.Button(w, 100)
-    w.import:SetText("Import")
-    w.import:SetPoint("BOTTOMRIGHT", -12, 12)
-    w.apply = UI.Button(w, 100)
-    w.apply:SetText("Apply")
-    w.apply:SetPoint("BOTTOM", w.import, "TOP", 0, 6)
-    w.apply:Hide()
-    local function Reset()
-      w.status:SetText("")
-      w.apply:Hide()
+    local win, pasteBox = importWindow, importWindow.box
+    -- The summary under the paste box: the error, or which setup it is and what applying it changes
+    win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    win.status:SetPoint("TOPLEFT", win, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - 8)
+    win.status:SetPoint("RIGHT", win, "RIGHT", -(IMPORT_BUTTON_WIDTH + 30), 0) -- (stops short of the buttons)
+    win.status:SetJustifyH("LEFT")
+    win.status:SetJustifyV("TOP")
+    win.import = UI.Button(win, IMPORT_BUTTON_WIDTH)
+    win.import:SetText("Import")
+    win.import:SetPoint("BOTTOMRIGHT", -IMPORT_EDGE, IMPORT_EDGE)
+    win.apply = UI.Button(win, IMPORT_BUTTON_WIDTH)
+    win.apply:SetText("Apply")
+    win.apply:SetPoint("BOTTOM", win.import, "TOP", 0, 6)
+    win.apply:Hide()
+    local function BackToImport()
+      win.status:SetText("")
+      win.apply:Hide()
     end
-    w.import:SetScript("OnClick", Core.Guard(M, "importing a setup", function()
-      Reset()
-      local ok, why = M.Import(box:GetText())
+    win.import:SetScript("OnClick", Core.Guard(M, "importing a setup", function()
+      BackToImport()
+      local ok, why = M.Import(pasteBox:GetText())
       if not ok then
-        w.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
+        win.status:SetText(Theme.Code("negative") .. tostring(why) .. "|r")
         return
       end
-      local snap = M.imported
-      w.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(snap.label), DIM,
-        tostring(snap.date), tostring(snap.tsmVersion)) .. M.PreviewText(snap))
-      w.apply:Show()
-      w.apply:SetEnabled(M.HasChanges(snap)) -- ("Nothing to change" always means greyed out)
+      local imported = M.imported
+      win.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(imported.label), DIM,
+        tostring(imported.date), tostring(imported.tsmVersion)) .. M.PreviewText(imported))
+      win.apply:Show()
+      win.apply:SetEnabled(M.HasChanges(imported)) -- ("Nothing to change" always means greyed out)
     end))
-    w.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
+    win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
       if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
     end))
-    box:HookScript("OnTextChanged", function(_, user) if user then Reset() end end)
-    M.importWin = w
+    pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
+    M.importWin = win
   end
-  importWin.box:SetText("")
-  importWin.status:SetText("")
-  importWin.apply:Hide()
-  importWin:Show()
-  importWin.box:SetFocus()
-  return importWin
+  importWindow.box:SetText("")
+  importWindow.status:SetText("")
+  importWindow.apply:Hide()
+  importWindow:Show()
+  importWindow.box:SetFocus()
+  return importWindow
 end
 
 -- Quick Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
@@ -195,18 +209,19 @@ local function BuildPreferred(page, anchor)
   page:TipOver(info, "RoboTools Preferred TSM Settings", "Custom sources, groups, operations and settings from " ..
     "the guide, in one click. Your matching TSM setup is backed up first, then replaced.")
   local preview = page:Text(info, "", nil, -6)
-  local applyBtn = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
-  applyBtn:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
-  applyBtn:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_QS_APPLY") end)
-  page.applyBtn, page.info, page.preview = applyBtn, info, preview
+  local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
+  applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
+  applyButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_QS_APPLY") end)
+  page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
     info:SetText(M.InfoText())
     preview:SetText(M.PreviewText())
-    local todo = M.HasChanges()
-    applyBtn:SetEnabled(todo)
-    Options.Glow(applyBtn, todo) -- (glows while there's something to apply, like a setup step still to do)
+    local hasChanges = M.HasChanges()
+    applyButton:SetEnabled(hasChanges)
+    -- (glows while there's something to apply, like a setup step still to do)
+    Options.Glow(applyButton, hasChanges)
   end)
-  return applyBtn
+  return applyButton
 end
 
 -- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
@@ -220,33 +235,34 @@ local function BuildShareAndBackups(page, anchor)
   page:TipOver(profileLabel, "TSM profile", "TSM keeps groups and operations per profile. Every character on " ..
     "your account switches to this one when it logs in, so they all see the same groups. Applying a setup " ..
     "picks the profile it went into. AuctionDB prices still follow the realm you're on.")
-  local profileDD, profileUpdate, profileX = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
+  -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
+  local profileDropdown, updateProfile, profileOffset = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
     function()
-      local list = { { text = PROFILE_OFF, value = "" } }
-      for _, name in ipairs(M.TSMProfiles()) do list[#list + 1] = { text = name, value = name } end
-      return list
+      local entries = { { text = PROFILE_OFF, value = "" } }
+      for _, name in ipairs(M.TSMProfiles()) do entries[#entries + 1] = { text = name, value = name } end
+      return entries
     end,
-    function(value) return value == (M.AccountProfile() or "") end,
-    Core.Guard(M, "picking the account's TSM profile", function(value)
-      M.SetAccountProfile(value)
-      if value == "" then
+    function(profile) return profile == (M.AccountProfile() or "") end,
+    Core.Guard(M, "picking the account's TSM profile", function(profile)
+      M.SetAccountProfile(profile)
+      if profile == "" then
         M:Print("Each character keeps its own TSM profile.")
       else
-        M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(value))
+        M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(profile))
         M.KeepAccountProfile()
       end
       page:Reload()
     end))
-  profileDD:SetPoint("LEFT", profileLabel, "RIGHT", 8 + profileX, 0)
-  page.profileLabel, page.profilePick = profileLabel, profileDD
-  page:Loader(profileUpdate)
+  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8 + profileOffset, 0)
+  page.profileLabel, page.profilePick = profileLabel, profileDropdown
+  page:Loader(updateProfile)
 
   -- Share
   anchor = page:Header(profileLabel, "Share", -24) -- (room for the dropdown, which is taller than its label)
-  local exportBtn = Options.SmallButton(page.panel, "Export my setup", 160)
-  exportBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-  Options.AddTip(exportBtn, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)
-  exportBtn:SetScript("OnClick", Core.Guard(M, "exporting your TSM setup", function()
+  local exportButton = Options.SmallButton(page.panel, "Export my setup", 160)
+  exportButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  Options.AddTip(exportButton, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)
+  exportButton:SetScript("OnClick", Core.Guard(M, "exporting your TSM setup", function()
     local text, why = M.Export()
     if not text then
       M:Print(why)
@@ -254,23 +270,23 @@ local function BuildShareAndBackups(page, anchor)
     end
     Core.UI.ShowCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
   end))
-  local importBtn = Options.SmallButton(page.panel, "Import a setup", 160)
-  importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 8, 0)
-  importBtn:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
-  Options.AddTip(importBtn, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
+  local importButton = Options.SmallButton(page.panel, "Import a setup", 160)
+  importButton:SetPoint("LEFT", exportButton, "RIGHT", 8, 0)
+  importButton:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
+  Options.AddTip(importButton, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
     "before applying.", M)
-  page.exportBtn, page.importBtn = exportBtn, importBtn
+  page.exportButton, page.importButton = exportButton, importButton
   -- (export and import each open their own window; nothing about them stays on the page)
 
   -- Backups
-  anchor = page:Header(exportBtn, "Backups")
+  anchor = page:Header(exportButton, "Backups")
   local backupsNote = page:Text(anchor, "", nil, -6)
   page.savesNote = backupsNote
-  local backupBtn = Options.SmallButton(page.panel, "Back up my setup now", 200)
-  backupBtn:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
-  Options.AddTip(backupBtn, "Back up my setup now", ("Apply and Restore also back up your current setup first. " ..
-    "Keeps the last %d."):format(M.MAX_SAVES), M)
-  backupBtn:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
+  local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
+  backupButton:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
+  Options.AddTip(backupButton, "Back up my setup now", ("Apply and Restore also back up your current setup " ..
+    "first. Keeps the last %d."):format(M.MAX_SAVES), M)
+  backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
     local ok, why = M.Check()
     if not ok then
       M:Print(why)
@@ -279,83 +295,86 @@ local function BuildShareAndBackups(page, anchor)
     M.Save()
     page:Reload()
   end))
-  page.saveSetupBtn = backupBtn
+  page.backupButton = backupButton
   -- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its
   -- full line (name, date, TSM version) shows underneath.
-  local picked = 1 -- index into the saves; a new backup lands at 1
+  local pickedIndex = 1 -- which of the saves is picked; a new backup lands at 1
   local function Saves() return M.db.global.saves end
-  local pickDD, pickUpdate, ddX = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
+  local backupDropdown, updateBackupDropdown, dropdownOffset = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
-      local list = {}
-      for i, save in ipairs(Saves()) do
+      local entries = {}
+      for index, save in ipairs(Saves()) do
         -- (a backup is named for its time; a renamed one shows its time too)
         local text = tostring(save.label)
         if save.label ~= save.date then text = ("%s  (%s)"):format(text, tostring(save.date)) end
-        list[i] = { text = text, value = i }
+        entries[index] = { text = text, value = index }
       end
-      return list
+      return entries
     end,
-    function(i) return i == picked end,
-    function(i) page.PickBackup(i) end)
+    function(index) return index == pickedIndex end,
+    function(index) page.PickBackup(index) end)
   -- (labelled, so it's clear the dropdown holds your saved backups to restore)
-  local pickLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  pickLabel:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", 0, -16)
-  pickLabel:SetText("Saved backups")
-  pickDD:SetPoint("LEFT", pickLabel, "RIGHT", 8 + ddX, 0)
-  page.backupLabel = pickLabel
+  local backupLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  backupLabel:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -16)
+  backupLabel:SetText("Saved backups")
+  backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8 + dropdownOffset, 0)
+  page.backupLabel = backupLabel
   -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
   local BACKUP_ACTIONS = {
     { key = "restore", label = "Restore", popup = "ROBOTOOLS_QS_RESTORE" },
     { key = "rename", label = "Rename", popup = "ROBOTOOLS_QS_RENAME" },
     { key = "delete", label = "Delete", popup = "ROBOTOOLS_QS_DELETE" },
   }
-  local buttons, prev = {}, pickDD
+  local actionButtons, leftNeighbor = {}, backupDropdown -- (each button sits right of the one before it)
   for _, action in ipairs(BACKUP_ACTIONS) do
-    local b = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
-    b:SetPoint("LEFT", prev, "RIGHT", prev == pickDD and 8 or 4, 0)
-    b:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
-      local save = Saves()[picked]
+    local button = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
+    button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
+    button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
+      local save = Saves()[pickedIndex]
       if save then StaticPopup_Show(action.popup, tostring(save.label), nil, save) end
     end))
-    buttons[action.key], prev = b, b
+    actionButtons[action.key], leftNeighbor = button, button
   end
   local pickedLine = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-  pickedLine:SetPoint("TOPLEFT", backupBtn, "BOTTOMLEFT", 0, -42)
+  pickedLine:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -42) -- (under the dropdown's row)
   pickedLine:SetWidth(600)
   pickedLine:SetJustifyH("LEFT")
-  page.backupPick, page.backupButtons, page.backupLine = pickDD, buttons, pickedLine
-  local backupsEnd = CreateFrame("Frame", nil, page.panel)
-  backupsEnd:SetSize(1, 1)
+  page.backupPick, page.backupButtons, page.backupLine = backupDropdown, actionButtons, pickedLine
+  -- (an unseen 1px frame under the section's last shown thing, for whatever comes after it to anchor under)
+  local sectionEnd = CreateFrame("Frame", nil, page.panel)
+  sectionEnd:SetSize(1, 1)
   local function ShowPicked()
     local saves = Saves()
-    picked = math.max(1, math.min(picked, #saves))
-    local save = saves[picked]
-    pickDD:SetShown(save ~= nil)
-    pickLabel:SetShown(save ~= nil)
-    for _, b in pairs(buttons) do b:SetShown(save ~= nil) end
-    pickedLine:SetShown(save ~= nil)
+    pickedIndex = math.max(1, math.min(pickedIndex, #saves))
+    local save = saves[pickedIndex]
+    local hasBackup = save ~= nil
+    backupDropdown:SetShown(hasBackup)
+    backupLabel:SetShown(hasBackup)
+    for _, button in pairs(actionButtons) do button:SetShown(hasBackup) end
+    pickedLine:SetShown(hasBackup)
     pickedLine:SetText(save and BackupLine(save, true) or "")
-    pickUpdate()
-    backupsEnd:ClearAllPoints()
-    backupsEnd:SetPoint("TOPLEFT", save and pickedLine or backupBtn, "BOTTOMLEFT", 0, 0)
+    updateBackupDropdown()
+    sectionEnd:ClearAllPoints()
+    sectionEnd:SetPoint("TOPLEFT", save and pickedLine or backupButton, "BOTTOMLEFT", 0, 0)
   end
-  function page.PickBackup(i)
-    picked = i
+  function page.PickBackup(index)
+    pickedIndex = index
     ShowPicked()
   end
-  function page.PickedBackup() return picked end
-  backupBtn:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
+  function page.PickedBackup() return pickedIndex end
+  backupButton:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
   page:Loader(function()
     local lines = {}
-    local was = M.TSMChangedSince()
-    if was then
-      lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r"):format(was)
+    local versionAtLastBackup = M.TSMChangedSince()
+    if versionAtLastBackup then
+      lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r")
+        :format(versionAtLastBackup)
     end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
     backupsNote:SetText(table.concat(lines, "\n"))
     ShowPicked()
   end)
-  return backupsEnd
+  return sectionEnd
 end
 
 S.AddPageSection("start", M, BuildPreferred)

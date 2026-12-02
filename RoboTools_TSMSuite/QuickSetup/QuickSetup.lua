@@ -146,19 +146,19 @@ function M.SettingName(key)
   return M.SETTING_NAMES[key] or key
 end
 
--- SNAPSHOT_MIGRATIONS[n](snap) upgrades a snapshot (a save, or an old Data.lua) to format n
+-- SNAPSHOT_MIGRATIONS[n](snapshot) upgrades a snapshot (a save, or an old Data.lua) to format n
 local SNAPSHOT_MIGRATIONS = {}
 
 -- The snapshot upgraded to this Suite's format, or nil if it's unreadable or from a newer Suite
-function M.UpgradeSnapshot(snap)
-  if type(snap) ~= "table" or type(snap.fields) ~= "table" then return nil end
-  local from = tonumber(snap.format) or 1
-  if from > M.FORMAT then return nil end
-  for n = from + 1, M.FORMAT do
-    if SNAPSHOT_MIGRATIONS[n] then SNAPSHOT_MIGRATIONS[n](snap) end
-    snap.format = n
+function M.UpgradeSnapshot(snapshot)
+  if type(snapshot) ~= "table" or type(snapshot.fields) ~= "table" then return nil end
+  local itsFormat = tonumber(snapshot.format) or 1
+  if itsFormat > M.FORMAT then return nil end
+  for format = itsFormat + 1, M.FORMAT do
+    if SNAPSHOT_MIGRATIONS[format] then SNAPSHOT_MIGRATIONS[format](snapshot) end
+    snapshot.format = format
   end
-  return snap
+  return snapshot
 end
 
 -- ============================================================================
@@ -166,24 +166,25 @@ end
 -- (TradeSkillMasterDB._version, which TSM bumps when it changes its layout). Newest first: a TSM update that
 -- moves a key gets a new entry with minDB = the version it moved in, and older saves keep restoring.
 -- The keys themselves live in Core/TSM.lua (TSM.KEYS), shared with the rest of the Suite.
---   scope "g" = global, "p" = the active TSM profile,
---   "ops" = TSM's "store operations globally" setting picks shared or per-profile operations.
+-- Each part says its scope and key:
+--   scope "global" = account-wide, "profile" = the active TSM profile,
+--   "operations" = TSM's "store operations globally" setting picks shared or per-profile operations
+--   (operationsAreGlobal = that setting's key; sharedOperations / profileOperations = the two places).
 -- ============================================================================
 
 local KEY_MAPS = {
   { minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
-    sources = { "g", KEYS.customSources },
-    sourceFormats = { "g", KEYS.customFormats },
-    groups = { "p", KEYS.groups },
-    items = { "p", KEYS.groupItems },
-    operations = { "ops" },
-    gatheringSources = { "p", KEYS.gatheringSources },
-    globalOps = KEYS.globalOperations,
-    sharedOps = KEYS.sharedOperations,
-    profileOps = KEYS.operations,
+    sources = { scope = "global", key = KEYS.customSources },
+    sourceFormats = { scope = "global", key = KEYS.customFormats },
+    groups = { scope = "profile", key = KEYS.groups },
+    items = { scope = "profile", key = KEYS.groupItems },
+    operations = { scope = "operations" },
+    gatheringSources = { scope = "profile", key = KEYS.gatheringSources },
+    operationsAreGlobal = KEYS.globalOperations,
+    sharedOperations = KEYS.sharedOperations,
+    profileOperations = KEYS.operations,
   },
 }
-M.KEY_MAPS = KEY_MAPS
 
 -- TSM's saved-data version (nil when TSM isn't loaded)
 function M.DBVersion()
@@ -193,10 +194,11 @@ end
 
 M.TSMVersion = TSM.Version
 
+-- The key map for the installed TSM's saved-data version
 local function KeyMap()
-  local v = M.DBVersion() or 0
+  local dbVersion = M.DBVersion() or 0
   for _, map in ipairs(KEY_MAPS) do
-    if v >= map.minDB then return map end
+    if dbVersion >= map.minDB then return map end
   end
   return KEY_MAPS[#KEY_MAPS]
 end
@@ -208,16 +210,16 @@ M.Profile = TSM.Profile
 function M.Key(field)
   local db = TSMDB()
   if not db then return nil, "TradeSkillMaster isn't loaded." end
-  if field:find("@", 1, true) then return TSM.GlobalKey(field) end
+  if field:find("@", 1, true) then return TSM.GlobalKey(field) end -- (a setting: they're all account-wide)
   local map = KeyMap()
-  local spec = map[field]
-  if not spec then return nil, "this version doesn't know where TSM keeps it" end
-  local scope, key = spec[1], spec[2]
-  if scope == "ops" then
-    if db[TSM.GlobalKey(map.globalOps)] then return TSM.GlobalKey(map.sharedOps) end
-    scope, key = "p", map.profileOps
+  local location = map[field]
+  if not location then return nil, "this version doesn't know where TSM keeps it" end
+  local scope, key = location.scope, location.key
+  if scope == "operations" then
+    if db[TSM.GlobalKey(map.operationsAreGlobal)] then return TSM.GlobalKey(map.sharedOperations) end
+    scope, key = "profile", map.profileOperations
   end
-  if scope == "g" then return TSM.GlobalKey(key) end
+  if scope == "global" then return TSM.GlobalKey(key) end
   local profileKey = TSM.ProfileKey(key)
   if not profileKey then return nil, "TSM didn't say which profile is active." end
   return profileKey
@@ -246,14 +248,15 @@ end
 -- Comparing
 -- ============================================================================
 
+-- Whether two values are the same, tables compared by what's in them (at every depth)
 local function Same(a, b)
   if type(a) ~= type(b) then return false end
   if type(a) ~= "table" then return a == b end
-  for k, v in pairs(a) do
-    if not Same(v, b[k]) then return false end
+  for key, value in pairs(a) do
+    if not Same(value, b[key]) then return false end
   end
-  for k in pairs(b) do
-    if a[k] == nil then return false end
+  for key in pairs(b) do
+    if a[key] == nil then return false end
   end
   return true
 end
@@ -261,89 +264,104 @@ M.Same = Same
 
 -- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
 -- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay.
--- shipped = the setup's operations by module.
-local function MergedGroup(theirs, mine, shipped)
+-- A group is { [TSM module] = the operations assigned to it }. shippedOperations = the setup's operations by
+-- module.
+local function MergedGroup(theirs, mine, shippedOperations)
   if type(theirs) ~= "table" then return theirs end
-  local out = Core.Copy(theirs)
+  local merged = Core.Copy(theirs)
   if type(mine) == "table" then
     for module, assigned in pairs(mine) do
-      if shipped[module] == nil then out[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned end
-    end
-  end
-  return out
-end
-
--- What applying `snap` would change in the current TSM (the same rules Write follows, so "nothing to change"
--- is only said when Apply would write nothing):
--- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
---   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
---   total = changes in all }
-function M.Preview(snap)
-  local db = TSMDB() or {}
-  local f = snap.fields
-  local out = { sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
-    operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0 }
-  local function Cur(field)
-    local key = M.Key(field)
-    return key and type(db[key]) == "table" and db[key] or {}
-  end
-  local sources = Cur("sources")
-  for name, value in pairs(f.sources or {}) do
-    if sources[name] == nil then out.sources.new = out.sources.new + 1
-    elseif sources[name] ~= value then out.sources.replaced[#out.sources.replaced + 1] = name end
-  end
-  table.sort(out.sources.replaced)
-  local formats = Cur("sourceFormats")
-  for name, value in pairs(f.sourceFormats or {}) do
-    if formats[name] ~= value then out.formats = out.formats + 1 end
-  end
-  local groups = Cur("groups")
-  local shipped = f.operations or {}
-  for path, value in pairs(f.groups or {}) do
-    if groups[path] == nil then
-      out.groups.new = out.groups.new + 1
-    elseif not Same(MergedGroup(value, groups[path], shipped), groups[path]) then
-      out.groups.changed = out.groups.changed + 1 -- (its operations get replaced)
-    end
-  end
-  local items = Cur("items")
-  for item, path in pairs(f.items or {}) do
-    if items[item] == nil then out.items.new = out.items.new + 1
-    elseif items[item] ~= path then out.items.moved = out.items.moved + 1 end
-  end
-  local ops = Cur("operations")
-  for module, list in pairs(f.operations or {}) do
-    local mine = type(ops[module]) == "table" and ops[module] or {}
-    for name, op in pairs(list) do
-      if mine[name] == nil then
-        out.operations.new = out.operations.new + 1
-      elseif not Same(mine[name], op) then
-        out.operations.replaced[#out.operations.replaced + 1] = module .. ": " .. name
+      if shippedOperations[module] == nil then
+        merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
       end
     end
   end
-  table.sort(out.operations.replaced)
-  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's Put would write)
-  for key, value in pairs(f.settings or {}) do
-    local tsmKey = M.SETTING_NAMES[key] and M.Key(key)
-    local cur = tsmKey and db[tsmKey]
-    if cur ~= nil and type(cur) == type(value) and not Same(cur, value) then
-      out.settings.changed[#out.settings.changed + 1] = key
-    end
-  end
-  table.sort(out.settings.changed)
-  out.gathering = f.gatheringSources ~= nil and not Same(Cur("gatheringSources"), f.gatheringSources)
-  out.total = out.sources.new + #out.sources.replaced + out.formats + out.groups.new + out.groups.changed
-    + out.items.new + out.items.moved + out.operations.new + #out.operations.replaced + #out.settings.changed
-    + (out.gathering and 1 or 0)
-  return out
+  return merged
 end
 
--- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snap given)
--- or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected (M.Check).
-function M.HasChanges(snap)
-  local data = M.UpgradeSnapshot(snap or ns.QuickSetupData)
-  return (data ~= nil and M.Check() and M.Preview(data).total > 0) and true or false
+-- What applying a snapshot would change in the current TSM (the same rules Write follows, so "nothing to
+-- change" is only said when Apply would write nothing):
+-- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
+--   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
+--   formats = custom source formats that would change, total = changes in all }
+function M.Preview(snapshot)
+  local db = TSMDB() or {}
+  local theirs = snapshot.fields
+  local changes = {
+    sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
+    operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
+  }
+  -- What the current TSM has for a part ({} when it has none)
+  local function Mine(field)
+    local key = M.Key(field)
+    return key and type(db[key]) == "table" and db[key] or {}
+  end
+  local mySources = Mine("sources")
+  for name, priceString in pairs(theirs.sources or {}) do
+    if mySources[name] == nil then
+      changes.sources.new = changes.sources.new + 1
+    elseif mySources[name] ~= priceString then
+      changes.sources.replaced[#changes.sources.replaced + 1] = name
+    end
+  end
+  table.sort(changes.sources.replaced)
+  local myFormats = Mine("sourceFormats")
+  for name, format in pairs(theirs.sourceFormats or {}) do
+    if myFormats[name] ~= format then changes.formats = changes.formats + 1 end
+  end
+  local myGroups = Mine("groups")
+  local shippedOperations = theirs.operations or {}
+  for path, group in pairs(theirs.groups or {}) do
+    if myGroups[path] == nil then
+      changes.groups.new = changes.groups.new + 1
+    elseif not Same(MergedGroup(group, myGroups[path], shippedOperations), myGroups[path]) then
+      changes.groups.changed = changes.groups.changed + 1 -- (its operations get replaced)
+    end
+  end
+  local myItems = Mine("items")
+  for item, path in pairs(theirs.items or {}) do
+    if myItems[item] == nil then
+      changes.items.new = changes.items.new + 1
+    elseif myItems[item] ~= path then
+      changes.items.moved = changes.items.moved + 1
+    end
+  end
+  local myOperations = Mine("operations")
+  for module, operations in pairs(theirs.operations or {}) do
+    local myModuleOperations = type(myOperations[module]) == "table" and myOperations[module] or {}
+    for name, operation in pairs(operations) do
+      if myModuleOperations[name] == nil then
+        changes.operations.new = changes.operations.new + 1
+      elseif not Same(myModuleOperations[name], operation) then
+        changes.operations.replaced[#changes.operations.replaced + 1] = module .. ": " .. name
+      end
+    end
+  end
+  table.sort(changes.operations.replaced)
+  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's Put would write)
+  for setting, value in pairs(theirs.settings or {}) do
+    local tsmKey = M.SETTING_NAMES[setting] and M.Key(setting)
+    local myValue = tsmKey and db[tsmKey]
+    if myValue ~= nil and type(myValue) == type(value) and not Same(myValue, value) then
+      changes.settings.changed[#changes.settings.changed + 1] = setting
+    end
+  end
+  table.sort(changes.settings.changed)
+  changes.gathering = theirs.gatheringSources ~= nil
+    and not Same(Mine("gatheringSources"), theirs.gatheringSources)
+  changes.total = changes.sources.new + #changes.sources.replaced + changes.formats
+    + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
+    + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
+    + (changes.gathering and 1 or 0)
+  return changes
+end
+
+-- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
+-- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
+-- (M.Check).
+function M.HasChanges(snapshot)
+  local setup = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  return (setup ~= nil and M.Check() and M.Preview(setup).total > 0) and true or false
 end
 
 -- ============================================================================
@@ -358,52 +376,52 @@ end
 -- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
 function M.Capture()
   local db = TSMDB() or {}
-  local snap = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
+  local snapshot = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
     tsmDBVersion = M.DBVersion(), fields = { settings = {} } }
   for _, field in ipairs(M.FIELDS) do
     local key = M.Key(field)
-    if key and db[key] ~= nil then snap.fields[field] = Core.Copy(db[key]) end
+    if key and db[key] ~= nil then snapshot.fields[field] = Core.Copy(db[key]) end
   end
   for setting in pairs(M.SETTING_NAMES) do
     local key = M.Key(setting)
     if key and db[key] ~= nil then
-      local v = db[key]
-      snap.fields.settings[setting] = type(v) == "table" and Core.Copy(v) or v
+      local value = db[key]
+      snapshot.fields.settings[setting] = type(value) == "table" and Core.Copy(value) or value
     end
   end
-  return snap
+  return snapshot
 end
 
 -- Too many saves: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
 -- the one just made, and an Apply / Restore counts on it being there.
 local function Trim(saves)
   while #saves > M.MAX_SAVES do
-    local drop
-    for i = #saves, 2, -1 do
-      if saves[i].auto then drop = i break end
+    local oldestAutomatic
+    for index = #saves, 2, -1 do
+      if saves[index].auto then oldestAutomatic = index break end
     end
-    table.remove(saves, drop or #saves)
+    table.remove(saves, oldestAutomatic or #saves)
   end
 end
 
 -- Saves the current TSM setup, named for when it was made (UTC, to the second; Rename changes it).
 -- auto = made before an Apply / Restore (those go first when there are too many).
 function M.Save(auto)
-  local snap = M.Capture()
-  snap.label = snap.date
-  snap.auto = auto and true or nil
-  snap.profile = M.Profile()
+  local save = M.Capture()
+  save.label = save.date
+  save.auto = auto and true or nil
+  save.profile = M.Profile()
   local saves = M.db.global.saves
-  table.insert(saves, 1, snap)
+  table.insert(saves, 1, save)
   Trim(saves)
-  return snap
+  return save
 end
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
 -- deleted, so anything that asks first (a popup) holds on to the save itself and looks its spot up after.
 function M.SaveIndex(save)
-  for i, s in ipairs(M.db.global.saves) do
-    if s == save then return i end
+  for index, existing in ipairs(M.db.global.saves) do
+    if existing == save then return index end
   end
 end
 
@@ -427,15 +445,21 @@ end
 -- Writing into TSM
 -- ============================================================================
 
+-- Notes in the report that something wasn't written, and why (said in chat after the reload). Saved as
+-- { name, why }.
+local function Skip(report, name, why)
+  report.skipped[#report.skipped + 1] = { name, why }
+end
+
 -- Writes one value at TSM's key when it fits what's there now (same kind of value). report.skipped gets why not.
 local function Put(db, key, value, name, report)
-  local cur = db[key]
-  if cur == nil then
-    report.skipped[#report.skipped + 1] = { name, "this TSM doesn't have it" }
+  local current = db[key]
+  if current == nil then
+    Skip(report, name, "this TSM doesn't have it")
     return false
   end
-  if type(cur) ~= type(value) then
-    report.skipped[#report.skipped + 1] = { name, "this TSM keeps it differently" }
+  if type(current) ~= type(value) then
+    Skip(report, name, "this TSM keeps it differently")
     return false
   end
   db[key] = type(value) == "table" and Core.Copy(value) or value
@@ -444,57 +468,61 @@ end
 
 -- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
 -- merge = false (restoring a save): every part becomes exactly what was saved.
-local function Write(snap, merge, report)
+local function Write(snapshot, merge, report)
   local db = TSMDB()
-  local f = snap.fields
+  local theirs = snapshot.fields
   for _, field in ipairs(M.FIELDS) do
-    local value, name = f[field], M.FIELD_NAMES[field]
+    local value, name = theirs[field], M.FIELD_NAMES[field]
     local key, why = M.Key(field)
     if value == nil then
       -- not in this snapshot: nothing to do
     elseif not key then
-      report.skipped[#report.skipped + 1] = { name, why }
+      Skip(report, name, why)
     elseif not merge or field == "gatheringSources" then
       Put(db, key, value, name, report)
     elseif type(db[key]) ~= "table" then
-      report.skipped[#report.skipped + 1] = { name, "this TSM keeps it differently" }
+      Skip(report, name, "this TSM keeps it differently")
     elseif field == "operations" then
-      local ops = db[key]
-      for module, list in pairs(value) do
-        if type(ops[module]) ~= "table" then
-          report.skipped[#report.skipped + 1] = { module .. " operations", "this TSM doesn't have that module" }
+      local myOperations = db[key]
+      for module, operations in pairs(value) do
+        if type(myOperations[module]) ~= "table" then
+          Skip(report, module .. " operations", "this TSM doesn't have that module")
         else
-          for opName, op in pairs(list) do ops[module][opName] = Core.Copy(op) end
+          for operationName, operation in pairs(operations) do
+            myOperations[module][operationName] = Core.Copy(operation)
+          end
         end
       end
     elseif field == "groups" then
-      local cur, shipped = db[key], f.operations or {}
-      for path, group in pairs(value) do cur[path] = MergedGroup(group, cur[path], shipped) end
+      local myGroups, shippedOperations = db[key], theirs.operations or {}
+      for path, group in pairs(value) do myGroups[path] = MergedGroup(group, myGroups[path], shippedOperations) end
     else
-      local cur = db[key]
-      for k, v in pairs(value) do cur[k] = type(v) == "table" and Core.Copy(v) or v end
+      local mine = db[key]
+      for entryKey, entry in pairs(value) do
+        mine[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
+      end
     end
   end
   -- Only the allow-listed settings are ever written, whatever a snapshot (or an import string) holds
-  for setting, value in pairs(f.settings or {}) do
+  for setting, value in pairs(theirs.settings or {}) do
     local key = M.SETTING_NAMES[setting] and M.Key(setting)
     if key then Put(db, key, value, M.SettingName(setting), report) end
   end
 end
 
--- Copies a setup into the active TSM profile, after backing yours up: the Preferred settings (no snap given)
--- or an imported one (snap = M.imported). Returns true, or false + why. The caller reloads the UI.
-function M.Apply(snap)
-  local preferred = snap == nil
-  snap = M.UpgradeSnapshot(snap or ns.QuickSetupData)
-  if not snap then return false, "That setup can't be read by this version." end
+-- Copies a setup into the active TSM profile, after backing yours up: the Preferred settings (no snapshot
+-- given) or an imported one (snapshot = M.imported). Returns true, or false + why. The caller reloads the UI.
+function M.Apply(snapshot)
+  local isPreferred = snapshot == nil
+  snapshot = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  if not snapshot then return false, "That setup can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
-  local label = preferred and M.PREFERRED or ("\"" .. tostring(snap.label or "?") .. "\"")
+  local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   M.Save(true)
   local report = { what = "applied", label = label, skipped = {} }
-  Write(snap, true, report)
-  if preferred then M.db.global.applied = { date = snap.date, at = time and time() or 0 } end
+  Write(snapshot, true, report)
+  if isPreferred then M.db.global.applied = { date = snapshot.date, at = time and time() or 0 } end
   M.db.global.accountProfile = M.Profile() -- every character on the account follows this profile from now on
   M.db.global.report = report
   return true
@@ -503,27 +531,30 @@ end
 -- Puts a save back exactly, after saving the current setup. Returns true, or false + why. The caller reloads.
 function M.Restore(index)
   local save = M.db.global.saves[index]
-  local snap = save and M.UpgradeSnapshot(save)
-  if not snap then return false, "That save can't be read by this version." end
+  local snapshot = save and M.UpgradeSnapshot(save)
+  if not snapshot then return false, "That save can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = save.label
   M.Save(true)
   local report = { what = "restored", label = label, skipped = {} }
-  Write(snap, false, report)
+  Write(snapshot, false, report)
   M.db.global.report = report
   return true
 end
 
 -- After the reload: one line saying what was done, naming anything skipped
 function M.SayReport()
-  local r = M.db.global.report
-  if type(r) ~= "table" then return end
+  local report = M.db.global.report
+  if type(report) ~= "table" then return end
   M.db.global.report = nil
-  local line = (r.what == "restored" and "Restored \"%s\"." or "Applied %s."):format(tostring(r.label))
-  if type(r.skipped) == "table" and #r.skipped > 0 then
+  local line = (report.what == "restored" and "Restored \"%s\"." or "Applied %s."):format(tostring(report.label))
+  if type(report.skipped) == "table" and #report.skipped > 0 then
     local parts = {}
-    for _, s in ipairs(r.skipped) do parts[#parts + 1] = ("%s (%s)"):format(tostring(s[1]), tostring(s[2])) end
+    for _, skipped in ipairs(report.skipped) do
+      local name, why = skipped[1], skipped[2]
+      parts[#parts + 1] = ("%s (%s)"):format(tostring(name), tostring(why))
+    end
     line = line .. " Skipped: " .. table.concat(parts, ", ") .. "."
   end
   M:Print(line)
@@ -553,11 +584,11 @@ end
 -- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
 function M.AdoptAccountProfile()
   if M.db.global.accountProfile ~= nil or not M.db.global.applied then return end
-  local have = {}
-  for _, name in ipairs(TSM.Profiles()) do have[name] = true end
-  for _, save in ipairs(M.db.global.saves) do
+  local tsmHasProfile = {}
+  for _, name in ipairs(TSM.Profiles()) do tsmHasProfile[name] = true end
+  for _, save in ipairs(M.db.global.saves) do -- (newest first)
     if save.auto and type(save.profile) == "string" then
-      if have[save.profile] then M.db.global.accountProfile = save.profile end
+      if tsmHasProfile[save.profile] then M.db.global.accountProfile = save.profile end
       return
     end
   end
@@ -566,26 +597,26 @@ end
 -- Puts this character on the account's TSM profile when it's on another one, saying so in one line.
 -- Returns what happened: "off" / "same" / "switched" / "missing" (the profile was renamed or deleted) / "failed"
 function M.KeepAccountProfile()
-  local want = M.AccountProfile()
-  if not want then return "off" end
+  local accountProfile = M.AccountProfile()
+  if not accountProfile then return "off" end
   local current = M.Profile()
   if not current then return "failed" end -- (TSM isn't loaded)
-  if current == want then return "same" end
+  if current == accountProfile then return "same" end
   local exists = false
   for _, name in ipairs(TSM.Profiles()) do
-    if name == want then exists = true break end
+    if name == accountProfile then exists = true break end
   end
   if not exists then
     M:Print(("TSM profile \"%s\" isn't there anymore, so this character stays on \"%s\". Pick one under "
-      .. "TSM profile on the RoboTools TSM Suite page."):format(want, current))
+      .. "TSM profile on the RoboTools TSM Suite page."):format(accountProfile, current))
     return "missing"
   end
-  local ok, why = TSM.SetProfile(want)
+  local ok, why = TSM.SetProfile(accountProfile)
   if not ok then
-    M:Print(("Couldn't switch TSM to profile \"%s\": %s"):format(want, tostring(why)))
+    M:Print(("Couldn't switch TSM to profile \"%s\": %s"):format(accountProfile, tostring(why)))
     return "failed"
   end
-  M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(want))
+  M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
   return "switched"
 end
 
@@ -615,184 +646,207 @@ M.OP_MODULES = {
   Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true,
 }
 
--- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations)
-local function Checksum(s)
-  local a, b = 1, 0
-  for i = 1, #s do
-    a = (a + s:byte(i)) % 65521
-    b = (b + a) % 65521
+-- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations): a running
+-- sum of the bytes, and a running sum of those sums, both kept under ADLER_MODULUS (Adler-32's own number,
+-- the largest prime below 65536)
+local ADLER_MODULUS = 65521
+local function Checksum(text)
+  local byteSum, sumOfSums = 1, 0
+  for position = 1, #text do
+    byteSum = (byteSum + text:byte(position)) % ADLER_MODULUS
+    sumOfSums = (sumOfSums + byteSum) % ADLER_MODULUS
   end
-  return ("%04x%04x"):format(b, a)
+  return ("%04x%04x"):format(sumOfSums, byteSum)
 end
 M.Checksum = Checksum
 
 -- Serializing: s<len>:<bytes>  n<number>;  T / F  { key value key value ... }
-local function Serialize(v, out)
-  local t = type(v)
-  if t == "string" then
-    out[#out + 1] = "s" .. #v .. ":" .. v
-  elseif t == "number" then
-    out[#out + 1] = "n" .. ("%.17g"):format(v) .. ";"
-  elseif t == "boolean" then
-    out[#out + 1] = v and "T" or "F"
-  elseif t == "table" then
-    out[#out + 1] = "{"
+-- Each value's text is added to `pieces`, joined at the end.
+local function Serialize(value, pieces)
+  local valueType = type(value)
+  if valueType == "string" then
+    pieces[#pieces + 1] = "s" .. #value .. ":" .. value
+  elseif valueType == "number" then
+    pieces[#pieces + 1] = "n" .. ("%.17g"):format(value) .. ";" -- (17 digits: every number comes back exact)
+  elseif valueType == "boolean" then
+    pieces[#pieces + 1] = value and "T" or "F"
+  elseif valueType == "table" then
+    pieces[#pieces + 1] = "{"
     local keys = {}
-    for k in pairs(v) do
-      if type(k) == "string" or type(k) == "number" then keys[#keys + 1] = k end
+    for key in pairs(value) do
+      if type(key) == "string" or type(key) == "number" then keys[#keys + 1] = key end
     end
+    -- (sorted, numbers before text, so the same setup always gives the same string)
     table.sort(keys, function(a, b)
       if type(a) == type(b) then return a < b end
       return type(a) == "number"
     end)
-    for _, k in ipairs(keys) do
-      Serialize(k, out)
-      Serialize(v[k], out)
+    for _, key in ipairs(keys) do
+      Serialize(key, pieces)
+      Serialize(value[key], pieces)
     end
-    out[#out + 1] = "}"
+    pieces[#pieces + 1] = "}"
   end
 end
 
-function M.Serialize(v)
-  local out = {}
-  Serialize(v, out)
-  return table.concat(out)
+function M.Serialize(value)
+  local pieces = {}
+  Serialize(value, pieces)
+  return table.concat(pieces)
 end
 
 -- Reads what Serialize wrote; nil + why on anything else
-function M.Deserialize(s)
-  local pos, len = 1, #s
-  local function Value(depth)
+function M.Deserialize(text)
+  local position, textLength = 1, #text -- position = the next character to read
+  local function ReadValue(depth)
     if depth > MAX_DEPTH then error("nested too deep", 0) end
-    local c = s:sub(pos, pos)
-    if c == "s" then
-      local colon = s:find(":", pos + 1, true)
-      local n = colon and tonumber(s:sub(pos + 1, colon - 1))
-      if not n or n < 0 or n ~= math.floor(n) or colon + n > len then error("bad text", 0) end
-      local str = s:sub(colon + 1, colon + n)
-      pos = colon + n + 1
-      return str
-    elseif c == "n" then
-      local semi = s:find(";", pos + 1, true)
-      local n = semi and tonumber(s:sub(pos + 1, semi - 1))
-      if not n or n ~= n or n == math.huge or n == -math.huge then error("bad number", 0) end
-      pos = semi + 1
-      return n
-    elseif c == "T" or c == "F" then
-      pos = pos + 1
-      return c == "T"
-    elseif c == "{" then
-      pos = pos + 1
-      local t = {}
-      while s:sub(pos, pos) ~= "}" do
-        if pos > len then error("cut off", 0) end
-        local k = Value(depth + 1)
-        if type(k) ~= "string" and type(k) ~= "number" then error("bad key", 0) end
-        t[k] = Value(depth + 1)
+    local marker = text:sub(position, position) -- the first character says what kind of value follows
+    if marker == "s" then
+      local colon = text:find(":", position + 1, true)
+      local length = colon and tonumber(text:sub(position + 1, colon - 1))
+      if not length or length < 0 or length ~= math.floor(length) or colon + length > textLength then
+        error("bad text", 0)
       end
-      pos = pos + 1
-      return t
+      local value = text:sub(colon + 1, colon + length)
+      position = colon + length + 1
+      return value
+    elseif marker == "n" then
+      local semicolon = text:find(";", position + 1, true)
+      local number = semicolon and tonumber(text:sub(position + 1, semicolon - 1))
+      -- (number ~= number is only true for "not a number")
+      if not number or number ~= number or number == math.huge or number == -math.huge then
+        error("bad number", 0)
+      end
+      position = semicolon + 1
+      return number
+    elseif marker == "T" or marker == "F" then
+      position = position + 1
+      return marker == "T"
+    elseif marker == "{" then
+      position = position + 1
+      local result = {}
+      while text:sub(position, position) ~= "}" do
+        if position > textLength then error("cut off", 0) end
+        local key = ReadValue(depth + 1)
+        if type(key) ~= "string" and type(key) ~= "number" then error("bad key", 0) end
+        result[key] = ReadValue(depth + 1)
+      end
+      position = position + 1
+      return result
     end
     error("unexpected data", 0)
   end
-  local ok, v = pcall(Value, 0)
-  if not ok then return nil, v end
-  if pos ~= len + 1 then return nil, "extra data at the end" end
-  return v
+  local ok, valueOrError = pcall(ReadValue, 0)
+  if not ok then return nil, valueOrError end
+  if position ~= textLength + 1 then return nil, "extra data at the end" end
+  return valueOrError
 end
 
+-- LibDeflate (the compression library TSM loads), or nil when it isn't there
 local function Deflate()
   return LibStub and LibStub("LibDeflate", true) or nil
 end
 
 -- A copy of a snapshot that's safe to share: no Mailing operations (they name your characters), groups keep
 -- no links to them, and every operation's player / realm ignore lists are emptied
-function M.Shareable(snap)
-  local out = Core.Copy(snap)
-  local f = out.fields
-  local ops = {}
-  for module, list in pairs(f.operations or {}) do
+function M.Shareable(snapshot)
+  local shareable = Core.Copy(snapshot)
+  local fields = shareable.fields
+  local sharedOperations = {}
+  for module, operations in pairs(fields.operations or {}) do
     if M.OP_MODULES[module] then
-      for _, op in pairs(list) do
-        if type(op) == "table" then
-          if op.ignorePlayer ~= nil then op.ignorePlayer = {} end
-          if op.ignoreFactionrealm ~= nil then op.ignoreFactionrealm = {} end
+      for _, operation in pairs(operations) do
+        if type(operation) == "table" then
+          if operation.ignorePlayer ~= nil then operation.ignorePlayer = {} end
+          if operation.ignoreFactionrealm ~= nil then operation.ignoreFactionrealm = {} end
         end
       end
-      ops[module] = list
+      sharedOperations[module] = operations
     end
   end
-  f.operations = ops
-  for _, modules in pairs(f.groups or {}) do
-    if type(modules) == "table" and type(modules.Mailing) == "table" then
-      modules.Mailing = modules.Mailing.override and { override = true } or {}
+  fields.operations = sharedOperations
+  for _, group in pairs(fields.groups or {}) do -- group = { [TSM module] = the operations assigned to it }
+    if type(group) == "table" and type(group.Mailing) == "table" then
+      group.Mailing = group.Mailing.override and { override = true } or {}
     end
   end
-  out.auto, out.profile = nil, nil
-  return out
+  shareable.auto, shareable.profile = nil, nil
+  return shareable
 end
 
 -- Your current setup (the active TSM profile) as a string to share, or nil + why
 function M.Export()
   local ok, why = M.Check()
   if not ok then return nil, why end
-  local snap = M.Shareable(M.Capture())
-  snap.label = (M.Profile() or "TSM") .. " setup"
-  local text = M.Serialize(snap)
-  local lib = Deflate()
-  local body
-  if lib then
-    local packed = lib:EncodeForPrint(lib:CompressDeflate(text))
-    if packed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, packed) end
+  local snapshot = M.Shareable(M.Capture())
+  snapshot.label = (M.Profile() or "TSM") .. " setup"
+  local text = M.Serialize(snapshot)
+  local deflate = Deflate()
+  local body -- everything before the checksum: "RTQS:<format>:<D or R>:<payload>"
+  if deflate then
+    local compressed = deflate:EncodeForPrint(deflate:CompressDeflate(text))
+    if compressed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, compressed) end
   end
   body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
   return body .. CHECK_MARK .. Checksum(body)
 end
 
+local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- an imported setup's name; its date and TSM version
+
 -- Keeps only what Quick Setup can use from an imported snapshot, in the shapes it expects. Returns the
 -- snapshot, or nil + why when there's nothing usable.
-local function Clean(snap)
-  if type(snap) ~= "table" or type(snap.fields) ~= "table" then return nil, "it isn't a Quick Setup string" end
-  local f = snap.fields
-  local function Map(t, keyOk, valueOk)
-    if type(t) ~= "table" then return nil end
-    local out = {}
-    for k, v in pairs(t) do
-      if keyOk(k) and valueOk(v) then out[k] = v end
-    end
-    return out
+local function Clean(imported)
+  if type(imported) ~= "table" or type(imported.fields) ~= "table" then
+    return nil, "it isn't a Quick Setup string"
   end
-  local function IsString(v) return type(v) == "string" end
-  local function IsTable(v) return type(v) == "table" end
+  local given = imported.fields
+  -- A copy of `map` with only the entries whose key and value pass their checks (nil when it isn't a table)
+  local function OnlyValid(map, keyIsValid, valueIsValid)
+    if type(map) ~= "table" then return nil end
+    local valid = {}
+    for key, value in pairs(map) do
+      if keyIsValid(key) and valueIsValid(value) then valid[key] = value end
+    end
+    return valid
+  end
+  local function IsString(value) return type(value) == "string" end
+  local function IsTable(value) return type(value) == "table" end
   local clean = {
-    format = tonumber(snap.format) or 1,
-    date = tostring(snap.date or "?"):sub(1, 32),
-    label = tostring(snap.label or "Imported setup"):sub(1, 60),
-    tsmVersion = tostring(snap.tsmVersion or "?"):sub(1, 32),
-    tsmDBVersion = tonumber(snap.tsmDBVersion),
+    format = tonumber(imported.format) or 1,
+    date = tostring(imported.date or "?"):sub(1, MAX_INFO_LENGTH),
+    label = tostring(imported.label or "Imported setup"):sub(1, MAX_LABEL_LENGTH),
+    tsmVersion = tostring(imported.tsmVersion or "?"):sub(1, MAX_INFO_LENGTH),
+    tsmDBVersion = tonumber(imported.tsmDBVersion),
     fields = {},
   }
-  local c = clean.fields
-  c.sources = Map(f.sources, IsString, IsString)
-  c.sourceFormats = Map(f.sourceFormats, IsString, IsString)
-  c.groups = Map(f.groups, IsString, IsTable)
-  c.items = Map(f.items, function(k) return type(k) == "string" and k:match("^[ip]:%d") ~= nil end,
-    function(v) return type(v) == "string" and c.groups ~= nil and c.groups[v] ~= nil end)
-  if type(f.operations) == "table" then
-    c.operations = {}
-    for module, list in pairs(f.operations) do
-      if M.OP_MODULES[module] and type(list) == "table" then c.operations[module] = Map(list, IsString, IsTable) end
+  local kept = clean.fields
+  kept.sources = OnlyValid(given.sources, IsString, IsString)
+  kept.sourceFormats = OnlyValid(given.sourceFormats, IsString, IsString)
+  kept.groups = OnlyValid(given.groups, IsString, IsTable)
+  -- Items: an item (or pet) string, in a group the setup itself has
+  kept.items = OnlyValid(given.items,
+    function(itemString) return type(itemString) == "string" and itemString:match("^[ip]:%d") ~= nil end,
+    function(path) return type(path) == "string" and kept.groups ~= nil and kept.groups[path] ~= nil end)
+  if type(given.operations) == "table" then
+    kept.operations = {}
+    for module, operations in pairs(given.operations) do
+      if M.OP_MODULES[module] and type(operations) == "table" then
+        kept.operations[module] = OnlyValid(operations, IsString, IsTable)
+      end
     end
   end
-  if type(f.gatheringSources) == "table" then
-    local list = {}
-    for _, v in ipairs(f.gatheringSources) do
-      if type(v) == "string" then list[#list + 1] = v end
+  if type(given.gatheringSources) == "table" then
+    local gatheringSources = {}
+    for _, source in ipairs(given.gatheringSources) do
+      if type(source) == "string" then gatheringSources[#gatheringSources + 1] = source end
     end
-    c.gatheringSources = list
+    kept.gatheringSources = gatheringSources
   end
-  c.settings = Map(f.settings, function(k) return M.SETTING_NAMES[k] ~= nil end, function() return true end) or {}
-  if not (c.sources or c.groups or c.operations) then return nil, "it has no sources, groups or operations" end
+  kept.settings = OnlyValid(given.settings, function(setting) return M.SETTING_NAMES[setting] ~= nil end,
+    function() return true end) or {}
+  if not (kept.sources or kept.groups or kept.operations) then
+    return nil, "it has no sources, groups or operations"
+  end
   return clean
 end
 
@@ -803,26 +857,27 @@ function M.Decode(text)
   if #text > MAX_STRING then return nil, NOT_VALID end
   if not text:match("^" .. PREFIX .. ":%d+:[DR]:.") then return nil, NOT_VALID end
   -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
-  local body, sum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
+  local body, checksum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
   if body then
-    if Checksum(body) ~= sum:lower() then return nil, DAMAGED end
+    if Checksum(body) ~= checksum:lower() then return nil, DAMAGED end
     text = body
   end
+  -- kind: "D" = the payload is compressed, "R" = it's the plain serialized text
   local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
     return nil, "That setup string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
   end
   if kind == "D" then
-    local lib = Deflate()
-    if not lib then return nil, "That setup string can't be read until TradeSkillMaster is loaded." end
-    local packed = lib:DecodeForPrint(payload)
-    payload = packed and lib:DecompressDeflate(packed)
+    local deflate = Deflate()
+    if not deflate then return nil, "That setup string can't be read until TradeSkillMaster is loaded." end
+    local compressed = deflate:DecodeForPrint(payload)
+    payload = compressed and deflate:DecompressDeflate(compressed)
     if type(payload) ~= "string" then return nil, DAMAGED end
   end
-  local snap = M.Deserialize(payload)
-  if not snap then return nil, DAMAGED end
-  snap.format = tonumber(format)
-  local clean = Clean(snap)
+  local imported = M.Deserialize(payload)
+  if not imported then return nil, DAMAGED end
+  imported.format = tonumber(format)
+  local clean = Clean(imported)
   if not clean then return nil, NOT_VALID end
   local upgraded = M.UpgradeSnapshot(clean)
   if not upgraded then return nil, NOT_VALID end
@@ -831,9 +886,9 @@ end
 
 -- Reads a pasted string and keeps it, ready for the page's preview and Apply. true, or false + why.
 function M.Import(text)
-  local snap, why = M.Decode(text)
-  if not snap then return false, why end
-  M.imported = snap
+  local snapshot, why = M.Decode(text)
+  if not snapshot then return false, why end
+  M.imported = snapshot
   return true
 end
 
