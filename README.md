@@ -13,12 +13,14 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 - **Price Tooltip:** adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. Shows always, or only while Shift / Ctrl / Alt is held. Hold Shift on a stack to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`).
 - **RoboTools Bags:** your bags and bank in sections by what TSM says to do with each item (Equipment, DNS, AH / Disenchant / Vendor, Other, Quest), plus All items and Keys. Add your own sections from any TSM group, put sections side by side in containers, and turn off the ones you don't use. Fold sections, search, sort; nothing moves while the bags are open. Sort also tidies your real bags and bank: stacks combine, special bags fill first, then one bag at a time. Stays out of the way if another bag addon (like Baganator) is on.
 - **Group Picker:** hold Ctrl+Alt over a bag or bank item to see its TSM group; Ctrl+Alt+right-click moves it to another group.
-- **Quick Setup** (on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups.
+- **Quick Setup** (on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups. Every character on your account then uses the same TSM profile, so they all see the same groups.
 
 ## Install
 
+Get it on **[CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)**. The CurseForge app installs it and keeps it up to date. To install it by hand:
+
 1. Close WoW.
-2. Download the **[RoboTools Addons folder](https://drive.google.com/drive/folders/1A6f2IFsPDtPOCGIdeDhAtpYZ0bZHTMAD)** from Google Drive (download arrow at the top) and extract the zip.
+2. Download the latest file from the **[CurseForge page](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)** and extract the zip.
 3. Copy the `RoboTools_TSMSuite` folder into
    `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
    Delete an older `RoboTools_TSMSuite` folder first.
