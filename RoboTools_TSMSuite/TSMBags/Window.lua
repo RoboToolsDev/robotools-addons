@@ -457,8 +457,9 @@ function View:Blocks(order)
         else
           for _, part in ipairs(u.parts) do
             if #order[part] > 0 then
-              blocks[#blocks + 1] = { label = M.sectionByKey[part].label, keys = order[part], area = "top", unit = u,
-                small = u.small }
+              local section = M.sectionByKey[part]
+              blocks[#blocks + 1] = { label = section.label, keys = order[part], area = "top", unit = u,
+                small = section.small }
             end
           end
         end

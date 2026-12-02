@@ -14,7 +14,12 @@ local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
---   schema = 1 (1: first saved settings)
+--   schema = 2 (1: first saved settings; 2: your own sections and containers)
+--   global.customSections = { { key = "g1", group = "Sell`Herbs", label = "Herbs" }, ... }: your own sections,
+--     one per TSM group you picked (group = its TSM group path; its subgroups count too)
+--   global.containers = { { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } },
+--     ... }: boxes that hold several sections side by side and fold as one. The built-in one is the first.
+--   global.nextId = the number the last new section or container got in its key ("g3", "c4")
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
@@ -26,11 +31,23 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 -- ============================================================================
 
+-- The container every player starts with: the three flag sections side by side. It's saved like any other, so
+-- it can be renamed, emptied or deleted.
+local FLAGS_CONTAINER = { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } }
+
 local M = Core:NewModule("TSMBags", {
   title = "RoboTools Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 1,
-  migrations = {},
+  schema = 2,
+  migrations = {
+    -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
+    -- under the same key, so the saved order and folds still fit.
+    [2] = function(sv)
+      sv.global = sv.global or {}
+      if type(sv.global.customSections) ~= "table" then sv.global.customSections = {} end
+      if type(sv.global.containers) ~= "table" then sv.global.containers = { Core.Copy(FLAGS_CONTAINER) } end
+    end,
+  },
   profiles = false,
   defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {} }, profile = {} },
 })
@@ -63,10 +80,17 @@ end
 -- Mail Fix). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything else.
 -- On a character without Enchanting, soulbound items flagged for DE go to Vendor (boundDE).
 -- An item no section matches is only in All items. Rules: source = a TSM source (> 0 = in), groups = TSM
--- group names (any level of the item's group path), grouped, quest, keyItems, sets (equipment set items).
+-- group names (any level of the item's group path), path = one TSM group and its subgroups (your own
+-- sections), grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the
+-- window stays compact).
+--
+-- M.SECTIONS are the built-in ones. The player adds their own, one per TSM group they pick; those are checked
+-- after DNS and before the flags (a group you picked on purpose beats what the flags say), the deeper group
+-- first when two of them overlap (Sell and Sell`Herbs).
 -- ============================================================================
 
 local SOURCES, DNS = Core.Config.SOURCES, Core.Config.DNS_GROUP -- the guide's (Core/Config.lua)
+local CUSTOM_CHECK = 4.5 -- where the player's own sections are checked: after DNS (4), before Vendor (5)
 M.SECTIONS = {
   { key = "gear", label = "Equipment", sets = true, groups = { Core.Config.EQUIPMENT_GROUP }, check = 3 },
   { key = "dns", label = DNS, groups = { DNS }, check = 4 },
@@ -75,38 +99,143 @@ M.SECTIONS = {
   { key = "vendor", label = "Vendor", source = SOURCES.vendor, check = 5, boundDE = true },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
-  { key = "keys", label = "Keys", keyItems = true, check = 1 },
+  { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
-local sectionByKey = {}
-for _, s in ipairs(M.SECTIONS) do sectionByKey[s.key] = s end
+
+-- Every section (the built-in ones, then the player's), by key, and in the order they're checked. Filled by
+-- M.Rebuild, which runs at login and after every change to the player's sections or containers.
+local sections, sectionByKey, checkOrder = {}, {}, {}
 M.sectionByKey = sectionByKey
 
+function M.AllSections()
+  return sections
+end
+
+-- The player's own sections and containers, as saved (the built-in container until the settings are loaded)
+function M.CustomSections()
+  local g = M.db and M.db.global
+  if not g then return {} end
+  if type(g.customSections) ~= "table" then g.customSections = {} end
+  return g.customSections
+end
+
+function M.Containers()
+  local g = M.db and M.db.global
+  if not g then return { FLAGS_CONTAINER } end
+  if type(g.containers) ~= "table" then g.containers = {} end
+  return g.containers
+end
+
+-- "Sell`Herbs" -> "Herbs": a TSM group's own name, the default label of its section
+local function GroupName(path)
+  local levels = TSM.GroupLevels(path)
+  return levels[#levels] or path
+end
+
+local function RebuildSections()
+  sections, checkOrder = {}, {}
+  for key in pairs(sectionByKey) do sectionByKey[key] = nil end
+  local function Add(s)
+    s.index = #sections + 1
+    sections[s.index] = s
+    sectionByKey[s.key] = s
+    checkOrder[s.index] = s
+  end
+  for _, s in ipairs(M.SECTIONS) do Add(s) end
+  for _, c in ipairs(M.CustomSections()) do
+    if type(c.key) == "string" and type(c.group) == "string" and not sectionByKey[c.key] then
+      Add({ key = c.key, label = c.label or GroupName(c.group), path = c.group, custom = true,
+        check = CUSTOM_CHECK, depth = #TSM.GroupLevels(c.group) })
+    end
+  end
+  table.sort(checkOrder, function(a, b)
+    if a.check ~= b.check then return a.check < b.check end
+    if (a.depth or 0) ~= (b.depth or 0) then return (a.depth or 0) > (b.depth or 0) end
+    return a.index < b.index
+  end)
+end
+
 -- ============================================================================
--- Units: what's shown, in the default order (the player can reorder them). A unit is one section, or a
--- container of sections that fold together (AH / Disenchant / Vendor), or All items (every slot in its bag
--- spot). small = smaller squares (Keys, at the bottom so the window stays compact).
+-- Units: what's shown, top to bottom (the player can reorder them). A unit is a container (its sections side
+-- by side in one box, folding as one), a section that's in no container (a unit of its own, under the
+-- section's key), or All items (every slot in its bag spot).
+-- Until the player orders them: Equipment and DNS, the containers, any other loose sections (the player's
+-- own, or a flag section taken out of its container), then Other, Quest, All items and Keys.
 -- ============================================================================
 
-M.DEFAULT_UNITS = {
-  { key = "gear", label = "Equipment", parts = { "gear" } },
-  { key = "dns", label = DNS, parts = { "dns" } },
-  { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } },
-  { key = "other", label = "Other", parts = { "other" } },
-  { key = "quest", label = "Quest", parts = { "quest" } },
-  { key = "all", label = "All items", all = true },
-  { key = "keys", label = "Keys", parts = { "keys" }, small = true },
-}
-local unitByKey, unitOfSection = {}, {}
-for _, u in ipairs(M.DEFAULT_UNITS) do
-  unitByKey[u.key] = u
-  for _, part in ipairs(u.parts or {}) do unitOfSection[part] = u end
-end
+local ALL_ITEMS = { key = "all", label = "All items", all = true }
+local FIRST_UNITS, LAST_UNITS = { "gear", "dns" }, { "other", "quest", "all", "keys" }
+
+local defaultUnits, unitByKey, unitOfSection = {}, {}, {}
 M.unitOfSection = unitOfSection
+
+function M.DefaultUnits()
+  return defaultUnits
+end
+
+local function RebuildUnits()
+  defaultUnits = {}
+  for key in pairs(unitByKey) do unitByKey[key] = nil end
+  for key in pairs(unitOfSection) do unitOfSection[key] = nil end
+  local function Add(u)
+    if unitByKey[u.key] then return end
+    defaultUnits[#defaultUnits + 1] = u
+    unitByKey[u.key] = u
+    for _, part in ipairs(u.parts or {}) do unitOfSection[part] = u end
+  end
+  -- The containers, each with the sections it really holds (a section is only ever in one)
+  local held, boxes = {}, {}
+  for _, c in ipairs(M.Containers()) do
+    if type(c.key) == "string" and not sectionByKey[c.key] and c.key ~= ALL_ITEMS.key then
+      local parts = {}
+      for _, part in ipairs(type(c.parts) == "table" and c.parts or {}) do
+        if sectionByKey[part] and not held[part] then
+          parts[#parts + 1] = part
+          held[part] = true
+        end
+      end
+      boxes[#boxes + 1] = { key = c.key, label = c.label or "Container", parts = parts, container = true }
+    end
+  end
+  local function Loose(key)
+    if key == ALL_ITEMS.key then return ALL_ITEMS end
+    local s = sectionByKey[key]
+    if s and not held[key] then return { key = s.key, label = s.label, parts = { s.key } } end
+  end
+  local placed = {}
+  for _, key in ipairs(FIRST_UNITS) do placed[key] = true end
+  for _, key in ipairs(LAST_UNITS) do placed[key] = true end
+  for _, key in ipairs(FIRST_UNITS) do
+    local u = Loose(key)
+    if u then Add(u) end
+  end
+  for _, u in ipairs(boxes) do Add(u) end
+  for _, s in ipairs(sections) do
+    local u = not placed[s.key] and Loose(s.key)
+    if u then Add(u) end
+  end
+  for _, key in ipairs(LAST_UNITS) do
+    local u = Loose(key)
+    if u then Add(u) end
+  end
+end
+
+-- Works the sections and units out again from the saved settings: at login, and after any change to the
+-- player's sections or containers. The windows redraw on their own next refresh (the caller asks for it).
+function M.Rebuild()
+  RebuildSections()
+  RebuildUnits()
+end
+M.Rebuild() -- (the built-in layout, until the saved settings are there)
+
+function M:OnSettingsLoaded()
+  M.Rebuild()
+end
 
 -- The units in the player's order
 function M.Units()
   local saved = M.db and M.db.global.order
-  if type(saved) ~= "table" then return M.DEFAULT_UNITS end
+  if type(saved) ~= "table" then return defaultUnits end
   local out, seen = {}, {}
   for _, key in ipairs(saved) do
     if unitByKey[key] and not seen[key] then
@@ -114,7 +243,7 @@ function M.Units()
       seen[key] = true
     end
   end
-  for i, u in ipairs(M.DEFAULT_UNITS) do
+  for i, u in ipairs(defaultUnits) do
     if not seen[u.key] then table.insert(out, math.min(i, #out + 1), u) end
   end
   return out
@@ -192,6 +321,13 @@ local function InGroups(path, groups)
   return false
 end
 
+-- Whether a group path is `path` itself or one of its subgroups (TSM puts ` between levels). Any letter case.
+local function InPath(group, path)
+  if not group then return false end
+  group, path = group:lower(), path:lower()
+  return group == path or group:sub(1, #path + 1) == path .. "`"
+end
+
 -- Blizzard's item class IDs (Enum.ItemClass) this module names
 local CLASS_WEAPON, CLASS_ARMOR, CLASS_QUEST, CLASS_KEY = 2, 4, 12, 13
 
@@ -209,6 +345,7 @@ local function Matches(section, item)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end
+  if section.path and InPath(item.group, section.path) then return true end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.source and Flagged(section.source, item.itemString) then return true end
@@ -221,15 +358,182 @@ local function Matches(section, item)
   return false
 end
 
-local CHECK_ORDER = {}
-for _, s in ipairs(M.SECTIONS) do CHECK_ORDER[#CHECK_ORDER + 1] = s end
-table.sort(CHECK_ORDER, function(a, b) return a.check < b.check end)
-
 -- The key of the section an item goes in, or nil (only in All items)
 function M.SectionOf(item)
-  for _, s in ipairs(CHECK_ORDER) do
+  for _, s in ipairs(checkOrder) do
     if Matches(s, item) then return s.key end
   end
+end
+
+-- ============================================================================
+-- The player's own sections and containers: what the settings page changes. Each call saves right away and
+-- works the sections and units out again (M.Rebuild); the page then redraws the open windows.
+-- ============================================================================
+
+local SECTION_PREFIX, CONTAINER_PREFIX = "g", "c"
+
+local function NewKey(prefix)
+  local g = M.db.global
+  g.nextId = (tonumber(g.nextId) or 0) + 1
+  return prefix .. g.nextId
+end
+
+local function Trimmed(text)
+  return type(text) == "string" and strtrim(text) or ""
+end
+
+-- Takes a unit's key out of the saved order and folds (after its section or container is gone)
+local function ForgetUnit(key)
+  local g = M.db.global
+  if type(g.order) == "table" then
+    for i = #g.order, 1, -1 do
+      if g.order[i] == key then table.remove(g.order, i) end
+    end
+  end
+  for _, name in ipairs({ "collapsed", "bankCollapsed" }) do
+    if type(g[name]) == "table" then g[name][key] = nil end
+  end
+end
+
+local function FindByKey(list, key)
+  for i, entry in ipairs(list) do
+    if entry.key == key then return entry, i end
+  end
+end
+
+-- Whether TSM has a group at this path (a section whose group was deleted or renamed in TSM matches nothing;
+-- the settings page says so)
+function M.GroupExists(path)
+  if type(path) ~= "string" then return false end
+  for _, p in ipairs(TSM.GroupPaths()) do
+    if type(p) == "string" and p:lower() == path:lower() then return true end
+  end
+  return false
+end
+
+-- TSM's group paths that aren't a section of the player's yet (what the page's + offers), A to Z
+function M.GroupChoices()
+  local taken, out = {}, {}
+  for _, c in ipairs(M.CustomSections()) do
+    if type(c.group) == "string" then taken[c.group:lower()] = true end
+  end
+  for _, p in ipairs(TSM.GroupPaths()) do
+    if type(p) == "string" and p ~= "" and not taken[p:lower()] then out[#out + 1] = p end
+  end
+  table.sort(out, function(a, b) return a:lower() < b:lower() end)
+  return out
+end
+
+-- A new section for a TSM group, named after the group. Returns its key, or nil + why.
+function M.AddSection(path)
+  path = Trimmed(path)
+  if path == "" then return nil, "Pick a TSM group." end
+  for _, c in ipairs(M.CustomSections()) do
+    if type(c.group) == "string" and c.group:lower() == path:lower() then
+      return nil, "That group already has a section."
+    end
+  end
+  local key = NewKey(SECTION_PREFIX)
+  table.insert(M.CustomSections(), { key = key, group = path, label = GroupName(path) })
+  M.Rebuild()
+  return key
+end
+
+-- Renames one of the player's sections (an empty name puts the group's own name back)
+function M.RenameSection(key, label)
+  local c = FindByKey(M.CustomSections(), key)
+  if not c then return false end
+  label = Trimmed(label)
+  c.label = label ~= "" and label or GroupName(c.group)
+  M.Rebuild()
+  return true
+end
+
+-- The container a section is in (its key), or nil when it stands on its own
+function M.ContainerOf(sectionKey)
+  for _, c in ipairs(M.Containers()) do
+    for _, part in ipairs(type(c.parts) == "table" and c.parts or {}) do
+      if part == sectionKey then return c.key end
+    end
+  end
+end
+
+local function TakeOut(sectionKey)
+  for _, c in ipairs(M.Containers()) do
+    if type(c.parts) == "table" then
+      for i = #c.parts, 1, -1 do
+        if c.parts[i] == sectionKey then table.remove(c.parts, i) end
+      end
+    end
+  end
+end
+
+-- Puts a section (built-in or the player's) in a container, at the end; containerKey = nil takes it out, so
+-- it stands on its own again
+function M.SetContainer(sectionKey, containerKey)
+  if not sectionByKey[sectionKey] then return false end
+  local target = containerKey and FindByKey(M.Containers(), containerKey)
+  if containerKey and not target then return false end
+  if M.ContainerOf(sectionKey) == containerKey then return true end
+  TakeOut(sectionKey)
+  if target then
+    if type(target.parts) ~= "table" then target.parts = {} end
+    table.insert(target.parts, sectionKey)
+  end
+  ForgetUnit(sectionKey) -- (if it stood alone, its own place in the order is gone)
+  M.Rebuild()
+  return true
+end
+
+-- Removes one of the player's sections (the built-in ones stay); its items go back to what the flags say
+function M.RemoveSection(key)
+  local list = M.CustomSections()
+  local c, at = FindByKey(list, key)
+  if not c then return false end
+  table.remove(list, at)
+  TakeOut(key)
+  ForgetUnit(key)
+  M.Rebuild()
+  return true
+end
+
+-- A new, empty container. Returns its key.
+function M.AddContainer(label)
+  label = Trimmed(label)
+  local key = NewKey(CONTAINER_PREFIX)
+  table.insert(M.Containers(), { key = key, label = label ~= "" and label or "New container", parts = {} })
+  M.Rebuild()
+  return key
+end
+
+function M.RenameContainer(key, label)
+  local c = FindByKey(M.Containers(), key)
+  label = Trimmed(label)
+  if not c or label == "" then return false end
+  c.label = label
+  M.Rebuild()
+  return true
+end
+
+-- Deletes a container; the sections that were in it stand on their own (nothing else is lost)
+function M.RemoveContainer(key)
+  local list = M.Containers()
+  local c, at = FindByKey(list, key)
+  if not c then return false end
+  table.remove(list, at)
+  ForgetUnit(key)
+  M.Rebuild()
+  return true
+end
+
+-- Moves a section to a position inside its container (1 = leftmost)
+function M.MovePartTo(sectionKey, index)
+  local c = FindByKey(M.Containers(), M.ContainerOf(sectionKey))
+  if not c then return false end
+  TakeOut(sectionKey)
+  table.insert(c.parts, math.max(1, math.min(index, #c.parts + 1)), sectionKey)
+  M.Rebuild()
+  return true
 end
 
 -- Sources a section needs that TSM doesn't have: { "zpostaucnow", ... }
@@ -456,10 +760,10 @@ function M.Arrange(state, scan, sort)
   ArrangeAll(state, scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {}
-  for _, s in ipairs(M.SECTIONS) do order[s.key] = {} end
+  for _, s in ipairs(sections) do order[s.key] = {} end
   if sort or not state.order then
     local lists = {}
-    for _, s in ipairs(M.SECTIONS) do lists[s.key] = {} end
+    for _, s in ipairs(sections) do lists[s.key] = {} end
     for _, item in ipairs(scan.items) do
       if item.section then table.insert(lists[item.section], item) end
     end
