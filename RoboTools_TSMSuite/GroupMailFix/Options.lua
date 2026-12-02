@@ -19,15 +19,14 @@ local function FlagText(kind)
 end
 
 local function PrintStatus()
-  local p = M.db.profile
   M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
     Core.PlayerFullName(), Core.RealmFaction()))
   for _, kind in ipairs(KINDS) do
     M:Print(("  %s: %s -> %s"):format(kind.label, FlagText(kind), M.GetAlt(kind) or "not set"))
   end
   M:Print("  Vendor (kept in bags): " .. (M.VendorHold() and FlagText(M.VENDOR) or "off"))
-  M:Print("  Do Not Mail groups: " .. (M.DnmText() ~= "" and M.DnmText() or "none"))
-  M:Print("  Skip ungrouped items: " .. (p.skipUngrouped and "on" or "off"))
+  M:Print("  Do Not Mail groups: " .. (M.DoNotMailText() ~= "" and M.DoNotMailText() or "none"))
+  M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
 end
 
 S.AddCommand("status", M, "Group Mail Fix: show the current profile's alts, flags and rules", PrintStatus)
@@ -70,14 +69,14 @@ local function ShowFlag(kind, value, status)
   end
 end
 
--- Hover help for a flag's line: what it does, plus TSM's own reason when it's missing
-local function FlagTip(kind, does)
+-- Hover help for a flag's line: what it's for ("mail to your AH alt"), plus TSM's own reason when it's missing
+local function FlagTip(kind, purpose)
   return function()
     local flag = M.GetFlag(kind)
-    local ok, err = M.CheckFlag(flag)
+    local found, err = M.CheckFlag(flag)
     local tip = ("A TSM custom source that gives 1 for items to %s. Found in your TSM custom sources on its own, " ..
-      "nothing to set up."):format(does)
-    if flag ~= "" and not ok then
+      "nothing to set up."):format(purpose)
+    if flag ~= "" and not found then
       tip = tip .. ("\n\nMissing: %s. Quick Setup on the RoboTools TSM Suite page adds it, or make a custom " ..
         "source named %s in TSM."):format(err, flag)
     end
@@ -86,21 +85,22 @@ local function FlagTip(kind, does)
 end
 
 -- Next to an alt's box: red when it isn't one of your characters (a typo, or someone else), else nothing
-local function CheckAlt(fs, kind)
+local function CheckAlt(status, kind)
   local alt = M.GetAlt(kind)
   if alt and M.IsOwnCharacter(alt) == false then
-    Options.SetCheckStatus(fs, false, "Not one of your characters")
+    Options.SetCheckStatus(status, false, "Not one of your characters")
   else
-    Options.SetCheckStatus(fs, true, "")
+    Options.SetCheckStatus(status, true, "")
   end
 end
 
-local function CheckGroups(fs)
-  local missing = M.MissingDnmGroups()
+-- Next to the Do Not Mail box: OK, or red with the names TSM has no group for
+local function CheckGroups(status)
+  local missing = M.MissingDoNotMailGroups()
   if #missing == 0 then
-    Options.SetCheckStatus(fs, true, #M.db.profile.dnmGroups > 0 and "OK" or "")
+    Options.SetCheckStatus(status, true, #M.db.profile.dnmGroups > 0 and "OK" or "")
   else
-    Options.SetCheckStatus(fs, false, "No TSM group named: " .. table.concat(missing, ", "))
+    Options.SetCheckStatus(status, false, "No TSM group named: " .. table.concat(missing, ", "))
   end
 end
 
@@ -119,13 +119,13 @@ local function CreateOptions()
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
     "on the Profiles page.")
 
-  local desc = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " .. MAX_ATTACH ..
-    " flagged bag items to that alt.")
-  page:TipOver(desc, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). Do Not " ..
-    "Send lists what the rules below hold back, and items to vendor. Soulbound items never go.")
+  local description = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " ..
+    MAX_ATTACH .. " flagged bag items to that alt.")
+  page:TipOver(description, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). " ..
+    "Do Not Send lists what the rules below hold back, and items to vendor. Soulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
-  local setupBanner = page:Text(desc, "", "GameFontNormal", -8)
+  local setupBanner = page:Text(description, "", "GameFontNormal", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
       ("Set your AH and DE alts for %s below."):format(Core.RealmFaction()))
@@ -136,23 +136,23 @@ local function CreateOptions()
   for _, kind in ipairs(KINDS) do
     anchor = page:EditRow(anchor, kind.label .. " alt",
       function() return M.db.profile.alts[kind.key] end,
-      function(v) M.SetAlt(kind, v) end,
-      function(fs) CheckAlt(fs, kind) end,
+      function(name) M.SetAlt(kind, name) end,
+      function(status) CheckAlt(status, kind) end,
       ("The character that gets your %s mail. Saves when you press Enter or click away."):format(kind.label))
   end
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
-    function(v) M.db.global.trustAllRecipients = (not v) and true or nil end, nil,
+    function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
     "Your characters are the ones TradeSkillMaster knows on this account, plus accounts linked with its Account " ..
     "Syncing. A new alt counts once you've logged it in. Account-wide.")
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")
-  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DnmText, M.SetDnm, CheckGroups,
+  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DoNotMailText, M.SetDoNotMail, CheckGroups,
     "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
   anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
     function() return M.db.profile.skipUngrouped end,
-    function(v) M.db.profile.skipUngrouped = v end)
+    function(skip) M.db.profile.skipUngrouped = skip end)
 
   -- The TSM flags, found on their own (Quick Setup adds them for a new player)
   anchor = page:Header(anchor, "TSM flags")
