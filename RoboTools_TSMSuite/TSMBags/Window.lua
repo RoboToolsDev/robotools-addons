@@ -1321,7 +1321,10 @@ end
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then return end -- another bag addon owns the bags and the bank
+  if M.otherAddon then -- another bag addon owns the bags and the bank: say so once, so B doing nothing makes sense
+    M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
+    return
+  end
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

@@ -355,8 +355,14 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) then
+      -- (its tip: what it does, plus anything it has to say right now: spec.statusNote() -> text or nil)
+      local function Tip()
+        local note = M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote)
+        local description = tostring(M.spec.description or "")
+        return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
+      end
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
-        S.UpdateReload, M.spec.description)
+        S.UpdateReload, Tip)
     end
   end
 
