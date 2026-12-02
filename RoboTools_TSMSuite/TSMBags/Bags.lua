@@ -410,14 +410,9 @@ end
 local CLASS_CONTAINER, CLASS_WEAPON, CLASS_ARMOR, CLASS_QUIVER, CLASS_QUEST, CLASS_KEY = 1, 2, 4, 11, 12, 13
 local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subclasses are soul, herb, ... bags
 
--- Whether this character can disenchant (knows Enchanting's Disenchant spell). Read each time the bags are
--- arranged, so learning Enchanting shows up right away.
-local DISENCHANT_SPELL = 13262
-function M.CanDisenchant()
-  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
-  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
-  return true -- can't tell: leave Disenchant as it is
-end
+-- Whether this character can disenchant (the core's check). Read each time the bags are arranged and kept in
+-- M.canDisenchant, so learning Enchanting shows up right away.
+M.CanDisenchant = Core.Item.CanDisenchant
 M.canDisenchant = true
 
 local function Matches(section, item)
@@ -429,7 +424,8 @@ local function Matches(section, item)
   if section.grouped and item.group then return true end
   if section.source and Flagged(section.source, item.itemString) then return true end
   -- Vendor also takes soulbound items flagged for DE on a character without Enchanting: they can't be mailed
-  -- to a DE alt, so selling is what's left
+  -- to a disenchanter, so selling is what's left (the core's rule, Core.Item.VendorInsteadOfDisenchant, with
+  -- the Enchanting check read once per arrange)
   if section.boundDE and item.isBound and not M.canDisenchant and Flagged(SOURCES.de, item.itemString) then
     return true
   end

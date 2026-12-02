@@ -597,6 +597,39 @@ function Item.TooltipBagLocation(data)
   end
 end
 
+-- Whether the item an item tooltip shows sits soulbound in a bag or bank slot (false anywhere else, or when the
+-- game can't say)
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return boolean
+function Item.TooltipIsBound(data)
+  local location = Item.TooltipBagLocation(data)
+  if not location then return false end
+  if C_Item and C_Item.IsBound then return C_Item.IsBound(location) and true or false end
+  if not (location.GetBagAndSlot and C_Container) then return false end
+  local bag, slot = location:GetBagAndSlot()
+  local info = C_Container.GetContainerItemInfo(bag, slot)
+  return info and info.isBound and true or false
+end
+
+-- Whether this character can disenchant (knows Enchanting's Disenchant spell). Asked each time, so learning
+-- Enchanting counts right away. true when the client can't say (then nothing changes because of it).
+local DISENCHANT_SPELL = 13262
+---@return boolean
+function Item.CanDisenchant()
+  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
+  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
+  return true
+end
+
+-- Whether a soulbound item that TSM says to disenchant should be vendored here instead: it can't be mailed to a
+-- disenchanter, so on a character without Enchanting selling is what's left. One rule for RoboTools Bags (it
+-- goes in Vendor), Price Tooltip and Group Picker (they say Vendor Item).
+---@param isBound boolean
+---@return boolean
+function Item.VendorInsteadOfDisenchant(isBound)
+  return isBound == true and not Item.CanDisenchant()
+end
+
 -- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
 -- which look fine in UI but the chat server silently drops messages containing them.
 -- Returns link, name; or nil, nil, true while the client is still loading the item.
