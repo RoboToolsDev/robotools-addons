@@ -470,8 +470,18 @@ function View:Header(index)
       M.ToggleCollapsed(clicked.unitKey, view.key)
       view:Refresh(false, true) -- the window grows / shrinks to fit (its top stays put)
     end))
-    header:SetScript("OnEnter", function(hovered) hovered.caret:SetVertexColor(Theme.Color("text")) end)
-    header:SetScript("OnLeave", function(hovered) hovered.caret:SetVertexColor(Theme.Color("textDim")) end)
+    header:SetScript("OnEnter", function(hovered)
+      hovered.caret:SetVertexColor(Theme.Color("text"))
+      if not hovered.tip then return end -- (only a unit that explains itself, like Full Inventory)
+      Core.Tooltip.Show(hovered, function(tooltip)
+        tooltip:AddLine(hovered.tipTitle, Theme.Color("accent"))
+        Core.Tooltip.AddWrapped(tooltip, hovered.tip)
+      end, { module = M, context = "explaining a bag section" })
+    end)
+    header:SetScript("OnLeave", function(hovered)
+      hovered.caret:SetVertexColor(Theme.Color("textDim"))
+      if hovered.tip then Core.Tooltip.Hide() end
+    end)
     self.headers[index] = header
   end
   return header
@@ -583,6 +593,7 @@ function View:Layout(scan, order)
     local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
     local header = self:Header(blockIndex)
     header.text:SetText(block.label)
+    header.tip, header.tipTitle = block.unit.tip, block.unit.label
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
     local labelWidth = header.text.GetStringWidth and header.text:GetStringWidth()
     if type(labelWidth) ~= "number" or labelWidth <= 0 then labelWidth = #block.label * LABEL_CHAR_WIDTH end
@@ -964,10 +975,10 @@ function View:CreateTopRow()
       local whichBags = view.spec.bank and "bank" or "bags"
       if M.TidyOn() then
         Core.Tooltip.AddWrapped(tooltip, ("Tidies your real %s: stacks of the same item combine, the reagent " ..
-          "bag and other special bags fill first, then one bag at a time. Then orders each section and All " ..
-          "items by item type."):format(whichBags))
+          "bag and other special bags fill first, then one bag at a time. Then orders each section and Full " ..
+          "Inventory by item type."):format(whichBags))
       else
-        Core.Tooltip.AddWrapped(tooltip, ("Orders each section and All items by item type. Items don't move " ..
+        Core.Tooltip.AddWrapped(tooltip, ("Orders each section and Full Inventory by item type. Items don't move " ..
           "in your real %s."):format(whichBags))
       end
     end, { module = M, context = "explaining Sort" })

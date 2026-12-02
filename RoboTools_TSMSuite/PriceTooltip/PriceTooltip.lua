@@ -37,7 +37,7 @@ local LINE_COLORS = Core.Config.LINE_COLORS
 
 -- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
 -- extras (off). Each is Line(source, label, format, on, hideZero, color).
-local SOURCES = Core.Config.SOURCES
+local SOURCES, SUGGESTIONS, SUGGEST = Core.Config.SOURCES, Core.Config.SUGGESTIONS, Core.Config.SUGGEST_PREFIX
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line("vendorsell", "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -46,9 +46,9 @@ local DEFAULT_LINES = {
   Line("totlistings", "Listings", "number", true, false),
   Line("regiondailysold", "Sold per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
-  Line(SOURCES.ah, "Suggest: Post Auction", "flag", true, true, LINE_COLORS.ah),
-  Line(SOURCES.de, "Suggest: Disenchant", "flag", true, true, LINE_COLORS.de),
-  Line(SOURCES.vendor, "Suggest: Vendor Item", "flag", true, true, LINE_COLORS.vendor),
+  Line(SOURCES.ah, SUGGEST .. SUGGESTIONS.ah, "flag", true, true, LINE_COLORS.ah),
+  Line(SOURCES.de, SUGGEST .. SUGGESTIONS.de, "flag", true, true, LINE_COLORS.de),
+  Line(SOURCES.vendor, SUGGEST .. SUGGESTIONS.vendor, "flag", true, true, LINE_COLORS.vendor),
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line("ahnet", "AH Net", "gold", false),

@@ -12,6 +12,8 @@ local function CreateOptions()
   anchor = page:Header(anchor, "How to use it")
   local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
   local howTo = page:Text(anchor,
+    "- Open a profession with " .. GOLD .. "TSM's Crafting window|r showing (not Blizzard's): Craft Links sits " ..
+    "next to it.\n" ..
     "- " .. GOLD .. "Click|r a craft: its mats go in your chat box as links.\n" ..
     "- " .. GOLD .. "Shift-click|r: mats for one craft.\n" ..
     "- " .. GOLD .. "< / >|r hides or shows the window.")

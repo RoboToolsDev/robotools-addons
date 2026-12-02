@@ -7,6 +7,12 @@ local Options = Core.Options
 
 local SECTIONS_WIDTH, ROW_HEIGHT = 520, 30 -- the Sections list: wide enough for a name and the group's path
 local BUTTON_WIDTH, BUTTON_GAP = 120, 8 -- the buttons under it
+-- What hovering a row's minus says, by what the row is
+local REMOVE_TIPS = {
+  section = "Removes this section. Its items go back to where the other sections put them.",
+  builtIn = "Turns this section off. It waits under Turned off, and the plus puts it back.",
+  container = "Deletes this container. Its sections stay, each standing on its own.",
+}
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -108,14 +114,21 @@ function M.CreateOptions()
         elseif row.empty then
           note = "Empty: drag sections here"
         end
+        local removeTip = REMOVE_TIPS.section
+        if row.kind == "container" then
+          removeTip = REMOVE_TIPS.container
+        elseif row.builtIn then
+          removeTip = REMOVE_TIPS.builtIn
+        end
         items[#items + 1] = { key = row.key, label = row.label, note = note, bad = row.missing,
           depth = row.container and 1 or 0, holds = row.kind == "container", top = row.kind == "all",
-          fixed = row.kind == "all", plain = row.builtIn }
+          fixed = row.kind == "all", plain = row.builtIn, removeTip = removeTip }
       end
       return items
     end,
     -- What's turned off waits under the list, with a plus to put it back
     availableTitle = "Turned off",
+    addTip = "Puts this back in your bags, where it was.",
     available = function()
       local items = {}
       for _, turnedOff in ipairs(M.TurnedOff()) do

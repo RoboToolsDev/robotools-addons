@@ -201,7 +201,7 @@ function M.SendBatch(kind)
   if M.pending then return end
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("No %s alt set in profile \"%s\". /robotools opt to set one."):format(kind.label, M.db:GetProfileName()))
+    M:Print(("No %s set in profile \"%s\". /robotools opt to set one."):format(kind.role, M.db:GetProfileName()))
     return
   end
   if alt:lower() == Core.PlayerFullName():lower() then

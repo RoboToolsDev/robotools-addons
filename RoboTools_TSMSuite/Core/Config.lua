@@ -19,6 +19,17 @@ Config.SOURCES = {
   vendor = "zvendornow",
 }
 
+-- What each of those sources suggests, in words (Price Tooltip's "Suggest: ..." lines, Group Picker's box), in
+-- the order they're listed; NO_SUGGESTION when none of them says 1
+Config.SUGGESTION_ORDER = { "ah", "de", "vendor" }
+Config.SUGGESTIONS = {
+  ah = "Post Auction",
+  de = "Disenchant",
+  vendor = "Vendor Item",
+}
+Config.SUGGEST_PREFIX = "Suggest: "
+Config.NO_SUGGESTION = "No Suggestion"
+
 -- The guide's "do not sell" TSM group: kept out of mail (Group Mail Fix) and shown on its own (RoboTools Bags)
 Config.DNS_GROUP = "DNS"
 

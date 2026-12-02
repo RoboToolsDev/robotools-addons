@@ -148,6 +148,9 @@ local function AddBlock(tooltip, data)
   -- Shift on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
   local rows = {} -- what gets drawn: { label, text, flag, color } for each line with something to show
+  -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
+  -- after the last flag line)
+  local flagsPriced, suggested, noSuggestionAt = false, false, nil
   for _, priced in ipairs(M.BuildLines(itemString)) do -- priced = { line, source, value, reference }
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
@@ -157,6 +160,17 @@ local function AddBlock(tooltip, data)
       if quantity > 1 and isGold then label = label .. " x" .. quantity end
       rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
     end
+    if line.format == "flag" then
+      flagsPriced, suggested = true, suggested or text ~= nil
+      noSuggestionAt = #rows + 1
+    end
+  end
+  -- TSM priced the flag lines (Suggest: Post Auction / Disenchant / Vendor Item) and none said 1: say so, so an
+  -- item with nothing to do (soulbound, no vendor value) reads as "nothing to do", not as missing lines. (No
+  -- value at all, like TSM not having those sources: nothing is said.)
+  if flagsPriced and not suggested then
+    table.insert(rows, noSuggestionAt or #rows + 1,
+      { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
   if #rows == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it

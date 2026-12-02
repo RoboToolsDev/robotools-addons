@@ -225,7 +225,10 @@ end
 -- own, or a flag section taken out of its container), then Other, Quest, All items and Keys.
 -- ============================================================================
 
-local ALL_ITEMS = { key = "all", label = "All items", all = true }
+-- (its key stays "all" in saved settings, whatever it's called on screen)
+local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
+  tip = "Every slot, each in its real bag spot, so nothing shifts when you loot or sell. Items already " ..
+    "shown in an open section above are dimmed here." }
 local FIRST_UNITS, LAST_UNITS = { "gear", "dns" }, { "other", "quest", "all", "keys" }
 
 local defaultUnits, unitByKey, unitOfSection = {}, {}, {}
