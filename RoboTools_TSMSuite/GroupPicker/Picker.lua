@@ -373,15 +373,15 @@ local function PlaceFocus(link)
   lastPlacement = { link = link, corner = focus.corner, x = x, y = y, at = Now() }
 end
 
--- Fills and shows our tooltip for the item GameTooltip is showing
-local function ShowFocus(link)
+-- Fills and shows our tooltip for the item GameTooltip is showing (isBound: that copy is soulbound)
+local function ShowFocus(link, isBound)
   local itemString = M.ItemString(link)
   if not itemString then return end
   if not focus then CreateFocus() end
   tooltipWasHidden = false
   local current = M.CurrentGroup(itemString)
   local move = M.PendingMove(itemString)
-  local suggestion = M.Suggestion(itemString)
+  local suggestion = M.Suggestion(itemString, isBound)
   GameTooltip:SetAlpha(0)
   -- (joined with a character no link or group name contains)
   local signature = table.concat({ link, tostring(current), tostring(move and move.from), suggestion }, "\001")
@@ -492,7 +492,7 @@ local function OnItemTooltip(tooltip, data)
     if focusLink then M.HideFocus() end
     return
   end
-  ShowFocus(link)
+  ShowFocus(link, Core.Item.TooltipIsBound(data))
 end
 M.OnItemTooltip = OnItemTooltip
 

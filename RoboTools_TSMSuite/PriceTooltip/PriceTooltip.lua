@@ -62,6 +62,10 @@ local DEFAULT_LINES = {
   Line("regionsaleprice", "Region Sale Avg", "gold", false),
 }
 
+-- The Vendor Item suggestion as the defaults have it: shown in a Disenchant line's place (M.ForCopy) when the
+-- player's own list has no Vendor Item line
+local DEFAULT_VENDOR_LINE = Line(SOURCES.vendor, SUGGEST .. SUGGESTIONS.vendor, "flag", true, true, LINE_COLORS.vendor)
+
 local M = Core:NewModule("PriceTooltip", {
   title = "Price Tooltip",
   description = "Adds your choice of TSM prices to item tooltips.",
@@ -269,6 +273,36 @@ function M.BuildLines(itemString)
   end
   cache.item, cache.time, cache.lines = itemString, now, priced
   return priced
+end
+
+-- The lines for the copy being hovered: a soulbound one that TSM says to disenchant, on a character without
+-- Enchanting, gets the Vendor Item suggestion instead (Core.Item.VendorInsteadOfDisenchant, the rule RoboTools
+-- Bags sorts by): the Disenchant line's spot shows the Vendor Item line (yours, else the default one), or
+-- nothing when Vendor Item already shows. priced = M.BuildLines(...); it's cached, so a new list is returned.
+local function IsSource(text, source) return (text or ""):lower() == source end
+function M.ForCopy(priced, isBound)
+  if not Core.Item.VendorInsteadOfDisenchant(isBound) then return priced end
+  local vendorLine, vendorShown = nil, false
+  for _, line in ipairs(M.Lines()) do
+    if line.format == "flag" and IsSource(strtrim(line.source or ""), SOURCES.vendor) then vendorLine = line end
+  end
+  for _, entry in ipairs(priced) do
+    if entry.line.format == "flag" and IsSource(entry.source, SOURCES.vendor) and entry.value >= 1 then
+      vendorShown = true
+    end
+  end
+  local forCopy = {}
+  for _, entry in ipairs(priced) do
+    if entry.line.format == "flag" and IsSource(entry.source, SOURCES.de) and entry.value >= 1 then
+      if not vendorShown then
+        forCopy[#forCopy + 1] = { line = vendorLine or DEFAULT_VENDOR_LINE, source = SOURCES.vendor, value = 1 }
+        vendorShown = true
+      end
+    else
+      forCopy[#forCopy + 1] = entry
+    end
+  end
+  return forCopy
 end
 
 -- TSM's item string for a link (or nil)
