@@ -47,8 +47,19 @@ function M.CreateOptions()
   afterSort:SetSize(1, 1)
   afterSort:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
 
+  anchor = page:CheckRow(afterSort, "Sort button also tidies your real bags",
+    function() return M.TidyOn() end,
+    function(v) -- on = nothing saved
+      if v then M.db.global.tidy = nil else M.db.global.tidy = false end
+    end,
+    nil,
+    "On: pressing Sort first moves items in your real bags. Stacks of the same item combine, the reagent bag " ..
+    "and other special bags fill first, then one bag at a time. Off: Sort only orders what the window shows. " ..
+    "Opening your bags never moves an item.")
+  page.tidyCheck = anchor.check
+
   -- Look (saves right away)
-  anchor = page:Header(afterSort, "Look")
+  anchor = page:Header(anchor, "Look")
   anchor = page:CheckRow(anchor, "Highlight newly looted items",
     function() return M.db.global.newItemGlow ~= false end,
     function(v) -- on = nothing saved

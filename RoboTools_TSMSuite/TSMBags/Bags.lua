@@ -6,7 +6,10 @@
 -- It's only a view: items never move in your real bags, so sorting is instant. Blizzard's own item buttons
 -- (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail attach, splitting and dragging
 -- work like the default bags (an item shown twice has two buttons for the same slot; both work).
--- Files: Bags.lua (settings, sections, order), Window.lua (the window, taking over B), Options.lua (its page).
+-- The one thing that does move real items is the Sort button's tidy (Tidy.lua): stacks combine, special bags
+-- fill first, then one bag at a time.
+-- Files: Bags.lua (settings, sections, order), Tidy.lua (the Sort button's tidy of the real bags), Window.lua
+-- (the window, taking over B), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -25,6 +28,7 @@ local TSM, Item = Core.TSM, Core.Item
 --     comes back there.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
+--   global.tidy = false when "Sort button also tidies your real bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
 --     go in at their default spot)
