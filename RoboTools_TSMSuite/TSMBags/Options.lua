@@ -47,6 +47,7 @@ function M.CreateOptions()
   afterSort:SetSize(1, 1)
   afterSort:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
 
+  -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
   anchor = page:CheckRow(afterSort, "Sorting also tidies your real bags",
     function() return M.TidyOn() end,
     function(v) -- on = nothing saved
@@ -55,7 +56,8 @@ function M.CreateOptions()
     nil,
     "On: every sort (the Sort button, and opening your bags when that's picked above) first moves items in " ..
     "your real bags. Stacks of the same item combine, the reagent bag and other special bags fill first, then " ..
-    "one bag at a time. Off: sorting only orders what the window shows.")
+    "one bag at a time. Your bank is tidied the same way while you're at the banker. Off: sorting only orders " ..
+    "what the window shows.")
   page.tidyCheck = anchor.check
 
   -- Look (saves right away)

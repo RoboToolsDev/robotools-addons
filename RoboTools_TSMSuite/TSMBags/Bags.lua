@@ -32,15 +32,21 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
 --     go in at their default spot)
---   global.collapsed = { [unit key] = true }: sections folded by clicking their header (bags);
---     global.bankCollapsed the same for the bank
+--   global.collapsed = { [unit key] = true / false }: sections folded (true) or opened (false) by clicking
+--     their header (bags); global.bankCollapsed the same for the bank. A new player starts with FOLDED.
 --   global.bankPoint = { point, x, y }: where the bank window was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 -- ============================================================================
 
 -- The container every player starts with: the three flag sections side by side. It's saved like any other, so
 -- it can be renamed, emptied or deleted.
-local FLAGS_CONTAINER = { key = "actions", label = "AH / Disenchant / Vendor", parts = { "ah", "de", "vendor" } }
+local FLAGS_CONTAINER = { key = "actions", label = "AH / Disenchant / Vendor", parts = { "vendor", "ah", "de" } }
+local OLD_FLAGS_ORDER = { "ah", "de", "vendor" } -- how 1.4.0 drew them (kept for players who had it)
+
+-- What a new player starts with folded: the sections you look in now and then, so the window opens on what
+-- you act on (the flag sections, Other and All items). Saved as true = folded, false = opened by the player.
+local FOLDED = { gear = true, dns = true, quest = true, keys = true }
+local BANK_FOLDED = { quest = true }
 
 local M = Core:NewModule("TSMBags", {
   title = "RoboTools Bags",
@@ -49,14 +55,29 @@ local M = Core:NewModule("TSMBags", {
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
+    -- A player who had Bags before keeps what they saw: the flag sections in their old order, and nothing
+    -- newly folded (a new install has no global table yet here, and starts on the defaults below).
     [2] = function(sv)
+      local had = sv.global ~= nil
       sv.global = sv.global or {}
-      if type(sv.global.customSections) ~= "table" then sv.global.customSections = {} end
-      if type(sv.global.containers) ~= "table" then sv.global.containers = { Core.Copy(FLAGS_CONTAINER) } end
+      local g = sv.global
+      if type(g.customSections) ~= "table" then g.customSections = {} end
+      if type(g.containers) ~= "table" then
+        g.containers = { Core.Copy(FLAGS_CONTAINER) }
+        if had then g.containers[1].parts = Core.Copy(OLD_FLAGS_ORDER) end
+      end
+      if had then
+        for name, folded in pairs({ collapsed = FOLDED, bankCollapsed = BANK_FOLDED }) do
+          if type(g[name]) ~= "table" then g[name] = {} end
+          for key in pairs(folded) do
+            if g[name][key] == nil then g[name][key] = false end
+          end
+        end
+      end
     end,
   },
   profiles = false,
-  defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {} }, profile = {} },
+  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED }, profile = {} },
 })
 ns.TSMBags = M
 
@@ -299,9 +320,10 @@ function M.IsCollapsed(unitKey, viewKey)
   return CollapsedTable(viewKey)[unitKey] == true
 end
 
--- Folds / unfolds a unit (clicking its header)
+-- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections
+-- start folded, and one left out would fold again at the next login.
 function M.ToggleCollapsed(unitKey, viewKey)
-  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey) or nil
+  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey)
 end
 
 -- Whether an item is on show in an open section above (so All items dims it)
@@ -473,11 +495,7 @@ end
 function M.AddSection(path)
   path = Trimmed(path)
   if path == "" then return nil, "Pick a TSM group." end
-  for _, c in ipairs(M.CustomSections()) do
-    if type(c.group) == "string" and c.group:lower() == path:lower() then
-      return nil, "That group already has a section."
-    end
-  end
+  if M.HasSection(path) then return nil, "That group already has a section." end
   local key = NewKey(SECTION_PREFIX)
   table.insert(M.CustomSections(), { key = key, group = path, label = GroupName(path) })
   M.Rebuild()
