@@ -259,10 +259,11 @@ function TSM.CharacterGold(realmFaction)
 end
 
 -- Every character of yours TSM knows on one realm + faction ("Horde - Roleplay PvP"): this account's, and
--- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = true }, or nil when TSM's data
--- isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in isn't in it.
+-- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = "Name" as TSM spells it }, or nil
+-- when TSM's data isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in
+-- isn't in it.
 ---@param realmFaction string
----@return table<string, boolean>|nil
+---@return table<string, string>|nil
 function TSM.Characters(realmFaction)
   local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return nil end
@@ -271,7 +272,8 @@ function TSM.Characters(realmFaction)
   -- nameAndRealm = "Char Name - Horde - Roleplay PvP": kept (by name) when it's on this realm + faction
   local function Add(nameAndRealm)
     if type(nameAndRealm) == "string" and nameAndRealm:sub(-#suffix) == suffix then
-      characters[nameAndRealm:sub(1, -#suffix - 1):lower()] = true
+      local name = nameAndRealm:sub(1, -#suffix - 1)
+      characters[name:lower()] = name
     end
   end
   local scopes = db[TSM.KEYS.scopeKeys]
@@ -293,6 +295,16 @@ function TSM.Characters(realmFaction)
     end
   end
   return foundData and characters or nil
+end
+
+-- The names of those characters, a-z ({} when TSM's data isn't there)
+---@param realmFaction string
+---@return string[]
+function TSM.CharacterNames(realmFaction)
+  local names = {}
+  for _, name in pairs(TSM.Characters(realmFaction) or {}) do names[#names + 1] = name end
+  table.sort(names, function(a, b) return a:lower() < b:lower() end)
+  return names
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available

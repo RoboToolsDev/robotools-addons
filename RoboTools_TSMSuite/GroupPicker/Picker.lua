@@ -301,7 +301,7 @@ local FOCUS_EDGE = 10 -- the box's edge to its icon and text
 local FOCUS_ICON_SIZE = 16
 local FOCUS_MIN_WIDTH = 180
 local FOCUS_SIDE_ROOM = 42 -- added to the widest line: both edges, plus the icon's room beside the name
-local FOCUS_HEIGHT, FOCUS_HEIGHT_WITH_NOTE = 66, 84 -- three lines, or four with the "Was ..." note
+local FOCUS_HEIGHT, FOCUS_HEIGHT_WITH_NOTE = 82, 100 -- four lines, or five with the "Was ..." note
 
 local function CreateFocus()
   focus = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -317,8 +317,12 @@ local function CreateFocus()
   focus.group = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   focus.group:SetPoint("TOPLEFT", focus.icon, "BOTTOMLEFT", 0, -8)
   focus.group:SetJustifyH("LEFT")
+  -- (what the guide's TSM sources suggest for it: they price every item, grouped or not)
+  focus.suggestion = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  focus.suggestion:SetPoint("TOPLEFT", focus.group, "BOTTOMLEFT", 0, -4)
+  focus.suggestion:SetJustifyH("LEFT")
   focus.note = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  focus.note:SetPoint("TOPLEFT", focus.group, "BOTTOMLEFT", 0, -4)
+  focus.note:SetPoint("TOPLEFT", focus.suggestion, "BOTTOMLEFT", 0, -4)
   focus.note:SetJustifyH("LEFT")
   focus.hint = Theme.Text(focus:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   focus.hint:SetJustifyH("LEFT")
@@ -377,26 +381,28 @@ local function ShowFocus(link)
   tooltipWasHidden = false
   local current = M.CurrentGroup(itemString)
   local move = M.PendingMove(itemString)
+  local suggestion = M.Suggestion(itemString)
   GameTooltip:SetAlpha(0)
   -- (joined with a character no link or group name contains)
-  local signature = table.concat({ link, tostring(current), tostring(move and move.from) }, "\001")
+  local signature = table.concat({ link, tostring(current), tostring(move and move.from), suggestion }, "\001")
   if focus:IsShown() and focusSignature == signature then return end -- same item, same group: nothing to redraw
   if not focus:IsShown() then Theme.Refresh() end -- picks up a TSM theme switch, once per hover
   focusLink, focusSignature = link, signature
   focus.icon:SetTexture(Core.Item.Icon(itemString))
   focus.name:SetText(link) -- a link shows as the item's name in its quality color
   focus.group:SetText("TSM group: " .. M.FormatPath(current))
+  focus.suggestion:SetText(Core.Config.SUGGEST_PREFIX .. suggestion)
   if move then
     focus.note:SetText(("Was %s. TSM picks this up after a reload."):format(M.FormatPath(move.from or nil)))
   else
     focus.note:SetText("")
   end
   focus.hint:ClearAllPoints()
-  focus.hint:SetPoint("TOPLEFT", move and focus.note or focus.group, "BOTTOMLEFT", 0, -6)
+  focus.hint:SetPoint("TOPLEFT", move and focus.note or focus.suggestion, "BOTTOMLEFT", 0, -6)
   focus.hint:SetText("Right-click to change its group")
   local function TextWidth(fontString) return tonumber(fontString:GetStringWidth()) or 0 end
-  local widestLine = math.max(TextWidth(focus.name), TextWidth(focus.group), TextWidth(focus.note),
-    TextWidth(focus.hint))
+  local widestLine = math.max(TextWidth(focus.name), TextWidth(focus.group), TextWidth(focus.suggestion),
+    TextWidth(focus.note), TextWidth(focus.hint))
   focus:SetSize(math.max(FOCUS_MIN_WIDTH, widestLine + FOCUS_SIDE_ROOM),
     move and FOCUS_HEIGHT_WITH_NOTE or FOCUS_HEIGHT)
   -- By the item (its corner nearest the item), not where the much taller normal tooltip starts. Placed once

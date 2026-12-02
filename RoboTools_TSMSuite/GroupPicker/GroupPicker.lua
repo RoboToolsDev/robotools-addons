@@ -30,7 +30,8 @@ local KEYS_TEXT = "Ctrl+Alt"
 
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
-  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group.",
+  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group. Turned off, " .. KEYS_TEXT ..
+    "+right-click and the group box on hover do nothing.",
   schema = 1,
   migrations = {},
   profiles = false,
@@ -108,8 +109,19 @@ end
 
 -- "Sell > Mats" from "Sell`Mats"
 function M.FormatPath(path)
-  if not path then return "Not in a group" end
+  if not path then return "Ungrouped" end
   return TSM.FormatGroup(path)
+end
+
+-- What the guide's TSM sources suggest for an item, in words: "Post Auction", "Disenchant / Vendor Item"
+-- (when more than one says 1), or "No Suggestion". Grouped or not, every item gets priced by them.
+function M.Suggestion(itemString)
+  local Config, said = Core.Config, {}
+  for _, key in ipairs(Config.SUGGESTION_ORDER) do
+    local value = TSM.PriceValue(Config.SOURCES[key], itemString)
+    if type(value) == "number" and value >= 1 then said[#said + 1] = Config.SUGGESTIONS[key] end
+  end
+  return #said > 0 and table.concat(said, " / ") or Config.NO_SUGGESTION
 end
 
 -- Number of moves waiting for a reload

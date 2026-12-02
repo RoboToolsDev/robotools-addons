@@ -19,7 +19,7 @@ local TSM, Item = Core.TSM, Core.Item
 
 local M = Core:NewModule("CraftLinks", {
   title = "Craft Links",
-  description = "Puts a queued craft's mats in your chat box as item links.",
+  description = "Puts the mats for your queued crafts in your chat box as item links.",
   schema = 2,
   migrations = {
     [1] = function(saved) saved.collapsed = saved.collapsed or false end,

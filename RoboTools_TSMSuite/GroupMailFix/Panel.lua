@@ -1,5 +1,5 @@
--- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to AH alt /
--- Mail to DE alt): Items to Send on top (60%), Do Not Send (Ignored items) below (40%), with
+-- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to Banker /
+-- Mail to Disenchanter): Items to Send on top (60%), Do Not Send (Ignored items) below (40%), with
 -- Grouped items ignored / Ungrouped / Do Not Mail / Vendor sections.
 -- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
 -- mail window is showing (Blizzard's or TSM's).
@@ -186,7 +186,7 @@ function M.Redraw()
   local missingFlag = M.MissingFlag(kind)
   local red = Theme.Code("negative")
   if not alt then
-    altText:SetText(red .. "No alt set for this realm yet.|r")
+    altText:SetText(red .. ("No %s set for this realm yet.|r"):format(kind.role))
   elseif missingFlag then
     altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(missingFlag))
   else
@@ -196,7 +196,7 @@ function M.Redraw()
     sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
     sendButton:SetEnabled(not M.pending)
   else -- not set up on this realm + faction yet: the button takes you there
-    sendButton:SetText("Set up alts")
+    sendButton:SetText("Set a " .. kind.role)
     sendButton:SetEnabled(true)
   end
   sendList:Set({
@@ -240,8 +240,10 @@ local function CreateWindow()
 
   local tabList = {}
   for _, kind in ipairs(KINDS) do
-    tabList[#tabList + 1] = { key = kind.key, label = ("Mail to %s alt"):format(kind.label),
-      tip = function() return ("Items for your %s alt (%s)"):format(kind.label, M.GetAlt(kind) or "no alt set") end }
+    tabList[#tabList + 1] = { key = kind.key, label = "Mail to " .. kind.role,
+      tip = function()
+        return ("Items for your %s, who %s (%s)"):format(kind.role, kind.job, M.GetAlt(kind) or "not set yet")
+      end }
   end
   tabs = UI.TabBar(body, tabList, function(key)
     M.Panel().tab = key
@@ -274,7 +276,7 @@ local function CreateWindow()
     Tooltip.Show(self, function(tooltip)
       local kind = M.OpenKind()
       local view = M.View()
-      local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no alt set|r")
+      local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
       tooltip:AddLine("Send " .. kind.label .. " to " .. recipient, Theme.Color("accent"))
       AddSendPreview(tooltip, view.send[kind.key].all, M.HeldCount(view, kind))
     end, { module = M, context = "previewing the next mail" })
