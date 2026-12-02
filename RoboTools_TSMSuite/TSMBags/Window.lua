@@ -10,84 +10,107 @@ local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
 local UI, Theme = Core.UI, Core.Theme
 
-local BUTTON, GAP = 37, 4
-local CELL = BUTTON + GAP
-local SMALL = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
-local PAD, ROW_H, HEADER_H, SECTION_GAP = 10, Theme.SIZE.tsmRow, 16, 12
+local SLOT_SIZE, SLOT_GAP = 37, 4 -- an item square, and the space between two of them
+local CELL = SLOT_SIZE + SLOT_GAP -- one step of the grid: from one square's left edge to the next one's
+local SMALL_SCALE = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
+-- PAD = the window's edge to its content; ROW_HEIGHT = the top and bottom rows; HEADER_HEIGHT = a section's
+-- header line; SECTION_GAP = between two lines of sections inside one box
+local PAD, ROW_HEIGHT, HEADER_HEIGHT, SECTION_GAP = 10, Theme.SIZE.tsmRow, 16, 12
 -- Top: an open strip with the window's name (grab it to drag the window), then one row with search, Buy tab
 -- (bank), Sort, settings and close, then the boxes. Bottom: a row with free slots, a warning and gold, 12px
 -- off the edge. Rows are 24px, 8px from the boxes.
-local EDGE, ROW_GAP = 12, 8
-local DRAG_H = 26 -- the open strip at the top
-local SEARCH_TOP = DRAG_H -- the row's distance from the top edge
-local TOP_BAND = SEARCH_TOP + ROW_H + ROW_GAP -- where the sections start
-local BAND = EDGE + ROW_H + ROW_GAP -- the bottom band: where the sections end
+local BOTTOM_EDGE, ROW_GAP = 12, 8
+local TITLE_HEIGHT = 26 -- the open strip at the top
+local SEARCH_TOP = TITLE_HEIGHT -- the row's distance from the top edge
+local TOP_BAND = SEARCH_TOP + ROW_HEIGHT + ROW_GAP -- where the sections start
+local BOTTOM_BAND = BOTTOM_EDGE + ROW_HEIGHT + ROW_GAP -- the bottom band: where the sections end
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
 local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
-local BUY_W = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
+local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
+local SORT_WIDTH = 64 -- the Sort button
+local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
-local SET_MARK, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
-M.GRID_X0 = UNIT_PAD -- where the first column starts (for the tests)
-local MIN_H, MAX_SHARE = 160, 0.8
+local SET_MARK_SIZE, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
+M.GRID_X0 = UNIT_PAD -- where the first column starts
+local START_COLUMNS = 13 -- until a window first opens and counts its slots
+local START_HEIGHT = 400 -- a window's height until it first opens and fits itself to what it shows
+-- A window is at least MIN_HEIGHT tall and at most MAX_SCREEN_SHARE of the screen's height (the sections
+-- scroll past that); FALLBACK_SCREEN_HEIGHT / FALLBACK_MAX_HEIGHT when the game can't say how tall the screen is
+local MIN_HEIGHT, MAX_SCREEN_SHARE = 160, 0.8
+local FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT = 768, 600
 local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the real bags (they can't be clicked then)
+local DARK_ALPHA = 0.3 -- a darkened square (a search miss, or an item on show in a section above)
+local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count, like the game's own bags
 
 -- A window's width comes from its slot count: the column count (12-16) that fills All items' rows best
 -- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the window opens.
-local MIN_COLS, MAX_COLS = 12, 16
-function M.BestColumns(slots)
-  local best, bestLeft
-  for cols = MIN_COLS, MAX_COLS do
-    local left = (cols - slots % cols) % cols
-    if not best or left < bestLeft or (left == bestLeft and cols > best) then best, bestLeft = cols, left end
+local MIN_COLUMNS, MAX_COLUMNS = 12, 16
+function M.BestColumns(slotCount)
+  local best, bestOpenSpots
+  for columns = MIN_COLUMNS, MAX_COLUMNS do
+    local openSpots = (columns - slotCount % columns) % columns -- empty squares left in the last row
+    if not best or openSpots < bestOpenSpots or (openSpots == bestOpenSpots and columns > best) then
+      best, bestOpenSpots = columns, openSpots
+    end
   end
   return best
 end
 
-local function Call(obj, method, ...)
-  local fn = obj and obj[method]
-  if type(fn) == "function" then return fn(obj, ...) end
+-- Blizzard's item buttons differ between clients: these call a method / a global function only where the
+-- client has it
+local function CallMethod(object, method, ...)
+  local fn = object and object[method]
+  if type(fn) == "function" then return fn(object, ...) end
 end
 
-local function Global(name, ...)
+local function CallGlobal(name, ...)
   local fn = _G[name]
   if type(fn) == "function" then return fn(...) end
 end
 
+-- "bag:slot" -> bag, slot (as numbers; a bag ID can be negative)
+local function BagAndSlot(slotKey)
+  local bag, slot = slotKey:match("^(-?%d+):(%d+)$")
+  return tonumber(bag), tonumber(slot)
+end
+
 -- ============================================================================
 -- Item buttons: shared look and fill (empty slots too: drop an item on one to put it there)
+-- An item button below is one of Blizzard's (ContainerFrameItemButtonTemplate). What we keep on it starts
+-- with "rt", so it can't collide with the game's own fields; button.bag / .slot say which bag slot it's for.
 -- ============================================================================
 
 -- The slot's square: the theme's outline color with the box color 1px inside, behind the item
-local function PaintSlot(b)
-  b.rtEdge:SetColorTexture(Theme.Color("border"))
-  b.rtFill:SetColorTexture(Theme.Color("box"))
+local function PaintSlot(square)
+  square.rtEdge:SetColorTexture(Theme.Color("border"))
+  square.rtFill:SetColorTexture(Theme.Color("box"))
 end
 
--- Gives a frame the slot square (f.rtEdge / f.rtFill), painted in the theme
-local function AddSlotSquare(f)
-  f.rtEdge = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-  f.rtEdge:SetAllPoints()
-  f.rtFill = f:CreateTexture(nil, "BACKGROUND", nil, -7)
-  f.rtFill:SetPoint("TOPLEFT", 1, -1)
-  f.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
-  PaintSlot(f)
+-- Gives a frame the slot square (frame.rtEdge / frame.rtFill), painted in the theme
+local function AddSlotSquare(frame)
+  frame.rtEdge = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
+  frame.rtEdge:SetAllPoints()
+  frame.rtFill = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+  frame.rtFill:SetPoint("TOPLEFT", 1, -1)
+  frame.rtFill:SetPoint("BOTTOMRIGHT", -1, 1)
+  PaintSlot(frame)
 end
 
 -- A faint grey icon inside a square, for squares that hint at what goes there (an empty slot of a special
 -- bag, an open bank bag slot, the buy-a-bag-slot square). Hidden until shown.
 local HINT_INSET, HINT_ALPHA = 5, 0.35
-local function AddHintIcon(f)
-  local tex = f:CreateTexture(nil, "BACKGROUND", nil, -6)
-  tex:SetPoint("TOPLEFT", HINT_INSET, -HINT_INSET)
-  tex:SetPoint("BOTTOMRIGHT", -HINT_INSET, HINT_INSET)
-  tex:SetDesaturated(true)
-  tex:SetAlpha(HINT_ALPHA)
-  tex:Hide()
-  return tex
+local function AddHintIcon(frame)
+  local icon = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+  icon:SetPoint("TOPLEFT", HINT_INSET, -HINT_INSET)
+  icon:SetPoint("BOTTOMRIGHT", -HINT_INSET, HINT_INSET)
+  icon:SetDesaturated(true)
+  icon:SetAlpha(HINT_ALPHA)
+  icon:Hide()
+  return icon
 end
 
 -- A button's key in its window: area "top" (the sections; "bag:slot") or "all" (All items; "a:bag:slot").
@@ -101,114 +124,129 @@ M.ButtonKey = ButtonKey
 
 -- The new-item glow (Blizzard's texture + animations on the button): only on items WoW marks as just
 -- looted, never on an empty slot, and not at all when the setting is off
-local function SetNewGlow(b, show, quality)
-  b.rtNewGlow = show and true or false
-  if quality ~= nil then b.rtQuality = quality end
-  quality = b.rtQuality
-  show = show and b.rtMatch ~= false -- (a darkened square shows no glow; it comes back when it lights up)
-  local tex = b.NewItemTexture
-  if type(tex) == "table" then
+local DEFAULT_GLOW_ATLAS = "bags-glow-white" -- the game's new-item glow for an item with no quality color
+local function SetNewGlow(button, show, quality)
+  button.rtNewGlow = show and true or false
+  if quality ~= nil then button.rtQuality = quality end
+  quality = button.rtQuality
+  -- (a darkened square shows no glow; it comes back when it lights up)
+  show = show and button.rtMatch ~= false
+  local glow = button.NewItemTexture
+  if type(glow) == "table" then
     if show then
-      local atlas = NEW_ITEM_ATLAS_BY_QUALITY and quality and NEW_ITEM_ATLAS_BY_QUALITY[quality] or "bags-glow-white"
-      if tex.SetAtlas then tex:SetAtlas(atlas) end
-      tex:Show()
+      local atlas = NEW_ITEM_ATLAS_BY_QUALITY and quality and NEW_ITEM_ATLAS_BY_QUALITY[quality]
+        or DEFAULT_GLOW_ATLAS
+      if glow.SetAtlas then glow:SetAtlas(atlas) end
+      glow:Show()
     else
-      tex:Hide()
+      glow:Hide()
     end
   end
-  if type(b.BattlepayItemTexture) == "table" then b.BattlepayItemTexture:Hide() end
-  for _, anim in ipairs({ b.newitemglowAnim, b.flashAnim }) do
-    if type(anim) == "table" then
+  if type(button.BattlepayItemTexture) == "table" then button.BattlepayItemTexture:Hide() end
+  for _, animation in ipairs({ button.newitemglowAnim, button.flashAnim }) do
+    if type(animation) == "table" then
       if show then
-        if not anim:IsPlaying() then anim:Play() end
+        if not animation:IsPlaying() then animation:Play() end
       else
-        anim:Stop()
+        animation:Stop()
       end
     end
   end
 end
 
+-- An item you can't use, in TSM's red: how strong the glow around its square and the layer over its icon are
+local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
+
 -- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square; an
 -- empty slot in a special bag (reagent, soul, quiver...) shows that bag's icon, faint)
-local function UpdateButton(b)
-  local info = C_Container.GetContainerItemInfo(b.bag, b.slot)
-  local special = not info and not b.rtBank and M.specialBags[b.bag]
-  local openBagSlot = not info and b.area == BAG_SLOT_AREA -- an open bank bag slot: a faint bag ("one goes here")
-  if special then
-    b.rtBagIcon:SetTexture(M.BagIcon(b.bag))
-  elseif openBagSlot then
-    b.rtBagIcon:SetTexture(M.BAG_ICON)
+local function UpdateButton(button)
+  local info = C_Container.GetContainerItemInfo(button.bag, button.slot) -- nil for an empty slot
+  local isSpecialEmpty = not info and not button.rtBank and M.specialBags[button.bag]
+  -- an open bank bag slot: a faint bag ("one goes here")
+  local isOpenBagSlot = not info and button.area == BAG_SLOT_AREA
+  if isSpecialEmpty then
+    button.rtBagIcon:SetTexture(M.BagIcon(button.bag))
+  elseif isOpenBagSlot then
+    button.rtBagIcon:SetTexture(M.BAG_ICON)
   end
-  b.rtBagIcon:SetShown((special or openBagSlot) and true or false)
-  b.rtSpecialEmpty = special and true or false
-  Global("ClearItemButtonOverlay", b)
-  SetNewGlow(b, info ~= nil and M.IsNewItem(b.bag, b.slot), info and info.quality)
-  local unusable = info ~= nil and M.IsUnusable(b.bag, b.slot, info.hyperlink)
-  if unusable then
-    local r, g, bl = Theme.RGB("negative")
-    local u = b.rtUnusable
-    if u.SetBackdropBorderColor then u:SetBackdropBorderColor(r, g, bl) end
-    u.glow:SetVertexColor(r, g, bl, 0.9)
-    u.tint:SetColorTexture(r, g, bl, 0.3)
+  button.rtBagIcon:SetShown((isSpecialEmpty or isOpenBagSlot) and true or false)
+  button.rtSpecialEmpty = isSpecialEmpty and true or false
+  CallGlobal("ClearItemButtonOverlay", button)
+  SetNewGlow(button, info ~= nil and M.IsNewItem(button.bag, button.slot), info and info.quality)
+  local isUnusable = info ~= nil and M.IsUnusable(button.bag, button.slot, info.hyperlink)
+  if isUnusable then
+    local r, g, b = Theme.RGB("negative")
+    local marks = button.rtUnusable
+    if marks.SetBackdropBorderColor then marks:SetBackdropBorderColor(r, g, b) end
+    marks.glow:SetVertexColor(r, g, b, UNUSABLE_GLOW_ALPHA)
+    marks.tint:SetColorTexture(r, g, b, UNUSABLE_TINT_ALPHA)
   end
-  b.rtUnusable:SetShown(unusable and b.rtMatch ~= false)
-  b.rtIsUnusable = unusable
+  button.rtUnusable:SetShown(isUnusable and button.rtMatch ~= false)
+  button.rtIsUnusable = isUnusable
   if not info then
-    Call(b, "SetHasItem", nil)
-    if b.icon then b.icon:SetTexture(nil) end
-    Global("SetItemButtonCount", b, 0)
-    Global("SetItemButtonDesaturated", b, false)
-    if b.SetItemButtonQuality then b:SetItemButtonQuality(nil) else Global("SetItemButtonQuality", b, nil) end
-    Call(b, "UpdateQuestItem", false, nil, nil)
+    CallMethod(button, "SetHasItem", nil)
+    if button.icon then button.icon:SetTexture(nil) end
+    CallGlobal("SetItemButtonCount", button, 0)
+    CallGlobal("SetItemButtonDesaturated", button, false)
+    if button.SetItemButtonQuality then
+      button:SetItemButtonQuality(nil)
+    else
+      CallGlobal("SetItemButtonQuality", button, nil)
+    end
+    CallMethod(button, "UpdateQuestItem", false, nil, nil)
     -- (the junk coin stays on a sold item's square unless it's taken off: Blizzard's own bags clear it here too)
-    Call(b, "UpdateJunkItem", nil, nil)
-    if type(b.JunkIcon) == "table" then b.JunkIcon:Hide() end
-    if type(b.Cooldown) == "table" then b.Cooldown:Hide() end
-    b.rtEmpty = true
+    CallMethod(button, "UpdateJunkItem", nil, nil)
+    if type(button.JunkIcon) == "table" then button.JunkIcon:Hide() end
+    if type(button.Cooldown) == "table" then button.Cooldown:Hide() end
+    button.rtEmpty = true
     return
   end
-  b.rtEmpty = false
-  Call(b, "SetHasItem", info.iconFileID)
-  if b.icon then b.icon:SetTexture(info.iconFileID) end
-  Global("SetItemButtonCount", b, info.stackCount, (info.stackCount or 0) > 9999)
-  Global("SetItemButtonDesaturated", b, info.isLocked)
-  if b.SetItemButtonQuality then
-    b:SetItemButtonQuality(info.quality, info.hyperlink, false, info.isBound)
+  button.rtEmpty = false
+  CallMethod(button, "SetHasItem", info.iconFileID)
+  if button.icon then button.icon:SetTexture(info.iconFileID) end
+  CallGlobal("SetItemButtonCount", button, info.stackCount, (info.stackCount or 0) > MAX_SHOWN_COUNT)
+  CallGlobal("SetItemButtonDesaturated", button, info.isLocked)
+  if button.SetItemButtonQuality then
+    button:SetItemButtonQuality(info.quality, info.hyperlink, false, info.isBound)
   else
-    Global("SetItemButtonQuality", b, info.quality, info.hyperlink)
+    CallGlobal("SetItemButtonQuality", button, info.quality, info.hyperlink)
   end
-  Call(b, "UpdateJunkItem", info.quality, info.hasNoValue)
-  Call(b, "SetReadable", info.isReadable)
+  CallMethod(button, "UpdateJunkItem", info.quality, info.hasNoValue)
+  CallMethod(button, "SetReadable", info.isReadable)
   if C_Container.GetContainerItemQuestInfo then
-    local q = C_Container.GetContainerItemQuestInfo(b.bag, b.slot)
-    if q then Call(b, "UpdateQuestItem", q.isQuestItem, q.questID, q.isActive) end
-  end
-  if type(b.Cooldown) == "table" and C_Container.GetContainerItemCooldown then
-    local start, duration, enable = C_Container.GetContainerItemCooldown(b.bag, b.slot)
-    if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then
-      b.Cooldown:SetCooldown(start, duration)
-      b.Cooldown:Show()
-    else
-      b.Cooldown:Hide()
+    local questInfo = C_Container.GetContainerItemQuestInfo(button.bag, button.slot)
+    if questInfo then
+      CallMethod(button, "UpdateQuestItem", questInfo.isQuestItem, questInfo.questID, questInfo.isActive)
     end
   end
-  Call(b, "UpdateItemContextMatching")
-  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then
-    b.IconBorder:SetAlpha(b.rtMatch == false and 0 or 1)
+  if type(button.Cooldown) == "table" and C_Container.GetContainerItemCooldown then
+    local start, duration, enable = C_Container.GetContainerItemCooldown(button.bag, button.slot)
+    if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then
+      button.Cooldown:SetCooldown(start, duration)
+      button.Cooldown:Show()
+    else
+      button.Cooldown:Hide()
+    end
+  end
+  CallMethod(button, "UpdateItemContextMatching")
+  if type(button.IconBorder) == "table" and button.IconBorder.SetAlpha then
+    button.IconBorder:SetAlpha(button.rtMatch == false and 0 or 1)
   end
 end
 
 -- A darkened square (shown in a section above, or a search miss) is just the dark item: no new-item glow,
 -- no red can't-use marks, no quality border. They come back when it lights up again.
-local function ShowMarks(b)
-  local lit = b.rtMatch ~= false
-  SetNewGlow(b, b.rtNewGlow)
-  b.rtUnusable:SetShown((b.rtIsUnusable and lit) and true or false)
-  if b.rtSetMark then
-    b.rtSetMark.chip:SetColorTexture(Theme.Color("bg"))
-    b.rtSetMark:SetShown((b.rtInSet and lit) and true or false)
+local function ShowMarks(button)
+  local isLit = button.rtMatch ~= false
+  SetNewGlow(button, button.rtNewGlow)
+  button.rtUnusable:SetShown((button.rtIsUnusable and isLit) and true or false)
+  if button.rtSetMark then
+    button.rtSetMark.chip:SetColorTexture(Theme.Color("bg"))
+    button.rtSetMark:SetShown((button.rtInSet and isLit) and true or false)
   end
-  if type(b.IconBorder) == "table" and b.IconBorder.SetAlpha then b.IconBorder:SetAlpha(lit and 1 or 0) end
+  if type(button.IconBorder) == "table" and button.IconBorder.SetAlpha then
+    button.IconBorder:SetAlpha(isLit and 1 or 0)
+  end
 end
 
 -- ============================================================================
@@ -217,19 +255,21 @@ end
 
 local MoneyText, Money = M.MoneyText, M.Money
 
-local function GoldTooltip(tt)
-  local rf, list, total = M.Gold()
-  local ar, ag, ab = Theme.Color("accent")
-  local tr, tg, tb = Theme.Color("text")
-  tt:AddLine("Gold on " .. rf, ar, ag, ab)
-  for _, c in ipairs(list) do
-    if c.me then
-      tt:AddDoubleLine(c.name, MoneyText(c.copper), ar, ag, ab, tr, tg, tb)
+-- Every character's gold on this realm + faction: names in the text color (yours in gold), then the total
+local function GoldTooltip(tooltip)
+  local realmFaction, characters, total = M.Gold()
+  local goldR, goldG, goldB = Theme.Color("accent")
+  local textR, textG, textB = Theme.Color("text")
+  tooltip:AddLine("Gold on " .. realmFaction, goldR, goldG, goldB)
+  for _, character in ipairs(characters) do
+    local amount = MoneyText(character.copper)
+    if character.me then
+      tooltip:AddDoubleLine(character.name, amount, goldR, goldG, goldB, textR, textG, textB)
     else
-      tt:AddDoubleLine(c.name, MoneyText(c.copper), tr, tg, tb, tr, tg, tb)
+      tooltip:AddDoubleLine(character.name, amount, textR, textG, textB, textR, textG, textB)
     end
   end
-  tt:AddDoubleLine("Total", MoneyText(total), ar, ag, ab, tr, tg, tb)
+  tooltip:AddDoubleLine("Total", MoneyText(total), goldR, goldG, goldB, textR, textG, textB)
 end
 
 -- ============================================================================
@@ -243,78 +283,88 @@ View.__index = View
 M.views = {}
 
 function M.NewView(spec)
-  local v = setmetatable({ key = spec.key, spec = spec, buttons = {}, holders = {}, headers = {}, unitBoxes = {},
-    holes = {} }, View)
-  v:SetColumns(13)
-  M.views[spec.key] = v
-  return v
+  local view = setmetatable({ key = spec.key, spec = spec, buttons = {}, holders = {}, headers = {},
+    unitBoxes = {}, holes = {} }, View)
+  view:SetColumns(START_COLUMNS)
+  M.views[spec.key] = view
+  return view
 end
 
-function View:SetColumns(n)
-  self.cols = n
-  self.gridW = n * CELL - GAP
-  self.contentW = self.gridW + UNIT_PAD * 2
-  self.w = self.contentW + PAD * 2 -- same padding both sides; the thin scrollbar sits inside the right padding
+-- Sets how many squares wide the window is, and the widths that follow from it
+function View:SetColumns(columns)
+  self.columns = columns
+  self.gridWidth = columns * CELL - SLOT_GAP -- the squares of one full row
+  self.contentWidth = self.gridWidth + UNIT_PAD * 2 -- a unit's box around them
+  -- (the window: same padding both sides; the thin scrollbar sits inside the right padding)
+  self.width = self.contentWidth + PAD * 2
 end
 
+-- The frame a bag's item buttons sit in. Blizzard's item buttons read their bag from their parent's ID, so
+-- every bag gets a holder with its ID.
 function View:Holder(bag)
-  local h = self.holders[bag]
-  if not h then
+  local holder = self.holders[bag]
+  if not holder then
     -- (the bank's bag slots sit in the strip above the window; every other square in the scrolling sections)
     local parent = bag == M.BankBagContainer() and self.win.bagStrip or self.win.child
-    h = CreateFrame("Frame", nil, parent)
-    h:SetID(bag)
-    h:SetAllPoints(parent)
-    self.holders[bag] = h
+    holder = CreateFrame("Frame", nil, parent)
+    holder:SetID(bag)
+    holder:SetAllPoints(parent)
+    self.holders[bag] = holder
   end
-  return h
+  return holder
 end
 
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8" -- the game's plain white square, for thin outlines
+local UNUSABLE_GLOW_SCALE = 1.8 -- the glow around an unusable item, as a multiple of its square
+
+-- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
+-- first time it's needed
 function View:Button(area, bag, slot)
   local slotKey = bag .. ":" .. slot
   local key = ButtonKey(area, slotKey)
-  local b = self.buttons[key]
-  if b then return b end
-  b = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
-  b:SetID(slot)
-  b:SetSize(BUTTON, BUTTON)
-  b.bag, b.slot, b.key, b.slotKey, b.area, b.rtBank = bag, slot, key, slotKey, area, self.spec.bank or false
-  AddSlotSquare(b)
+  local button = self.buttons[key]
+  if button then return button end
+  button = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
+  button:SetID(slot)
+  button:SetSize(SLOT_SIZE, SLOT_SIZE)
+  button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
+  button.rtBank = self.spec.bank or false
+  AddSlotSquare(button)
   -- An empty slot in a special bag: that bag's icon, faint and grey, so you can tell which bag it is
-  b.rtBagIcon = AddHintIcon(b)
+  button.rtBagIcon = AddHintIcon(button)
   -- A thin outline in TSM's accent color, shown on search matches
-  local outline = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
+  local outline = CreateFrame("Frame", nil, button, UI.BACKDROP_TEMPLATE)
   outline:SetPoint("TOPLEFT", -2, 2)
   outline:SetPoint("BOTTOMRIGHT", 2, -2)
   if outline.SetBackdrop then
-    outline:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+    outline:SetBackdrop({ edgeFile = WHITE_TEXTURE, edgeSize = 1 })
   end
   outline:Hide()
-  b.rtOutline = outline
+  button.rtOutline = outline
   -- Items you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
   -- tinted) and a see-through layer over the icon. One frame above the item, so it all shows / hides together.
-  local unusable = CreateFrame("Frame", nil, b, UI.BACKDROP_TEMPLATE)
+  local unusable = CreateFrame("Frame", nil, button, UI.BACKDROP_TEMPLATE)
   unusable:SetAllPoints()
   if unusable.SetBackdrop then
-    unusable:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 2 })
+    unusable:SetBackdrop({ edgeFile = WHITE_TEXTURE, edgeSize = 2 })
   end
   unusable.glow = unusable:CreateTexture(nil, "BACKGROUND")
   unusable.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
   unusable.glow:SetBlendMode("ADD")
-  unusable.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
-  unusable.glow:SetSize(BUTTON * 1.8, BUTTON * 1.8)
+  unusable.glow:SetPoint("CENTER", button, "CENTER", 0, 0)
+  unusable.glow:SetSize(SLOT_SIZE * UNUSABLE_GLOW_SCALE, SLOT_SIZE * UNUSABLE_GLOW_SCALE)
   unusable.tint = unusable:CreateTexture(nil, "ARTWORK")
   unusable.tint:SetPoint("TOPLEFT", 2, -2)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
-  b.rtUnusable = unusable
+  button.rtUnusable = unusable
   -- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
   -- bag's empty slot) in the bottom-right corner, on a thin edge in the theme's background so it stands off
   -- the item. (That's where a stack's count goes, but set items are gear: they don't stack.)
-  local setMark = CreateFrame("Frame", nil, b)
-  setMark:SetSize(SET_MARK, SET_MARK)
+  local setMark = CreateFrame("Frame", nil, button)
+  setMark:SetSize(SET_MARK_SIZE, SET_MARK_SIZE)
   setMark:SetPoint("BOTTOMRIGHT", -1, 1)
-  setMark.chip = setMark:CreateTexture(nil, "BACKGROUND")
+  setMark.chip = setMark:CreateTexture(nil, "BACKGROUND") -- (the thin edge behind the shield)
   setMark.chip:SetAllPoints()
   setMark.icon = setMark:CreateTexture(nil, "ARTWORK")
   setMark.icon:SetPoint("TOPLEFT", SET_MARK_EDGE, -SET_MARK_EDGE)
@@ -324,14 +374,14 @@ function View:Button(area, bag, slot)
   setMark.icon:SetDesaturated(true)
   setMark:SetAlpha(SET_MARK_ALPHA) -- (the whole mark, edge included, so the item shows through it)
   setMark:Hide()
-  b.rtSetMark = setMark
+  button.rtSetMark = setMark
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
   local view = self
-  b:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(btn)
-    if not btn.rtNewGlow then return end
-    if C_NewItems and C_NewItems.RemoveNewItem then C_NewItems.RemoveNewItem(btn.bag, btn.slot) end
-    for _, a in ipairs({ "top", "all" }) do
-      local twin = view.buttons[ButtonKey(a, btn.slotKey)]
+  button:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(hovered)
+    if not hovered.rtNewGlow then return end
+    if C_NewItems and C_NewItems.RemoveNewItem then C_NewItems.RemoveNewItem(hovered.bag, hovered.slot) end
+    for _, twinArea in ipairs({ "top", "all" }) do
+      local twin = view.buttons[ButtonKey(twinArea, hovered.slotKey)]
       if twin then SetNewGlow(twin, false) end
     end
   end))
@@ -339,45 +389,49 @@ function View:Button(area, bag, slot)
   -- The tooltip hangs off a little frame of its own, not the item button: while an item button owns the
   -- tooltip, the game re-runs the button's own tooltip code every 0.2s, which hides it again on an empty slot.
   if area == BAG_SLOT_AREA then
-    local tipOwner = CreateFrame("Frame", nil, b)
+    local tipOwner = CreateFrame("Frame", nil, button)
     tipOwner:SetAllPoints()
-    b.rtTipOwner = tipOwner
-    b:HookScript("OnEnter", function(btn)
-      if not btn.rtEmpty then return end
-      Core.Tooltip.Show(tipOwner, function(tt)
-        tt:AddLine("Bank bag slot", Theme.Color("accent"))
-        local r, g, bl = Theme.Color("text")
-        tt:AddLine("Drop a bag here to add its slots to your bank.", r, g, bl, true)
+    button.rtTipOwner = tipOwner
+    button:HookScript("OnEnter", function(hovered)
+      if not hovered.rtEmpty then return end
+      Core.Tooltip.Show(tipOwner, function(tooltip)
+        tooltip:AddLine("Bank bag slot", Theme.Color("accent"))
+        Core.Tooltip.AddWrapped(tooltip, "Drop a bag here to add its slots to your bank.")
       end, { module = M, context = "explaining a bank bag slot" })
     end)
-    b:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+    button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
   end
-  self.buttons[key] = b
-  return b
+  self.buttons[key] = button
+  return button
 end
 
 -- How a square looks. Searching: matches normal with the accent outline, the rest dark (empty slots too).
--- Not searching: normal, except an All items square whose item is on show in an open section above (b.rtDup)
--- is dark, like a search miss. Nothing moves either way.
-function View:Look(b, item)
-  local text = self.win.searchText or ""
-  local match
-  if text ~= "" then
-    match = item ~= nil and M.MatchesSearch(item, text)
+-- Not searching: normal, except an All items square whose item is on show in an open section above
+-- (button.rtShownAbove) is dark, like a search miss. Nothing moves either way.
+-- button.rtMatch = whether the square is lit (true) or dark (false).
+function View:Look(button, item)
+  local searchText = self.win.searchText or ""
+  local isLit
+  if searchText ~= "" then
+    isLit = item ~= nil and M.MatchesSearch(item, searchText)
   else
-    match = not b.rtDup
+    isLit = not button.rtShownAbove
   end
-  if b.SetMatchesSearch then b:SetMatchesSearch(match) else b:SetAlpha(match and 1 or 0.3) end
-  local outline = b.rtOutline
-  if text ~= "" and match then
+  if button.SetMatchesSearch then
+    button:SetMatchesSearch(isLit)
+  else
+    button:SetAlpha(isLit and 1 or DARK_ALPHA)
+  end
+  local outline = button.rtOutline
+  if searchText ~= "" and isLit then
     if outline.SetBackdropBorderColor then outline:SetBackdropBorderColor(Theme.Color("accent")) end
     outline:Show()
   else
     outline:Hide()
   end
-  b.rtMatch = match
-  b.rtInSet = item ~= nil and item.inSet or false
-  ShowMarks(b)
+  button.rtMatch = isLit
+  button.rtInSet = item ~= nil and item.inSet or false
+  ShowMarks(button)
 end
 
 -- ============================================================================
@@ -389,86 +443,90 @@ end
 -- ============================================================================
 
 -- A section header: TSM's arrow + the label; click folds / unfolds its unit
-function View:Header(i)
-  local h = self.headers[i]
-  if not h then
-    h = CreateFrame("Button", nil, self.win.child)
-    h:SetHeight(HEADER_H - 2)
-    h.caret = h:CreateTexture(nil, "ARTWORK")
-    h.caret:SetPoint("LEFT", h, "LEFT", -2, 0)
-    h.text = Theme.Text(h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
-    h.text:SetPoint("LEFT", h, "LEFT", HEADER_INDENT, 0)
-    h.text:SetPoint("RIGHT", h, "RIGHT", 0, 0)
-    h.text:SetJustifyH("LEFT")
-    h.text:SetWordWrap(false)
+function View:Header(index)
+  local header = self.headers[index]
+  if not header then
+    header = CreateFrame("Button", nil, self.win.child)
+    header:SetHeight(HEADER_HEIGHT - 2)
+    header.caret = header:CreateTexture(nil, "ARTWORK") -- (the fold arrow)
+    header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
+    header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
+    header.text:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+    header.text:SetJustifyH("LEFT")
+    header.text:SetWordWrap(false)
     local view = self
-    h:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(hdr)
-      if not hdr.unitKey then return end
-      M.ToggleCollapsed(hdr.unitKey, view.key)
+    header:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(clicked)
+      if not clicked.unitKey then return end
+      M.ToggleCollapsed(clicked.unitKey, view.key)
       view:Refresh(false, true) -- the window grows / shrinks to fit (its top stays put)
     end))
-    h:SetScript("OnEnter", function(hdr) hdr.caret:SetVertexColor(Theme.Color("text")) end)
-    h:SetScript("OnLeave", function(hdr) hdr.caret:SetVertexColor(Theme.Color("textDim")) end)
-    self.headers[i] = h
+    header:SetScript("OnEnter", function(hovered) hovered.caret:SetVertexColor(Theme.Color("text")) end)
+    header:SetScript("OnLeave", function(hovered) hovered.caret:SetVertexColor(Theme.Color("textDim")) end)
+    self.headers[index] = header
   end
-  return h
+  return header
 end
 
 -- A placeholder square: looks like an empty slot (it holds the spot of an item that left until the next sort);
 -- it isn't a bag slot, so there's nothing to click or drop on
-function View:Hole(i)
-  local f = self.holes[i]
-  if not f then
-    f = CreateFrame("Frame", nil, self.win.child)
-    f:SetSize(BUTTON, BUTTON)
-    AddSlotSquare(f)
-    self.holes[i] = f
+function View:Hole(index)
+  local hole = self.holes[index]
+  if not hole then
+    hole = CreateFrame("Frame", nil, self.win.child)
+    hole:SetSize(SLOT_SIZE, SLOT_SIZE)
+    AddSlotSquare(hole)
+    self.holes[index] = hole
   end
-  PaintSlot(f)
-  return f
+  PaintSlot(hole)
+  return hole
 end
 
 -- A unit's box: a light rounded box with the theme's outline, behind its header and squares
-function View:UnitBox(i)
-  local f = self.unitBoxes[i]
-  if not f then
-    f = CreateFrame("Frame", nil, self.win.child, UI.BACKDROP_TEMPLATE)
-    f:SetFrameLevel(math.max(self.win.child:GetFrameLevel() or 1, 1))
-    f:EnableMouse(false)
-    self.unitBoxes[i] = f
+function View:UnitBox(index)
+  local box = self.unitBoxes[index]
+  if not box then
+    box = CreateFrame("Frame", nil, self.win.child, UI.BACKDROP_TEMPLATE)
+    box:SetFrameLevel(math.max(self.win.child:GetFrameLevel() or 1, 1))
+    box:EnableMouse(false)
+    self.unitBoxes[index] = box
   end
-  UI.Box(f, UNIT_ALPHA, "box", "border")
-  return f
+  UI.Box(box, UNIT_ALPHA, "box", "border")
+  return box
 end
 
--- What's shown, in order: { label, keys, area, unit, small, folded, heading, plain }.
+-- What's shown, in order. A block is one header with the squares under it:
+-- { label, keys = its squares' keys, area = "top" / "all", unit, small, folded, heading, plain }.
 -- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
 -- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
 -- Folded, either one is just a header with its item count.
 function View:Blocks(order)
   local blocks = {}
-  for _, u in ipairs(M.Units()) do
-    local folded = M.IsCollapsed(u.key, self.key)
-    if u.all then
-      blocks[#blocks + 1] = { label = u.label, keys = folded and {} or self.allOrder, area = "all", unit = u,
+  for _, unit in ipairs(M.Units()) do
+    local folded = M.IsCollapsed(unit.key, self.key)
+    if unit.all then
+      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self.allOrder, area = "all", unit = unit,
         folded = folded }
     else
-      local total, items = 0, 0
-      for _, part in ipairs(u.parts) do
-        total = total + #order[part]
-        items = items + M.CountItems(self.scan, order[part])
+      local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)
+      for _, sectionKey in ipairs(unit.parts) do
+        squareCount = squareCount + #order[sectionKey]
+        itemCount = itemCount + M.CountItems(self.scan, order[sectionKey])
       end
-      if total > 0 then
+      if squareCount > 0 then
         if folded then
-          blocks[#blocks + 1] = { label = ("%s (%d)"):format(u.label, items), keys = {}, unit = u, folded = true }
+          blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
+            folded = true }
         else
-          if u.container then blocks[#blocks + 1] = { label = u.label, keys = {}, unit = u, heading = true } end
-          for _, part in ipairs(u.parts) do
-            if #order[part] > 0 then
-              local section = M.sectionByKey[part]
-              blocks[#blocks + 1] = { label = section.label, keys = order[part], area = "top", unit = u,
-                small = section.small, plain = u.container }
+          if unit.container then
+            blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true }
+          end
+          for _, sectionKey in ipairs(unit.parts) do
+            if #order[sectionKey] > 0 then
+              local section = M.sectionByKey[sectionKey]
+              blocks[#blocks + 1] = { label = section.label, keys = order[sectionKey], area = "top", unit = unit,
+                small = section.small, plain = unit.container }
             end
           end
         end
@@ -478,113 +536,124 @@ function View:Blocks(order)
   return blocks
 end
 
+local LABEL_CHAR_WIDTH = 6.5 -- a header's width per letter, when the game can't measure the text
+local LABEL_ROOM = 16 -- added to a header's text: its fold arrow and a little air
+
 function View:Layout(scan, order)
-  local child, COLS, GRID_W = self.win.child, self.cols, self.gridW
+  local child, columns, gridWidth = self.win.child, self.columns, self.gridWidth
   local blocks = self:Blocks(order)
-  local col, y, lineH, used, holeN = 0, 0, 0, {}, 0
-  local unit, unitTop, boxN = nil, 0, 0
+  -- The pen: column = the next free column on the current line, y = that line's top (0 at the top, going
+  -- down = more negative), lineHeight = the tallest block on the line so far
+  local column, y, lineHeight = 0, 0, 0
+  local shownButtons, holeCount = {}, 0 -- button key -> true for every button placed; placeholders used
+  local unit, unitTop, boxCount = nil, 0, 0 -- the unit being laid out, where its box starts, boxes used
   local function NewLine()
-    if col > 0 then col, y, lineH = 0, y - lineH - SECTION_GAP, 0 end
+    if column > 0 then column, y, lineHeight = 0, y - lineHeight - SECTION_GAP, 0 end
   end
+  -- Draws the box around the unit that just ended, and moves the pen below it
   local function FinishUnit()
     if not unit then return end
-    local bottom = y - lineH - UNIT_PAD
-    boxN = boxN + 1
-    local box = self:UnitBox(boxN)
+    local unitBottom = y - lineHeight - UNIT_PAD
+    boxCount = boxCount + 1
+    local box = self:UnitBox(boxCount)
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, unitTop)
-    box:SetSize(self.contentW, unitTop - bottom)
+    box:SetSize(self.contentWidth, unitTop - unitBottom)
     box.unitKey = unit.key
     box:Show()
-    col, y, lineH = 0, bottom - UNIT_GAP, 0
+    column, y, lineHeight = 0, unitBottom - UNIT_GAP, 0
   end
-  for n, block in ipairs(blocks) do
+  for blockIndex, block in ipairs(blocks) do
     if block.unit ~= unit then
       FinishUnit()
       unit, unitTop = block.unit, y
       y = y - UNIT_PAD
     end
     local keys = block.keys
-    local scale = block.small and SMALL or 1
-    local cell = CELL * scale
-    local h = self:Header(n)
-    h.text:SetText(block.label)
+    local scale = block.small and SMALL_SCALE or 1
+    local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
+    local header = self:Header(blockIndex)
+    header.text:SetText(block.label)
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
-    local textW = h.text.GetStringWidth and h.text:GetStringWidth()
-    if type(textW) ~= "number" or textW <= 0 then textW = #block.label * 6.5 end
-    local labelCols = math.min(COLS, math.max(1, math.ceil((textW + 16 + GAP) / CELL)))
-    local cols, span -- cols: squares per row; span: columns the block takes on its line (at least its name)
+    local labelWidth = header.text.GetStringWidth and header.text:GetStringWidth()
+    if type(labelWidth) ~= "number" or labelWidth <= 0 then labelWidth = #block.label * LABEL_CHAR_WIDTH end
+    local labelColumns = math.min(columns,
+      math.max(1, math.ceil((labelWidth + LABEL_ROOM + SLOT_GAP) / CELL)))
+    -- perRow: squares per row; span: columns the block takes on its line (at least its name)
+    local perRow, span
     if block.heading then -- a container's own header: a line to itself
       NewLine()
-      cols, span = COLS, COLS
+      perRow, span = columns, columns
     elseif block.small or block.area == "all" then -- their own line(s)
       NewLine()
-      cols = block.small and math.max(1, math.floor((GRID_W + GAP * scale) / cell)) or COLS
-      span = COLS
+      perRow = block.small and math.max(1, math.floor((gridWidth + SLOT_GAP * scale) / cell)) or columns
+      span = columns
     elseif block.folded then -- just the header
-      cols = labelCols
-      span = labelCols
-      if col + span > COLS then NewLine() end
+      perRow = labelColumns
+      span = labelColumns
+      if column + span > columns then NewLine() end
     else
-      cols = math.min(#keys, COLS)
-      span = math.max(cols, labelCols)
-      if col + span > COLS then NewLine() end
+      perRow = math.min(#keys, columns)
+      span = math.max(perRow, labelColumns)
+      if column + span > columns then NewLine() end
     end
-    local x = UNIT_PAD + col * CELL
+    local blockLeft = UNIT_PAD + column * CELL
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
-    h.unitKey = not block.plain and block.unit.key or nil
-    h:EnableMouse(not block.plain)
-    h.caret:SetShown(not block.plain)
-    h.text:SetPoint("LEFT", h, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
-    Theme.Text(h.text, block.plain and "dim" or "header")
-    h:ClearAllPoints()
-    h:SetPoint("TOPLEFT", child, "TOPLEFT", x, y)
-    h:SetWidth((block.small or block.heading) and GRID_W or (span * CELL - GAP))
-    UI.SetIcon(h.caret, block.folded and "caretRight" or "caretDown", "textDim")
-    h:Show()
-    for k, key in ipairs(keys) do
-      local c, r = (k - 1) % cols, math.floor((k - 1) / cols)
+    header.unitKey = not block.plain and block.unit.key or nil
+    header:EnableMouse(not block.plain)
+    header.caret:SetShown(not block.plain)
+    header.text:SetPoint("LEFT", header, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
+    Theme.Text(header.text, block.plain and "dim" or "header")
+    header:ClearAllPoints()
+    header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, y)
+    header:SetWidth((block.small or block.heading) and gridWidth or (span * CELL - SLOT_GAP))
+    UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
+    header:Show()
+    for squareIndex, key in ipairs(keys) do
+      local squareColumn, squareRow = (squareIndex - 1) % perRow, math.floor((squareIndex - 1) / perRow)
       -- (a scaled frame's offsets are in its own scale)
-      local px, py = (x + c * cell) / scale, (y - HEADER_H - r * cell) / scale
+      local squareLeft = (blockLeft + squareColumn * cell) / scale
+      local squareTop = (y - HEADER_HEIGHT - squareRow * cell) / scale
       if M.IsHole(key) then -- a spot kept for an item that left: looks like an empty slot
-        holeN = holeN + 1
-        local f = self:Hole(holeN)
-        f:SetScale(scale)
-        f:ClearAllPoints()
-        f:SetPoint("TOPLEFT", child, "TOPLEFT", px, py)
-        f:SetAlpha((self.win.searchText or "") ~= "" and 0.3 or 1)
-        f:Show()
+        holeCount = holeCount + 1
+        local hole = self:Hole(holeCount)
+        hole:SetScale(scale)
+        hole:ClearAllPoints()
+        hole:SetPoint("TOPLEFT", child, "TOPLEFT", squareLeft, squareTop)
+        hole:SetAlpha((self.win.searchText or "") ~= "" and DARK_ALPHA or 1)
+        hole:Show()
       else
         local item = scan.byKey[key]
-        local bag, slot = key:match("^(-?%d+):(%d+)$")
-        local b = self:Button(block.area, tonumber(bag), tonumber(slot))
-        b.rtDup = block.area == "all" and M.ShownAbove(item, self.key) or false
-        b:SetScale(scale)
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", child, "TOPLEFT", px, py)
-        UpdateButton(b)
-        self:Look(b, item)
-        b:Show()
-        used[b.key] = true
+        local button = self:Button(block.area, BagAndSlot(key))
+        button.rtShownAbove = block.area == "all" and M.ShownAbove(item, self.key) or false
+        button:SetScale(scale)
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", child, "TOPLEFT", squareLeft, squareTop)
+        UpdateButton(button)
+        self:Look(button, item)
+        button:Show()
+        shownButtons[button.key] = true
       end
     end
     -- (a short last row in All items just leaves the rest of that row open)
-    local rows = math.ceil(#keys / cols)
+    local rows = math.ceil(#keys / perRow)
     if block.heading then -- its sections start right under it
-      col, y, lineH = 0, y - HEADER_H - HEADING_GAP, 0
+      column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
     else
-      lineH = math.max(lineH, rows > 0 and (HEADER_H + rows * cell - GAP * scale) or HEADER_H)
-      col = (block.small or block.area == "all") and COLS or (col + span)
+      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
+      lineHeight = math.max(lineHeight, blockHeight)
+      column = (block.small or block.area == "all") and columns or (column + span)
     end
   end
   FinishUnit()
-  for i = holeN + 1, #self.holes do self.holes[i]:Hide() end
-  for i = boxN + 1, #self.unitBoxes do self.unitBoxes[i]:Hide() end
-  for i = #blocks + 1, #self.headers do self.headers[i]:Hide() end
-  for key, b in pairs(self.buttons) do
-    if not used[key] and b.area ~= BAG_SLOT_AREA then b:Hide() end -- (the bag strip places its own)
+  for index = holeCount + 1, #self.holes do self.holes[index]:Hide() end
+  for index = boxCount + 1, #self.unitBoxes do self.unitBoxes[index]:Hide() end
+  for index = #blocks + 1, #self.headers do self.headers[index]:Hide() end
+  for key, button in pairs(self.buttons) do
+    -- (the bag strip places its own)
+    if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then button:Hide() end
   end
-  return boxN > 0 and -(y + UNIT_GAP) or 0
+  return boxCount > 0 and -(y + UNIT_GAP) or 0 -- the content's height
 end
 
 -- ============================================================================
@@ -599,64 +668,72 @@ function View:LayoutBagStrip()
   local win = self.win
   local strip = win.bagStrip
   if not strip then return end
-  local slots, used = M.BankBagSlots(), {}
-  local cell = CELL * SMALL
-  for i, key in ipairs(slots) do
-    local bag, slot = key:match("^(-?%d+):(%d+)$")
-    local b = self:Button(BAG_SLOT_AREA, tonumber(bag), tonumber(slot))
-    b:SetScale(SMALL)
-    b:ClearAllPoints()
-    -- (a scaled frame's offsets are in its own scale)
-    b:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + (i - 1) * cell) / SMALL, -STRIP_PAD / SMALL)
-    UpdateButton(b)
-    b:Show()
-    used[b.key] = true
+  local slotKeys, shownButtons = M.BankBagSlots(), {}
+  local cell = CELL * SMALL_SCALE
+  -- Where the index-th square of the strip goes (a scaled frame's offsets are in its own scale)
+  local function PlaceSquare(square, index)
+    square:ClearAllPoints()
+    square:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + (index - 1) * cell) / SMALL_SCALE,
+      -STRIP_PAD / SMALL_SCALE)
   end
-  for key, b in pairs(self.buttons) do
-    if b.area == BAG_SLOT_AREA and not used[key] then b:Hide() end
+  for index, slotKey in ipairs(slotKeys) do
+    local button = self:Button(BAG_SLOT_AREA, BagAndSlot(slotKey))
+    button:SetScale(SMALL_SCALE)
+    PlaceSquare(button, index)
+    UpdateButton(button)
+    button:Show()
+    shownButtons[button.key] = true
+  end
+  for key, button in pairs(self.buttons) do
+    if button.area == BAG_SLOT_AREA and not shownButtons[key] then button:Hide() end
   end
   -- Then the buy square, where the next slot would be, while there's one left to buy
-  local squares = #slots
-  local buy = win.buySlot
-  if buy then
+  local squareCount = #slotKeys
+  local buySlot = win.buySlot
+  if buySlot then
     local canBuy = M.CanBuyBankTab()
-    buy:SetShown(canBuy)
+    buySlot:SetShown(canBuy)
     if canBuy then
-      buy:ClearAllPoints()
-      buy:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + squares * cell) / SMALL, -STRIP_PAD / SMALL)
-      squares = squares + 1
+      squareCount = squareCount + 1
+      PlaceSquare(buySlot, squareCount)
     end
   end
-  local shown = squares > 0
-  local height = STRIP_PAD * 2 + BUTTON * SMALL
-  strip:SetShown(shown)
-  if shown then strip:SetSize(STRIP_PAD * 2 + squares * cell - GAP * SMALL, height) end
+  local hasSquares = squareCount > 0
+  local stripHeight = STRIP_PAD * 2 + SLOT_SIZE * SMALL_SCALE
+  strip:SetShown(hasSquares)
+  if hasSquares then
+    strip:SetSize(STRIP_PAD * 2 + squareCount * cell - SLOT_GAP * SMALL_SCALE, stripHeight)
+  end
   -- One shape with the window: square corners where the strip sits on it
-  UI.WindowBox(win, shown and STRIP_JOIN_WIN or nil)
+  UI.WindowBox(win, hasSquares and STRIP_JOIN_WIN or nil)
   UI.WindowBox(strip, STRIP_JOIN_STRIP)
-  win:SetClampRectInsets(0, 0, shown and height or 0, 0) -- the strip stays on screen with the window
+  -- (the strip stays on screen with the window)
+  win:SetClampRectInsets(0, 0, hasSquares and stripHeight or 0, 0)
 end
 
 -- ============================================================================
 -- Refresh
 -- ============================================================================
 
-local function FooterText(scan)
-  local free = ("%d free"):format(scan.free)
-  if scan.reagentFree > 0 then free = free .. ("  %s+%d reagent|r"):format(Theme.Code("textDim"), scan.reagentFree) end
-  return free
+-- The bottom left: "12 free", plus the reagent bag's free slots, dim
+local function FreeSlotsText(scan)
+  local text = ("%d free"):format(scan.free)
+  if scan.reagentFree > 0 then
+    text = text .. ("  %s+%d reagent|r"):format(Theme.Code("textDim"), scan.reagentFree)
+  end
+  return text
 end
 
 -- The bank's Buy tab button: shown while there's a tab left to buy; the search box ends left of the first
 -- button on the row
 function View:UpdateTopRow()
   local win = self.win
-  local buy = win.buy
-  local canBuy = buy ~= nil and M.CanBuyBankTab()
-  if buy then buy:SetShown(canBuy) end
+  local buyButton = win.buy
+  local canBuy = buyButton ~= nil and M.CanBuyBankTab()
+  if buyButton then buyButton:SetShown(canBuy) end
   win.search:ClearAllPoints()
   win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
-  win.search:SetPoint("RIGHT", canBuy and buy or win.sort, "LEFT", -6, 0)
+  win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
 end
 
 -- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window to its
@@ -673,35 +750,36 @@ function View:Refresh(sort, fit)
   self.scan = scan
   if fit then
     self:SetColumns(M.BestColumns(#scan.all))
-    win:SetWidth(self.w)
-    win.child:SetWidth(self.contentW)
+    win:SetWidth(self.width)
+    win.child:SetWidth(self.contentWidth)
   end
   local order = M.Arrange(self, scan, sort)
-  local contentH = self:Layout(scan, order)
-  UI.SetListHeight(win.scroll, win.child, contentH)
+  local contentHeight = self:Layout(scan, order)
+  UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- as tall as what's shown (up to 80% of the screen), its top edge staying where it is
-    local maxH = (UIParent and UIParent.GetHeight and UIParent:GetHeight() or 768) * MAX_SHARE
-    if type(maxH) ~= "number" then maxH = 600 end
+    local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+    local maxHeight = screenHeight * MAX_SCREEN_SHARE
+    if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
     self:KeepTop()
-    win:SetHeight(math.min(math.max(TOP_BAND + contentH + BAND, MIN_H), maxH))
+    win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
   end
   self:UpdateTopRow()
   self:LayoutBagStrip()
-  win.free:SetText(FooterText(scan))
+  win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
-  local missing = M.MissingSources()
-  win.note:SetText(#missing > 0 and ("%sNo TSM source %s. Quick Setup adds it.|r"):format(Theme.Code("negative"),
-    missing[1]) or "")
+  local missingSources = M.MissingSources()
+  win.note:SetText(#missingSources > 0 and ("%sNo TSM source %s. Quick Setup adds it.|r"):format(
+    Theme.Code("negative"), missingSources[1]) or "")
 end
 
 -- While a Sort moves items in the real bags, the squares would show what was in each slot a moment ago: they
 -- dim, a cover takes the clicks, and the button says so
-function View:ShowSorting(on)
+function View:ShowSorting(sorting)
   local win = self.win
-  win.sort:SetText(on and "Sorting" or "Sort")
-  if on then win.sort:Disable() else win.sort:Enable() end
-  win.scroll:SetAlpha(on and SORTING_ALPHA or 1)
-  win.busy:SetShown(on)
+  win.sort:SetText(sorting and "Sorting" or "Sort")
+  if sorting then win.sort:Disable() else win.sort:Enable() end
+  win.scroll:SetAlpha(sorting and SORTING_ALPHA or 1)
+  win.busy:SetShown(sorting)
 end
 
 -- Why a Sort didn't start ("holding"), or stopped before the bags were tidy (the result's `stopped`)
@@ -714,11 +792,11 @@ local SORT_SAID = {
 
 -- One tidy runs at a time. A window whose sort was asked for while the other window's tidy was going
 -- (view.sortWaiting = { opening }) gets its turn when that one ends.
-local function SortWaiting()
-  for _, v in pairs(M.views) do
-    local waiting = v.sortWaiting
-    v.sortWaiting = nil
-    if waiting and v:IsOpen() and not M.IsTidying() then v:Sort(waiting.opening) end
+local function StartWaitingSorts()
+  for _, view in pairs(M.views) do
+    local waiting = view.sortWaiting
+    view.sortWaiting = nil
+    if waiting and view:IsOpen() and not M.IsTidying() then view:Sort(waiting.opening) end
   end
 end
 
@@ -739,7 +817,7 @@ function View:Sort(opening)
       if result.moved > 0 or view.dirty or not opening then view:Refresh(true) end
       if result.stopped then M:Print(SORT_SAID[result.stopped]) end
     end
-    SortWaiting()
+    StartWaitingSorts()
   end)
   if started then
     if M.IsTidying(self.key) then self:ShowSorting(true) end
@@ -753,8 +831,8 @@ end
 -- Re-checks the search on every shown slot (no layout change)
 function View:ApplySearch()
   if not (self.win and self.scan) then return end
-  for _, b in pairs(self.buttons) do
-    if b:IsShown() then self:Look(b, self.scan.byKey[b.slotKey]) end
+  for _, button in pairs(self.buttons) do
+    if button:IsShown() then self:Look(button, self.scan.byKey[button.slotKey]) end
   end
 end
 
@@ -774,97 +852,97 @@ local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
 
 -- A buy button's tooltip: what it buys, what it costs (red when you can't afford it), and a note
 local function ShowBuyTooltip(owner, title, note)
-  Core.Tooltip.Show(owner, function(tt)
-    tt:AddLine(title, Theme.Color("accent"))
+  Core.Tooltip.Show(owner, function(tooltip)
+    tooltip:AddLine(title, Theme.Color("accent"))
     local cost = M.BankTabCost()
     if cost then
       if (GetMoney and GetMoney() or 0) >= cost then
-        tt:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
+        tooltip:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
       else
-        tt:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
+        tooltip:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
       end
     end
-    local dr, dg, db = Theme.RGB("textDim")
-    tt:AddLine(note, dr, dg, db, true)
+    Core.Tooltip.AddWrapped(tooltip, note, "textDim")
   end, { module = M, context = "showing what more bank space costs" })
 end
 
 -- Where bank tabs are real tabs: a Buy tab button on the top row
 function View:CreateBuyButton()
-  local bt = M.BankType()
-  if not bt or M.BankTabsAreBags() then return end
-  local ok, buy = pcall(UI.Button, self.win, BUY_W, ROW_H, PURCHASE_TEMPLATE)
-  if not ok or not buy then return end
-  buy:SetAttribute("overrideBankType", bt)
-  buy:SetText("Buy tab")
-  buy:HookScript("OnEnter", function(b)
-    ShowBuyTooltip(b, "Buy a bank tab", "Asks first. More bank slots, right away.")
+  local bankType = M.BankType()
+  if not bankType or M.BankTabsAreBags() then return end
+  -- (pcall: a client without Blizzard's purchase template just gets no button)
+  local ok, buyButton = pcall(UI.Button, self.win, BUY_WIDTH, ROW_HEIGHT, PURCHASE_TEMPLATE)
+  if not ok or not buyButton then return end
+  buyButton:SetAttribute("overrideBankType", bankType) -- (tells Blizzard's script which bank to buy for)
+  buyButton:SetText("Buy tab")
+  buyButton:HookScript("OnEnter", function(hovered)
+    ShowBuyTooltip(hovered, "Buy a bank tab", "Asks first. More bank slots, right away.")
   end)
-  buy:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-  buy:HookScript("OnClick", function() Core.Tooltip.Hide() end)
-  self.win.buy = buy
-  buy:SetPoint("RIGHT", self.win.sort, "LEFT", -4, 0)
+  buyButton:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  buyButton:HookScript("OnClick", function() Core.Tooltip.Hide() end)
+  self.win.buy = buyButton
+  buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -4, 0)
 end
 
 -- Where bank tabs are bag slots (WoW Forever): a square at the end of the bag slot strip that looks like
 -- the next slot, a greyed bag with a + on it. Click it to buy that slot. View:LayoutBagStrip places it.
 function View:CreateBuySlot()
-  local bt, strip = M.BankType(), self.win.bagStrip
-  if not (bt and strip and M.BankTabsAreBags()) then return end
-  local ok, buy = pcall(CreateFrame, "Button", nil, strip, PURCHASE_TEMPLATE)
-  if not ok or not buy then return end
-  buy:SetAttribute("overrideBankType", bt)
-  buy:SetSize(BUTTON, BUTTON)
-  buy:SetScale(SMALL)
-  AddSlotSquare(buy)
-  buy.icon = AddHintIcon(buy)
-  buy.icon:SetTexture(M.BAG_ICON)
-  buy.icon:Show()
-  buy.plus = Theme.Text(buy:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
-  buy.plus:SetPoint("CENTER", 0, 0)
-  if buy.plus.SetTextScale then buy.plus:SetTextScale(1 / SMALL) end -- full-size +, though the square is small
-  buy.plus:SetText("+")
-  buy:HookScript("OnEnter", function(b)
-    b.plus:SetTextColor(Theme.Color("text"))
-    ShowBuyTooltip(b, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
+  local bankType, strip = M.BankType(), self.win.bagStrip
+  if not (bankType and strip and M.BankTabsAreBags()) then return end
+  local ok, buySlot = pcall(CreateFrame, "Button", nil, strip, PURCHASE_TEMPLATE)
+  if not ok or not buySlot then return end
+  buySlot:SetAttribute("overrideBankType", bankType)
+  buySlot:SetSize(SLOT_SIZE, SLOT_SIZE)
+  buySlot:SetScale(SMALL_SCALE)
+  AddSlotSquare(buySlot)
+  buySlot.icon = AddHintIcon(buySlot)
+  buySlot.icon:SetTexture(M.BAG_ICON)
+  buySlot.icon:Show()
+  buySlot.plus = Theme.Text(buySlot:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
+  buySlot.plus:SetPoint("CENTER", 0, 0)
+  -- (a full-size +, though the square is small)
+  if buySlot.plus.SetTextScale then buySlot.plus:SetTextScale(1 / SMALL_SCALE) end
+  buySlot.plus:SetText("+")
+  buySlot:HookScript("OnEnter", function(hovered)
+    hovered.plus:SetTextColor(Theme.Color("text"))
+    ShowBuyTooltip(hovered, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
   end)
-  buy:HookScript("OnLeave", function(b)
-    Theme.Text(b.plus, "action")
+  buySlot:HookScript("OnLeave", function(hovered)
+    Theme.Text(hovered.plus, "action")
     Core.Tooltip.Hide()
   end)
-  buy:HookScript("OnClick", function() Core.Tooltip.Hide() end)
-  buy:Hide()
-  self.win.buySlot = buy
+  buySlot:HookScript("OnClick", function() Core.Tooltip.Hide() end)
+  buySlot:Hide()
+  self.win.buySlot = buySlot
 end
 
 function View:CreateTopRow()
   local win, view = self.win, self
   -- The open strip on top: just the window's name (grab anywhere on it to drag the window)
   win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
-  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(DRAG_H / 2 + 1))
+  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(TITLE_HEIGHT / 2 + 1))
   win.title:SetText(self.spec.title)
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
-  win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_H) -- as tall as the row
+  win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_HEIGHT) -- as tall as the row
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
-  win.settings = UI.IconButton(win, ROW_H, "configure", "Settings", "Open RoboTools Bags' settings.", M)
+  win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenSettings() end))
-  win.sort = UI.Button(win, 64, ROW_H)
+  win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   win.sort:HookScript("OnEnter", function(button)
-    Core.Tooltip.Show(button, function(tt)
-      tt:AddLine("Sort", Theme.Color("accent"))
-      local r, g, b = Theme.RGB("text")
-      local what = view.spec.bank and "bank" or "bags"
+    Core.Tooltip.Show(button, function(tooltip)
+      tooltip:AddLine("Sort", Theme.Color("accent"))
+      local whichBags = view.spec.bank and "bank" or "bags"
       if M.TidyOn() then
-        tt:AddLine(("Tidies your real %s: stacks of the same item combine, the reagent bag and other special " ..
-          "bags fill first, then one bag at a time. Then orders each section and All items by item type."):format(
-          what), r, g, b, true)
+        Core.Tooltip.AddWrapped(tooltip, ("Tidies your real %s: stacks of the same item combine, the reagent " ..
+          "bag and other special bags fill first, then one bag at a time. Then orders each section and All " ..
+          "items by item type."):format(whichBags))
       else
-        tt:AddLine(("Orders each section and All items by item type. Items don't move in your real %s."):format(
-          what), r, g, b, true)
+        Core.Tooltip.AddWrapped(tooltip, ("Orders each section and All items by item type. Items don't move " ..
+          "in your real %s."):format(whichBags))
       end
     end, { module = M, context = "explaining Sort" })
   end)
@@ -886,7 +964,7 @@ function View:CreateWindow()
   local view, name = self, self.spec.frameName
   local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
   self.win = win
-  win:SetSize(self.w, 400)
+  win:SetSize(self.width, START_HEIGHT)
   win:SetFrameStrata("MEDIUM")
   win:SetToplevel(true)
   win:SetClampedToScreen(true)
@@ -894,10 +972,11 @@ function View:CreateWindow()
   win:SetMovable(true)
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(w)
-    w:StopMovingOrSizing()
-    local point, _, relPoint, x, y = w:GetPoint()
-    M.db.global[view.spec.pointKey] = { point, x, y, relPoint }
+  win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(dragged)
+    dragged:StopMovingOrSizing()
+    -- Saved as { point, x, y, screenPoint }: its own corner, the offset, and the corner of the screen it's from
+    local point, _, screenPoint, x, y = dragged:GetPoint()
+    M.db.global[view.spec.pointKey] = { point, x, y, screenPoint }
   end))
   win:Hide()
   UI.CloseOnEscape(name)
@@ -914,9 +993,9 @@ function View:CreateWindow()
     self:CreateBuySlot()
   end
 
-  win.scroll, win.child = UI.ScrollList(win, self.contentW)
+  win.scroll, win.child = UI.ScrollList(win, self.contentWidth)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
-  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BAND)
+  win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_BAND)
   -- Over the squares while a Sort runs, so a click can't land on a slot whose item just moved
   win.busy = CreateFrame("Frame", nil, win)
   win.busy:SetAllPoints(win.scroll)
@@ -927,30 +1006,30 @@ function View:CreateWindow()
   -- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
   -- gold (hover: every character's on this realm + faction)
   local foot = CreateFrame("Frame", nil, win)
-  foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, EDGE)
-  foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, EDGE)
-  foot:SetHeight(ROW_H)
+  foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, BOTTOM_EDGE)
+  foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE)
+  foot:SetHeight(ROW_HEIGHT)
   win.foot = foot
   win.free = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
   win.note = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.note:SetPoint("CENTER", foot, "CENTER", 0, 0)
-  local gold = CreateFrame("Frame", nil, foot)
-  gold:SetSize(220, ROW_H)
-  gold:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
-  gold:EnableMouse(true)
-  win.money = Theme.Text(gold:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.money:SetPoint("RIGHT", gold, "RIGHT", 0, 0)
-  gold:SetScript("OnEnter", function(g)
-    Core.Tooltip.Show(g, GoldTooltip, { module = M, context = "showing your gold" })
+  local goldArea = CreateFrame("Frame", nil, foot)
+  goldArea:SetSize(GOLD_WIDTH, ROW_HEIGHT)
+  goldArea:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+  goldArea:EnableMouse(true)
+  win.money = Theme.Text(goldArea:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.money:SetPoint("RIGHT", goldArea, "RIGHT", 0, 0)
+  goldArea:SetScript("OnEnter", function(hovered)
+    Core.Tooltip.Show(hovered, GoldTooltip, { module = M, context = "showing your gold" })
   end)
-  gold:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
-  win.goldTile = gold
+  goldArea:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  win.goldTile = goldArea
 
   -- Closing (X, Esc, walking away): the search clears and new items' glow goes
   win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
   Theme.OnRefresh(function()
-    for _, b in pairs(view.buttons) do PaintSlot(b) end
+    for _, button in pairs(view.buttons) do PaintSlot(button) end
     if win.buySlot then PaintSlot(win.buySlot) end
   end)
   if self.key == "bags" then M.win = win end
@@ -965,15 +1044,19 @@ function View:KeepTop()
   win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
 
+-- Puts the window where it was dragged to (saved as { point, x, y, screenPoint }; older saves have no
+-- screenPoint and use the same corner for both), or at its default spot ({ point, x, y })
 function View:Place()
   local win = self.win
   win:ClearAllPoints()
-  local p = M.db.global[self.spec.pointKey]
-  if type(p) == "table" and type(p[1]) == "string" then
-    win:SetPoint(p[1], UIParent, type(p[4]) == "string" and p[4] or p[1], tonumber(p[2]) or 0, tonumber(p[3]) or 0)
+  local savedSpot = M.db.global[self.spec.pointKey]
+  if type(savedSpot) == "table" and type(savedSpot[1]) == "string" then
+    local point, x, y, screenPoint = savedSpot[1], savedSpot[2], savedSpot[3], savedSpot[4]
+    if type(screenPoint) ~= "string" then screenPoint = point end
+    win:SetPoint(point, UIParent, screenPoint, tonumber(x) or 0, tonumber(y) or 0)
   else
-    local d = self.spec.defaultPoint
-    win:SetPoint(d[1], UIParent, d[1], d[2], d[3])
+    local point, x, y = unpack(self.spec.defaultPoint)
+    win:SetPoint(point, UIParent, point, x, y)
   end
 end
 
@@ -1004,12 +1087,12 @@ function View:OnClosed()
   if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
     M.StopTidy(self.key)
     self:ShowSorting(false)
-    SortWaiting()
+    StartWaitingSorts()
   end
   self:SetSearch("")
   if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
-  for _, b in pairs(self.buttons) do
-    if b.rtNewGlow then SetNewGlow(b, false) end
+  for _, button in pairs(self.buttons) do
+    if button.rtNewGlow then SetNewGlow(button, false) end
   end
   if self.spec.onClose then self.spec.onClose(self) end
   self.closing = false
@@ -1060,8 +1143,8 @@ function M.SetSearch(text) if M.bags.win then M.bags:SetSearch(text) end end
 
 -- Every open window (after a setting changed)
 function M.RefreshAll(sort)
-  for _, v in pairs(M.views) do
-    if v:IsOpen() then v:Refresh(sort) end
+  for _, view in pairs(M.views) do
+    if view:IsOpen() then view:Refresh(sort) end
   end
 end
 
@@ -1074,23 +1157,26 @@ end
 -- Taking over the bags (B, the bag buttons, vendor / mailbox / bank opening them) and the bank
 -- ============================================================================
 
-local hidden
+-- A frame that's never shown: Blizzard's own bag and bank windows are parented to it, so they can't show
+local hiddenParent
 
-local function Hidden()
-  if not hidden then
-    hidden = CreateFrame("Frame")
-    hidden:Hide()
+local function HiddenParent()
+  if not hiddenParent then
+    hiddenParent = CreateFrame("Frame")
+    hiddenParent:Hide()
   end
-  return hidden
+  return hiddenParent
 end
 
+local BLIZZARD_BAG_FRAMES = 6 -- the game's own bag windows are ContainerFrame1 .. ContainerFrame6
+
 local function HideDefaultBags()
-  for i = 1, 6 do
-    local f = _G["ContainerFrame" .. i]
-    if f and f.SetParent then f:SetParent(Hidden()) end
+  for index = 1, BLIZZARD_BAG_FRAMES do
+    local bagFrame = _G["ContainerFrame" .. index]
+    if bagFrame and bagFrame.SetParent then bagFrame:SetParent(HiddenParent()) end
   end
   if ContainerFrameCombinedBags and ContainerFrameCombinedBags.SetParent then
-    ContainerFrameCombinedBags:SetParent(Hidden())
+    ContainerFrameCombinedBags:SetParent(HiddenParent())
   end
 end
 
@@ -1102,30 +1188,30 @@ local function HideDefaultBank()
   bankHidden = true
   for _, script in ipairs({ "OnHide", "OnEvent", "OnShow" }) do BankFrame:SetScript(script, nil) end
   BankFrame:Hide()
-  BankFrame:SetParent(Hidden())
+  BankFrame:SetParent(HiddenParent())
 end
 
 -- One key press (one frame) decides once. Several of Blizzard's bag functions call each other on a single
 -- press, in an order we don't control (and Blizzard's idea of whether its own bags are open can be stale),
 -- so every call in a press works from whether our bags were open when the press began: any toggle in it
 -- means "the opposite of that", and an open / shut (vendor, mailbox, Esc) only counts when nothing toggled.
--- kind = "toggle" / "open" / "shut".
+-- request = "toggle" / "open" / "shut".
 local press -- { at = GetTime(), wasOpen, toggled }
-local function Want(kind)
+local function RequestBags(request)
   local now = GetTime and GetTime() or 0
   if not press or press.at ~= now then press = { at = now, wasOpen = M.bags:IsOpen() } end
-  local open
-  if kind == "toggle" then
+  local shouldOpen
+  if request == "toggle" then
     press.toggled = true
-    open = not press.wasOpen
+    shouldOpen = not press.wasOpen
   elseif press.toggled then
     return
   else
-    open = kind == "open"
+    shouldOpen = request == "open"
   end
-  if open then M.Open() else M.Close() end
+  if shouldOpen then M.Open() else M.Close() end
 end
-local function ToggleOnce() Want("toggle") end
+local function ToggleOnce() RequestBags("toggle") end
 
 -- Opening / closing from inside Open/CloseAllBags is handled by those hooks
 local function FromAllBags()
@@ -1133,11 +1219,13 @@ local function FromAllBags()
   return stack:find("OpenAllBags", 1, true) or stack:find("CloseAllBags", 1, true)
 end
 
+-- Runs fn(button) on every shown button for a bag slot (it can have one in the sections and one in All items,
+-- in either window)
 local function EachButton(bag, slot, fn)
-  for _, v in pairs(M.views) do
+  for _, view in pairs(M.views) do
     for _, area in ipairs({ "top", "all" }) do
-      local b = v.buttons[ButtonKey(area, bag .. ":" .. slot)]
-      if b and b:IsShown() then fn(b) end
+      local button = view.buttons[ButtonKey(area, bag .. ":" .. slot)]
+      if button and button:IsShown() then fn(button) end
     end
   end
 end
@@ -1154,9 +1242,9 @@ function M.EnableBags()
   end
   Hook("ToggleBackpack", function() if not FromAllBags() then ToggleOnce() end end)
   Hook("ToggleBag", function() if not FromAllBags() then ToggleOnce() end end)
-  Hook("OpenAllBags", function() Want("open") end)
-  Hook("CloseAllBags", function() Want("shut") end) -- (Esc runs this too, so one Esc closes the bags)
-  Hook("OpenBackpack", function() if not FromAllBags() then Want("open") end end)
+  Hook("OpenAllBags", function() RequestBags("open") end)
+  Hook("CloseAllBags", function() RequestBags("shut") end) -- (Esc runs this too, so one Esc closes the bags)
+  Hook("OpenBackpack", function() if not FromAllBags() then RequestBags("open") end end)
 
   -- The banker: our bank window and the bags open together, and close together
   M:RegisterEvent("BANKFRAME_OPENED", function()
@@ -1182,13 +1270,14 @@ function M.EnableBags()
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
-    for _, v in pairs(M.views) do
-      if M.IsTidying(v.key) then
-        v.dirty = true -- (a window waits for its Sort to finish: it redraws once, at the end)
-      elseif v:IsOpen() then
-        v:Refresh(false) -- (never sorts while open: nothing shifts)
+    -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
+    for _, view in pairs(M.views) do
+      if M.IsTidying(view.key) then
+        view.dirty = true -- (a window waits for its Sort to finish: it redraws once, at the end)
+      elseif view:IsOpen() then
+        view:Refresh(false) -- (never sorts while open: nothing shifts)
       else
-        v.dirty = true
+        view.dirty = true
       end
     end
     M.BagsChanged()
@@ -1199,37 +1288,37 @@ function M.EnableBags()
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
-    for _, v in pairs(M.views) do
-      if v:IsOpen() then
-        for _, b in pairs(v.buttons) do
-          if b:IsShown() then UpdateButton(b) end
+    for _, view in pairs(M.views) do
+      if view:IsOpen() then
+        for _, button in pairs(view.buttons) do
+          if button:IsShown() then UpdateButton(button) end
         end
       end
     end
   end, "updating item cooldowns")
   M:RegisterEvent("EQUIPMENT_SETS_CHANGED", function()
-    for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(true) else v.dirty = true end
+    for _, view in pairs(M.views) do
+      if view:IsOpen() then view:Refresh(true) else view.dirty = true end
     end
   end, "updating your equipment sets")
   M:RegisterEvent("SPELLS_CHANGED", function()
     -- learned (or dropped) Enchanting: soulbound DE items move between Disenchant and Vendor
     if M.CanDisenchant() == M.canDisenchant then return end
-    for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(false) end
+    for _, view in pairs(M.views) do
+      if view:IsOpen() then view:Refresh(false) end
     end
   end, "checking whether you can disenchant")
   M:RegisterEvent("PLAYER_LEVEL_UP", function()
     M.ForgetUnusable() -- items that needed a higher level may be usable now
-    for _, v in pairs(M.views) do
-      if v:IsOpen() then v:Refresh(false) end
+    for _, view in pairs(M.views) do
+      if view:IsOpen() then view:Refresh(false) end
     end
   end, "checking which gear you can use")
   M:RegisterEvent("PLAYER_MONEY", function()
-    for _, v in pairs(M.views) do
-      if v:IsOpen() then
-        v.win.money:SetText(Money())
-        v:UpdateTopRow()
+    for _, view in pairs(M.views) do
+      if view:IsOpen() then
+        view.win.money:SetText(Money())
+        view:UpdateTopRow()
       end
     end
   end, "updating your gold")
