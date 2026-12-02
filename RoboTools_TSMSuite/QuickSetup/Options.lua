@@ -1,5 +1,6 @@
 -- Quick Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
--- (what Apply changes, then Apply) under Getting started; then Share (export / import a setup) and Backups
+-- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses),
+-- Share (export / import a setup) and Backups
 -- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI.
 -- Keep the player-facing text short.
 
@@ -11,6 +12,8 @@ local GOLD, DIM, WARN, ERR = Options.Code("key"), Options.Code("dim"), Options.C
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 local BACKUP_LIST_WIDTH = 250 -- the backups dropdown (after its "Saved backups" label)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
+local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
+local PROFILE_OFF = "Off (each character keeps its own)"
 
 local function Plural(n, one, many)
   return ("%d %s"):format(n, n == 1 and one or (many or one .. "s"))
@@ -206,10 +209,40 @@ local function BuildPreferred(page, anchor)
   return applyBtn
 end
 
--- After the Preferred settings: Share (export / import a setup, each in its own window), Backups
+-- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
+-- its own window), Backups
 local function BuildShareAndBackups(page, anchor)
+  -- TSM profile: the one every character on the account uses (Apply sets it; picking one switches you now)
+  anchor = page:Header(anchor, "TSM profile")
+  local profileLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
+  profileLabel:SetText("Every character uses")
+  page:TipOver(profileLabel, "TSM profile", "TSM keeps groups and operations per profile. Every character on " ..
+    "your account switches to this one when it logs in, so they all see the same groups. Applying a setup " ..
+    "picks the profile it went into. AuctionDB prices still follow the realm you're on.")
+  local profileDD, profileUpdate, profileX = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
+    function()
+      local list = { { text = PROFILE_OFF, value = "" } }
+      for _, name in ipairs(M.TSMProfiles()) do list[#list + 1] = { text = name, value = name } end
+      return list
+    end,
+    function(value) return value == (M.AccountProfile() or "") end,
+    Core.Guard(M, "picking the account's TSM profile", function(value)
+      M.SetAccountProfile(value)
+      if value == "" then
+        M:Print("Each character keeps its own TSM profile.")
+      else
+        M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(value))
+        M.KeepAccountProfile()
+      end
+      page:Reload()
+    end))
+  profileDD:SetPoint("LEFT", profileLabel, "RIGHT", 8 + profileX, 0)
+  page.profileLabel, page.profilePick = profileLabel, profileDD
+  page:Loader(profileUpdate)
+
   -- Share
-  anchor = page:Header(anchor, "Share")
+  anchor = page:Header(profileLabel, "Share", -24) -- (room for the dropdown, which is taller than its label)
   local exportBtn = Options.SmallButton(page.panel, "Export my setup", 160)
   exportBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   Options.AddTip(exportBtn, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)

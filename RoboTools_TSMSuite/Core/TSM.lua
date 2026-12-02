@@ -148,6 +148,29 @@ function TSM.Profile()
   return ok and type(p) == "string" and p or nil
 end
 
+-- Every TSM profile's name (TSM profiles are account-wide), or {} when TSM can't say
+---@return string[]
+function TSM.Profiles()
+  local ok, list = Call("GetProfiles", {})
+  local out = {}
+  if not ok or type(list) ~= "table" then return out end
+  for _, name in ipairs(list) do
+    if type(name) == "string" then out[#out + 1] = name end
+  end
+  table.sort(out, function(a, b) return a:lower() < b:lower() end)
+  return out
+end
+
+-- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
+-- true, or false + why. The profile has to exist and not be the active one already.
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.SetProfile(name)
+  local ok, err = Call("SetActiveProfile", name)
+  if not ok then return false, tostring(err) end
+  return true
+end
+
 -- The installed TSM's version ("v4.15.10"), or "?"
 ---@return string
 function TSM.Version()
