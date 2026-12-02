@@ -28,28 +28,30 @@ if not Core.otherCopy then RoboTools_TSMSuiteLoadedFrom = ADDON_NAME end
 -- ============================================================================
 
 -- A deep copy (nil gives an empty table)
----@param t table|nil
+---@param source table|nil
 ---@return table
-function Core.Copy(t)
-  local out = {}
-  for k, v in pairs(t or {}) do out[k] = type(v) == "table" and Core.Copy(v) or v end
-  return out
+function Core.Copy(source)
+  local copy = {}
+  for key, value in pairs(source or {}) do
+    copy[key] = type(value) == "table" and Core.Copy(value) or value
+  end
+  return copy
 end
 
 -- Fill missing keys from defaults (tables are copied). Goes into nested tables, but not into
 -- lists ({ "DNS" }), so a list the user emptied stays empty.
----@param t table
+---@param target table
 ---@param defaults table|nil
----@return table t
-function Core.Fill(t, defaults)
-  for k, v in pairs(defaults or {}) do
-    if t[k] == nil then
-      t[k] = type(v) == "table" and Core.Copy(v) or v
-    elseif type(v) == "table" and type(t[k]) == "table" and v[1] == nil then
-      Core.Fill(t[k], v)
+---@return table target
+function Core.Fill(target, defaults)
+  for key, default in pairs(defaults or {}) do
+    if target[key] == nil then
+      target[key] = type(default) == "table" and Core.Copy(default) or default
+    elseif type(default) == "table" and type(target[key]) == "table" and default[1] == nil then
+      Core.Fill(target[key], default)
     end
   end
-  return t
+  return target
 end
 
 -- ============================================================================
@@ -61,8 +63,8 @@ end
 ---@param addon string|nil
 ---@return string|nil
 function Core.Meta(field, addon)
-  local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-  return get and get(addon or ADDON_NAME, field) or nil
+  local getMetadata = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+  return getMetadata and getMetadata(addon or ADDON_NAME, field) or nil
 end
 
 -- This addon's version ("1.3.0"), or "?"
@@ -118,9 +120,9 @@ end
 function Core.PlayerFullName()
   local name, surname = UnitName("player")
   if surname and surname ~= "" then
-    local sep = Constants and Constants.CharacterNameSeparatorConsts
+    local separator = Constants and Constants.CharacterNameSeparatorConsts
       and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
-    return name .. sep .. surname
+    return name .. separator .. surname
   end
   return name or "?"
 end
@@ -187,7 +189,7 @@ end
 local Module = {}
 Module.__index = Module
 
--- spec = { title, description, schema, migrations = { [n] = fn(sv) },
+-- spec = { title, description, schema, migrations = { [n] = fn(saved) },
 --          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles) }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN.
@@ -218,45 +220,45 @@ function Module:RegisterEvent(event, fn, context) Core.RegisterEvent(self, event
 ---@param event string
 function Module:UnregisterEvent(event) Core.UnregisterEvent(self, event) end
 
--- One chat line, "<name>: msg", with the name in the Suite's chat color (Config.CHAT)
+-- One chat line, "<name>: message", with the name in the Suite's chat color (Config.CHAT)
 ---@param name string
----@param msg string
-function Core.Print(name, msg)
-  print(Core.Config.CHAT.name .. name .. "|r: " .. msg)
+---@param message string
+function Core.Print(name, message)
+  print(Core.Config.CHAT.name .. name .. "|r: " .. message)
 end
 
 -- A chat line under the module's own name
----@param msg string
-function Module:Print(msg)
-  Core.Print(self.title, msg)
+---@param message string
+function Module:Print(message)
+  Core.Print(self.title, message)
 end
 
 -- key is the SlashCmdList key ("ROBOTOOLS"); commands = { "/robotools", "/rts" }
 ---@param key string
 ---@param commands string[]
----@param fn fun(msg: string)
+---@param fn fun(message: string)
 function Module:RegisterSlash(key, commands, fn)
   if Core.otherCopy then return end -- (the commands stay the first copy's)
-  for i, cmd in ipairs(commands) do _G["SLASH_" .. key .. i] = cmd end
+  for index, command in ipairs(commands) do _G["SLASH_" .. key .. index] = command end
   SlashCmdList[key] = fn
 end
 
 -- The SavedVariables global that holds every module's settings: root.modules[module name].
 -- The root has its own schema too, for changes to the file's layout itself (not a module's settings):
 -- spec = { schema = N, migrations = { [n] = fn(root) } }.
----@param svName string
+---@param globalName string the SavedVariables global's name, as the TOC lists it
 ---@param spec table|nil
-function Core.SetSavedRoot(svName, spec)
-  Core.rootName, Core.rootSpec = svName, spec or {}
+function Core.SetSavedRoot(globalName, spec)
+  Core.rootName, Core.rootSpec = globalName, spec or {}
 end
 
--- Runs migrations[n] for every schema after sv.schema up to `latest`, in order.
--- Returns false (and changes nothing) if sv is from a newer version than this code knows.
-local function Migrate(sv, latest, migrations)
-  if (sv.schema or 0) > latest then return false end
-  for n = (sv.schema or 0) + 1, latest do
-    if migrations and migrations[n] then migrations[n](sv) end
-    sv.schema = n
+-- Runs migrations[n] for every schema after saved.schema up to `latest`, in order.
+-- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
+local function Migrate(saved, latest, migrations)
+  if (saved.schema or 0) > latest then return false end
+  for schema = (saved.schema or 0) + 1, latest do
+    if migrations and migrations[schema] then migrations[schema](saved) end
+    saved.schema = schema
   end
   return true
 end
@@ -269,19 +271,19 @@ end
 
 -- ============================================================================
 -- Saved settings (M.db). Modules only touch M.db, never the SavedVariables global.
---   sv = { schema = N, global = { account-wide }, profiles = { [name] = {...} },
---          assign = { ["Horde - Roleplay PvP"] = profile name } }
+--   db.saved = { schema = N, global = { account-wide }, profiles = { [name] = {...} },
+--                assign = { ["Horde - Roleplay PvP"] = profile name } }
 -- Each realm + faction uses its own profile (named like "Horde - Roleplay PvP") unless it was
 -- pointed at another saved one. Every character there shares it.
 --
 -- Shared profiles: one module (the Suite, Core.SetProfileOwner) owns the profile list and the
 -- realm + faction assignments, so one profile covers every module. Each module still keeps its own
--- settings per profile name in its own sv.profiles. Profile actions on any db (use, copy, reset,
+-- settings per profile name in its own saved.profiles. Profile actions on any db (use, copy, reset,
 -- delete) go to the owner, which applies them to every module.
 -- ============================================================================
 
 ---@class RoboTools.DB
----@field sv table the module's saved settings, as stored
+---@field saved table the module's saved settings, as stored
 ---@field module RoboTools.Module
 ---@field global table account-wide settings
 ---@field profile table the active profile's settings (always filled with the defaults)
@@ -298,36 +300,37 @@ end
 -- The owner's db when profiles are shared and this db isn't the owner's
 ---@return RoboTools.DB|nil
 function DB:Owner()
-  local o = Core.profileOwner
-  if o and o ~= self.module and o.db then return o.db end
+  local owner = Core.profileOwner
+  if owner and owner ~= self.module and owner.db then return owner.db end
 end
 
 -- Every module's db that keeps profile settings, other than the owner's
 local function SharedDBs()
-  local out = {}
+  local shared = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if M ~= Core.profileOwner and M.db and M.spec.profiles ~= false then out[#out + 1] = M.db end
+    if M ~= Core.profileOwner and M.db and M.spec.profiles ~= false then shared[#shared + 1] = M.db end
   end
-  return out
+  return shared
 end
 
-local function NewDB(M, sv)
+-- The db for a module's saved settings (migrated and filled), or nil when they're from a newer version
+local function NewDB(M, saved)
   local spec = M.spec
-  sv.profiles = sv.profiles or {}
-  if not Migrate(sv, spec.schema or 0, spec.migrations) then return end
-  sv.global = Core.Fill(sv.global or {}, spec.defaults and spec.defaults.global)
-  sv.assign = sv.assign or {}
-  local db = setmetatable({ sv = sv, module = M, global = sv.global,
+  saved.profiles = saved.profiles or {}
+  if not Migrate(saved, spec.schema or 0, spec.migrations) then return end
+  saved.global = Core.Fill(saved.global or {}, spec.defaults and spec.defaults.global)
+  saved.assign = saved.assign or {}
+  local db = setmetatable({ saved = saved, module = M, global = saved.global,
     defaults = spec.defaults and spec.defaults.profile or {} }, DB)
   if spec.profiles ~= false then db:Refresh() end
   return db
 end
 
--- p with any setting it's missing filled in from the defaults
----@param p table
----@return table p
-function DB:FillProfile(p)
-  return Core.Fill(p, self.defaults)
+-- A profile's settings with any it's missing filled in from the defaults
+---@param profile table
+---@return table profile
+function DB:FillProfile(profile)
+  return Core.Fill(profile, self.defaults)
 end
 
 -- The profile this realm + faction uses
@@ -336,8 +339,8 @@ function DB:GetProfileName()
   local owner = self:Owner()
   if owner then return owner:GetProfileName() end
   local home = Core.RealmFaction()
-  local name = self.sv.assign[home]
-  if name and self.sv.profiles[name] then return name end
+  local name = self.saved.assign[home]
+  if name and self.saved.profiles[name] then return name end
   return home
 end
 
@@ -346,18 +349,18 @@ end
 ---@return table profile
 function DB:Refresh()
   local name = self:GetProfileName()
-  self.sv.profiles[name] = self:FillProfile(self.sv.profiles[name] or {})
-  self.profile = self.sv.profiles[name]
+  self.saved.profiles[name] = self:FillProfile(self.saved.profiles[name] or {})
+  self.profile = self.saved.profiles[name]
   return self.profile
 end
 
 -- After a profile change: the owner and every module re-read their active profile
 function DB:Changed()
-  local dbs = { self }
+  local affected = { self }
   if Core.profileOwner and Core.profileOwner.db == self then
-    for _, db in ipairs(SharedDBs()) do dbs[#dbs + 1] = db end
+    for _, db in ipairs(SharedDBs()) do affected[#affected + 1] = db end
   end
-  for _, db in ipairs(dbs) do
+  for _, db in ipairs(affected) do
     db:Refresh()
     local M = db.module
     if M.OnProfileChanged then Core.SafeCall(M, "switching to the new profile", M.OnProfileChanged, M) end
@@ -369,7 +372,7 @@ end
 function DB:HasProfile(name)
   local owner = self:Owner()
   if owner then return owner:HasProfile(name) end
-  return self.sv.profiles[name] ~= nil
+  return self.saved.profiles[name] ~= nil
 end
 
 -- Every profile name, A to Z
@@ -378,7 +381,7 @@ function DB:ListProfiles()
   local owner = self:Owner()
   if owner then return owner:ListProfiles() end
   local names = {}
-  for name in pairs(self.sv.profiles) do names[#names + 1] = name end
+  for name in pairs(self.saved.profiles) do names[#names + 1] = name end
   table.sort(names, function(a, b) return a:lower() < b:lower() end)
   return names
 end
@@ -386,11 +389,11 @@ end
 -- Profile names other than the active one (for Copy From and Delete)
 ---@return string[]
 function DB:OtherProfiles()
-  local list, current = {}, self:GetProfileName()
+  local others, active = {}, self:GetProfileName()
   for _, name in ipairs(self:ListProfiles()) do
-    if name ~= current then list[#list + 1] = name end
+    if name ~= active then others[#others + 1] = name end
   end
-  return list
+  return others
 end
 
 -- Point this realm + faction at a profile (created with defaults if new)
@@ -398,9 +401,9 @@ end
 function DB:UseProfile(name)
   local owner = self:Owner()
   if owner then return owner:UseProfile(name) end
-  if not self.sv.profiles[name] then self.sv.profiles[name] = self:FillProfile({}) end
+  if not self.saved.profiles[name] then self.saved.profiles[name] = self:FillProfile({}) end
   local home = Core.RealmFaction()
-  self.sv.assign[home] = name ~= home and name or nil
+  self.saved.assign[home] = name ~= home and name or nil
   self:Changed()
 end
 
@@ -420,7 +423,7 @@ function DB:CopyProfile(source)
   if owner then return owner:CopyProfile(source) end
   local target = self:GetProfileName()
   Everywhere(self, function(db)
-    db.sv.profiles[target] = db:FillProfile(Core.Copy(db.sv.profiles[source]))
+    db.saved.profiles[target] = db:FillProfile(Core.Copy(db.saved.profiles[source]))
   end)
 end
 
@@ -429,7 +432,7 @@ end
 function DB:ResetProfile(name)
   local owner = self:Owner()
   if owner then return owner:ResetProfile(name) end
-  Everywhere(self, function(db) db.sv.profiles[name] = db:FillProfile({}) end)
+  Everywhere(self, function(db) db.saved.profiles[name] = db:FillProfile({}) end)
 end
 
 -- Anything using it goes back to its own realm - faction profile. The active one can't be deleted.
@@ -439,10 +442,10 @@ function DB:DeleteProfile(name)
   local owner = self:Owner()
   if owner then return owner:DeleteProfile(name) end
   if name == self:GetProfileName() then return false end
-  for key, assigned in pairs(self.sv.assign) do
-    if assigned == name then self.sv.assign[key] = nil end
+  for realmFaction, assigned in pairs(self.saved.assign) do
+    if assigned == name then self.saved.assign[realmFaction] = nil end
   end
-  Everywhere(self, function(db) db.sv.profiles[name] = nil end)
+  Everywhere(self, function(db) db.saved.profiles[name] = nil end)
   return true
 end
 
@@ -450,14 +453,14 @@ end
 -- shared) move to the owner. An assignment the owner already has wins. Names are added, never removed,
 -- so no settings are lost.
 local function MergeIntoOwner(db)
-  local o = Core.profileOwner and Core.profileOwner.db
-  if not o or db == o then return end
-  for name in pairs(db.sv.profiles) do
-    if not o.sv.profiles[name] then o.sv.profiles[name] = o:FillProfile({}) end
+  local ownerDb = Core.profileOwner and Core.profileOwner.db
+  if not ownerDb or db == ownerDb then return end
+  for name in pairs(db.saved.profiles) do
+    if not ownerDb.saved.profiles[name] then ownerDb.saved.profiles[name] = ownerDb:FillProfile({}) end
   end
-  for key, name in pairs(db.sv.assign) do
-    if o.sv.assign[key] == nil then o.sv.assign[key] = name end
-    db.sv.assign[key] = nil
+  for realmFaction, name in pairs(db.saved.assign) do
+    if ownerDb.saved.assign[realmFaction] == nil then ownerDb.saved.assign[realmFaction] = name end
+    db.saved.assign[realmFaction] = nil
   end
 end
 
@@ -476,15 +479,16 @@ end
 -- Settings for one module at login, migrated and filled. A failed migration (a bug) is logged; the module
 -- then runs on defaults this session and its saved settings stay at the last step that worked, so the
 -- next login tries again after a fix.
-local function LoadModuleSettings(M, sv)
-  local ok, db = true, nil
-  db = Core.SafeCall(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
-    ok = false
-    local result = NewDB(M, sv)
-    ok = true
+local function LoadModuleSettings(M, saved)
+  -- (NewDB gives nil for newer settings too, so a flag tells that apart from a migration that threw)
+  local migrated = true
+  local db = Core.SafeCall(M, ("upgrading its saved settings to schema %d"):format(M.spec.schema or 0), function()
+    migrated = false
+    local result = NewDB(M, saved)
+    migrated = true
     return result
   end)
-  if not ok then
+  if not migrated then
     M.brokenSettings = true
     return DefaultsDB(M)
   end
@@ -548,6 +552,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
   end
   local list = handlers[event]
   if list then
-    for owner, h in pairs(list) do Core.SafeCall(owner, h.context, h.fn, event, ...) end
+    for owner, handler in pairs(list) do Core.SafeCall(owner, handler.context, handler.fn, event, ...) end
   end
 end)

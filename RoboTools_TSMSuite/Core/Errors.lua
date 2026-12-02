@@ -25,20 +25,21 @@ local pending = {} -- errors from before the saved settings were ready (saved on
 local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
+-- The date and time as text, for the report ("2026-12-02 18:30:05")
 local function Now()
-  local fn = date or (os and os.date)
-  return fn and fn("%Y-%m-%d %H:%M:%S") or "?"
+  local formatDate = date or (os and os.date)
+  return formatDate and formatDate("%Y-%m-%d %H:%M:%S") or "?"
 end
 
 -- Versions for the report header
----@return string suite, string wow, string tsm
+---@return string suiteVersion, string wowVersion, string tsmVersion
 function Errors.Versions()
-  local wow = "?"
+  local wowVersion = "?"
   if GetBuildInfo then
     local version, build = GetBuildInfo()
-    wow = tostring(version) .. " (" .. tostring(build) .. ")"
+    wowVersion = tostring(version) .. " (" .. tostring(build) .. ")"
   end
-  return Core.Version(), wow, Core.TSM.Version()
+  return Core.Version(), wowVersion, Core.TSM.Version()
 end
 
 -- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
@@ -62,11 +63,12 @@ local function Save(entry)
     pending[#pending + 1] = entry
     return
   end
-  for i, e in ipairs(log) do
-    if e.key == entry.key then -- same error again: count it, move it to the top
-      e.count, e.time, e.t, e.version = (e.count or 1) + 1, entry.time, entry.t, entry.version
-      table.remove(log, i)
-      table.insert(log, 1, e)
+  for index, existing in ipairs(log) do
+    if existing.key == entry.key then -- same error again: count it, move it to the top
+      existing.count = (existing.count or 1) + 1
+      existing.time, existing.t, existing.version = entry.time, entry.t, entry.version
+      table.remove(log, index)
+      table.insert(log, 1, existing)
       return
     end
   end
@@ -78,9 +80,9 @@ end
 local function Prune(log)
   local now = Time and Time()
   if not now then return end
-  for i = #log, 1, -1 do
-    local t = log[i].t
-    if type(t) ~= "number" or now - t > KEEP_DAYS * SECONDS_PER_DAY then table.remove(log, i) end
+  for index = #log, 1, -1 do
+    local caughtAt = log[index].t
+    if type(caughtAt) ~= "number" or now - caughtAt > KEEP_DAYS * SECONDS_PER_DAY then table.remove(log, index) end
   end
 end
 
@@ -96,6 +98,8 @@ end
 
 -- Records an error. owner = the module (or a label); context = what it was doing, in plain words
 -- ("sending a mail"); message = the Lua error; stack = debugstack text; quiet = no chat line.
+-- A saved entry's `time` is when it was caught as text (for the report) and `t` the same moment in seconds
+-- (for dropping old errors); both names are part of the saved log, so they stay as they are.
 ---@param owner table|string|nil
 ---@param context string|nil
 ---@param message any
@@ -131,8 +135,8 @@ end
 ---@param ... any passed to fn
 ---@return any ... fn's results (nothing if it failed)
 function Core.SafeCall(owner, context, fn, ...)
-  local n, args = select("#", ...), { ... }
-  local results = { xpcall(function() return fn(unpack(args, 1, n)) end, function(err)
+  local argCount, args = select("#", ...), { ... } -- (counted, so a nil argument isn't dropped)
+  local results = { xpcall(function() return fn(unpack(args, 1, argCount)) end, function(err)
     local count = Errors.Record(owner, context, err, Stack())
     if count <= MAX_FORWARD and geterrorhandler then
       local handler = geterrorhandler()
@@ -161,11 +165,11 @@ end
 
 local BLOCKED_STACK_DEPTH = 20 -- deeper than an error's: the call that got blocked sits under the event's own frames
 
-local function OnBlocked(event, addon, func)
+local function OnBlocked(event, addon, blockedFunction)
   if addon ~= Core.ADDON_NAME then return end
-  func = tostring(func or "?")
-  Errors.Record(nil, ("calling %s, which the game blocked"):format(func), event .. ": " .. func,
-    debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or "")
+  blockedFunction = tostring(blockedFunction or "?")
+  Errors.Record(nil, ("calling %s, which the game blocked"):format(blockedFunction),
+    event .. ": " .. blockedFunction, debugstack and debugstack(2, BLOCKED_STACK_DEPTH, 4) or "")
 end
 
 for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
@@ -183,53 +187,54 @@ function Errors.List()
 end
 
 -- The saved errors split into this session's and earlier ones (both newest first)
----@return table[] now, table[] earlier
+---@return table[] thisSession, table[] earlier
 function Errors.Split()
-  local now, earlier = {}, {}
-  for _, e in ipairs(Errors.List()) do
-    if seen[e.key] then now[#now + 1] = e else earlier[#earlier + 1] = e end
+  local thisSession, earlier = {}, {}
+  for _, entry in ipairs(Errors.List()) do
+    if seen[entry.key] then thisSession[#thisSession + 1] = entry else earlier[#earlier + 1] = entry end
   end
-  return now, earlier
+  return thisSession, earlier
 end
 
 function Errors.Clear()
   local log = Log()
-  if log then for i = #log, 1, -1 do log[i] = nil end end
+  if log then for index = #log, 1, -1 do log[index] = nil end end
   pending, seen = {}, {}
 end
 
 ---@return string report plain text, one error after another
 function Errors.Report()
-  local now, earlier = Errors.Split()
-  local version, wow, tsm = Errors.Versions()
+  local thisSession, earlier = Errors.Split()
+  local suiteVersion, wowVersion, tsmVersion = Errors.Versions()
   local lines = {
-    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(Core.Config.TITLE, version, #now,
-      #earlier, KEEP_DAYS),
-    ("WoW %s, TradeSkillMaster %s"):format(wow, tsm),
+    ("%s %s error log: %d this session, %d earlier (last %d days)"):format(Core.Config.TITLE, suiteVersion,
+      #thisSession, #earlier, KEEP_DAYS),
+    ("WoW %s, TradeSkillMaster %s"):format(wowVersion, tsmVersion),
     "Copy all of this (Ctrl+A, then Ctrl+C) into a bug report: " .. Core.Config.BUG_URL,
   }
-  local n = 0
-  local function Section(title, list)
-    if #list == 0 then return end
+  local errorNumber = 0 -- numbered across both sections
+  local function Section(title, entries)
+    if #entries == 0 then return end
     lines[#lines + 1] = ""
     lines[#lines + 1] = "== " .. title .. " =="
-    for _, e in ipairs(list) do
-      n = n + 1
+    for _, entry in ipairs(entries) do
+      errorNumber = errorNumber + 1
+      local repeats = (entry.count or 1) > 1 and ("  x" .. entry.count) or ""
       lines[#lines + 1] = ""
-      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(n, e.time or "?", e.module or "?",
-        e.context or "running", (e.count or 1) > 1 and ("  x" .. e.count) or "", e.version or "?")
-      lines[#lines + 1] = "Error: " .. tostring(e.message)
-      if e.stack and e.stack ~= "" then
+      lines[#lines + 1] = ("#%d  %s  %s, while %s%s  (version %s)"):format(errorNumber, entry.time or "?",
+        entry.module or "?", entry.context or "running", repeats, entry.version or "?")
+      lines[#lines + 1] = "Error: " .. tostring(entry.message)
+      if entry.stack and entry.stack ~= "" then
         lines[#lines + 1] = "Stack:"
-        for line in tostring(e.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+        for line in tostring(entry.stack):gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
       end
     end
   end
-  if #now + #earlier == 0 then
+  if #thisSession + #earlier == 0 then
     lines[#lines + 1] = ""
     lines[#lines + 1] = "No errors saved."
   end
-  Section("This session", now)
+  Section("This session", thisSession)
   Section("Earlier", earlier)
   return table.concat(lines, "\n")
 end

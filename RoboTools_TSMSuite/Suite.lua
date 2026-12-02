@@ -34,16 +34,16 @@ local S = Core:NewModule("Suite", {
   title = TITLE,
   schema = 4,
   migrations = {
-    [2] = function(sv)
-      if sv.global then sv.global.imported = nil end
+    [2] = function(saved)
+      if saved.global then saved.global.imported = nil end
     end,
     -- A new install has no global table yet here (it's filled with defaults after migrating), so only
     -- people who already had the Suite are marked welcomed
-    [3] = function(sv)
-      if sv.global then sv.global.welcomed = true end
+    [3] = function(saved)
+      if saved.global then saved.global.welcomed = true end
     end,
-    [4] = function(sv)
-      if sv.global then sv.global.matchTheme = nil end
+    [4] = function(saved)
+      if saved.global then saved.global.matchTheme = nil end
     end,
   },
   defaults = {
@@ -137,36 +137,37 @@ end
 S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
   ShowErrors)
 
-S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(msg)
-  local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
-  cmd = (cmd or ""):lower()
-  if cmd == "opt" or cmd == "options" then
+-- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
+S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
+  local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
+  name = (name or ""):lower()
+  if name == "opt" or name == "options" then
     Core.SafeCall(S, "opening the options", OpenOptions)
     return
   end
-  local c = S.commands[cmd]
-  if cmd == "dev" then
-    local sub
-    sub, rest = (rest or ""):match("^(%S*)%s*(.-)$")
-    c = S.devCommands[(sub or ""):lower()]
-    if not c then
+  local command = S.commands[name]
+  if name == "dev" then
+    local devName
+    devName, rest = (rest or ""):match("^(%S*)%s*(.-)$")
+    command = S.devCommands[(devName or ""):lower()]
+    if not command then
       S:Print("Troubleshooting commands:")
-      for _, name in ipairs(S.devOrder) do
-        S:Print(("  /robotools dev %s - %s"):format(name, S.devCommands[name].help))
+      for _, listed in ipairs(S.devOrder) do
+        S:Print(("  /robotools dev %s - %s"):format(listed, S.devCommands[listed].help))
       end
       return
     end
-    cmd = "dev " .. sub
+    name = "dev " .. devName
   end
-  if not c then
+  if not command then
     PrintHelp()
     return
   end
-  local off = OffMessage(c.module)
-  if off then
-    S:Print(off)
+  local offMessage = OffMessage(command.module)
+  if offMessage then
+    S:Print(offMessage)
   else
-    Core.SafeCall(c.module, "running /robotools " .. cmd, c.fn, rest)
+    Core.SafeCall(command.module, "running /robotools " .. name, command.fn, rest)
   end
 end)
 
@@ -183,30 +184,30 @@ end)
 -- Minimap button (uses the LibDataBroker/LibDBIcon copies TSM already loads; none if missing)
 -- ============================================================================
 
-local minimapIcon
+local minimapButtons -- LibDBIcon (the library that draws minimap buttons), once ours is registered with it
 
 local function SetMinimapHidden(hide)
   S.db.global.minimap.hide = hide
-  if minimapIcon then
-    if hide then minimapIcon:Hide(MINIMAP_NAME) else minimapIcon:Show(MINIMAP_NAME) end
+  if minimapButtons then
+    if hide then minimapButtons:Hide(MINIMAP_NAME) else minimapButtons:Show(MINIMAP_NAME) end
   end
 end
 
 local function CreateMinimapButton()
   if not LibStub then return end
-  local ldb = LibStub("LibDataBroker-1.1", true)
-  local dbicon = LibStub("LibDBIcon-1.0", true)
-  if not ldb or not dbicon then return end
-  local obj = ldb:NewDataObject(MINIMAP_NAME, {
+  local dataBroker = LibStub("LibDataBroker-1.1", true)
+  local iconLibrary = LibStub("LibDBIcon-1.0", true)
+  if not dataBroker or not iconLibrary then return end
+  local launcher = dataBroker:NewDataObject(MINIMAP_NAME, {
     type = "launcher",
     text = TITLE,
     icon = ICON,
-    OnClick = function(_, button)
+    OnClick = function(_, mouseButton)
       local action = S.minimapAction
-      if button == "RightButton" and action then
-        local off = OffMessage(action.module)
-        if off then
-          S:Print(off)
+      if mouseButton == "RightButton" and action then
+        local offMessage = OffMessage(action.module)
+        if offMessage then
+          S:Print(offMessage)
         else
           Core.SafeCall(action.module, "running the minimap button's right-click", action.fn)
         end
@@ -214,17 +215,19 @@ local function CreateMinimapButton()
         Core.SafeCall(S, "opening the options", OpenOptions)
       end
     end,
-    OnTooltipShow = function(tt)
+    OnTooltipShow = function(tooltip)
       local Theme = Core.Theme
-      tt:AddLine(TITLE, Theme.Color("accent"))
-      tt:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
-      tt:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
-      tt:AddLine("Left-click: options", Theme.Color("text"))
-      if S.minimapAction then tt:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text")) end
+      tooltip:AddLine(TITLE, Theme.Color("accent"))
+      tooltip:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
+      tooltip:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
+      tooltip:AddLine("Left-click: options", Theme.Color("text"))
+      if S.minimapAction then
+        tooltip:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text"))
+      end
     end,
   })
-  dbicon:Register(MINIMAP_NAME, obj, S.db.global.minimap)
-  minimapIcon = dbicon
+  iconLibrary:Register(MINIMAP_NAME, launcher, S.db.global.minimap)
+  minimapButtons = iconLibrary
 end
 
 -- ============================================================================
@@ -241,8 +244,9 @@ function S.AddPageSection(slot, M, build)
 end
 
 local function BuildSections(page, slot, anchor)
-  for _, sec in ipairs(S.pageSections[slot]) do
-    anchor = Core.SafeCall(sec.module, "building its part of the Suite page", sec.build, page, anchor) or anchor
+  for _, section in ipairs(S.pageSections[slot]) do
+    anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor)
+      or anchor
   end
   return anchor
 end
@@ -264,20 +268,20 @@ Options.EnableRow = function(page)
   if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
   row:SetSize(200, 26)
-  local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  cb:SetSize(26, 26)
-  cb:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
+  local checkbox = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+  checkbox:SetSize(26, 26)
+  checkbox:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
   local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+  text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
   text:SetText("Enable")
   page.enableRow = row
-  cb:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(b)
-    SetOn(M, b:GetChecked() and true or false)
+  checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
+    SetOn(M, self:GetChecked() and true or false)
     S.UpdateReload()
   end))
-  Options.AddTip(cb, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.", S)
-  page.enableCheck = cb
-  page:Loader(function() cb:SetChecked(IsOn(M)) end)
+  Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.", S)
+  page.enableCheck = checkbox
+  page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
 
 local function CreateOptions()
@@ -305,21 +309,22 @@ local function CreateOptions()
   for _, step in ipairs(S.setupSteps) do
     -- (the Suite page is built before the other modules start, so ask the on / off setting itself)
     if IsOn(step.module) then
-      local btn = Options.SmallButton(page.panel, step.label, 300)
-      btn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-      btn:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
-      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-      mark:SetPoint("LEFT", btn, "RIGHT", 8, 0)
-      stepRows[#stepRows + 1] = { step = step, button = btn, mark = mark }
-      anchor = btn
+      local button = Options.SmallButton(page.panel, step.label, 300)
+      button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+      button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
+      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight") -- "Done" / "To do"
+      mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
+      stepRows[#stepRows + 1] = { step = step, button = button, mark = mark }
+      anchor = button
     end
   end
   page.setupRows = stepRows
   page:Loader(function()
-    for _, r in ipairs(stepRows) do
-      local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
-      r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
-      Options.Glow(r.button, not done) -- (a step still to do glows)
+    for _, stepRow in ipairs(stepRows) do
+      local step = stepRow.step
+      local done = Core.SafeCall(step.module, "checking a setup step", step.isDone)
+      stepRow.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
+      Options.Glow(stepRow.button, not done) -- (a step still to do glows)
     end
   end)
 
@@ -327,7 +332,7 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) then
-      anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(v) SetOn(M, v) end,
+      anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
         S.UpdateReload, M.spec.description)
     end
   end
@@ -336,7 +341,7 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Look (all modules)")
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
-    function(v) S.db.global.opacity = v end,
+    function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
@@ -345,15 +350,15 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
     Core.Config.BUG_URL .. " with the error log below.")
-  local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
-  errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
+  local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
+  errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
   local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  errorsText:SetPoint("LEFT", errorsBtn, "RIGHT", 10, 0)
+  errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   page:Loader(function()
-    local now, earlier = Core.Errors.Split()
-    local text = #now == 0 and "No errors this session." or
-      (#now == 1 and "1 error this session." or (#now .. " errors this session."))
+    local thisSession, earlier = Core.Errors.Split()
+    local text = #thisSession == 0 and "No errors this session." or
+      (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
     if #earlier > 0 then
       text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
