@@ -281,8 +281,8 @@ Options.EnableRow = function(page)
 end
 
 local function CreateOptions()
-  -- Named by the TOC's title when it adds to ours (a test build's "RoboTools TSM Suite (beta)"), so the
-  -- Options list shows which copy this is; otherwise the usual name
+  -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
+  -- shows which copy this is; otherwise the usual name
   local tocTitle = Core.Meta("Title")
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
   local page = Options.NewPage(S, { title = name })
