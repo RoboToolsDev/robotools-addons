@@ -3,8 +3,10 @@
 -- sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items (every slot,
 -- sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank
--- takes over the banker's window. Neither does anything while another bag addon is on.
+-- sections scroll. Its corner grip makes it wider in whole columns and taller or shorter; once dragged, it
+-- keeps that size (a right-click on the grip goes back to sizing itself).
+-- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
+-- banker's window. Neither does anything while another bag addon is on.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.TSMBags
@@ -49,6 +51,17 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- A window's width comes from its slot count: the column count (12-16) that fills All items' rows best
 -- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the window opens.
 local MIN_COLUMNS, MAX_COLUMNS = 12, 16
+-- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
+-- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
+local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
+local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
+
+-- The column count for a window `width` wide (nearest whole column, within the grip's limits)
+function M.ColumnsFor(width)
+  local columns = math.floor((width - WIDTH_BASE) / CELL + 0.5)
+  return math.min(math.max(columns, RESIZE_MIN_COLUMNS), RESIZE_MAX_COLUMNS)
+end
+
 function M.BestColumns(slotCount)
   local best, bestOpenSpots
   for columns = MIN_COLUMNS, MAX_COLUMNS do
@@ -732,8 +745,22 @@ function View:UpdateTopRow()
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
 end
 
--- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window to its
--- slots and content (only when it opens, so it never jumps while open).
+-- The size this window was left at with its corner grip ({ width, height }), or nil while it sizes itself
+function View:SavedSize()
+  local saved = M.db.global.sizes[self.spec.frameName]
+  if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then return saved end
+end
+
+-- Sets the window's width to `columns` (and what's inside it to match)
+function View:SetWindowColumns(columns)
+  self:SetColumns(columns)
+  self.win:SetWidth(self.width)
+  self.win.child:SetWidth(self.contentWidth)
+end
+
+-- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window (only
+-- when it opens, so it never jumps while open): the size it was left at with its grip, or else to its slots
+-- and content.
 function View:Refresh(sort, fit)
   local win = self.win
   if not (win and win:IsShown()) then
@@ -744,20 +771,23 @@ function View:Refresh(sort, fit)
   if sort then M.ClearCache() end
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
+  local savedSize = fit and self:SavedSize()
   if fit then
-    self:SetColumns(M.BestColumns(#scan.all))
-    win:SetWidth(self.width)
-    win.child:SetWidth(self.contentWidth)
+    self:SetWindowColumns(savedSize and M.ColumnsFor(savedSize.width) or M.BestColumns(#scan.all))
   end
   local order = M.Arrange(self, scan, sort)
   local contentHeight = self:Layout(scan, order)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
-  if fit then -- as tall as what's shown (up to 80% of the screen), its top edge staying where it is
-    local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-    local maxHeight = screenHeight * MAX_SCREEN_SHARE
-    if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
+  if fit then -- its top edge staying where it is
     self:KeepTop()
-    win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
+    if savedSize then
+      win:SetHeight(math.max(savedSize.height, MIN_HEIGHT))
+    else -- as tall as what's shown, up to 80% of the screen
+      local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+      local maxHeight = screenHeight * MAX_SCREEN_SHARE
+      if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
+      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
+    end
   end
   self:UpdateTopRow()
   self:LayoutBagStrip()
@@ -970,12 +1000,36 @@ function View:CreateWindow()
   win:SetScript("OnDragStart", win.StartMoving)
   win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(dragged)
     dragged:StopMovingOrSizing()
-    -- Saved as { point, x, y, screenPoint }: its own corner, the offset, and the corner of the screen it's from
-    local point, _, screenPoint, x, y = dragged:GetPoint()
-    M.db.global[view.spec.pointKey] = { point, x, y, screenPoint }
+    view:SavePoint()
   end))
   win:Hide()
   UI.CloseOnEscape(name)
+
+  -- The corner grip: whole columns wide, any height (the sections scroll). Not in combat: the item squares
+  -- are the game's own buttons, and the window can't change size around them then.
+  local function CanResize() return not (InCombatLockdown and InCombatLockdown()) end
+  win.grip = UI.ResizeGrip(win, { module = M, context = "resizing your bags",
+    tip = "Drag to resize (whole columns)",
+    minWidth = WIDTH_BASE + RESIZE_MIN_COLUMNS * CELL, minHeight = MIN_HEIGHT,
+    widthStep = CELL, widthBase = WIDTH_BASE, canResize = CanResize,
+    apply = function(width, height)
+      if not CanResize() then return end -- (combat started mid-drag: it stays as it is)
+      local columns = M.ColumnsFor(width)
+      if columns ~= view.columns then
+        view:SetWindowColumns(columns)
+        view:Refresh(false, false) -- (the squares flow into the new columns; nothing re-sorts)
+      end
+      win:SetHeight(math.max(height, MIN_HEIGHT))
+    end,
+    save = function(width, height)
+      M.db.global.sizes[name] = { width = width, height = height }
+      view:SavePoint() -- (the grip pinned it by its top-left corner)
+    end,
+    reset = function()
+      M.db.global.sizes[name] = nil
+      view:Refresh(false, true)
+    end,
+  })
 
   self:CreateTopRow()
 
@@ -1029,6 +1083,13 @@ function View:CreateWindow()
     if win.buySlot then PaintSlot(win.buySlot) end
   end)
   if self.key == "bags" then M.win = win end
+end
+
+-- Saves where the window sits, as { point, x, y, screenPoint }: its own corner, the offset, and the corner of
+-- the screen it's from
+function View:SavePoint()
+  local point, _, screenPoint, x, y = self.win:GetPoint()
+  M.db.global[self.spec.pointKey] = { point, x, y, screenPoint }
 end
 
 -- Pins the window by its top-left corner where it is now, so a height change only moves its bottom edge
