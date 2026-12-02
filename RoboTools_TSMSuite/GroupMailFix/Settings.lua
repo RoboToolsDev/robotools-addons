@@ -215,6 +215,11 @@ function M.SetAlt(kind, name)
   M.db.profile.alts[kind.key] = name ~= "" and name or nil
 end
 
+-- Whether TSM is loaded (so the mailbox should be TSM's mail window, or Blizzard's with TSM's switch button)
+function M.TSMLoaded()
+  return Core.TSM.DB() ~= nil
+end
+
 -- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list)
 function M.OwnCharacters()
   return Core.TSM.CharacterNames(Core.RealmFaction())
