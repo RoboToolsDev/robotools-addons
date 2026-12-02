@@ -5,9 +5,8 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
 local Options = Core.Options
 
-local SECTIONS_W, ROW_H = 600, 30 -- the Sections list: wide enough for a name, a dropdown and the group's path
-local ADD_W = 120 -- the Add a section button
-local NO_CONTAINER = "" -- the Container dropdown's value for a section that stands on its own
+local SECTIONS_W, ROW_H = 520, 30 -- the Sections list: wide enough for a name and the group's path
+local BUTTON_W, BUTTON_GAP = 120, 8 -- the buttons under it
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -59,47 +58,52 @@ function M.CreateOptions()
     "New loot glows until you hover it or close your bags.")
   page.glowCheck = anchor.check
 
-  -- After a change to the sections or containers: every list that shows them, and the open bags
-  local function Redraw()
-    page.sectionList.Refresh()
-    page.containerList.Refresh()
-    page.orderList.Refresh()
+  -- After a change to the sections or containers: the open bags, and the page's height
+  local function Shown()
     M.RefreshAll(true)
     page:Relayout()
   end
+  local function Redraw()
+    page.sectionList.Refresh()
+    Shown()
+  end
 
-  -- Sections: each container's sections together, then the ones on their own. Yours (one per TSM group) can
-  -- be renamed and removed; the built-in ones only move. Drag one by its grip: under a section that's in a
-  -- container to join it there (or to reorder a container), under one on its own to take it out. Saves right
-  -- away.
+  -- Sections: the bags' layout in one list, top to bottom. A container (a shaded row) is followed by the
+  -- sections in it, set in; everything is moved by its grip: a section onto a container to put it in, to
+  -- another spot in it, or out from under it to stand on its own; a container moves with what's in it. Yours
+  -- (sections, one per TSM group, and containers) can be renamed and removed; the built-in sections and All
+  -- items only move. Saves right away.
   anchor = page:Header(anchor, "Sections")
-  page:TipOver(anchor, "Sections", "Add a section for any TSM group: its items (subgroups too) show there. " ..
-    "Yours are checked after DNS and before the AH / Disenchant / Vendor flags. Sections in the same container " ..
-    "show side by side in one box, in this order: drag one by its grip to reorder them, or under another " ..
-    "container's section to move it there.")
+  page:TipOver(anchor, "Sections", "Your bags, top to bottom. Drag a row by its grip to move it.\n\n" ..
+    "A container (the shaded rows) shows its sections side by side in one box, with one arrow that folds " ..
+    "them all. Drag a section onto a container to put it in, and out from under it to take it out.\n\n" ..
+    "Add a section for any TSM group: its items (subgroups too) show there. Yours are checked after DNS and " ..
+    "before the AH / Disenchant / Vendor flags. Keys use smaller squares.")
   local sectionList = Options.ReorderList(page, anchor, {
-    module = M, context = "changing a bag section", width = SECTIONS_W, rowHeight = ROW_H,
+    module = M, context = "changing your bags' sections", width = SECTIONS_W, rowHeight = ROW_H, nested = true,
     items = function()
       local out = {}
-      for _, s in ipairs(M.SectionRows()) do
-        out[#out + 1] = { key = s.key, label = s.label, fixed = s.builtIn, bad = s.missing,
-          note = s.missing and ("TSM group not found: " .. s.group) or s.group }
+      for _, r in ipairs(M.LayoutRows()) do
+        local note = r.group
+        if r.missing then
+          note = "TSM group not found: " .. r.group
+        elseif r.empty then
+          note = "Empty: drag sections here"
+        end
+        out[#out + 1] = { key = r.key, label = r.label, note = note, bad = r.missing,
+          depth = r.container and 1 or 0, holds = r.kind == "container", top = r.kind == "all",
+          fixed = r.kind == "all" or r.builtIn }
       end
       return out
     end,
-    move = function(key, index) M.MoveSectionTo(key, index) end,
-    remove = function(key) M.RemoveSection(key) end,
-    rename = function(key, text) M.RenameSection(key, text) end,
-    choice = {
-      items = function()
-        local out = { { text = "No container", value = NO_CONTAINER } }
-        for _, c in ipairs(M.Containers()) do out[#out + 1] = { text = c.label, value = c.key } end
-        return out
-      end,
-      selected = function(key) return M.ContainerOf(key) or NO_CONTAINER end,
-      pick = function(key, value) M.SetContainer(key, value ~= NO_CONTAINER and value or nil) end,
-    },
-    changed = Redraw,
+    move = function(key, before, into) M.Place(key, before, into) end,
+    remove = function(key)
+      if M.IsContainer(key) then M.RemoveContainer(key) else M.RemoveSection(key) end
+    end,
+    rename = function(key, text)
+      if M.IsContainer(key) then M.RenameContainer(key, text) else M.RenameSection(key, text) end
+    end,
+    changed = Shown,
   })
   page.sectionList = sectionList
 
@@ -112,7 +116,7 @@ function M.CreateOptions()
       Redraw()
     end)
   end
-  local addSection = Options.SmallButton(page.panel, "Add a section", ADD_W)
+  local addSection = Options.SmallButton(page.panel, "Add a section", BUTTON_W)
   addSection:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
   addSection:SetScript("OnClick", Core.Guard(M, "opening the TSM group list", function(button)
     if not page.groupPopup then
@@ -127,57 +131,25 @@ function M.CreateOptions()
     "group already has a section.", M)
   page.addSection = addSection
 
-  -- Containers: boxes that show their sections side by side and fold as one
-  anchor = page:Header(addSection, "Containers")
-  page:TipOver(anchor, "Containers", "A container shows its sections side by side in one box, with one arrow " ..
-    "that folds them all. Deleting a container keeps its sections: they go back to standing on their own.")
-  local containerList = Options.ReorderList(page, anchor, {
-    module = M, context = "changing a bag container", width = 300,
-    items = function()
-      local out = {}
-      for _, c in ipairs(M.Containers()) do out[#out + 1] = { key = c.key, label = c.label } end
-      return out
-    end,
-    remove = function(key) M.RemoveContainer(key) end,
-    rename = function(key, text) M.RenameContainer(key, text) end,
-    changed = Redraw,
-  })
-  page.containerList = containerList
-  local newContainer = Options.SmallButton(page.panel, "New container", 120)
-  newContainer:SetPoint("TOPLEFT", containerList, "BOTTOMLEFT", 0, -8)
+  -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
+  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_W)
+  newContainer:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
   newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
     M.AddContainer()
     Redraw()
   end))
-  Options.AddTip(newContainer, "New container", "Adds an empty container. Name it, then pick it on a section's " ..
-    "row above.", M)
+  Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
+    "sections onto it. Deleting a container keeps its sections: they go back to standing on their own.", M)
   page.newContainer = newContainer
 
-  -- Section order: drag by the grip (saves right away)
-  anchor = page:Header(newContainer, "Section order")
-  page:TipOver(anchor, "Section order", "Drag a section by its grip to move it. A container's sections move " ..
-    "together. Keys use smaller squares.")
-  local list = Options.ReorderList(page, anchor, {
-    module = M, context = "moving a bag section", width = 300,
-    items = function()
-      local out = {}
-      for _, u in ipairs(M.Units()) do out[#out + 1] = { key = u.key, label = u.label } end
-      return out
-    end,
-    move = function(key, index)
-      M.MoveUnitTo(key, index)
-      M.RefreshAll(true)
-    end,
-  })
-  page.orderList = list
-  local reset = Options.SmallButton(page.panel, "Reset order", 120)
-  reset:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -8)
+  local reset = Options.SmallButton(page.panel, "Reset order", BUTTON_W)
+  reset:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
   reset:SetScript("OnClick", Core.Guard(M, "resetting the bag section order", function()
     M.ResetOrder()
-    list.Refresh()
-    M.RefreshAll(true)
+    Redraw()
   end))
-  Options.AddTip(reset, "Reset order", "Puts the sections back in their default order.", M)
+  Options.AddTip(reset, "Reset order", "Puts the sections and containers back in their default order. What's " ..
+    "in each container stays.", M)
   page.resetOrder = reset
   page:Register()
 end

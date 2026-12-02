@@ -930,19 +930,32 @@ end
 --   remove = fn(key) (optional), available = fn() -> { { key, label }, ... } and add = fn(key) (optional),
 --   width (300), rowHeight (24), module, context,
 --   rename = fn(key, text) (optional): the row's name is a box you can type in (saves on Enter / click-away),
---   choice = { items = fn(key) -> { { text, value }, ... }, selected = fn(key) -> value, pick = fn(key, value),
---     width (150) } (optional): a pick-one dropdown on each row,
---   nameWidth (150): the name's width when rename or choice is used,
+--   nameWidth (150): the name's width when rename is used,
 --   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
 -- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
 -- and note = a short line after its controls (bad = true shows it in red).
--- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
--- list.Rename(key, text) and list.Pick(key, value) do what the row's controls do.
+-- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key)
+-- and list.Rename(key, text) do what the row's controls do.
+--
+-- nested = true: rows can sit inside other rows, one level deep (containers and what's in them). The items
+-- come in the order shown, each with depth = 0 or 1 (1 = inside the depth-0 row above it); holds = true marks
+-- a row others can be dragged into (drawn with a faint band; it moves with what it holds and never goes
+-- inside another); top = true a row that only ever moves between the depth-0 rows. Where a dragged row lands
+-- (the gold line shows it, indented when that's inside a holder):
+--   * between two rows inside a holder, or right under a holder that has rows: inside it, at that spot;
+--   * on the lower half of a holder's last row (or of an empty holder itself): inside it, at the end;
+--   * anywhere else: between the depth-0 rows.
+-- move is then fn(key, beforeKey, intoKey): beforeKey = the row it lands right above at its level (nil = at
+-- the end), intoKey = the holder it lands in (nil = between the depth-0 rows). list.DropSlot(key, rowsDown)
+-- works that out for a cursor rowsDown rows below the list's top ({ before, into, after = the row the gold
+-- line sits under }); list.Place(key, beforeKey, intoKey) does what the drop does.
 -- ============================================================================
 
 local LIST_ROW_H = 24
-local LIST_NAME_W, LIST_CHOICE_W = 150, 150 -- a row's name box and its dropdown
+local LIST_NAME_W = 150 -- a row's name box
 local LIST_EDIT_INSET = 6 -- the game's input box draws its left edge this far outside itself
+local LIST_INDENT = 22 -- how far in a row inside another sits (nested lists)
+local LIST_HOLDER_ALPHA = 0.1 -- the faint band behind a row that holds others
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
 -- (pass them guarded). The caller places it.
@@ -1023,15 +1036,68 @@ function Options.ReorderList(page, anchor, opts)
   local marker = Options.DropMarker(list, width)
   local dragKey
 
-  -- The index the cursor points at (1 = top, #items + 1 = after the last)
-  local function TargetIndex()
+  -- How many rows below the list's top edge the cursor is (1.5 = halfway down the second row)
+  local function CursorRows()
     local top = list:GetTop()
     if not (GetCursorPosition and type(top) == "number") then return nil end
     local _, y = GetCursorPosition()
     local scale = list:GetEffectiveScale()
     if type(y) ~= "number" or type(scale) ~= "number" or scale == 0 then return nil end
-    local n = #opts.items()
-    return math.max(1, math.min(n + 1, math.floor((top - y / scale) / rowH + 0.5) + 1))
+    return (top - y / scale) / rowH
+  end
+
+  -- The index the cursor points at (1 = top, #items + 1 = after the last)
+  local function TargetIndex()
+    local at = CursorRows()
+    if not at then return nil end
+    return math.max(1, math.min(#opts.items() + 1, math.floor(at + 0.5) + 1))
+  end
+
+  -- Nested lists: where the row `key` lands for a cursor `at` rows below the list's top (see the notes above
+  -- Options.ReorderList). Returns { before, into, after }, or nil when the list has no such row.
+  function list.DropSlot(key, at)
+    local items = opts.items()
+    local n = #items
+    local function Depth(i) return items[i] and items[i].depth or 0 end
+    local from
+    for i, item in ipairs(items) do
+      if item.key == key then from = i end
+    end
+    if not from then return nil end
+    local dragged, last = items[from], from -- (a holder's rows travel with it)
+    while dragged.holds and items[last + 1] and Depth(last + 1) > 0 do last = last + 1 end
+    local function Holder(i) -- the holder row i is in
+      while i > 1 and Depth(i) > 0 do i = i - 1 end
+      return items[i].holds and items[i].key or nil
+    end
+    at = math.max(0, math.min(n, at))
+    local after, into -- the gold line sits under row `after`
+    if dragged.holds or dragged.top then
+      -- between whole depth-0 rows: above or below the one under the cursor, whichever is nearer
+      local first = math.max(1, math.min(n, math.floor(at) + 1))
+      while first > 1 and Depth(first) > 0 do first = first - 1 end
+      local final = first
+      while items[final + 1] and Depth(final + 1) > 0 do final = final + 1 end
+      after = at < (first - 1 + final) / 2 and first - 1 or final
+    else
+      after = math.max(0, math.min(n, math.floor(at + 0.5)))
+      local above = items[after]
+      if items[after + 1] and Depth(after + 1) > 0 then
+        into = Holder(after + 1)
+      elseif above and (Depth(after) > 0 or above.holds) and at < after then
+        into = Holder(after)
+      end
+    end
+    local before
+    for i = after + 1, n do
+      local moving = i >= from and i <= last
+      if into and Depth(i) == 0 then break end
+      if not moving and (into or Depth(i) == 0) then
+        before = items[i].key
+        break
+      end
+    end
+    return { before = before, into = into, after = after }
   end
 
   local updater = CreateFrame("Frame", nil, list)
@@ -1042,10 +1108,19 @@ function Options.ReorderList(page, anchor, opts)
     local s = UIParent:GetEffectiveScale()
     ghost:ClearAllPoints()
     ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / s + 16, y / s)
-    local target = TargetIndex()
-    if target then
+    local after, inset
+    if opts.nested then
+      local at = CursorRows()
+      local slot = at and list.DropSlot(dragKey, at)
+      if slot then after, inset = slot.after, slot.into and LIST_INDENT or 0 end
+    else
+      local target = TargetIndex()
+      if target then after, inset = target - 1, 0 end
+    end
+    if after then
       marker:ClearAllPoints()
-      marker:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(target - 1) * rowH + 1)
+      marker:SetPoint("TOPLEFT", list, "TOPLEFT", inset, -after * rowH + 1)
+      marker:SetWidth(width - inset)
       marker:Show()
     end
   end)
@@ -1073,8 +1148,8 @@ function Options.ReorderList(page, anchor, opts)
     Changed()
   end
 
-  function list.Pick(key, value)
-    Core.SafeCall(M, context, opts.choice.pick, key, value)
+  function list.Place(key, before, into)
+    Core.SafeCall(M, context, opts.move, key, before, into)
     Changed()
   end
 
@@ -1103,17 +1178,6 @@ function Options.ReorderList(page, anchor, opts)
     row.edit = box
   end
 
-  -- A pick-one dropdown on the row, then room for a short note
-  local function AddChoice(row)
-    local choice = opts.choice
-    local dd, update, ddX = Options.Dropdown(row, choice.width or LIST_CHOICE_W, "",
-      function() return choice.items(row.key) end,
-      function(value) return choice.selected(row.key) == value end,
-      function(value) list.Pick(row.key, value) end)
-    dd:SetPoint("LEFT", row, "LEFT", nameX + nameW + 12 + ddX, 0)
-    row.choice, row.choiceUpdate = dd, update
-  end
-
   local function Row(i)
     local row = list.rows[i]
     if row then return row end
@@ -1122,17 +1186,21 @@ function Options.ReorderList(page, anchor, opts)
     row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * rowH)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.text:SetPoint("LEFT", row, "LEFT", nameX, 0)
+    if opts.nested then
+      row.band = row:CreateTexture(nil, "BACKGROUND")
+      row.band:SetAllPoints(row)
+      row.band:SetColorTexture(Options.RGB("key"))
+      row.band:SetAlpha(LIST_HOLDER_ALPHA)
+    end
     if opts.remove then
       row.minus = Options.SmallButton(row, "-", 20)
       row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
       row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
     end
-    if opts.rename then AddNameBox(row) end
-    if opts.choice then AddChoice(row) end
-    if opts.rename or opts.choice then
+    if opts.rename then
+      AddNameBox(row)
       row.note = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-      local controls = nameW + (opts.choice and (12 + (opts.choice.width or LIST_CHOICE_W)) or 0)
-      row.note:SetPoint("LEFT", row, "LEFT", nameX + controls + 12, 0)
+      row.note:SetPoint("LEFT", row, "LEFT", nameX + nameW + 12, 0)
     end
     if not opts.move then
       list.rows[i] = row
@@ -1146,9 +1214,14 @@ function Options.ReorderList(page, anchor, opts)
         updater:Show()
       end),
       Core.Guard(M, context, function()
-        local key, target = dragKey, TargetIndex()
+        local key = dragKey
+        local at = opts.nested and CursorRows()
+        local target = not opts.nested and TargetIndex()
         EndDrag()
-        if key and target then
+        if key and at then
+          local slot = list.DropSlot(key, at)
+          if slot then list.Place(key, slot.before, slot.into) end
+        elseif key and target then
           local from
           for j, item in ipairs(opts.items()) do
             if item.key == key then from = j end
@@ -1196,7 +1269,13 @@ function Options.ReorderList(page, anchor, opts)
           row.edit:SetCursorPosition(0)
         end
       end
-      if row.choiceUpdate then row.choiceUpdate() end
+      if opts.nested then -- a row inside another sits further in; its grip stays at the list's right edge
+        local indent = (item.depth or 0) * LIST_INDENT
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", list, "TOPLEFT", indent, -(i - 1) * rowH)
+        row:SetWidth(width - indent)
+        row.band:SetShown(item.holds and true or false)
+      end
       if row.note then
         row.note:SetText(item.note or "")
         row.note:SetTextColor(Options.RGB(item.bad and "bad" or "dim"))
