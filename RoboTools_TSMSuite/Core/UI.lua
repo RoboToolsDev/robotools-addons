@@ -1032,7 +1032,8 @@ end
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows) }
 -- tree:Open(current) reads TSM's groups again and shows them with only current's branch open, in gold;
--- tree:Refresh() redraws. Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
+-- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
+-- are; tree:Refresh() redraws. Its parts: tree.search, tree.scroll, tree.child, tree.empty. tree.rows = what's
 -- shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check, row.expander),
 -- tree.collapsed = { [path] = true }, tree.filter = the search text.
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
@@ -1169,6 +1170,12 @@ function UI.GroupTree(parent, opts)
     self.collapsed = TSM.CollapsedGroups(self.nodes, current)
     self.filter = ""
     search:SetSearch("")
+    self:Refresh()
+  end
+
+  ---@param current string|nil the group to mark as current (nil = none)
+  function t:SetCurrent(current)
+    self.current = current
     self:Refresh()
   end
   return t
