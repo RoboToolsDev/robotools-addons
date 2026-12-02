@@ -719,6 +719,7 @@ function Page:SliderRow(anchor, label, minV, maxV, step, getter, setter, after, 
 end
 
 local dropdownCount = 0 -- old-style dropdowns need a frame name each
+local DROPDOWN_MAX_H = 400 -- a dropdown's list scrolls past this height (a TSM group list can be very long)
 
 -- getList()'s entries as { text, value }: a plain name is both
 local function DropdownEntries(getList)
@@ -752,6 +753,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     dd:SetWidth(width)
     if dd.SetDefaultText then dd:SetDefaultText(placeholder) end
     dd:SetupMenu(function(_, root)
+      if root.SetScrollMode then root:SetScrollMode(DROPDOWN_MAX_H) end -- a long list scrolls
       for _, e in ipairs(DropdownEntries(getList)) do
         if isSelected then
           root:CreateRadio(e.text, function() return isSelected(e.value) end, function() onPick(e.value) end)
@@ -924,12 +926,23 @@ end
 -- Reorder list: rows you drag by their grip (three bars on the right) to reorder; a gold line shows where
 -- it lands. Optionally a minus on each row removes it, and a second list of what you can add with a plus
 -- (added at the bottom). Saves right away (the callbacks write the setting).
--- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex), remove = fn(key) (optional),
---   available = fn() -> { { key, label }, ... } and add = fn(key) (optional), width (300), module, context }
--- Returns the list frame (anchor below it); list.Refresh() redraws, list.MoveTo(key, index) moves.
+-- opts = { items = fn() -> { { key, label }, ... }, move = fn(key, toIndex) (optional: no grip without it),
+--   remove = fn(key) (optional), available = fn() -> { { key, label }, ... } and add = fn(key) (optional),
+--   width (300), rowHeight (24), module, context,
+--   rename = fn(key, text) (optional): the row's name is a box you can type in (saves on Enter / click-away),
+--   choice = { items = fn(key) -> { { text, value }, ... }, selected = fn(key) -> value, pick = fn(key, value),
+--     width (150) } (optional): a pick-one dropdown on each row,
+--   nameWidth (150): the name's width when rename or choice is used,
+--   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
+-- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
+-- and note = a short line after its controls (bad = true shows it in red).
+-- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
+-- list.Rename(key, text) and list.Pick(key, value) do what the row's controls do.
 -- ============================================================================
 
 local LIST_ROW_H = 24
+local LIST_NAME_W, LIST_CHOICE_W = 150, 150 -- a row's name box and its dropdown
+local LIST_EDIT_INSET = 6 -- the game's input box draws its left edge this far outside itself
 
 -- A row's drag handle: three grey bars, white while hovered. onStart / onStop run when a drag starts / ends
 -- (pass them guarded). The caller places it.
@@ -991,12 +1004,19 @@ end
 ---@return Frame list
 function Options.ReorderList(page, anchor, opts)
   local width = opts.width or 300
+  local rowH = opts.rowHeight or LIST_ROW_H
   local M = opts.module or page.M
   local context = opts.context or "reordering a list"
   local list = CreateFrame("Frame", nil, page.panel)
   list:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
   list:SetWidth(width)
   list.rows, list.addRows = {}, {}
+
+  -- After a change the list made: redraw it, then let the page redraw whatever else shows the same thing
+  local function Changed()
+    list.Refresh()
+    if opts.changed then Core.SafeCall(M, context, opts.changed) end
+  end
 
   -- Dragging: a ghost of the row follows the cursor; the gold line shows where it lands
   local ghost = Options.DragGhost(width - 40)
@@ -1011,7 +1031,7 @@ function Options.ReorderList(page, anchor, opts)
     local scale = list:GetEffectiveScale()
     if type(y) ~= "number" or type(scale) ~= "number" or scale == 0 then return nil end
     local n = #opts.items()
-    return math.max(1, math.min(n + 1, math.floor((top - y / scale) / LIST_ROW_H + 0.5) + 1))
+    return math.max(1, math.min(n + 1, math.floor((top - y / scale) / rowH + 0.5) + 1))
   end
 
   local updater = CreateFrame("Frame", nil, list)
@@ -1025,7 +1045,7 @@ function Options.ReorderList(page, anchor, opts)
     local target = TargetIndex()
     if target then
       marker:ClearAllPoints()
-      marker:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(target - 1) * LIST_ROW_H + 1)
+      marker:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(target - 1) * rowH + 1)
       marker:Show()
     end
   end)
@@ -1040,24 +1060,83 @@ function Options.ReorderList(page, anchor, opts)
 
   function list.MoveTo(key, index)
     Core.SafeCall(M, context, opts.move, key, index)
-    list.Refresh()
+    Changed()
+  end
+
+  function list.Remove(key)
+    Core.SafeCall(M, context, opts.remove, key)
+    Changed()
+  end
+
+  function list.Rename(key, text)
+    Core.SafeCall(M, context, opts.rename, key, text)
+    Changed()
+  end
+
+  function list.Pick(key, value)
+    Core.SafeCall(M, context, opts.choice.pick, key, value)
+    Changed()
+  end
+
+  local nameX = opts.remove and 24 or 2 -- where a row's name starts (right of the minus)
+  local nameW = opts.nameWidth or LIST_NAME_W
+
+  -- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
+  local function AddNameBox(row)
+    local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+    box:SetSize(nameW - LIST_EDIT_INSET, 20)
+    box:SetPoint("LEFT", row, "LEFT", nameX + LIST_EDIT_INSET, 0)
+    box:SetAutoFocus(false)
+    local function Commit()
+      local text = strtrim(box:GetText() or "")
+      if text ~= (row.label or "") then list.Rename(row.key, text) end
+    end
+    box:SetScript("OnEnterPressed", function(b)
+      Commit()
+      b:ClearFocus()
+    end)
+    box:SetScript("OnEscapePressed", function(b)
+      b:SetText(row.label or "")
+      b:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusLost", Commit)
+    row.edit = box
+  end
+
+  -- A pick-one dropdown on the row, then room for a short note
+  local function AddChoice(row)
+    local choice = opts.choice
+    local dd, update, ddX = Options.Dropdown(row, choice.width or LIST_CHOICE_W, "",
+      function() return choice.items(row.key) end,
+      function(value) return choice.selected(row.key) == value end,
+      function(value) list.Pick(row.key, value) end)
+    dd:SetPoint("LEFT", row, "LEFT", nameX + nameW + 12 + ddX, 0)
+    row.choice, row.choiceUpdate = dd, update
   end
 
   local function Row(i)
     local row = list.rows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, list)
-    row:SetSize(width, LIST_ROW_H)
-    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * LIST_ROW_H)
+    row:SetSize(width, rowH)
+    row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(i - 1) * rowH)
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    row.text:SetPoint("LEFT", row, "LEFT", opts.remove and 24 or 2, 0)
+    row.text:SetPoint("LEFT", row, "LEFT", nameX, 0)
     if opts.remove then
       row.minus = Options.SmallButton(row, "-", 20)
       row.minus:SetPoint("LEFT", row, "LEFT", 0, 0)
-      row.minus:SetScript("OnClick", Core.Guard(M, context, function()
-        opts.remove(row.key)
-        list.Refresh()
-      end))
+      row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
+    end
+    if opts.rename then AddNameBox(row) end
+    if opts.choice then AddChoice(row) end
+    if opts.rename or opts.choice then
+      row.note = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      local controls = nameW + (opts.choice and (12 + (opts.choice.width or LIST_CHOICE_W)) or 0)
+      row.note:SetPoint("LEFT", row, "LEFT", nameX + controls + 12, 0)
+    end
+    if not opts.move then
+      list.rows[i] = row
+      return row
     end
     row.grip = Options.Grip(row,
       Core.Guard(M, context, function()
@@ -1088,12 +1167,12 @@ function Options.ReorderList(page, anchor, opts)
     local row = list.addRows[i]
     if row then return row end
     row = CreateFrame("Frame", nil, list)
-    row:SetSize(width, LIST_ROW_H)
+    row:SetSize(width, rowH)
     row.plus = Options.SmallButton(row, "+", 20)
     row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
     row.plus:SetScript("OnClick", Core.Guard(M, context, function()
       opts.add(row.key)
-      list.Refresh()
+      Changed()
     end))
     row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     row.text:SetPoint("LEFT", row, "LEFT", 24, 0)
@@ -1107,21 +1186,36 @@ function Options.ReorderList(page, anchor, opts)
       local row = Row(i)
       row.key, row.label = item.key, item.label
       row.text:SetText(item.label)
+      local fixed = item.fixed and true or false
+      if row.minus then row.minus:SetShown(not fixed) end
+      if row.edit then
+        row.edit:SetShown(not fixed)
+        row.text:SetShown(fixed)
+        if not (row.edit.HasFocus and row.edit:HasFocus()) then -- (never under what's being typed)
+          row.edit:SetText(item.label)
+          row.edit:SetCursorPosition(0)
+        end
+      end
+      if row.choiceUpdate then row.choiceUpdate() end
+      if row.note then
+        row.note:SetText(item.note or "")
+        row.note:SetTextColor(Options.RGB(item.bad and "bad" or "dim"))
+      end
       row:Show()
     end
     for i = #items + 1, #list.rows do list.rows[i]:Hide() end
-    local height = #items * LIST_ROW_H
+    local height = #items * rowH
     local available = opts.available and opts.available() or {}
     for i, item in ipairs(available) do
       local row = AddRow(i)
       row.key = item.key
       row.text:SetText(item.label)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(height + 8 + (i - 1) * LIST_ROW_H))
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(height + 8 + (i - 1) * rowH))
       row:Show()
     end
     for i = #available + 1, #list.addRows do list.addRows[i]:Hide() end
-    if #available > 0 then height = height + 8 + #available * LIST_ROW_H end
+    if #available > 0 then height = height + 8 + #available * rowH end
     list:SetHeight(math.max(height, 1))
   end
   page:Loader(list.Refresh)
