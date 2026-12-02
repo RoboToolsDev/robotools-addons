@@ -711,20 +711,26 @@ local SORT_STOPPED = {
   passes = "Sort stopped early. Press Sort again to finish.",
 }
 
--- The Sort button. The bags are tidied for real first (stacks combine, special bags fill, then one bag at a
--- time: Tidy.lua), then everything shown is ordered. The bank is only ordered.
-function View:Sort()
+-- A sort: the Sort button, or the bags opening when they sort themselves then (opening = true). The bags are
+-- tidied for real first (stacks combine, special bags fill, then one bag at a time: Tidy.lua), then
+-- everything shown is ordered. The bank is only ordered.
+-- Opening is quiet: holding an item (to drop it in a bag) just skips the tidy, and bags that were tidy
+-- already aren't drawn a second time (opening has just ordered them).
+function View:Sort(opening)
   local view = self
-  if self.spec.bank or not M.TidyOn() then return self:Refresh(true) end
+  if self.spec.bank or not M.TidyOn() then
+    if not opening then self:Refresh(true) end
+    return
+  end
   local started, why = M.StartTidy(function(result)
     if not view:IsOpen() then return end
     view:ShowSorting(false)
-    view:Refresh(true)
+    if result.moved > 0 or not opening then view:Refresh(true) end
     if result.stopped then M:Print(SORT_STOPPED[result.stopped]) end
   end)
   if started then
     if M.IsTidying() then self:ShowSorting(true) end
-  elseif why then
+  elseif why and not opening then
     M:Print(why)
   end
 end
@@ -973,6 +979,7 @@ function View:Open()
   -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
   self:Place()
+  if M.SortMode() == "open" then self:Sort(true) end -- (sorting when the bags open tidies the real bags too)
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)

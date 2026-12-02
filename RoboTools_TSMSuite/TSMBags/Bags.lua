@@ -28,7 +28,7 @@ local TSM, Item = Core.TSM, Core.Item
 --     comes back there.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
---   global.tidy = false when "Sort button also tidies your real bags" is off (missing = on; Tidy.lua)
+--   global.tidy = false when "Sorting also tidies your real bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.order = { unit key, ... }: the player's section order (nil = the default; units it doesn't list
 --     go in at their default spot)
