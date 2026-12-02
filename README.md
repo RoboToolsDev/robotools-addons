@@ -17,8 +17,10 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 ## Install
 
+Get it on **[CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)**. The CurseForge app installs it and keeps it up to date. To install it by hand:
+
 1. Close WoW.
-2. Download the **[RoboTools Addons folder](https://drive.google.com/drive/folders/1A6f2IFsPDtPOCGIdeDhAtpYZ0bZHTMAD)** from Google Drive (download arrow at the top) and extract the zip.
+2. Download the latest file from the **[CurseForge page](https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite)** and extract the zip.
 3. Copy the `RoboTools_TSMSuite` folder into
    `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
    Delete an older `RoboTools_TSMSuite` folder first.
