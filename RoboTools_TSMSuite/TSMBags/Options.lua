@@ -7,6 +7,16 @@ local Options = Core.Options
 
 local SECTIONS_WIDTH, ROW_HEIGHT = 520, 30 -- the Sections list: wide enough for a name and the group's path
 local BUTTON_WIDTH, BUTTON_GAP = 120, 8 -- the buttons under it
+local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
+local TURN_OFF_POPUP = "ROBOTOOLS_BAGS_TURN_OFF_OTHER"
+
+-- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
+-- nothing, see UI.Reload)
+Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?\n\nRoboTools Bags takes over " ..
+  "your bags. You can turn it back on in the AddOns list.", function(_, name)
+    if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
+  end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
+
 -- What hovering a row's minus says, by what the row is
 local REMOVE_TIPS = {
   section = "Removes this section. Its items go back to where the other sections put them.",
@@ -18,17 +28,31 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  -- Another bag addon on: why nothing happens
+  -- Another bag addon on: why nothing happens, and one button that turns it off for every character (asks, then
+  -- reloads). Folded to nothing when there's none, so the page starts right under it.
   local status = page:Text(page.title, "", "GameFontNormal", -8)
   page.status = status
+  local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
+  turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
+  turnOff:SetScript("OnClick", Core.Guard(M, "asking to turn off another bag addon", function()
+    local other = M.otherAddon or M.OtherBagAddon()
+    if M.CanTurnOff(other) then StaticPopup_Show(TURN_OFF_POPUP, other, nil, other) end
+  end))
+  Options.AddTip(turnOff, "Turn it off", "Turns it off for every character on this account, then reloads so " ..
+    "RoboTools Bags takes over. You can turn it back on in the AddOns list.", M)
+  page.turnOff = turnOff
   page:Loader(function()
     local other = M.otherAddon or M.OtherBagAddon()
-    status:SetText(other and (Options.Code("bad") .. ("%s is on, so RoboTools Bags stays out of the way. Turn %s "
-      .. "off to use it.|r"):format(other, other)) or "")
+    local note = M.OtherBagAddonNote()
+    status:SetText(note and (Options.Code("bad") .. note .. "|r") or "")
+    local canTurnOff = M.CanTurnOff(other)
+    turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(other) or "")
+    turnOff:SetShown(canTurnOff)
+    turnOff:SetHeight(canTurnOff and TURN_OFF_HEIGHT or 1) -- (folded away, the sections below move up)
   end)
 
   -- Sort (saves right away)
-  local anchor = page:Header(status, "Sort", -10)
+  local anchor = page:Header(turnOff, "Sort", -10)
   page:TipOver(anchor, "Sort", "When your bags sort themselves. The Sort button always works. Nothing ever sorts " ..
     "while the bags are open, so nothing moves under your cursor.")
   -- The dropdown lists the modes by their labels on screen; picking one saves its key ("open" / "button")

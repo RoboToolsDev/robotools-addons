@@ -106,14 +106,53 @@ end
 -- Other bag addons: RoboTools Bags stays out of the way while one of these is on
 M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
   "LiteBag", "Sorted", "OneBag3", "ElvUI" }
+-- A whole UI that only has bags as one part: it counts only while its bags are on, and it's never offered to be
+-- turned off (its own bag setting is)
+local ELVUI = "ElvUI"
+
+-- Whether ElvUI's own bags are on (its settings: ElvUI[1].private.bags.enable; on when they can't be read)
+local function ElvUIBagsOn()
+  local engine = type(ElvUI) == "table" and ElvUI[1]
+  local saved = type(engine) == "table" and type(engine.private) == "table" and engine.private.bags
+  if type(saved) ~= "table" or saved.enable == nil then return true end
+  return saved.enable and true or false
+end
 
 -- The name of another bag addon that's on, or nil
 function M.OtherBagAddon()
   local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   if not isAddOnLoaded then return nil end
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if isAddOnLoaded(name) then return name end
+    if isAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
   end
+end
+
+-- Whether that addon can be turned off from here (not ElvUI: its bag setting is the switch)
+function M.CanTurnOff(name)
+  return name ~= nil and name ~= ELVUI
+end
+
+-- What to tell a player whose bags didn't change: which addon has them, and what to do. nil when none does.
+function M.OtherBagAddonNote()
+  local other = M.otherAddon or M.OtherBagAddon()
+  if not other then return nil end
+  if not M.CanTurnOff(other) then
+    return ("%s's bags are on, so RoboTools Bags stays out of the way. Turn off ElvUI's bags in its settings " ..
+      "(/ec > Bags) to use it."):format(other)
+  end
+  return ("%s is on, so RoboTools Bags stays out of the way. Turn %s off to use it."):format(other, other)
+end
+
+M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
+
+-- Turns that addon off for every character on the account (the game's own switch, as in the AddOns list with
+-- "All characters" picked). It takes effect after the reload the caller does. Returns whether it could.
+function M.TurnOffOtherBagAddon(name)
+  if not M.CanTurnOff(name) then return false end
+  local disable = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn
+  if not disable then return false end
+  disable(name) -- (no character given: every character)
+  return true
 end
 
 -- ============================================================================

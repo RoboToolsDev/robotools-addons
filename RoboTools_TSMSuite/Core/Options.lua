@@ -785,7 +785,7 @@ local CHECKBOX_SIZE = 26 -- the game's checkbox, and the row it sits in
 ---@param getter fun(): boolean
 ---@param setter fun(on: boolean)
 ---@param after (fun())|nil
----@param tip string|nil
+---@param tip string|(fun(): string)|nil
 ---@return Frame holder
 function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local panel = self.panel
