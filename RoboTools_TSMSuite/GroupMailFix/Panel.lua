@@ -58,9 +58,9 @@ UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send M
 -- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
 -- then on that mailbox opens nothing, so the reload has to be obvious), with one chat line the first time.
 local TSM_STUCK_POPUP = "ROBOTOOLS_GMF_TSM_MAIL_STUCK"
-UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window is stuck (a TSM bug), so Blizzard's inbox opened instead." ..
-  "\n\nReload UI to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's mail " ..
-  "together. Close Options first to avoid it.)", function() UI.Reload() end,
+UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead." ..
+  "\n\nReload UI now to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's " ..
+  "mail together. Close Options first to avoid it.)", function() UI.Reload() end,
   { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail" })
 
 -- The scan gives one entry per stack; the lists show one line per item:
@@ -373,7 +373,7 @@ local function UpdateAnchor()
     stuckSince = stuckSince or Core.Now()
     if not stuckAsked and Core.Now() - stuckSince >= TSM_STUCK_FOR_SECONDS then
       stuckAsked = "asked"
-      M:Print("TSM's mail window is stuck (a TSM bug). /reload brings it back.")
+      M:Print("TSM's mail window might be stuck (a TSM bug). If the mailbox won't open, /reload fixes it.")
       StaticPopup_Show(TSM_STUCK_POPUP)
     end
   else
