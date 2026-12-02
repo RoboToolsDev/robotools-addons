@@ -184,6 +184,7 @@ local function NewRoundRect(f, sublevel, inset)
   return rr
 end
 
+---@param r number
 function RoundRect:SetRadius(r)
   if self.radius == r then return end
   self.radius = r
@@ -202,6 +203,10 @@ function RoundRect:SetRadius(r)
 end
 
 -- self.square = { TOPRIGHT = true, ... }: those corners are drawn square (where two boxes join)
+---@param r number
+---@param g number
+---@param b number
+---@param a number|nil
 function RoundRect:SetColor(r, g, b, a)
   for i, t in ipairs(self.corners) do
     local c = CORNERS[i]
@@ -217,6 +222,7 @@ function RoundRect:SetColor(r, g, b, a)
   for _, t in ipairs(self.bands) do t:SetColorTexture(r, g, b, a) end
 end
 
+---@param shown boolean
 function RoundRect:SetShown(shown)
   for _, t in ipairs(self.corners) do t:SetShown(shown) end
   for _, t in ipairs(self.bands) do t:SetShown(shown) end
