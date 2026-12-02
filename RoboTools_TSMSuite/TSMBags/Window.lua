@@ -414,6 +414,27 @@ function View:Button(area, bag, slot)
   return button
 end
 
+-- Every slot's item buttons (the sections' and Full Inventory's), made ahead while out of combat. An item
+-- button made during combat can't use items for the rest of the session: the game blocks it ("blocked from an
+-- action only available to the Blizzard UI"), so right-clicking a potion or scroll did nothing. Bags can't
+-- change size in combat, so making them all up front covers every slot (Baganator does the same). Returns
+-- false in combat: the caller tries again once it ends.
+local BUTTON_AREAS = { "top", "all" }
+function View:MakeAllButtons()
+  if InCombatLockdown and InCombatLockdown() then return false end
+  if not self.win then self:CreateWindow() end
+  for _, bag in ipairs(self.spec.bank and M.BankIDs() or M.BagIDs()) do
+    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+      for _, area in ipairs(BUTTON_AREAS) do
+        local isNew = self.buttons[ButtonKey(area, SlotKey(bag, slot))] == nil
+        local button = self:Button(area, bag, slot)
+        if isNew then button:Hide() end -- (shown when the window lays it out)
+      end
+    end
+  end
+  return true
+end
+
 -- How a square looks. Searching: matches normal with the accent outline, the rest dark (empty slots too).
 -- Not searching: normal, except an All items square whose item is on show in an open section above
 -- (button.rtShownAbove) is dark, like a search miss. Nothing moves either way.
@@ -1315,9 +1336,16 @@ function M.EnableBags()
   Hook("OpenBackpack", function() if not FromAllBags() then RequestBags("open") end end)
 
   -- The banker: our bank window and the bags open together, and close together
+  -- Every bag slot's buttons, made out of combat (View:MakeAllButtons): at login, whenever the bags change
+  -- (a new bag), and when combat ends if it couldn't then
+  local function MakeBagButtons() M.bags:MakeAllButtons() end
+  M:RegisterEvent("PLAYER_ENTERING_WORLD", MakeBagButtons, "getting your bag slots ready")
+  M:RegisterEvent("PLAYER_REGEN_ENABLED", MakeBagButtons, "getting your bag slots ready after combat")
+
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
     if C_Timer then C_Timer.After(0, Core.Guard(M, "putting away Blizzard's bank window", HideDefaultBank)) end
+    M.bank:MakeAllButtons()
     M.bank:Open()
     M.bags:Open()
   end, "opening your bank")
@@ -1338,6 +1366,7 @@ function M.EnableBags()
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
+    MakeBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
     -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
     for _, view in pairs(M.views) do
       if M.IsTidying(view.key) then
