@@ -17,6 +17,7 @@ local SIZE = Theme.SIZE
 
 local bar
 local panel -- the sidebar beside the bags (a UI.SidePanel; made in CreatePanel, below)
+local RedrawOpenPanel -- redraws the sidebar's groups and item when it's open (set with the sidebar, below)
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
 -- The pulse around Confirm & Reload: how far it reaches past the button, how faint and how bright it gets, and
@@ -44,6 +45,7 @@ local function AddWaitingControls(frame, reloadFrame)
   frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
   frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
     M.CancelPending()
+    RedrawOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
   end))
   UI.AddTip(frame.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still "
     .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
@@ -440,6 +442,10 @@ local function OpenPanelTree()
   panel.sectionList.Refresh()
   panel.tree:Open(panel.current)
   LayoutPanel()
+end
+
+RedrawOpenPanel = function()
+  if panel and PanelIsOpen() then OpenPanelTree() end
 end
 
 -- "+ New group": makes a group inside DNS (it waits for the reload, like a move) and, when the sidebar is on

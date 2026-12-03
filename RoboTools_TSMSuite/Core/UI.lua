@@ -236,7 +236,12 @@ local function ApplyBox(frame, box)
     frame.rtRound = rounded
   end
   local r, g, b = Theme.Color(box.fill)
-  rounded.outer.square, rounded.inner.square = box.square, box.square
+  local square = box.square
+  if frame.rtJoined then -- (corners another box is docked on right now: UI.JoinCorners)
+    square = Core.Copy(box.square or {})
+    for point in pairs(frame.rtJoined) do square[point] = true end
+  end
+  rounded.outer.square, rounded.inner.square = square, square
   rounded.outer:SetRadius(box.radius)
   rounded.outer:SetShown(true)
   if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
@@ -280,6 +285,17 @@ end
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
+end
+
+-- Squares a box's corners where another box is docked right against it (a flush side panel), on top of the
+-- box's own square ones, so the seam has no notch. nil = none any more. Kept when the box is drawn again.
+---@param frame Frame
+---@param corners table<string, boolean>|nil
+function UI.JoinCorners(frame, corners)
+  if not frame then return end
+  frame.rtJoined = corners and next(corners) and corners or nil
+  local box = Theme.boxes[frame]
+  if box then ApplyBox(frame, box) end
 end
 
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
@@ -1230,10 +1246,21 @@ function UI.SidePanel(opts)
     if not collapsed then
       square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
       if opts.flush then
-        square[onLeft and "TOPRIGHT" or "TOPLEFT"], square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true, true
+        -- (hung past the bottom of a shorter window, its own bottom corner on that edge stays round)
+        square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
+        if not panel.isTaller then square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true end
       end
     end
     UI.WindowBox(win, square)
+    -- ...and the window it's docked on squares its corners on that edge too, while the panel is open on it
+    if opts.flush and panel.target then
+      local joined = nil
+      if not collapsed and win:IsShown() then
+        local side = panel.onLeft and "LEFT" or "RIGHT"
+        joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
+      end
+      UI.JoinCorners(panel.target, joined)
+    end
     UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
       onLeft and JOIN_TAB_LEFT or JOIN_TAB)
     panel.grip:Refresh()
@@ -1258,9 +1285,15 @@ function UI.SidePanel(opts)
     local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
     local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
     UI.DockRight(win, target, panel.onLeft, opts.flush, ownHeight)
+    local isTaller = ownHeight ~= nil
+    if isTaller ~= (panel.isTaller or false) then
+      panel.isTaller = isTaller
+      panel:Layout() -- (its bottom corner on the seam: round when it hangs past the window, else square)
+    end
   end
 
   function panel:Dock(target, onLeft)
+    if opts.flush and panel.target and panel.target ~= target then UI.JoinCorners(panel.target, nil) end
     panel.target, panel.onLeft = target, onLeft and true or false
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
