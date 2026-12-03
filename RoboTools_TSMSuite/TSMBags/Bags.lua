@@ -1329,7 +1329,8 @@ function M.Money()
 end
 
 -- Gold on every character of this realm + faction (from TSM's saved data; this character's is live):
--- realmFaction, { { name, copper, me }, ... } richest first (characters with none left out), total
+-- realmFaction, { { name, copper, isPlayer = true for this character }, ... } richest first (characters with
+-- none left out), total
 function M.Gold()
   local realmFaction, myName = Core.RealmFaction(), Core.PlayerFullName()
   local myCopperNow = GetMoney and GetMoney() or nil
@@ -1337,13 +1338,13 @@ function M.Gold()
   for _, character in ipairs(TSM.CharacterGold(realmFaction)) do
     if character.name == myName then
       foundMe = true
-      characters[#characters + 1] = { name = myName, copper = myCopperNow or character.copper, me = true }
+      characters[#characters + 1] = { name = myName, copper = myCopperNow or character.copper, isPlayer = true }
     elseif character.copper > 0 then
       characters[#characters + 1] = { name = character.name, copper = character.copper }
     end
   end
   if not foundMe and myCopperNow then
-    characters[#characters + 1] = { name = myName, copper = myCopperNow, me = true }
+    characters[#characters + 1] = { name = myName, copper = myCopperNow, isPlayer = true }
   end
   table.sort(characters, function(a, b)
     if a.copper ~= b.copper then return a.copper > b.copper end

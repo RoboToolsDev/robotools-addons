@@ -250,7 +250,7 @@ local function ShowMarks(button)
   SetNewGlow(button, button.rtNewGlow)
   button.rtUnusable:SetShown((button.rtIsUnusable and isLit) and true or false)
   if button.rtSetMark then
-    button.rtSetMark.chip:SetColorTexture(Theme.Color("bg"))
+    button.rtSetMark.chip:SetColorTexture(Theme.Color("background"))
     button.rtSetMark:SetShown((button.rtInSet and isLit) and true or false)
   end
   if type(button.IconBorder) == "table" and button.IconBorder.SetAlpha then
@@ -272,7 +272,7 @@ local function GoldTooltip(tooltip)
   tooltip:AddLine("Gold on " .. realmFaction, goldR, goldG, goldB)
   for _, character in ipairs(characters) do
     local amount = MoneyText(character.copper)
-    if character.me then
+    if character.isPlayer then
       tooltip:AddDoubleLine(character.name, amount, goldR, goldG, goldB, textR, textG, textB)
     else
       tooltip:AddDoubleLine(character.name, amount, textR, textG, textB, textR, textG, textB)

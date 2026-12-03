@@ -109,9 +109,9 @@ Theme.THEMES = THEMES
 local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
 
 -- Our roles -> TSM's color token: which ramp it's on (a theme ramp's name, or ACCENT itself) and how light
----@alias RoboTools.ColorRole "bg"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
+---@alias RoboTools.ColorRole "background"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
 local ROLES = {
-  bg = { ramp = "neutral", lightness = 18 },      -- surface/main: window background
+  background = { ramp = "neutral", lightness = 18 }, -- surface/main: window background
   box = { ramp = "neutral", lightness = 22 },     -- container/low: tabs, buttons
   boxHigh = { ramp = "neutral", lightness = 30 }, -- container/high: the open tab, a hovered button
   border = { ramp = "neutral", lightness = 40 },  -- outline/variant
