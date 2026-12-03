@@ -310,7 +310,7 @@ function M.OpenPicker(link, owner)
   picker.current = M.CurrentGroup(itemString)
   picker.icon:SetTexture(Core.Item.Icon(itemString))
   picker.title:SetText(link)
-  picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
+  picker.group:SetText(M.GroupLine(itemString, picker.current))
   picker.ApplySize(picker.grip:SavedSize()) -- (at the size it was left at)
   picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
   if not M.AnchorToItem(picker, owner) then
@@ -332,7 +332,7 @@ function M.PickGroup(path)
   if path ~= nil and path == picker.current then path = nil end -- (a click on the group it's in takes it out)
   M.Assign(picker.itemString, path, picker.link)
   picker.current = M.CurrentGroup(picker.itemString)
-  picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
+  picker.group:SetText(M.GroupLine(picker.itemString, picker.current))
   picker.list:SetCurrent(picker.current) -- (its redraw shows or hides Ungroup and fits the height)
 end
 
@@ -420,7 +420,7 @@ local function RefreshPanelItem()
   end
   panel.title:SetPoint("RIGHT", panel.body, "RIGHT", -PANEL_EDGE, 0)
   panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
-  panel.note:SetText(hasItem and ("TSM group: " .. M.FormatPath(panel.current)) or PANEL_HINT)
+  panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
 end
 
 -- Fits the tree between the lines on top and what's under it: the section list, the Ungroup row and, while it
@@ -831,7 +831,7 @@ local function ShowFocus(link, isBound)
   focusLink, focusSignature = link, signature
   focus.icon:SetTexture(Core.Item.Icon(itemString))
   focus.name:SetText(link) -- a link shows as the item's name in its quality color
-  focus.group:SetText("TSM group: " .. M.FormatPath(current))
+  focus.group:SetText(M.GroupLine(itemString, current))
   focus.suggestion:SetText(Core.Config.SUGGEST_PREFIX .. suggestion)
   if move then
     focus.note:SetText(("Was %s. TSM picks this up after a reload."):format(M.FormatPath(move.from or nil)))

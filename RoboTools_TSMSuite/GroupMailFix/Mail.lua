@@ -73,10 +73,12 @@ end
 --     marks it), kinds = { "AH", ... } (their labels), why, group, boe }
 --   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
---   flags), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
+--   flags), "set" (it's in one of your equipment sets), "dnm" (group = the Do Not Mail group it matched) or
+--   "ungrouped".
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, flags, profile = {}, {}, {}, M.db.profile
+  local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set still mails)
   for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
   local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
@@ -104,6 +106,8 @@ function M.Scan()
               local why, group
               if toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
+              elseif setSlots[bag] and setSlots[bag][slot] then
+                why = "set" -- in one of your equipment sets: Equipment, kept like DNS (unless moved with +)
               else -- group rules only checked for flagged items
                 local passes, reason, matchedGroup = PassesGroupRules(itemString, profile)
                 if not passes then why, group = reason, matchedGroup end
@@ -121,9 +125,10 @@ end
 
 -- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
 --   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
---   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, dnm = {...}, vendor = {...} }
+--   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, set = {...}, dnm = {...},
+--   vendor = {...} }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {}, vendor = {} } }
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, dnm = {}, vendor = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
