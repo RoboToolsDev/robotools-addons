@@ -1530,6 +1530,16 @@ function UI.TextPopup(name, opts)
     self:Raise()
     box:SetFocus()
     box:HighlightText()
+    -- Again a moment later: the click that opened this can hand the focus back to what it was on, and the
+    -- name should be typeable right away (Enter takes it)
+    if C_Timer and C_Timer.After then
+      C_Timer.After(0, function()
+        if self:IsShown() and not box:HasFocus() then
+          box:SetFocus()
+          box:HighlightText()
+        end
+      end)
+    end
   end
   return dialog
 end

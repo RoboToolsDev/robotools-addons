@@ -95,28 +95,29 @@ local function ShownPath(key, savedPath)
 end
 
 -- ============================================================================
--- New groups: "+ New group" in the sidebar makes a group inside the group picked in the tree, or inside DNS (the
--- guide's keep-it group, where a player's own groups grow) when none is. TSM can't take a new group mid-session,
+-- New groups: "+ New group" in the sidebar makes a group inside the group picked in the tree, or at the top
+-- level when none is (nothing picked, or an item that's in no group, means the top level, not a hidden default
+-- inside DNS; the popup always says where it goes). TSM can't take a new group mid-session,
 -- so it waits like a move does: the Suite shows it
 -- right away (the core knows: TSM.SetWaitingGroupPaths), and it's written to TSM's saved groups as the UI
 -- reloads or the game closes (PLAYER_LOGOUT), starting with its parent group's operations, like a group made
 -- on TSM's own Groups page.
 -- ============================================================================
 
-local NEW_GROUP_PARENT = Core.Config.DNS_GROUP
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
--- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else DNS
+-- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
+-- (the top level)
 ---@param parent string|nil
 ---@return string
 function M.NewGroupParent(parent)
   if type(parent) == "string" and #TSM.GroupLevels(parent) > 0 and TSM.GroupExists(parent) then return parent end
-  return NEW_GROUP_PARENT
+  return ""
 end
 
--- A new group inside `parent` (DNS when left out), waiting for the reload. name = its name, or several with >
--- between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its path, or
--- nil + why not.
+-- A new group inside `parent` (the top level when left out), waiting for the reload. name = its name, or several
+-- with > between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its
+-- path, or nil + why not.
 ---@param name string
 ---@param parent string|nil
 ---@return string|nil path, string|nil why
