@@ -366,10 +366,9 @@ end
 -- Dock the panel to the mail window you can see, top to bottom, so its height follows
 -- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
 -- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
--- With nobody to mail (the player said so, and set no one since), the panel stays away.
 local currentAnchor
 local function WatchMailWindow()
-  local target = #M.ShownKinds() > 0 and VisibleMailWindow() or nil
+  local target = VisibleMailWindow()
   if target ~= currentAnchor then
     currentAnchor = target
     panel:Dock(target)

@@ -51,13 +51,13 @@ local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the rea
 local DARK_ALPHA = 0.3 -- a darkened square (a search miss, or an item on show in a section above)
 local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count, like the game's own bags
 
--- A window's width, when nobody dragged one: the column count (AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS) whose
--- whole window (top and bottom rows, every section, not just the slots) comes out closest to TARGET_ASPECT
--- (width : height, a little wider than tall). A shape that would be taller than the screen allows (and so
--- scroll) loses to any that fits; fewest open spots in Full Inventory's last row breaks a tie. Set when the
--- window opens.
+-- A window's width, when nobody dragged one, from AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS, worked out on the whole
+-- window (top and bottom rows, every section, not just the slots). In order: it fits the screen (no scrolling);
+-- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, a little wider than tall; of those, Full
+-- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
+-- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
-local TARGET_ASPECT = 1.15
+local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.0, 1.4, 1.15
 -- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
 local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
@@ -82,12 +82,13 @@ end
 ---@param maxHeight number
 ---@return number columns
 function M.PickColumns(slotCount, heightFor, maxHeight)
-  local best -- { columns, fits, miss, height, openSpots }
+  local best -- { columns, fits, inRange, miss, height, openSpots }
   for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
     local height = heightFor(columns)
-    local fits = height <= maxHeight
-    local candidate = { columns = columns, fits = fits, height = height,
-      miss = ShapeMiss(WIDTH_BASE + columns * CELL, math.min(height, maxHeight)),
+    local width, shownHeight = WIDTH_BASE + columns * CELL, math.min(height, maxHeight)
+    local aspect = width / shownHeight
+    local candidate = { columns = columns, fits = height <= maxHeight, height = height,
+      inRange = aspect >= ASPECT_MIN and aspect <= ASPECT_MAX, miss = ShapeMiss(width, shownHeight),
       openSpots = (columns - slotCount % columns) % columns } -- (empty squares left in the last row)
     local better
     if not best then
@@ -96,10 +97,12 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
       better = candidate.fits
     elseif not candidate.fits then -- (neither fits: the one that scrolls least)
       better = candidate.height < best.height
-    elseif candidate.miss ~= best.miss then
-      better = candidate.miss < best.miss
-    else
+    elseif candidate.inRange ~= best.inRange then
+      better = candidate.inRange
+    elseif candidate.inRange and candidate.openSpots ~= best.openSpots then
       better = candidate.openSpots < best.openSpots
+    else
+      better = candidate.miss < best.miss
     end
     if better then best = candidate end
   end
