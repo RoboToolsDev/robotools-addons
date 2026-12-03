@@ -1381,6 +1381,24 @@ end
 local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
 local DEFAULT_STRIP_WIDTH = 24 -- a collapsed side panel, unless opts.stripWidth says otherwise
 
+-- The frame under the mouse that gets the click (newer clients have several under it: the top one)
+local function MouseTopFrame()
+  if GetMouseFoci then
+    local frames = GetMouseFoci()
+    return frames and frames[1]
+  end
+  return GetMouseFocus and GetMouseFocus()
+end
+
+-- Whether `frame` is `ancestor` or sits somewhere inside it
+local function IsInside(frame, ancestor)
+  while frame do
+    if frame == ancestor then return true end
+    frame = frame.GetParent and frame:GetParent() or nil
+  end
+  return false
+end
+
 ---@param opts table
 ---@return table panel { win, body, toggle, Layout, Dock }
 function UI.SidePanel(opts)
@@ -1391,6 +1409,23 @@ function UI.SidePanel(opts)
   win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
   win:Hide()
   win:HookScript("OnShow", function() UI.BringToFront(win) end)
+  -- (SetToplevel only counts a click on the panel's own empty space, not on its buttons and lists, and never one
+  -- on the window it's docked on: so while it shows, a click on any part of either brings both in front)
+  win:HookScript("OnShow", function()
+    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function()
+      local target = panel.target
+      if not target then return end
+      local clicked = MouseTopFrame()
+      if not clicked then return end
+      if IsInside(clicked, win) then
+        target:Raise() -- (the window it's docked on comes up with it, then the panel above that)
+      elseif not IsInside(clicked, target) then
+        return
+      end
+      UI.BringToFront(target)
+    end, "bringing a side panel and its window to the front")
+  end)
+  win:HookScript("OnHide", function() Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN") end)
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
   panel.win, panel.body = win, body
