@@ -54,7 +54,7 @@ local function AddWaitingControls(frame, reloadFrame)
   local glow = frame:CreateTexture(nil, "BORDER")
   glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
   glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
-  local function PaintGlow() glow:SetColorTexture(Theme.Color("text")) end
+  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
   PaintGlow()
   Theme.OnRefresh(PaintGlow)
   frame.glow = glow
@@ -341,41 +341,45 @@ local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
 local PANEL_ICON_SIZE = 18 -- the picked item's icon, top left
 local PANEL_TREE_TOP = 50 -- the tree's top, under the two lines on top
 local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree
-local PANEL_TAB_ROOM = 24 -- room its arrow tab needs beside it, when working out which side it fits on
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
 local LIST_TITLE_HEIGHT, LIST_GAP = 18, 6 -- the section list's heading, and the room above the list
 local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
-local RENAME_POPUP = "ROBOTOOLS_GROUPS_RENAME_SECTION"
+local TEXT_POPUP_NAME = "RoboToolsGroupsTextPopup" -- the popup that asks for a name (Esc closes windows by name)
+-- The least height the sidebar needs: its two top lines, a few groups, the section list, the buttons and the
+-- waiting moves. On bags shorter than that (a new character's) it keeps this height instead of the bags'.
+local PANEL_MIN_HEIGHT = 470
 
 -- Shut until the player opens it with the Groups button (saved: false = open)
 function M.IsPanelCollapsed()
   return M.db.global.panelCollapsed ~= false
 end
 
-local NEW_GROUP_POPUP = "ROBOTOOLS_GROUPS_NEW_GROUP"
-
--- What was typed into one of the game's text popups (its text box: clients name it differently)
-local function PopupText(popup)
-  local editBox = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
-  return editBox and editBox.GetText and editBox:GetText() or ""
+-- Asks for one line of text (a section's new name, a new group's name) in the core's own small popup, made the
+-- first time it's needed. onAccept(text) gets what was typed.
+local function AskText(title, text, onAccept)
+  if not M.textPopup then
+    M.textPopup = UI.TextPopup(TEXT_POPUP_NAME, { module = M, context = "taking a name typed in the sidebar" })
+  end
+  M.textPopup:Ask(title, text, onAccept)
 end
 
--- Renaming a row of the section list: asks for the name in the game's own text popup (an empty name puts the
--- row's own name back). data = the row's key.
-UI.Confirm(RENAME_POPUP, "Name for %s in your bags:", function(popup, key)
-  local sectionList = UI.sectionList
-  if not sectionList then return end
-  Core.SafeCall(sectionList.module, "renaming a section of your bags", sectionList.rename, key, PopupText(popup))
-  if panel and panel.RefreshSectionList then panel.RefreshSectionList() end
-end, { accept = "Rename", editBox = true, module = M, context = "renaming a section of your bags" })
+-- Renaming a row of the section list (an empty name puts the row's own name back)
+local function AskSectionName(key, label)
+  AskText(("Name for %s in your bags"):format(label), label, function(name)
+    local sectionList = UI.sectionList
+    if not sectionList then return end
+    Core.SafeCall(sectionList.module, "renaming a section of your bags", sectionList.rename, key, name)
+    if panel and panel.RefreshSectionList then panel.RefreshSectionList() end
+  end)
+end
 
 -- "+ New group": asks for its name the same way
-UI.Confirm(NEW_GROUP_POPUP, ("New TSM group inside %s. Its name:\n\n(A > between two names makes a group inside " ..
-  "a group: Food > Fish.)"):format(Core.Config.DNS_GROUP), function(popup)
-    M.CreateNewGroup(PopupText(popup))
-  end, { accept = "Make it", editBox = true, module = M, context = "making a new TSM group" })
+local function AskNewGroupName()
+  AskText(("New group inside %s (Food > Fish makes a group inside a group)"):format(Core.Config.DNS_GROUP), "",
+    function(name) M.CreateNewGroup(name) end)
+end
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
 local function RefreshPanelItem()
@@ -472,7 +476,7 @@ local function CreateSectionList(body)
     if row then return row end
     row = CreateFrame("Button", nil, list)
     row:SetSize(width, rowHeight)
-    row:RegisterForClicks("RightButtonUp")
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (either button renames it; the eye is its own button)
     UI.HoverFill(row)
     row.toggle = CreateFrame("Button", nil, row)
     row.toggle:SetSize(UI.EYE_SIZE, UI.EYE_SIZE)
@@ -487,7 +491,7 @@ local function CreateSectionList(body)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     row:SetScript("OnClick", Core.Guard(M, "asking for a section's name", function(self)
-      StaticPopup_Show(RENAME_POPUP, self.label, nil, self.key)
+      AskSectionName(self.key, self.label)
     end))
     row.toggle:SetScript("OnClick", Core.Guard(M, "showing or hiding a section of your bags", function(self)
       local sectionList = UI.sectionList
@@ -496,7 +500,8 @@ local function CreateSectionList(body)
         self.row.key, not self.row.isOn)
       list.Refresh()
     end))
-    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nRight-click: rename it.", M)
+    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nClick its name to " ..
+      "rename it.", M)
     list.rowPool[index] = row
     return row
   end
@@ -525,12 +530,12 @@ local function CreateSectionList(body)
 end
 
 local function CreatePanel()
-  panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH, flush = true,
+  -- (no arrow tab or gear of its own: the bags' Groups button opens and shuts it, and shut it isn't shown)
+  panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH, flush = true, hideToggle = true,
+    minHeight = PANEL_MIN_HEIGHT,
     collapsed = M.IsPanelCollapsed,
     setCollapsed = function(collapsed) M.db.global.panelCollapsed = collapsed and true or false end,
-    -- (its own arrow only ever shuts it: shut, the sidebar is gone until the bags' Groups button opens it)
-    onToggle = function() M.PanelChanged() end,
-    openOptions = function() M.OpenOptions() end })
+    onToggle = function() M.PanelChanged() end })
   M.panel = panel
   local body = panel.body
   -- (behind the two top lines: flashes when the sidebar lands on another item)
@@ -585,9 +590,7 @@ local function CreatePanel()
   local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2
   panel.newGroup = UI.Button(body, halfWidth)
   panel.newGroup:SetText("+ New group")
-  panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", function()
-    StaticPopup_Show(NEW_GROUP_POPUP)
-  end))
+  panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", AskNewGroupName))
   UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside %s. With an item picked, the item " ..
     "goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
   -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
@@ -636,7 +639,7 @@ function M.PanelChanged()
   if PanelIsOpen() then
     if not panel then CreatePanel() end
     local left = tonumber(dockTarget.GetLeft and dockTarget:GetLeft())
-    panel:Dock(dockTarget, left == nil or left >= PANEL_WIDTH + PANEL_TAB_ROOM)
+    panel:Dock(dockTarget, left == nil or left >= PANEL_WIDTH)
     OpenPanelTree()
   elseif panel then
     panel:Dock(nil)
