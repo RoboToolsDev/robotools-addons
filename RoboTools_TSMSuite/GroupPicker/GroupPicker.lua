@@ -144,13 +144,12 @@ function M.NewGroupCount()
   return count
 end
 
--- Moves a group, and everything in it, inside another group (or to the top level, toParent = ""). It waits for
--- the reload like every other change: the Suite shows it right away (the core knows: TSM.SetWaitingGroupMoves),
--- TSM gets it as the UI reloads or the game closes. Returns the group's new path, or nil + why not.
+-- Whether a group could be moved inside another (or to the top level, toParent = ""), and the path it would
+-- have then. Nothing is changed. Returns the new path, or nil + why not.
 ---@param from string the group's path as shown now
----@param toParent string the group it goes inside, "" for the top level
+---@param toParent string the group it would go inside, "" for the top level
 ---@return string|nil path, string|nil why
-function M.MoveGroup(from, toParent)
+function M.CheckGroupMove(from, toParent)
   if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
     return nil, "That group isn't there any more."
   end
@@ -166,10 +165,39 @@ function M.MoveGroup(from, toParent)
   if TSM.GroupExists(path, true) then
     return nil, ("There's already a group %s there."):format(M.FormatPath(path))
   end
+  return path
+end
+
+-- Moves a group, and everything in it, inside another group (or to the top level, toParent = ""). It waits for
+-- the reload like every other change: the Suite shows it right away (the core knows: TSM.SetWaitingGroupMoves),
+-- TSM gets it as the UI reloads or the game closes. Returns the group's new path, or nil + why not.
+---@param from string the group's path as shown now
+---@param toParent string the group it goes inside, "" for the top level
+---@return string|nil path, string|nil why
+function M.MoveGroup(from, toParent)
+  local path, why = M.CheckGroupMove(from, toParent)
+  if not path then return nil, why end
   local moves = M.db.global.groupMoves
   moves[#moves + 1] = { from = from, to = path }
   WaitingChanged()
   return path
+end
+
+-- A path after a group move: where `path` is once the group `from` has gone to `to` (the UI keeps what it holds
+-- on to, like its picked group and the groups' eyes, in step with it)
+M.MovedGroupPath = TSM.MovePath
+
+-- The group at `path` and every group under it, as shown now
+---@param path string
+---@return string[]
+function M.GroupsUnder(path)
+  local found = {}
+  for _, groupPath in ipairs(TSM.GroupPaths()) do
+    if type(groupPath) == "string" and M.MovedGroupPath(groupPath, path, "") ~= groupPath then
+      found[#found + 1] = groupPath
+    end
+  end
+  return found
 end
 
 -- The group moves the last reload wrote, undone: the same moves the other way round, last one first, waiting
