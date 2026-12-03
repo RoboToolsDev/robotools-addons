@@ -7,8 +7,13 @@
 -- M.TidyMoves works out the next moves from what's in the bags right now (plain data in, moves out, so it's
 -- tested without the game). The run sends those, and the moment the game is done with them (their items
 -- unlock) asks again, until nothing's left. A move the game refuses (an item a bag won't take, two stacks
--- that won't combine) is left out for the rest of the run, so a run always ends; a bag refusing an item is
--- remembered for the session, so it can't cost an error line on every sort.
+-- that won't combine) is left out for the rest of the run, so a run always ends. A bag that read as normal
+-- but refused an item is remembered for good (global.refusingBags, by its bag item), so it costs one error
+-- line ever, not one on every sort. The game may refuse on the spot (the item stays on the cursor) or a moment
+-- later with its red error line; that line tells the run right away, so it doesn't sit out a wait. While a run
+-- is going, the game's red error lines are muted (the tidy's own refusals would spam them); they come back the
+-- moment it ends.
+-- (WoW Forever reads a warlock's soul bag, and a mining bag, as normal bags: robotools-addons#4.)
 -- A sort starts one: the Sort button, and the bags opening when they're set to sort then, if anything in
 -- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open. The bank is tidied the
 -- same way, on its own (its bags never mix with the ones you carry), while you're at the banker.
@@ -62,11 +67,37 @@ local function ItemFacts(itemID, link)
 end
 
 -- Bags that refused an item while they read as normal bags (taking anything), so the game must know better:
--- nothing is put in them again this session. Keyed by the container and the bag item in it, so a bag swapped
--- into that spot is read afresh.
+-- nothing is put in them again. This session: keyed by the container and the bag item in it, so a bag swapped
+-- into that spot is read afresh. For good: the bag item itself (global.refusingBags), wherever it's worn.
 local refusedBags = {}
 local function BagSessionKey(bag)
   return bag .. ":" .. (M.BagItemID(bag) or 0)
+end
+
+local function RefusingBagItems()
+  local global = M.db and M.db.global
+  if not global then return {} end
+  if type(global.refusingBags) ~= "table" then global.refusingBags = {} end
+  return global.refusingBags
+end
+
+-- Whether a bag refused an item it read as taking (this session, or its bag item ever)
+local function IsRefusingBag(bag)
+  if refusedBags[BagSessionKey(bag)] then return true end
+  local bagItemID = M.BagItemID(bag)
+  return bagItemID ~= nil and RefusingBagItems()[bagItemID] == true
+end
+
+local function RememberRefusingBag(bag)
+  refusedBags[BagSessionKey(bag)] = true
+  local bagItemID = M.BagItemID(bag)
+  if bagItemID then RefusingBagItems()[bagItemID] = true end
+end
+
+-- Forgets every bag that refused an item (/robotools dev bags reset), so the tidy uses them again
+function M.ForgetRefusingBags()
+  refusedBags = {}
+  if M.db then M.db.global.refusingBags = nil end
 end
 
 -- The bags (where = "bags") or the bank's ("bank") as the tidy sees them:
@@ -81,7 +112,7 @@ function M.TidyState(where)
     local size = not M.IsKeyring(bag) and C_Container.GetContainerNumSlots(bag) or 0
     if size > 0 then
       local isReagentBag, bagFamily = not isBank and M.IsReagentBag(bag), 0
-      if refusedBags[BagSessionKey(bag)] then
+      if IsRefusingBag(bag) then
         bagFamily = M.UNKNOWN_FAMILY -- (it refused an item while read as a normal bag: nothing goes in it now)
       elseif not isReagentBag then
         bagFamily = M.BagFamily(bag)
@@ -258,10 +289,29 @@ local function CursorIsHolding()
   return CursorHasItem ~= nil and CursorHasItem() or false
 end
 
+-- The game's red error lines ("That item doesn't go in that container") while a run is going: muted, so the
+-- tidy's own refusals don't spam them, and back the moment it ends. Only put back if the run muted them (another
+-- addon may keep them off).
+local mutedErrorLines = false
+local function MuteErrorLines()
+  if mutedErrorLines or not (UIErrorsFrame and UIErrorsFrame.IsEventRegistered) then return end
+  if UIErrorsFrame:IsEventRegistered("UI_ERROR_MESSAGE") then
+    UIErrorsFrame:UnregisterEvent("UI_ERROR_MESSAGE")
+    mutedErrorLines = true
+  end
+end
+
+local function RestoreErrorLines()
+  if not mutedErrorLines then return end
+  mutedErrorLines = false
+  UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
+end
+
 -- Ends the run. stopped = why it ended early (nil when the bags are tidy).
 local function Finish(stopped)
   local finished = run
   run = nil
+  RestoreErrorLines()
   if not stopped then changedSinceTidy[finished.where], tidyFinishedAt[finished.where] = false, Now() end
   if finished.onDone then finished.onDone({ moved = finished.moved, stopped = stopped }) end
 end
@@ -271,6 +321,7 @@ end
 function M.StopTidy(where)
   if not M.IsTidying(where) then return end
   run, changedSinceTidy[where] = nil, true
+  RestoreErrorLines()
 end
 
 -- Sends one move: picks the item up, then puts it down on the other slot. False when the game refused it on
@@ -287,20 +338,20 @@ local function Send(fromKey, toKey)
 end
 
 -- Leaves a move out for the rest of the run. A special bag that won't take an item isn't asked for it again
--- this session. A bag that refused a pack move on the spot (the item stayed on the cursor) isn't a normal
--- bag, whatever it read as: nothing goes in it again this session, so it can't cost an error every sort.
-local function Block(move, refusedOnTheSpot)
+-- this session. A bag that the game said refused a pack move (on the spot: the item stayed on the cursor; or
+-- with its error line) isn't a normal bag, whatever it read as: nothing goes in it again, ever.
+local function Block(move, gameRefused)
   run.blocked[move.block] = true
   if move.kind == "special" then
     refusedFits[move.block] = true
-  elseif move.kind == "pack" and refusedOnTheSpot then
-    refusedBags[BagSessionKey((BagAndSlot(move.to)))] = true
+  elseif move.kind == "pack" and gameRefused then
+    RememberRefusingBag((BagAndSlot(move.to)))
   end
 end
 
--- Whether a bag refused a pack move this session (the moves planned before that, into it, aren't sent)
+-- Whether a pack move's bag refused one already (the moves planned before that, into it, aren't sent)
 local function IsRefusedBag(slotKey)
-  return refusedBags[BagSessionKey((BagAndSlot(slotKey)))] == true
+  return IsRefusingBag((BagAndSlot(slotKey)))
 end
 
 -- What's in a slot, as text ("<item ID>x<count>", "" when it's empty): two looks that differ mean it changed
@@ -327,8 +378,8 @@ local function LookLater()
 end
 
 -- Whether the moves that were sent are all done. One that landed counts; one that changed nothing with
--- nothing locked is given a moment, then left out for the rest of the run. Two stacks that swapped places
--- instead of combining are left out too.
+-- nothing locked is given a moment, then left out for the rest of the run, right away once the game said no
+-- with an error line (run.gameRefused). Two stacks that swapped places instead of combining are left out too.
 local function SentDone(state)
   local stillWaiting, now = false, Now()
   for _, move in ipairs(run.sent) do
@@ -343,9 +394,9 @@ local function SentDone(state)
         run.moved = run.moved + 1
         -- (a stack move that didn't make the target stack bigger: the two just swapped places)
         if move.kind == "stack" and CountAt(state, move.to) <= move.toCountBefore then Block(move) end
-      elseif now - run.sentAt >= REFUSE_AFTER_SECONDS then
+      elseif run.gameRefused or now - run.sentAt >= REFUSE_AFTER_SECONDS then
         move.done = true
-        Block(move)
+        Block(move, run.gameRefused)
       else
         stillWaiting = true
       end
@@ -364,6 +415,7 @@ local function Look()
       return LookLater()
     end
     run.sent = nil
+    if run.gameRefused then state = M.TidyState(run.where) end -- (a bag it refused may read differently now)
   end
   if CursorIsHolding() then return Finish("cursor") end -- (the player picked something up: hands off)
   while not run.sent do
@@ -386,7 +438,7 @@ local function Look()
       end
     end
     if #sent > 0 then
-      run.sent, run.sentAt = sent, Now()
+      run.sent, run.sentAt, run.gameRefused = sent, Now(), false
     elseif refusedAny then
       state = M.TidyState(run.where) -- (all refused on the spot: plan again right away, from a fresh look)
     end
@@ -404,6 +456,14 @@ function M.TidyCheck()
   thisRun.looking = false
 end
 
+-- The game showed an error line. During a run, with moves on their way, that's the game refusing one of
+-- them: the ones that changed nothing are left out now, instead of after a wait.
+function M.OnGameError()
+  if not (run and run.sent) then return end
+  run.gameRefused = true
+  M.TidyCheck()
+end
+
 -- Starts a run for the bags or the bank. onDone({ moved = how many moves landed, stopped = nil when they're
 -- tidy, else "locked" (an item stayed locked), "cursor" (the player picked something up) or "passes" (it
 -- went on too long) }) runs when it ends, right away when there's nothing to move. Returns false when it
@@ -413,6 +473,7 @@ function M.StartTidy(where, onDone)
   if CursorIsHolding() then return false, "holding" end
   run = { where = where, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(refusedFits) do run.blocked[block] = true end
+  MuteErrorLines()
   M.TidyCheck()
   return true
 end
