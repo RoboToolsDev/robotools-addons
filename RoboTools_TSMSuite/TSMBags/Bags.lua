@@ -563,16 +563,70 @@ function M.LayoutRows()
   return rows
 end
 
--- A new section for a TSM group, named after the group. Returns its key, or nil + why.
+-- Where each TSM group comes in TSM's own tree (a-z at each level, a group right before its subgroups):
+-- { [lowercase path] = its place, from 1 }
+local function TreePlaces()
+  local places = {}
+  for place, shown in ipairs(TSM.GroupRows(TSM.GroupTree(), {}, "")) do
+    places[shown.node.path:lower()] = place
+  end
+  return places
+end
+
+-- A new section for a TSM group, named after the group. It goes in TSM's tree order among the player's other
+-- group sections (a parent's right before its subgroups'), in the list and in the bags' saved order; dragging
+-- it on the settings page moves it from there. Returns its key, or nil + why.
 function M.AddSection(path)
   path = Trimmed(path)
   if path == "" then return nil, "Pick a TSM group." end
   if M.HasSection(path) then return nil, "That group already has a section." end
   local key = NewKey(SECTION_PREFIX)
-  table.insert(M.CustomSections(), { key = key, group = path, label = GroupName(path) })
+  local customSections, places = M.CustomSections(), TreePlaces()
+  local place = places[path:lower()]
+  local insertAt, nextSection = #customSections + 1, nil -- (nextSection: the one it goes right before)
+  if place then
+    for index, custom in ipairs(customSections) do
+      local customPlace = type(custom.group) == "string" and places[custom.group:lower()]
+      if customPlace and customPlace > place then
+        insertAt, nextSection = index, custom
+        break
+      end
+    end
+  end
+  table.insert(customSections, insertAt, { key = key, group = path, label = GroupName(path) })
   M.Rebuild()
+  -- (with an order of the player's saved, it goes right above that section, when that one stands on its own)
+  if nextSection and type(M.db.global.order) == "table" and unitByKey[nextSection.key] then
+    OrderUnit(key, nextSection.key)
+  end
   return key
 end
+
+-- The section showing exactly this TSM group, its key (nil when there's none)
+function M.SectionFor(path)
+  if type(path) ~= "string" then return nil end
+  for _, custom in ipairs(M.CustomSections()) do
+    if type(custom.group) == "string" and custom.group:lower() == path:lower() then return custom.key end
+  end
+end
+
+-- The eye on each group in a group tree (Group Picker's): on = that group is a section in your bags. Off
+-- removes the section; its items fold into the nearest parent group that has one (the deepest one wins).
+M.GROUP_TOGGLE = {
+  module = M,
+  title = "Show in your bags",
+  tip = "On: this group gets its own section in RoboTools Bags. Off: its items go in the nearest parent group " ..
+    "that's on, or where the other sections put them.",
+  isOn = function(path) return M.HasSection(path) end,
+  set = function(path, on)
+    if on then M.AddSection(path) else M.RemoveSection(M.SectionFor(path)) end
+    M.SectionsChanged()
+  end,
+}
+
+-- After the sections changed somewhere other than the settings page: redraw what shows them (Window.lua and
+-- Options.lua set this)
+function M.SectionsChanged() end
 
 -- Renames one of the player's sections (an empty name puts the group's own name back)
 function M.RenameSection(key, label)

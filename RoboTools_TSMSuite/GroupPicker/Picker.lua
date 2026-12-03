@@ -182,8 +182,9 @@ local function CreatePicker()
   end))
 
   -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
+  -- (groupToggle: each group's eye, when another part of the Suite offers one: RoboTools Bags' sections)
   local tree = UI.GroupTree(picker, { width = PICKER_WIDTH - 2 * PICKER_EDGE, module = M,
-    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS,
+    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
     onPick = function(path) M.PickGroup(path) end,
     onLayout = function(treeHeight)
       picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter

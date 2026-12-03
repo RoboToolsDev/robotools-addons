@@ -1325,6 +1325,16 @@ function M.EnableBags()
     M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
     return
   end
+  -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
+  function M.SectionsChanged()
+    M.RefreshAll(true)
+    local page = M.optionsPage
+    if page and page.sectionList and page.outer:IsVisible() then
+      page.sectionList.Refresh()
+      page:Relayout()
+    end
+  end
+  UI.SetGroupToggle(M.GROUP_TOGGLE)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

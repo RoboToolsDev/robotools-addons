@@ -325,6 +325,7 @@ UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 she
   close = { 56, 70, 144, 158 },
   configure = { 56, 70, 160, 174 },
   resize = { 188, 202, 60, 74 }, -- the corner grip on TSM's windows
+  visible = { 204, 218, 76, 90 }, -- TSM's eye ("14x14/Visible"): a group tree's show-it switch
 }
 local ICON_SHEET_SIZE = 256
 
@@ -1272,7 +1273,8 @@ end
 --   empties the search and leaves the box, like the bags' search),
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
---   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0) }
+--   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
+--   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
@@ -1283,6 +1285,19 @@ end
 -- tree.collapsed = { [path] = true }, tree.filter = the search text.
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
 -- ============================================================================
+
+-- A switch for each group that one module offers every group tree that asks for it (RoboTools Bags: show the
+-- group as a section in your bags), so another module's tree can show it without the two calling each other.
+-- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
+-- does, module = M }). One at a time; nil = none.
+UI.groupToggle = nil
+---@param toggle table|nil
+function UI.SetGroupToggle(toggle)
+  UI.groupToggle = toggle
+end
+local NEW_GROUPS_NOTE = "Groups are made in /tsm > Groups."
+local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
+local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of a group that isn't shown: there, but quiet
 
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
 local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
@@ -1369,6 +1384,33 @@ function UI.GroupTree(parent, opts)
       tree.collapsed[path] = not tree.collapsed[path] or nil
       tree:Refresh()
     end))
+    if opts.groupToggle then
+      -- The eye: lit (accent) while the group is shown, dim while it isn't; a click flips it
+      row.toggle = CreateFrame("Button", nil, row)
+      row.toggle:SetSize(TREE_TOGGLE_SIZE, TREE_TOGGLE_SIZE)
+      row.toggle:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.toggle.row = row
+      row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
+      row.toggle.icon:SetPoint("CENTER")
+      row.toggle:SetScript("OnClick", function(self)
+        local toggle = UI.groupToggle
+        if not toggle then return end
+        local path = self.row.node.path
+        local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path)
+        Core.SafeCall(toggle.module, toggle.title or "switching a group", toggle.set, path, not isOn)
+        tree:Refresh()
+      end)
+      row.toggle:SetScript("OnEnter", function(self)
+        local toggle = UI.groupToggle
+        if not toggle then return end
+        Tooltip.Show(self, function(tooltip)
+          tooltip:AddLine(toggle.title or "", Theme.Color("accent"))
+          if toggle.tip then Tooltip.AddWrapped(tooltip, toggle.tip) end
+          Tooltip.AddWrapped(tooltip, NEW_GROUPS_NOTE)
+        end, { module = toggle.module })
+      end)
+      row.toggle:SetScript("OnLeave", function() Tooltip.Hide() end)
+    end
     tree.rowPool[index] = row
     return row
   end
@@ -1390,9 +1432,18 @@ function UI.GroupTree(parent, opts)
       if hasSubgroups then
         UI.SetIcon(row.expander.texture, self.collapsed[node.path] and "caretRight" or "caretDown", "textDim")
       end
+      local toggle = row.toggle and UI.groupToggle
+      if row.toggle then
+        row.toggle:SetShown(toggle ~= nil)
+        if toggle then
+          local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path)
+          UI.SetIcon(row.toggle.icon, "visible", isOn and "accent" or "textDim")
+          row.toggle.icon:SetAlpha(isOn and 1 or TREE_TOGGLE_OFF_ALPHA)
+        end
+      end
       row.text:ClearAllPoints()
       row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-      row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.text:SetPoint("RIGHT", toggle and row.toggle or row.check, "LEFT", -4, 0)
       row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
       Theme.Text(row.text, TSM.GroupContains(node, self.current) and "header" or "text")
@@ -1406,7 +1457,8 @@ function UI.GroupTree(parent, opts)
     for index = #rows + 1, #self.rowPool do self.rowPool[index]:Hide() end
     local emptyText = ""
     if #rows == 0 then
-      emptyText = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or "No groups match."
+      emptyText = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or
+        ("No groups match. " .. NEW_GROUPS_NOTE)
     end
     self.empty:SetText(emptyText)
     local listHeight = math.min(math.max(#rows, 1) * rowHeight, maxListHeight)
