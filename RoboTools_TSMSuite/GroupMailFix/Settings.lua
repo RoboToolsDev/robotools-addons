@@ -314,13 +314,33 @@ function M.Panel()
   return M.db.global.panel
 end
 
--- The kind for the open tab (the last one used)
-function M.OpenKind()
-  local key = M.db.global.panel.tab
+-- The first-run setup's "Who gets your mail?" step (Options.lua adds it under this key)
+M.SETUP_STEP = "mail"
+
+-- Whether the player said nobody gets their mail: they skipped that setup step. Then nothing asks them to
+-- set a Banker or Disenchanter.
+function M.SaidNoAlts()
+  return ns.Suite.WasSetupStepSkipped(M.SETUP_STEP)
+end
+
+-- The kinds that get a tab at the mailbox: the ones with someone set. With nobody set, every kind (each tab
+-- offers to set one), unless the player said nobody gets their mail: then none.
+function M.ShownKinds()
+  local shown = {}
   for _, kind in ipairs(KINDS) do
+    if M.GetAlt(kind) then shown[#shown + 1] = kind end
+  end
+  if #shown == 0 and not M.SaidNoAlts() then return KINDS end
+  return shown
+end
+
+-- The kind for the open tab: the last one used, while it's shown, else the first shown one
+function M.OpenKind()
+  local key, shown = M.db.global.panel.tab, M.ShownKinds()
+  for _, kind in ipairs(shown) do
     if kind.key == key then return kind end
   end
-  return KINDS[1]
+  return shown[1] or KINDS[1]
 end
 
 -- ============================================================================
