@@ -24,9 +24,9 @@ local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap bet
 -- how long one fade takes
 local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
--- "2 TSM group moves waiting" ("changes" once a new group is among them)
+-- "2 TSM group moves waiting" ("changes" once a new group, or a group move, is among them)
 local function WaitingText(count)
-  local what = M.NewGroupCount() > 0 and "change" or "move"
+  local what = (M.NewGroupCount() > 0 or M.GroupMoveCount() > 0) and "change" or "move"
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
@@ -364,7 +364,7 @@ local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
 local PANEL_ICON_SIZE = 18 -- the picked item's icon, top left
 local PANEL_TREE_TOP = 50 -- the tree's top, under the two lines on top
-local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree
+local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree (and the Undo button's, while it shows)
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
@@ -438,12 +438,15 @@ local function LayoutPanel()
   if height <= 0 then height = PANEL_START_HEIGHT end
   local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
   local listRoom = panel.sectionList:IsShown() and (panel.sectionList.height + LIST_GAP) or 0
+  local undoRoom = panel.undo:IsShown() and PANEL_UNGROUP_ROOM or 0 -- (its row sits right above the foot)
+  panel.undo:ClearAllPoints()
+  panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
   panel.ungroup:ClearAllPoints()
-  panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
+  panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom + undoRoom)
   panel.sectionList:ClearAllPoints()
   panel.sectionList:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, LIST_GAP)
   panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE,
-    height - PANEL_TREE_TOP - listRoom - PANEL_UNGROUP_ROOM - footRoom - PANEL_EDGE)
+    height - PANEL_TREE_TOP - listRoom - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE)
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -467,9 +470,40 @@ local function PanelAssign(itemString, link, path)
   if isNewItem then FlashPanelItem() end
 end
 
+-- A group dragged onto another group, or onto the top level (toParent = ""): it waits for the reload like a move
+-- (its groups keep their eyes), and the sidebar shows where it went.
+local function PanelMoveGroup(from, toParent)
+  -- Every group in it keeps its eye (the bags' switch for it, when RoboTools Bags offers one): read before the
+  -- move, put on the new paths after it
+  local toggle = UI.groupToggle
+  local eyes = {}
+  if toggle then
+    for _, path in ipairs(M.GroupsUnder(from)) do
+      eyes[path] = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
+    end
+  end
+  local newPath, why = M.MoveGroup(from, toParent)
+  if not newPath then
+    M:Print(why)
+    return
+  end
+  for path, wasOn in pairs(eyes) do
+    local movedPath = M.MovedGroupPath(path, from, newPath)
+    Core.SafeCall(toggle.module, "keeping a moved group's switch", function()
+      if (toggle.isOn(movedPath) and true or false) ~= wasOn then toggle.set(movedPath, wasOn) end
+    end)
+  end
+  if panel.selected then panel.selected = M.MovedGroupPath(panel.selected, from, newPath) end
+  RefreshPanelItem()
+  panel.tree:Open(newPath) -- (your groups again, the moved one's branch open)
+  panel.tree:SetCurrent(panel.current or panel.selected)
+  LayoutPanel()
+end
+
 -- The sidebar was just opened: your groups as they are now (the item's branch open), and the section list
 local function OpenPanelTree()
   RefreshPanelItem()
+  panel.RefreshFoot(M.WaitingCount())
   panel.sectionList.Refresh()
   panel.tree:Open(panel.current or panel.selected)
   LayoutPanel()
@@ -633,6 +667,9 @@ local function CreatePanel()
     end,
     -- (the checkmark is only for the group the item is in; a group picked for + New group is just gold)
     isChecked = function(path) return panel.current ~= nil and path == panel.current end,
+    -- A group dragged onto another (or onto the search box: the top level) goes inside it, and waits for the reload
+    onMoveGroup = PanelMoveGroup,
+    canMoveGroup = function(from, toParent) return M.CheckGroupMove(from, toParent) ~= nil end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
 
@@ -660,6 +697,20 @@ local function CreatePanel()
   panel.ungroup:SetScript("OnClick", ungroup)
   panel.ungroup:SetScript("OnReceiveDrag", ungroup)
   UI.AddTip(panel.ungroup, "Ungroup", "Drop an item here to take it out of its TSM group.", M)
+  -- Undo last group moves: shows only after a reload moved groups, and while no group move is waiting
+  panel.undo = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
+  panel.undo:SetText("Undo last group moves")
+  panel.undo:SetScript("OnClick", Core.Guard(M, "undoing the last group moves", function()
+    local count, why = M.UndoLastMoves()
+    if why then M:Print(why) end
+    if count then
+      panel.tree:Open(panel.current or panel.selected)
+      LayoutPanel()
+    end
+  end))
+  UI.AddTip(panel.undo, "Undo last group moves", "Puts the groups the last reload moved back where they were. " ..
+    "TSM gets that at the next reload, like any other move.", M)
+  panel.undo:Hide()
 
   -- The waiting moves, at the very bottom while there are any
   panel.foot = CreateFrame("Frame", nil, body)
@@ -671,10 +722,12 @@ local function CreatePanel()
   function panel.RefreshFoot(count)
     panel.foot.label:SetText(WaitingText(count))
     local shouldShow = count > 0
-    if shouldShow ~= (panel.foot:IsShown() and true or false) then
-      panel.foot:SetShown(shouldShow)
-      LayoutPanel()
-    end
+    local shouldShowUndo = M.CanUndoMoves() and M.GroupMoveCount() == 0
+    local changed = shouldShow ~= (panel.foot:IsShown() and true or false)
+      or shouldShowUndo ~= (panel.undo:IsShown() and true or false)
+    panel.foot:SetShown(shouldShow)
+    panel.undo:SetShown(shouldShowUndo)
+    if changed then LayoutPanel() end
   end
   -- (it follows the height of the window it's docked on)
   panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
