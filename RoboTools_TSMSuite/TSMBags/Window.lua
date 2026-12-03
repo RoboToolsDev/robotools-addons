@@ -33,8 +33,7 @@ local HEADING_GAP = 4 -- under a container's own header, before its sections' la
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
 local GROUPS_WIDTH = 80 -- the Groups button (the bags window): its name and the arrow beside it
-local GROUPS_ARROW_INSET = 6 -- the arrow, in from the button's edge
-local GROUPS_LABEL_SHIFT = 7 -- the name, moved over from the middle to make room for the arrow
+local GROUPS_ARROW_GAP = 4 -- between the arrow and the name
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -1062,12 +1061,18 @@ function View:CreateTopRow()
       if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
       local pointsLeft = opensLeft ~= isOpen
       UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
-      arrow:ClearAllPoints()
-      arrow:SetPoint(pointsLeft and "LEFT" or "RIGHT", win.groups, pointsLeft and "LEFT" or "RIGHT",
-        pointsLeft and GROUPS_ARROW_INSET or -GROUPS_ARROW_INSET, 0)
+      -- The arrow and the name are one unit, centered in the button whichever side the arrow is on (measured,
+      -- not guessed: the two carets don't sit the same inside their picture)
       local label = win.groups.label
+      local arrowWidth = tonumber(arrow:GetWidth()) or 0
+      local labelWidth = tonumber(label:GetStringWidth()) or 0
+      local start = (GROUPS_WIDTH - (arrowWidth + GROUPS_ARROW_GAP + labelWidth)) / 2
+      local arrowAt = pointsLeft and start or (start + labelWidth + GROUPS_ARROW_GAP)
+      local labelAt = pointsLeft and (start + arrowWidth + GROUPS_ARROW_GAP) or start
+      arrow:ClearAllPoints()
+      arrow:SetPoint("LEFT", win.groups, "LEFT", arrowAt, 0)
       label:ClearAllPoints()
-      label:SetPoint("CENTER", win.groups, "CENTER", (pointsLeft and 1 or -1) * GROUPS_LABEL_SHIFT, 0)
+      label:SetPoint("LEFT", win.groups, "LEFT", labelAt, 0)
     end
     NameGroupsButton()
     win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
