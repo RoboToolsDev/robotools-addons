@@ -482,6 +482,9 @@ local function PanelMoveGroup(from, toParent)
       eyes[path] = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
     end
   end
+  -- Which groups the tree has shut: the same ones are shut after it (the moved branch's keep theirs)
+  local shut = {}
+  for path, isShut in pairs(panel.tree.collapsed) do shut[path] = isShut end
   local newPath, why = M.MoveGroup(from, toParent)
   if not newPath then
     M:Print(why)
@@ -495,7 +498,12 @@ local function PanelMoveGroup(from, toParent)
   end
   if panel.selected then panel.selected = M.MovedGroupPath(panel.selected, from, newPath) end
   RefreshPanelItem()
-  panel.tree:Open(newPath) -- (your groups again, the moved one's branch open)
+  panel.tree:Open(newPath) -- (your groups again)
+  local collapsed = {}
+  for path, isShut in pairs(shut) do collapsed[M.MovedGroupPath(path, from, newPath)] = isShut end
+  -- (the groups it landed in are open, so it's there to see)
+  for _, parent in ipairs(M.GroupsAbove(newPath)) do collapsed[parent] = nil end
+  panel.tree.collapsed = collapsed
   panel.tree:SetCurrent(panel.current or panel.selected)
   LayoutPanel()
 end
