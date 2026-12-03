@@ -558,17 +558,10 @@ end
 -- Matching
 -- ============================================================================
 
-local flagCache = {} -- itemString -> what the RoboTools flags say (TSM.Flags), cleared each time the bags are sorted
-
+-- Each time the bags are sorted the flags are read from TSM again (the core keeps them in between), so a
+-- source the player retuned in TSM shows at the next sort
 function M.ClearCache()
-  flagCache = {}
-end
-
--- Which RoboTools flags mark an item (the core reads them: TSM.Flags)
-local function Flags(itemString)
-  if not itemString then return {} end -- (an item TSM has no item string for: nothing to price)
-  if not flagCache[itemString] then flagCache[itemString] = TSM.Flags(itemString) end
-  return flagCache[itemString]
+  Core.Verdict.Clear()
 end
 
 -- Whether any level of a group path is one of these group names (any letter case)
@@ -598,21 +591,17 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subcl
 M.CanDisenchant = Core.Item.CanDisenchant
 M.couldDisenchant = true
 
--- What the flags mean for an item, after the core's rule (Core.Item.Suggestions): a DE flag on something
--- that can't be disenchanted goes to AH (Vendor when soulbound), a soulbound DE item on a character without
--- Enchanting to Vendor. Worked out once per item per arrange (item.says).
-local function Says(item)
-  if not item.says then
-    item.says = Core.Item.Suggestions(Flags(item.itemString), item.itemID, item.isBound)
+-- The core's verdict for an item (Core.Verdict), asked once per item per arrange (item.verdict): what the flags
+-- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
+-- soulbound; a soulbound DE item on a character without Enchanting to Vendor), and whether it's something you
+-- keep (a DNS or Equipment group, an equipment set). A kept item never shows under a flag, even while its
+-- own section is turned off.
+local function VerdictOf(item)
+  if not item.verdict then
+    item.verdict = Core.Verdict.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
+      inSet = item.inSet, group = item.group or false })
   end
-  return item.says
-end
-
--- Something you keep: in a DNS or Equipment group, or part of an equipment set. It never shows under a flag,
--- even while its own section is turned off.
-local KEPT_GROUPS = { DNS, EQUIPMENT }
-local function IsKept(item)
-  return item.inSet or InGroups(item.group, KEPT_GROUPS)
+  return item.verdict
 end
 
 local function Matches(section, item)
@@ -622,7 +611,10 @@ local function Matches(section, item)
   if section.path and InPath(item.group, section.path) then return true end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
-  if section.flag and not IsKept(item) and Says(item)[section.flag] then return true end
+  if section.flag then
+    local verdict = VerdictOf(item)
+    return not verdict.isKept and verdict.says[section.flag] == true
+  end
   return false
 end
 
