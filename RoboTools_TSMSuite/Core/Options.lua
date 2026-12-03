@@ -241,7 +241,8 @@ local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on
 local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
-local PICK_WIDTH = 90 -- an edit row's Pick menu (Page:EditRow's choices)
+local PICK_WIDTH = 90 -- an edit row's Pick menu (Page:EditRow's choices), where it sits beside the box
+local PICK_ARROW_ROOM = 22 -- room kept at the box's right end for its pick arrow
 
 -- opts.title (default M.title), opts.parent (a page: this one shows under it),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
@@ -694,12 +695,19 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
 
   local row, updatePicks = {}, nil
   if choices then -- (typing stays open: the menu only fills the box)
-    local picks, update, offset = Options.Dropdown(panel, PICK_WIDTH, "Pick", choices, nil, function(choice)
-      box:SetText(choice)
-      row.Commit()
-    end)
-    picks:SetPoint("LEFT", box, "RIGHT", 8 + offset, 0)
-    status:SetPoint("LEFT", picks, "RIGHT", 10, 0)
+    local picks, update, offset, isArrow = Options.Dropdown(panel, PICK_WIDTH, "Pick", choices, nil,
+      function(choice)
+        box:SetText(choice)
+        row.Commit()
+      end, true)
+    if isArrow then -- one field: the arrow sits inside the box's right end, and the text stops short of it
+      picks:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+      box:SetTextInsets(0, PICK_ARROW_ROOM, 0, 0)
+      status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+    else -- (a client without the arrow menu: a Pick menu beside the box)
+      picks:SetPoint("LEFT", box, "RIGHT", 8 + offset, 0)
+      status:SetPoint("LEFT", picks, "RIGHT", 10, 0)
+    end
     if tip then Options.AddTip(picks, label, tip, page.M) end
     updatePicks = update
   else
@@ -913,12 +921,20 @@ end
 ---@param getList fun(): (string|{ text: string, value: any })[]
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
----@return Frame dropdown, fun() update, number xOffset
-function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
-  local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+---@param arrow boolean|nil true: just the menu's arrow (to sit inside a text box), where the client has it
+---@return Frame dropdown, fun() update, number xOffset, boolean isArrow
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick, arrow)
+  local template = arrow and "WowStyle1ArrowDropdownTemplate" or "WowStyle1DropdownTemplate"
+  local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, template)
+  if arrow and not (ok and dropdown and dropdown.SetupMenu) then -- (no arrow one here: the full-size menu)
+    arrow = false
+    ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+  end
   if ok and dropdown and dropdown.SetupMenu then
-    dropdown:SetWidth(width)
-    if dropdown.SetDefaultText then dropdown:SetDefaultText(placeholder) end
+    if not arrow then
+      dropdown:SetWidth(width)
+      if dropdown.SetDefaultText then dropdown:SetDefaultText(placeholder) end
+    end
     dropdown:SetupMenu(function(_, menu)
       if menu.SetScrollMode then menu:SetScrollMode(DROPDOWN_MAX_HEIGHT) end -- a long list scrolls
       for _, entry in ipairs(DropdownEntries(getList)) do
@@ -933,7 +949,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     return dropdown, function()
       dropdown:GenerateMenu()
       dropdown:SetEnabled(#getList() > 0)
-    end, 0
+    end, 0, arrow and true or false
   end
   -- The old UIDropDownMenu (clients without the modern one)
   dropdownCount = dropdownCount + 1
@@ -958,7 +974,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     end
     UIDropDownMenu_SetText(dropdown, shownText)
     if #getList() > 0 then UIDropDownMenu_EnableDropDown(dropdown) else UIDropDownMenu_DisableDropDown(dropdown) end
-  end, OLD_DROPDOWN_OFFSET
+  end, OLD_DROPDOWN_OFFSET, false
 end
 
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
