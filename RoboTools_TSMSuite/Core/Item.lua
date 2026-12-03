@@ -53,6 +53,20 @@ function Item.Icon(item)
   if GetItemIcon then return GetItemIcon(item) end
 end
 
+-- The link of the item on the cursor (picked up from a bag, held for a drop), or nil when it holds no item
+---@return string|nil
+function Item.CursorLink()
+  if not GetCursorInfo then return nil end
+  -- (for an item the game gives: "item", its ID, its link)
+  local kind, _, link = GetCursorInfo()
+  return kind == "item" and type(link) == "string" and link or nil
+end
+
+-- Puts what's on the cursor back where it came from (an item goes back to its bag slot)
+function Item.ClearCursor()
+  if ClearCursor then ClearCursor() end
+end
+
 -- The link of the item a tooltip is showing, or nil
 ---@param tooltip GameTooltip
 ---@return string|nil

@@ -32,6 +32,8 @@ local HEADING_GAP = 4 -- under a container's own header, before its sections' la
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
+local GROUPS_WIDTH = 64 -- the Groups button (the bags window)
+local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
@@ -559,15 +561,20 @@ function View:Blocks(order)
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
             folded = true }
         else
-          if unit.container then
+          -- The sections with something to show. A box showing just one, under the box's own name (DNS's box
+          -- with only DNS's own items), is drawn as that one section: one header, not the same name twice.
+          local shownSections = {}
+          for _, sectionKey in ipairs(unit.parts) do
+            if #order[sectionKey] > 0 then shownSections[#shownSections + 1] = M.sectionByKey[sectionKey] end
+          end
+          local asBox = unit.container
+            and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
+          if asBox then
             blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true }
           end
-          for _, sectionKey in ipairs(unit.parts) do
-            if #order[sectionKey] > 0 then
-              local section = M.sectionByKey[sectionKey]
-              blocks[#blocks + 1] = { label = section.label, keys = order[sectionKey], area = "top", unit = unit,
-                small = section.small, plain = unit.container }
-            end
+          for _, section in ipairs(shownSections) do
+            blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
+              small = section.small, plain = asBox }
           end
         end
       end
@@ -772,6 +779,13 @@ function View:RefreshTopRow()
   local buyButton = win.buy
   local canBuy = buyButton ~= nil and M.CanBuyBankTab()
   if buyButton then buyButton:SetShown(canBuy) end
+  -- (the Groups button is there while something offers a groups sidebar; without it Sort sits by the gear)
+  if win.groups then
+    local hasGroupPanel = UI.groupPanel ~= nil
+    win.groups:SetShown(hasGroupPanel)
+    win.sort:ClearAllPoints()
+    win.sort:SetPoint("RIGHT", hasGroupPanel and win.groups or win.settings, "LEFT", -4, 0)
+  end
   win.search:ClearAllPoints()
   win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
@@ -801,6 +815,8 @@ function View:Refresh(sort, fit)
   end
   self.dirty = false
   if sort then M.ClearCache() end
+  -- (opening or sorting: a group made, renamed or moved in TSM since shows up now)
+  if sort or fit then M.GroupsChanged() end
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
   local savedSize = fit and self:SavedSize()
@@ -986,9 +1002,22 @@ function View:CreateTopRow()
   win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenOptions() end))
+  -- Groups (the bags window only): opens the sidebar another part of the Suite offers for your TSM groups
+  -- (Group Picker's: move items between groups, pick which ones show here). Not there while nothing offers one.
+  if not self.spec.bank then
+    win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
+    win.groups:SetText("Groups")
+    win.groups:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+    win.groups:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function()
+      local groupPanel = UI.groupPanel
+      if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
+    end))
+    UI.AddTip(win.groups, "Groups", "Opens your TSM groups beside the bags. Drag an item onto a group to put it " ..
+      "there, and click a group's eye to show it as a section here.", M)
+  end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+  win.sort:SetPoint("RIGHT", win.groups or win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   UI.AddTip(win.sort, "Sort", function()
     local whichBags = view.spec.bank and "bank" or "bags"
@@ -1161,12 +1190,15 @@ function View:Open()
   self:Place()
   -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
   if M.SortMode() == "open" and M.NeedsTidy(self.key) then self:Sort(true) end
+  -- (the bags window is open: another module's side panel can dock on it)
+  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, self.win) end
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
 function View:OnClosed()
   if self.closing then return end
   self.closing = true
+  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, nil) end -- (a side panel docked on it goes with it)
   self.sortWaiting = nil
   if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
     M.StopTidy(self.key)
@@ -1332,15 +1364,9 @@ function M.EnableBags()
     M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
     return
   end
-  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows and,
-  -- if it's showing, the page's Sections list catch up
+  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up
   function M.SectionsChanged()
     M.RefreshAll(true)
-    local page = M.optionsPage
-    if page and page.sectionList and page.outer:IsVisible() then
-      page.sectionList.Refresh()
-      page:Relayout()
-    end
   end
   -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)

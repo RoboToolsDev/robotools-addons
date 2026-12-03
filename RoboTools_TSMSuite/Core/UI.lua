@@ -989,23 +989,27 @@ function UI.AddOptionsGear(toggle, onClick, module)
   return gear
 end
 
--- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
+-- Full width with body shown (the toggle is a tab on the outside of the window's far edge, from the top down,
 -- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
--- < collapses, > expands.
+-- The arrow points the way the window goes: docked on a window's right, < collapses and > expands; docked on
+-- its left (onLeft), it's the other way around and the tab sits on the left edge.
 ---@param window Frame
 ---@param body Frame everything in it but the toggle
 ---@param toggle Button from UI.CollapseToggle
 ---@param collapsed boolean
 ---@param width number
 ---@param stripWidth number
-function UI.ApplyCollapsed(window, body, toggle, collapsed, width, stripWidth)
+---@param onLeft boolean|nil the window sits on the left of what it's docked to
+function UI.ApplyCollapsed(window, body, toggle, collapsed, width, stripWidth, onLeft)
   window:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
-  toggle.glyph:SetText(collapsed and ">" or "<")
+  toggle.glyph:SetText(collapsed == (onLeft and true or false) and "<" or ">")
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT + (toggle.gear and GEAR_ROOM or 0))
   toggle:ClearAllPoints()
   if collapsed then
     toggle:SetPoint("TOP", window, "TOP", 0, 0)
+  elseif onLeft then
+    toggle:SetPoint("TOPRIGHT", window, "TOPLEFT", 0, 0)
   else
     toggle:SetPoint("TOPLEFT", window, "TOPRIGHT", 0, 0)
   end
@@ -1014,15 +1018,53 @@ end
 local DOCK_GAP = 2 -- between a docked window and the window it docks to
 local DOCK_LEVELS_ABOVE = 20 -- frame levels above the target, so the target's own children never cover it
 
--- Dock a frame to the right edge of target, top to bottom, so its height follows target's
+-- Dock a frame to the right edge of target (onLeft: to its left edge), top to bottom, so its height follows
+-- target's
 ---@param frame Frame
 ---@param target Frame
-function UI.DockRight(frame, target)
+---@param onLeft boolean|nil
+function UI.DockRight(frame, target, onLeft)
   frame:ClearAllPoints()
-  frame:SetPoint("TOPLEFT", target, "TOPRIGHT", DOCK_GAP, 0)
-  frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", DOCK_GAP, 0)
+  if onLeft then
+    frame:SetPoint("TOPRIGHT", target, "TOPLEFT", -DOCK_GAP, 0)
+    frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -DOCK_GAP, 0)
+  else
+    frame:SetPoint("TOPLEFT", target, "TOPRIGHT", DOCK_GAP, 0)
+    frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", DOCK_GAP, 0)
+  end
   frame:SetFrameStrata(target:GetFrameStrata())
   frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
+end
+
+-- ============================================================================
+-- Docking on another module's window. Modules never call each other, so the window's module names it here
+-- (UI.SetDockWindow("bags", win) when it opens, nil when it closes) and a module with a side panel for it
+-- asks to hear (UI.OnDockWindow("bags", fn): fn(win) when it opens, fn(nil) when it closes).
+-- ============================================================================
+
+local dockWindows, dockListeners = {}, {} -- name -> the window showing now; name -> { fn, ... }
+
+---@param name string the window's name for docking ("bags")
+---@param win Frame|nil the window that just opened, or nil when it closed
+function UI.SetDockWindow(name, win)
+  if dockWindows[name] == win then return end
+  dockWindows[name] = win
+  for _, listener in ipairs(dockListeners[name] or {}) do listener(win) end
+end
+
+---@param name string
+---@param fn fun(win: Frame|nil)
+function UI.OnDockWindow(name, fn)
+  dockListeners[name] = dockListeners[name] or {}
+  table.insert(dockListeners[name], fn)
+  if dockWindows[name] then fn(dockWindows[name]) end
+end
+
+-- The window open under a docking name right now, or nil
+---@param name string
+---@return Frame|nil
+function UI.DockWindow(name)
+  return dockWindows[name]
 end
 
 -- Run fn every `seconds` while a frame is shown. module + context ("updating the craft list") name it in
@@ -1138,9 +1180,10 @@ end
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
 -- openOptions = fn() (optional: a gear under the < / > that opens the module's options page) }.
--- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
--- collapsed state and opacity. Its width never changes; its corner grip (panel.grip, open only) resizes the TSM
--- window it's docked to (UI.ForwardGrip), and the panel follows that window's height.
+-- panel:Dock(target, onLeft) shows it on target's right edge, or its left one (onLeft; nil hides it);
+-- panel:Layout() re-applies collapsed state and opacity. Its width never changes; its corner grip (panel.grip,
+-- open only) resizes the TSM window it's docked to (UI.ForwardGrip; it only shows on a TSM window), and the
+-- panel follows that window's height.
 -- ============================================================================
 
 local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
@@ -1162,15 +1205,18 @@ function UI.SidePanel(opts)
   -- the window's top-right (those corners square, so they read as one shape) in the same background;
   -- collapsed it sits inside the strip with no background of its own.
   local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
+  -- (the same, mirrored, for a panel docked on the left: its tab is on its left edge)
+  local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
   -- (on the body, so it goes when the panel collapses to its strip)
   panel.grip = UI.ForwardGrip(body, function() return panel.target end,
     { module = opts.module, context = "resizing TSM's window" })
 
   function panel:Layout()
-    local collapsed = opts.collapsed()
-    UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH)
-    UI.WindowBox(win, not collapsed and JOIN_WINDOW or nil)
-    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius, JOIN_TAB)
+    local collapsed, onLeft = opts.collapsed(), panel.onLeft
+    UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
+    UI.WindowBox(win, not collapsed and (onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW) or nil)
+    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
+      onLeft and JOIN_TAB_LEFT or JOIN_TAB)
     panel.grip:Refresh()
   end
 
@@ -1184,11 +1230,11 @@ function UI.SidePanel(opts)
   -- (opts.openOptions: a gear under the < / > opens the module's options page)
   if opts.openOptions then panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module) end
 
-  function panel:Dock(target)
-    panel.target = target
+  function panel:Dock(target, onLeft)
+    panel.target, panel.onLeft = target, onLeft and true or false
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
-      UI.DockRight(win, target)
+      UI.DockRight(win, target, panel.onLeft)
       win:Show()
       panel:Layout()
     else
@@ -1389,7 +1435,10 @@ end
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
 --   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
 --   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does,
---   onOpenTSMGroups = fn() before the TSM Groups button (right of the search box) opens TSM's Groups page }
+--   onOpenTSMGroups = fn() before the TSM Groups button (right of the search box) opens TSM's Groups page,
+--   onDrop = fn(path, link): an item held on the cursor (picked up from a bag) was dropped on a group's row, by
+--     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
+--     rows take no drops. }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
@@ -1409,6 +1458,14 @@ UI.groupToggle = nil
 ---@param toggle table|nil
 function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
+end
+-- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
+-- window can have a button for it without the two calling each other.
+-- UI.SetGroupPanel({ toggle = fn() opens or folds it, module = M }). One at a time; nil = none.
+UI.groupPanel = nil
+---@param groupPanel table|nil
+function UI.SetGroupPanel(groupPanel)
+  UI.groupPanel = groupPanel
 end
 local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
 local TREE_TSM_GROUPS_WIDTH, TREE_BUTTON_GAP = 90, 4 -- the TSM Groups button right of the search box
@@ -1434,6 +1491,15 @@ function UI.GroupTree(parent, opts)
 
   local function Pick(path)
     Core.SafeCall(module, opts.context or "picking a TSM group", opts.onPick, path)
+  end
+  -- An item held on the cursor lands on a group's row: it goes back to its bag slot, and opts.onDrop hears
+  -- which item and which group. Returns whether there was an item to drop.
+  local function Drop(path)
+    local link = opts.onDrop and Core.Item.CursorLink()
+    if not link then return false end
+    Core.Item.ClearCursor()
+    Core.SafeCall(module, "dropping an item on a TSM group", opts.onDrop, path, link)
+    return true
   end
 
   local search = UI.SearchBox(tree, { hint = "Search groups", module = module, context = "searching your groups",
@@ -1504,7 +1570,11 @@ function UI.GroupTree(parent, opts)
     row.text:SetWordWrap(false)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    row:SetScript("OnClick", function(self) Pick(self.node.path) end)
+    -- (a click with an item in hand drops it here; any other click picks the group)
+    row:SetScript("OnClick", function(self)
+      if not Drop(self.node.path) then Pick(self.node.path) end
+    end)
+    row:SetScript("OnReceiveDrag", function(self) Drop(self.node.path) end)
     row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
       local path = self.row.node.path
       tree.collapsed[path] = not tree.collapsed[path] or nil

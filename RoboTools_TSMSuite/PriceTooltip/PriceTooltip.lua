@@ -20,7 +20,7 @@ local TSM = Core.TSM
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
 --     source: any TSM price string (usually one source name)
---     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is 1+)
+--     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is above 0)
 --       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line; other
 --       prices get the same trend against dbhistorical)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
@@ -258,6 +258,8 @@ end
 
 -- Whether TSM has this source right now (the options page marks lines whose source is gone)
 function M.SourceExists(source)
+  local flagKey = TSM.FlagKey(source) -- (a RoboTools flag counts under whichever name TSM has for it)
+  if flagKey then source = TSM.FlagSource(flagKey) end
   return TSM.IsPriceValid(source) and true or false
 end
 
@@ -270,6 +272,9 @@ function M.BuildLines(itemString)
   local priced = {}
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
+    -- (a RoboTools flag's line, saved under its new or its old name, reads the name TSM has for that flag)
+    local flagKey = TSM.FlagKey(source)
+    if flagKey then source = TSM.FlagSource(flagKey) end
     if line.on and source ~= "" and IsValid(source) then
       local value, reference = TSM.PriceValue(source, itemString), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
@@ -288,16 +293,13 @@ end
 -- Which of the guide's flags a priced line is ("ah" / "de" / "vendor"), or nil for any other line
 local function FlagKey(entry)
   if entry.line.format ~= "flag" then return nil end
-  local source = (entry.source or ""):lower()
-  for key, flagSource in pairs(SOURCES) do
-    if source == flagSource then return key end
-  end
+  return TSM.FlagKey(entry.source)
 end
 
--- The player's own flag line for a suggestion, else the default one
+-- The player's own flag line for a suggestion (under the flag's new or old name), else the default one
 local function SuggestionLine(key)
   for _, line in ipairs(M.Lines()) do
-    if line.format == "flag" and strtrim(line.source or ""):lower() == SOURCES[key] then return line end
+    if line.format == "flag" and TSM.FlagKey(line.source) == key then return line end
   end
   return DEFAULT_SUGGESTION_LINES[key]
 end
@@ -311,7 +313,7 @@ function M.LinesForCopy(priced, itemString, isBound)
   local flagged = {}
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
-    if key and entry.value >= 1 then flagged[key] = true end
+    if key and entry.value > 0 then flagged[key] = true end
   end
   if not flagged.de then return priced end -- (the rule only ever changes a DE flag)
   local says = Core.Item.Suggestions(flagged, itemString, isBound)
@@ -319,7 +321,7 @@ function M.LinesForCopy(priced, itemString, isBound)
   local forCopy, deSpot = {}, nil
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
-    if key == "de" and entry.value >= 1 then
+    if key == "de" and entry.value > 0 then
       deSpot = #forCopy + 1
     else
       forCopy[#forCopy + 1] = entry
@@ -327,7 +329,7 @@ function M.LinesForCopy(priced, itemString, isBound)
   end
   for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
     if says[key] and not flagged[key] then
-      table.insert(forCopy, deSpot, { line = SuggestionLine(key), source = SOURCES[key], value = 1 })
+      table.insert(forCopy, deSpot, { line = SuggestionLine(key), source = TSM.FlagSource(key), value = 1 })
       deSpot = deSpot + 1
     end
   end
