@@ -90,14 +90,19 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
+            -- What the flags say, then the core's rule (Core.Item.Suggestions): a DE flag on something that
+            -- can't be disenchanted (an enchanting mat) means the AH tab, the Banker's
+            local raw = { vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag) }
+            for _, kind in ipairs(M.KINDS) do raw[kind.key] = IsFlagged(itemString, flags[kind.key]) end
+            local says = Item.Suggestions(raw, itemString, false) -- (bound items never get here)
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
-              if IsFlagged(itemString, flags[kind.key]) then
+              if says[kind.key] then
                 flagged[kind.key] = true
                 kinds[#kinds + 1] = kind.label
               end
             end
-            local toVendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag)
+            local toVendor = says.vendor
             if toVendor or #kinds > 0 then
               local why, group
               if toVendor then

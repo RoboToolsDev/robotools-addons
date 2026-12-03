@@ -267,6 +267,7 @@ local function CreateWindow()
     width = PANEL_WIDTH,
     collapsed = function() return M.Panel().collapsed end,
     setCollapsed = function(collapsed) M.Panel().collapsed = collapsed end,
+    openSettings = function() M.OpenOptions() end,
   })
   win, body = panel.win, panel.body
 

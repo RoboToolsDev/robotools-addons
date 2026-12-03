@@ -152,7 +152,7 @@ local function AddBlock(tooltip, data)
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
   local isBound = Core.Item.TooltipIsBound(data) -- (a soulbound copy may get Vendor Item for Disenchant)
-  for _, priced in ipairs(M.ForCopy(M.BuildLines(itemString), isBound)) do -- { line, source, value, reference }
+  for _, priced in ipairs(M.ForCopy(M.BuildLines(itemString), itemString, isBound)) do -- { line, source, value, ... }
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
     if text then
