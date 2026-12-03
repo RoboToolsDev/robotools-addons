@@ -33,7 +33,7 @@ local HEADING_GAP = 4 -- under a container's own header, before its sections' la
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
-local GROUPS_WIDTH = 64 -- the Groups button (the bags window)
+local GROUPS_WIDTH = 88 -- the Groups button (the bags window; fits "Close groups")
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -58,15 +58,16 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
 local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.0, 1.4, 1.15
--- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
+-- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
+-- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
-local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
+local RESIZE_MIN_COLUMNS = 8
 local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
 
--- The column count for a window `width` wide (nearest whole column, within the grip's limits)
+-- The column count for a window `width` wide (nearest whole column, at least the grip's least)
 function M.ColumnsFor(width)
   local columns = math.floor((width - WIDTH_BASE) / CELL + 0.5)
-  return math.min(math.max(columns, RESIZE_MIN_COLUMNS), RESIZE_MAX_COLUMNS)
+  return math.max(columns, RESIZE_MIN_COLUMNS)
 end
 
 -- How far a window's shape is from the target, the same either way (twice too wide = twice too tall)
@@ -1047,11 +1048,19 @@ function View:CreateTopRow()
   -- shows here). Not there while nothing offers one.
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
-    win.groups:SetText("Groups")
     win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+    -- (it says what a click does, so it reads as a button: "Open groups" / "Close groups")
+    local function NameGroupsButton()
+      local groupPanel = UI.groupPanel
+      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
+      win.groups:SetText(isOpen and "Close groups" or "Open groups")
+    end
+    NameGroupsButton()
+    win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
     win.groups:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function()
       local groupPanel = UI.groupPanel
       if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
+      NameGroupsButton()
     end))
     UI.AddTip(win.groups, "Groups", "Opens your TSM groups beside the bags. Drag an item onto a group to put it " ..
       "there, and click a group's eye to show it as a section here.", M)

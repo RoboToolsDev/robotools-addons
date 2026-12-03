@@ -177,6 +177,20 @@ function TSM.DB()
   return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
 end
 
+-- Adds a key TSM's saved data doesn't have yet (a new TSM profile's part). While the game runs, TSM locks that
+-- table against new keys ("Attempting to modify a protected table"); changing a key that's there is fine. TSM
+-- reads its saved data only when it loads, so the reload that follows picks it up. A key that's there is left as
+-- it is. true when it was added
+---@param key string
+---@param value any
+---@return boolean
+function TSM.AddSavedKey(key, value)
+  local db = TSM.DB()
+  if not db or type(key) ~= "string" or rawget(db, key) ~= nil then return false end
+  rawset(db, key, value)
+  return true
+end
+
 -- "g@ @<key>": an account-wide key
 ---@param key string
 ---@return string

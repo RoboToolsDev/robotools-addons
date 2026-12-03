@@ -17,8 +17,9 @@ local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
---   schema = 3 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
---     group tree and each group's eye, so the saved sections, containers, order and names are gone)
+--   schema = 4 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
+--     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
+--     install starts with Other on)
 --   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
 --     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
 --     on for a group inside DNS, off for any other.
@@ -56,7 +57,7 @@ local BANK_FOLDED = { quest = true }
 local M = Core:NewModule("TSMBags", {
   title = "RoboTools Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 3,
+  schema = 4,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -100,6 +101,13 @@ local M = Core:NewModule("TSMBags", {
         global.hidden.other = true
       end
       global.customSections, global.containers, global.order, global.labels, global.nextId = nil, nil, nil, nil, nil
+    end,
+    -- 4: a new install starts with Other on after all (Robot's call, 2026-12-03). Anyone whose settings were
+    -- already here keeps Other as they had it.
+    [4] = function(saved, startedAt)
+      if (startedAt or 0) > 0 then return end
+      local global = saved.global
+      if type(global) == "table" and type(global.hidden) == "table" then global.hidden.other = nil end
     end,
   },
   profiles = false,
@@ -456,7 +464,7 @@ end
 
 -- ============================================================================
 -- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections under it,
--- then Quest, Keys and Other. Each is a row with an eye and a name of its own in the groups sidebar, right
+-- then Other, Quest and Keys. Each is a row with an eye and a name of its own in the groups sidebar, right
 -- under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one
 -- place.
 -- ============================================================================
@@ -464,7 +472,7 @@ end
 -- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all three flags.
 local SECTION_ROWS = { { key = SUGGEST.key, depth = 0 } }
 for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
-for _, sectionKey in ipairs({ "quest", "keys", "other" }) do
+for _, sectionKey in ipairs({ "other", "quest", "keys" }) do -- (Other right under Suggest, as in the bags)
   SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
 end
 

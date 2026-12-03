@@ -255,7 +255,7 @@ local function PreparePreferredProfile()
       if field == "operations" and type(db[activeKey]) == "table" then
         for module in pairs(db[activeKey]) do part[module] = {} end
       end
-      db[key] = part
+      TSM.AddSavedKey(key, part)
     end
   end
   return true
