@@ -32,8 +32,8 @@ local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
 local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
-local GROUPS_WIDTH = 80 -- the Groups button (the bags window): its name and the arrow beside it
-local GROUPS_ARROW_GAP = 4 -- between the arrow and the name
+local GROUPS_WIDTH = 92 -- the Groups button (the bags window): its name in the middle, the arrow at one edge
+local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on its side
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -1050,6 +1050,9 @@ function View:CreateTopRow()
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
     win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
     win.groups:SetText("Groups")
+    -- (the name's spot, set once here and never again: the middle of the button, open or shut)
+    win.groups.label:ClearAllPoints()
+    win.groups.label:SetPoint("CENTER", win.groups, "CENTER", 0, 0)
     -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
     -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
     local arrow = win.groups:CreateTexture(nil, "OVERLAY")
@@ -1061,15 +1064,13 @@ function View:CreateTopRow()
       if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
       local pointsLeft = opensLeft ~= isOpen
       UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
-      -- The name stays where it is (the middle of the button), open or shut; only the arrow moves, beside it
-      local label = win.groups.label
-      label:ClearAllPoints()
-      label:SetPoint("CENTER", win.groups, "CENTER", 0, 0)
+      -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
+      -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name
       arrow:ClearAllPoints()
       if pointsLeft then
-        arrow:SetPoint("RIGHT", label, "LEFT", -GROUPS_ARROW_GAP, 0)
+        arrow:SetPoint("LEFT", win.groups, "LEFT", GROUPS_ARROW_EDGE, 0)
       else
-        arrow:SetPoint("LEFT", label, "RIGHT", GROUPS_ARROW_GAP, 0)
+        arrow:SetPoint("RIGHT", win.groups, "RIGHT", -GROUPS_ARROW_EDGE, 0)
       end
     end
     NameGroupsButton()

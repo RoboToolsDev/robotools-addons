@@ -18,6 +18,7 @@ local SIZE = Theme.SIZE
 local bar
 local panel -- the sidebar beside the bags (a UI.SidePanel; made in CreatePanel, below)
 local RedrawOpenPanel -- redraws the sidebar's groups and item when it's open (set with the sidebar, below)
+local isReloading = false -- Confirm & Reload was clicked: whatever closes on the way must keep the waiting moves
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
 -- The pulse around Confirm & Reload: how far it reaches past the button, how faint and how bright it gets, and
@@ -40,7 +41,10 @@ local function AddWaitingControls(frame, reloadFrame, pulseWhole)
   frame.confirm:SetText("Confirm & Reload")
   frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
   -- (reloadFrame = the bar: one of our own frames the reload may hide on its way; the sidebar's foot gives none)
-  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(reloadFrame) end))
+  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function()
+    isReloading = true
+    UI.Reload(reloadFrame)
+  end))
   frame.cancel = UI.Button(frame, buttonWidth)
   frame.cancel:SetText("Cancel moves")
   frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
@@ -368,7 +372,7 @@ local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree (and t
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
-local LIST_TITLE_HEIGHT, LIST_GAP = 18, 6 -- the section list's heading, and the room above the list
+local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
 local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
 local TEXT_POPUP_NAME = "RoboToolsGroupsTextPopup" -- the popup that asks for a name (Esc closes windows by name)
 -- The least height the sidebar needs: its two top lines, a few groups, the section list, the buttons and the
@@ -810,10 +814,18 @@ function M.PanelChanged()
   RefreshBar() -- (the waiting moves change places with it)
 end
 
--- RoboTools Bags' window opened (win) or closed (nil)
+-- RoboTools Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
+-- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
 local function OnBagsWindow(win)
+  local wasClosed = win == nil and dockTarget ~= nil
+  if win then isReloading = false end -- (a reload the game refused doesn't keep the moves safe for ever)
   dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
+  if wasClosed and not isReloading and M.WaitingCount() > 0 then
+    local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
+    M.CancelPending()
+    M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+  end
   M.PanelChanged()
 end
 
@@ -929,19 +941,24 @@ local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
 local compareHider -- the hidden frame
 local compareParents = {} -- name -> the parent a compare tooltip had before, while it's under the hidden frame
 
+-- (It asks the tooltip where it hangs now, never its own notes: the game puts a compare tooltip back under
+-- UIParent each time it places the pair, and a note saying "already hidden" let that one show, bundle 1c step 4.)
 local function SetCompareTooltipsHidden(hidden)
   for _, name in ipairs(COMPARE_TOOLTIPS) do
     local compareTooltip = _G[name]
     if type(compareTooltip) == "table" and compareTooltip.SetParent then
-      if hidden and not compareParents[name] then
+      local isUnderHider = compareHider ~= nil and compareTooltip:GetParent() == compareHider
+      if hidden and not isUnderHider then
         if not compareHider then
           compareHider = CreateFrame("Frame", nil, UIParent)
           compareHider:Hide()
         end
-        compareParents[name] = compareTooltip:GetParent() or UIParent
+        -- (the parent to give back: the game's own, not the hider, if a note of ours is still there)
+        local parent = compareTooltip:GetParent()
+        compareParents[name] = parent ~= compareHider and parent or compareParents[name] or UIParent
         compareTooltip:SetParent(compareHider)
       elseif not hidden and compareParents[name] then
-        compareTooltip:SetParent(compareParents[name])
+        if isUnderHider then compareTooltip:SetParent(compareParents[name]) end
         compareParents[name] = nil
       end
     end
