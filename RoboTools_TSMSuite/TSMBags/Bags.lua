@@ -24,7 +24,9 @@ local TSM, Item = Core.TSM, Core.Item
 --     on for a group inside DNS, off for any other.
 --   global.hidden = { [built-in section key] = true }: built-in sections that are turned off (missing =
 --     none). A turned-off section matches nothing and isn't shown. Equipment's and DNS's are their groups'
---     eyes; the others are the checkboxes on the settings page.
+--     eyes; the others have a row with an eye under the groups in the sidebar (M.SECTION_LIST).
+--   global.names = { [built-in section key, or "actions" for the Suggest box] = name }: the player's names
+--     for those rows (missing = its own name)
 --   global.layoutBefore = { customSections, containers, order, labels, nextId }: the layout from before
 --     schema 3, kept as it was. Nothing reads it.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
@@ -227,14 +229,12 @@ M.SECTIONS = {
   { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
 
--- The parts of the window that aren't groups, each one checkbox on the settings page: the built-in sections
--- it turns on and off together
-M.PARTS = {
-  suggest = { "vendor", "de", "ah" },
-  quest = { "quest" },
-  keys = { "keys" },
-  other = { "other" },
-}
+-- The built-in sections' own names (global.names[key] renames one on screen; its key never changes)
+local DEFAULT_LABELS = {}
+for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
+
+-- The flag sections, in the order their box (Suggest) shows them
+local SUGGEST_SECTIONS = { "vendor", "de", "ah" }
 
 -- Every section that's on (the built-in ones that aren't turned off, then the group sections), by key, and in
 -- the order they're checked. Filled by M.Rebuild, which runs at login, after every change to what's shown, and
@@ -264,6 +264,14 @@ local function Shown()
   if not saved then return {} end
   if type(saved.shown) ~= "table" then saved.shown = {} end
   return saved.shown
+end
+
+-- The player's names for the built-in rows: { [key] = name } (saved; missing = its own name)
+local function Names()
+  local saved = Saved()
+  if not saved then return {} end
+  if type(saved.names) ~= "table" then saved.names = {} end
+  return saved.names
 end
 
 function M.AllSections()
@@ -306,8 +314,9 @@ local function RebuildSections()
     sectionByKey[section.key] = section
     checkOrder[section.index] = section
   end
-  local hidden = Hidden()
+  local hidden, names = Hidden(), Names()
   for _, section in ipairs(M.SECTIONS) do
+    section.label = type(names[section.key]) == "string" and names[section.key] or DEFAULT_LABELS[section.key]
     if not hidden[section.key] then Add(section) end
   end
   -- The group sections, in TSM's tree order (a group right before its subgroups)
@@ -345,7 +354,7 @@ local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
   tip = "Every slot, each in its real bag spot, so nothing shifts when you loot or sell. Items already " ..
     "shown in an open section above are dimmed here." }
 -- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays)
-local SUGGEST = { key = "actions", label = "Suggest", parts = M.PARTS.suggest }
+local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
 local LAST_UNITS = { "other", "quest", "all", "keys" }
 
 local units, unitByKey, unitOfSection = {}, {}, {}
@@ -387,7 +396,9 @@ local function RebuildUnits()
   for _, sectionKey in ipairs(SUGGEST.parts) do
     if sectionByKey[sectionKey] then suggestParts[#suggestParts + 1] = sectionKey end
   end
-  Add({ key = SUGGEST.key, label = SUGGEST.label, parts = suggestParts, container = true })
+  local suggestName = Names()[SUGGEST.key]
+  Add({ key = SUGGEST.key, label = type(suggestName) == "string" and suggestName or SUGGEST.label,
+    parts = suggestParts, container = true })
   for _, key in ipairs(LAST_UNITS) do
     local section = sectionByKey[key]
     if key == ALL_ITEMS.key then
@@ -443,22 +454,77 @@ function M.SetGroupShown(path, on)
   if not M.GroupsChanged() then M.Rebuild() end
 end
 
--- Whether one of the window's parts that isn't a group is shown (a key of M.PARTS: "suggest", "quest", ...):
--- true while any of its sections is on
-function M.IsPartShown(part)
+-- ============================================================================
+-- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections under it,
+-- then Quest, Keys and Other. Each is a row with an eye and a name of its own in the groups sidebar, right
+-- under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one
+-- place.
+-- ============================================================================
+
+-- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all three flags.
+local SECTION_ROWS = { { key = SUGGEST.key, depth = 0 } }
+for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
+for _, sectionKey in ipairs({ "quest", "keys", "other" }) do
+  SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
+end
+
+-- The built-in sections a row's eye turns on and off: its own, or all three flags' for Suggest's row
+local function SectionsOfRow(key)
+  return key == SUGGEST.key and SUGGEST_SECTIONS or { key }
+end
+
+-- Whether a row is shown in the bags (Suggest: while any of its flags is)
+function M.IsRowShown(key)
   local hidden = Hidden()
-  for _, sectionKey in ipairs(M.PARTS[part] or {}) do
+  for _, sectionKey in ipairs(SectionsOfRow(key)) do
     if not hidden[sectionKey] then return true end
   end
   return false
 end
 
--- Turns one of those parts on or off (all its sections together)
-function M.SetPartShown(part, on)
+-- Turns a row on or off (Suggest: its three flags together)
+function M.SetRowShown(key, on)
   local hidden = Hidden()
-  for _, sectionKey in ipairs(M.PARTS[part] or {}) do hidden[sectionKey] = not on or nil end
+  for _, sectionKey in ipairs(SectionsOfRow(key)) do hidden[sectionKey] = not on or nil end
   M.Rebuild()
 end
+
+-- A row's name on screen: the player's, else its own
+function M.RowName(key)
+  local name = Names()[key]
+  if type(name) == "string" then return name end
+  return key == SUGGEST.key and SUGGEST.label or DEFAULT_LABELS[key]
+end
+
+-- Renames a row (an empty name, or its own name, puts its own back). Returns false for a key that isn't a row.
+function M.RenameRow(key, name)
+  local ownName = key == SUGGEST.key and SUGGEST.label or DEFAULT_LABELS[key]
+  if not ownName then return false end
+  name = type(name) == "string" and strtrim(name) or ""
+  Names()[key] = (name ~= "" and name ~= ownName) and name or nil
+  M.Rebuild()
+  return true
+end
+
+M.SECTION_LIST = {
+  module = M,
+  title = "Also in your bags",
+  rows = function()
+    local rows = {}
+    for index, row in ipairs(SECTION_ROWS) do
+      rows[index] = { key = row.key, depth = row.depth, label = M.RowName(row.key), isOn = M.IsRowShown(row.key) }
+    end
+    return rows
+  end,
+  set = function(key, on)
+    M.SetRowShown(key, on)
+    M.SectionsChanged()
+  end,
+  rename = function(key, name)
+    M.RenameRow(key, name)
+    M.SectionsChanged()
+  end,
+}
 
 -- The units, top to bottom
 function M.Units()
@@ -1165,6 +1231,7 @@ function M:OnEnable()
   M.CreateOptions()
   M.EnableBags()
   -- An item's group changed inside the Suite (a Group Picker move, waiting for a reload): it shows in its new
-  -- section right away. Nothing re-sorts: the item takes an open square there, and leaves one where it was.
-  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(false) end))
+  -- section right away. The sections are packed again, so no empty square is left where it was (the player
+  -- moved it on purpose; nothing in the real bags moves).
+  TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
 end

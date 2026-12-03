@@ -272,12 +272,14 @@ local EXTRABOLD = "Montserrat\\Montserrat-ExtraBold.ttf"
 local NUMBERS = "Roboto\\Roboto-Medium.ttf"
 -- role -> TSM's font file and size (TSM's name for that text style in the comment), the color role it's
 -- drawn in, and the Blizzard font used if TSM's file can't be loaded
----@alias RoboTools.TextRole "title"|"header"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
+---@alias RoboTools.TextRole "title"|"header"|"subheader"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
 local TEXT_ROLES = {
   -- body/medium/small
   title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },
   -- body/medium/x-small
   header = { file = SEMIBOLD, size = 11, color = "accent", fallback = "GameFontNormalSmall" },
+  -- a name under a header (a section inside its box in the bags): as bold as the header, in the text color
+  subheader = { file = SEMIBOLD, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
   -- body/regular/x-small
   text = { file = MEDIUM, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
   dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },

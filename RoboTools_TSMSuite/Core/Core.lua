@@ -545,6 +545,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     root.modules = root.modules or {}
     Core.root = root
     Core.Errors.Flush() -- anything caught before the saved settings were ready
+    Core.Errors.WatchGameErrors() -- errors the game shows that never came through our own capture
     -- 1. Every module's settings, in load order, so an earlier module (the Suite) can prepare later
     --    modules' settings in M:OnSettingsLoaded
     for _, M in ipairs(Core.moduleOrder) do
