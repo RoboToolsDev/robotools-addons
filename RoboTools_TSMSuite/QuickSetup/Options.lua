@@ -233,8 +233,9 @@ local function AddShareAndBackupSections(page, anchor)
   local profileLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, "TSM profile", "Every character on your account switches to this TSM profile when " ..
-    "it logs in, so they all see the same groups and operations.\n" ..
+  page:TipOver(profileLabel, "TSM profile", "Every character on your account switches to this TSM profile once, " ..
+    "the next time it logs in, so they all see the same groups and operations.\n" ..
+    "A profile you pick in TSM after that stays. Pick here again to move everyone back.\n" ..
     "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")
   -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
   local profileDropdown, refreshProfile, profileOffset =Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,

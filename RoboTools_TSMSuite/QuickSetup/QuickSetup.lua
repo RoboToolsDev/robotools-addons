@@ -27,6 +27,11 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
 --     setup was applied before this existed, login takes the profile of the newest automatic backup (Apply makes
 --     one first, in the profile it applies to). (A new key with no default: no schema bump.)
+--   global.profilePick = how many times the account profile was picked (Apply, an import, the page's dropdown);
+--     missing = 1 (an account profile from before this existed counts as one pick)
+--   global.pickApplied = { [character key] = the pick it was last put on the account profile for }: each
+--     character is moved over once per pick, so a profile the player picks in TSM afterwards stays (#85).
+--     (New keys with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
@@ -523,7 +528,7 @@ function M.Apply(snapshot)
   local report = { what = "applied", label = label, skipped = {} }
   Write(snapshot, true, report)
   if isPreferred then M.db.global.applied = { date = snapshot.date, at = time and time() or 0 } end
-  M.db.global.accountProfile = M.Profile() -- every character on the account follows this profile from now on
+  M.SetAccountProfile(M.Profile()) -- every character on the account moves to this profile, once
   M.db.global.report = report
   return true
 end
@@ -575,9 +580,24 @@ function M.AccountProfile()
   return type(name) == "string" and name ~= "" and name or nil
 end
 
--- Sets it (nil or "" = each character keeps its own, remembered as picked so login never fills it in)
+-- Which pick of the account profile this is (see global.profilePick)
+local function ProfilePick()
+  return tonumber(M.db.global.profilePick) or 1
+end
+
+-- character key -> the pick it was last put on the account profile for
+local function PicksApplied()
+  local global = M.db.global
+  if type(global.pickApplied) ~= "table" then global.pickApplied = {} end
+  return global.pickApplied
+end
+
+-- Sets it (nil or "" = each character keeps its own, remembered as picked so login never fills it in). A
+-- profile is a new pick: every character moves to it once, the next time it logs in.
 function M.SetAccountProfile(name)
-  M.db.global.accountProfile = type(name) == "string" and name ~= "" and name or false
+  local profile = type(name) == "string" and name ~= "" and name or false
+  M.db.global.accountProfile = profile
+  if profile then M.db.global.profilePick = ProfilePick() + 1 end
 end
 
 -- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
@@ -594,14 +614,21 @@ function M.AdoptAccountProfile()
   end
 end
 
--- Puts this character on the account's TSM profile when it's on another one, saying so in one line.
--- Returns what happened: "off" / "same" / "switched" / "missing" (the profile was renamed or deleted) / "failed"
+-- Puts this character on the account's TSM profile when it's on another one, saying so in one line. Once per
+-- pick: a character already moved over for this pick stays on whatever profile the player picked in TSM since.
+-- Returns what happened: "off" / "same" / "kept" (the player's own pick in TSM) / "switched" / "missing" (the
+-- profile was renamed or deleted) / "failed"
 function M.KeepAccountProfile()
   local accountProfile = M.AccountProfile()
   if not accountProfile then return "off" end
   local current = M.Profile()
   if not current then return "failed" end -- (TSM isn't loaded)
-  if current == accountProfile then return "same" end
+  local character, pick, picksApplied = Core.CharacterKey(), ProfilePick(), PicksApplied()
+  if current == accountProfile then
+    picksApplied[character] = pick
+    return "same"
+  end
+  if (tonumber(picksApplied[character]) or 0) >= pick then return "kept" end
   local exists = false
   for _, name in ipairs(TSM.Profiles()) do
     if name == accountProfile then exists = true break end
@@ -616,6 +643,7 @@ function M.KeepAccountProfile()
     M:Print(("Couldn't switch TSM to profile \"%s\": %s"):format(accountProfile, tostring(why)))
     return "failed"
   end
+  picksApplied[character] = pick
   M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
   return "switched"
 end
