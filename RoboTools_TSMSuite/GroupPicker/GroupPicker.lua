@@ -28,6 +28,9 @@ local TSM = Core.TSM
 --   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
 --     shows in the middle of the screen, or in the sidebar's foot while that's open.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
+--   global.panelSplit = the group tree's share (0 to 1) of the room it shares with the rows under it, where the
+--     player dragged the line between them (missing = the rows get all the room they need). Added without a
+--     schema bump: nothing old to change, and an older version just ignores it.
 --   global.newGroups = { [group path] = rev }: groups made here ("+ New group") that TSM doesn't have yet.
 --     They're written to TSM's saved groups as the UI reloads or the game closes, never before (TSM can't
 --     take a new group mid-session), and the list is emptied at the next login. rev = how many group moves
