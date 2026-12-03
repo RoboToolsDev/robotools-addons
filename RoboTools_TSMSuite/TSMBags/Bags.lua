@@ -651,7 +651,7 @@ M.GROUP_TOGGLE = {
 -- this)
 function M.SectionsChanged() end
 
--- The flag sources a section needs that TSM doesn't have: { "rtpostauction", ... }
+-- The flag sources a section needs that TSM doesn't have: { "rtauction", ... }
 function M.MissingSources()
   local missing = {}
   for _, section in ipairs(sections) do -- (not the ones turned off)

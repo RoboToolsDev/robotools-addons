@@ -15,7 +15,7 @@ Config.TITLE = "RoboTools TSM Suite"
 -- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: every
 -- module asks Core.TSM (TSM.Flags, TSM.FlagSource), which also knows the names below.
 Config.SOURCES = {
-  ah = "rtpostauction",
+  ah = "rtauction",
   de = "rtdisenchant",
   vendor = "rtvendor",
 }
