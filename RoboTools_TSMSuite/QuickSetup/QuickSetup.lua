@@ -30,7 +30,7 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.profilePick = how many times the account profile was picked (Apply, an import, the page's dropdown);
 --     missing = 1 (an account profile from before this existed counts as one pick)
 --   global.pickApplied = { [character key] = the pick it was last put on the account profile for }: each
---     character is moved over once per pick, so a profile the player picks in TSM afterwards stays (#85).
+--     character is moved over once per pick, so a profile the player picks in TSM afterwards stays.
 --     (New keys with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
