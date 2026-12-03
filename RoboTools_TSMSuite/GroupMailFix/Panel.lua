@@ -52,7 +52,8 @@ M.frames = {}
 UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send Mail to is not an alt on this " ..
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
-  end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours" })
+  end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours",
+    window = function() return win end })
 
 -- TSM's mail got stuck (TSMMailStuckLook above): a popup of its own says so and offers the reload (Accept
 -- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
@@ -61,7 +62,8 @@ local TSM_STUCK_POPUP = "ROBOTOOLS_GMF_TSM_MAIL_STUCK"
 UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead." ..
   "\n\nReload UI now to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's " ..
   "mail together. Close Options first to avoid it.)", function() UI.Reload() end,
-  { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail" })
+  { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail",
+    window = function() return win end })
 
 -- The scan gives one entry per stack; the lists show one line per item:
 -- { item, link, count = every stack added up, why, group, kinds }, in bag order

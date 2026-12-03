@@ -33,7 +33,9 @@ local HEADING_GAP = 4 -- under a container's own header, before its sections' la
 local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
-local GROUPS_WIDTH = 88 -- the Groups button (the bags window; fits "Close groups")
+local GROUPS_WIDTH = 80 -- the Groups button (the bags window): its name and the arrow beside it
+local GROUPS_ARROW_INSET = 6 -- the arrow, in from the button's edge
+local GROUPS_LABEL_SHIFT = 7 -- the name, moved over from the middle to make room for the arrow
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -1049,11 +1051,24 @@ function View:CreateTopRow()
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
     win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
-    -- (it says what a click does, so it reads as a button: "Open groups" / "Close groups")
+    win.groups:SetText("Groups")
+    -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
+    -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
+    local arrow = win.groups:CreateTexture(nil, "OVERLAY")
+    win.groups.arrow = arrow
     local function NameGroupsButton()
       local groupPanel = UI.groupPanel
-      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
-      win.groups:SetText(isOpen and "Close groups" or "Open groups")
+      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+      local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
+      if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
+      local pointsLeft = opensLeft ~= isOpen
+      UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
+      arrow:ClearAllPoints()
+      arrow:SetPoint(pointsLeft and "LEFT" or "RIGHT", win.groups, pointsLeft and "LEFT" or "RIGHT",
+        pointsLeft and GROUPS_ARROW_INSET or -GROUPS_ARROW_INSET, 0)
+      local label = win.groups.label
+      label:ClearAllPoints()
+      label:SetPoint("CENTER", win.groups, "CENTER", (pointsLeft and 1 or -1) * GROUPS_LABEL_SHIFT, 0)
     end
     NameGroupsButton()
     win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
@@ -1062,8 +1077,8 @@ function View:CreateTopRow()
       if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
       NameGroupsButton()
     end))
-    UI.AddTip(win.groups, "Groups", "Opens your TSM groups beside the bags. Drag an item onto a group to put it " ..
-      "there, and click a group's eye to show it as a section here.", M)
+    UI.AddTip(win.groups, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
+      "to put it there, and click a group's eye to show it as a section here.", M)
   end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
