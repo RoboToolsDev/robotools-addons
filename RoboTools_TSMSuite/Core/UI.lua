@@ -267,7 +267,7 @@ function UI.Box(frame, alpha, fill, edge, radius, square)
   if not frame.SetBackdrop then return end
   if edge == nil then edge = "border" end
   local box = {
-    alpha = alpha, fill = fill or "bg", edge = edge or nil, radius = radius or SIZE.radius, square = square,
+    alpha = alpha, fill = fill or "background", edge = edge or nil, radius = radius or SIZE.radius, square = square,
   }
   Theme.boxes[frame] = box
   ApplyBox(frame, box)
@@ -279,19 +279,19 @@ end
 ---@param frame Frame
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
-  UI.Box(frame, UI.Opacity(), "bg", false, SIZE.windowRadius, square)
+  UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
 end
 
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
 ---@param frame Frame
 function UI.PopupBox(frame)
-  UI.Box(frame, Theme.POPUP_ALPHA, "bg", "border", SIZE.windowRadius)
+  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
 end
 
 -- A menu that drops out of a control: like a popup, with a control's smaller corners
 ---@param frame Frame
 function UI.MenuBox(frame)
-  UI.Box(frame, Theme.POPUP_ALPHA, "bg", "border", SIZE.radius)
+  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.radius)
 end
 
 -- An input (a search box, the box around editable text): the control color, outlined
@@ -1170,7 +1170,7 @@ function UI.SidePanel(opts)
     local collapsed = opts.collapsed()
     UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH)
     UI.WindowBox(win, not collapsed and JOIN_WINDOW or nil)
-    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "bg", false, SIZE.windowRadius, JOIN_TAB)
+    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius, JOIN_TAB)
     panel.grip:Refresh()
   end
 
