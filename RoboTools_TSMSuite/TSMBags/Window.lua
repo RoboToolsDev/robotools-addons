@@ -3,8 +3,9 @@
 -- sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items (every slot,
 -- sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. Its corner grip makes it wider in whole columns and taller or shorter; once dragged, it
--- keeps that size (a right-click on the grip goes back to sizing itself).
+-- sections scroll. It sizes itself a little wider than tall (M.PickColumns). Its corner grip makes it wider in
+-- whole columns and taller or shorter; once dragged, it keeps that size (a right-click on the grip goes back
+-- to sizing itself).
 -- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
 -- banker's window. Neither does anything while another bag addon is on.
 
@@ -50,9 +51,13 @@ local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the rea
 local DARK_ALPHA = 0.3 -- a darkened square (a search miss, or an item on show in a section above)
 local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count, like the game's own bags
 
--- A window's width comes from its slot count: the column count (12-16) that fills All items' rows best
--- (fewest open spots in the last row; ties go wider, so it's less tall). Set when the window opens.
-local MIN_COLUMNS, MAX_COLUMNS = 12, 16
+-- A window's width, when nobody dragged one: the column count (AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS) whose
+-- whole window (top and bottom rows, every section, not just the slots) comes out closest to TARGET_ASPECT
+-- (width : height, a little wider than tall). A shape that would be taller than the screen allows (and so
+-- scroll) loses to any that fits; fewest open spots in Full Inventory's last row breaks a tie. Set when the
+-- window opens.
+local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
+local TARGET_ASPECT = 1.15
 -- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
 local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
@@ -64,15 +69,41 @@ function M.ColumnsFor(width)
   return math.min(math.max(columns, RESIZE_MIN_COLUMNS), RESIZE_MAX_COLUMNS)
 end
 
-function M.BestColumns(slotCount)
-  local best, bestOpenSpots
-  for columns = MIN_COLUMNS, MAX_COLUMNS do
-    local openSpots = (columns - slotCount % columns) % columns -- empty squares left in the last row
-    if not best or openSpots < bestOpenSpots or (openSpots == bestOpenSpots and columns > best) then
-      best, bestOpenSpots = columns, openSpots
+-- How far a window's shape is from the target, the same either way (twice too wide = twice too tall)
+local function ShapeMiss(width, height)
+  return math.abs(math.log(width / height / TARGET_ASPECT))
+end
+
+-- The column count a window opens at. slotCount = Full Inventory's squares; heightFor(columns) = how tall the
+-- whole window would be at that width with everything shown (laid out for real: sections wrap differently at
+-- every width); maxHeight = the most the screen allows.
+---@param slotCount number
+---@param heightFor fun(columns: number): number
+---@param maxHeight number
+---@return number columns
+function M.PickColumns(slotCount, heightFor, maxHeight)
+  local best -- { columns, fits, miss, height, openSpots }
+  for columns = AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS do
+    local height = heightFor(columns)
+    local fits = height <= maxHeight
+    local candidate = { columns = columns, fits = fits, height = height,
+      miss = ShapeMiss(WIDTH_BASE + columns * CELL, math.min(height, maxHeight)),
+      openSpots = (columns - slotCount % columns) % columns } -- (empty squares left in the last row)
+    local better
+    if not best then
+      better = true
+    elseif candidate.fits ~= best.fits then
+      better = candidate.fits
+    elseif not candidate.fits then -- (neither fits: the one that scrolls least)
+      better = candidate.height < best.height
+    elseif candidate.miss ~= best.miss then
+      better = candidate.miss < best.miss
+    else
+      better = candidate.openSpots < best.openSpots
     end
+    if better then best = candidate end
   end
-  return best
+  return best.columns
 end
 
 -- Blizzard's item buttons differ between clients: these call a method / a global function only where the
@@ -820,10 +851,19 @@ function View:Refresh(sort, fit)
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
   local savedSize = fit and self:SavedSize()
-  if fit then
-    self:SetWindowColumns(savedSize and M.ColumnsFor(savedSize.width) or M.BestColumns(#scan.all))
-  end
+  if savedSize then self:SetWindowColumns(M.ColumnsFor(savedSize.width)) end
   local order = M.Arrange(self, scan, sort)
+  -- (as tall as the screen lets a window that sizes itself be: 80% of it)
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  local maxHeight = screenHeight * MAX_SCREEN_SHARE
+  if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
+  if fit and not savedSize then -- its width from its shape: laid out at each width it could have, then picked
+    local view = self
+    self:SetWindowColumns(M.PickColumns(#scan.all, function(columns)
+      view:SetWindowColumns(columns)
+      return TOP_BAND + view:Layout(scan, order) + BOTTOM_BAND
+    end, maxHeight))
+  end
   local contentHeight = self:Layout(scan, order)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- its top edge staying where it is
@@ -831,9 +871,6 @@ function View:Refresh(sort, fit)
     if savedSize then
       win:SetHeight(math.max(savedSize.height, MIN_HEIGHT))
     else -- as tall as what's shown, up to 80% of the screen
-      local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-      local maxHeight = screenHeight * MAX_SCREEN_SHARE
-      if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
       win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
     end
   end
