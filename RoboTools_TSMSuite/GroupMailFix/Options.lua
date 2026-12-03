@@ -33,24 +33,21 @@ S.AddCommand("status", M, "Group Mail Fix: show who gets your mail (Banker, Dise
   PrintStatus)
 S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
 
--- Getting started step on the Suite page: done once this realm + faction's profile has an alt, or the player
--- said nobody gets their mail (skipped the step below)
-S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) or M.SaidNoAlts() end,
+-- Getting started step on the Suite page: done once this realm + faction's profile has an alt
+S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2)
 
 -- First-run setup, step 2: who gets the mail. The button opens this page, the one page that shows its
--- settings during this step; the step is done once a Banker or Disenchanter is set. Skip means nobody: no
--- Banker or Disenchanter is asked for after that (M.SaidNoAlts).
+-- settings during this step; the step is done once a Banker or Disenchanter is set.
 S.AddSetupGateStep(M, {
-  key = M.SETUP_STEP, order = 2,
+  key = "mail", order = 2,
   title = "Who gets your mail?",
   yes = "Open Group Mail Fix settings", no = "Skip",
   isOpen = function() return not M.IsSetUp(M.db.profile) end,
   text = function()
     return "Group Mail Fix mails your flagged items in one click: auction items to your Banker, gear to " ..
       "disenchant to your Disenchanter.\n\nSet them on Group Mail Fix's page: pick one of your characters or " ..
-      "type a name. Any character works, even your main.\n\nNo bank alt? Skip: nothing asks again, and the " ..
-      "mailbox only shows a tab for someone you set later."
+      "type a name. Any character works, even your main."
   end,
   onYes = function() if page then page:Open() end end,
   page = function() return page end,
@@ -148,7 +145,7 @@ function M.CreateOptions()
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(description, "", "GameFontNormal", -8)
   page:Loader(function()
-    setupBanner:SetText((M.IsSetUp(M.db.profile) or M.SaidNoAlts()) and "" or
+    setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
   end)
 
