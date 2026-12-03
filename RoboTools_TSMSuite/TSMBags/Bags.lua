@@ -861,10 +861,14 @@ function M.AddContainer(label)
   return key
 end
 
+-- Renames a container; an empty name puts its default back (the built-in one's own name, else "Container")
 function M.RenameContainer(key, label)
   local container = FindByKey(M.Containers(), key)
+  if not container then return false end
   label = Trimmed(label)
-  if not container or label == "" then return false end
+  if label == "" then
+    label = key == FLAGS_CONTAINER.key and FLAGS_CONTAINER.label or nil -- (nil shows as "Container")
+  end
   container.label = label
   M.Rebuild()
   return true
