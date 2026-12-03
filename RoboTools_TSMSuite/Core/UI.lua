@@ -1344,22 +1344,15 @@ end
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup") }.
--- It opens next to the mouse (the game puts its popups at the top of the screen, where they're easy to
--- miss), just under it, so a second click on the same spot doesn't land on its buttons, and kept on screen.
+-- It opens in the middle of the screen (the game puts its popups at the top, where they're easy to miss).
 -- ============================================================================
 
-local CURSOR_GAP = 16 -- how far under the mouse a popup's top edge sits
-
--- Puts a frame just under the mouse, kept on screen
+-- Puts a frame in the middle of the screen
 ---@param frame Frame
-function UI.PlaceAtCursor(frame)
-  if not (GetCursorPosition and frame and frame.SetPoint) then return end
-  local x, y = GetCursorPosition()
-  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-  if type(x) ~= "number" or type(y) ~= "number" or scale <= 0 then return end
+function UI.PlaceAtCenter(frame)
+  if not (frame and frame.SetPoint) then return end
   frame:ClearAllPoints()
-  frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / scale, y / scale - CURSOR_GAP)
-  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 end
 
 ---@param name string the popup's key in StaticPopupDialogs
@@ -1374,7 +1367,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
     OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup by the mouse", UI.PlaceAtCursor, popup)
+      Core.SafeCall(opts.module, "opening a popup mid-screen", UI.PlaceAtCenter, popup)
     end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
@@ -1625,7 +1618,8 @@ function UI.SetGroupToggle(toggle)
 end
 -- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
--- UI.SetGroupPanel({ toggle = fn() opens or folds it, module = M }). One at a time; nil = none.
+-- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now, module = M }).
+-- One at a time; nil = none.
 UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
