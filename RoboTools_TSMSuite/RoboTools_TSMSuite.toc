@@ -6,12 +6,15 @@
 ## RequiredDeps: TradeSkillMaster
 ## OptionalDeps: TradeSkillMaster_AppHelper
 ## SavedVariables: RoboTools_TSMSuiteDB
+## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## X-License: MIT
 ## X-Curse-Project-ID: 1845835
 
 Core\Core.lua
 Core\Config.lua
 Core\Errors.lua
 Core\TSM.lua
+Core\Item.lua
 Core\Theme.lua
 Core\UI.lua
 Core\Options.lua
