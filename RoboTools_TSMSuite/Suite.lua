@@ -118,6 +118,13 @@ function S.AddSetupGateStep(M, step)
   table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
 end
 
+-- Whether the player answered No to a first-run step (its key): a module can take that as an answer (Group
+-- Mail Fix: "nobody gets my mail")
+function S.WasSetupStepSkipped(key)
+  local saved = S.db and S.db.global
+  return type(saved) == "table" and type(saved.setupSkipped) == "table" and saved.setupSkipped[key] == true
+end
+
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
 -- "Group Mail Fix status"; fn does it), so the Suite's code never calls into a module.
 function S.SetMinimapAction(M, label, fn)

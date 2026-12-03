@@ -1311,7 +1311,23 @@ end
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup") }.
+-- It opens next to the mouse (the game puts its popups at the top of the screen, where they're easy to
+-- miss), just under it, so a second click on the same spot doesn't land on its buttons, and kept on screen.
 -- ============================================================================
+
+local CURSOR_GAP = 16 -- how far under the mouse a popup's top edge sits
+
+-- Puts a frame just under the mouse, kept on screen
+---@param frame Frame
+function UI.PlaceAtCursor(frame)
+  if not (GetCursorPosition and frame and frame.SetPoint) then return end
+  local x, y = GetCursorPosition()
+  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  if type(x) ~= "number" or type(y) ~= "number" or scale <= 0 then return end
+  frame:ClearAllPoints()
+  frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / scale, y / scale - CURSOR_GAP)
+  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+end
 
 ---@param name string the popup's key in StaticPopupDialogs
 ---@param text string
@@ -1324,6 +1340,9 @@ function UI.Confirm(name, text, onAccept, opts)
   StaticPopupDialogs[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
+    OnShow = function(popup)
+      Core.SafeCall(opts.module, "opening a popup by the mouse", UI.PlaceAtCursor, popup)
+    end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -1902,8 +1921,8 @@ end
 
 -- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... };
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
--- onSelect. The tabs share the bar's width evenly; anchor the bar's left and right edges.
--- module = M, for error messages.
+-- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
+-- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
 local TAB_GAP = 2 -- between two tabs
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 ---@param parent Frame
@@ -1939,18 +1958,30 @@ function UI.TabBar(parent, tabs, onSelect, module)
     end)
     bar.buttons[index] = button
   end
-  -- The tabs share the bar's width evenly, TAB_GAP apart
+  -- The shown tabs share the bar's width evenly, TAB_GAP apart (bar.shownTabs = their keys; nil = all)
   local function PlaceTabs()
-    local barWidth, tabCount = bar:GetWidth(), #tabs
-    if type(barWidth) ~= "number" or barWidth <= 0 then return end
+    local shownButtons = {}
+    for _, button in ipairs(bar.buttons) do
+      local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
+      button:SetShown(isShown)
+      if isShown then shownButtons[#shownButtons + 1] = button end
+    end
+    local barWidth, tabCount = bar:GetWidth(), #shownButtons
+    if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
     local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
-    for index, button in ipairs(bar.buttons) do
+    for index, button in ipairs(shownButtons) do
       button:ClearAllPoints()
       button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
       button:SetWidth(tabWidth)
     end
   end
   bar:SetScript("OnSizeChanged", PlaceTabs)
+
+  ---@param shownKeys table<string, boolean>|nil
+  function bar:SetShownTabs(shownKeys)
+    self.shownTabs = shownKeys
+    PlaceTabs()
+  end
 
   function bar:Select(key)
     PlaceTabs() -- in case the bar got its width before OnSizeChanged was hooked
