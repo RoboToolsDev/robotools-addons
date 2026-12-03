@@ -69,8 +69,9 @@ local function WaitingChanged()
 end
 
 -- ============================================================================
--- New groups: "+ New group" in the sidebar makes a group inside DNS (the guide's keep-it group, where a player's
--- own groups grow). TSM can't take a new group mid-session, so it waits like a move does: the Suite shows it
+-- New groups: "+ New group" in the sidebar makes a group inside the group picked in the tree, or inside DNS (the
+-- guide's keep-it group, where a player's own groups grow) when none is. TSM can't take a new group mid-session,
+-- so it waits like a move does: the Suite shows it
 -- right away (the core knows: TSM.SetWaitingGroupPaths), and it's written to TSM's saved groups as the UI
 -- reloads or the game closes (PLAYER_LOGOUT), starting with its parent group's operations, like a group made
 -- on TSM's own Groups page.
@@ -79,15 +80,28 @@ end
 local NEW_GROUP_PARENT = Core.Config.DNS_GROUP
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
--- A new group inside DNS, waiting for the reload. name = its name, or several with > between them for a group
--- inside a group ("Food > Fish"; the ones above it are made too). Returns its path, or nil + why not.
-function M.NewGroup(name)
-  local levels = { NEW_GROUP_PARENT }
+-- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else DNS
+---@param parent string|nil
+---@return string
+function M.NewGroupParent(parent)
+  if type(parent) == "string" and #TSM.GroupLevels(parent) > 0 and TSM.GroupExists(parent) then return parent end
+  return NEW_GROUP_PARENT
+end
+
+-- A new group inside `parent` (DNS when left out), waiting for the reload. name = its name, or several with >
+-- between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its path, or
+-- nil + why not.
+---@param name string
+---@param parent string|nil
+---@return string|nil path, string|nil why
+function M.NewGroup(name, parent)
+  local levels = TSM.GroupLevels(M.NewGroupParent(parent))
+  local parentDepth = #levels
   for level in (type(name) == "string" and name or ""):gmatch("[^" .. NAME_SEPARATOR .. "]+") do
     level = strtrim(level)
     if level ~= "" then levels[#levels + 1] = level end
   end
-  if #levels == 1 then return nil, "A group needs a name." end
+  if #levels == parentDepth then return nil, "A group needs a name." end
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
   -- (TSM's own separator can't be part of a name: it would be read as another level)
   if #TSM.GroupLevels(path) ~= #levels then return nil, "A group's name can't have a ` in it." end

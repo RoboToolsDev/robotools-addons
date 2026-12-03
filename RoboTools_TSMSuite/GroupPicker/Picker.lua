@@ -400,16 +400,24 @@ local function AskSectionName(key, label)
   end)
 end
 
+-- The group "+ New group" makes its group inside: the item's group while the sidebar is on an item, else the
+-- group picked in the tree with a click, else DNS
+local function NewGroupParent()
+  local picked = panel and ((panel.itemString and panel.current) or panel.selected)
+  return M.NewGroupParent(picked)
+end
+
 -- "+ New group": asks for its name the same way
 local function AskNewGroupName()
-  AskText(("New group inside %s (Food > Fish makes a group inside a group)"):format(Core.Config.DNS_GROUP), "",
-    function(name) M.CreateNewGroup(name) end)
+  local parent = NewGroupParent()
+  AskText(("New group inside %s"):format(M.FormatPath(parent)), "", function(name) M.CreateNewGroup(name, parent) end)
 end
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
 local function RefreshPanelItem()
   local hasItem = panel.itemString ~= nil
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
+  if hasItem then panel.selected = nil end -- (an item picked: its own group is what a new group goes in)
   panel.icon:SetShown(hasItem)
   panel.title:ClearAllPoints()
   if hasItem then
@@ -463,7 +471,7 @@ end
 local function OpenPanelTree()
   RefreshPanelItem()
   panel.sectionList.Refresh()
-  panel.tree:Open(panel.current)
+  panel.tree:Open(panel.current or panel.selected)
   LayoutPanel()
 end
 
@@ -471,13 +479,20 @@ RedrawOpenPanel = function()
   if panel and PanelIsOpen() then OpenPanelTree() end
 end
 
--- "+ New group": makes a group inside DNS (it waits for the reload, like a move) and, when the sidebar is on
--- an item, puts that item in it. Says why in chat when the name won't do. Returns the new group's path, or nil.
-function M.CreateNewGroup(name)
-  local path, why = M.NewGroup(name)
+-- "+ New group": makes a group inside `parent` (DNS when left out; it waits for the reload, like a move) and,
+-- when the sidebar is on an item, puts that item in it. Its eye is on, so it shows in the bags wherever it is.
+-- Says why in chat when the name won't do. Returns the new group's path, or nil.
+function M.CreateNewGroup(name, parent)
+  local path, why = M.NewGroup(name, parent)
   if not path then
     M:Print(why)
     return nil
+  end
+  local toggle = UI.groupToggle
+  if toggle then
+    Core.SafeCall(toggle.module, "showing a new group in your bags", function()
+      if not toggle.isOn(path) then toggle.set(path, true) end
+    end)
   end
   if panel and PanelIsOpen() then
     panel.tree:Open(path) -- (your groups again, the new one's branch open)
@@ -606,12 +621,18 @@ local function CreatePanel()
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
     -- A click on a group moves the item the sidebar is working on (a click on the group it's in takes it
-    -- out of it); with no item, a click does nothing
+    -- out of it). With no item, it picks the group + New group goes inside (gold; a second click lets go of it).
     onPick = function(path)
-      if not panel.itemString then return end
+      if not panel.itemString then
+        panel.selected = panel.selected ~= path and path or nil
+        panel.tree:SetCurrent(panel.selected)
+        return
+      end
       if path == panel.current then path = nil end
       PanelAssign(panel.itemString, panel.link, path)
     end,
+    -- (the checkmark is only for the group the item is in; a group picked for + New group is just gold)
+    isChecked = function(path) return panel.current ~= nil and path == panel.current end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
 
@@ -620,8 +641,9 @@ local function CreatePanel()
   panel.newGroup = UI.Button(body, halfWidth)
   panel.newGroup:SetText("+ New group")
   panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", AskNewGroupName))
-  UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside %s. With an item picked, the item " ..
-    "goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
+  UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside the one you clicked in the list (or the " ..
+    "item's own group), else inside %s. Type Food > Fish for a group inside a group. With an item picked, the " ..
+    "item goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
   -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
   panel.ungroup = UI.Button(body, halfWidth)
   panel.newGroup:SetPoint("LEFT", panel.ungroup, "RIGHT", PANEL_EDGE, 0)
@@ -678,7 +700,7 @@ end
 -- RoboTools Bags' window opened (win) or closed (nil)
 local function OnBagsWindow(win)
   dockTarget = win
-  if not win and panel then panel.itemString, panel.link = nil, nil end
+  if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
   M.PanelChanged()
 end
 
