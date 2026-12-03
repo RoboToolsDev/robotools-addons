@@ -21,8 +21,10 @@ Core.Tooltip = Tooltip
 local shownOwner, shownBuild, shownOptions -- the tooltip that's up: its frame, what draws it, Show's opts
 
 local function DrawTooltip()
-  GameTooltip:SetOwner(shownOwner, "ANCHOR_CURSOR")
-  Core.SafeCall(shownOptions.module, shownOptions.context or "showing a tooltip", shownBuild, GameTooltip)
+  local module, context, place = shownOptions.module, shownOptions.context or "showing a tooltip", shownOptions.place
+  GameTooltip:SetOwner(shownOwner, place and "ANCHOR_NONE" or "ANCHOR_CURSOR")
+  if place then Core.SafeCall(module, context, place, GameTooltip, shownOwner) end
+  Core.SafeCall(module, context, shownBuild, GameTooltip)
   GameTooltip:Show()
 end
 
@@ -42,7 +44,8 @@ local function OnTooltipEvent()
 end
 
 -- build(tooltip) adds the lines; opts = { modifier = true, items = true, module = M (for error messages),
--- context = "previewing a craft's message" (default "showing a tooltip") }
+-- context = "previewing a craft's message" (default "showing a tooltip"),
+-- place = fn(tooltip, owner) that anchors the tooltip itself (default: at the cursor) }
 ---@param owner Frame
 ---@param build fun(tooltip: GameTooltip)
 ---@param opts table|nil
@@ -127,13 +130,15 @@ function UI.HideOnClickAway(frame, opener, context)
 end
 
 -- A hover tooltip on a frame: title in the theme's gold, text under it in its text color (wrapped). text may
--- be a function, read each time it shows. module = M and context name it in error messages.
+-- be a function, read each time it shows. module = M and context name it in error messages. place (optional) =
+-- fn(tooltip, frame) that anchors it, where the cursor's spot would be in the way (see Tooltip.Show).
 ---@param frame Frame
 ---@param title string|nil
 ---@param text string|(fun(): string)|nil
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
-function UI.AddTip(frame, title, text, module, context)
+---@param place fun(tooltip: GameTooltip, owner: Frame)|nil
+function UI.AddTip(frame, title, text, module, context, place)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
   frame:HookScript("OnEnter", function(self)
@@ -141,7 +146,7 @@ function UI.AddTip(frame, title, text, module, context)
       if title then tooltip:AddLine(title, Theme.Color("accent")) end
       local body = type(text) == "function" and text() or text
       if body and body ~= "" then Tooltip.AddWrapped(tooltip, body) end
-    end, { module = module, context = context })
+    end, { module = module, context = context, place = place })
   end)
   frame:HookScript("OnLeave", function() Tooltip.Hide() end)
 end

@@ -442,8 +442,9 @@ end
 local splitSpace = 0
 local function ListLeast() return LIST_TITLE_HEIGHT + UI.SPLIT_MIN_ROWS * SIZE.tsmRow end
 
--- How tall the section list is: all of it (its heading and every row) while there's room, or the share the
--- player dragged the line to; never so tall the tree is under its least, never taller than it needs
+-- How tall the section list is: all of it (its heading and every row) until the player drags the line, then
+-- wherever they put it (empty room under the rows is fine, like the mail boxes); never so tall the tree is under
+-- its least
 local function ListHeight()
   local list = panel.sectionList
   if not list:IsShown() then return 0 end
@@ -451,7 +452,7 @@ local function ListHeight()
   local share = M.db.global.panelSplit
   local height = share and (splitSpace - UI.SplitTop(share, splitSpace, UI.GROUP_TREE_MIN_HEIGHT, ListLeast()))
     or wanted
-  return math.max(math.min(height, wanted, splitSpace - UI.GROUP_TREE_MIN_HEIGHT), math.min(ListLeast(), wanted))
+  return math.max(math.min(height, splitSpace - UI.GROUP_TREE_MIN_HEIGHT), math.min(ListLeast(), wanted))
 end
 
 -- Fits the tree between the lines on top and what's under it: the section list (scrolling when the player gave
@@ -587,6 +588,26 @@ end
 -- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
 -- them), each with the group tree's eye and its name. A right-click on a row renames it.
 local LIST_SCROLLBAR_ROOM = 10 -- the list's right edge, for the thin scrollbar (like the group tree's)
+local ROW_TIP_GAP = 4 -- between the sidebar's edge and a row's tooltip
+
+-- Where a row's tooltip goes: off the sidebar, on the side away from the bags, level with the row, so it never
+-- covers the rows or their thin scrollbar (a tooltip at the cursor did)
+local function PlaceBesidePanel(tooltip, row)
+  tooltip:ClearAllPoints()
+  tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", ROW_TIP_GAP, 0)
+  local win = panel and panel.win
+  if not win then return end
+  local rowLeft, rowRight = tonumber(row:GetLeft()), tonumber(row:GetRight())
+  local winLeft, winRight = tonumber(win:GetLeft()), tonumber(win:GetRight())
+  if not (rowLeft and rowRight and winLeft and winRight) then return end
+  tooltip:ClearAllPoints()
+  if panel.onLeft then -- (the sidebar is on the bags' left: the tooltip goes further left)
+    tooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -(rowLeft - winLeft) - ROW_TIP_GAP, 0)
+  else
+    tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", (winRight - rowRight) + ROW_TIP_GAP, 0)
+  end
+end
+
 local function CreateSectionList(body)
   local list = CreateFrame("Frame", nil, body)
   local rowHeight, listWidth = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
@@ -630,7 +651,7 @@ local function CreateSectionList(body)
       list.Refresh()
     end))
     UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nClick its name to " ..
-      "rename it.", M)
+      "rename it.", M, nil, PlaceBesidePanel)
     list.rowPool[index] = row
     return row
   end
@@ -698,11 +719,7 @@ local function CreatePanel()
     share = function() return splitSpace > 0 and (splitSpace - ListHeight()) / splitSpace or 0.5 end,
     space = function() return splitSpace end,
     minTop = UI.GROUP_TREE_MIN_HEIGHT, minBottom = ListLeast,
-    save = function(share)
-      -- (never a list taller than its rows: past that the line just stops)
-      if share and splitSpace > 0 then share = math.max(share, (splitSpace - panel.sectionList.height) / splitSpace) end
-      M.db.global.panelSplit = share
-    end,
+    save = function(share) M.db.global.panelSplit = share end,
     apply = LayoutPanel })
   panel.icon = body:CreateTexture(nil, "ARTWORK")
   panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)

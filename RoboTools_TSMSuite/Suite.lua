@@ -149,17 +149,22 @@ local function OpenOptions()
   if S.page then S.page:Open() end
 end
 
--- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" empties it
+-- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" and "/robotools clearlog" empty it
+local function ClearErrorLog()
+  Core.Errors.Clear()
+  S:Print("Error log cleared.")
+end
+
 local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() == "clear" then
-    Core.Errors.Clear()
-    S:Print("Error log cleared.")
+    ClearErrorLog()
     return
   end
   UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
 end
-S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
+S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools clearlog empties it)",
   OpenErrorLog)
+S.AddCommand("clearlog", S, "empty the error log (same as /robotools errors clear)", ClearErrorLog)
 
 -- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)

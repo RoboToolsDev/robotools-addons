@@ -34,6 +34,7 @@ local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are r
 local SORT_WIDTH = 64 -- the Sort button
 local GROUPS_WIDTH = 92 -- the Groups button (the bags window): its name in the middle, the arrow at one edge
 local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on its side
+local GROUPS_LABEL_LIFT = 2 -- the Groups name sits this much above the middle of its button (it read a little low)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
@@ -1100,7 +1101,7 @@ function View:CreateTopRow()
     win.groups:SetText("Groups")
     -- (the name's spot, set once here and never again: the middle of the button, open or shut)
     win.groups.label:ClearAllPoints()
-    win.groups.label:SetPoint("CENTER", win.groups, "CENTER", 0, 0)
+    win.groups.label:SetPoint("CENTER", win.groups, "CENTER", 0, GROUPS_LABEL_LIFT)
     -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
     -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
     local arrow = win.groups:CreateTexture(nil, "OVERLAY")
