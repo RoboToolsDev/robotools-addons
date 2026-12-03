@@ -479,11 +479,15 @@ end
 -- ============================================================================
 
 -- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all four in it.
-local SECTION_ROWS = { { key = SUGGEST.key, depth = 0 } }
+-- Equipment sets comes first: the Equipment section, filled by your equipment sets (and a TSM Equipment group,
+-- for anyone who has one), shown in DNS's box.
+local SECTION_ROWS = { { key = "gear", depth = 0 }, { key = SUGGEST.key, depth = 0 } }
 for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
 for _, sectionKey in ipairs({ "quest", "keys" }) do
   SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
 end
+-- A row's own name where it isn't its section's: the Equipment section's row says where its items come from
+local ROW_LABELS = { gear = "Equipment sets" }
 
 -- The built-in sections a row's eye turns on and off: its own, or all four of Suggest's for its row
 local function SectionsOfRow(key)
@@ -506,19 +510,19 @@ function M.SetRowShown(key, on)
   M.Rebuild()
 end
 
--- A row's name on screen: the player's, else its own
+-- A row's name on screen: the player's (it names its section in the bags too), else its own
 function M.RowName(key)
   local name = Names()[key]
   if type(name) == "string" then return name end
-  return key == SUGGEST.key and SUGGEST.label or DEFAULT_LABELS[key]
+  return key == SUGGEST.key and SUGGEST.label or ROW_LABELS[key] or DEFAULT_LABELS[key]
 end
 
 -- Renames a row (an empty name, or its own name, puts its own back). Returns false for a key that isn't a row.
 function M.RenameRow(key, name)
-  local ownName = key == SUGGEST.key and SUGGEST.label or DEFAULT_LABELS[key]
+  local ownName = key == SUGGEST.key and SUGGEST.label or ROW_LABELS[key] or DEFAULT_LABELS[key]
   if not ownName then return false end
   name = type(name) == "string" and strtrim(name) or ""
-  Names()[key] = (name ~= "" and name ~= ownName) and name or nil
+  Names()[key] = (name ~= "" and name ~= ownName and name ~= DEFAULT_LABELS[key]) and name or nil
   M.Rebuild()
   return true
 end
@@ -672,32 +676,12 @@ function M.MissingSources()
   return missing
 end
 
--- An equipment set's item locations are numbers; these three mean "no item here" (-1 = missing, 0 = an empty
--- slot the set ignores, 1 = a slot the set leaves alone)
-local NOT_AN_ITEM = { [-1] = true, [0] = true, [1] = true }
-
--- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true }
+-- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true } (the core works them out:
+-- Item.EquipmentSetSlots, the same answer every module gets)
 function M.SetSlots()
   local setSlots = {}
-  local equipmentSets = C_EquipmentSet
-  if not (equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemLocations) then
-    return setSlots
-  end
-  for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
-    for _, location in pairs(equipmentSets.GetItemLocations(setID) or {}) do
-      if type(location) == "number" and not NOT_AN_ITEM[location] then
-        -- The game packs where the item is into that one number; its own helpers unpack it
-        local inBags, slot, bag
-        if EquipmentManager_GetLocationData then
-          local where = EquipmentManager_GetLocationData(location)
-          if type(where) == "table" then inBags, slot, bag = where.isBags, where.slot, where.bag end
-        elseif EquipmentManager_UnpackLocation then
-          local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
-          inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
-        end
-        if inBags and bag and slot then setSlots[M.SlotKey(bag, slot)] = true end
-      end
-    end
+  for bag, slots in pairs(Item.EquipmentSetSlots()) do
+    for slot in pairs(slots) do setSlots[M.SlotKey(bag, slot)] = true end
   end
   return setSlots
 end

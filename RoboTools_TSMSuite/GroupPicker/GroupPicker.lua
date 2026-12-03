@@ -160,6 +160,15 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
+-- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an
+-- item in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not)
+function M.GroupLine(itemString, path)
+  local line = "TSM group: " .. M.FormatPath(path)
+  local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
+  if itemID and Core.Item.IsInEquipmentSet(tonumber(itemID)) then line = line .. ", in an equipment set" end
+  return line
+end
+
 -- What the guide's TSM sources suggest for an item, in words: "Post Auction", "Disenchant / Vendor Item"
 -- (when more than one says 1), or "No Suggestion". Grouped or not, every item gets priced by them.
 -- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RoboTools Bags

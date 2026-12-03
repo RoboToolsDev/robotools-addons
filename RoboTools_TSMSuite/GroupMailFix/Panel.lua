@@ -87,7 +87,7 @@ local function CountText(line)
   return "x" .. line.count
 end
 
-local SECTION_NAMES = { ungrouped = "Ungrouped", dnm = "Do Not Mail", vendor = "Vendor" }
+local SECTION_NAMES = { ungrouped = "Ungrouped", set = "Equipment sets", dnm = "Do Not Mail", vendor = "Vendor" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
@@ -98,6 +98,8 @@ local function ReasonText(line)
     reason = ("It's in the Do Not Mail group \"%s\"."):format(line.group or "?")
   elseif line.why == "ungrouped" then
     reason = "It's not in any TSM group and \"Skip ungrouped items\" is on."
+  elseif line.why == "set" then
+    reason = "It's in one of your equipment sets, so it counts as Equipment and stays with you."
   else
     reason = "You held it back with -."
   end
@@ -108,7 +110,7 @@ local function ReasonText(line)
 end
 
 -- A row's section says where it is: section.list = "send" (Items to Send) or "held" (Do Not Send), and
--- section.key = which part of that list ("grouped", "additional", "ungrouped", "dnm", "vendor").
+-- section.key = which part of that list ("grouped", "additional", "ungrouped", "set", "dnm", "vendor").
 
 -- What the row's + / - does, for its tooltip
 local function ActionTip(button)
@@ -254,6 +256,7 @@ function M.RefreshFromLastScan()
   heldList:Set({
     Section("held", "grouped", "Grouped items ignored", ShownHeld(view.ignored.grouped), "held"),
     Section("held", "ungrouped", "Ungrouped", ShownHeld(view.ignored.ungrouped), "held"),
+    Section("held", "set", "Equipment sets", ShownHeld(view.ignored.set), "held"),
     Section("held", "dnm", "Do Not Mail", ShownHeld(view.ignored.dnm), "held"),
     Section("held", "vendor", "Vendor", ShownHeld(view.ignored.vendor), "held"),
   }, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")

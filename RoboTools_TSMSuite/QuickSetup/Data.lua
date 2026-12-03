@@ -61,21 +61,6 @@ ns.QuickSetupData = {
         ["Vendoring"] = {},
         ["Warehousing"] = {},
       },
-      ["DNS`Equipment"] = {
-        ["Auctioning"] = {},
-        ["Crafting"] = {
-          "#Default",
-        },
-        ["Mailing"] = {},
-        ["Shopping"] = {
-          "#Default",
-        },
-        ["Sniper"] = {
-          "#Default",
-        },
-        ["Vendoring"] = {},
-        ["Warehousing"] = {},
-      },
     },
     ["items"] = {},
     ["operations"] = {
