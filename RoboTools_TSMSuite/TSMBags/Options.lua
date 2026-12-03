@@ -17,6 +17,15 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
+-- Reset to default: asks first, then puts the sections back as a new install has them
+local RESET_POPUP = "ROBOTOOLS_BAGS_RESET_LAYOUT"
+Core.UI.Confirm(RESET_POPUP, "Put RoboTools Bags' sections back to how they started?\n\nYour own sections " ..
+  "and containers are removed, and the built-in ones get their own names back.", function()
+    M.ResetLayout()
+    local page = M.optionsPage
+    if page and page.RedrawListAndBags then page.RedrawListAndBags() end
+  end, { accept = "Reset", module = M, context = "resetting your bag sections" })
+
 -- What hovering a row's minus says, by what the row is
 local REMOVE_TIPS = {
   section = "Removes this section. Its items go back to where the other sections put them.",
@@ -183,8 +192,20 @@ function M.CreateOptions()
       RedrawListAndBags()
     end)
   end
+  -- Under the list, in the order things go in: a container, then sections, then the reset
+  -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
+  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_WIDTH)
+  newContainer:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
+  newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
+    M.AddContainer()
+    RedrawListAndBags()
+  end))
+  Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
+    "sections onto it.\nDeleting a container keeps its sections: they stand on their own again.", M)
+  page.newContainer = newContainer
+
   local addSection = Options.SmallButton(page.panel, "Add a section", BUTTON_WIDTH)
-  addSection:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
+  addSection:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
   addSection:SetScript("OnClick", Core.Guard(M, "opening the TSM group list", function(button)
     if not page.groupPopup then
       page.groupPopup = Core.UI.GroupPopup("RoboToolsBagsGroupPopup", {
@@ -199,25 +220,14 @@ function M.CreateOptions()
     "does the same.", M)
   page.addSection = addSection
 
-  -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
-  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_WIDTH)
-  newContainer:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
-  newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
-    M.AddContainer()
-    RedrawListAndBags()
-  end))
-  Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
-    "sections onto it. Deleting a container keeps its sections: they go back to standing on their own.", M)
-  page.newContainer = newContainer
-
-  local resetOrder = Options.SmallButton(page.panel, "Reset order", BUTTON_WIDTH)
-  resetOrder:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
-  resetOrder:SetScript("OnClick", Core.Guard(M, "resetting the bag section order", function()
-    M.ResetOrder()
-    RedrawListAndBags()
-  end))
-  Options.AddTip(resetOrder, "Reset order", "Puts the sections and containers back in their default order. " ..
-    "What's in each container stays.", M)
-  page.resetOrder = resetOrder
+  -- Reset to default: asks first (it removes your own sections and containers)
+  page.RedrawListAndBags = RedrawListAndBags
+  local resetLayout = Options.SmallButton(page.panel, "Reset to default", BUTTON_WIDTH)
+  resetLayout:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
+  resetLayout:SetScript("OnClick", function() StaticPopup_Show(RESET_POPUP) end)
+  Options.AddTip(resetLayout, "Reset to default", "Puts the sections back the way they started: the built-in " ..
+    "ones shown, with their own names, in the default order.\nYour own sections and containers are removed. " ..
+    "Asks first.", M)
+  page.resetLayout = resetLayout
   page:Register()
 end

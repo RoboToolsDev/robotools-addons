@@ -385,13 +385,13 @@ S.AddPageSection("main", M, BuildShareAndBackups)
 S.AddSetupGateStep(M, {
   key = "preferred", order = 1, endsSetup = true, reloads = true,
   title = "Use the " .. M.PREFERRED .. "?",
-  yes = "Yes, use them (reloads UI)", no = "No, keep my TSM setup",
+  yes = "Yes", no = "No",
   isOpen = function(replay) return (replay or not M.db.global.applied) and (M.Check()) == true end,
   text = function()
-    return "Adds the guide's TSM price sources, groups, operations and settings to your TSM, and puts " ..
-      "every character on the same TSM profile.\n\n" .. M.PreviewText() .. "\n\n" ..
-      GOLD .. "Your current TSM setup is backed up first.|r Restore it anytime on the " .. Core.Config.TITLE ..
-      " page under Backups."
+    return "Yes adds the guide's TSM price sources, groups, operations and settings, puts every character on " ..
+      "the same TSM profile, and reloads your UI.\nNo keeps your TSM setup as it is.\n\n" .. M.PreviewText() ..
+      "\n\n" .. GOLD .. "Your current TSM setup is backed up first.|r Restore it anytime on the " ..
+      Core.Config.TITLE .. " page, under Backups."
   end,
   onYes = function()
     local ok, why = M.Apply()
