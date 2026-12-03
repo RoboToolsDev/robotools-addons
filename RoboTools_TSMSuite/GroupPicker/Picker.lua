@@ -870,15 +870,31 @@ local Now = Core.Now
 
 -- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
 -- game's auto-compare setting). They hang off the normal tooltip, which is invisible under our box, so they'd
--- float somewhere off by themselves: while our box is up they're invisible too (alpha only). Their anchors are
--- never touched: the game anchors the pair to each other and to the tooltip, and the one time we moved them
--- it refused its own next placement ("anchor family connection", bundle 1 step 18).
+-- float somewhere off by themselves. While the keys are held they go under a hidden frame of ours (their parent,
+-- nothing else: the game's own Show / SetAlpha calls on them then change nothing, where an alpha of ours lost to
+-- its refreshes and flashed, bundle 1b step 4). Their anchors are never touched: the game anchors the pair to
+-- each other and to the tooltip, and the one time we moved them it refused its own next placement ("anchor
+-- family connection", bundle 1 step 18). Put back under their own parent once the keys are let go.
 local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+local compareHider -- the hidden frame
+local compareParents = {} -- name -> the parent a compare tooltip had before, while it's under the hidden frame
 
-local function SetCompareTooltipsAlpha(alpha)
+local function SetCompareTooltipsHidden(hidden)
   for _, name in ipairs(COMPARE_TOOLTIPS) do
     local compareTooltip = _G[name]
-    if type(compareTooltip) == "table" and compareTooltip.SetAlpha then compareTooltip:SetAlpha(alpha) end
+    if type(compareTooltip) == "table" and compareTooltip.SetParent then
+      if hidden and not compareParents[name] then
+        if not compareHider then
+          compareHider = CreateFrame("Frame", nil, UIParent)
+          compareHider:Hide()
+        end
+        compareParents[name] = compareTooltip:GetParent() or UIParent
+        compareTooltip:SetParent(compareHider)
+      elseif not hidden and compareParents[name] then
+        compareTooltip:SetParent(compareParents[name])
+        compareParents[name] = nil
+      end
+    end
   end
 end
 
@@ -951,7 +967,7 @@ local function ShowFocus(link, isBound)
   if lastPlacement then lastPlacement.at = Now() end
   focus:Show()
   GameTooltip:SetAlpha(0)
-  SetCompareTooltipsAlpha(0)
+  SetCompareTooltipsHidden(true)
 end
 
 function M.HideFocus()
@@ -959,7 +975,9 @@ function M.HideFocus()
   if lastPlacement then lastPlacement.at = Now() end -- (the same item back right away goes in the same spot)
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
-  SetCompareTooltipsAlpha(1)
+  -- (the game's refreshes drop the box for a moment with the keys still held: the compare tooltips wait for the
+  -- keys to be let go, so they don't flash in between)
+  if not KeysHeld() then SetCompareTooltipsHidden(false) end
 end
 
 function M.IsFocusShown()
@@ -1007,7 +1025,7 @@ local function FocusOnUpdate()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   else
     if GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
-    SetCompareTooltipsAlpha(0) -- (they come and go with the game's own refreshes)
+    SetCompareTooltipsHidden(true)
   end
 end
 M.FocusOnUpdate = FocusOnUpdate
@@ -1020,8 +1038,9 @@ end
 
 -- A modifier key went down or up: only act when that changed whether the keys are held
 local function OnModifierChanged()
-  if not (GameTooltip and GameTooltip:IsShown()) then return end
   local keysHeld = KeysHeld()
+  if not keysHeld then SetCompareTooltipsHidden(false) end -- (let go: the compare tooltips are the game's again)
+  if not (GameTooltip and GameTooltip:IsShown()) then return end
   if keysHeld == (focusLink ~= nil) then return end -- (the box is up exactly while the keys are held)
   if not keysHeld then M.HideFocus() end
   -- Re-run the tooltip: with the keys held we take over, without them the normal tooltip comes back
@@ -1066,7 +1085,7 @@ function M.EnableUI()
     GameTooltip:HookScript("OnUpdate", keepHidden)
     -- (the compare tooltips the same way, by their OnShow only: it never touches their anchors)
     local keepCompareHidden = Core.Guard(M, "keeping the compare tooltips hidden", function()
-      if focusLink and focus and focus:IsShown() then SetCompareTooltipsAlpha(0) end
+      if KeysHeld() and focusLink then SetCompareTooltipsHidden(true) end
     end)
     for _, name in ipairs(COMPARE_TOOLTIPS) do
       local compareTooltip = _G[name]
