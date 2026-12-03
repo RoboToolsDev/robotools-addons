@@ -12,8 +12,9 @@ local TSM = Core.TSM
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.PriceTooltip). Account-wide: TSM custom
 -- sources are account-wide too, so there are no per realm + faction profiles.
---   schema = 1 (1: 1.1.0 first saved settings)
---   global.show = "always" / "shift" / "ctrl" / "alt" (only while that key is held)
+--   schema = 2 (1: 1.1.0 first saved settings; 2: Show loses "shift", since Shift already means "price the
+--     whole stack": a saved "shift" becomes "ctrl")
+--   global.show = "always" / "ctrl" / "alt" (only while that key is held)
 --   global.heading = the block's heading text; nil = M.HEADING
 --   global.headingColor = { r, g, b }; nil = TSM's accent gold
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
@@ -72,8 +73,13 @@ end
 local M = Core:NewModule("PriceTooltip", {
   title = "Price Tooltip",
   description = "Adds your choice of TSM prices to item tooltips.",
-  schema = 1,
-  migrations = {},
+  schema = 2,
+  migrations = {
+    -- 2: Shift is no longer a Show key (it prices the whole stack). Whoever had it keeps a held key: Ctrl.
+    [2] = function(saved)
+      if saved.global and saved.global.show == "shift" then saved.global.show = "ctrl" end
+    end,
+  },
   profiles = false,
   defaults = { global = { show = "always" }, profile = {} },
 })
@@ -167,9 +173,10 @@ function M.TrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
--- When the block shows (global.show): the choices and their names, in the order the page lists them
-M.SHOW = { always = "Always", shift = "While Shift is held", ctrl = "While Ctrl is held", alt = "While Alt is held" }
-M.SHOW_ORDER = { "always", "shift", "ctrl", "alt" }
+-- When the block shows (global.show): the choices and their names, in the order the page lists them. (Shift
+-- isn't one of them: held over a stack, it prices the whole stack.)
+M.SHOW = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held" }
+M.SHOW_ORDER = { "always", "ctrl", "alt" }
 
 local CACHE_SECONDS = 1 -- an item's values are reused this long (tooltips redraw several times a second)
 M.HEADING = "Pricing Info" -- the block's heading until the player renames it

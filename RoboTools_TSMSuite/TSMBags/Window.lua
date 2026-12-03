@@ -1262,6 +1262,10 @@ end
 -- Blizzard's bank window: see-through until the first visit has set it up, then put away for good (its
 -- own scripts off, so it never opens over ours)
 local bankHidden = false
+-- The first visit to a banker: Blizzard's bank window is still alive, from the banker opening until it's put
+-- away a frame later, and it runs the game's own bag functions as it shows and hides. While this is set,
+-- none of those can close the bags the banker just opened (see RequestBags).
+local bankSettling = false
 local function HideDefaultBank()
   if bankHidden or not BankFrame then return end
   bankHidden = true
@@ -1277,6 +1281,7 @@ end
 -- request = "toggle" / "open" / "shut".
 local press -- { at = GetTime(), wasOpen, toggled }
 local function RequestBags(request)
+  if bankSettling then return end -- (the banker just opened them: Blizzard's bank window doesn't get a say)
   local now = Core.Now()
   if not press or press.at ~= now then press = { at = now, wasOpen = M.bags:IsOpen() } end
   local shouldOpen
@@ -1349,7 +1354,14 @@ function M.EnableBags()
   -- The banker: our bank window and the bags open together, and close together
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
-    if C_Timer then C_Timer.After(0, Core.Guard(M, "putting away Blizzard's bank window", HideDefaultBank)) end
+    if C_Timer then
+      -- (the first visit only; over as soon as Blizzard's window is put away, even if that goes wrong)
+      bankSettling = not bankHidden
+      C_Timer.After(0, function()
+        Core.SafeCall(M, "putting away Blizzard's bank window", HideDefaultBank)
+        bankSettling = false
+      end)
+    end
     M.bank:CreateAllButtons()
     M.bank:Open()
     M.bags:Open()

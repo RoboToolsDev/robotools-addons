@@ -455,7 +455,7 @@ function M.CreateOptions()
     "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
   -- Show (saves right away, like everything on the page). The dropdown shows each choice's name on screen
-  -- ("While Shift is held") and hands back its key ("shift").
+  -- ("While Ctrl is held") and hands back its key ("ctrl").
   anchor = page:Header(anchor, "Show")
   local showDropdown, refreshShow, dropdownOffset
   local function PickShow(key)

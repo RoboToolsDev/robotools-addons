@@ -94,7 +94,6 @@ end
 
 local function ModifierHeld()
   local show = M.db.global.show
-  if show == "shift" then return IsShiftKeyDown and IsShiftKeyDown() end
   if show == "ctrl" then return IsControlKeyDown and IsControlKeyDown() end
   if show == "alt" then return IsAltKeyDown and IsAltKeyDown() end
   return true
