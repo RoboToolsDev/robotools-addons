@@ -97,6 +97,13 @@ local function PanelIsOpen()
   return dockTarget ~= nil and not M.IsPanelCollapsed()
 end
 
+-- Which side of the bags the sidebar goes on: the left where the screen has room for it (the bags sit on the
+-- right of the screen unless they were moved), else the right
+local function OpensOnLeft()
+  local left = dockTarget and tonumber(dockTarget.GetLeft and dockTarget:GetLeft())
+  return left == nil or left >= SIZE.panel -- (the sidebar's width)
+end
+
 local function RefreshBar()
   local count = M.WaitingCount()
   if panel then panel.RefreshFoot(count) end
@@ -377,7 +384,8 @@ end
 -- first time it's needed. onAccept(text) gets what was typed.
 local function AskText(title, text, onAccept)
   if not M.textPopup then
-    M.textPopup = UI.TextPopup(TEXT_POPUP_NAME, { module = M, context = "taking a name typed in the sidebar" })
+    M.textPopup = UI.TextPopup(TEXT_POPUP_NAME, { module = M, context = "taking a name typed in the sidebar",
+      window = function() return panel and panel.win end })
   end
   M.textPopup:Ask(title, text, onAccept)
 end
@@ -659,8 +667,7 @@ end
 function M.PanelChanged()
   if PanelIsOpen() then
     if not panel then CreatePanel() end
-    local left = tonumber(dockTarget.GetLeft and dockTarget:GetLeft())
-    panel:Dock(dockTarget, left == nil or left >= PANEL_WIDTH)
+    panel:Dock(dockTarget, OpensOnLeft())
     OpenPanelTree()
   elseif panel then
     panel:Dock(nil)
@@ -985,7 +992,8 @@ function M.EnableUI()
   CreateBar()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
   -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
-  UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end, module = M })
+  UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
+    isOnLeft = OpensOnLeft, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))

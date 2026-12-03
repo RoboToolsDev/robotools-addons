@@ -374,6 +374,7 @@ UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
 UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 sheet
   caretDown = { 40, 54, 160, 174 },
   caretRight = { 40, 54, 176, 190 },
+  caretLeft = { 54, 40, 176, 190 }, -- (caretRight, mirrored)
   check = { 40, 54, 208, 222 },
   search = { 236, 250, 72, 86 },
   close = { 56, 70, 144, 158 },
@@ -1343,16 +1344,32 @@ end
 -- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
--- context = what accepting does, in plain words ("deleting a backup") }.
--- It opens in the middle of the screen (the game puts its popups at the top, where they're easy to miss).
+-- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
+-- frame, or a function that gives one; see UI.PlaceOn) }.
+-- It opens centered on the window it's asked from, so the eye is already there (the game puts its popups at the
+-- top of the screen, where they're easy to miss).
 -- ============================================================================
 
--- Puts a frame in the middle of the screen
+-- The window a popup belongs to: `window` (a frame, or a function giving one) while it's shown; else the
+-- game's settings window while that's open (every popup raised from a settings page, wherever the player
+-- dragged it); else nil (the screen)
+---@param window Frame|fun(): Frame|nil|nil
+---@return Frame|nil
+function UI.PopupOwner(window)
+  if type(window) == "function" then window = window() end
+  if type(window) == "table" and window.IsShown and window:IsShown() then return window end
+  local settings = SettingsPanel
+  if type(settings) == "table" and settings.IsShown and settings:IsShown() then return settings end
+  return nil
+end
+
+-- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none
 ---@param frame Frame
-function UI.PlaceAtCenter(frame)
+---@param window Frame|fun(): Frame|nil|nil
+function UI.PlaceOn(frame, window)
   if not (frame and frame.SetPoint) then return end
   frame:ClearAllPoints()
-  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  frame:SetPoint("CENTER", UI.PopupOwner(window) or UIParent, "CENTER", 0, 0)
 end
 
 ---@param name string the popup's key in StaticPopupDialogs
@@ -1367,7 +1384,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
     OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup mid-screen", UI.PlaceAtCenter, popup)
+      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window)
     end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
@@ -1379,15 +1396,15 @@ end
 -- ============================================================================
 -- Text popup: a small popup in the shared look that asks for one line of text (a name), in place of the game's
 -- own text popup. UI.TextPopup(name, opts) makes one:
---   opts = { accept = its first button ("OK"), module = M, context = what accepting does, for error messages }
--- dialog:Ask(title, text, onAccept): shows it mid-screen with that title over the box and `text` in it, selected
--- (typing replaces it). Enter or the first button hands what was typed to onAccept(text); Esc or Cancel closes
--- it with nothing done. dialog.title / .box / .accept / .cancel are its parts.
+--   opts = { accept = its first button ("OK"), module = M, context = what accepting does, for error messages,
+--     window = the window it's asked from (UI.PlaceOn) }
+-- dialog:Ask(title, text, onAccept): shows it centered on that window with that title over the box and `text`
+-- in it, selected (typing replaces it). Enter or the first button hands what was typed to onAccept(text); Esc
+-- or Cancel closes it with nothing done. dialog.title / .box / .accept / .cancel are its parts.
 -- ============================================================================
 
 local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = 320, 112
 local TEXT_POPUP_EDGE = 12 -- the popup's edge to what's in it; also the gap between its two buttons
-local TEXT_POPUP_RISE = 80 -- how far above the middle of the screen it sits (clear of what's being named)
 
 ---@param name string the popup's global name (Esc closes windows by name)
 ---@param opts table|nil
@@ -1397,7 +1414,7 @@ function UI.TextPopup(name, opts)
   local dialog = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
   dialog:SetSize(TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT)
   dialog:SetFrameStrata("FULLSCREEN_DIALOG")
-  dialog:SetPoint("CENTER", UIParent, "CENTER", 0, TEXT_POPUP_RISE)
+  dialog:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   dialog:EnableMouse(true)
   dialog:Hide()
   UI.PopupBox(dialog)
@@ -1444,6 +1461,7 @@ function UI.TextPopup(name, opts)
     self.onAccept = onAccept
     self.title:SetText(title)
     box:SetText(text or "")
+    UI.PlaceOn(self, opts.window)
     self:Show()
     self:Raise()
     box:SetFocus()
@@ -1618,8 +1636,8 @@ function UI.SetGroupToggle(toggle)
 end
 -- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
--- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now, module = M }).
--- One at a time; nil = none.
+-- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
+-- isOnLeft = fn() -> whether it opens on the window's left, module = M }). One at a time; nil = none.
 UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
