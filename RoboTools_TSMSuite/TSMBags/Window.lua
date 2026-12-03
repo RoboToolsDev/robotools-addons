@@ -621,28 +621,51 @@ end
 local LABEL_CHAR_WIDTH = 6.5 -- a header's width per letter, when the game can't measure the text
 local LABEL_ROOM = 16 -- added to a header's text: its fold arrow and a little air
 
-function View:Layout(scan, order)
-  local child, columns, gridWidth = self.win.child, self.columns, self.gridWidth
-  local blocks = self:Blocks(order)
+-- How wide a block's header text is. Measured on one hidden font string and kept for the refresh (View:Refresh
+-- empties the keep), never on the live headers: trying a window width is arithmetic, not drawing.
+function View:LabelWidth(block)
+  local role = block.plain and "subheader" or "header" -- (the same roles View:Layout styles the headers with)
+  local kept = self.labelWidths
+  if not kept then
+    kept = {}
+    self.labelWidths = kept
+  end
+  local keptKey = role .. "\001" .. block.label
+  local width = kept[keptKey]
+  if not width then
+    local measure = self.measureText
+    if not measure then
+      measure = self.win.child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      measure:Hide()
+      self.measureText = measure
+    end
+    Theme.Text(measure, role)
+    measure:SetText(block.label)
+    width = measure.GetStringWidth and measure:GetStringWidth()
+    if type(width) ~= "number" or width <= 0 then width = #block.label * LABEL_CHAR_WIDTH end
+    kept[keptKey] = width
+  end
+  return width
+end
+
+-- Works out where everything goes at this.columns, touching no frame: for each block its left, top, squares
+-- per row, columns spanned and scale; for each unit its box's top and bottom; and the content's height. The
+-- window width is tried at every column count with this (View:Layout then draws the one that was picked).
+function View:PlanLayout(blocks)
+  local columns, gridWidth = self.columns, self.gridWidth
   -- The pen: column = the next free column on the current line, y = that line's top (0 at the top, going
   -- down = more negative), lineHeight = the tallest block on the line so far
   local column, y, lineHeight = 0, 0, 0
-  local shownButtons, holeCount = {}, 0 -- button key -> true for every button placed; placeholders used
-  local unit, unitTop, boxCount = nil, 0, 0 -- the unit being laid out, where its box starts, boxes used
+  local unit, unitTop = nil, 0 -- the unit being laid out, where its box starts
+  local placed, boxes = {}, {} -- block index -> its place; one { unit, top, bottom } per unit
   local function NewLine()
     if column > 0 then column, y, lineHeight = 0, y - lineHeight - SECTION_GAP, 0 end
   end
-  -- Draws the box around the unit that just ended, and moves the pen below it
+  -- Closes the box around the unit that just ended, and moves the pen below it
   local function FinishUnit()
     if not unit then return end
     local unitBottom = y - lineHeight - UNIT_PAD
-    boxCount = boxCount + 1
-    local box = self:UnitBox(boxCount)
-    box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, unitTop)
-    box:SetSize(self.contentWidth, unitTop - unitBottom)
-    box.unitKey = unit.key
-    box:Show()
+    boxes[#boxes + 1] = { unit = unit, top = unitTop, bottom = unitBottom }
     column, y, lineHeight = 0, unitBottom - UNIT_GAP, 0
   end
   for blockIndex, block in ipairs(blocks) do
@@ -654,14 +677,9 @@ function View:Layout(scan, order)
     local keys = block.keys
     local scale = block.small and SMALL_SCALE or 1
     local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
-    local header = self:Header(blockIndex)
-    header.text:SetText(block.label)
-    header.tip, header.tipTitle = block.unit.tip, block.unit.label
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
-    local labelWidth = header.text.GetStringWidth and header.text:GetStringWidth()
-    if type(labelWidth) ~= "number" or labelWidth <= 0 then labelWidth = #block.label * LABEL_CHAR_WIDTH end
     local labelColumns = math.min(columns,
-      math.max(1, math.ceil((labelWidth + LABEL_ROOM + SLOT_GAP) / CELL)))
+      math.max(1, math.ceil((self:LabelWidth(block) + LABEL_ROOM + SLOT_GAP) / CELL)))
     -- perRow: squares per row; span: columns the block takes on its line (at least its name)
     local perRow, span
     if block.heading then -- a container's own header: a line to itself
@@ -680,7 +698,43 @@ function View:Layout(scan, order)
       span = math.max(perRow, labelColumns)
       if column + span > columns then NewLine() end
     end
-    local blockLeft = UNIT_PAD + column * CELL
+    placed[blockIndex] = { left = UNIT_PAD + column * CELL, top = y, perRow = perRow, span = span, scale = scale,
+      cell = cell }
+    -- (a short last row in All items just leaves the rest of that row open)
+    local rows = math.ceil(#keys / perRow)
+    if block.heading then -- its sections start right under it
+      column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
+    else
+      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
+      lineHeight = math.max(lineHeight, blockHeight)
+      column = (block.small or block.area == "all") and columns or (column + span)
+    end
+  end
+  FinishUnit()
+  return { blocks = placed, boxes = boxes, height = #boxes > 0 and -(y + UNIT_GAP) or 0 }
+end
+
+-- Draws the blocks (View:Blocks) as View:PlanLayout places them at this.columns. Returns the content height.
+function View:Layout(scan, blocks)
+  local child, gridWidth = self.win.child, self.gridWidth
+  local plan = self:PlanLayout(blocks)
+  local shownButtons, holeCount = {}, 0 -- button key -> true for every button placed; placeholders used
+  for boxIndex, planned in ipairs(plan.boxes) do
+    local box = self:UnitBox(boxIndex)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, planned.top)
+    box:SetSize(self.contentWidth, planned.top - planned.bottom)
+    box.unitKey = planned.unit.key
+    box:Show()
+  end
+  local boxCount = #plan.boxes
+  for blockIndex, block in ipairs(blocks) do
+    local place = plan.blocks[blockIndex]
+    local keys, scale, cell, perRow = block.keys, place.scale, place.cell, place.perRow
+    local blockLeft, blockTop = place.left, place.top
+    local header = self:Header(blockIndex)
+    header.text:SetText(block.label)
+    header.tip, header.tipTitle = block.unit.tip, block.unit.label
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
     header.unitKey = not block.plain and block.unit.key or nil
     header:EnableMouse(not block.plain)
@@ -688,15 +742,15 @@ function View:Layout(scan, order)
     header.text:SetPoint("LEFT", header, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
     Theme.Text(header.text, block.plain and "subheader" or "header")
     header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, y)
-    header:SetWidth((block.small or block.heading) and gridWidth or (span * CELL - SLOT_GAP))
+    header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, blockTop)
+    header:SetWidth((block.small or block.heading) and gridWidth or (place.span * CELL - SLOT_GAP))
     UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
     header:Show()
     for squareIndex, key in ipairs(keys) do
       local squareColumn, squareRow = (squareIndex - 1) % perRow, math.floor((squareIndex - 1) / perRow)
       -- (a scaled frame's offsets are in its own scale)
       local squareLeft = (blockLeft + squareColumn * cell) / scale
-      local squareTop = (y - HEADER_HEIGHT - squareRow * cell) / scale
+      local squareTop = (blockTop - HEADER_HEIGHT - squareRow * cell) / scale
       if M.IsHole(key) then -- a spot kept for an item that left: looks like an empty slot
         holeCount = holeCount + 1
         local hole = self:Hole(holeCount)
@@ -718,17 +772,7 @@ function View:Layout(scan, order)
         shownButtons[button.key] = true
       end
     end
-    -- (a short last row in All items just leaves the rest of that row open)
-    local rows = math.ceil(#keys / perRow)
-    if block.heading then -- its sections start right under it
-      column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
-    else
-      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
-      lineHeight = math.max(lineHeight, blockHeight)
-      column = (block.small or block.area == "all") and columns or (column + span)
-    end
   end
-  FinishUnit()
   for index = holeCount + 1, #self.holes do self.holes[index]:Hide() end
   for index = boxCount + 1, #self.unitBoxes do self.unitBoxes[index]:Hide() end
   for index = #blocks + 1, #self.headers do self.headers[index]:Hide() end
@@ -736,7 +780,7 @@ function View:Layout(scan, order)
     -- (the bag strip places its own)
     if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then button:Hide() end
   end
-  return boxCount > 0 and -(y + UNIT_GAP) or 0 -- the content's height
+  return plan.height
 end
 
 -- ============================================================================
@@ -849,6 +893,7 @@ function View:Refresh(sort, fit)
     return
   end
   self.dirty = false
+  self.labelWidths = nil -- (header text widths are measured again: the theme may have changed since)
   if sort then M.ClearCache() end
   -- (opening or sorting: a group made, renamed or moved in TSM since shows up now)
   if sort or fit then M.GroupsChanged() end
@@ -861,14 +906,17 @@ function View:Refresh(sort, fit)
   local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
   local maxHeight = screenHeight * MAX_SCREEN_SHARE
   if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
-  if fit and not savedSize then -- its width from its shape: laid out at each width it could have, then picked
+  local blocks = self:Blocks(order)
+  if fit and not savedSize then -- its width from its shape: worked out at each width it could have, then picked
     local view = self
+    -- (worked out, not drawn: only the width picked is laid out on screen, below; 14 full layouts a time made
+    -- opening the bags hitch for about 200 ms)
     self:SetWindowColumns(M.PickColumns(#scan.all, function(columns)
-      view:SetWindowColumns(columns)
-      return TOP_BAND + view:Layout(scan, order) + BOTTOM_BAND
+      view:SetColumns(columns)
+      return TOP_BAND + view:PlanLayout(blocks).height + BOTTOM_BAND
     end, maxHeight))
   end
-  local contentHeight = self:Layout(scan, order)
+  local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- its top edge staying where it is
     self:KeepTop()
