@@ -5,10 +5,14 @@
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
 -- table (LibTSMTypes Group.Load), so TSM saves our change, but its in-memory copy only re-reads it on load:
--- TSM sees the move after one /reload. Until then a small bar counts the waiting moves (Confirm & Reload, or
--- Cancel moves to undo them); after the reload one chat line confirms what TSM picked up.
--- Files: GroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Picker.lua (the bar, the picker,
--- the group box), Options.lua (its page).
+-- TSM sees the move after one /reload. Until then the waiting moves are counted on screen (Confirm & Reload, or
+-- Cancel moves to undo them), and the rest of the Suite already shows each item in its new group (the core
+-- hears about every waiting move: TSM.SetWaitingGroups); after the reload one chat line confirms what TSM
+-- picked up.
+-- With RoboTools Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
+-- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
+-- Files: GroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Picker.lua (the waiting moves,
+-- the picker, the sidebar, the group box), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -21,7 +25,9 @@ local TSM = Core.TSM
 --   global.pending = { [item string as written to TSM] = { to = group path or false (ungrouped),
 --     from = group path or false, link = the item's link } }: moves TSM hasn't loaded yet. Checked and
 --     cleared at the next login.
---   global.buttonPos = { point, x, y }: where the waiting-moves bar was dragged to (nil = top of the screen)
+--   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
+--     shows in the middle of the screen, or in the sidebar's foot while that's open.
+--   global.panelCollapsed = false while the sidebar beside your bags is open (missing = folded to its strip)
 -- ============================================================================
 
 -- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
@@ -43,8 +49,17 @@ M.KEYS_TEXT = KEYS_TEXT
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
--- Picker.lua redraws the waiting-moves bar here; called whenever the waiting moves change
+-- Picker.lua redraws the waiting moves (its bar, the sidebar's foot) here; called whenever they change
 function M.PendingChanged() end
+
+-- After the waiting moves changed: the core hears which ones are waiting (so the bags, the tooltip and the
+-- mailbox show each item in its new group already, before TSM has loaded the move), then our own windows
+local function WaitingChanged()
+  local moves = {}
+  for key, move in pairs(M.db.global.pending) do moves[key] = move.to end
+  TSM.SetWaitingGroups(moves)
+  M.PendingChanged()
+end
 
 -- ============================================================================
 -- TSM's group data (read through TSM_API where it can, the items table directly for the write)
@@ -61,9 +76,7 @@ function M.ItemsTable()
 end
 
 -- "i:9292" from "i:9292::1:12750" (pets: "p:123")
-function M.BaseString(itemString)
-  return type(itemString) == "string" and itemString:match("^([ip]:%d+)") or nil
-end
+M.BaseString = TSM.BaseItemString
 
 -- The key an item is grouped under in TSM's table: its own string, or its base item's (TSM groups every
 -- variant of a base item that's grouped). nil when it isn't grouped.
@@ -101,12 +114,8 @@ end
 -- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RoboTools Bags
 -- sorts by) turns a DE flag the item can't use into Post Auction or Vendor Item.
 function M.Suggestion(itemString, isBound)
-  local Config, flagged = Core.Config, {}
-  for _, key in ipairs(Config.SUGGESTION_ORDER) do
-    local value = TSM.PriceValue(Config.SOURCES[key], itemString)
-    flagged[key] = type(value) == "number" and value >= 1
-  end
-  local says = Core.Item.Suggestions(flagged, itemString, isBound)
+  local Config = Core.Config
+  local says = Core.Item.Suggestions(TSM.Flags(itemString), itemString, isBound)
   local said = {}
   for _, key in ipairs(Config.SUGGESTION_ORDER) do
     if says[key] then said[#said + 1] = Config.SUGGESTIONS[key] end
@@ -171,7 +180,7 @@ function M.Assign(itemString, path, link)
   else
     pending[key] = { to = path or false, from = originalGroup, link = link }
   end
-  M.PendingChanged()
+  WaitingChanged()
   return true
 end
 
@@ -214,7 +223,7 @@ function M.CancelPending()
     end
   end
   M.db.global.pending = {}
-  M.PendingChanged()
+  WaitingChanged()
   return undone
 end
 
@@ -272,7 +281,7 @@ function M:OnEnable()
     -- waiting-moves bar never comes back with them. TSM loads its groups during login; give it a moment,
     -- then say what it picked up.
     M.toVerify, M.db.global.pending = M.db.global.pending, {}
-    M.PendingChanged()
+    WaitingChanged()
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
 end

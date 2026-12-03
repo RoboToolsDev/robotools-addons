@@ -203,10 +203,11 @@ end
 local Module = {}
 Module.__index = Module
 
--- spec = { title, description, schema, migrations = { [n] = fn(saved) },
+-- spec = { title, description, schema, migrations = { [n] = fn(saved, startedAt) },
 --          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles) }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
--- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN.
+-- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
+-- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).
 -- Lifecycle at PLAYER_LOGIN: settings migrated and filled (M.db) for every module in load order, each
 -- followed by M:OnSettingsLoaded() if it has one; shared profiles merged; then M:OnEnable() for every
 -- module that's turned on (M.enabled). Turned-off modules get M.db but nothing runs.
@@ -270,8 +271,9 @@ end
 -- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
 local function Migrate(saved, latest, migrations)
   if (saved.schema or 0) > latest then return false end
-  for schema = (saved.schema or 0) + 1, latest do
-    if migrations and migrations[schema] then migrations[schema](saved) end
+  local startedAt = saved.schema or 0 -- (0 = nothing saved yet: a new install)
+  for schema = startedAt + 1, latest do
+    if migrations and migrations[schema] then migrations[schema](saved, startedAt) end
     saved.schema = schema
   end
   return true

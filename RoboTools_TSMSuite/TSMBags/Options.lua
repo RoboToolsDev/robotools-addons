@@ -5,8 +5,6 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
 local Options = Core.Options
 
-local SECTIONS_WIDTH, ROW_HEIGHT = 520, 30 -- the Sections list: wide enough for a name and the group's path
-local BUTTON_WIDTH, BUTTON_GAP = 120, 8 -- the buttons under it
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_BAGS_TURN_OFF_OTHER"
 
@@ -17,20 +15,15 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
--- Reset to default: asks first, then puts the sections back as a new install has them
-local RESET_POPUP = "ROBOTOOLS_BAGS_RESET_LAYOUT"
-Core.UI.Confirm(RESET_POPUP, "Put RoboTools Bags' sections back to how they started?\n\nYour own sections " ..
-  "and containers are removed, and the built-in ones get their own names back.", function()
-    M.ResetLayout()
-    local page = M.optionsPage
-    if page and page.RefreshListAndBags then page.RefreshListAndBags() end
-  end, { accept = "Reset", module = M, context = "resetting your bag sections" })
-
--- What hovering a row's minus says, by what the row is
-local REMOVE_TIPS = {
-  section = "Removes this section. Its items go back to where the other sections put them.",
-  builtIn = "Turns this section off. It waits under Turned off, and the plus puts it back.",
-  container = "Deletes this container. Its sections stay, each standing on its own.",
+-- The Show checkboxes, top to bottom: the parts of the window that aren't TSM groups (the keys of M.PARTS)
+local PART_ROWS = {
+  { part = "suggest", label = "Suggest (Vendor, Disenchant, AH)",
+    tip = "On: items the RoboTools flags mark show under Vendor, Disenchant or AH.\nOff: they only show in " ..
+      "Full Inventory." },
+  { part = "quest", label = "Quest items", tip = "On: quest items get their own section." },
+  { part = "keys", label = "Keys", tip = "On: keys and the keyring get their own section, in smaller squares." },
+  { part = "other", label = "Other grouped items",
+    tip = "On: items in a TSM group that no other section shows get a section called Other." },
 }
 
 function M.CreateOptions()
@@ -106,127 +99,22 @@ function M.CreateOptions()
     "New loot glows until you hover it or close your bags.")
   page.glowCheck = anchor.check
 
-  -- After a change to the sections or containers: the open bags, and the page's height
-  local function RefreshBags()
-    M.RefreshAll(true)
-    page:Relayout()
+  -- Show: the parts of the window that aren't TSM groups, one checkbox each (saves right away). The groups
+  -- themselves are picked where the groups are: the eye on each one in the Group Picker's sidebar, beside the bags.
+  anchor = page:Header(anchor, "Show")
+  page:TipOver(anchor, "Show", "What shows above Full Inventory, besides your TSM groups.\n\n" ..
+    "Your groups have their own switch: the eye on each group in the Groups sidebar (the Groups button at the " ..
+    "top of your bags). Groups inside DNS start on. The sections follow TSM's group tree, so they're named " ..
+    "and ordered as in TSM.")
+  page.partChecks = {}
+  for _, row in ipairs(PART_ROWS) do
+    anchor = page:CheckRow(anchor, row.label,
+      function() return M.IsPartShown(row.part) end,
+      function(on) M.SetPartShown(row.part, on) end,
+      function() M.RefreshAll(true) end,
+      row.tip)
+    page.partChecks[row.part] = anchor.check
   end
-  -- ...and the Sections list itself, when the change didn't come from the list
-  local function RefreshListAndBags()
-    page.sectionList.Refresh()
-    RefreshBags()
-  end
-
-  -- Sections: the bags' layout in one list, top to bottom. A container (a shaded row) is followed by the
-  -- sections in it, set in; everything is moved by its grip: a section onto a container to put it in, to
-  -- another spot in it, or out from under it to stand on its own; a container moves with what's in it. Yours
-  -- (sections, one per TSM group, and containers) can be renamed and removed. A built-in section's minus
-  -- only turns it off: it waits in "Turned off" under the list, with a plus that puts it back (the built-in
-  -- container too). All items always stays. Saves right away.
-  anchor = page:Header(anchor, "Sections")
-  page:TipOver(anchor, "Sections", "Your bags, top to bottom. Drag a row by its grip to move it.\n\n" ..
-    "A container (the shaded rows) shows its sections side by side in one box, with one arrow that folds " ..
-    "them all. Drag a section onto a container to put it in, and out from under it to take it out.\n\n" ..
-    "Add a section for any TSM group: its items (subgroups too) show there. Yours are checked after DNS and " ..
-    "before the AH / Disenchant / Vendor flags. Keys use smaller squares.\n\n" ..
-    "The minus takes a row out of your bags. The built-in ones (Equipment, DNS, ...) wait under Turned off: " ..
-    "click the plus to put one back.")
-  local sectionList = Options.ReorderList(page, anchor, {
-    module = M, context = "changing your bags' sections", width = SECTIONS_WIDTH, rowHeight = ROW_HEIGHT,
-    nested = true,
-    -- The layout's rows (M.LayoutRows) as the list's items (see Options.ReorderList for what each field does)
-    items = function()
-      local items = {}
-      for _, row in ipairs(M.LayoutRows()) do
-        -- (what the row is tied to: its TSM group, or what a built-in one shows)
-        local note = row.group and ("TSM group: " .. row.group) or M.BUILT_IN_NOTES[row.key]
-        if row.missing then
-          note = "TSM group not found: " .. row.group
-        elseif row.empty then
-          note = "Empty: drag sections here"
-        end
-        local removeTip = REMOVE_TIPS.section
-        if row.kind == "container" then
-          removeTip = REMOVE_TIPS.container
-        elseif row.builtIn then
-          removeTip = REMOVE_TIPS.builtIn
-        end
-        -- (every row can be renamed; Full Inventory is the one that can't be removed)
-        items[#items + 1] = { key = row.key, label = row.label, note = note, bad = row.missing,
-          depth = row.container and 1 or 0, holds = row.kind == "container", top = row.kind == "all",
-          keep = row.kind == "all", removeTip = removeTip }
-      end
-      return items
-    end,
-    -- What's turned off waits under the list, with a plus to put it back
-    availableTitle = "Turned off",
-    addTip = "Puts this back in your bags, where it was.",
-    available = function()
-      local items = {}
-      for _, turnedOff in ipairs(M.TurnedOff()) do
-        local label = turnedOff.kind == "container" and (turnedOff.label .. " (container)") or turnedOff.label
-        items[#items + 1] = { key = turnedOff.key, label = label }
-      end
-      return items
-    end,
-    add = function(key) M.PutBack(key) end,
-    move = function(key, beforeKey, containerKey) M.Place(key, beforeKey, containerKey) end,
-    remove = function(key)
-      if M.IsContainer(key) then M.RemoveContainer(key) else M.RemoveSection(key) end
-    end,
-    rename = function(key, text)
-      if M.IsContainer(key) then M.RenameContainer(key, text) else M.RenameSection(key, text) end
-    end,
-    changed = RefreshBags,
-  })
-  page.sectionList = sectionList
-
-  -- A new section: pick the TSM group in the core's group tree (the same searchable list Group Picker shows;
-  -- groups that already have a section are checked)
-  function page.AddSection(path)
-    Core.SafeCall(M, "adding a bag section", function()
-      local key, why = M.AddSection(path)
-      if not key then M:Print(why) end
-      RefreshListAndBags()
-    end)
-  end
-  -- Under the list, in the order things go in: a container, then sections, then the reset
-  -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
-  local newContainer = Options.SmallButton(page.panel, "New container", BUTTON_WIDTH)
-  newContainer:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
-  newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
-    M.AddContainer()
-    RefreshListAndBags()
-  end))
-  Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
-    "sections onto it.\nDeleting a container keeps its sections: they stand on their own again.", M)
-  page.newContainer = newContainer
-
-  local addSection = Options.SmallButton(page.panel, "Add a section", BUTTON_WIDTH)
-  addSection:SetPoint("LEFT", newContainer, "RIGHT", BUTTON_GAP, 0)
-  addSection:SetScript("OnClick", Core.Guard(M, "opening the TSM group list", function(button)
-    if not page.groupPopup then
-      page.groupPopup = Core.UI.GroupPopup("RoboToolsBagsGroupPopup", {
-        title = "Add a section for a TSM group", module = M, context = "adding a bag section",
-        onPick = page.AddSection, isChecked = M.HasSection, sizes = function() return M.db.global.sizes end,
-      })
-    end
-    if page.groupPopup:IsShown() then page.groupPopup:Hide() else page.groupPopup:OpenAt(button) end
-  end))
-  Options.AddTip(addSection, "Add a section", "Pick one of your TSM groups. Type to search them. A checked " ..
-    "group already has a section. The eye on each group in the Group Picker (" .. Core.Config.PICKER_KEYS ..
-    "+right-click an item) does the same.", M)
-  page.addSection = addSection
-
-  -- Reset to default: asks first (it removes your own sections and containers)
-  page.RefreshListAndBags = RefreshListAndBags
-  local resetLayout = Options.SmallButton(page.panel, "Reset to default", BUTTON_WIDTH)
-  resetLayout:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
-  resetLayout:SetScript("OnClick", function() StaticPopup_Show(RESET_POPUP) end)
-  Options.AddTip(resetLayout, "Reset to default", "Puts the sections back the way they started: the built-in " ..
-    "ones shown, with their own names, in the default order.\nYour own sections and containers are removed. " ..
-    "Asks first.", M)
-  page.resetLayout = resetLayout
   page:Register()
 end
 

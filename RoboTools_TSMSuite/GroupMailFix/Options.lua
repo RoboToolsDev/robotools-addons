@@ -11,7 +11,7 @@ local page
 -- Status (/robotools status, minimap right-click)
 -- ============================================================================
 
--- "zdenow" or "zdenow (missing)", for chat
+-- "rtdisenchant" or "rtdisenchant (missing)", for chat
 local function FlagText(kind)
   local flag = M.GetFlag(kind)
   if M.CheckFlag(flag) then return flag end

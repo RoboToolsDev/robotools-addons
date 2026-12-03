@@ -73,6 +73,65 @@ function TSM.IsPriceValid(source)
   return valid, err
 end
 
+-- ============================================================================
+-- The RoboTools flags (Core/Config.lua names them): the one place that reads them. A flag marks an item when
+-- its source gives a value above 0. A TSM setup from before the flags were renamed only has the old names, so
+-- each flag is read by its new name when TSM has it, else by its old one.
+-- ============================================================================
+
+-- source name (new or old, lowercase) -> which flag it is ("ah" / "de" / "vendor")
+local flagKeyBySource = {}
+for _, names in ipairs({ Core.Config.SOURCES, Core.Config.OLD_SOURCES }) do
+  for key, source in pairs(names) do flagKeyBySource[source] = key end
+end
+
+-- Which flag a source name is ("ah" / "de" / "vendor"), under its new or its old name; nil for any other source
+---@param source string|nil
+---@return string|nil
+function TSM.FlagKey(source)
+  if type(source) ~= "string" then return nil end
+  return flagKeyBySource[strtrim(source):lower()]
+end
+
+-- flag key -> the name TSM has for it. Only a name TSM said it has is remembered (for the session): a flag TSM
+-- doesn't have yet is asked about again, so one made in TSM after login shows up without a reload.
+local flagSources = {}
+
+-- The source name a flag is read by: its new name when TSM has it, else its old name when TSM has that one,
+-- else the new name (so a missing flag is reported under the name Quick Setup adds)
+---@param key string "ah" / "de" / "vendor"
+---@return string|nil source nil when key isn't a flag
+function TSM.FlagSource(key)
+  if flagSources[key] then return flagSources[key] end
+  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
+  if not source then return nil end
+  if TSM.IsPriceValid(source) then
+    flagSources[key] = source
+  elseif oldSource and TSM.IsPriceValid(oldSource) then
+    flagSources[key] = oldSource
+  end
+  return flagSources[key] or source
+end
+
+-- Whether a source marks an item (gives it a value above 0)
+---@param source string
+---@param itemString string|nil
+---@return boolean
+function TSM.IsFlagged(source, itemString)
+  if not itemString then return false end -- (an item TSM has no item string for: nothing to price)
+  local value = TSM.PriceValue(source, itemString)
+  return value ~= nil and value > 0
+end
+
+-- Which RoboTools flags mark an item: { ah = true / false, de = ..., vendor = ... }
+---@param itemString string|nil
+---@return table<string, boolean>
+function TSM.Flags(itemString)
+  local flagged = {}
+  for key in pairs(Core.Config.SOURCES) do flagged[key] = TSM.IsFlagged(TSM.FlagSource(key), itemString) end
+  return flagged
+end
+
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
 ---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()
@@ -288,12 +347,49 @@ function TSM.Money(copper)
   return Core.Item.PlainMoney(copper)
 end
 
--- The TSM group an item is in ("Farming`DNS"), or nil when it's in none
+-- "i:9292" from "i:9292::1:12750" (pets: "p:123"): the base item a variant belongs to
+---@param itemString string|nil
+---@return string|nil
+function TSM.BaseItemString(itemString)
+  return type(itemString) == "string" and itemString:match("^([ip]:%d+)") or nil
+end
+
+-- Group moves TSM hasn't loaded yet (Group Picker's, waiting for a reload): { [the item's key in TSM's items
+-- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
+-- the tooltip and the mailbox show an item in its new group the moment it's moved.
+local waitingGroups = {}
+local groupListeners = {} -- called after the waiting moves change
+
+-- Hands over the waiting moves (all of them, each time they change), then tells whoever asked to hear
+---@param moves table<string, string|false>
+function TSM.SetWaitingGroups(moves)
+  waitingGroups = {}
+  for key, path in pairs(moves) do waitingGroups[key] = path or false end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
+-- fn() runs whenever an item's group changed inside the Suite (a waiting move made or cancelled)
+---@param fn fun()
+function TSM.OnItemGroupChanged(fn)
+  groupListeners[#groupListeners + 1] = fn
+end
+
+-- The TSM group an item is in ("Farming`DNS"), or nil when it's in none. A waiting move counts already.
 ---@param itemString string
 ---@return string|nil
 function TSM.GroupPath(itemString)
+  local waiting = waitingGroups[itemString]
+  if waiting ~= nil then return waiting or nil end
   local ok, path = Call("GetGroupPathByItem", itemString)
-  return ok and path or nil
+  path = ok and path or nil
+  -- A move of the base item moves every variant that follows it (TSM groups a variant with its base item
+  -- unless the variant has a group of its own)
+  local base = next(waitingGroups) and TSM.BaseItemString(itemString)
+  if base and base ~= itemString and waitingGroups[base] ~= nil then
+    local okBase, basePath = Call("GetGroupPathByItem", base)
+    if (okBase and basePath or nil) == path then return waitingGroups[base] or nil end
+  end
+  return path
 end
 
 -- Every TSM group's path

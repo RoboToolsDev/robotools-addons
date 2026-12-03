@@ -52,11 +52,6 @@ local function IsBoE(link)
   return getItemInfo ~= nil and select(BIND_TYPE_RETURN, getItemInfo(link)) == BIND_ON_EQUIP
 end
 
-local function IsFlagged(itemString, flag)
-  local value = TSM.PriceValue(flag, itemString)
-  return value ~= nil and value >= 1
-end
-
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
 --   moves[itemString] = "ah" / "de"  a held-back item (Ungrouped / Do Not Mail) moved into that tab with +
@@ -94,8 +89,8 @@ function M.Scan()
           if not locked then
             -- What the flags say, then the core's rule (Core.Item.Suggestions): a DE flag on something that
             -- can't be disenchanted (an enchanting mat) means the AH tab, the Banker's
-            local raw = { vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag) }
-            for _, kind in ipairs(M.KINDS) do raw[kind.key] = IsFlagged(itemString, flags[kind.key]) end
+            local raw = { vendor = vendorFlag ~= "" and TSM.IsFlagged(vendorFlag, itemString) }
+            for _, kind in ipairs(M.KINDS) do raw[kind.key] = TSM.IsFlagged(flags[kind.key], itemString) end
             local says = Item.Suggestions(raw, itemString, false) -- (bound items never get here)
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do

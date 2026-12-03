@@ -7,23 +7,22 @@
 
 local _, ns = ...
 local Core = ns.Core
-local SOURCES = Core.Config.SOURCES
+local TSM = Core.TSM
 
--- One row per Send button. flag is the TSM source it mails (the guide's, from Core/Config.lua), found in the
--- player's TSM custom sources with no setup. Add a row here to mail another flag to another alt.
+-- One row per Send button. key is the RoboTools flag it mails (Core/Config.lua names its TSM source; the core
+-- finds it in the player's TSM custom sources with no setup). Add a row here to mail another flag to another alt.
 -- label = the short name on buttons and in the mail's subject; role = who gets that mail, as players see it on
 -- the page and in the tabs (any character works: your main, an alt, another player).
 -- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the disenchanter
 -- only ever disenchants BoE gear, so anything else held back is just noise there).
 local KINDS = {
-  { key = "ah", label = "AH", role = "Banker", job = "posts your auctions", flag = SOURCES.ah },
-  { key = "de", label = "DE", role = "Disenchanter", job = "disenchants your gear", flag = SOURCES.de,
-    heldBoEOnly = true },
+  { key = "ah", label = "AH", role = "Banker", job = "posts your auctions" },
+  { key = "de", label = "DE", role = "Disenchanter", job = "disenchants your gear", heldBoEOnly = true },
 }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
 -- flag marks them too. It can be turned off (profile.flags.vendor = "").
-local VENDOR = { key = "vendor", label = "Vendor", flag = SOURCES.vendor }
+local VENDOR = { key = "vendor", label = "Vendor" }
 
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
@@ -49,7 +48,7 @@ end
 --     flags[key] = nil means that kind's default source; flags.vendor = "" means the Vendor hold is off
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
 --     Another source name in flags[key] was typed into the old flag boxes (the page only shows flags now);
---     still honored.
+--     still honored. A flag's old name typed there ("zdenow") counts as that flag, whatever TSM calls it now.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
@@ -242,15 +241,20 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
--- The kind's TSM source; "" when it's turned off (Vendor only)
+-- The kind's TSM source; "" when it's turned off (Vendor only). Its own flag unless another source was typed
+-- in. A RoboTools flag (by its new or old name) is read by the name TSM has for it (the core knows).
 function M.GetFlag(kind)
-  return M.db.profile.flags[kind.key] or kind.flag
+  local typed = M.db.profile.flags[kind.key]
+  if typed == "" then return "" end
+  local flagKey = kind.key -- (nothing typed: the kind's own flag)
+  if typed then flagKey = TSM.FlagKey(typed) end
+  return flagKey and TSM.FlagSource(flagKey) or typed
 end
 
 -- The source a kind uses or would use when on (for showing: never "")
 function M.FlagName(kind)
   local flag = M.GetFlag(kind)
-  return flag ~= "" and flag or kind.flag
+  return flag ~= "" and flag or TSM.FlagSource(kind.key)
 end
 
 -- Whether the Vendor hold is on

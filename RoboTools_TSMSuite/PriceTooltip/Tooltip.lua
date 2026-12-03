@@ -76,7 +76,7 @@ end
 -- reference value (M.TrendReference), false when TSM has none for this item, nil = just the price.
 function M.FormatValue(line, value, quantity, reference)
   if type(value) ~= "number" then return nil end
-  if line.format == "flag" then return value >= 1 and "" or nil end
+  if line.format == "flag" then return value > 0 and "" or nil end
   if line.hideZero and value == 0 then return nil end
   if line.format == "gold" then return FormatGold(value * (quantity or 1)) end
   if line.format == "trend" then

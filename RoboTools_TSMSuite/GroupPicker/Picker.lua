@@ -1,5 +1,6 @@
--- Group Picker: what you see. The waiting-moves bar, the picker (Ctrl+Alt+right-click an item), and the small
--- group box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
+-- Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Ctrl+Alt+right-click
+-- an item), the sidebar docked beside RoboTools Bags (your groups, drag an item onto one), and the small group
+-- box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
 -- GroupPicker.lua (the module's logic); this file never touches TSM.
 
 local _, ns = ...
@@ -8,34 +9,62 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 
 -- ============================================================================
--- Waiting-moves bar: shows while moves are waiting. Confirm & Reload = /reload so TSM picks them up;
--- Cancel moves = undo them all. Drag it by its background to move it.
+-- Waiting moves: a count and two buttons while moves are waiting. Confirm & Reload = /reload so TSM picks them
+-- up; Cancel moves = undo them all. They show in one of two places, never both: the foot of the sidebar while
+-- that's open beside your bags, else a small bar in the middle of the screen (so a reload is never forgotten
+-- once the bags are closed). The bar can be dragged aside; it's in the middle again the next time it shows.
 -- ============================================================================
 
 local bar
+local panel -- the sidebar beside the bags (a UI.SidePanel; made in CreatePanel, below)
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
-local BAR_START_TOP = 110 -- how far under the top of the screen the bar sits until it's dragged somewhere
+
+-- "2 TSM group moves waiting"
+local function WaitingText(count)
+  return ("%d TSM group %s waiting"):format(count, count == 1 and "move" or "moves")
+end
+
+-- The label and the two buttons, in a bar-sized frame (the bar itself, and the sidebar's foot)
+local function AddWaitingControls(frame, reloadFrame)
+  frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
+  local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
+  frame.confirm = UI.Button(frame, buttonWidth)
+  frame.confirm:SetText("Confirm & Reload")
+  frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
+  -- (reloadFrame = the bar: one of our own frames the reload may hide on its way; the sidebar's foot gives none)
+  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(reloadFrame) end))
+  frame.cancel = UI.Button(frame, buttonWidth)
+  frame.cancel:SetText("Cancel moves")
+  frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
+  frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
+    M.CancelPending()
+  end))
+  UI.AddTip(frame.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still "
+    .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
+  UI.AddTip(frame.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
+    .. "TSM never loaded them.", M)
+end
+
+-- Whether the sidebar is open beside the bags right now (so the waiting moves show in its foot)
+local function PanelIsOpen()
+  return panel ~= nil and panel.target ~= nil and not M.IsPanelCollapsed()
+end
 
 local function RefreshBar()
-  if not bar then return end
   local count = M.PendingCount()
-  bar.label:SetText(("%d TSM group %s waiting"):format(count, count == 1 and "move" or "moves"))
-  bar:SetShown(count > 0)
+  if panel then panel.RefreshFoot(count) end
+  if not bar then return end
+  bar.label:SetText(WaitingText(count))
+  local shouldShow = count > 0 and not PanelIsOpen()
+  if shouldShow and not bar:IsShown() then -- (in the middle of the screen each time it comes up)
+    bar:ClearAllPoints()
+    bar:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  end
+  bar:SetShown(shouldShow)
 end
 M.PendingChanged = RefreshBar
-
--- Where it was dragged to (saved as { point, x, y }), or the top of the screen
-local function PlaceBar()
-  local savedSpot = M.db.global.buttonPos
-  bar:ClearAllPoints()
-  if type(savedSpot) == "table" and type(savedSpot[1]) == "string" then
-    local point, x, y = savedSpot[1], savedSpot[2], savedSpot[3]
-    bar:SetPoint(point, UIParent, point, tonumber(x) or 0, tonumber(y) or 0)
-  else
-    bar:SetPoint("TOP", UIParent, "TOP", 0, -BAR_START_TOP)
-  end
-end
 
 local function CreateBar()
   bar = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
@@ -47,30 +76,10 @@ local function CreateBar()
   bar:SetClampedToScreen(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", bar.StartMoving)
-  bar:SetScript("OnDragStop", Core.Guard(M, "moving the waiting-moves bar", function(self)
-    self:StopMovingOrSizing()
-    local point, _, _, x, y = self:GetPoint(1)
-    M.db.global.buttonPos = { point, x, y }
-  end))
+  bar:SetScript("OnDragStop", bar.StopMovingOrSizing)
+  bar:Hide()
   UI.PopupBox(bar)
-  bar.label = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  bar.label:SetPoint("TOP", bar, "TOP", 0, -BAR_EDGE)
-  local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
-  bar.confirm = UI.Button(bar, buttonWidth)
-  bar.confirm:SetText("Confirm & Reload")
-  bar.confirm:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
-  bar.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(bar) end))
-  bar.cancel = UI.Button(bar, buttonWidth)
-  bar.cancel:SetText("Cancel moves")
-  bar.cancel:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
-  bar.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
-    M.CancelPending()
-  end))
-  UI.AddTip(bar.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still uses "
-    .. "the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
-  UI.AddTip(bar.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
-    .. "TSM never loaded them.", M)
-  PlaceBar()
+  AddWaitingControls(bar, bar)
   RefreshBar()
 end
 
@@ -231,8 +240,10 @@ local function CreatePicker()
   UI.CloseOnEscape(PICKER_NAME)
 end
 
--- Opens the picker for an item link, by the button it was clicked on (owner)
+-- Opens the picker for an item link, by the button it was clicked on (owner). With the sidebar docked beside
+-- the bags, the item goes there instead (one place for groups).
 function M.OpenPicker(link, owner)
+  if M.ShowInPanel(link) then return end
   local itemString = M.ItemString(link)
   if not itemString then return end
   local items, why = M.ItemsTable()
@@ -276,6 +287,197 @@ function M.ClosePicker()
   if picker then picker:Hide() end
   M.pickerOpen = false
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+end
+
+-- ============================================================================
+-- The sidebar: your TSM groups beside your bags. A side panel (the core's, like Mail Fix's and Craft Links')
+-- docked on RoboTools Bags' window while that's open. The bags offer their window through the core
+-- (UI.OnDockWindow), so the two modules never call each other. Folded, it's a thin strip; the Groups button on
+-- the bags, or its own arrow, opens it.
+-- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
+-- their group here: drag one from the bags onto a group (or click the item, then the group), or
+-- Ctrl+Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
+-- ways. The waiting moves sit in its foot.
+-- Where there's no bags window to dock on (another bag addon, RoboTools Bags off), the picker above is used.
+-- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
+-- panel.current (that item's group path now, nil = none).
+-- ============================================================================
+
+local DOCK_NAME = "bags" -- the window it docks on, as RoboTools Bags names it for the core
+local PANEL_WIDTH = SIZE.panel
+local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
+local PANEL_ICON_SIZE = 18 -- the picked item's icon, top left
+local PANEL_TREE_TOP = 50 -- the tree's top, under the two lines on top
+local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree
+local PANEL_TAB_ROOM = 24 -- room its arrow tab needs beside it, when working out which side it fits on
+local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
+local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
+
+-- Folded to its strip until the player opens it (saved: false = open)
+function M.IsPanelCollapsed()
+  return M.db.global.panelCollapsed ~= false
+end
+
+-- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
+local function RefreshPanelItem()
+  local hasItem = panel.itemString ~= nil
+  panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
+  panel.icon:SetShown(hasItem)
+  panel.title:ClearAllPoints()
+  if hasItem then
+    panel.icon:SetTexture(Core.Item.Icon(panel.itemString))
+    panel.title:SetPoint("LEFT", panel.icon, "RIGHT", 6, 0)
+  else
+    panel.title:SetPoint("LEFT", panel.icon, "LEFT", 0, 0)
+  end
+  panel.title:SetPoint("RIGHT", panel.body, "RIGHT", -PANEL_EDGE, 0)
+  panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
+  panel.note:SetText(hasItem and ("TSM group: " .. M.FormatPath(panel.current)) or PANEL_HINT)
+end
+
+-- Fits the tree between the lines on top and the Ungroup row (and the waiting moves' foot, while it shows)
+local function LayoutPanel()
+  local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
+  if height <= 0 then height = PANEL_START_HEIGHT end
+  local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
+  panel.ungroup:ClearAllPoints()
+  panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE,
+    height - PANEL_TREE_TOP - PANEL_UNGROUP_ROOM - footRoom - PANEL_EDGE)
+end
+
+-- Moves an item to path (nil = out of its group) from the sidebar, which then shows that item and its new group
+local function PanelAssign(itemString, link, path)
+  if not itemString then return end
+  M.Assign(itemString, path, link)
+  panel.itemString, panel.link = itemString, link
+  RefreshPanelItem()
+  panel.tree:SetCurrent(panel.current)
+end
+
+-- The sidebar was just opened (not folded): your groups as they are now, the item's branch open
+local function OpenPanelTree()
+  RefreshPanelItem()
+  panel.tree:Open(panel.current)
+  LayoutPanel()
+end
+
+local function CreatePanel()
+  panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH,
+    collapsed = M.IsPanelCollapsed,
+    setCollapsed = function(collapsed) M.db.global.panelCollapsed = collapsed and true or false end,
+    onToggle = function()
+      if not M.IsPanelCollapsed() then OpenPanelTree() end
+      RefreshBar() -- (the waiting moves change places with it)
+    end,
+    openOptions = function() M.OpenOptions() end })
+  M.panel = panel
+  local body = panel.body
+  panel.icon = body:CreateTexture(nil, "ARTWORK")
+  panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
+  panel.icon:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_EDGE)
+  panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  panel.title:SetJustifyH("LEFT")
+  panel.title:SetWordWrap(false)
+  panel.note = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  panel.note:SetPoint("TOPLEFT", panel.icon, "BOTTOMLEFT", 0, -6)
+  panel.note:SetPoint("RIGHT", body, "RIGHT", -PANEL_EDGE, 0)
+  panel.note:SetJustifyH("LEFT")
+  panel.note:SetWordWrap(false)
+
+  panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
+    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
+    -- A click on a group moves the item the sidebar is working on; with none, a click does nothing
+    onPick = function(path)
+      if panel.itemString then PanelAssign(panel.itemString, panel.link, path) end
+    end,
+    onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
+  panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
+
+  -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
+  panel.ungroup = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
+  panel.ungroup:SetText("Ungroup")
+  local ungroup = Core.Guard(M, "taking an item out of its TSM group", function()
+    local link = Core.Item.CursorLink()
+    if link then
+      Core.Item.ClearCursor()
+      PanelAssign(M.ItemString(link), link, nil)
+    elseif panel.itemString then
+      PanelAssign(panel.itemString, panel.link, nil)
+    end
+  end)
+  panel.ungroup:SetScript("OnClick", ungroup)
+  panel.ungroup:SetScript("OnReceiveDrag", ungroup)
+  UI.AddTip(panel.ungroup, "Ungroup", "Drop an item here to take it out of its TSM group.", M)
+
+  -- The waiting moves, at the very bottom while there are any
+  panel.foot = CreateFrame("Frame", nil, body)
+  panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
+  panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+  panel.foot:SetHeight(BAR_HEIGHT)
+  panel.foot:Hide()
+  AddWaitingControls(panel.foot, nil)
+  function panel.RefreshFoot(count)
+    panel.foot.label:SetText(WaitingText(count))
+    local shouldShow = count > 0
+    if shouldShow ~= (panel.foot:IsShown() and true or false) then
+      panel.foot:SetShown(shouldShow)
+      LayoutPanel()
+    end
+  end
+  -- (it follows the height of the window it's docked on)
+  panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
+    if panel.target and not M.IsPanelCollapsed() then LayoutPanel() end
+  end))
+end
+
+-- RoboTools Bags' window opened (win) or closed (nil): the sidebar goes on its left, where the screen has room
+-- for it (the bags sit on the right of the screen unless they were moved), else on its right
+local function OnBagsWindow(win)
+  if not win then
+    if panel then
+      panel.itemString, panel.link = nil, nil
+      panel:Dock(nil)
+    end
+    RefreshBar()
+    return
+  end
+  if not panel then CreatePanel() end
+  local left = tonumber(win.GetLeft and win:GetLeft())
+  panel:Dock(win, left == nil or left >= PANEL_WIDTH + PANEL_TAB_ROOM)
+  if not M.IsPanelCollapsed() then OpenPanelTree() end
+  RefreshBar()
+end
+
+-- Opens the sidebar, or folds it back to its strip (the Groups button on the bags)
+function M.TogglePanel()
+  if not (panel and panel.target) then return end
+  M.db.global.panelCollapsed = not M.IsPanelCollapsed()
+  panel:Layout()
+  if not M.IsPanelCollapsed() then OpenPanelTree() end
+  RefreshBar()
+end
+
+-- The keys + right-click on an item while the sidebar is docked: it opens on that item. Returns false where
+-- there's no sidebar to show it in (the picker opens then).
+function M.ShowInPanel(link)
+  if not (panel and panel.target) then return false end
+  local itemString = M.ItemString(link)
+  if not itemString then return false end
+  local items, why = M.ItemsTable()
+  if not items then
+    M.Warn(why)
+    return true
+  end
+  M.HideFocus()
+  panel.itemString, panel.link = itemString, link
+  if M.IsPanelCollapsed() then
+    M.db.global.panelCollapsed = false
+    panel:Layout()
+  end
+  OpenPanelTree()
+  RefreshBar()
+  return true
 end
 
 -- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
@@ -558,6 +760,9 @@ ns.Suite.AddDevCommand("group", M,
 
 function M.EnableUI()
   CreateBar()
+  -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
+  UI.SetGroupPanel({ toggle = M.TogglePanel, module = M })
+  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))
   end
