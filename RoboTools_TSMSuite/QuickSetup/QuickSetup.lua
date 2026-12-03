@@ -665,8 +665,10 @@ end
 -- Puts this character on the account's TSM profile when it's on another one, saying so in one line. Once per
 -- pick: a character already moved over for this pick stays on whatever profile the player picked in TSM since.
 -- Returns what happened: "off" / "same" / "kept" (the player's own pick in TSM) / "switched" / "missing" (the
--- profile was renamed or deleted) / "failed"
-function M.KeepAccountProfile()
+-- profile was renamed or deleted) / "failed". quiet = the caller says it in its own line (a switch that worked
+-- isn't announced here; one that didn't still is).
+---@param quiet boolean|nil
+function M.KeepAccountProfile(quiet)
   local accountProfile = M.AccountProfile()
   if not accountProfile then return "off" end
   local current = M.Profile()
@@ -692,7 +694,9 @@ function M.KeepAccountProfile()
     return "failed"
   end
   picksApplied[character] = pick
-  M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
+  if not quiet then
+    M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
+  end
   return "switched"
 end
 

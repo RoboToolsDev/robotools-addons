@@ -263,8 +263,9 @@ local function AddShareAndBackupSections(page, anchor)
       if profile == "" then
         M:Print("Each character keeps its own TSM profile.")
       else
+        -- (one line: this character's own switch is said by this one, not by a second)
         M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(profile))
-        M.KeepAccountProfile()
+        M.KeepAccountProfile(true)
       end
       page:Reload()
     end))
