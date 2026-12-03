@@ -17,9 +17,9 @@ local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
---   schema = 4 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
+--   schema = 5 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
---     install starts with Other on)
+--     install starts with Other on; 5: ...off again)
 --   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
 --     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
 --     on for a group inside DNS, off for any other.
@@ -57,7 +57,7 @@ local BANK_FOLDED = { quest = true }
 local M = Core:NewModule("TSMBags", {
   title = "RoboTools Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 4,
+  schema = 5,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -108,6 +108,14 @@ local M = Core:NewModule("TSMBags", {
       if (startedAt or 0) > 0 then return end
       local global = saved.global
       if type(global) == "table" and type(global.hidden) == "table" then global.hidden.other = nil end
+    end,
+    -- 5: Robot changed his mind (2026-12-03): a new install starts with Other off again (Full Inventory already
+    -- shows those items). Other now sits inside Suggest; anyone whose settings were already here keeps it as is.
+    [5] = function(saved, startedAt)
+      if (startedAt or 0) > 0 then return end
+      saved.global = saved.global or {}
+      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      saved.global.hidden.other = true
     end,
   },
   profiles = false,
@@ -241,8 +249,9 @@ M.SECTIONS = {
 local DEFAULT_LABELS = {}
 for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
 
--- The flag sections, in the order their box (Suggest) shows them
-local SUGGEST_SECTIONS = { "vendor", "de", "ah" }
+-- What the Suggest box shows, in order: the three flag sections, then Other (grouped, no flag: nothing to act
+-- on, but it's the same "what's left to deal with" question; Robot 2026-12-03)
+local SUGGEST_SECTIONS = { "vendor", "de", "ah", "other" }
 
 -- Every section that's on (the built-in ones that aren't turned off, then the group sections), by key, and in
 -- the order they're checked. Filled by M.Rebuild, which runs at login, after every change to what's shown, and
@@ -351,8 +360,8 @@ end
 -- Units: what's shown, top to bottom, always in this order:
 --   * a box for every top-level TSM group with something shown, its sections side by side under one header
 --     that folds them all. DNS's comes first and also holds Equipment; the others follow in TSM's order.
---   * Suggest: the Vendor / Disenchant / AH flag sections in one box.
---   * Other, Quest, All items (every slot in its bag spot) and Keys.
+--   * Suggest: the Vendor / Disenchant / AH flag sections and Other in one box.
+--   * Quest, All items (every slot in its bag spot) and Keys.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
 -- with a header of its own }; All items is { key, label, all = true }.
 -- ============================================================================
@@ -363,7 +372,7 @@ local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
     "shown in an open section above are dimmed here." }
 -- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays)
 local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
-local LAST_UNITS = { "other", "quest", "all", "keys" }
+local LAST_UNITS = { "quest", "all", "keys" }
 
 local units, unitByKey, unitOfSection = {}, {}, {}
 M.unitOfSection = unitOfSection
@@ -463,20 +472,20 @@ function M.SetGroupShown(path, on)
 end
 
 -- ============================================================================
--- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections under it,
--- then Other, Quest and Keys. Each is a row with an eye and a name of its own in the groups sidebar, right
+-- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections and Other
+-- under it, then Quest and Keys. Each is a row with an eye and a name of its own in the groups sidebar, right
 -- under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one
 -- place.
 -- ============================================================================
 
--- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all three flags.
+-- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all four in it.
 local SECTION_ROWS = { { key = SUGGEST.key, depth = 0 } }
 for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
-for _, sectionKey in ipairs({ "other", "quest", "keys" }) do -- (Other right under Suggest, as in the bags)
+for _, sectionKey in ipairs({ "quest", "keys" }) do
   SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
 end
 
--- The built-in sections a row's eye turns on and off: its own, or all three flags' for Suggest's row
+-- The built-in sections a row's eye turns on and off: its own, or all four of Suggest's for its row
 local function SectionsOfRow(key)
   return key == SUGGEST.key and SUGGEST_SECTIONS or { key }
 end
