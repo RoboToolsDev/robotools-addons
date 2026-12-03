@@ -113,6 +113,18 @@ function TSM.FlagSource(key)
   return flagSources[key] or source
 end
 
+-- Every name a flag goes by: its name now, then the name it had before the rename (for a list of every source
+-- that is that flag, like the Item Logic Editor's)
+---@param key string "ah" / "de" / "vendor"
+---@return string[]
+function TSM.FlagNames(key)
+  local names = {}
+  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
+  if source then names[#names + 1] = source end
+  if oldSource then names[#names + 1] = oldSource end
+  return names
+end
+
 -- Whether a source marks an item (gives it a value above 0)
 ---@param source string
 ---@param itemString string|nil
