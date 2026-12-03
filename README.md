@@ -34,7 +34,7 @@ Everything is under **Options > AddOns > RoboTools TSM Suite** (click the + for 
 
 **Craft Links:** no setup. Open a profession in TSM and queue something; the Craft Links window sits on the right. Click a craft (or shift-click for 1x), then press Enter.
 
-**Price Tooltip:** works out of the box with the guide's custom sources. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
+**Price Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
 
 **RoboTools Bags:** press B. Turn off Baganator or any other bag addon first. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 
@@ -43,7 +43,7 @@ Type `/robotools` (or `/rts`) for all commands.
 ## Notes
 
 - One hardware click per mail and per chat post; nothing is sent automatically, per Blizzard's addon rules.
-- The flag sources come from the TSM custom sources in the full setup guide; any TSM source that returns 1 works.
+- The flag sources come with the RoboTools Preferred TSM Settings; any TSM source that returns 1 works.
 
 ## Found a bug?
 
