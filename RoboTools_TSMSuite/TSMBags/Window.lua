@@ -1061,18 +1061,16 @@ function View:CreateTopRow()
       if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
       local pointsLeft = opensLeft ~= isOpen
       UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
-      -- The arrow and the name are one unit, centered in the button whichever side the arrow is on (measured,
-      -- not guessed: the two carets don't sit the same inside their picture)
+      -- The name stays where it is (the middle of the button), open or shut; only the arrow moves, beside it
       local label = win.groups.label
-      local arrowWidth = tonumber(arrow:GetWidth()) or 0
-      local labelWidth = tonumber(label:GetStringWidth()) or 0
-      local start = (GROUPS_WIDTH - (arrowWidth + GROUPS_ARROW_GAP + labelWidth)) / 2
-      local arrowAt = pointsLeft and start or (start + labelWidth + GROUPS_ARROW_GAP)
-      local labelAt = pointsLeft and (start + arrowWidth + GROUPS_ARROW_GAP) or start
-      arrow:ClearAllPoints()
-      arrow:SetPoint("LEFT", win.groups, "LEFT", arrowAt, 0)
       label:ClearAllPoints()
-      label:SetPoint("LEFT", win.groups, "LEFT", labelAt, 0)
+      label:SetPoint("CENTER", win.groups, "CENTER", 0, 0)
+      arrow:ClearAllPoints()
+      if pointsLeft then
+        arrow:SetPoint("RIGHT", label, "LEFT", -GROUPS_ARROW_GAP, 0)
+      else
+        arrow:SetPoint("LEFT", label, "RIGHT", GROUPS_ARROW_GAP, 0)
+      end
     end
     NameGroupsButton()
     win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
