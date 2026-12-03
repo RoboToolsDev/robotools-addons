@@ -613,6 +613,104 @@ function UI.ResizeGrip(win, opts)
   return grip
 end
 
+-- ============================================================================
+-- Split handle: the thin strip between two boxes stacked one above the other. Dragging it up or down moves the
+-- line between them; right-click puts it back in the middle. The caller keeps the share and places the boxes
+-- (UI.SplitTop says how tall the upper one is); the handle only reads and writes the share.
+-- ============================================================================
+
+local SPLIT_MIN_ROWS = 2 -- the least a split box keeps beyond its header, in rows (callers' minimums say it in px)
+local SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT = 28, 2 -- the small bar in the middle of the strip, so it reads as a handle
+UI.SPLIT_MIN_ROWS = SPLIT_MIN_ROWS
+
+-- The height of the upper of two boxes that share `space` pixels: `share` of it (nil = half), never leaving
+-- the upper one under minTop or the lower one under minBottom (when both can't fit, half and half)
+---@param share number|nil the upper box's share of the room, 0 to 1
+---@param space number the room the two share, in pixels
+---@param minTop number
+---@param minBottom number
+---@return number height
+function UI.SplitTop(share, space, minTop, minBottom)
+  if minTop + minBottom >= space then return math.floor(space / 2) end
+  local wanted = math.floor(space * (tonumber(share) or 0.5) + 0.5)
+  return math.max(minTop, math.min(wanted, space - minBottom))
+end
+
+-- opts = { share = fn() -> the upper box's saved share (nil = even), space = fn() -> the room the two share (px),
+--   minTop, minBottom = fn() or number: the least each keeps, save = fn(share) (nil = back to even),
+--   apply = fn() lays the boxes out again, module = M, context = what dragging does, in plain words }
+---@param parent Frame
+---@param opts table
+---@return Button handle
+function UI.SplitHandle(parent, opts)
+  local module = opts.module
+  local handle = CreateFrame("Button", nil, parent)
+  handle:RegisterForClicks("RightButtonUp")
+  handle.bar = handle:CreateTexture(nil, "ARTWORK")
+  handle.bar:SetSize(SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT)
+  handle.bar:SetPoint("CENTER")
+  local function Paint(isLit) handle.bar:SetColorTexture(Theme.Color(isLit and "text" or "textDim")) end
+  Paint(false)
+  Theme.OnRefresh(function() Paint(false) end)
+  local function Min(value) return type(value) == "function" and value() or value or 0 end
+  local function Limits() return Min(opts.minTop), Min(opts.minBottom) end
+  local start -- while dragging: { cursorY, top } at the press
+
+  -- Every frame of a drag: the line follows the cursor, with each box above its least
+  local function Follow()
+    if not IsMouseButtonDown("LeftButton") then
+      handle:StopDrag()
+      return
+    end
+    local _, cursorY = CursorIn(handle)
+    local space = opts.space()
+    if not space or space <= 0 then return end
+    local minTop, minBottom = Limits()
+    local top = UI.SplitTop((start.top + start.cursorY - cursorY) / space, space, minTop, minBottom)
+    if top == handle.lastTop then return end
+    handle.lastTop = top
+    opts.save(top / space)
+    opts.apply()
+  end
+
+  function handle:StopDrag()
+    if not start then return end
+    start, self.dragging = nil, false
+    self:SetScript("OnUpdate", nil)
+    Paint(self:IsMouseOver())
+  end
+
+  handle:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" then return end
+    local space = opts.space()
+    if not space or space <= 0 then return end
+    Tooltip.Hide()
+    local minTop, minBottom = Limits()
+    local _, cursorY = CursorIn(self)
+    start = { cursorY = cursorY, top = UI.SplitTop(opts.share(), space, minTop, minBottom) }
+    self.lastTop, self.dragging = nil, true
+    self:SetScript("OnUpdate", Core.Guard(module, opts.context or "resizing two boxes", Follow))
+  end)
+  handle:SetScript("OnMouseUp", function(self) self:StopDrag() end)
+  handle:SetScript("OnHide", function(self) self:StopDrag() end)
+  handle:SetScript("OnClick", Core.Guard(module, opts.context or "resizing two boxes", function()
+    opts.save(nil)
+    opts.apply()
+  end))
+  handle:SetScript("OnEnter", function(self)
+    Paint(true)
+    Tooltip.Show(self, function(tooltip)
+      tooltip:AddLine("Drag to resize", Theme.Color("accent"))
+      Tooltip.AddWrapped(tooltip, "Right-click: back to half and half.")
+    end, { module = module })
+  end)
+  handle:SetScript("OnLeave", function(self)
+    if not self.dragging then Paint(false) end
+    Tooltip.Hide()
+  end)
+  return handle
+end
+
 -- A grip whose size is kept under name, in opts.sizes() (a module's own table) or else UI.SavedSizes(); opts
 -- as UI.ResizeGrip's, plus defaultWidth / defaultHeight (what a right-click goes back to).
 -- grip:SavedSize() = the kept width, height (or the defaults).
