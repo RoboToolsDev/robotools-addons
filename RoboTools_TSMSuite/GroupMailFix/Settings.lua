@@ -318,23 +318,14 @@ function M.Panel()
   return M.db.global.panel
 end
 
--- The first-run setup's "Who gets your mail?" step (Options.lua adds it under this key)
-M.SETUP_STEP = "mail"
-
--- Whether the player said nobody gets their mail: they skipped that setup step. Then nothing asks them to
--- set a Banker or Disenchanter.
-function M.SaidNoAlts()
-  return ns.Suite.WasSetupStepSkipped(M.SETUP_STEP)
-end
-
--- The kinds that get a tab at the mailbox: the ones with someone set. With nobody set, every kind (each tab
--- offers to set one), unless the player said nobody gets their mail: then none.
+-- The kinds that get a tab at the mailbox: the ones with someone set (no empty Disenchanter tab beside a
+-- Banker). With nobody set, every kind: each tab offers to set one.
 function M.ShownKinds()
   local shown = {}
   for _, kind in ipairs(KINDS) do
     if M.GetAlt(kind) then shown[#shown + 1] = kind end
   end
-  if #shown == 0 and not M.SaidNoAlts() then return KINDS end
+  if #shown == 0 then return KINDS end
   return shown
 end
 
