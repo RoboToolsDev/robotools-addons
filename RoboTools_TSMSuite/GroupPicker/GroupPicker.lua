@@ -166,7 +166,8 @@ end
 -- sorts by) turns a DE flag the item can't use into Post Auction or Vendor Item.
 function M.Suggestion(itemString, isBound)
   local Config = Core.Config
-  local says = Core.Item.Suggestions(TSM.Flags(itemString), itemString, isBound)
+  -- (what the flags say, whatever group it's in: the box shows the group on its own line)
+  local says = Core.Verdict.For({ itemString = itemString, isBound = isBound, group = false, fresh = true }).says
   local said = {}
   for _, key in ipairs(Config.SUGGESTION_ORDER) do
     if says[key] then said[#said + 1] = Config.SUGGESTIONS[key] end
