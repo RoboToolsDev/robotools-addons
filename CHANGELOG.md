@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-03
+
+**RoboTools TSM Suite 1.6.8**
+
+**Suite**
+- Popups like "Reload UI now?" open right under your mouse instead of at the top of the screen.
+- In the game's settings window, RoboTools TSM Suite starts open with every page listed under it, and you can drag the window by its title.
+
+**Group Mail Fix**
+- Banker and Disenchanter are both optional. The mailbox only shows a tab for the ones you set. With neither set, the panel has a **Set a Banker** button.
+
+**Bug Fixes**
+- **Suite:** a TSM profile you pick in TSM now sticks after a reload. Picking one under **TSM profile** on the Suite page moves every character over once.
+- **Bags:** a soul bag or mining bag that won't take an item from Sort no longer throws an error every time you open your bags.
+- **Suite:** a gear icon in the AddOns list.
+
 ## 2026-12-02
 
 **RoboTools TSM Suite 1.6.7**
