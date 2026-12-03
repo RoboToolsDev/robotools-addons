@@ -1099,7 +1099,8 @@ function UI.DockRight(frame, target, onLeft, flush, ownHeight)
   end
   if ownHeight then frame:SetHeight(ownHeight) end
   frame:SetFrameStrata(target:GetFrameStrata())
-  frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
+  -- (never lower than it is: a panel the player clicked, or UI.BringToFront raised, stays in front)
+  frame:SetFrameLevel(math.max(frame:GetFrameLevel() or 0, target:GetFrameLevel() + DOCK_LEVELS_ABOVE))
 end
 
 -- ============================================================================
@@ -1266,7 +1267,9 @@ function UI.SidePanel(opts)
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
   win:EnableMouse(true) -- don't click through to the world
+  win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
   win:Hide()
+  win:HookScript("OnShow", function() UI.BringToFront(win) end)
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
   panel.win, panel.body = win, body
@@ -1337,6 +1340,11 @@ function UI.SidePanel(opts)
     end
   end
 
+  -- Back above its target, after the target was raised (see UI.BringToFront)
+  function panel:Restack()
+    if panel.target and win:IsShown() then Fit() end
+  end
+
   function panel:Dock(target, onLeft)
     if opts.flush and panel.target and panel.target ~= target then UI.JoinCorners(panel.target, nil) end
     panel.target, panel.onLeft = target, onLeft and true or false
@@ -1359,6 +1367,18 @@ function UI.SidePanel(opts)
   sidePanels[#sidePanels + 1] = panel
   panel:Layout()
   return panel
+end
+
+-- Brings one of our windows in front of the others: all of it, children included, so two windows that overlap
+-- (the bags and the mail panel at a mailbox) never draw through each other. The side panels docked on it go up
+-- with it, so they stay above it. Called when a window shows; a click does the same by itself on a window set
+-- SetToplevel(true).
+---@param win Frame
+function UI.BringToFront(win)
+  win:Raise()
+  for _, panel in ipairs(sidePanels) do
+    if panel.target == win then panel:Restack() end
+  end
 end
 
 -- After a shared look setting changed (opacity): re-apply it to every side panel

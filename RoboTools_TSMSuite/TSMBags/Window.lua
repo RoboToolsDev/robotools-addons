@@ -1248,6 +1248,7 @@ function View:Open()
   UI.WindowBox(self.win)
   self:Place()
   self.win:Show()
+  UI.BringToFront(self.win) -- (in front of the mail panel and the rest, wholly: they never draw through each other)
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)
   -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
