@@ -62,9 +62,12 @@ local DEFAULT_LINES = {
   Line("regionsaleprice", "Region Sale Avg", "gold", false),
 }
 
--- The Vendor Item suggestion as the defaults have it: shown in a Disenchant line's place (M.ForCopy) when the
--- player's own list has no Vendor Item line
-local DEFAULT_VENDOR_LINE = Line(SOURCES.vendor, SUGGEST .. SUGGESTIONS.vendor, "flag", true, true, LINE_COLORS.vendor)
+-- The suggestion lines as the defaults have them: shown in a Disenchant line's place (M.ForCopy) when the
+-- player's own list has no line for that suggestion
+local DEFAULT_SUGGESTION_LINES = {}
+for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
+  DEFAULT_SUGGESTION_LINES[key] = Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
+end
 
 local M = Core:NewModule("PriceTooltip", {
   title = "Price Tooltip",
@@ -275,31 +278,50 @@ function M.BuildLines(itemString)
   return priced
 end
 
--- The lines for the copy being hovered: a soulbound one that TSM says to disenchant, on a character without
--- Enchanting, gets the Vendor Item suggestion instead (Core.Item.VendorInsteadOfDisenchant, the rule RoboTools
--- Bags sorts by): the Disenchant line's spot shows the Vendor Item line (yours, else the default one), or
--- nothing when Vendor Item already shows. priced = M.BuildLines(...); it's cached, so a new list is returned.
-local function IsSource(text, source) return (text or ""):lower() == source end
-function M.ForCopy(priced, isBound)
-  if not Core.Item.VendorInsteadOfDisenchant(isBound) then return priced end
-  local vendorLine, vendorShown = nil, false
+-- Which of the guide's flags a priced line is ("ah" / "de" / "vendor"), or nil for any other line
+local function FlagKey(entry)
+  if entry.line.format ~= "flag" then return nil end
+  local source = (entry.source or ""):lower()
+  for key, flagSource in pairs(SOURCES) do
+    if source == flagSource then return key end
+  end
+end
+
+-- The player's own flag line for a suggestion, else the default one
+local function SuggestionLine(key)
   for _, line in ipairs(M.Lines()) do
-    if line.format == "flag" and IsSource(strtrim(line.source or ""), SOURCES.vendor) then vendorLine = line end
+    if line.format == "flag" and strtrim(line.source or ""):lower() == SOURCES[key] then return line end
   end
+  return DEFAULT_SUGGESTION_LINES[key]
+end
+
+-- The lines for the copy being hovered, after the core's rule (Core.Item.Suggestions, the one RoboTools Bags
+-- sorts by): a DE flag on something that can't be disenchanted (an enchanting mat) reads Post Auction, or
+-- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item. What the
+-- rule takes away goes; what it adds shows in the Disenchant line's spot (your line for it, else the default
+-- one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
+function M.ForCopy(priced, itemString, isBound)
+  local flagged = {}
   for _, entry in ipairs(priced) do
-    if entry.line.format == "flag" and IsSource(entry.source, SOURCES.vendor) and entry.value >= 1 then
-      vendorShown = true
-    end
+    local key = FlagKey(entry)
+    if key and entry.value >= 1 then flagged[key] = true end
   end
-  local forCopy = {}
+  if not flagged.de then return priced end -- (the rule only ever changes a DE flag)
+  local says = Core.Item.Suggestions(flagged, itemString, isBound)
+  if says.de then return priced end
+  local forCopy, deSpot = {}, nil
   for _, entry in ipairs(priced) do
-    if entry.line.format == "flag" and IsSource(entry.source, SOURCES.de) and entry.value >= 1 then
-      if not vendorShown then
-        forCopy[#forCopy + 1] = { line = vendorLine or DEFAULT_VENDOR_LINE, source = SOURCES.vendor, value = 1 }
-        vendorShown = true
-      end
+    local key = FlagKey(entry)
+    if key == "de" and entry.value >= 1 then
+      deSpot = #forCopy + 1
     else
       forCopy[#forCopy + 1] = entry
+    end
+  end
+  for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
+    if says[key] and not flagged[key] then
+      table.insert(forCopy, deSpot, { line = SuggestionLine(key), source = SOURCES[key], value = 1 })
+      deSpot = deSpot + 1
     end
   end
   return forCopy

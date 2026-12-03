@@ -126,6 +126,7 @@ local function CreateWindow()
     width = PANEL_WIDTH,
     collapsed = function() return M.db.global.collapsed end,
     setCollapsed = function(collapsed) M.db.global.collapsed = collapsed end,
+    openSettings = function() if M.optionsPage then M.optionsPage:Open() end end,
   })
   win, body = panel.win, panel.body
 

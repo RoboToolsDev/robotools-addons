@@ -160,7 +160,9 @@ end
 -- first one that matches, so keys and quest items always win, Equipment (items you put in a TSM group named
 -- Equipment, and equipment set items) comes next, DNS beats every flag, and Vendor beats DE and AH (like Group
 -- Mail Fix). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything else.
--- On a character without Enchanting, soulbound items flagged for DE go to Vendor (boundDE).
+-- The flag sections follow the core's rule (Core.Item.Suggestions): a DE flag on something that can't be
+-- disenchanted (an enchanting mat) goes to AH, or Vendor when soulbound; on a character without Enchanting,
+-- soulbound items flagged for DE go to Vendor.
 -- An item no section matches is only in All items. Rules: source = a TSM source (> 0 = in), groups = TSM
 -- group names (any level of the item's group path), path = one TSM group and its subgroups (your own
 -- sections), grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the
@@ -191,7 +193,7 @@ M.SECTIONS = {
   { key = "dns", label = DNS, groups = { DNS }, check = 4 },
   { key = "ah", label = "AH", source = SOURCES.ah, check = 7 },
   { key = "de", label = "Disenchant", source = SOURCES.de, check = 6 },
-  { key = "vendor", label = "Vendor", source = SOURCES.vendor, check = 5, boundDE = true },
+  { key = "vendor", label = "Vendor", source = SOURCES.vendor, check = 5 },
   { key = "other", label = "Other", grouped = true, check = 8 },
   { key = "quest", label = "Quest", quest = true, check = 2 },
   { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
@@ -467,6 +469,22 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subcl
 M.CanDisenchant = Core.Item.CanDisenchant
 M.canDisenchant = true
 
+-- The guide's flag sources, by which suggestion each one is ("ah" / "de" / "vendor")
+local FLAG_KEYS = {}
+for key, source in pairs(SOURCES) do FLAG_KEYS[source] = key end
+
+-- What the guide's flags mean for an item, after the core's rule (Core.Item.Suggestions): a DE flag on something
+-- that can't be disenchanted goes to AH (Vendor when soulbound), a soulbound DE item on a character without
+-- Enchanting to Vendor. Worked out once per item per arrange (item.says).
+local function Says(item)
+  if not item.says then
+    local flagged = {}
+    for source, key in pairs(FLAG_KEYS) do flagged[key] = Flagged(source, item.itemString) end
+    item.says = Core.Item.Suggestions(flagged, item.itemID, item.isBound)
+  end
+  return item.says
+end
+
 local function Matches(section, item)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
@@ -474,12 +492,10 @@ local function Matches(section, item)
   if section.path and InPath(item.group, section.path) then return true end
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
-  if section.source and Flagged(section.source, item.itemString) then return true end
-  -- Vendor also takes soulbound items flagged for DE on a character without Enchanting: they can't be mailed
-  -- to a disenchanter, so selling is what's left (the core's rule, Core.Item.VendorInsteadOfDisenchant, with
-  -- the Enchanting check read once per arrange)
-  if section.boundDE and item.isBound and not M.canDisenchant and Flagged(SOURCES.de, item.itemString) then
-    return true
+  if section.source then
+    local flagKey = FLAG_KEYS[section.source]
+    if flagKey then return Says(item)[flagKey] end
+    if Flagged(section.source, item.itemString) then return true end
   end
   return false
 end

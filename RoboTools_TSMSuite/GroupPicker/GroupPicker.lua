@@ -115,15 +115,15 @@ end
 
 -- What the guide's TSM sources suggest for an item, in words: "Post Auction", "Disenchant / Vendor Item"
 -- (when more than one says 1), or "No Suggestion". Grouped or not, every item gets priced by them.
--- isBound = the hovered copy is soulbound: then Disenchant reads Vendor Item on a character without
--- Enchanting (Core.Item.VendorInsteadOfDisenchant, the rule RoboTools Bags sorts by).
+-- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RoboTools Bags
+-- sorts by) turns a DE flag the item can't use into Post Auction or Vendor Item.
 function M.Suggestion(itemString, isBound)
-  local Config, says = Core.Config, {}
+  local Config, flagged = Core.Config, {}
   for _, key in ipairs(Config.SUGGESTION_ORDER) do
     local value = TSM.PriceValue(Config.SOURCES[key], itemString)
-    says[key] = type(value) == "number" and value >= 1
+    flagged[key] = type(value) == "number" and value >= 1
   end
-  if says.de and Core.Item.VendorInsteadOfDisenchant(isBound) then says.de, says.vendor = false, true end
+  local says = Core.Item.Suggestions(flagged, itemString, isBound)
   local said = {}
   for _, key in ipairs(Config.SUGGESTION_ORDER) do
     if says[key] then said[#said + 1] = Config.SUGGESTIONS[key] end

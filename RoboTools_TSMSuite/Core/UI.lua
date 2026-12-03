@@ -913,7 +913,7 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   local toggle = CreateFrame("Button", nil, parent, UI.BACKDROP_TEMPLATE)
   toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT) -- placed by UI.ApplyCollapsed
   toggle.glyph = Theme.Text(toggle:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "glyph")
-  toggle.glyph:SetPoint("CENTER", 0, 0)
+  toggle.glyph:SetPoint("CENTER", toggle, "TOP", 0, -TOGGLE_HEIGHT / 2) -- (in line with TSM's X, gear or not)
   toggle:SetScript("OnClick", function(self)
     Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
     Tooltip.Refresh(self)
@@ -930,6 +930,33 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   return toggle
 end
 
+-- A settings gear under a collapse toggle's < / >, in the same tab, so it's there open or collapsed (side
+-- panels: it opens the module's settings page). onClick() opens them; module = M, for error messages.
+local GEAR_SIZE, GEAR_ROOM = 16, 20 -- the gear's click area, and how much it makes the toggle's tab taller
+---@param toggle Button from UI.CollapseToggle
+---@param onClick fun()
+---@param module RoboTools.Module|nil
+---@return Button gear
+function UI.AddSettingsGear(toggle, onClick, module)
+  local gear = CreateFrame("Button", nil, toggle)
+  gear:SetSize(GEAR_SIZE, GEAR_SIZE)
+  gear:SetPoint("CENTER", toggle, "TOP", 0, -(TOGGLE_HEIGHT + GEAR_ROOM / 2) + 2)
+  gear.icon = gear:CreateTexture(nil, "ARTWORK")
+  gear.icon:SetPoint("CENTER")
+  UI.SetIcon(gear.icon, "configure", "textDim")
+  gear:SetScript("OnClick", function() Core.SafeCall(module, "opening its settings", onClick) end)
+  gear:SetScript("OnEnter", function(self)
+    self.icon:SetVertexColor(Theme.Color("text"))
+    Tooltip.Show(self, function(tooltip) tooltip:AddLine("Settings", Theme.Color("accent")) end, { module = module })
+  end)
+  gear:SetScript("OnLeave", function(self)
+    UI.SetIcon(self.icon, "configure", "textDim")
+    Tooltip.Hide()
+  end)
+  toggle.gear = gear
+  return gear
+end
+
 -- Full width with body shown (the toggle is a tab on the outside of the right edge, from the top down,
 -- so the window's content doesn't have to make room for it), or a thin strip with just the toggle.
 -- < collapses, > expands.
@@ -943,7 +970,7 @@ function UI.ApplyCollapsed(window, body, toggle, collapsed, width, stripWidth)
   window:SetWidth(collapsed and stripWidth or width)
   body:SetShown(not collapsed)
   toggle.glyph:SetText(collapsed and ">" or "<")
-  toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT)
+  toggle:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT + (toggle.gear and GEAR_ROOM or 0))
   toggle:ClearAllPoints()
   if collapsed then
     toggle:SetPoint("TOP", window, "TOP", 0, 0)
@@ -1077,7 +1104,8 @@ end
 -- Side panel: the window every module docks next to a TSM or Blizzard window.
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
--- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional) }.
+-- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
+-- openSettings = fn() (optional: a gear under the < / > that opens the module's settings page) }.
 -- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
 -- collapsed state and opacity. Its width never changes; its corner grip (panel.grip, open only) resizes the TSM
 -- window it's docked to (UI.ForwardGrip), and the panel follows that window's height.
@@ -1121,6 +1149,8 @@ function UI.SidePanel(opts)
       panel:Layout()
       if opts.onToggle then opts.onToggle() end
     end, opts.module)
+  -- (opts.openSettings: a gear under the < / > opens the module's settings page)
+  if opts.openSettings then panel.gear = UI.AddSettingsGear(panel.toggle, opts.openSettings, opts.module) end
 
   function panel:Dock(target)
     panel.target = target

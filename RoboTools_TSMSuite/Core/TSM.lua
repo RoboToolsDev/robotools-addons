@@ -630,6 +630,47 @@ function Item.VendorInsteadOfDisenchant(isBound)
   return isBound == true and not Item.CanDisenchant()
 end
 
+-- Whether an item can be disenchanted at all: weapons and armor, uncommon (green) or better. TSM's "destroy"
+-- price counts every way to destroy an item, transforming too, so an enchanting mat that turns into three
+-- lesser ones gets a disenchant value and a DE flag it can't use. Unknown (the game hasn't loaded it) counts
+-- as yes, so nothing changes until it can tell.
+local CLASS_WEAPON, CLASS_ARMOR = 2, 4 -- Enum.ItemClass
+local MIN_DISENCHANT_QUALITY = 2 -- Enum.ItemQuality.Uncommon
+local QUALITY_RETURN = 3 -- GetItemInfo's quality return
+---@param item string|number an item string ("i:123..."), link or ID
+---@return boolean
+function Item.CanBeDisenchanted(item)
+  local itemID = type(item) == "number" and item or tonumber(tostring(item):match("^i:(%d+)"))
+    or tonumber(tostring(item):match("item:(%d+)"))
+  if not itemID or not (C_Item and C_Item.GetItemInfoInstant) then return true end
+  local classID = select(6, C_Item.GetItemInfoInstant(itemID)) -- (its 6th return is the item's class)
+  if classID == nil then return true end
+  if classID ~= CLASS_WEAPON and classID ~= CLASS_ARMOR then return false end
+  local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
+  if quality == nil and GetItemInfo then quality = select(QUALITY_RETURN, GetItemInfo(itemID)) end
+  return quality == nil or quality >= MIN_DISENCHANT_QUALITY
+end
+
+-- What the guide's flags mean for one item: { ah, de, vendor } (true = do that) from what TSM's flag sources
+-- say. A DE flag on something that can't be disenchanted means post it (vendor it when it's soulbound, since a
+-- soulbound item can't be posted); a soulbound DE item on a character without Enchanting means vendor it. The
+-- one rule RoboTools Bags, Group Mail Fix, Price Tooltip and Group Picker all follow.
+---@param flagged { ah: boolean, de: boolean, vendor: boolean } what the flag sources say
+---@param item string|number
+---@param isBound boolean
+---@return { ah: boolean, de: boolean, vendor: boolean }
+function Item.Suggestions(flagged, item, isBound)
+  local post, disenchant = flagged.ah and true or false, flagged.de and true or false
+  local sell = flagged.vendor and true or false
+  if disenchant and not Item.CanBeDisenchanted(item) then
+    disenchant = false
+    if isBound then sell = true else post = true end
+  elseif disenchant and Item.VendorInsteadOfDisenchant(isBound) then
+    disenchant, sell = false, true
+  end
+  return { ah = post, de = disenchant, vendor = sell }
+end
+
 -- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
 -- which look fine in UI but the chat server silently drops messages containing them.
 -- Returns link, name; or nil, nil, true while the client is still loading the item.

@@ -138,6 +138,7 @@ local PICKER_WIDTH = SIZE.panel
 local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name and the X still fit)
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
+local PICKER_GEAR_SIZE = 20 -- the settings gear, left of the X
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
 local UNGROUP_ROOM = 32 -- the Ungroup button's row, when the item is in a group
 local OPEN_LEVELS = 2 -- it opens with the top-level groups and their subgroups open (deeper ones shut)
@@ -162,9 +163,16 @@ local function CreatePicker()
   picker.icon:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -PICKER_EDGE)
   picker.close = UI.CloseButton(picker, function() M.ClosePicker() end, M, "closing the group picker")
   picker.close:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -SIZE.pad, -SIZE.pad) -- centered on the item's line
+  -- The settings gear, left of the X (like RoboTools Bags' top row): Group Picker's page
+  picker.settings = UI.IconButton(picker, PICKER_GEAR_SIZE, "configure", "Settings", "Open Group Picker's settings.", M)
+  picker.settings:SetPoint("RIGHT", picker.close, "LEFT", -4, 0)
+  picker.settings:SetScript("OnClick", Core.Guard(M, "opening Group Picker's settings", function()
+    M.ClosePicker()
+    if M.optionsPage then M.optionsPage:Open() end
+  end))
   picker.title = Theme.Text(picker:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   picker.title:SetPoint("LEFT", picker.icon, "RIGHT", 6, 0)
-  picker.title:SetPoint("RIGHT", picker.close, "LEFT", -6, 0)
+  picker.title:SetPoint("RIGHT", picker.settings, "LEFT", -6, 0)
   picker.title:SetJustifyH("LEFT")
   picker.title:SetWordWrap(false)
   -- Its TSM group, small and dim, under the item's name ("Not in a group" when ungrouped)
