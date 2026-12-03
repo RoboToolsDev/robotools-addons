@@ -427,8 +427,12 @@ function Options.SetGate(currentStep)
   Options.gate = currentStep
 end
 
-local GATE_TEXT_WIDTH = 560
-local GATE_YES_WIDTH, GATE_NO_WIDTH = 220, 140
+-- A setup step's layout: everything centered on the page, the title big, the two buttons the same size (as wide
+-- as the longer label needs, never narrower than GATE_BUTTON_MIN_WIDTH) side by side under a "pick one" line
+local GATE_TOP, GATE_TEXT_WIDTH = 30, 520
+local GATE_BUTTON_MIN_WIDTH, GATE_BUTTON_HEIGHT, GATE_BUTTON_GAP = 140, 30, 16
+local GATE_LABEL_ROOM = 30 -- a button's label to its edges
+local GATE_PICK_ONE = "Pick one to go on."
 
 -- After an answer: every page that's open shows what it should now (the question or its settings)
 local function ReloadOpenPages()
@@ -443,16 +447,22 @@ local function GateFrame(page)
   local gateFrame = CreateFrame("Frame", nil, page.outer)
   gateFrame:SetPoint("TOPLEFT", page.outer, "TOPLEFT", 16, -16)
   gateFrame:SetPoint("BOTTOMRIGHT", page.outer, "BOTTOMRIGHT", -16, 40)
-  gateFrame.title = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  gateFrame.title:SetPoint("TOPLEFT", 0, 0)
+  gateFrame.title = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+  gateFrame.title:SetPoint("TOP", gateFrame, "TOP", 0, -GATE_TOP)
+  gateFrame.title:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.title:SetJustifyH("CENTER")
+  -- (the text block is centered on the page; its lines stay left-aligned, so a list reads as a list)
   gateFrame.text = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  gateFrame.text:SetPoint("TOPLEFT", gateFrame.title, "BOTTOMLEFT", 0, -12)
+  gateFrame.text:SetPoint("TOP", gateFrame.title, "BOTTOM", 0, -18)
   gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.text:SetJustifyH("LEFT")
-  gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_YES_WIDTH)
-  gateFrame.yes:SetPoint("TOPLEFT", gateFrame.text, "BOTTOMLEFT", 0, -16)
-  gateFrame.no = Options.SmallButton(gateFrame, "", GATE_NO_WIDTH)
-  gateFrame.no:SetPoint("LEFT", gateFrame.yes, "RIGHT", 10, 0)
+  gateFrame.text:SetSpacing(3)
+  gateFrame.pickOne = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
+  gateFrame.pickOne:SetText(GATE_PICK_ONE)
+  gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
+  gateFrame.no = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
+  for _, button in ipairs({ gateFrame.yes, gateFrame.no }) do button:SetHeight(GATE_BUTTON_HEIGHT) end
   -- (each button answers the step it was drawn for)
   gateFrame.yes:SetScript("OnClick", function(button)
     local step = button:GetParent().step
@@ -482,9 +492,30 @@ local function ShowGate(page)
   gateFrame.title:SetText(step.title or "")
   gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
   gateFrame.yes:SetText(step.yes or YES or "Yes")
-  gateFrame.no:SetText(step.no or NO or "No")
-  gateFrame.no:SetShown(step.no ~= false)
+  local hasNo = step.no ~= false
+  gateFrame.no:SetText(hasNo and (step.no or NO or "No") or "")
+  gateFrame.no:SetShown(hasNo)
+  gateFrame.pickOne:SetShown(hasNo) -- (one button: nothing to pick between)
+  -- Both buttons the same size, as wide as the longer label needs, centered side by side (or one, centered)
+  local function LabelWidth(button)
+    return tonumber(button.GetTextWidth and button:GetTextWidth()) or 0
+  end
+  local width = math.max(GATE_BUTTON_MIN_WIDTH, LabelWidth(gateFrame.yes) + GATE_LABEL_ROOM,
+    hasNo and (LabelWidth(gateFrame.no) + GATE_LABEL_ROOM) or 0)
+  gateFrame.yes:SetWidth(width)
+  gateFrame.no:SetWidth(width)
+  local below = hasNo and gateFrame.pickOne or gateFrame.text
+  gateFrame.yes:ClearAllPoints()
+  gateFrame.no:ClearAllPoints()
+  if hasNo then
+    gateFrame.yes:SetPoint("TOPRIGHT", below, "BOTTOM", -GATE_BUTTON_GAP / 2, -14)
+    gateFrame.no:SetPoint("TOPLEFT", below, "BOTTOM", GATE_BUTTON_GAP / 2, -14)
+  else
+    gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -22)
+  end
+  -- (both glow the same: neither answer is pushed on the player)
   Options.Glow(gateFrame.yes, true)
+  Options.Glow(gateFrame.no, hasNo)
   page.scroll:Hide()
   gateFrame:Show()
   return true

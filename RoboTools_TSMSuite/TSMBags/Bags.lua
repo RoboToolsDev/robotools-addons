@@ -426,6 +426,16 @@ function M.ResetOrder()
   M.db.global.order = nil
 end
 
+-- Reset to default: the sections as a new install has them. Your own sections and containers go, every
+-- built-in section is back (shown, its own name) in the built-in container and the default order. Folds,
+-- sort and look settings stay. (Rebuild runs at the caller's M.Rebuild.)
+function M.ResetLayout()
+  local saved = M.db.global
+  saved.customSections, saved.containers = {}, { Core.Copy(FLAGS_CONTAINER) }
+  saved.hidden, saved.labels, saved.order = {}, {}, nil
+  M.Rebuild()
+end
+
 -- Folded sections are kept per window: viewKey "bags" (default) or "bank"
 local function CollapsedTable(viewKey)
   local setting = viewKey == "bank" and "bankCollapsed" or "collapsed"
@@ -634,6 +644,23 @@ local function TreePlaces()
   return places
 end
 
+-- The section a group's items would go to from a parent group: the deepest of the player's sections for a group
+-- above it, else a built-in one for a group above it (DNS, Equipment). Its key, or nil.
+local function ParentSectionKey(path)
+  local levels = TSM.GroupLevels(path)
+  local parentPath = table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1)
+  if parentPath == "" then return nil end
+  local bestKey, bestDepth = nil, 0
+  for _, custom in ipairs(M.CustomSections()) do
+    local depth = type(custom.group) == "string" and #TSM.GroupLevels(custom.group) or 0
+    if depth > bestDepth and InPath(parentPath, custom.group) then bestKey, bestDepth = custom.key, depth end
+  end
+  if bestKey then return bestKey end
+  for _, section in ipairs(M.SECTIONS) do
+    if section.groups and InGroups(parentPath, section.groups) then return section.key end
+  end
+end
+
 -- A new section for a TSM group, named after the group. It goes in TSM's tree order among the player's other
 -- group sections (a parent's right before its subgroups'), in the list and in the bags' saved order; dragging
 -- it on the settings page moves it from there. Returns its key, or nil + why.
@@ -655,6 +682,18 @@ function M.AddSection(path)
     end
   end
   table.insert(customSections, insertAt, { key = key, group = path, label = GroupName(path) })
+  -- A group whose parent group's section sits in a container goes in that container too, right after it
+  -- (DNS in a container: DNS > Restock > Health and Mana lands beside it, not on its own)
+  local parentKey = ParentSectionKey(path)
+  local container = parentKey and FindByKey(M.Containers(), M.ContainerOf(parentKey))
+  if container and type(container.parts) == "table" then
+    local afterParent = #container.parts + 1
+    for index, heldKey in ipairs(container.parts) do
+      if heldKey == parentKey then afterParent = index + 1 end
+    end
+    table.insert(container.parts, afterParent, key)
+    nextSection = nil -- (it isn't a unit of its own, so there's no order spot to give it)
+  end
   M.Rebuild()
   -- (with an order of the player's saved, it goes right above that section, when that one stands on its own)
   if nextSection and type(M.db.global.order) == "table" and unitByKey[nextSection.key] then

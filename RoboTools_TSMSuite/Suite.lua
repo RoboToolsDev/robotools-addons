@@ -464,10 +464,11 @@ local TOUR_ORDER = 1000 -- the tour comes after every module's step
 -- The tour: one line per module that's on (its own description), where its page is, and Got it
 S.AddSetupGateStep(S, {
   key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
-  title = "You're set. A quick look around",
+  title = "You're set!",
   isOpen = function() return true end,
   text = function()
-    local lines = { "Each part of the Suite has its own page in this list, under " .. TITLE .. ":", "" }
+    local lines = { "Your settings are in place. Each part of the Suite has its own page in this list, under " ..
+      TITLE .. ":", "" }
     for _, M in ipairs(Core.moduleOrder) do
       if IsOptional(M) and IsOn(M) then
         -- (its description's first line: what it does, not what turning it off does)
@@ -476,8 +477,8 @@ S.AddSetupGateStep(S, {
       end
     end
     lines[#lines + 1] = ""
-    lines[#lines + 1] = "This page has your TSM setup and its backups, and turns each part on or off. " ..
-      "Type /robotools for every command."
+    lines[#lines + 1] = "This page: your TSM setup, its backups, and each part on or off."
+    lines[#lines + 1] = "Every command: /robotools" -- (its own line, so the command never wraps in two)
     return table.concat(lines, "\n")
   end,
   onYes = function() S.db.global.setupDone = true end,

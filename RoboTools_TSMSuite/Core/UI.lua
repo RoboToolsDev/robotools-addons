@@ -1381,6 +1381,7 @@ end
 local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
 local TREE_TSM_GROUPS_WIDTH, TREE_BUTTON_GAP = 90, 4 -- the TSM Groups button right of the search box
 local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of a group that isn't shown: there, but quiet
+local TREE_TOGGLE_GAP = 4 -- the eye column to the tree right of it
 
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
 local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
@@ -1487,7 +1488,7 @@ function UI.GroupTree(parent, opts)
       -- The eye: lit (accent) while the group is shown, dim while it isn't; a click flips it
       row.toggle = CreateFrame("Button", nil, row)
       row.toggle:SetSize(TREE_TOGGLE_SIZE, TREE_TOGGLE_SIZE)
-      row.toggle:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.toggle:SetPoint("LEFT", row, "LEFT", TREE_EDGE, 0) -- (one column on the far left, at every depth)
       row.toggle.row = row
       row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
       row.toggle.icon:SetPoint("CENTER")
@@ -1522,7 +1523,9 @@ function UI.GroupTree(parent, opts)
       local node = shown.node
       local row = RowButton(index)
       row.node = node
-      local indent = TREE_EDGE + shown.depth * TREE_INDENT
+      -- (with the eye column on the left, the tree itself starts right of it)
+      local eyeRoom = (row.toggle and UI.groupToggle) and (TREE_TOGGLE_SIZE + TREE_TOGGLE_GAP) or 0
+      local indent = TREE_EDGE + eyeRoom + shown.depth * TREE_INDENT
       local hasSubgroups = #node.children > 0 and not searching
       row.expander:ClearAllPoints()
       row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
@@ -1541,7 +1544,7 @@ function UI.GroupTree(parent, opts)
       end
       row.text:ClearAllPoints()
       row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-      row.text:SetPoint("RIGHT", toggle and row.toggle or row.check, "LEFT", -4, 0)
+      row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
       row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
       Theme.Text(row.text, TSM.GroupContains(node, self.current) and "header" or "text")
