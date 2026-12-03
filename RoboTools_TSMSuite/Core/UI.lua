@@ -298,6 +298,50 @@ function UI.JoinCorners(frame, corners)
   if box then ApplyBox(frame, box) end
 end
 
+local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
+
+-- A section's box: a light rounded box with the theme's outline, behind a header and what's under it (RoboTools
+-- Bags' units, Group Mail Fix's two lists). For a frame made with UI.BACKDROP_TEMPLATE.
+---@param frame Frame
+function UI.SectionBox(frame)
+  UI.Box(frame, SECTION_BOX_ALPHA, "box", "border")
+end
+
+UI.FOLD_HEADER_HEIGHT = 22 -- a fold header's row
+local FOLD_HEADER_EDGE, FOLD_HEADER_GAP = 6, 4 -- its arrow in from the left; the arrow to the name
+
+-- A section header: TSM's arrow (right while folded, down while open) and the section's name; a click folds or
+-- opens it. opts = { title, folded = true when it starts folded, onToggle = fn(isFolded), module = M, context =
+-- what clicking does, in plain words }. header:SetFolded(isFolded) paints the arrow; header.isFolded. The caller
+-- places it.
+---@param parent Frame
+---@param opts table
+---@return Button header
+function UI.FoldHeader(parent, opts)
+  local header = CreateFrame("Button", nil, parent)
+  header:SetHeight(UI.FOLD_HEADER_HEIGHT)
+  header.caret = header:CreateTexture(nil, "ARTWORK")
+  header.caret:SetPoint("LEFT", header, "LEFT", FOLD_HEADER_EDGE, 0)
+  header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+  header.text:SetPoint("LEFT", header, "LEFT", FOLD_HEADER_EDGE + SIZE.icon + FOLD_HEADER_GAP, 0)
+  header.text:SetPoint("RIGHT", header, "RIGHT", -FOLD_HEADER_EDGE, 0)
+  header.text:SetJustifyH("LEFT")
+  header.text:SetWordWrap(false)
+  header.text:SetText(opts.title or "")
+  function header:SetFolded(isFolded)
+    self.isFolded = isFolded and true or false
+    UI.SetIcon(self.caret, self.isFolded and "caretRight" or "caretDown", "textDim")
+  end
+  header:SetScript("OnClick", Core.Guard(opts.module, opts.context or "folding a section", function()
+    header:SetFolded(not header.isFolded)
+    if opts.onToggle then opts.onToggle(header.isFolded) end
+  end))
+  header:SetScript("OnEnter", function() header.caret:SetVertexColor(Theme.Color("text")) end)
+  header:SetScript("OnLeave", function() header.caret:SetVertexColor(Theme.Color("textDim")) end)
+  header:SetFolded(opts.folded)
+  return header
+end
+
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
 ---@param frame Frame
 function UI.PopupBox(frame)

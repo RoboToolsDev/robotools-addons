@@ -1,6 +1,7 @@
 -- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to Banker /
--- Mail to Disenchanter): Items to Send on top (60%), Do Not Send (Ignored items) below (40%), with
--- Grouped items ignored / Ungrouped / Do Not Mail / Vendor sections.
+-- Mail to Disenchanter): Items to Send on top and Do Not Send (Ignored items) below, each in its own box that
+-- folds (they share the room half and half; a folded one gives its room to the other), the Send button at the
+-- bottom. Do Not Send has Grouped items ignored / Ungrouped / Equipment sets / Do Not Mail / Vendor sections.
 -- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
 -- mail window is showing (Blizzard's or TSM's).
 
@@ -11,16 +12,18 @@ local KINDS = M.KINDS
 
 local SIZE = Theme.SIZE
 local PANEL_WIDTH, ROW_HEIGHT = SIZE.panel, SIZE.row
-local LIST_WIDTH = UI.ListWidth(PANEL_WIDTH)
-local HELD_SHARE = 0.40 -- Do Not Send gets this much of the list space; Items to Send the other 60%
-local TOP_HEIGHT = 112 -- above the lists: tabs, alt line, Send button and the Items to Send header
-local SEND_BUTTON_TOP = 50 -- the Send button sits this far under the window's top (below tabs + alt line)
-local HEADER_LEFT = 10 -- the Do Not Send header's left edge
-local HELD_HEADER_START = 130 -- its height above the window's bottom until the window has a real height
+local BOX_INSET = 6 -- a box's edge to what's in it
+local BOX_GAP = 6 -- between the two boxes, and between the lower one and the Send button
+local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
+local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- (the scrollbar's gutter on the list's right)
+local BOXES_TOP = 50 -- the boxes start this far under the window's top (below the tabs and the alt line)
+local PANEL_DEFAULT_HEIGHT = 480 -- its height until the window it's docked on says its own
 local DOCK_CHECK_SECONDS = 0.2 -- how often it checks which mail window (Blizzard's / TSM's) to sit next to
 local dockWatcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)
-local tabs, altText, sendButton, sendList, heldHeader, heldList
+local tabs, altText, sendButton, sendList, heldList
+local sendBox, heldBox, sendHeader, heldHeader
+local folded = { send = false, held = false } -- which of the two boxes is folded (this session only)
 local mailOpen = false
 -- TSM swaps its own mail window in a frame or two after the mailbox opens; past this, it isn't coming
 local TSM_STUCK_AFTER_SECONDS = 1.5
@@ -201,13 +204,53 @@ local function Section(list, key, title, entries, rowType)
     rowHeight = ROW_HEIGHT, fill = FillRow }
 end
 
--- Do Not Send gets the bottom HELD_SHARE of the list space; Items to Send the rest
-local function PlaceSplit()
-  local bodyHeight = body and body:GetHeight()
-  if type(bodyHeight) ~= "number" or bodyHeight <= 0 then return end
-  local heldHeight = math.floor((bodyHeight - TOP_HEIGHT - SIZE.pad) * HELD_SHARE)
-  heldHeader:ClearAllPoints()
-  heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", HEADER_LEFT, SIZE.pad + heldHeight + 4)
+-- The two boxes share the room between the alt line and the Send button half and half. A folded box is just its
+-- header; the other one gets the rest.
+local function PlaceBoxes()
+  if not (body and sendBox) then return end
+  local bodyHeight = tonumber(body:GetHeight())
+  if not bodyHeight or bodyHeight <= 0 then bodyHeight = PANEL_DEFAULT_HEIGHT end
+  local sendRoom = SIZE.pad + SIZE.button + BOX_GAP -- the Send button's row, at the bottom
+  local space = bodyHeight - BOXES_TOP - sendRoom - BOX_GAP
+  local foldedHeight = UI.FOLD_HEADER_HEIGHT + BOX_INSET
+  local sendHeight, heldHeight
+  if folded.send and folded.held then
+    sendHeight, heldHeight = foldedHeight, foldedHeight
+  elseif folded.send then
+    sendHeight, heldHeight = foldedHeight, space - foldedHeight
+  elseif folded.held then
+    sendHeight, heldHeight = space - foldedHeight, foldedHeight
+  else
+    sendHeight = math.floor(space / 2)
+    heldHeight = space - sendHeight
+  end
+  sendBox:ClearAllPoints()
+  sendBox:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -BOXES_TOP)
+  sendBox:SetWidth(BOX_WIDTH)
+  sendBox:SetHeight(math.max(sendHeight, foldedHeight))
+  heldBox:ClearAllPoints()
+  heldBox:SetPoint("TOPLEFT", sendBox, "BOTTOMLEFT", 0, -BOX_GAP)
+  heldBox:SetWidth(BOX_WIDTH)
+  heldBox:SetHeight(math.max(heldHeight, foldedHeight))
+  sendList.scroll:SetShown(not folded.send)
+  heldList.scroll:SetShown(not folded.held)
+end
+
+-- One of the two boxes: its look, its header (the name and the fold arrow) and the list under it
+local function CreateBox(title, key)
+  local box = CreateFrame("Frame", nil, body, UI.BACKDROP_TEMPLATE)
+  UI.SectionBox(box)
+  local header = UI.FoldHeader(box, { title = title, folded = folded[key], module = M,
+    context = "folding the " .. title .. " box", onToggle = function(isFolded)
+      folded[key] = isFolded
+      PlaceBoxes()
+    end })
+  header:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -2)
+  header:SetPoint("TOPRIGHT", box, "TOPRIGHT", 0, -2)
+  local list = UI.SectionList(box, LIST_WIDTH, CreateRow)
+  list.scroll:SetPoint("TOPLEFT", box, "TOPLEFT", BOX_INSET, -UI.FOLD_HEADER_HEIGHT - 2)
+  list.scroll:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -BOX_INSET - SIZE.gutter, BOX_INSET)
+  return box, header, list
 end
 
 -- Shows the last bag scan again, without rescanning (after + / -, a tab switch, collapsing)
@@ -301,7 +344,7 @@ local function CreateWindow()
   altText:SetWordWrap(false)
 
   sendButton = UI.Button(body, PANEL_WIDTH - 2 * SIZE.pad)
-  sendButton:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -SEND_BUTTON_TOP)
+  sendButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", SIZE.pad, SIZE.pad) -- (at the bottom, under both boxes)
   sendButton:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
     local kind = M.OpenKind()
     if not M.GetAlt(kind) then
@@ -325,37 +368,16 @@ local function CreateWindow()
   end)
   sendButton:HookScript("OnLeave", Tooltip.Hide)
 
-  local sendHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  sendHeader:SetPoint("TOPLEFT", sendButton, "BOTTOMLEFT", 2, -8)
-  sendHeader:SetText("Items to Send")
-
-  heldHeader = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", HEADER_LEFT, HELD_HEADER_START) -- (PlaceSplit moves it)
-  heldHeader:SetText("Do Not Send (Ignored items)")
-
-  -- Both lists start 2px left of their header and stop a scrollbar's gutter short of the window's right edge
-  sendList = UI.SectionList(body, LIST_WIDTH, CreateRow)
-  sendList.scroll:SetPoint("TOPLEFT", sendHeader, "BOTTOMLEFT", -2, -4)
-  sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", PANEL_WIDTH - HEADER_LEFT - SIZE.gutter, 6)
-
-  heldList = UI.SectionList(body, LIST_WIDTH, CreateRow)
-  heldList.scroll:SetPoint("TOPLEFT", heldHeader, "BOTTOMLEFT", -2, -4)
-  heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -SIZE.gutter, SIZE.pad)
-  -- Sits right under the last held-back item (in the list, so it scrolls with it).
-  -- Fixed width + word wrap so it wraps instead of cutting off.
-  local note = Theme.Text(heldList.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  note:SetWidth(LIST_WIDTH - 4)
-  note:SetJustifyH("LEFT")
-  note:SetWordWrap(true)
-  if note.SetMaxLines then note:SetMaxLines(0) end -- 0 = no limit
-  note:SetText("Type /robotools opt to change Ignored Item rules")
-  heldList.footer = note
-
-  body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceSplit))
+  -- The two boxes, each folding on its header, sharing the room above the Send button
+  sendBox, sendHeader, sendList = CreateBox("Items to Send", "send")
+  heldBox, heldHeader, heldList = CreateBox("Do Not Send (Ignored items)", "held")
+  PlaceBoxes()
+  body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceBoxes))
 
   -- (the window's parts, for anything outside this file that needs to look at them)
   M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = sendButton, sendList = sendList,
-    heldHeader = heldHeader, heldList = heldList, note = note, toggle = panel.toggle }
+    sendBox = sendBox, sendHeader = sendHeader, heldBox = heldBox, heldHeader = heldHeader, heldList = heldList,
+    toggle = panel.toggle }
 end
 
 -- The mail window the player can see: TSM's while it's up, else Blizzard's while it's really on screen.
