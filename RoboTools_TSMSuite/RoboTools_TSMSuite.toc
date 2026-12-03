@@ -36,6 +36,7 @@ GroupPicker\Options.lua
 QuickSetup\Data.lua
 QuickSetup\QuickSetup.lua
 QuickSetup\Options.lua
+ItemLogic\Lang.lua
 TSMBags\Bags.lua
 TSMBags\Tidy.lua
 TSMBags\Window.lua
