@@ -30,8 +30,8 @@ local KEYS_TEXT = "Ctrl+Alt"
 
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
-  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group. Turned off, " .. KEYS_TEXT ..
-    "+right-click and the group box on hover do nothing.",
+  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group.\nOff: " .. KEYS_TEXT ..
+    " does nothing on your items.",
   schema = 1,
   migrations = {},
   profiles = false,

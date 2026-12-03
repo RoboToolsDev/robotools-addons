@@ -83,10 +83,9 @@ function M.CreateOptions()
       if on then M.db.global.tidy = nil else M.db.global.tidy = false end
     end,
     nil,
-    "On: every sort (the Sort button, and opening your bags when that's picked above) first moves items in " ..
-    "your real bags. Stacks of the same item combine, the reagent bag and other special bags fill first, then " ..
-    "one bag at a time. Your bank is tidied the same way while you're at the banker. Off: sorting only orders " ..
-    "what the window shows.")
+    "On: every sort also tidies your real bags. Stacks combine, the reagent and special bags fill first, then " ..
+    "one bag at a time. At the banker, your bank too.\n" ..
+    "Off: a sort only orders what the window shows.")
   page.tidyCheck = anchor.check
 
   -- Look (saves right away)
