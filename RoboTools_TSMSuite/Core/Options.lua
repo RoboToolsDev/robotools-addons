@@ -241,8 +241,77 @@ local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on
 local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
-local PICK_WIDTH = 90 -- an edit row's Pick menu (Page:EditRow's choices), where it sits beside the box
-local PICK_ARROW_ROOM = 22 -- room kept at the box's right end for its pick arrow
+local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
+local PICK_ARROW_SIZE = 18 -- the arrow's click area
+local PICK_ROW_HEIGHT, PICK_MAX_ROWS, PICK_EDGE = 20, 15, 4 -- the list's rows, the most it shows, its edge
+
+-- A pick arrow inside a text box: TSM's caret at its right end; a click opens a list of choices under the box,
+-- above everything (the game's settings window too: its own menu opened behind it); a pick fills the box. A
+-- click anywhere else, or the box going away, closes it. choices() -> { names }; onPick(name).
+local function PickArrow(box, choices, onPick, module)
+  local arrow = CreateFrame("Button", nil, box)
+  arrow:SetSize(PICK_ARROW_SIZE, PICK_ARROW_SIZE)
+  arrow:SetPoint("RIGHT", box, "RIGHT", -2, 0)
+  arrow.icon = arrow:CreateTexture(nil, "ARTWORK")
+  arrow.icon:SetPoint("CENTER")
+  UI.SetIcon(arrow.icon, "caretDown", "textDim")
+  local menu = CreateFrame("Frame", nil, arrow, UI.BACKDROP_TEMPLATE)
+  menu:SetFrameStrata("FULLSCREEN_DIALOG")
+  menu:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -PICK_EDGE, -2)
+  menu:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+  menu:EnableMouse(true)
+  menu:Hide()
+  UI.MenuBox(menu)
+  menu.rows = {}
+  arrow.menu = menu
+  local function Close() menu:Hide() end
+  local function Row(index)
+    local pickRow = menu.rows[index]
+    if pickRow then return pickRow end
+    pickRow = CreateFrame("Button", nil, menu)
+    pickRow:SetHeight(PICK_ROW_HEIGHT)
+    local rowTop = -PICK_EDGE - (index - 1) * PICK_ROW_HEIGHT
+    pickRow:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE, rowTop)
+    pickRow:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PICK_EDGE, rowTop)
+    UI.HoverFill(pickRow)
+    pickRow.text = pickRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    pickRow.text:SetPoint("LEFT", pickRow, "LEFT", 6, 0)
+    pickRow:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+    pickRow:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+    pickRow:SetScript("OnClick", function(self)
+      Close()
+      Core.SafeCall(module, "picking a name", onPick, self.choice)
+    end)
+    menu.rows[index] = pickRow
+    return pickRow
+  end
+  local function Open()
+    local list = Core.SafeCall(module, "listing the choices", choices) or {}
+    local shown = math.min(#list, PICK_MAX_ROWS)
+    if shown == 0 then return end
+    for index = 1, shown do
+      local pickRow = Row(index)
+      pickRow.choice = list[index]
+      pickRow.text:SetText(list[index])
+      pickRow:Show()
+    end
+    for index = shown + 1, #menu.rows do menu.rows[index]:Hide() end
+    menu:SetHeight(shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE)
+    menu:Show()
+  end
+  arrow:SetScript("OnClick", function() if menu:IsShown() then Close() else Open() end end)
+  arrow:SetScript("OnEnter", function(self) self.icon:SetVertexColor(Options.RGB("value")) end)
+  arrow:SetScript("OnLeave", function(self) UI.SetIcon(self.icon, "caretDown", "textDim") end)
+  menu:SetScript("OnShow", function()
+    -- (the click that opened it was already down: only the next one elsewhere closes it)
+    Core.RegisterEvent(menu, "GLOBAL_MOUSE_DOWN", function()
+      if not (menu:IsMouseOver() or arrow:IsMouseOver()) then Close() end
+    end, "closing a pick list")
+  end)
+  menu:SetScript("OnHide", function() Core.UnregisterEvent(menu, "GLOBAL_MOUSE_DOWN") end)
+  arrow:SetScript("OnHide", Close)
+  return arrow
+end
 
 -- opts.title (default M.title), opts.parent (a page: this one shows under it),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
@@ -725,22 +794,15 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
   status:SetJustifyH("LEFT")
 
   local row, updatePicks = {}, nil
-  if choices then -- (typing stays open: the menu only fills the box)
-    local picks, update, offset, isArrow = Options.Dropdown(panel, PICK_WIDTH, "Pick", choices, nil,
-      function(choice)
-        box:SetText(choice)
-        row.Commit()
-      end, true)
-    if isArrow then -- one field: the arrow sits inside the box's right end, and the text stops short of it
-      picks:SetPoint("RIGHT", box, "RIGHT", -2, 0)
-      box:SetTextInsets(0, PICK_ARROW_ROOM, 0, 0)
-      status:SetPoint("LEFT", box, "RIGHT", 10, 0)
-    else -- (a client without the arrow menu: a Pick menu beside the box)
-      picks:SetPoint("LEFT", box, "RIGHT", 8 + offset, 0)
-      status:SetPoint("LEFT", picks, "RIGHT", 10, 0)
-    end
-    if tip then Options.AddTip(picks, label, tip, page.M) end
-    updatePicks = update
+  if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
+    local arrow = PickArrow(box, choices, function(choice)
+      box:SetText(choice)
+      row.Commit()
+    end, page.M)
+    box:SetTextInsets(0, PICK_ARROW_ROOM, 0, 0)
+    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+    if tip then Options.AddTip(arrow, label, tip, page.M) end
+    updatePicks = function() arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0) end
   else
     status:SetPoint("LEFT", box, "RIGHT", 10, 0)
   end
@@ -952,20 +1014,12 @@ end
 ---@param getList fun(): (string|{ text: string, value: any })[]
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
----@param arrow boolean|nil true: just the menu's arrow (to sit inside a text box), where the client has it
----@return Frame dropdown, fun() update, number xOffset, boolean isArrow
-function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick, arrow)
-  local template = arrow and "WowStyle1ArrowDropdownTemplate" or "WowStyle1DropdownTemplate"
-  local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, template)
-  if arrow and not (ok and dropdown and dropdown.SetupMenu) then -- (no arrow one here: the full-size menu)
-    arrow = false
-    ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-  end
+---@return Frame dropdown, fun() update, number xOffset
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
+  local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dropdown and dropdown.SetupMenu then
-    if not arrow then
-      dropdown:SetWidth(width)
-      if dropdown.SetDefaultText then dropdown:SetDefaultText(placeholder) end
-    end
+    dropdown:SetWidth(width)
+    if dropdown.SetDefaultText then dropdown:SetDefaultText(placeholder) end
     dropdown:SetupMenu(function(_, menu)
       if menu.SetScrollMode then menu:SetScrollMode(DROPDOWN_MAX_HEIGHT) end -- a long list scrolls
       for _, entry in ipairs(DropdownEntries(getList)) do
@@ -980,7 +1034,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     return dropdown, function()
       dropdown:GenerateMenu()
       dropdown:SetEnabled(#getList() > 0)
-    end, 0, arrow and true or false
+    end, 0
   end
   -- The old UIDropDownMenu (clients without the modern one)
   dropdownCount = dropdownCount + 1
@@ -1005,7 +1059,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     end
     UIDropDownMenu_SetText(dropdown, shownText)
     if #getList() > 0 then UIDropDownMenu_EnableDropDown(dropdown) else UIDropDownMenu_DisableDropDown(dropdown) end
-  end, OLD_DROPDOWN_OFFSET, false
+  end, OLD_DROPDOWN_OFFSET
 end
 
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
