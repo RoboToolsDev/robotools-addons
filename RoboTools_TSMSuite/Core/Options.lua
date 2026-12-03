@@ -1644,6 +1644,51 @@ function Options.RegisterChildren(first)
     Options.childOrder[#Options.childOrder + 1] = page.outer.name
   end
   Options.pendingChildren = {}
+  Options.CreateSettingsDragHandle()
+end
+
+-- ============================================================================
+-- The game's settings window (Options > AddOns). It's Blizzard's and other addons share it, so nothing of it
+-- is replaced: our entry starts expanded (its pages listed under it), and a small frame of ours over its title
+-- lets it be dragged. Where it sits isn't kept: the game centers it again after a reload.
+-- ============================================================================
+
+local DRAG_HANDLE_HEIGHT = 24 -- the strip along the window's top that drags it
+local DRAG_HANDLE_CLOSE_ROOM = 32 -- left free at the strip's right end, for the window's own close button
+
+-- Our entry in the game's category list starts expanded: the field the list reads when it draws (other addons
+-- on this client set it the same way), and the method where the client has one
+local function ExpandCategory(category)
+  if type(category) ~= "table" then return end
+  category.expanded = true
+  if type(category.SetExpanded) == "function" then pcall(category.SetExpanded, category, true) end
+end
+
+-- A strip of our own over the settings window's title: drag it to move the window (not in combat). Made once,
+-- after our pages are in (Options.dragHandle).
+function Options.CreateSettingsDragHandle()
+  local window = SettingsPanel
+  if Options.dragHandle or type(window) ~= "table" or not window.SetMovable then return end
+  local handle = CreateFrame("Frame", nil, window)
+  handle:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
+  handle:SetPoint("TOPRIGHT", window, "TOPRIGHT", -DRAG_HANDLE_CLOSE_ROOM, 0)
+  handle:SetHeight(DRAG_HANDLE_HEIGHT)
+  handle:EnableMouse(true)
+  handle:SetScript("OnMouseDown", Core.Guard(nil, "moving the settings window", function(_, button)
+    if button ~= "LeftButton" or (InCombatLockdown and InCombatLockdown()) then return end
+    window:SetMovable(true)
+    window:SetClampedToScreen(true)
+    window:StartMoving()
+    handle.isMoving = true
+  end))
+  handle:SetScript("OnMouseUp", Core.Guard(nil, "moving the settings window", function()
+    if not handle.isMoving then return end
+    handle.isMoving = false
+    window:StopMovingOrSizing()
+    -- (the game remembers a frame a player moved; this one goes back to the middle at the next reload)
+    if window.SetUserPlaced then pcall(window.SetUserPlaced, window, false) end
+  end))
+  Options.dragHandle = handle
 end
 
 -- Puts the page in the game's settings now (the modern Settings panel, or the old options frame)
@@ -1652,6 +1697,7 @@ function Page:RegisterNow()
   if Settings and Settings.RegisterCanvasLayoutCategory then
     if parent and parent.category and Settings.RegisterCanvasLayoutSubcategory then
       self.category = Settings.RegisterCanvasLayoutSubcategory(parent.category, self.outer, self.outer.name)
+      ExpandCategory(parent.category) -- (its pages show under it without clicking its arrow)
     else
       self.category = Settings.RegisterCanvasLayoutCategory(self.outer, self.outer.name)
       Settings.RegisterAddOnCategory(self.category)
