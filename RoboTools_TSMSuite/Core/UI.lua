@@ -620,7 +620,10 @@ end
 -- ============================================================================
 
 local SPLIT_MIN_ROWS = 2 -- the least a split box keeps beyond its header, in rows (callers' minimums say it in px)
-local SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT = 28, 2 -- the small bar in the middle of the strip, so it reads as a handle
+local SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT = 36, 3 -- the small bar in the middle of the strip, so it reads as a handle
+local SPLIT_LINE_ALPHA = 0.35 -- the thin line across the whole strip, so the strip is easy to see
+local SPLIT_REACH = 2 -- how far the strip answers the mouse past its top and bottom (px; no more: headers start 2 down)
+local SPLIT_LEVELS_ABOVE = 10 -- frame levels above its parent, so the boxes' own frames never sit over it
 UI.SPLIT_MIN_ROWS = SPLIT_MIN_ROWS
 
 -- The height of the upper of two boxes that share `space` pixels: `share` of it (nil = half), never leaving
@@ -645,11 +648,26 @@ end
 function UI.SplitHandle(parent, opts)
   local module = opts.module
   local handle = CreateFrame("Button", nil, parent)
+  handle:EnableMouse(true)
   handle:RegisterForClicks("RightButtonUp")
-  handle.bar = handle:CreateTexture(nil, "ARTWORK")
+  -- (above the boxes' own frames, and again each time it shows: a window that docks moves its levels)
+  local function RaiseHandle() handle:SetFrameLevel((parent:GetFrameLevel() or 0) + SPLIT_LEVELS_ABOVE) end
+  RaiseHandle()
+  handle:SetScript("OnShow", RaiseHandle)
+  -- (a little past the strip, top and bottom, so it's easy to hit)
+  handle:SetHitRectInsets(0, 0, -SPLIT_REACH, -SPLIT_REACH)
+  handle.line = handle:CreateTexture(nil, "ARTWORK")
+  handle.line:SetHeight(1)
+  handle.line:SetPoint("LEFT", handle, "LEFT", 0, 0)
+  handle.line:SetPoint("RIGHT", handle, "RIGHT", 0, 0)
+  handle.bar = handle:CreateTexture(nil, "OVERLAY")
   handle.bar:SetSize(SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT)
   handle.bar:SetPoint("CENTER")
-  local function Paint(isLit) handle.bar:SetColorTexture(Theme.Color(isLit and "text" or "textDim")) end
+  local function Paint(isLit)
+    handle.bar:SetColorTexture(Theme.Color(isLit and "accent" or "text"))
+    handle.line:SetColorTexture(Theme.Color(isLit and "accent" or "textDim"))
+    handle.line:SetAlpha(isLit and 1 or SPLIT_LINE_ALPHA)
+  end
   Paint(false)
   Theme.OnRefresh(function() Paint(false) end)
   local function Min(value) return type(value) == "function" and value() or value or 0 end
