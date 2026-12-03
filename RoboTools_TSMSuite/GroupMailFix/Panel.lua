@@ -23,6 +23,7 @@ local dockWatcher -- shown while the mailbox is open; checks which mail window t
 local panel, win, body -- the side panel (Core.UI.SidePanel)
 local tabs, altText, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
+local splitHandle -- the strip between the two boxes: drag it to give one more room
 local folded = { send = false, held = false } -- which of the two boxes is folded (this session only)
 local mailOpen = false
 -- TSM swaps its own mail window in a frame or two after the mailbox opens; past this, it isn't coming
@@ -204,15 +205,25 @@ local function Section(list, key, title, entries, rowType)
     rowHeight = ROW_HEIGHT, fill = FillRow }
 end
 
--- The two boxes share the room between the alt line and the Send button half and half. A folded box is just its
--- header; the other one gets the rest.
-local function PlaceBoxes()
-  if not (body and sendBox) then return end
+-- The room the two boxes share between the alt line and the Send button, and a folded box's height (its header)
+local function BoxRoom()
   local bodyHeight = tonumber(body:GetHeight())
   if not bodyHeight or bodyHeight <= 0 then bodyHeight = PANEL_DEFAULT_HEIGHT end
   local sendRoom = SIZE.pad + SIZE.button + BOX_GAP -- the Send button's row, at the bottom
-  local space = bodyHeight - BOXES_TOP - sendRoom - BOX_GAP
-  local foldedHeight = UI.FOLD_HEADER_HEIGHT + BOX_INSET
+  return bodyHeight - BOXES_TOP - sendRoom - BOX_GAP, UI.FOLD_HEADER_HEIGHT + BOX_INSET
+end
+
+-- The least an open box keeps while the line between them is dragged: its header and a couple of rows
+local function BoxLeast()
+  return (select(2, BoxRoom())) + UI.SPLIT_MIN_ROWS * ROW_HEIGHT
+end
+
+-- The two boxes share the room between the alt line and the Send button: half and half, or where the player
+-- dragged the line between them (M.Panel().split, the upper box's share). A folded box is just its header; the
+-- other one gets the rest.
+local function PlaceBoxes()
+  if not (body and sendBox) then return end
+  local space, foldedHeight = BoxRoom()
   local sendHeight, heldHeight
   if folded.send and folded.held then
     sendHeight, heldHeight = foldedHeight, foldedHeight
@@ -221,7 +232,7 @@ local function PlaceBoxes()
   elseif folded.held then
     sendHeight, heldHeight = space - foldedHeight, foldedHeight
   else
-    sendHeight = math.floor(space / 2)
+    sendHeight = UI.SplitTop(M.Panel().split, space, BoxLeast(), BoxLeast())
     heldHeight = space - sendHeight
   end
   sendBox:ClearAllPoints()
@@ -234,6 +245,12 @@ local function PlaceBoxes()
   heldBox:SetHeight(math.max(heldHeight, foldedHeight))
   sendList.scroll:SetShown(not folded.send)
   heldList.scroll:SetShown(not folded.held)
+  -- The handle sits in the gap between them, there while both are open
+  splitHandle:ClearAllPoints()
+  splitHandle:SetPoint("TOPLEFT", sendBox, "BOTTOMLEFT", 0, 0)
+  splitHandle:SetWidth(BOX_WIDTH)
+  splitHandle:SetHeight(BOX_GAP)
+  splitHandle:SetShown(not folded.send and not folded.held)
 end
 
 -- One of the two boxes: its look, its header (the name and the fold arrow) and the list under it
@@ -371,13 +388,19 @@ local function CreateWindow()
   -- The two boxes, each folding on its header, sharing the room above the Send button
   sendBox, sendHeader, sendList = CreateBox("Items to Send", "send")
   heldBox, heldHeader, heldList = CreateBox("Do Not Send (Ignored items)", "held")
+  splitHandle = UI.SplitHandle(body, { module = M, context = "resizing the Items to Send and Do Not Send boxes",
+    share = function() return M.Panel().split end,
+    space = function() return (BoxRoom()) end,
+    minTop = BoxLeast, minBottom = BoxLeast,
+    save = function(share) M.Panel().split = share end,
+    apply = PlaceBoxes })
   PlaceBoxes()
   body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceBoxes))
 
   -- (the window's parts, for anything outside this file that needs to look at them)
   M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = sendButton, sendList = sendList,
     sendBox = sendBox, sendHeader = sendHeader, heldBox = heldBox, heldHeader = heldHeader, heldList = heldList,
-    toggle = panel.toggle }
+    split = splitHandle, toggle = panel.toggle }
 end
 
 -- The mail window the player can see: TSM's while it's up, else Blizzard's while it's really on screen.
