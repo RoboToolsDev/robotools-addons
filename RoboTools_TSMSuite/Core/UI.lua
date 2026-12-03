@@ -1020,20 +1020,23 @@ local DOCK_LEVELS_ABOVE = 20 -- frame levels above the target, so the target's o
 
 -- Dock a frame to the right edge of target (onLeft: to its left edge), top to bottom, so its height follows
 -- target's. flush = right against it, no gap (on one of our own windows: the two read as one).
+-- ownHeight = a height of its own, hung from target's top corner only (for a target shorter than the frame needs).
 ---@param frame Frame
 ---@param target Frame
 ---@param onLeft boolean|nil
 ---@param flush boolean|nil
-function UI.DockRight(frame, target, onLeft, flush)
+---@param ownHeight number|nil
+function UI.DockRight(frame, target, onLeft, flush, ownHeight)
   local gap = flush and 0 or DOCK_GAP
   frame:ClearAllPoints()
   if onLeft then
     frame:SetPoint("TOPRIGHT", target, "TOPLEFT", -gap, 0)
-    frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -gap, 0)
+    if not ownHeight then frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -gap, 0) end
   else
     frame:SetPoint("TOPLEFT", target, "TOPRIGHT", gap, 0)
-    frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", gap, 0)
+    if not ownHeight then frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", gap, 0) end
   end
+  if ownHeight then frame:SetHeight(ownHeight) end
   frame:SetFrameStrata(target:GetFrameStrata())
   frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
 end
@@ -1182,6 +1185,9 @@ end
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
 -- flush = true (docked on one of our own windows: right against it, no gap, square corners where they touch),
+-- minHeight = the least height its content needs (docked on a shorter window it keeps that height, hung from the
+-- window's top, instead of following it), hideToggle = true (no < / > tab or gear: something else opens and
+-- shuts it, and shut it isn't shown at all),
 -- openOptions = fn() (optional: a gear under the < / > that opens the module's options page) }.
 -- panel:Dock(target, onLeft) shows it on target's right edge, or its left one (onLeft; nil hides it);
 -- panel:Layout() re-applies collapsed state and opacity. Its width never changes; its corner grip (panel.grip,
@@ -1219,9 +1225,10 @@ function UI.SidePanel(opts)
     UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
     -- Square corners where the tab joins it, and (opts.flush) along the whole edge that touches the window
     -- it's docked on, so the two read as one
+    panel.toggle:SetShown(not opts.hideToggle)
     local square = nil
     if not collapsed then
-      square = Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
+      square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
       if opts.flush then
         square[onLeft and "TOPRIGHT" or "TOPLEFT"], square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true, true
       end
@@ -1242,11 +1249,28 @@ function UI.SidePanel(opts)
   -- (opts.openOptions: a gear under the < / > opens the module's options page)
   if opts.openOptions then panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module) end
 
+  -- Hangs the panel on its target: following the target's height, or at its own least height on a target
+  -- that's shorter than its content needs (opts.minHeight)
+  local watchedTargets = setmetatable({}, { __mode = "k" }) -- targets whose resizes re-fit the panel
+  local function Fit()
+    local target = panel.target
+    if not target then return end
+    local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
+    local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
+    UI.DockRight(win, target, panel.onLeft, opts.flush, ownHeight)
+  end
+
   function panel:Dock(target, onLeft)
     panel.target, panel.onLeft = target, onLeft and true or false
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
-      UI.DockRight(win, target, panel.onLeft, opts.flush)
+      Fit()
+      if opts.minHeight and not watchedTargets[target] and target.HookScript then
+        watchedTargets[target] = true
+        target:HookScript("OnSizeChanged", Core.Guard(opts.module, "fitting its side panel", function()
+          if panel.target == target and win:IsShown() then Fit() end
+        end))
+      end
       win:Show()
       panel:Layout()
     else
@@ -1305,6 +1329,82 @@ function UI.Confirm(name, text, onAccept, opts)
     end,
   }
   return StaticPopupDialogs[name]
+end
+
+-- ============================================================================
+-- Text popup: a small popup in the shared look that asks for one line of text (a name), in place of the game's
+-- own text popup. UI.TextPopup(name, opts) makes one:
+--   opts = { accept = its first button ("OK"), module = M, context = what accepting does, for error messages }
+-- dialog:Ask(title, text, onAccept): shows it mid-screen with that title over the box and `text` in it, selected
+-- (typing replaces it). Enter or the first button hands what was typed to onAccept(text); Esc or Cancel closes
+-- it with nothing done. dialog.title / .box / .accept / .cancel are its parts.
+-- ============================================================================
+
+local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = 320, 112
+local TEXT_POPUP_EDGE = 12 -- the popup's edge to what's in it; also the gap between its two buttons
+local TEXT_POPUP_RISE = 80 -- how far above the middle of the screen it sits (clear of what's being named)
+
+---@param name string the popup's global name (Esc closes windows by name)
+---@param opts table|nil
+---@return Frame dialog
+function UI.TextPopup(name, opts)
+  opts = opts or {}
+  local dialog = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  dialog:SetSize(TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT)
+  dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+  dialog:SetPoint("CENTER", UIParent, "CENTER", 0, TEXT_POPUP_RISE)
+  dialog:EnableMouse(true)
+  dialog:Hide()
+  UI.PopupBox(dialog)
+  UI.CloseOnEscape(name)
+  dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
+  dialog.title:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
+  dialog.title:SetJustifyH("LEFT")
+  local box = CreateFrame("EditBox", nil, dialog, UI.BACKDROP_TEMPLATE)
+  box:SetHeight(SIZE.tsmRow)
+  box:SetAutoFocus(false)
+  UI.InputBox(box)
+  local font = Theme.Font("text")
+  if font then box:SetFontObject(font) end
+  local function PaintText() box:SetTextColor(Theme.Color("text")) end
+  Theme.OnRefresh(PaintText)
+  PaintText()
+  box:SetTextInsets(8, 8, 0, 0)
+  box:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE + SIZE.button + 8)
+  box:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
+  dialog.box = box
+  local function Accept()
+    local text, onAccept = box:GetText() or "", dialog.onAccept
+    dialog:Hide()
+    if onAccept then Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, text) end
+  end
+  local buttonWidth = (TEXT_POPUP_WIDTH - 3 * TEXT_POPUP_EDGE) / 2
+  dialog.accept = UI.Button(dialog, buttonWidth)
+  dialog.accept:SetText(opts.accept or "OK")
+  dialog.accept:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE)
+  dialog.accept:SetScript("OnClick", Accept)
+  dialog.cancel = UI.Button(dialog, buttonWidth)
+  dialog.cancel:SetText(CANCEL or "Cancel")
+  dialog.cancel:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -TEXT_POPUP_EDGE, TEXT_POPUP_EDGE)
+  dialog.cancel:SetScript("OnClick", function() dialog:Hide() end)
+  box:SetScript("OnEnterPressed", Accept)
+  box:SetScript("OnEscapePressed", function() dialog:Hide() end)
+
+  ---@param title string
+  ---@param text string|nil what the box starts with
+  ---@param onAccept fun(text: string)
+  function dialog:Ask(title, text, onAccept)
+    Theme.Refresh() -- picks up a theme switched in TSM since the last time
+    self.onAccept = onAccept
+    self.title:SetText(title)
+    box:SetText(text or "")
+    self:Show()
+    self:Raise()
+    box:SetFocus()
+    box:HighlightText()
+  end
+  return dialog
 end
 
 -- ============================================================================
