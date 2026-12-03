@@ -174,6 +174,18 @@ end
 
 local SOURCES, DNS = Core.Config.SOURCES, Core.Config.DNS_GROUP -- the guide's (Core/Config.lua)
 local CUSTOM_CHECK = 4.5 -- where the player's own sections are checked: after DNS (4), before Vendor (5)
+-- ...except one for a group inside a DNS group (DNS > Resupply > Food and Water): it's more specific than DNS,
+-- so it's checked just before DNS (and still after Equipment), or its section would always stay empty
+local INSIDE_DNS_CHECK = 3.5
+
+-- Whether a group sits inside a DNS group (a DNS level above its own, at any depth)
+local function InsideDNS(path)
+  local levels = TSM.GroupLevels(path)
+  for index = 1, #levels - 1 do
+    if levels[index]:lower() == DNS:lower() then return true end
+  end
+  return false
+end
 M.SECTIONS = {
   { key = "gear", label = "Equipment", sets = true, groups = { Core.Config.EQUIPMENT_GROUP }, check = 3 },
   { key = "dns", label = DNS, groups = { DNS }, check = 4 },
@@ -245,7 +257,8 @@ local function RebuildSections()
   for _, custom in ipairs(M.CustomSections()) do -- custom = { key, group, label }, as saved
     if type(custom.key) == "string" and type(custom.group) == "string" and not sectionByKey[custom.key] then
       Add({ key = custom.key, label = custom.label or GroupName(custom.group), path = custom.group, custom = true,
-        check = CUSTOM_CHECK, depth = #TSM.GroupLevels(custom.group) })
+        check = InsideDNS(custom.group) and INSIDE_DNS_CHECK or CUSTOM_CHECK,
+        depth = #TSM.GroupLevels(custom.group) })
     end
   end
   -- Lowest check first; of the player's own (same check), the deeper group first; then the order they were added

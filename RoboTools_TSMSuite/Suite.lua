@@ -506,9 +506,9 @@ local function CurrentSetupStep()
 end
 Options.SetGate(CurrentSetupStep)
 
--- /robotools dev setup: go through the setup again, for testing it on a character that has it done. Until the
+-- /robotools runsetup: go through the setup again (anyone can; it's how a player gets back to it). Until the
 -- next reload, steps are asked with replay = true (step 1 then shows even when its settings were applied).
-S.AddDevCommand("setup", S, "Suite: go through the first-run setup again (Yes on its first step applies the " ..
+S.AddCommand("runsetup", S, "go through the first-run setup again (Yes on its first step applies the " ..
   "Preferred settings again, backup first)", function()
     local saved = S.db.global
     saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true

@@ -1021,6 +1021,58 @@ function UI.TSMSwitchButton(frame)
   end
 end
 
+-- TSM's Groups page: opens TSM's main window (TSM's own /tsm) and clicks its Groups tab. TSM has no call for
+-- that page, so the tab is found by its text; if TSM ever changes that, you're left on its main window.
+-- Returns false when TSM isn't there to open.
+local TSM_GROUPS_TAB = "Groups"
+local TAB_SEARCH_DEPTH = 4 -- how far down TSM's window the tab is looked for (its nav bar sits near the top)
+
+-- A shown button with this text, somewhere in frame's children (depth = how many levels down to look)
+local function FindButtonWithText(frame, text, depth)
+  if depth <= 0 or not frame.GetChildren then return nil end
+  for _, child in ipairs({ frame:GetChildren() }) do
+    if child.Click and child.IsShown and child:IsShown() and child.GetRegions and HasText(child, text) then
+      return child
+    end
+    local found = FindButtonWithText(child, text, depth - 1)
+    if found then return found end
+  end
+end
+
+-- TSM's main window when it's open (one of TSM's windows, with a Groups tab), else nil
+local function TSMMainWindow()
+  for _, name in ipairs(UISpecialFrames or {}) do
+    local frame = _G[name]
+    if type(frame) == "table" and frame.resizeBtn and frame.IsShown and frame:IsShown()
+      and FindButtonWithText(frame, TSM_GROUPS_TAB, TAB_SEARCH_DEPTH) then
+      return frame
+    end
+  end
+end
+
+---@return boolean
+function UI.OpenTSMGroups()
+  local function ClickGroupsTab()
+    local window = TSMMainWindow()
+    local tab = window and FindButtonWithText(window, TSM_GROUPS_TAB, TAB_SEARCH_DEPTH)
+    if tab then tab:Click() end
+  end
+  if TSMMainWindow() then -- (already open: /tsm would close it)
+    ClickGroupsTab()
+    return true
+  end
+  local openTSM = SlashCmdList and SlashCmdList.TSM
+  if type(openTSM) ~= "function" then return false end
+  openTSM("")
+  -- (TSM draws its window this frame; its tab is there to click on the next one)
+  if C_Timer then
+    C_Timer.After(0, function() Core.SafeCall(nil, "opening TSM's Groups page", ClickGroupsTab) end)
+  else
+    ClickGroupsTab()
+  end
+  return true
+end
+
 -- ============================================================================
 -- Side panel: the window every module docks next to a TSM or Blizzard window.
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
@@ -1274,7 +1326,8 @@ end
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
 --   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
---   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does }
+--   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does,
+--   onOpenTSMGroups = fn() before the TSM Groups button (right of the search box) opens TSM's Groups page }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
@@ -1295,8 +1348,8 @@ UI.groupToggle = nil
 function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
 end
-local NEW_GROUPS_NOTE = "Groups are made in /tsm > Groups."
 local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
+local TREE_TSM_GROUPS_WIDTH, TREE_BUTTON_GAP = 90, 4 -- the TSM Groups button right of the search box
 local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of a group that isn't shown: there, but quiet
 
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
@@ -1326,8 +1379,24 @@ function UI.GroupTree(parent, opts)
       tree:Refresh()
     end })
   tree.search = search
+  -- TSM Groups, right of the search box: TSM's own Groups page, where groups are made, renamed and moved
+  local tsmGroups = UI.Button(tree, TREE_TSM_GROUPS_WIDTH, rowHeight)
+  tsmGroups:SetText("TSM Groups")
+  tsmGroups:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
+  tsmGroups:SetScript("OnClick", Core.Guard(module, "opening TSM's Groups page", function()
+    if opts.onOpenTSMGroups then opts.onOpenTSMGroups() end
+    UI.OpenTSMGroups()
+  end))
+  tsmGroups:HookScript("OnEnter", function(self)
+    Tooltip.Show(self, function(tooltip)
+      tooltip:AddLine("TSM Groups", Theme.Color("accent"))
+      Tooltip.AddWrapped(tooltip, "Opens TSM's Groups page: make, rename and move your groups there.")
+    end, { module = module })
+  end)
+  tsmGroups:HookScript("OnLeave", function() Tooltip.Hide() end)
+  tree.tsmGroups = tsmGroups
   search:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, 0)
-  search:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
+  search:SetPoint("TOPRIGHT", tsmGroups, "TOPLEFT", -TREE_BUTTON_GAP, 0)
   search:SetScript("OnEscapePressed", function(box)
     if opts.onEscape then
       Core.SafeCall(module, "closing the group list", opts.onEscape)
@@ -1406,7 +1475,6 @@ function UI.GroupTree(parent, opts)
         Tooltip.Show(self, function(tooltip)
           tooltip:AddLine(toggle.title or "", Theme.Color("accent"))
           if toggle.tip then Tooltip.AddWrapped(tooltip, toggle.tip) end
-          Tooltip.AddWrapped(tooltip, NEW_GROUPS_NOTE)
         end, { module = toggle.module })
       end)
       row.toggle:SetScript("OnLeave", function() Tooltip.Hide() end)
@@ -1457,8 +1525,7 @@ function UI.GroupTree(parent, opts)
     for index = #rows + 1, #self.rowPool do self.rowPool[index]:Hide() end
     local emptyText = ""
     if #rows == 0 then
-      emptyText = #self.nodes == 0 and "No TSM groups yet. Make some in /tsm > Groups." or
-        ("No groups match. " .. NEW_GROUPS_NOTE)
+      emptyText = #self.nodes == 0 and "No TSM groups yet." or "No groups match."
     end
     self.empty:SetText(emptyText)
     local listHeight = math.min(math.max(#rows, 1) * rowHeight, maxListHeight)
@@ -1538,6 +1605,7 @@ function UI.GroupPopup(name, opts)
       opts.onPick(path)
     end,
     onEscape = function() popup:Hide() end,
+    onOpenTSMGroups = function() popup:Hide() end, -- (TSM's window takes over)
     onLayout = function(treeHeight) popup:SetHeight(treeTop + treeHeight + GROUP_POPUP_EDGE) end,
   })
   popup.tree:SetPoint("TOPLEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -treeTop)

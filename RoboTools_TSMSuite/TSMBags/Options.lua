@@ -195,7 +195,7 @@ function M.CreateOptions()
   end))
   Options.AddTip(addSection, "Add a section", "Pick one of your TSM groups. Type to search them. A checked " ..
     "group already has a section. The eye on each group in the Group Picker (Ctrl+Alt+right-click an item) " ..
-    "does the same. Groups are made in /tsm > Groups.", M)
+    "does the same.", M)
   page.addSection = addSection
 
   -- A new container: an empty shaded row in the list, ready to name and to drag sections onto
