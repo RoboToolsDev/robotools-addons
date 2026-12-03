@@ -401,16 +401,18 @@ local function AskSectionName(key, label)
 end
 
 -- The group "+ New group" makes its group inside: the item's group while the sidebar is on an item, else the
--- group picked in the tree with a click, else DNS
+-- group picked in the tree with a click, else none ("", the top level: an item in no group, or in an equipment
+-- set only, has no group to go inside)
 local function NewGroupParent()
   local picked = panel and ((panel.itemString and panel.current) or panel.selected)
   return M.NewGroupParent(picked)
 end
 
--- "+ New group": asks for its name the same way
+-- "+ New group": asks for its name the same way, saying where it goes
 local function AskNewGroupName()
   local parent = NewGroupParent()
-  AskText(("New group inside %s"):format(M.FormatPath(parent)), "", function(name) M.CreateNewGroup(name, parent) end)
+  local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
+  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
 end
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
