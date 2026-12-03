@@ -58,15 +58,16 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
 local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.0, 1.4, 1.15
--- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
+-- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
+-- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
-local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
+local RESIZE_MIN_COLUMNS = 8
 local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
 
--- The column count for a window `width` wide (nearest whole column, within the grip's limits)
+-- The column count for a window `width` wide (nearest whole column, at least the grip's least)
 function M.ColumnsFor(width)
   local columns = math.floor((width - WIDTH_BASE) / CELL + 0.5)
-  return math.min(math.max(columns, RESIZE_MIN_COLUMNS), RESIZE_MAX_COLUMNS)
+  return math.max(columns, RESIZE_MIN_COLUMNS)
 end
 
 -- How far a window's shape is from the target, the same either way (twice too wide = twice too tall)
