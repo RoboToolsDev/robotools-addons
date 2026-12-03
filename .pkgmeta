@@ -1,5 +1,6 @@
 # How the BigWigs packager builds the CurseForge download. It runs from .github/workflows/release.yml when a
-# version tag (v1.2.3) is pushed.
+# version tag is pushed: v1.2.3 for a release, v1.2.4-alpha for a friends' test build (CurseForge's Alpha
+# channel).
 package-as: RoboTools_TSMSuite
 
 # The addon sits in its own folder in this repo; its files become the package itself.
@@ -11,7 +12,8 @@ move-folders:
 required-dependencies:
   - tradeskill-master
 
-# Release notes: the newest CHANGELOG.md entry, which the workflow cuts out into this file.
+# Release notes: the newest CHANGELOG.md entry (an alpha: the commits since the last release), which the
+# workflow writes into this file.
 manual-changelog:
   filename: RELEASE_NOTES.md
   markup-type: markdown

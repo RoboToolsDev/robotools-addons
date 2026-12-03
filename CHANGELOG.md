@@ -1,5 +1,47 @@
 # Changelog
 
+## 2026-12-02
+
+**RoboTools TSM Suite 1.6.7**
+
+**Suite**
+- New installs get a quick setup the first time you open the settings: use the RoboTools Preferred TSM Settings (it shows what changes and backs up your setup first), then who gets your mail, then a short tour. Say No and nothing changes. `/robotools runsetup` runs it again.
+- A settings gear on every window: Group Mail Fix and Craft Links under their arrow tab, Group Picker beside its X.
+- Drag a window's corner to resize it, like TSM's. Right-click the corner for the default size.
+- Every character on your account can share one TSM profile, so your groups match on every alt. Pick it under **TSM profile** on the Suite page.
+- Shorter, clearer tooltips on the settings pages.
+
+**RoboTools Bags**
+- Rename any section, the built-in ones too. The settings list shows what each one is tied to.
+- Running another bag addon? Bags tells you, and its page can turn that addon off for all your characters.
+- A group inside DNS (like DNS > Restock > Food and Water) can have its own section, and it lands in the same container as DNS.
+- Settings: **New container** comes first, and **Reset to default** puts your sections back how they started (it asks first).
+
+**Group Picker**
+- Stays open after you pick a group and shows the new one, so a misclick is one click to fix.
+- An eye on each group shows that group as a section in your bags.
+- A **TSM Groups** button opens TSM's own Groups page.
+- Shows Ungrouped items, and what TSM suggests for the item.
+- Drag it anywhere.
+
+**Group Mail Fix**
+- It's **Banker** and **Disenchanter** now, not AH alt and DE alt. Pick one of your characters from the arrow in the box, or type a name.
+- If TSM's mail window gets stuck (a TSM bug), a popup offers a reload to fix it.
+
+**Price Tooltip**
+- Says **No Suggestion** when nothing applies.
+- Enchanting mats and anything else that can't be disenchanted say Post Auction instead of Disenchant. Soulbound gear says Vendor Item on a character without Enchanting. Bags and Group Mail Fix follow the same rule.
+- Show no longer has "While Shift is held": Shift already prices the whole stack. If you had it, it's Ctrl now.
+
+**Bug Fixes**
+- **Bags:** potions, scrolls and food can be used from your bags in combat again.
+- **Bags:** soul bags, quivers and other special bags no longer spam "I can't put that there" when you sort.
+- **Bags:** your bags open with the bank on the first visit after logging in.
+- **Group Mail Fix:** the panel no longer goes missing at the mailbox.
+- **Group Picker:** moves show up on your alts too.
+- **Group Picker:** no more error with the "currently equipped" tooltips while holding Ctrl+Alt over gear.
+- /reload is enough this time, no full restart needed.
+
 ## 2026-12-01 (night)
 
 **RoboTools TSM Suite 1.5.0**

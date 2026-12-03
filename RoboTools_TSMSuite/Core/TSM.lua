@@ -144,8 +144,30 @@ end
 ---@return string|nil
 function TSM.Profile()
   if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
-  local ok, p = pcall(TSM_API.GetActiveProfile)
-  return ok and type(p) == "string" and p or nil
+  local ok, profile = pcall(TSM_API.GetActiveProfile)
+  return ok and type(profile) == "string" and profile or nil
+end
+
+-- Every TSM profile's name (TSM profiles are account-wide), or {} when TSM can't say
+---@return string[]
+function TSM.Profiles()
+  local ok, list = Call("GetProfiles", {})
+  local names = {}
+  if not ok or type(list) ~= "table" then return names end
+  for _, name in ipairs(list) do
+    if type(name) == "string" then names[#names + 1] = name end
+  end
+  return Core.SortNames(names)
+end
+
+-- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
+-- true, or false + why. The profile has to exist and not be the active one already.
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.SetProfile(name)
+  local ok, err = Call("SetActiveProfile", name)
+  if not ok then return false, tostring(err) end
+  return true
 end
 
 -- The installed TSM's version ("v4.15.10"), or "?"
@@ -158,56 +180,33 @@ end
 -- Read-only; empty if TSM ever stores them differently.
 ---@return table<string, string>
 function TSM.CustomSources()
-  local out = {}
+  local formatBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return out end
+  if type(sources) ~= "table" then return formatBySource end
   local formats = TSM.Global("customFormats")
   if type(formats) ~= "table" then formats = {} end
   for name in pairs(sources) do
-    if type(name) == "string" then out[name] = type(formats[name]) == "string" and formats[name] or "gold" end
+    if type(name) == "string" then
+      formatBySource[name] = type(formats[name]) == "string" and formats[name] or "gold"
+    end
   end
-  return out
+  return formatBySource
 end
 
 -- The player's TSM custom sources with their strings: { [name] = "string" } (read-only copy; {} if TSM
 -- stores them differently)
 ---@return table<string, string>
 function TSM.CustomSourceStrings()
-  local out = {}
+  local stringBySource = {}
   local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return out end
+  if type(sources) ~= "table" then return stringBySource end
   for name, text in pairs(sources) do
-    if type(name) == "string" and type(text) == "string" then out[name] = text end
+    if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
   end
-  return out
+  return stringBySource
 end
 
--- Said when a part of TSM's saved data isn't laid out the way this version expects, before anything is written
-local function NotWhereExpected(what)
-  return ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed.")
-    :format(what, TSM.BUILT_FOR)
-end
-
--- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
--- TSM only reads it at load, so a write takes a /reload to show up in TSM.
----@return table<string, string>|nil sources, string|nil why
-function TSM.WritableSources()
-  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
-  local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return nil, NotWhereExpected("custom sources") end
-  return sources
-end
-
--- TSM's custom source formats, for writing: the live table { [name] = "gold" / "number" / "pct" }, or nil +
--- why. TSM errors on any other value, so only write those three. Read at load, like the sources.
-TSM.FORMATS = { gold = true, number = true, pct = true }
----@return table<string, string>|nil formats, string|nil why
-function TSM.WritableFormats()
-  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
-  local formats = TSM.Global("customFormats")
-  if type(formats) ~= "table" then return nil, NotWhereExpected("custom source formats") end
-  return formats
-end
+local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it
@@ -215,56 +214,69 @@ end
 ---@param realmFaction string
 ---@return { name: string, copper: number }[]
 function TSM.CharacterGold(realmFaction)
-  local out = {}
+  local characters = {}
   local db = TSM.DB()
-  if not db or type(realmFaction) ~= "string" then return out end
+  if not db or type(realmFaction) ~= "string" then return characters end
   local suffix = " - " .. realmFaction .. "@" .. TSM.KEYS.money
   for key, copper in pairs(db) do
-    if type(key) == "string" and type(copper) == "number" and key:sub(1, 2) == "s@"
+    if type(key) == "string" and type(copper) == "number" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
       and key:sub(-#suffix) == suffix then
-      out[#out + 1] = { name = key:sub(3, -#suffix - 1), copper = copper }
+      characters[#characters + 1] = { name = key:sub(#CHARACTER_PREFIX + 1, -#suffix - 1), copper = copper }
     end
   end
-  table.sort(out, function(a, b)
+  table.sort(characters, function(a, b)
     if a.copper ~= b.copper then return a.copper > b.copper end
     return a.name < b.name
   end)
-  return out
+  return characters
 end
 
 -- Every character of yours TSM knows on one realm + faction ("Horde - Roleplay PvP"): this account's, and
--- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = true }, or nil when TSM's data
--- isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in isn't in it.
+-- those of accounts linked with TSM's Account Syncing. { ["lowercase name"] = "Name" as TSM spells it }, or nil
+-- when TSM's data isn't there (then nobody can say whose a character is). A character TSM hasn't seen logged in
+-- isn't in it.
 ---@param realmFaction string
----@return table<string, boolean>|nil
+---@return table<string, string>|nil
 function TSM.Characters(realmFaction)
   local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return nil end
-  local out, found = {}, false
+  local characters, foundData = {}, false
   local suffix = " - " .. realmFaction
-  local function Add(full)
-    if type(full) == "string" and full:sub(-#suffix) == suffix then
-      out[full:sub(1, -#suffix - 1):lower()] = true
+  -- nameAndRealm = "Char Name - Horde - Roleplay PvP": kept (by name) when it's on this realm + faction
+  local function Add(nameAndRealm)
+    if type(nameAndRealm) == "string" and nameAndRealm:sub(-#suffix) == suffix then
+      local name = nameAndRealm:sub(1, -#suffix - 1)
+      characters[name:lower()] = name
     end
   end
   local scopes = db[TSM.KEYS.scopeKeys]
   if type(scopes) == "table" and type(scopes.sync) == "table" then
-    found = true
-    for _, full in ipairs(scopes.sync) do Add(full) end
+    foundData = true
+    for _, nameAndRealm in ipairs(scopes.sync) do Add(nameAndRealm) end
   end
   local owners = db[TSM.KEYS.syncOwner]
   if type(owners) == "table" then
-    found = true
-    for full in pairs(owners) do Add(full) end
+    foundData = true
+    for nameAndRealm in pairs(owners) do Add(nameAndRealm) end
   end
   local moneySuffix = "@" .. TSM.KEYS.money -- (every character's gold: "s@<name> - <realm + faction>@...")
   for key in pairs(db) do
-    if type(key) == "string" and key:sub(1, 2) == "s@" and key:sub(-#moneySuffix) == moneySuffix then
-      found = true
-      Add(key:sub(3, -#moneySuffix - 1))
+    if type(key) == "string" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
+      and key:sub(-#moneySuffix) == moneySuffix then
+      foundData = true
+      Add(key:sub(#CHARACTER_PREFIX + 1, -#moneySuffix - 1))
     end
   end
-  return found and out or nil
+  return foundData and characters or nil
+end
+
+-- The names of those characters, a-z ({} when TSM's data isn't there)
+---@param realmFaction string
+---@return string[]
+function TSM.CharacterNames(realmFaction)
+  local names = {}
+  for _, name in pairs(TSM.Characters(realmFaction) or {}) do names[#names + 1] = name end
+  return Core.SortNames(names)
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
@@ -291,20 +303,33 @@ function TSM.GroupPaths()
   return ok and type(paths) == "table" and paths or {}
 end
 
--- TSM group paths use ` between levels: "Farming`DNS" -> { "Farming", "DNS" }
+-- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
+---@param path string
+---@param anyCase boolean|nil
+---@return boolean
+function TSM.GroupExists(path, anyCase)
+  if type(path) ~= "string" then return false end
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if existing == path then return true end
+    if anyCase and type(existing) == "string" and existing:lower() == path:lower() then return true end
+  end
+  return false
+end
+
+TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path
+
+-- A group path's levels: "Farming`DNS" -> { "Farming", "DNS" }
 ---@param path string|nil
 ---@return string[]
 function TSM.GroupLevels(path)
   local levels = {}
-  for level in (path or ""):gmatch("[^`]+") do levels[#levels + 1] = level end
+  for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do levels[#levels + 1] = level end
   return levels
 end
 
 -- ============================================================================
 -- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
 -- ============================================================================
-
-TSM.GROUP_SEP = "`" -- what TSM puts between the levels of a group path
 
 -- "Sell > Mats" from "Sell`Mats"
 ---@param path string
@@ -324,13 +349,14 @@ function TSM.GroupTree()
       byPath[path] = false
     end
   end
-  table.sort(paths, function(a, b) return a:lower() < b:lower() end)
+  Core.SortNames(paths)
+  -- The node for a path, made (with the nodes above it) the first time it's asked for
   local function Node(path)
     if byPath[path] then return byPath[path] end
     local levels = TSM.GroupLevels(path)
     local node = { name = levels[#levels] or path, path = path, children = {} }
     byPath[path] = node
-    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1) or nil
+    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
     local parent = parentPath and Node(parentPath) or root
     parent.children[#parent.children + 1] = node
     return node
@@ -349,7 +375,7 @@ end
 ---@param path string|nil
 ---@return boolean
 function TSM.GroupContains(node, path)
-  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEP)
+  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEPARATOR)
 end
 
 -- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
@@ -378,35 +404,39 @@ function TSM.GroupRows(tree, collapsed, filter)
   return rows
 end
 
--- Groups that start collapsed: every one with subgroups, except the branch holding `current`
+-- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
+-- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0)
 ---@param tree table[] from TSM.GroupTree
 ---@param current string|nil a group path
+---@param openLevels number|nil
 ---@return table<string, boolean>
-function TSM.CollapsedGroups(tree, current)
+function TSM.CollapsedGroups(tree, current, openLevels)
   local collapsed = {}
-  local function Walk(nodes)
+  local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        if not TSM.GroupContains(node, current) then collapsed[node.path] = true end
-        Walk(node.children)
+        local startsOpen = depth < (openLevels or 0) or TSM.GroupContains(node, current)
+        if not startsOpen then collapsed[node.path] = true end
+        Walk(node.children, depth + 1)
       end
     end
   end
-  Walk(tree)
+  Walk(tree, 0)
   return collapsed
 end
 
 local function ReadQueue(list)
-  for _, recipeString, itemString, num in TSM_API.CraftingQueueIterator() do
-    if type(recipeString) == "string" and recipeString:match("^r:%d+") and type(num) == "number" and num > 0 then
+  for _, recipeString, itemString, quantity in TSM_API.CraftingQueueIterator() do
+    local isRecipe = type(recipeString) == "string" and recipeString:match("^r:%d+")
+    if isRecipe and type(quantity) == "number" and quantity > 0 then
       local item = type(itemString) == "string" and itemString or nil
-      list[#list + 1] = { recipe = recipeString, item = item, num = num }
+      list[#list + 1] = { recipe = recipeString, item = item, quantity = quantity }
     end
   end
 end
 
--- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, num = 3 }, ... }
----@return { recipe: string, item: string|nil, num: number }[]
+-- Queued crafts: { { recipe = "r:123", item = "i:456" or nil, quantity = 3 }, ... }
+---@return { recipe: string, item: string|nil, quantity: number }[]
 function TSM.Queue()
   local list = {}
   if not (TSM_API and TSM_API.CraftingQueueIterator) then
@@ -447,20 +477,20 @@ function TSM.ItemLink(itemString)
 end
 
 -- Whether one of TSM's windows is open
----@param ui string TSM's name for it ("MAILING", "CRAFTING")
+---@param tsmWindow string TSM's name for it ("MAILING", "CRAFTING")
 ---@return boolean
-function TSM.IsUIVisible(ui)
-  local ok, visible = Call("IsUIVisible", ui)
+function TSM.IsUIVisible(tsmWindow)
+  local ok, visible = Call("IsUIVisible", tsmWindow)
   return ok and visible or false
 end
 
 -- Has TSM call fn(frame) whenever one of its windows is shown. Returns ok, err.
----@param ui string TSM's name for the window ("CRAFTING")
+---@param tsmWindow string TSM's name for the window ("CRAFTING")
 ---@param name string a name for this callback
 ---@param fn fun(frame: Frame)
 ---@return boolean ok, string|nil err
-function TSM.RegisterUICallback(ui, name, fn)
-  return Call("RegisterUICallback", ui, name, fn)
+function TSM.RegisterUICallback(tsmWindow, name, fn)
+  return Call("RegisterUICallback", tsmWindow, name, fn)
 end
 
 -- ============================================================================
@@ -470,9 +500,12 @@ end
 local Item = {}
 Core.Item = Item
 
-local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-local RequestLoad = C_Item and C_Item.RequestLoadItemDataByID
-local MAX_CHAT = 255
+-- (the game's own functions: newer clients keep them under C_Item, older ones as globals)
+local GetItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+local RequestItemLoad = C_Item and C_Item.RequestLoadItemDataByID
+local DEFAULT_CHAT_LIMIT = 255 -- a chat message's length where the chat box doesn't say its own limit
+local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where the chat box doesn't say
+local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
@@ -493,10 +526,12 @@ end
 ---@return string
 function Item.PlainMoney(copper)
   copper = math.floor(copper + 0.5)
-  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
-  if g > 0 then return ("%dg %ds %dc"):format(g, s, c) end
-  if s > 0 then return ("%ds %dc"):format(s, c) end
-  return ("%dc"):format(c)
+  local gold = math.floor(copper / COPPER_PER_GOLD)
+  local silver = math.floor(copper / COPPER_PER_SILVER) % 100
+  local copperLeft = copper % COPPER_PER_SILVER
+  if gold > 0 then return ("%dg %ds %dc"):format(gold, silver, copperLeft) end
+  if silver > 0 then return ("%ds %dc"):format(silver, copperLeft) end
+  return ("%dc"):format(copperLeft)
 end
 
 -- Icon for an item ID, link or "i:123" item string
@@ -511,6 +546,116 @@ function Item.Icon(item)
   if GetItemIcon then return GetItemIcon(item) end
 end
 
+-- The link of the item a tooltip is showing, or nil
+---@param tooltip GameTooltip
+---@return string|nil
+function Item.TooltipLink(tooltip)
+  -- (both calls give the item's name first, then its link)
+  if TooltipUtil and TooltipUtil.GetDisplayedItem then
+    local _, link = TooltipUtil.GetDisplayedItem(tooltip)
+    if link then return link end
+  end
+  if tooltip.GetItem then
+    local _, link = tooltip:GetItem()
+    if type(link) == "string" then return link end
+  end
+end
+
+-- How the game filled a tooltip: { getterName = the game function that filled it ("GetBagItem" for a bag
+-- slot, "GetInboxItem" for mail), getterArgs = what it was called with }, or nil when the client doesn't say
+---@param tooltip GameTooltip
+---@return { getterName: string|nil, getterArgs: table|nil }|nil
+function Item.TooltipSource(tooltip)
+  local info = tooltip.processingInfo
+  if type(info) ~= "table" and tooltip.GetPrimaryTooltipInfo then info = tooltip:GetPrimaryTooltipInfo() end
+  return type(info) == "table" and info or nil
+end
+
+-- The bag or bank slot an item tooltip's data points at (the game's ItemLocation, found through the item's
+-- GUID), or nil when the item isn't in one
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return table|nil location
+function Item.TooltipBagLocation(data)
+  if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
+    local location = C_Item.GetItemLocation(data.guid)
+    if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
+  end
+end
+
+-- Whether the item an item tooltip shows sits soulbound in a bag or bank slot (false anywhere else, or when the
+-- game can't say)
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return boolean
+function Item.TooltipIsBound(data)
+  local location = Item.TooltipBagLocation(data)
+  if not location then return false end
+  if C_Item and C_Item.IsBound then return C_Item.IsBound(location) and true or false end
+  if not (location.GetBagAndSlot and C_Container) then return false end
+  local bag, slot = location:GetBagAndSlot()
+  local info = C_Container.GetContainerItemInfo(bag, slot)
+  return info and info.isBound and true or false
+end
+
+-- Whether this character can disenchant (knows Enchanting's Disenchant spell). Asked each time, so learning
+-- Enchanting counts right away. true when the client can't say (then nothing changes because of it).
+local DISENCHANT_SPELL = 13262
+---@return boolean
+function Item.CanDisenchant()
+  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
+  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
+  return true
+end
+
+-- Whether a soulbound item that TSM says to disenchant should be vendored here instead: it can't be mailed to a
+-- disenchanter, so on a character without Enchanting selling is what's left. One rule for RoboTools Bags (it
+-- goes in Vendor), Price Tooltip and Group Picker (they say Vendor Item).
+---@param isBound boolean
+---@return boolean
+function Item.VendorInsteadOfDisenchant(isBound)
+  return isBound == true and not Item.CanDisenchant()
+end
+
+-- Whether an item can be disenchanted at all: weapons and armor, uncommon (green) or better. TSM's "destroy"
+-- price counts every way to destroy an item, transforming too, so an enchanting mat that turns into three
+-- lesser ones gets a disenchant value and a DE flag it can't use. Unknown (the game hasn't loaded it) counts
+-- as yes, so nothing changes until it can tell.
+local CLASS_WEAPON, CLASS_ARMOR = 2, 4 -- Enum.ItemClass
+local MIN_DISENCHANT_QUALITY = 2 -- Enum.ItemQuality.Uncommon
+local QUALITY_RETURN = 3 -- GetItemInfo's quality return
+---@param item string|number an item string ("i:123..."), link or ID
+---@return boolean
+function Item.CanBeDisenchanted(item)
+  local itemID = type(item) == "number" and item or tonumber(tostring(item):match("^i:(%d+)"))
+    or tonumber(tostring(item):match("item:(%d+)"))
+  if not itemID or not (C_Item and C_Item.GetItemInfoInstant) then return true end
+  local classID = select(6, C_Item.GetItemInfoInstant(itemID)) -- (its 6th return is the item's class)
+  if classID == nil then return true end
+  if classID ~= CLASS_WEAPON and classID ~= CLASS_ARMOR then return false end
+  local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
+  if quality == nil and GetItemInfo then quality = select(QUALITY_RETURN, GetItemInfo(itemID)) end
+  return quality == nil or quality >= MIN_DISENCHANT_QUALITY
+end
+
+-- What the guide's flags mean for one item: { ah, de, vendor } (true = do that) from what TSM's flag sources
+-- say. A DE flag on something that can't be disenchanted means post it (vendor it when it's soulbound, since a
+-- soulbound item can't be posted); a soulbound DE item on a character without Enchanting means vendor it. The
+-- one rule RoboTools Bags, Group Mail Fix, Price Tooltip and Group Picker all follow.
+---@param flagged { ah: boolean, de: boolean, vendor: boolean } what the flag sources say
+---@param item string|number
+---@param isBound boolean
+---@return { ah: boolean, de: boolean, vendor: boolean }
+function Item.Suggestions(flagged, item, isBound)
+  local post, disenchant = flagged.ah and true or false, flagged.de and true or false
+  local sell = flagged.vendor and true or false
+  if disenchant and not Item.CanBeDisenchanted(item) then
+    disenchant = false
+    if isBound then sell = true else post = true end
+  elseif disenchant and Item.VendorInsteadOfDisenchant(isBound) then
+    disenchant, sell = false, true
+  end
+  return { ah = post, de = disenchant, vendor = sell }
+end
+
 -- A real Blizzard item link. TSM_API.GetItemLink hand-builds links ("|Hitem:123|h"),
 -- which look fine in UI but the chat server silently drops messages containing them.
 -- Returns link, name; or nil, nil, true while the client is still loading the item.
@@ -519,19 +664,20 @@ end
 function Item.ChatLink(itemString)
   local id = tonumber(itemString:match("^i:(%d+)"))
   if not id then return nil end
-  local name, link = GetInfo(id)
+  local name, link = GetItemInfo(id)
   if link then return link, name end
-  if RequestLoad then RequestLoad(id) end
+  if RequestItemLoad then RequestItemLoad(id) end
   return nil, nil, true
 end
 
 -- Text you'd actually see in chat: link codes stripped, "[Black Pearl]x1"
----@param s string
+---@param text string
 ---@return string
-function Item.VisibleText(s)
-  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
-  s = s:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
-  return s
+function Item.VisibleText(text)
+  -- color codes (hex, item-quality and named), then links, color resets and inline icons
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cnIQ%d:", ""):gsub("|cn[^:|]*:", "")
+  text = text:gsub("|H.-|h", ""):gsub("|h", ""):gsub("|r", ""):gsub("|A.-|a", "")
+  return text
 end
 
 -- Limits from the real chat box, so a message is exactly what you could type yourself.
@@ -539,17 +685,17 @@ end
 ---@return number visible, number raw
 function Item.ChatLimits()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
-  local visible, raw = MAX_CHAT, MAX_CHAT
+  local visible, raw = DEFAULT_CHAT_LIMIT, DEFAULT_CHAT_LIMIT
   if editBox then
-    local v = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
-    if v and v > 0 then
-      visible = v
-      local b = editBox.GetMaxBytes and editBox:GetMaxBytes()
-      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
-      raw = (b and b > 0 and b - 1) or (l and l > 0 and l) or 1000
-    else
-      local l = editBox.GetMaxLetters and editBox:GetMaxLetters()
-      if l and l > 0 then visible, raw = l, l end
+    local visibleLimit = editBox.GetVisibleTextByteLimit and editBox:GetVisibleTextByteLimit()
+    local maxLetters = editBox.GetMaxLetters and editBox:GetMaxLetters()
+    if visibleLimit and visibleLimit > 0 then
+      visible = visibleLimit
+      local maxBytes = editBox.GetMaxBytes and editBox:GetMaxBytes()
+      raw = (maxBytes and maxBytes > 0 and maxBytes - 1) or (maxLetters and maxLetters > 0 and maxLetters)
+        or LINK_CHAT_LIMIT
+    elseif maxLetters and maxLetters > 0 then
+      visible, raw = maxLetters, maxLetters
     end
   end
   return visible, raw

@@ -12,6 +12,7 @@ local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
 local WELCOME_DELAY = 3 -- seconds after login before the first-login welcome (the login screen settles first)
+local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 
 -- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
@@ -23,6 +24,11 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
+--   global.setupDone = true once the first-run setup is over (finished, or No on its first step), false while a
+--     new install still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
+--   global.setupSkipped[step key] = true: that setup step was skipped
+--   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
+--   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 4 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -34,20 +40,21 @@ local S = Core:NewModule("Suite", {
   title = TITLE,
   schema = 4,
   migrations = {
-    [2] = function(sv)
-      if sv.global then sv.global.imported = nil end
+    [2] = function(saved)
+      if saved.global then saved.global.imported = nil end
     end,
     -- A new install has no global table yet here (it's filled with defaults after migrating), so only
     -- people who already had the Suite are marked welcomed
-    [3] = function(sv)
-      if sv.global then sv.global.welcomed = true end
+    [3] = function(saved)
+      if saved.global then saved.global.welcomed = true end
     end,
-    [4] = function(sv)
-      if sv.global then sv.global.matchTheme = nil end
+    [4] = function(saved)
+      if saved.global then saved.global.matchTheme = nil end
     end,
   },
   defaults = {
-    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false },
+    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
+      windowSizes = {}, setupSkipped = {} },
     profile = {},
   },
 })
@@ -56,6 +63,7 @@ Core.SetProfileOwner(S)
 S.WELCOME_DELAY = WELCOME_DELAY
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
+UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
 -- Whether a module can be turned off: every module but the Suite itself and its always-on parts (Quick Setup)
 local function IsOptional(M)
@@ -94,6 +102,22 @@ function S.AddSetupStep(M, label, isDone, open, order)
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
+-- First-run setup: a new install goes through these steps before its settings pages show (each page
+-- shows the step that's up instead, Options.SetGate). Modules add theirs at load time:
+--   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
+--     it's still to do (replay = /robotools runsetup is going through it again), title, text = fn(), yes,
+--     no (false = no second button), onYes = fn() (inside the click),
+--     endsSetup = true: its No ends the whole setup (everything shows as it always did),
+--     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
+--     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
+-- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
+S.setupGateSteps = {}
+function S.AddSetupGateStep(M, step)
+  step.module = M
+  S.setupGateSteps[#S.setupGateSteps + 1] = step
+  table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
+end
+
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
 -- "Group Mail Fix status"; fn does it), so the Suite's code never calls into a module.
 function S.SetMinimapAction(M, label, fn)
@@ -126,47 +150,48 @@ local function OpenOptions()
 end
 
 -- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" empties it
-local function ShowErrors(rest)
+local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() == "clear" then
     Core.Errors.Clear()
     S:Print("Error log cleared.")
     return
   end
-  UI.ShowCopyWindow(TITLE .. ": error log", Core.Errors.Report())
+  UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
 end
 S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
-  ShowErrors)
+  OpenErrorLog)
 
-S:RegisterSlash("ROBOTOOLS", { "/robotools", "/rts" }, function(msg)
-  local cmd, rest = strtrim(msg or ""):match("^(%S*)%s*(.-)$")
-  cmd = (cmd or ""):lower()
-  if cmd == "opt" or cmd == "options" then
+-- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
+S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
+  local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
+  name = (name or ""):lower()
+  if name == "opt" or name == "options" then
     Core.SafeCall(S, "opening the options", OpenOptions)
     return
   end
-  local c = S.commands[cmd]
-  if cmd == "dev" then
-    local sub
-    sub, rest = (rest or ""):match("^(%S*)%s*(.-)$")
-    c = S.devCommands[(sub or ""):lower()]
-    if not c then
+  local command = S.commands[name]
+  if name == "dev" then
+    local devName
+    devName, rest = (rest or ""):match("^(%S*)%s*(.-)$")
+    command = S.devCommands[(devName or ""):lower()]
+    if not command then
       S:Print("Troubleshooting commands:")
-      for _, name in ipairs(S.devOrder) do
-        S:Print(("  /robotools dev %s - %s"):format(name, S.devCommands[name].help))
+      for _, listed in ipairs(S.devOrder) do
+        S:Print(("  /robotools dev %s - %s"):format(listed, S.devCommands[listed].help))
       end
       return
     end
-    cmd = "dev " .. sub
+    name = "dev " .. devName
   end
-  if not c then
+  if not command then
     PrintHelp()
     return
   end
-  local off = OffMessage(c.module)
-  if off then
-    S:Print(off)
+  local offMessage = OffMessage(command.module)
+  if offMessage then
+    S:Print(offMessage)
   else
-    Core.SafeCall(c.module, "running /robotools " .. cmd, c.fn, rest)
+    Core.SafeCall(command.module, "running /robotools " .. name, command.fn, rest)
   end
 end)
 
@@ -183,30 +208,30 @@ end)
 -- Minimap button (uses the LibDataBroker/LibDBIcon copies TSM already loads; none if missing)
 -- ============================================================================
 
-local minimapIcon
+local minimapButtons -- LibDBIcon (the library that draws minimap buttons), once ours is registered with it
 
 local function SetMinimapHidden(hide)
   S.db.global.minimap.hide = hide
-  if minimapIcon then
-    if hide then minimapIcon:Hide(MINIMAP_NAME) else minimapIcon:Show(MINIMAP_NAME) end
+  if minimapButtons then
+    if hide then minimapButtons:Hide(MINIMAP_NAME) else minimapButtons:Show(MINIMAP_NAME) end
   end
 end
 
 local function CreateMinimapButton()
   if not LibStub then return end
-  local ldb = LibStub("LibDataBroker-1.1", true)
-  local dbicon = LibStub("LibDBIcon-1.0", true)
-  if not ldb or not dbicon then return end
-  local obj = ldb:NewDataObject(MINIMAP_NAME, {
+  local dataBroker = LibStub("LibDataBroker-1.1", true)
+  local iconLibrary = LibStub("LibDBIcon-1.0", true)
+  if not dataBroker or not iconLibrary then return end
+  local launcher = dataBroker:NewDataObject(MINIMAP_NAME, {
     type = "launcher",
     text = TITLE,
     icon = ICON,
-    OnClick = function(_, button)
+    OnClick = function(_, mouseButton)
       local action = S.minimapAction
-      if button == "RightButton" and action then
-        local off = OffMessage(action.module)
-        if off then
-          S:Print(off)
+      if mouseButton == "RightButton" and action then
+        local offMessage = OffMessage(action.module)
+        if offMessage then
+          S:Print(offMessage)
         else
           Core.SafeCall(action.module, "running the minimap button's right-click", action.fn)
         end
@@ -214,17 +239,22 @@ local function CreateMinimapButton()
         Core.SafeCall(S, "opening the options", OpenOptions)
       end
     end,
-    OnTooltipShow = function(tt)
+    OnTooltipShow = function(tooltip)
       local Theme = Core.Theme
-      tt:AddLine(TITLE, Theme.Color("accent"))
-      tt:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
-      tt:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
-      tt:AddLine("Left-click: options", Theme.Color("text"))
-      if S.minimapAction then tt:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text")) end
+      tooltip:AddLine(TITLE, Theme.Color("accent"))
+      tooltip:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
+      tooltip:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
+      tooltip:AddLine("Left-click: options", Theme.Color("text"))
+      if S.minimapAction then
+        tooltip:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text"))
+      end
     end,
   })
-  dbicon:Register(MINIMAP_NAME, obj, S.db.global.minimap)
-  minimapIcon = dbicon
+  -- (no launcher: something else already took that name with the data broker. No button then, rather than an
+  -- error that would stop the rest of the Suite's startup.)
+  if not launcher then return end
+  iconLibrary:Register(MINIMAP_NAME, launcher, S.db.global.minimap)
+  minimapButtons = iconLibrary
 end
 
 -- ============================================================================
@@ -240,15 +270,16 @@ function S.AddPageSection(slot, M, build)
   table.insert(S.pageSections[slot], { module = M, build = build })
 end
 
-local function BuildSections(page, slot, anchor)
-  for _, sec in ipairs(S.pageSections[slot]) do
-    anchor = Core.SafeCall(sec.module, "building its part of the Suite page", sec.build, page, anchor) or anchor
+local function AddModuleSections(page, slot, anchor)
+  for _, section in ipairs(S.pageSections[slot]) do
+    anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor)
+      or anchor
   end
   return anchor
 end
 
 -- Whether module on / off changes wait for a reload: shows / hides the Reload UI button on every page
-function S.UpdateReload()
+function S.RefreshReloadNeeded()
   local changed = false
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and IsOn(M) ~= M.enabled then changed = true end
@@ -263,25 +294,29 @@ Options.EnableRow = function(page)
   local M = page.M
   if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
-  row:SetSize(200, 26)
-  local cb = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  cb:SetSize(26, 26)
-  cb:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
+  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_SIZE)
+  local checkbox = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+  checkbox:SetSize(Options.CHECKBOX_SIZE, Options.CHECKBOX_SIZE)
+  checkbox:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
   local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
+  text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
   text:SetText("Enable")
   page.enableRow = row
-  cb:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(b)
-    SetOn(M, b:GetChecked() and true or false)
-    S.UpdateReload()
+  checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
+    SetOn(M, self:GetChecked() and true or false)
+    S.RefreshReloadNeeded()
   end))
-  Options.AddTip(cb, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.", S)
-  page.enableCheck = cb
-  page:Loader(function() cb:SetChecked(IsOn(M)) end)
+  Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off.\nTakes effect after a reload.", S)
+  page.enableCheck = checkbox
+  page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
 
 local function CreateOptions()
-  local page = Options.NewPage(S, {})
+  -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
+  -- shows which copy this is; otherwise the usual name
+  local tocTitle = Core.Meta("Title")
+  local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
+  local page = Options.NewPage(S, { title = name })
   S.page = page
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
@@ -289,8 +324,8 @@ local function CreateOptions()
   -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (Quick Setup)
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
-  anchor = BuildSections(page, "start", anchor)
-  anchor = BuildSections(page, "main", anchor)
+  anchor = AddModuleSections(page, "start", anchor)
+  anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
   -- RoboTools TSM Suite (this addon's own settings): one row per module setup step (modules that are on),
@@ -301,21 +336,22 @@ local function CreateOptions()
   for _, step in ipairs(S.setupSteps) do
     -- (the Suite page is built before the other modules start, so ask the on / off setting itself)
     if IsOn(step.module) then
-      local btn = Options.SmallButton(page.panel, step.label, 300)
-      btn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-      btn:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
-      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-      mark:SetPoint("LEFT", btn, "RIGHT", 8, 0)
-      stepRows[#stepRows + 1] = { step = step, button = btn, mark = mark }
-      anchor = btn
+      local button = Options.SmallButton(page.panel, step.label, 300)
+      button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+      button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
+      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight") -- "Done" / "To do"
+      mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
+      stepRows[#stepRows + 1] = { step = step, button = button, mark = mark }
+      anchor = button
     end
   end
   page.setupRows = stepRows
   page:Loader(function()
-    for _, r in ipairs(stepRows) do
-      local done = Core.SafeCall(r.step.module, "checking a setup step", r.step.isDone)
-      r.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
-      Options.Glow(r.button, not done) -- (a step still to do glows)
+    for _, stepRow in ipairs(stepRows) do
+      local step = stepRow.step
+      local done = Core.SafeCall(step.module, "checking a setup step", step.isDone)
+      stepRow.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
+      Options.Glow(stepRow.button, not done) -- (a step still to do glows)
     end
   end)
 
@@ -323,8 +359,14 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) then
-      anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(v) SetOn(M, v) end,
-        S.UpdateReload, M.spec.description)
+      -- (its tip: what it does, plus anything it has to say right now: spec.statusNote() -> text or nil)
+      local function Tip()
+        local note = M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote)
+        local description = tostring(M.spec.description or "")
+        return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
+      end
+      anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
+        S.RefreshReloadNeeded, Tip)
     end
   end
 
@@ -332,31 +374,31 @@ local function CreateOptions()
   anchor = page:Header(anchor, "Look (all modules)")
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
-    function(v) S.db.global.opacity = v end,
+    function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
-    SetMinimapHidden, function() end)
+    SetMinimapHidden, function() end, "/robotools opt still opens these settings.")
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
     Core.Config.BUG_URL .. " with the error log below.")
-  local errorsBtn = Options.SmallButton(page.panel, "Show error log", 160)
-  errorsBtn:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  errorsBtn:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
+  local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
+  errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() OpenErrorLog() end))
   local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  errorsText:SetPoint("LEFT", errorsBtn, "RIGHT", 10, 0)
+  errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   page:Loader(function()
-    local now, earlier = Core.Errors.Split()
-    local text = #now == 0 and "No errors this session." or
-      (#now == 1 and "1 error this session." or (#now .. " errors this session."))
+    local thisSession, earlier = Core.Errors.Split()
+    local text = #thisSession == 0 and "No errors this session." or
+      (#thisSession == 1 and "1 error this session." or (#thisSession .. " errors this session."))
     if #earlier > 0 then
       text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
     errorsText:SetText(text)
   end)
 
-  page:Loader(S.UpdateReload)
+  page:Loader(S.RefreshReloadNeeded)
   page:Register()
 end
 
@@ -370,13 +412,17 @@ local function CreateProfilesPage()
     popupPrefix = "ROBOTOOLS",
     profileText = {
       copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like Group Mail Fix's alts.",
+        .. "like Group Mail Fix's Banker and Disenchanter.",
       reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
-        .. "like Group Mail Fix's alts.",
+        .. "like Group Mail Fix's Banker and Disenchanter.",
     },
   })
   S.profilesPage = page
-  page:ProfileSection(page.title, "Settings that differ by realm (like Group Mail Fix's alts) follow this profile.")
+  -- (a new player wondered whether they had to do something here: the first line says they don't)
+  local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
+    "profile on its own, and your characters there share it.", nil, -8)
+  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like Group Mail Fix's Banker and " ..
+    "Disenchanter.")
   page:Register()
 end
 
@@ -400,21 +446,105 @@ local function AfterModules()
   Options.RegisterChildren(function(page) return page == S.profilesPage end)
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
+  elseif S.db.global.setupReopen then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "going on with the setup", S.ResumeSetup))
   end
 end
 
 function S:OnEnable()
+  S.MarkSetup() -- (defined with the setup steps below)
   CreateOptions()
   CreateProfilesPage()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
 end
 
+-- ============================================================================
+-- First-run setup: which step is up (Options shows it on every settings page until the setup is over)
+-- ============================================================================
+
+local TOUR_ORDER = 1000 -- the tour comes after every module's step
+
+-- The tour: one line per module that's on (its own description), where its page is, and Got it
+S.AddSetupGateStep(S, {
+  key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
+  title = "You're set!",
+  isOpen = function() return true end,
+  text = function()
+    local lines = { "Your settings are in place. Each part of the Suite has its own page in this list, under " ..
+      TITLE .. ":", "" }
+    for _, M in ipairs(Core.moduleOrder) do
+      if IsOptional(M) and IsOn(M) then
+        -- (its description's first line: what it does, not what turning it off does)
+        local whatItDoes = tostring(M.spec.description or ""):match("^[^\n]*")
+        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, whatItDoes)
+      end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "This page: your TSM setup, its backups, and each part on or off."
+    lines[#lines + 1] = "Every command: /robotools" -- (its own line, so the command never wraps in two)
+    return table.concat(lines, "\n")
+  end,
+  onYes = function() S.db.global.setupDone = true end,
+})
+
+-- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
+local function CurrentSetupStep()
+  local saved = S.db and S.db.global
+  if not saved or saved.setupDone ~= false then return nil end
+  for _, step in ipairs(S.setupGateSteps) do
+    local isOn = step.module == S or IsOn(step.module)
+    if isOn and not saved.setupSkipped[step.key]
+      and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) then
+      return {
+        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module,
+        page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
+        onYes = function()
+          -- (a Yes that reloads: the settings open again after it, on the next step)
+          if step.reloads then saved.setupReopen = true end
+          step.onYes()
+        end,
+        onNo = function()
+          if step.endsSetup then saved.setupDone = true else saved.setupSkipped[step.key] = true end
+        end,
+      }
+    end
+  end
+end
+Options.SetGate(CurrentSetupStep)
+
+-- /robotools runsetup: go through the setup again (anyone can; it's how a player gets back to it). Until the
+-- next reload, steps are asked with replay = true (step 1 then shows even when its settings were applied).
+S.AddCommand("runsetup", S, "go through the first-run setup again (Yes on its first step applies the " ..
+  "Preferred settings again, backup first)", function()
+    local saved = S.db.global
+    saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
+    OpenOptions()
+  end)
+
+-- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
+function S.MarkSetup()
+  local saved = S.db.global
+  if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
+end
+
 -- A new install's first login: one popup offering to set things up (never again, whatever they pick).
 -- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
-UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: apply the " ..
-  "RoboTools Preferred TSM Settings and set your mail alts.", OpenOptions,
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
+  "quick questions, then you're done.", OpenOptions,
   { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
+
+-- After a setup step's reload: the settings open again, on the next step (once; after combat if needed)
+function S.ResumeSetup()
+  if not S.db.global.setupReopen then return end
+  if InCombatLockdown() then
+    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.ResumeSetup, "going on with the setup after combat")
+    return
+  end
+  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  S.db.global.setupReopen = nil
+  if S.db.global.setupDone == false then OpenOptions() end
+end
 
 function S.Welcome()
   if S.db.global.welcomed then return end
