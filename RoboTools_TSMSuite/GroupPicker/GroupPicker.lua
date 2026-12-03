@@ -25,8 +25,8 @@ local TSM = Core.TSM
 -- ============================================================================
 
 -- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
--- here for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
-local KEYS_TEXT = "Ctrl+Alt"
+-- (Core/Config.lua) for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
+local KEYS_TEXT = Core.Config.PICKER_KEYS
 
 local M = Core:NewModule("GroupPicker", {
   title = "Group Picker",
@@ -99,14 +99,6 @@ function M.CurrentGroup(itemString)
   return key and items[key] or nil
 end
 
--- Whether TSM has a group with this path
-local function GroupExists(path)
-  for _, existing in ipairs(TSM.GroupPaths()) do
-    if existing == path then return true end
-  end
-  return false
-end
-
 -- "Sell > Mats" from "Sell`Mats"
 function M.FormatPath(path)
   if not path then return "Ungrouped" end
@@ -167,7 +159,7 @@ function M.Assign(itemString, path, link)
     M.Warn(why)
     return false
   end
-  if path and not GroupExists(path) then
+  if path and not TSM.GroupExists(path) then
     M.Warn(("TSM has no group %s any more. Nothing was changed."):format(M.FormatPath(path)))
     return false
   end

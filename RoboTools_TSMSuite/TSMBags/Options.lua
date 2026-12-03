@@ -23,7 +23,7 @@ Core.UI.Confirm(RESET_POPUP, "Put RoboTools Bags' sections back to how they star
   "and containers are removed, and the built-in ones get their own names back.", function()
     M.ResetLayout()
     local page = M.optionsPage
-    if page and page.RedrawListAndBags then page.RedrawListAndBags() end
+    if page and page.RefreshListAndBags then page.RefreshListAndBags() end
   end, { accept = "Reset", module = M, context = "resetting your bag sections" })
 
 -- What hovering a row's minus says, by what the row is
@@ -64,25 +64,23 @@ function M.CreateOptions()
   local anchor = page:Header(turnOff, "Sort", -10)
   page:TipOver(anchor, "Sort", "When your bags sort themselves. The Sort button always works. Nothing ever sorts " ..
     "while the bags are open, so nothing moves under your cursor.")
-  -- The dropdown lists the modes by their labels on screen; picking one saves its key ("open" / "button")
-  local labels = {}
-  for index, mode in ipairs(M.SORT_MODES) do labels[index] = M.SORT_LABELS[mode] end
-  local sortDropdown, updateSortDropdown, dropdownOffset
-  local function PickSort(pickedLabel)
+  -- The dropdown shows each mode's label on screen and hands back its key ("open" / "button")
+  local sortModes = {}
+  for index, mode in ipairs(M.SORT_MODES) do sortModes[index] = { text = M.SORT_LABELS[mode], value = mode } end
+  local sortDropdown, refreshSortDropdown, dropdownOffset
+  local function PickSort(mode)
     Core.SafeCall(M, "saving when your bags sort", function()
-      for mode, label in pairs(M.SORT_LABELS) do
-        if label == pickedLabel then M.db.global.autoSort = mode end
-      end
-      updateSortDropdown()
+      if M.SORT_LABELS[mode] then M.db.global.autoSort = mode end
+      refreshSortDropdown()
     end)
   end
-  sortDropdown, updateSortDropdown, dropdownOffset = Options.Dropdown(page.panel, 260, "",
-    function() return labels end,
-    function(label) return M.SORT_LABELS[M.SortMode()] == label end,
+  sortDropdown, refreshSortDropdown, dropdownOffset = Options.Dropdown(page.panel, 260, "",
+    function() return sortModes end,
+    function(mode) return M.SortMode() == mode end,
     PickSort)
   sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -6)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
-  page:Loader(updateSortDropdown)
+  page:Loader(refreshSortDropdown)
   local afterSort = page:Marker(anchor, 0, -36) -- (under the dropdown)
 
   -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
@@ -109,14 +107,14 @@ function M.CreateOptions()
   page.glowCheck = anchor.check
 
   -- After a change to the sections or containers: the open bags, and the page's height
-  local function RedrawBags()
+  local function RefreshBags()
     M.RefreshAll(true)
     page:Relayout()
   end
   -- ...and the Sections list itself, when the change didn't come from the list
-  local function RedrawListAndBags()
+  local function RefreshListAndBags()
     page.sectionList.Refresh()
-    RedrawBags()
+    RefreshBags()
   end
 
   -- Sections: the bags' layout in one list, top to bottom. A container (a shaded row) is followed by the
@@ -179,7 +177,7 @@ function M.CreateOptions()
     rename = function(key, text)
       if M.IsContainer(key) then M.RenameContainer(key, text) else M.RenameSection(key, text) end
     end,
-    changed = RedrawBags,
+    changed = RefreshBags,
   })
   page.sectionList = sectionList
 
@@ -189,7 +187,7 @@ function M.CreateOptions()
     Core.SafeCall(M, "adding a bag section", function()
       local key, why = M.AddSection(path)
       if not key then M:Print(why) end
-      RedrawListAndBags()
+      RefreshListAndBags()
     end)
   end
   -- Under the list, in the order things go in: a container, then sections, then the reset
@@ -198,7 +196,7 @@ function M.CreateOptions()
   newContainer:SetPoint("TOPLEFT", sectionList, "BOTTOMLEFT", 0, -8)
   newContainer:SetScript("OnClick", Core.Guard(M, "adding a bag container", function()
     M.AddContainer()
-    RedrawListAndBags()
+    RefreshListAndBags()
   end))
   Options.AddTip(newContainer, "New container", "Adds an empty container to the list. Name it, then drag " ..
     "sections onto it.\nDeleting a container keeps its sections: they stand on their own again.", M)
@@ -216,12 +214,12 @@ function M.CreateOptions()
     if page.groupPopup:IsShown() then page.groupPopup:Hide() else page.groupPopup:OpenAt(button) end
   end))
   Options.AddTip(addSection, "Add a section", "Pick one of your TSM groups. Type to search them. A checked " ..
-    "group already has a section. The eye on each group in the Group Picker (Ctrl+Alt+right-click an item) " ..
-    "does the same.", M)
+    "group already has a section. The eye on each group in the Group Picker (" .. Core.Config.PICKER_KEYS ..
+    "+right-click an item) does the same.", M)
   page.addSection = addSection
 
   -- Reset to default: asks first (it removes your own sections and containers)
-  page.RedrawListAndBags = RedrawListAndBags
+  page.RefreshListAndBags = RefreshListAndBags
   local resetLayout = Options.SmallButton(page.panel, "Reset to default", BUTTON_WIDTH)
   resetLayout:SetPoint("LEFT", addSection, "RIGHT", BUTTON_GAP, 0)
   resetLayout:SetScript("OnClick", function() StaticPopup_Show(RESET_POPUP) end)
@@ -230,4 +228,9 @@ function M.CreateOptions()
     "Asks first.", M)
   page.resetLayout = resetLayout
   page:Register()
+end
+
+-- Opens this page (the windows' gear; in combat the page says it opens after)
+function M.OpenOptions()
+  if M.optionsPage then M.optionsPage:Open() end
 end

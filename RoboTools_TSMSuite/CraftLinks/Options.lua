@@ -4,7 +4,8 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.CraftLinks, ns.Suite
 local Options = Core.Options
 
-local function CreateOptions()
+-- From M:OnEnable (CraftLinks.lua)
+function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
@@ -23,7 +24,7 @@ local function CreateOptions()
   page:Register()
 end
 
-function M:OnEnable()
-  CreateOptions()
-  M.EnableWindow()
+-- Opens this page (the side window's gear)
+function M.OpenOptions()
+  if M.optionsPage then M.optionsPage:Open() end
 end

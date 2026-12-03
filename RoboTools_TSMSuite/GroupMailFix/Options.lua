@@ -53,7 +53,7 @@ S.AddSetupGateStep(M, {
   page = function() return page end,
 })
 
--- Opens this page (the mailbox window's "Set up alts" button)
+-- Opens this page (the mailbox window's gear, and its "Set a Banker" button while none is set)
 function M.OpenOptions()
   if page then page:Open() end
 end
@@ -121,7 +121,8 @@ local function CheckGroups(status)
   end
 end
 
-local function CreateOptions()
+-- From M:OnEnable (Settings.lua)
+function M.CreateOptions()
   page = Options.NewPage(M, {
     parent = S.page,
     onChange = function() M.Refresh() end,
@@ -193,11 +194,4 @@ local function CreateOptions()
     "marks them too.\nOff: they mail like anything else the AH or DE flag marks.")
 
   page:Register()
-end
-
--- No alts on a realm + faction: the mailbox window offers "Set up alts" (Panel.lua) instead of opening this
--- page at login, so players who never mail aren't interrupted
-function M:OnEnable()
-  CreateOptions()
-  M.EnablePanel()
 end

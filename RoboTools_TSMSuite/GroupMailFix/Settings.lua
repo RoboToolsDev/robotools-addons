@@ -113,7 +113,7 @@ local migrations = {
     MigrateOldSettings(saved)
     if saved.assign then MigrateToDefaultProfile(saved) end -- pre-1.4 data (sets assign to nil)
     saved.assign = {}
-    local name = saved.charProfile and saved.charProfile[Core.CharKey()] or LEGACY_PROFILE
+    local name = saved.charProfile and saved.charProfile[Core.CharacterKey()] or LEGACY_PROFILE
     if saved.profiles[name] then saved.assign[Core.RealmFaction()] = name end
     saved.charProfile = nil
   end,
@@ -321,4 +321,16 @@ function M.OpenKind()
     if kind.key == key then return kind end
   end
   return KINDS[1]
+end
+
+-- ============================================================================
+-- Start up
+-- ============================================================================
+
+-- Its page (Options.lua) and the mailbox side panel (Panel.lua). Nothing opens at login: with no Banker or
+-- Disenchanter set on a realm + faction, the mailbox window offers a button to set one, so players who never
+-- mail aren't interrupted.
+function M:OnEnable()
+  M.CreateOptions()
+  M.EnablePanel()
 end

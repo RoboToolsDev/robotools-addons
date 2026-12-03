@@ -642,7 +642,7 @@ local DAMAGED = "That setup string is damaged. Copy the whole string and try aga
 local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
 local MAX_DEPTH = 12 -- tables inside tables, when reading a pasted string
 -- TSM's modules whose operations a setup carries (Mailing's are left out: they name your characters)
-M.OP_MODULES = {
+M.OPERATION_MODULES = {
   Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true,
 }
 
@@ -754,7 +754,7 @@ function M.Shareable(snapshot)
   local fields = shareable.fields
   local sharedOperations = {}
   for module, operations in pairs(fields.operations or {}) do
-    if M.OP_MODULES[module] then
+    if M.OPERATION_MODULES[module] then
       for _, operation in pairs(operations) do
         if type(operation) == "table" then
           if operation.ignorePlayer ~= nil then operation.ignorePlayer = {} end
@@ -830,7 +830,7 @@ local function Clean(imported)
   if type(given.operations) == "table" then
     kept.operations = {}
     for module, operations in pairs(given.operations) do
-      if M.OP_MODULES[module] and type(operations) == "table" then
+      if M.OPERATION_MODULES[module] and type(operations) == "table" then
         kept.operations[module] = OnlyValid(operations, IsString, IsTable)
       end
     end

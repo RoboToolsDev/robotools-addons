@@ -26,7 +26,7 @@ local Time = time or (os and os.time)
 Errors.KEEP_DAYS = KEEP_DAYS
 
 -- The date and time as text, for the report ("2026-12-02 18:30:05")
-local function Now()
+local function Timestamp()
   local formatDate = date or (os and os.date)
   return formatDate and formatDate("%Y-%m-%d %H:%M:%S") or "?"
 end
@@ -114,7 +114,7 @@ function Errors.Record(owner, context, message, stack, quiet)
   local count = (seen[key] or 0) + 1
   seen[key] = count
   local version = Errors.Versions()
-  Save({ key = key, time = Now(), t = Time and Time() or nil, version = version, module = name,
+  Save({ key = key, time = Timestamp(), t = Time and Time() or nil, version = version, module = name,
     context = context, message = message, stack = stack, count = 1 })
   if count == 1 and not quiet then
     local chat = Core.Config.CHAT

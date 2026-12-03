@@ -62,7 +62,7 @@ local function BuildRowTooltip(tooltip, row)
 end
 
 -- The index-th row, made the first time it's needed and reused after
-local function GetRow(index)
+local function CraftRow(index)
   if rows[index] then return rows[index] end
   local row = UI.ListRow(child, LIST_WIDTH, ROW_HEIGHT, { inset = 2, highlight = true, module = M })
   row:SetScript("OnClick", Core.Guard(M, "putting a craft's mats in the chat box", function(self)
@@ -102,7 +102,7 @@ local function Refresh(force)
 
   local listHeight = 0
   for index, craft in ipairs(queue) do
-    local row = GetRow(index)
+    local row = CraftRow(index)
     row.craft = craft
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -listHeight)
@@ -126,7 +126,7 @@ local function CreateWindow()
     width = PANEL_WIDTH,
     collapsed = function() return M.db.global.collapsed end,
     setCollapsed = function(collapsed) M.db.global.collapsed = collapsed end,
-    openSettings = function() if M.optionsPage then M.optionsPage:Open() end end,
+    openOptions = function() M.OpenOptions() end,
   })
   win, body = panel.win, panel.body
 
@@ -181,7 +181,7 @@ local function OnCraftingUI(shown, frame)
   end
 end
 
--- From M:OnEnable (Options.lua)
+-- From M:OnEnable (CraftLinks.lua)
 function M.EnableWindow()
   CreateWindow()
   M.WatchCraftingWindow(OnCraftingUI)

@@ -36,6 +36,10 @@ Config.DNS_GROUP = "DNS"
 -- The TSM group for gear you keep (at any level, like DNS`Equipment): RoboTools Bags shows it under Equipment
 Config.EQUIPMENT_GROUP = "Equipment"
 
+-- Group Picker's keys: held over a bag or bank item, and with a right-click to change its group. Named once
+-- here for every text that mentions them (Group Picker's own, and RoboTools Bags' page pointing at it).
+Config.PICKER_KEYS = "Ctrl+Alt"
+
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 0.75
 

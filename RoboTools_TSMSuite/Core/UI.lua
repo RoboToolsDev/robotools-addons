@@ -108,6 +108,44 @@ function UI.CloseOnEscape(name)
   table.insert(UISpecialFrames, name)
 end
 
+-- A click anywhere else hides frame: while it shows, a mouse press that isn't over it hides it. Nor over
+-- `opener`, the button that opens it (that one closes it itself); opener may be a function that gives it.
+-- (The click that opened it was already down, so only the next one elsewhere counts.)
+---@param frame Frame a menu or popup
+---@param opener Frame|(fun(): Frame|nil)|nil
+---@param context string what it does, for error messages ("closing a dropdown")
+function UI.HideOnClickAway(frame, opener, context)
+  frame:SetScript("OnShow", function()
+    Core.RegisterEvent(frame, "GLOBAL_MOUSE_DOWN", function()
+      local openedBy = opener
+      if type(opener) == "function" then openedBy = opener() end
+      if frame:IsMouseOver() or (openedBy and openedBy:IsMouseOver()) then return end
+      frame:Hide()
+    end, context)
+  end)
+  frame:SetScript("OnHide", function() Core.UnregisterEvent(frame, "GLOBAL_MOUSE_DOWN") end)
+end
+
+-- A hover tooltip on a frame: title in the theme's gold, text under it in its text color (wrapped). text may
+-- be a function, read each time it shows. module = M and context name it in error messages.
+---@param frame Frame
+---@param title string|nil
+---@param text string|(fun(): string)|nil
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.AddTip(frame, title, text, module, context)
+  if not (frame and frame.HookScript) then return end
+  if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
+  frame:HookScript("OnEnter", function(self)
+    Tooltip.Show(self, function(tooltip)
+      if title then tooltip:AddLine(title, Theme.Color("accent")) end
+      local body = type(text) == "function" and text() or text
+      if body and body ~= "" then Tooltip.AddWrapped(tooltip, body) end
+    end, { module = module, context = context })
+  end)
+  frame:HookScript("OnLeave", function() Tooltip.Hide() end)
+end
+
 -- Background opacity for every side panel. The Suite points this at its setting.
 ---@return number alpha 0 to 1
 function UI.Opacity()
@@ -667,13 +705,7 @@ function UI.Dropdown(parent, opts)
     self:Refresh()
   end
   local function Close() menu:Hide() end
-  menu:SetScript("OnShow", function()
-    -- A click anywhere else closes it (the click that opened it was already down)
-    Core.RegisterEvent(menu, "GLOBAL_MOUSE_DOWN", function()
-      if not (menu:IsMouseOver() or dropdown:IsMouseOver()) then Close() end
-    end, "closing a dropdown")
-  end)
-  menu:SetScript("OnHide", function() Core.UnregisterEvent(menu, "GLOBAL_MOUSE_DOWN") end)
+  UI.HideOnClickAway(menu, dropdown, "closing a dropdown")
   dropdown:SetScript("OnClick", function()
     if menu:IsShown() then Close() else dropdown:Refresh() menu:Show() end
   end)
@@ -931,13 +963,13 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
 end
 
 -- A settings gear under a collapse toggle's < / >, in the same tab, so it's there open or collapsed (side
--- panels: it opens the module's settings page). onClick() opens them; module = M, for error messages.
+-- panels: it opens the module's options page). onClick() opens it; module = M, for error messages.
 local GEAR_SIZE, GEAR_ROOM = 16, 20 -- the gear's click area, and how much it makes the toggle's tab taller
 ---@param toggle Button from UI.CollapseToggle
 ---@param onClick fun()
 ---@param module RoboTools.Module|nil
 ---@return Button gear
-function UI.AddSettingsGear(toggle, onClick, module)
+function UI.AddOptionsGear(toggle, onClick, module)
   local gear = CreateFrame("Button", nil, toggle)
   gear:SetSize(GEAR_SIZE, GEAR_SIZE)
   gear:SetPoint("CENTER", toggle, "TOP", 0, -(TOGGLE_HEIGHT + GEAR_ROOM / 2) + 2)
@@ -1105,7 +1137,7 @@ end
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
--- openSettings = fn() (optional: a gear under the < / > that opens the module's settings page) }.
+-- openOptions = fn() (optional: a gear under the < / > that opens the module's options page) }.
 -- panel:Dock(target) shows it on target's right edge (nil hides it); panel:Layout() re-applies
 -- collapsed state and opacity. Its width never changes; its corner grip (panel.grip, open only) resizes the TSM
 -- window it's docked to (UI.ForwardGrip), and the panel follows that window's height.
@@ -1149,8 +1181,8 @@ function UI.SidePanel(opts)
       panel:Layout()
       if opts.onToggle then opts.onToggle() end
     end, opts.module)
-  -- (opts.openSettings: a gear under the < / > opens the module's settings page)
-  if opts.openSettings then panel.gear = UI.AddSettingsGear(panel.toggle, opts.openSettings, opts.module) end
+  -- (opts.openOptions: a gear under the < / > opens the module's options page)
+  if opts.openOptions then panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module) end
 
   function panel:Dock(target)
     panel.target = target
@@ -1225,7 +1257,7 @@ end
 --   bottom = room left under the text box for buttons (12), strata ("FULLSCREEN_DIALOG"), module = M,
 --   minWidth / minHeight = the smallest a drag makes it (360 x 240) }
 -- win.box is the text box, win.title / win.hint the lines on top, win.grip the grip.
--- UI.ShowCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
+-- UI.OpenCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
 -- ============================================================================
 
 local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / opts.height say otherwise
@@ -1332,7 +1364,7 @@ local copyWindow
 ---@param title string
 ---@param text string
 ---@return Frame win
-function UI.ShowCopyWindow(title, text)
+function UI.OpenCopyWindow(title, text)
   if not copyWindow then
     copyWindow = UI.TextWindow("RoboToolsCopyWindow", { hint = "Ctrl+A then Ctrl+C to copy", readOnly = true })
   end
@@ -1418,13 +1450,7 @@ function UI.GroupTree(parent, opts)
     if opts.onOpenTSMGroups then opts.onOpenTSMGroups() end
     UI.OpenTSMGroups()
   end))
-  tsmGroups:HookScript("OnEnter", function(self)
-    Tooltip.Show(self, function(tooltip)
-      tooltip:AddLine("TSM Groups", Theme.Color("accent"))
-      Tooltip.AddWrapped(tooltip, "Opens TSM's Groups page: make, rename and move your groups there.")
-    end, { module = module })
-  end)
-  tsmGroups:HookScript("OnLeave", function() Tooltip.Hide() end)
+  UI.AddTip(tsmGroups, "TSM Groups", "Opens TSM's Groups page: make, rename and move your groups there.", module)
   tree.tsmGroups = tsmGroups
   search:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, 0)
   search:SetPoint("TOPRIGHT", tsmGroups, "TOPLEFT", -TREE_BUTTON_GAP, 0)
@@ -1652,14 +1678,8 @@ function UI.GroupPopup(name, opts)
     sizes = opts.sizes, apply = ApplySize, minWidth = SIZE.panel * 0.75,
     minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
     defaultWidth = width, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
-  popup:SetScript("OnShow", function()
-    -- A click anywhere else closes it (not one on the button that opens it: that button closes it itself)
-    Core.RegisterEvent(popup, "GLOBAL_MOUSE_DOWN", function()
-      if popup:IsMouseOver() or (popup.anchor and popup.anchor:IsMouseOver()) then return end
-      popup:Hide()
-    end, "closing the group list")
-  end)
-  popup:SetScript("OnHide", function() Core.UnregisterEvent(popup, "GLOBAL_MOUSE_DOWN") end)
+  -- (popup.anchor = the button that opened it: OpenAt sets it)
+  UI.HideOnClickAway(popup, function() return popup.anchor end, "closing the group list")
   UI.CloseOnEscape(name)
 
   function popup:OpenAt(anchor, current)
@@ -1749,7 +1769,7 @@ end
 
 -- A scroll list in sections, each with a small header that hides when the section is empty.
 -- list:Set(sections, emptyText) where sections = { { title, items, rowType, rowHeight, fill(row, item) }, ... };
--- makeRow(rowType, child) builds a row of that type (rows are pooled per type).
+-- createRow(rowType, child) makes a row of that type (rows are pooled per type).
 -- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
 -- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
 local SECTION_HEADER_HEIGHT = 16 -- a section's title line
@@ -1758,9 +1778,9 @@ local EMPTY_LIST_HEIGHT = 20 -- the "nothing here" line, when every section is e
 local FOOTER_HEIGHT = 24 -- room for list.footer (2 lines if it wraps)
 ---@param parent Frame
 ---@param width number
----@param makeRow fun(rowType: string, child: Frame): Frame
+---@param createRow fun(rowType: string, child: Frame): Frame
 ---@return table list
-function UI.SectionList(parent, width, makeRow)
+function UI.SectionList(parent, width, createRow)
   local scroll, child = UI.ScrollList(parent, width)
   local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
   list.empty = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
@@ -1799,7 +1819,7 @@ function UI.SectionList(parent, width, makeRow)
           usedRows[section.rowType] = poolIndex
           local row = pool[poolIndex]
           if not row then
-            row = makeRow(section.rowType, child)
+            row = createRow(section.rowType, child)
             pool[poolIndex] = row
           end
           row.data, row.section = item, section

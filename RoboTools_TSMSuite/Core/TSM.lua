@@ -206,33 +206,6 @@ function TSM.CustomSourceStrings()
   return stringBySource
 end
 
--- Said when a part of TSM's saved data isn't laid out the way this version expects, before anything is written
-local function NotWhereExpected(what)
-  return ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed.")
-    :format(what, TSM.BUILT_FOR)
-end
-
--- TSM's saved custom source list, for writing (Source Editor's uvar Save): the live table, or nil + why.
--- TSM only reads it at load, so a write takes a /reload to show up in TSM.
----@return table<string, string>|nil sources, string|nil why
-function TSM.WritableSources()
-  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
-  local sources = TSM.Global("customSources")
-  if type(sources) ~= "table" then return nil, NotWhereExpected("custom sources") end
-  return sources
-end
-
--- TSM's custom source formats, for writing: the live table { [name] = "gold" / "number" / "pct" }, or nil +
--- why. TSM errors on any other value, so only write those three. Read at load, like the sources.
-TSM.FORMATS = { gold = true, number = true, pct = true }
----@return table<string, string>|nil formats, string|nil why
-function TSM.WritableFormats()
-  if not TSM.DB() then return nil, "TradeSkillMaster isn't loaded." end
-  local formats = TSM.Global("customFormats")
-  if type(formats) ~= "table" then return nil, NotWhereExpected("custom source formats") end
-  return formats
-end
-
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
@@ -303,8 +276,7 @@ end
 function TSM.CharacterNames(realmFaction)
   local names = {}
   for _, name in pairs(TSM.Characters(realmFaction) or {}) do names[#names + 1] = name end
-  table.sort(names, function(a, b) return a:lower() < b:lower() end)
-  return names
+  return Core.SortNames(names)
 end
 
 -- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
@@ -331,20 +303,33 @@ function TSM.GroupPaths()
   return ok and type(paths) == "table" and paths or {}
 end
 
--- TSM group paths use ` between levels: "Farming`DNS" -> { "Farming", "DNS" }
+-- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
+---@param path string
+---@param anyCase boolean|nil
+---@return boolean
+function TSM.GroupExists(path, anyCase)
+  if type(path) ~= "string" then return false end
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if existing == path then return true end
+    if anyCase and type(existing) == "string" and existing:lower() == path:lower() then return true end
+  end
+  return false
+end
+
+TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path
+
+-- A group path's levels: "Farming`DNS" -> { "Farming", "DNS" }
 ---@param path string|nil
 ---@return string[]
 function TSM.GroupLevels(path)
   local levels = {}
-  for level in (path or ""):gmatch("[^`]+") do levels[#levels + 1] = level end
+  for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do levels[#levels + 1] = level end
   return levels
 end
 
 -- ============================================================================
 -- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
 -- ============================================================================
-
-TSM.GROUP_SEP = "`" -- what TSM puts between the levels of a group path
 
 -- "Sell > Mats" from "Sell`Mats"
 ---@param path string
@@ -371,7 +356,7 @@ function TSM.GroupTree()
     local levels = TSM.GroupLevels(path)
     local node = { name = levels[#levels] or path, path = path, children = {} }
     byPath[path] = node
-    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1) or nil
+    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
     local parent = parentPath and Node(parentPath) or root
     parent.children[#parent.children + 1] = node
     return node
@@ -390,7 +375,7 @@ end
 ---@param path string|nil
 ---@return boolean
 function TSM.GroupContains(node, path)
-  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEP)
+  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEPARATOR)
 end
 
 -- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while

@@ -99,7 +99,7 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
   "current setup is backed up first.\n\nYour UI will reload."
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
-local function Popups()
+local function CreatePopups()
   local Confirm = Core.UI.Confirm
   -- Runs apply(popup, data); reloads when it worked, else says why. The reload comes straight away with
   -- nothing hidden first: this runs inside the game's popup (see UI.Reload).
@@ -147,7 +147,7 @@ local IMPORT_MIN_HEIGHT = 320 -- the shortest its grip makes it: the paste box k
 local IMPORT_EDGE = 12 -- the window's edge to the summary and the buttons (a text window's own margin)
 local IMPORT_BUTTON_WIDTH = 100
 local importWindow
-function M.ShowImportWindow()
+function M.OpenImportWindow()
   local UI, Theme = Core.UI, Core.Theme
   if not importWindow then
     importWindow = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
@@ -203,8 +203,8 @@ end
 -- then Share and Backups. M.page is the Suite's page.
 
 -- Getting started: RoboTools Preferred TSM Settings (what Apply changes, then Apply)
-local function BuildPreferred(page, anchor)
-  Popups()
+local function AddPreferredSection(page, anchor)
+  CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
   page:TipOver(info, "RoboTools Preferred TSM Settings", "Custom sources, groups, operations and settings from " ..
@@ -227,7 +227,7 @@ end
 
 -- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
 -- its own window), Backups
-local function BuildShareAndBackups(page, anchor)
+local function AddShareAndBackupSections(page, anchor)
   -- TSM profile: the one every character on the account uses (Apply sets it; picking one switches you now)
   anchor = page:Header(anchor, "TSM profile")
   local profileLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -237,7 +237,7 @@ local function BuildShareAndBackups(page, anchor)
     "it logs in, so they all see the same groups and operations.\n" ..
     "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")
   -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
-  local profileDropdown, updateProfile, profileOffset = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
+  local profileDropdown, refreshProfile, profileOffset =Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
     function()
       local entries = { { text = PROFILE_OFF, value = "" } }
       for _, name in ipairs(M.TSMProfiles()) do entries[#entries + 1] = { text = name, value = name } end
@@ -256,7 +256,7 @@ local function BuildShareAndBackups(page, anchor)
     end))
   profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8 + profileOffset, 0)
   page.profileLabel, page.profilePick = profileLabel, profileDropdown
-  page:Loader(updateProfile)
+  page:Loader(refreshProfile)
 
   -- Share
   anchor = page:Header(profileLabel, "Share", -24) -- (room for the dropdown, which is taller than its label)
@@ -269,11 +269,11 @@ local function BuildShareAndBackups(page, anchor)
       M:Print(why)
       return
     end
-    Core.UI.ShowCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
+    Core.UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
   end))
   local importButton = Options.SmallButton(page.panel, "Import a setup", 160)
   importButton:SetPoint("LEFT", exportButton, "RIGHT", 8, 0)
-  importButton:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.ShowImportWindow() end))
+  importButton:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.OpenImportWindow() end))
   Options.AddTip(importButton, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
     "before applying.", M)
   page.exportButton, page.importButton = exportButton, importButton
@@ -301,7 +301,7 @@ local function BuildShareAndBackups(page, anchor)
   -- full line (name, date, TSM version) shows underneath.
   local pickedIndex = 1 -- which of the saves is picked; a new backup lands at 1
   local function Saves() return M.db.global.saves end
-  local backupDropdown, updateBackupDropdown, dropdownOffset = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
+  local backupDropdown, refreshBackupDropdown, dropdownOffset = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local entries = {}
       for index, save in ipairs(Saves()) do
@@ -352,7 +352,7 @@ local function BuildShareAndBackups(page, anchor)
     for _, button in pairs(actionButtons) do button:SetShown(hasBackup) end
     pickedLine:SetShown(hasBackup)
     pickedLine:SetText(save and BackupLine(save, true) or "")
-    updateBackupDropdown()
+    refreshBackupDropdown()
     sectionEnd:ClearAllPoints()
     sectionEnd:SetPoint("TOPLEFT", save and pickedLine or backupButton, "BOTTOMLEFT", 0, 0)
   end
@@ -376,8 +376,8 @@ local function BuildShareAndBackups(page, anchor)
   return sectionEnd
 end
 
-S.AddPageSection("start", M, BuildPreferred)
-S.AddPageSection("main", M, BuildShareAndBackups)
+S.AddPageSection("start", M, AddPreferredSection)
+S.AddPageSection("main", M, AddShareAndBackupSections)
 
 -- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes applies the
 -- Preferred settings (backup first) and reloads; No ends the setup, and everything shows as it always did.

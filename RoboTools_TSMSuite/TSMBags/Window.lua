@@ -37,7 +37,7 @@ local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
 local SET_MARK_SIZE, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
-M.GRID_X0 = UNIT_PAD -- where the first column starts
+M.GRID_LEFT = UNIT_PAD -- where the first column starts, from a unit box's left edge
 local START_COLUMNS = 13 -- until a window first opens and counts its slots
 local START_HEIGHT = 400 -- a window's height until it first opens and fits itself to what it shows
 -- A window is at least MIN_HEIGHT tall and at most MAX_SCREEN_SHARE of the screen's height (the sections
@@ -168,7 +168,7 @@ local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
 
 -- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square; an
 -- empty slot in a special bag (reagent, soul, quiver...) shows that bag's icon, faint)
-local function UpdateButton(button)
+local function RefreshButton(button)
   local info = C_Container.GetContainerItemInfo(button.bag, button.slot) -- nil for an empty slot
   local isSpecialEmpty = not info and not button.rtBank and M.specialBags[button.bag]
   -- an open bank bag slot: a faint bag ("one goes here")
@@ -420,7 +420,7 @@ end
 -- change size in combat, so making them all up front covers every slot (Baganator does the same). Returns
 -- false in combat: the caller tries again once it ends.
 local BUTTON_AREAS = { "top", "all" }
-function View:MakeAllButtons()
+function View:CreateAllButtons()
   if InCombatLockdown and InCombatLockdown() then return false end
   if not self.win then self:CreateWindow() end
   for _, bag in ipairs(self.spec.bank and M.BankIDs() or M.BagIDs()) do
@@ -670,7 +670,7 @@ function View:Layout(scan, order)
         button:SetScale(scale)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", child, "TOPLEFT", squareLeft, squareTop)
-        UpdateButton(button)
+        RefreshButton(button)
         self:Look(button, item)
         button:Show()
         shownButtons[button.key] = true
@@ -721,7 +721,7 @@ function View:LayoutBagStrip()
     local button = self:Button(BAG_SLOT_AREA, BagAndSlot(slotKey))
     button:SetScale(SMALL_SCALE)
     PlaceSquare(button, index)
-    UpdateButton(button)
+    RefreshButton(button)
     button:Show()
     shownButtons[button.key] = true
   end
@@ -767,7 +767,7 @@ end
 
 -- The bank's Buy tab button: shown while there's a tab left to buy; the search box ends left of the first
 -- button on the row
-function View:UpdateTopRow()
+function View:RefreshTopRow()
   local win = self.win
   local buyButton = win.buy
   local canBuy = buyButton ~= nil and M.CanBuyBankTab()
@@ -821,7 +821,7 @@ function View:Refresh(sort, fit)
       win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
     end
   end
-  self:UpdateTopRow()
+  self:RefreshTopRow()
   self:LayoutBagStrip()
   win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
@@ -985,26 +985,21 @@ function View:CreateTopRow()
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
   win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-  win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenSettings() end))
+  win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenOptions() end))
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
-  win.sort:HookScript("OnEnter", function(button)
-    Core.Tooltip.Show(button, function(tooltip)
-      tooltip:AddLine("Sort", Theme.Color("accent"))
-      local whichBags = view.spec.bank and "bank" or "bags"
-      if M.TidyOn() then
-        Core.Tooltip.AddWrapped(tooltip, ("Tidies your real %s: stacks of the same item combine, the reagent " ..
-          "bag and other special bags fill first, then one bag at a time. Then orders each section and Full " ..
-          "Inventory by item type."):format(whichBags))
-      else
-        Core.Tooltip.AddWrapped(tooltip, ("Orders each section and Full Inventory by item type. Items don't move " ..
-          "in your real %s."):format(whichBags))
-      end
-    end, { module = M, context = "explaining Sort" })
-  end)
-  win.sort:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  UI.AddTip(win.sort, "Sort", function()
+    local whichBags = view.spec.bank and "bank" or "bags"
+    if M.TidyOn() then
+      return ("Tidies your real %s: stacks of the same item combine, the reagent bag and other special bags " ..
+        "fill first, then one bag at a time. Then orders each section and Full Inventory by item type.")
+        :format(whichBags)
+    end
+    return ("Orders each section and Full Inventory by item type. Items don't move in your real %s.")
+      :format(whichBags)
+  end, M, "explaining Sort")
   if self.spec.bank then self:CreateBuyButton() end
 
   -- Search (the core's TSM-style search box); Esc clears it
@@ -1015,7 +1010,7 @@ function View:CreateTopRow()
     view:SetSearch("")
     box:ClearFocus()
   end))
-  self:UpdateTopRow()
+  self:RefreshTopRow()
 end
 
 function View:CreateWindow()
@@ -1237,11 +1232,6 @@ function M.RefreshAll(sort)
   end
 end
 
--- The settings button: RoboTools Bags' page (in combat the page says it opens after)
-function M.OpenSettings()
-  if M.optionsPage then M.optionsPage:Open() end
-end
-
 -- ============================================================================
 -- Taking over the bags (B, the bag buttons, vendor / mailbox / bank opening them) and the bank
 -- ============================================================================
@@ -1325,7 +1315,8 @@ function M.EnableBags()
     M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
     return
   end
-  -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
+  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows and,
+  -- if it's showing, the page's Sections list catch up
   function M.SectionsChanged()
     M.RefreshAll(true)
     local page = M.optionsPage
@@ -1334,6 +1325,7 @@ function M.EnableBags()
       page:Relayout()
     end
   end
+  -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
@@ -1348,17 +1340,17 @@ function M.EnableBags()
   Hook("CloseAllBags", function() RequestBags("shut") end) -- (Esc runs this too, so one Esc closes the bags)
   Hook("OpenBackpack", function() if not FromAllBags() then RequestBags("open") end end)
 
-  -- The banker: our bank window and the bags open together, and close together
-  -- Every bag slot's buttons, made out of combat (View:MakeAllButtons): at login, whenever the bags change
+  -- Every bag slot's buttons, made out of combat (View:CreateAllButtons): at login, whenever the bags change
   -- (a new bag), and when combat ends if it couldn't then
-  local function MakeBagButtons() M.bags:MakeAllButtons() end
-  M:RegisterEvent("PLAYER_ENTERING_WORLD", MakeBagButtons, "getting your bag slots ready")
-  M:RegisterEvent("PLAYER_REGEN_ENABLED", MakeBagButtons, "getting your bag slots ready after combat")
+  local function CreateBagButtons() M.bags:CreateAllButtons() end
+  M:RegisterEvent("PLAYER_ENTERING_WORLD", CreateBagButtons, "getting your bag slots ready")
+  M:RegisterEvent("PLAYER_REGEN_ENABLED", CreateBagButtons, "getting your bag slots ready after combat")
 
+  -- The banker: our bank window and the bags open together, and close together
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
     if C_Timer then C_Timer.After(0, Core.Guard(M, "putting away Blizzard's bank window", HideDefaultBank)) end
-    M.bank:MakeAllButtons()
+    M.bank:CreateAllButtons()
     M.bank:Open()
     M.bags:Open()
   end, "opening your bank")
@@ -1379,7 +1371,7 @@ function M.EnableBags()
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
-    MakeBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
+    CreateBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
     -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
     for _, view in pairs(M.views) do
       if M.IsTidying(view.key) then
@@ -1394,14 +1386,14 @@ function M.EnableBags()
     M.TidyCheck()
   end, "updating your bags")
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
-    if bag and slot then EachButton(bag, slot, UpdateButton) end
+    if bag and slot then EachButton(bag, slot, RefreshButton) end
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then
         for _, button in pairs(view.buttons) do
-          if button:IsShown() then UpdateButton(button) end
+          if button:IsShown() then RefreshButton(button) end
         end
       end
     end
@@ -1413,7 +1405,7 @@ function M.EnableBags()
   end, "updating your equipment sets")
   M:RegisterEvent("SPELLS_CHANGED", function()
     -- learned (or dropped) Enchanting: soulbound DE items move between Disenchant and Vendor
-    if M.CanDisenchant() == M.canDisenchant then return end
+    if M.CanDisenchant() == M.couldDisenchant then return end
     for _, view in pairs(M.views) do
       if view:IsOpen() then view:Refresh(false) end
     end
@@ -1428,7 +1420,7 @@ function M.EnableBags()
     for _, view in pairs(M.views) do
       if view:IsOpen() then
         view.win.money:SetText(Money())
-        view:UpdateTopRow()
+        view:RefreshTopRow()
       end
     end
   end, "updating your gold")

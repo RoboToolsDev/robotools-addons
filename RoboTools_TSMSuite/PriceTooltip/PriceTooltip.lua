@@ -62,7 +62,7 @@ local DEFAULT_LINES = {
   Line("regionsaleprice", "Region Sale Avg", "gold", false),
 }
 
--- The suggestion lines as the defaults have them: shown in a Disenchant line's place (M.ForCopy) when the
+-- The suggestion lines as the defaults have them: shown in a Disenchant line's place (M.LinesForCopy) when the
 -- player's own list has no line for that suggestion
 local DEFAULT_SUGGESTION_LINES = {}
 for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
@@ -300,7 +300,7 @@ end
 -- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item. What the
 -- rule takes away goes; what it adds shows in the Disenchant line's spot (your line for it, else the default
 -- one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
-function M.ForCopy(priced, itemString, isBound)
+function M.LinesForCopy(priced, itemString, isBound)
   local flagged = {}
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
@@ -330,4 +330,14 @@ end
 -- TSM's item string for a link (or nil)
 function M.ItemString(link)
   return TSM.ItemString(link)
+end
+
+-- ============================================================================
+-- Start up
+-- ============================================================================
+
+-- Its page (Options.lua) and the block on item tooltips (Tooltip.lua)
+function M:OnEnable()
+  M.CreateOptions()
+  M.EnableHook()
 end

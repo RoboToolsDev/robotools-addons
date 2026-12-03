@@ -123,7 +123,7 @@ local function ActionTip(button)
   return ("Send with %s: move to Additional Items in this tab."):format(M.OpenKind().label)
 end
 
--- + / - clicked: move every stack of the item, then redraw from the last scan (no rescan)
+-- + / - clicked: move every stack of the item, then show the last scan again (no rescan)
 local function OnAction(button)
   local row = button.row
   local line, section = row.data, row.section
@@ -136,7 +136,7 @@ local function OnAction(button)
     M.SetMove(line.item, M.OpenKind().key)
   end
   Tooltip.Hide()
-  M.Redraw()
+  M.RefreshFromLastScan()
 end
 
 -- Item tooltip at the cursor; Do Not Send rows add why it's held back
@@ -177,7 +177,7 @@ local function AddSendPreview(tooltip, toSend, heldStacks)
 end
 
 -- rowType "send": - button. "held": + button. Both one line (the reason is in the tooltip).
-local function MakeRow(rowType, child)
+local function CreateRow(rowType, child)
   local row = UI.ListRow(child, LIST_WIDTH, ROW_HEIGHT, { action = true, actionTip = ActionTip, module = M })
   row.action.glyph:SetText(rowType == "held" and "+" or "-")
   row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
@@ -206,8 +206,8 @@ local function PlaceSplit()
   heldHeader:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", HEADER_LEFT, SIZE.pad + heldHeight + 4)
 end
 
--- Redraw from the last bag scan (+ / -, tabs, collapsing)
-function M.Redraw()
+-- Shows the last bag scan again, without rescanning (after + / -, a tab switch, collapsing)
+function M.RefreshFromLastScan()
   if not mailOpen or not panel then return end
   local view = M.View()
   local kind = M.OpenKind()
@@ -254,10 +254,10 @@ function M.Redraw()
   panel:Layout()
 end
 
--- Rescan the bags and redraw (bags, settings or a send changed what's flagged)
+-- Rescans the bags and shows them (bags, settings or a send changed what's flagged)
 function M.Refresh()
   M.Invalidate()
-  M.Redraw()
+  M.RefreshFromLastScan()
 end
 
 local function CreateWindow()
@@ -267,7 +267,7 @@ local function CreateWindow()
     width = PANEL_WIDTH,
     collapsed = function() return M.Panel().collapsed end,
     setCollapsed = function(collapsed) M.Panel().collapsed = collapsed end,
-    openSettings = function() M.OpenOptions() end,
+    openOptions = function() M.OpenOptions() end,
   })
   win, body = panel.win, panel.body
 
@@ -280,7 +280,7 @@ local function CreateWindow()
   end
   tabs = UI.TabBar(body, tabList, function(key)
     M.Panel().tab = key
-    M.Redraw()
+    M.RefreshFromLastScan()
   end, M)
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -6)
   tabs:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0) -- lines up with the Send button
@@ -325,11 +325,11 @@ local function CreateWindow()
   heldHeader:SetText("Do Not Send (Ignored items)")
 
   -- Both lists start 2px left of their header and stop a scrollbar's gutter short of the window's right edge
-  sendList = UI.SectionList(body, LIST_WIDTH, MakeRow)
+  sendList = UI.SectionList(body, LIST_WIDTH, CreateRow)
   sendList.scroll:SetPoint("TOPLEFT", sendHeader, "BOTTOMLEFT", -2, -4)
   sendList.scroll:SetPoint("BOTTOMRIGHT", heldHeader, "TOPLEFT", PANEL_WIDTH - HEADER_LEFT - SIZE.gutter, 6)
 
-  heldList = UI.SectionList(body, LIST_WIDTH, MakeRow)
+  heldList = UI.SectionList(body, LIST_WIDTH, CreateRow)
   heldList.scroll:SetPoint("TOPLEFT", heldHeader, "BOTTOMLEFT", -2, -4)
   heldList.scroll:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -SIZE.gutter, SIZE.pad)
   -- Sits right under the last held-back item (in the list, so it scrolls with it).
@@ -363,7 +363,7 @@ end
 -- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
 -- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
 local currentAnchor
-local function UpdateAnchor()
+local function WatchMailWindow()
   local target = VisibleMailWindow()
   if target ~= currentAnchor then
     currentAnchor = target
@@ -393,7 +393,7 @@ local function CreatePanel()
   dockWatcher:Hide()
   CreateWindow()
   M.frames.dockWatcher = dockWatcher
-  UI.Throttle(dockWatcher, DOCK_CHECK_SECONDS, UpdateAnchor, M, "docking its window to the mailbox")
+  UI.Throttle(dockWatcher, DOCK_CHECK_SECONDS, WatchMailWindow, M, "docking its window to the mailbox")
 end
 
 -- ============================================================================
@@ -411,7 +411,7 @@ function M.EnablePanel()
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
     currentAnchor, mailShownAt, stuckSince, stuckAsked = false, Core.Now(), nil, nil
     dockWatcher:Show()
-    UpdateAnchor() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
+    WatchMailWindow() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
     -- bag changes only matter while the mailbox is open
     M:RegisterEvent("BAG_UPDATE_DELAYED", M.Refresh, "updating the mailbox window after your bags changed")
     M.Refresh()
