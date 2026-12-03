@@ -185,6 +185,7 @@ local function CreatePicker()
   -- (groupToggle: each group's eye, when another part of the Suite offers one: RoboTools Bags' sections)
   local tree = UI.GroupTree(picker, { width = PICKER_WIDTH - 2 * PICKER_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
+    onOpenTSMGroups = function() M.ClosePicker() end, -- (TSM's window takes over; the picker would sit on it)
     onPick = function(path) M.PickGroup(path) end,
     onLayout = function(treeHeight)
       picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter
