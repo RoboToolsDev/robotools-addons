@@ -15,17 +15,6 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
--- The Show checkboxes, top to bottom: the parts of the window that aren't TSM groups (the keys of M.PARTS)
-local PART_ROWS = {
-  { part = "suggest", label = "Suggest (Vendor, Disenchant, AH)",
-    tip = "On: items the RoboTools flags mark show under Vendor, Disenchant or AH.\nOff: they only show in " ..
-      "Full Inventory." },
-  { part = "quest", label = "Quest items", tip = "On: quest items get their own section." },
-  { part = "keys", label = "Keys", tip = "On: keys and the keyring get their own section, in smaller squares." },
-  { part = "other", label = "Other grouped items",
-    tip = "On: items in a TSM group that no other section shows get a section called Other." },
-}
-
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
@@ -98,23 +87,8 @@ function M.CreateOptions()
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.")
   page.glowCheck = anchor.check
-
-  -- Show: the parts of the window that aren't TSM groups, one checkbox each (saves right away). The groups
-  -- themselves are picked where the groups are: the eye on each one in the Group Picker's sidebar, beside the bags.
-  anchor = page:Header(anchor, "Show")
-  page:TipOver(anchor, "Show", "What shows above Full Inventory, besides your TSM groups.\n\n" ..
-    "Your groups have their own switch: the eye on each group in the Groups sidebar (the Groups button at the " ..
-    "top of your bags). Groups inside DNS start on. The sections follow TSM's group tree, so they're named " ..
-    "and ordered as in TSM.")
-  page.partChecks = {}
-  for _, row in ipairs(PART_ROWS) do
-    anchor = page:CheckRow(anchor, row.label,
-      function() return M.IsPartShown(row.part) end,
-      function(on) M.SetPartShown(row.part, on) end,
-      function() M.RefreshAll(true) end,
-      row.tip)
-    page.partChecks[row.part] = anchor.check
-  end
+  -- (What the bags show isn't set here: the Groups button at the top of the bags opens the sidebar, where each
+  -- TSM group, and Suggest, Quest, Keys and Other under them, has an eye and a name.)
   page:Register()
 end
 

@@ -19,6 +19,9 @@ local bar
 local panel -- the sidebar beside the bags (a UI.SidePanel; made in CreatePanel, below)
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
+-- The pulse around Confirm & Reload: how far it reaches past the button, how faint and how bright it gets, and
+-- how long one fade takes
+local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
 -- "2 TSM group moves waiting"
 local function WaitingText(count)
@@ -45,11 +48,35 @@ local function AddWaitingControls(frame, reloadFrame)
     .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
   UI.AddTip(frame.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
     .. "TSM never loaded them.", M)
+  -- A slow pulse around Confirm & Reload while it shows, so a waiting reload isn't missed. It only runs while
+  -- the frame is shown.
+  local glow = frame:CreateTexture(nil, "BORDER")
+  glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
+  glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
+  local function PaintGlow() glow:SetColorTexture(Theme.Color("text")) end
+  PaintGlow()
+  Theme.OnRefresh(PaintGlow)
+  frame.glow = glow
+  local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
+  if pulse and pulse.CreateAnimation then
+    pulse:SetLooping("BOUNCE")
+    local fade = pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(GLOW_MIN_ALPHA)
+    fade:SetToAlpha(GLOW_MAX_ALPHA)
+    fade:SetDuration(GLOW_SECONDS)
+    fade:SetSmoothing("IN_OUT")
+    frame.pulse = pulse
+    frame:HookScript("OnShow", function() pulse:Play() end)
+    frame:HookScript("OnHide", function() pulse:Stop() end)
+  end
 end
+
+-- The window the sidebar docks on (RoboTools Bags', while it's open; nil = none)
+local dockTarget
 
 -- Whether the sidebar is open beside the bags right now (so the waiting moves show in its foot)
 local function PanelIsOpen()
-  return panel ~= nil and panel.target ~= nil and not M.IsPanelCollapsed()
+  return dockTarget ~= nil and not M.IsPanelCollapsed()
 end
 
 local function RefreshBar()
@@ -277,6 +304,7 @@ end
 -- misclick is one more click to fix (picking where it was cancels the move); the X, Esc or a click off it close it.
 function M.PickGroup(path)
   if not (picker and picker:IsShown()) then return end
+  if path ~= nil and path == picker.current then path = nil end -- (a click on the group it's in takes it out)
   M.Assign(picker.itemString, path, picker.link)
   picker.current = M.CurrentGroup(picker.itemString)
   picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
@@ -292,12 +320,15 @@ end
 -- ============================================================================
 -- The sidebar: your TSM groups beside your bags. A side panel (the core's, like Mail Fix's and Craft Links')
 -- docked on RoboTools Bags' window while that's open. The bags offer their window through the core
--- (UI.OnDockWindow), so the two modules never call each other. Folded, it's a thin strip; the Groups button on
--- the bags, or its own arrow, opens it.
+-- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
+-- once the bags' Groups button opens it (that button, or its own arrow, shuts it again).
 -- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
 -- their group here: drag one from the bags onto a group (or click the item, then the group), or
 -- Ctrl+Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
 -- ways. The waiting moves sit in its foot.
+-- Under the groups: the parts of the bags that aren't groups (Suggest and its flags, Quest, Keys, Other), as
+-- rows another module offers through the core (UI.sectionList: RoboTools Bags'). Each has the same eye, and a
+-- right-click renames it, so everything the bags show is named and switched in this one place.
 -- Where there's no bags window to dock on (another bag addon, RoboTools Bags off), the picker above is used.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
@@ -312,11 +343,27 @@ local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree
 local PANEL_TAB_ROOM = 24 -- room its arrow tab needs beside it, when working out which side it fits on
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
+local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
+local LIST_TITLE_HEIGHT, LIST_GAP = 18, 6 -- the section list's heading, and the room above the list
+local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
+local RENAME_POPUP = "ROBOTOOLS_GROUPS_RENAME_SECTION"
 
--- Folded to its strip until the player opens it (saved: false = open)
+-- Shut until the player opens it with the Groups button (saved: false = open)
 function M.IsPanelCollapsed()
   return M.db.global.panelCollapsed ~= false
 end
+
+-- Renaming a row of the section list: asks for the name in the game's own text popup (an empty name puts the
+-- row's own name back). data = the row's key.
+UI.Confirm(RENAME_POPUP, "Name for %s in your bags:", function(popup, key)
+  local sectionList = UI.sectionList
+  if not sectionList then return end
+  -- (the popup's text box: clients name it differently)
+  local editBox = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
+  local name = editBox and editBox.GetText and editBox:GetText() or ""
+  Core.SafeCall(sectionList.module, "renaming a section of your bags", sectionList.rename, key, name)
+  if panel and panel.RefreshSectionList then panel.RefreshSectionList() end
+end, { accept = "Rename", editBox = true, module = M, context = "renaming a section of your bags" })
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
 local function RefreshPanelItem()
@@ -335,44 +382,149 @@ local function RefreshPanelItem()
   panel.note:SetText(hasItem and ("TSM group: " .. M.FormatPath(panel.current)) or PANEL_HINT)
 end
 
--- Fits the tree between the lines on top and the Ungroup row (and the waiting moves' foot, while it shows)
+-- Fits the tree between the lines on top and what's under it: the section list, the Ungroup row and, while it
+-- shows, the waiting moves' foot
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
   local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
+  local listRoom = panel.sectionList:IsShown() and (panel.sectionList.height + LIST_GAP) or 0
   panel.ungroup:ClearAllPoints()
   panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
+  panel.sectionList:ClearAllPoints()
+  panel.sectionList:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, LIST_GAP)
   panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE,
-    height - PANEL_TREE_TOP - PANEL_UNGROUP_ROOM - footRoom - PANEL_EDGE)
+    height - PANEL_TREE_TOP - listRoom - PANEL_UNGROUP_ROOM - footRoom - PANEL_EDGE)
+end
+
+-- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
+-- nothing keeps running once it's gone)
+local function FlashPanelItem()
+  local flash = panel.flash
+  flash.secondsLeft = PANEL_FLASH_SECONDS
+  flash.fill:SetAlpha(PANEL_FLASH_ALPHA)
+  flash.fill:Show()
+  flash:Show() -- (its OnUpdate, which fades the fill, only runs while it's shown)
 end
 
 -- Moves an item to path (nil = out of its group) from the sidebar, which then shows that item and its new group
 local function PanelAssign(itemString, link, path)
   if not itemString then return end
+  local isNewItem = itemString ~= panel.itemString
   M.Assign(itemString, path, link)
   panel.itemString, panel.link = itemString, link
   RefreshPanelItem()
   panel.tree:SetCurrent(panel.current)
+  if isNewItem then FlashPanelItem() end
 end
 
--- The sidebar was just opened (not folded): your groups as they are now, the item's branch open
+-- The sidebar was just opened: your groups as they are now (the item's branch open), and the section list
 local function OpenPanelTree()
   RefreshPanelItem()
+  panel.sectionList.Refresh()
   panel.tree:Open(panel.current)
   LayoutPanel()
 end
 
+-- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
+-- them), each with the group tree's eye and its name. A right-click on a row renames it.
+local function CreateSectionList(body)
+  local list = CreateFrame("Frame", nil, body)
+  local rowHeight, width = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
+  list:SetWidth(width)
+  list.rowPool, list.height = {}, 0
+  list.title = Theme.Text(list:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  list.title:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
+  local function RowButton(index)
+    local row = list.rowPool[index]
+    if row then return row end
+    row = CreateFrame("Button", nil, list)
+    row:SetSize(width, rowHeight)
+    row:RegisterForClicks("RightButtonUp")
+    UI.HoverFill(row)
+    row.toggle = CreateFrame("Button", nil, row)
+    row.toggle:SetSize(UI.EYE_SIZE, UI.EYE_SIZE)
+    row.toggle.row = row
+    row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
+    row.toggle.icon:SetPoint("CENTER")
+    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    row.text:SetPoint("LEFT", row.toggle, "RIGHT", 6, 0)
+    row.text:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
+    row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+    row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+    row:SetScript("OnClick", Core.Guard(M, "asking for a section's name", function(self)
+      StaticPopup_Show(RENAME_POPUP, self.label, nil, self.key)
+    end))
+    row.toggle:SetScript("OnClick", Core.Guard(M, "showing or hiding a section of your bags", function(self)
+      local sectionList = UI.sectionList
+      if not sectionList then return end
+      Core.SafeCall(sectionList.module, "showing or hiding a section of your bags", sectionList.set,
+        self.row.key, not self.row.isOn)
+      list.Refresh()
+    end))
+    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nRight-click: rename it.", M)
+    list.rowPool[index] = row
+    return row
+  end
+  function list.Refresh()
+    local sectionList = UI.sectionList
+    local rows = sectionList and Core.SafeCall(sectionList.module, "listing your bags' sections", sectionList.rows)
+      or {}
+    list.title:SetText(sectionList and sectionList.title or "")
+    for index, shown in ipairs(rows) do -- shown = { key, label, depth, isOn }
+      local row = RowButton(index)
+      row.key, row.label, row.isOn = shown.key, shown.label, shown.isOn and true or false
+      row.toggle:ClearAllPoints()
+      row.toggle:SetPoint("LEFT", row, "LEFT", 4 + (shown.depth or 0) * LIST_INDENT, 0)
+      UI.PaintEye(row.toggle.icon, row.isOn)
+      row.text:SetText(shown.label)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT - (index - 1) * rowHeight)
+      row:Show()
+    end
+    for index = #rows + 1, #list.rowPool do list.rowPool[index]:Hide() end
+    list.height = #rows > 0 and (LIST_TITLE_HEIGHT + #rows * rowHeight) or 0
+    list:SetHeight(math.max(list.height, 1))
+    list:SetShown(#rows > 0)
+  end
+  return list
+end
+
 local function CreatePanel()
-  panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH,
+  panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH, flush = true,
     collapsed = M.IsPanelCollapsed,
     setCollapsed = function(collapsed) M.db.global.panelCollapsed = collapsed and true or false end,
-    onToggle = function()
-      if not M.IsPanelCollapsed() then OpenPanelTree() end
-      RefreshBar() -- (the waiting moves change places with it)
-    end,
+    -- (its own arrow only ever shuts it: shut, the sidebar is gone until the bags' Groups button opens it)
+    onToggle = function() M.PanelChanged() end,
     openOptions = function() M.OpenOptions() end })
   M.panel = panel
   local body = panel.body
+  -- (behind the two top lines: flashes when the sidebar lands on another item)
+  -- (the fill is the body's own, so it sits behind the text; the small frame only times its fade)
+  panel.flash = CreateFrame("Frame", nil, body)
+  panel.flash:SetSize(1, 1)
+  panel.flash:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
+  panel.flash.fill = body:CreateTexture(nil, "BACKGROUND")
+  panel.flash.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -4)
+  panel.flash.fill:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -4, -(PANEL_TREE_TOP - 4))
+  local function PaintFlash() panel.flash.fill:SetColorTexture(Theme.Color("accent")) end
+  PaintFlash()
+  Theme.OnRefresh(PaintFlash)
+  panel.flash:SetScript("OnUpdate", Core.Guard(M, "fading the sidebar's flash", function(self, sinceLastFrame)
+    self.secondsLeft = (self.secondsLeft or 0) - (tonumber(sinceLastFrame) or PANEL_FLASH_SECONDS)
+    if self.secondsLeft <= 0 then
+      self.fill:Hide()
+      self:Hide()
+    else
+      self.fill:SetAlpha(PANEL_FLASH_ALPHA * self.secondsLeft / PANEL_FLASH_SECONDS)
+    end
+  end))
+  panel.flash.fill:Hide()
+  panel.flash:Hide()
+  panel.sectionList = CreateSectionList(body)
+  panel.RefreshSectionList = panel.sectionList.Refresh
   panel.icon = body:CreateTexture(nil, "ARTWORK")
   panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
   panel.icon:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_EDGE)
@@ -387,9 +539,12 @@ local function CreatePanel()
 
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
-    -- A click on a group moves the item the sidebar is working on; with none, a click does nothing
+    -- A click on a group moves the item the sidebar is working on (a click on the group it's in takes it
+    -- out of it); with no item, a click does nothing
     onPick = function(path)
-      if panel.itemString then PanelAssign(panel.itemString, panel.link, path) end
+      if not panel.itemString then return end
+      if path == panel.current then path = nil end
+      PanelAssign(panel.itemString, panel.link, path)
     end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
@@ -431,37 +586,40 @@ local function CreatePanel()
   end))
 end
 
--- RoboTools Bags' window opened (win) or closed (nil): the sidebar goes on its left, where the screen has room
--- for it (the bags sit on the right of the screen unless they were moved), else on its right
-local function OnBagsWindow(win)
-  if not win then
-    if panel then
-      panel.itemString, panel.link = nil, nil
-      panel:Dock(nil)
-    end
-    RefreshBar()
-    return
+-- Shows the sidebar or puts it away, after the bags opened or closed or the player opened or shut it. It's
+-- there only while the bags are open and the player has it open; shut, nothing of it shows (the bags' Groups
+-- button brings it back). It goes flush on the bags' left where the screen has room for it (the bags sit on
+-- the right of the screen unless they were moved), else on their right.
+function M.PanelChanged()
+  if PanelIsOpen() then
+    if not panel then CreatePanel() end
+    local left = tonumber(dockTarget.GetLeft and dockTarget:GetLeft())
+    panel:Dock(dockTarget, left == nil or left >= PANEL_WIDTH + PANEL_TAB_ROOM)
+    OpenPanelTree()
+  elseif panel then
+    panel:Dock(nil)
   end
-  if not panel then CreatePanel() end
-  local left = tonumber(win.GetLeft and win:GetLeft())
-  panel:Dock(win, left == nil or left >= PANEL_WIDTH + PANEL_TAB_ROOM)
-  if not M.IsPanelCollapsed() then OpenPanelTree() end
-  RefreshBar()
+  RefreshBar() -- (the waiting moves change places with it)
 end
 
--- Opens the sidebar, or folds it back to its strip (the Groups button on the bags)
+-- RoboTools Bags' window opened (win) or closed (nil)
+local function OnBagsWindow(win)
+  dockTarget = win
+  if not win and panel then panel.itemString, panel.link = nil, nil end
+  M.PanelChanged()
+end
+
+-- Opens the sidebar, or shuts it (the Groups button on the bags)
 function M.TogglePanel()
-  if not (panel and panel.target) then return end
+  if not dockTarget then return end
   M.db.global.panelCollapsed = not M.IsPanelCollapsed()
-  panel:Layout()
-  if not M.IsPanelCollapsed() then OpenPanelTree() end
-  RefreshBar()
+  M.PanelChanged()
 end
 
--- The keys + right-click on an item while the sidebar is docked: it opens on that item. Returns false where
--- there's no sidebar to show it in (the picker opens then).
+-- The keys + right-click on an item while the bags are open: the sidebar opens on that item. Returns false
+-- where there's no bags window for it (the picker opens then).
 function M.ShowInPanel(link)
-  if not (panel and panel.target) then return false end
+  if not dockTarget then return false end
   local itemString = M.ItemString(link)
   if not itemString then return false end
   local items, why = M.ItemsTable()
@@ -470,13 +628,12 @@ function M.ShowInPanel(link)
     return true
   end
   M.HideFocus()
+  M.db.global.panelCollapsed = false
+  if not panel then CreatePanel() end
+  local isNewItem = itemString ~= panel.itemString
   panel.itemString, panel.link = itemString, link
-  if M.IsPanelCollapsed() then
-    M.db.global.panelCollapsed = false
-    panel:Layout()
-  end
-  OpenPanelTree()
-  RefreshBar()
+  M.PanelChanged()
+  if isNewItem then FlashPanelItem() end
   return true
 end
 

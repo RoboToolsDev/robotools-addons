@@ -651,7 +651,7 @@ function View:Layout(scan, order)
     header:EnableMouse(not block.plain)
     header.caret:SetShown(not block.plain)
     header.text:SetPoint("LEFT", header, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
-    Theme.Text(header.text, block.plain and "dim" or "header")
+    Theme.Text(header.text, block.plain and "subheader" or "header")
     header:ClearAllPoints()
     header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, y)
     header:SetWidth((block.small or block.heading) and gridWidth or (span * CELL - SLOT_GAP))
@@ -779,15 +779,15 @@ function View:RefreshTopRow()
   local buyButton = win.buy
   local canBuy = buyButton ~= nil and M.CanBuyBankTab()
   if buyButton then buyButton:SetShown(canBuy) end
-  -- (the Groups button is there while something offers a groups sidebar; without it Sort sits by the gear)
-  if win.groups then
-    local hasGroupPanel = UI.groupPanel ~= nil
-    win.groups:SetShown(hasGroupPanel)
-    win.sort:ClearAllPoints()
-    win.sort:SetPoint("RIGHT", hasGroupPanel and win.groups or win.settings, "LEFT", -4, 0)
-  end
+  -- (the Groups button is there while something offers a groups sidebar; the search box starts right of it)
+  local hasGroupPanel = win.groups ~= nil and UI.groupPanel ~= nil
+  if win.groups then win.groups:SetShown(hasGroupPanel) end
   win.search:ClearAllPoints()
-  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+  if hasGroupPanel then
+    win.search:SetPoint("TOPLEFT", win.groups, "TOPRIGHT", 6, 0)
+  else
+    win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+  end
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
 end
 
@@ -1002,12 +1002,13 @@ function View:CreateTopRow()
   win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenOptions() end))
-  -- Groups (the bags window only): opens the sidebar another part of the Suite offers for your TSM groups
-  -- (Group Picker's: move items between groups, pick which ones show here). Not there while nothing offers one.
+  -- Groups (the bags window only), at the left end of the row, on the side its sidebar opens: the sidebar
+  -- another part of the Suite offers for your TSM groups (Group Picker's: move items between groups, pick what
+  -- shows here). Not there while nothing offers one.
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
     win.groups:SetText("Groups")
-    win.groups:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+    win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
     win.groups:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function()
       local groupPanel = UI.groupPanel
       if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
@@ -1017,7 +1018,7 @@ function View:CreateTopRow()
   end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("RIGHT", win.groups or win.settings, "LEFT", -4, 0)
+  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   UI.AddTip(win.sort, "Sort", function()
     local whichBags = view.spec.bank and "bank" or "bags"
@@ -1370,6 +1371,8 @@ function M.EnableBags()
   end
   -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
+  -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
+  UI.SetSectionList(M.SECTION_LIST)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

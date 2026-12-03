@@ -1019,18 +1019,20 @@ local DOCK_GAP = 2 -- between a docked window and the window it docks to
 local DOCK_LEVELS_ABOVE = 20 -- frame levels above the target, so the target's own children never cover it
 
 -- Dock a frame to the right edge of target (onLeft: to its left edge), top to bottom, so its height follows
--- target's
+-- target's. flush = right against it, no gap (on one of our own windows: the two read as one).
 ---@param frame Frame
 ---@param target Frame
 ---@param onLeft boolean|nil
-function UI.DockRight(frame, target, onLeft)
+---@param flush boolean|nil
+function UI.DockRight(frame, target, onLeft, flush)
+  local gap = flush and 0 or DOCK_GAP
   frame:ClearAllPoints()
   if onLeft then
-    frame:SetPoint("TOPRIGHT", target, "TOPLEFT", -DOCK_GAP, 0)
-    frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -DOCK_GAP, 0)
+    frame:SetPoint("TOPRIGHT", target, "TOPLEFT", -gap, 0)
+    frame:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", -gap, 0)
   else
-    frame:SetPoint("TOPLEFT", target, "TOPRIGHT", DOCK_GAP, 0)
-    frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", DOCK_GAP, 0)
+    frame:SetPoint("TOPLEFT", target, "TOPRIGHT", gap, 0)
+    frame:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", gap, 0)
   end
   frame:SetFrameStrata(target:GetFrameStrata())
   frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
@@ -1179,6 +1181,7 @@ end
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
 -- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
+-- flush = true (docked on one of our own windows: right against it, no gap, square corners where they touch),
 -- openOptions = fn() (optional: a gear under the < / > that opens the module's options page) }.
 -- panel:Dock(target, onLeft) shows it on target's right edge, or its left one (onLeft; nil hides it);
 -- panel:Layout() re-applies collapsed state and opacity. Its width never changes; its corner grip (panel.grip,
@@ -1214,7 +1217,16 @@ function UI.SidePanel(opts)
   function panel:Layout()
     local collapsed, onLeft = opts.collapsed(), panel.onLeft
     UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
-    UI.WindowBox(win, not collapsed and (onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW) or nil)
+    -- Square corners where the tab joins it, and (opts.flush) along the whole edge that touches the window
+    -- it's docked on, so the two read as one
+    local square = nil
+    if not collapsed then
+      square = Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
+      if opts.flush then
+        square[onLeft and "TOPRIGHT" or "TOPLEFT"], square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true, true
+      end
+    end
+    UI.WindowBox(win, square)
     UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
       onLeft and JOIN_TAB_LEFT or JOIN_TAB)
     panel.grip:Refresh()
@@ -1234,7 +1246,7 @@ function UI.SidePanel(opts)
     panel.target, panel.onLeft = target, onLeft and true or false
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
-      UI.DockRight(win, target, panel.onLeft)
+      UI.DockRight(win, target, panel.onLeft, opts.flush)
       win:Show()
       panel:Layout()
     else
@@ -1467,9 +1479,29 @@ UI.groupPanel = nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
+-- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RoboTools Bags:
+-- Suggest and its flags, Quest, Keys, Other), each with the same eye as a group and a name the player can change.
+-- UI.SetSectionList({ rows = fn() -> { { key, label, depth (0 or 1), isOn }, ... }, set = fn(key, on),
+--   rename = fn(key, label) ("" = its own name back), title = the list's heading, module = M }).
+-- One at a time; nil = none.
+UI.sectionList = nil
+---@param sectionList table|nil
+function UI.SetSectionList(sectionList)
+  UI.sectionList = sectionList
+end
+
+local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet
+
+-- Paints an eye switch's icon: lit (the accent color) while what it stands for is shown, dim while it isn't
+---@param icon Texture
+---@param isOn boolean
+function UI.PaintEye(icon, isOn)
+  UI.SetIcon(icon, "visible", isOn and "accent" or "textDim")
+  icon:SetAlpha(isOn and 1 or TREE_TOGGLE_OFF_ALPHA)
+end
 local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
+UI.EYE_SIZE = TREE_TOGGLE_SIZE
 local TREE_TSM_GROUPS_WIDTH, TREE_BUTTON_GAP = 90, 4 -- the TSM Groups button right of the search box
-local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of a group that isn't shown: there, but quiet
 local TREE_TOGGLE_GAP = 4 -- the eye column to the tree right of it
 
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
@@ -1634,8 +1666,7 @@ function UI.GroupTree(parent, opts)
         row.toggle:SetShown(toggle ~= nil)
         if toggle then
           local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path)
-          UI.SetIcon(row.toggle.icon, "visible", isOn and "accent" or "textDim")
-          row.toggle.icon:SetAlpha(isOn and 1 or TREE_TOGGLE_OFF_ALPHA)
+          UI.PaintEye(row.toggle.icon, isOn and true or false)
         end
       end
       row.text:ClearAllPoints()
