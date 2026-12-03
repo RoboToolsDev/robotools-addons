@@ -17,7 +17,7 @@ local ROW_WIDTH = 560 -- a row in either list
 local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
 local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
-local EDITOR_WIDTH, EDITOR_START_HEIGHT = 620, 100 -- (Redraw sets its real height)
+local EDITOR_WIDTH, EDITOR_START_HEIGHT = 620, 100 -- (Refresh sets its real height)
 local PAGE_BOTTOM_MARGIN = 30 -- under the editor
 local ACTION_SIZE = 18 -- a row's + / - button
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
@@ -35,7 +35,7 @@ local sourceExists = {} -- source name (lowercase) -> whether TSM has it, checke
 local filter = "" -- the search text, lowercase
 local lineRows, sourceRows = {}, {} -- the row frames of the two lists, reused
 M.lineRows, M.sourceRows = lineRows, sourceRows -- (the rows, for anything outside this file that looks at them)
-local Redraw
+local Refresh
 
 -- Something in the editor changed: save it now
 local function Changed()
@@ -145,7 +145,7 @@ function M.Drop(item, down)
   else
     AddSource(item.source, target)
   end
-  Redraw()
+  Refresh()
 end
 
 -- The cursor: x, y in UIParent units, and how far down from the editor's top it is (nil when the frames
@@ -173,7 +173,7 @@ local function EndDrag()
 end
 
 -- Follows the cursor: the ghost row, the gold drop line, and scrolling near the page's top / bottom edge
-local function DragUpdate()
+local function FollowCursor()
   if not dragged then return end
   local x, y, down = Cursor()
   if not x then return end
@@ -204,7 +204,7 @@ end
 local function CreateDragFrames()
   dragFrame = CreateFrame("Frame", nil, page.outer)
   dragFrame:Hide()
-  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", DragUpdate))
+  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", FollowCursor))
   ghost = Options.DragGhost(GHOST_WIDTH)
   marker = Options.DropMarker(editor, ROW_WIDTH)
   page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
@@ -255,7 +255,7 @@ local function LineRow(index)
   action:SetPoint("LEFT", 0, 0)
   action:SetScript("OnClick", Core.Guard(M, "taking a line off the tooltip", function()
     RemoveLine(row.line)
-    Redraw()
+    Refresh()
   end))
   row.action = action
 
@@ -279,30 +279,31 @@ local function LineRow(index)
   sourceText:SetWordWrap(false)
   row.sourceText = sourceText
 
-  -- The format dropdown lists the formats by their names on screen ("Gold + trend"); picking one saves its key
-  row.pickFormat = Core.Guard(M, "changing a tooltip line's format", function(pickedName)
-    for format, name in pairs(FORMAT_NAMES) do
-      if name == pickedName then row.line.format = format end
-    end
-    row.formatUpdate()
-    row.color.Update() -- flags default to green
+  -- The format dropdown shows each format's name on screen ("Gold + trend") and hands back its key ("trend")
+  row.PickFormat = Core.Guard(M, "changing a tooltip line's format", function(format)
+    if not FORMAT_NAMES[format] then return end
+    row.line.format = format
+    row.refreshFormat()
+    row.color.Refresh() -- flags default to green
     Changed()
   end)
   -- Gold + trend for price lines (Gold now) and TSM's own trend sources; not for %, counts or flags
-  row.formatList = function()
+  row.FormatList = function()
     local line = row.line
     local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
-    local names = {}
+    local entries = {}
     for _, format in ipairs(M.FORMATS) do
-      if format ~= "trend" or canTrend then names[#names + 1] = FORMAT_NAMES[format] end
+      if format ~= "trend" or canTrend then
+        entries[#entries + 1] = { text = FORMAT_NAMES[format], value = format }
+      end
     end
-    return names
+    return entries
   end
-  local formatDropdown, formatUpdate, dropdownOffset = Options.Dropdown(row, 110, "", row.formatList,
-    function(name) return row.line and FORMAT_NAMES[row.line.format] == name end,
-    row.pickFormat)
+  local formatDropdown, refreshFormat, dropdownOffset = Options.Dropdown(row, 110, "", row.FormatList,
+    function(format) return row.line ~= nil and row.line.format == format end,
+    row.PickFormat)
   formatDropdown:SetPoint("LEFT", sourceText, "RIGHT", 6 + dropdownOffset, 0)
-  row.format, row.formatUpdate = formatDropdown, formatUpdate
+  row.format, row.refreshFormat = formatDropdown, refreshFormat
 
   local colorSwatch = Options.ColorSwatch(row, M,
     function() return M.LineColor(row.line), row.line.color == nil end,
@@ -325,8 +326,8 @@ local function FillLineRow(row, line)
   local sourceName = line.source or ""
   row.sourceText:SetText(SourceExists(sourceName) and sourceName
     or (Options.Code("bad") .. sourceName .. " (not in TSM)|r"))
-  row.formatUpdate()
-  row.color.Update()
+  row.refreshFormat()
+  row.color.Refresh()
 end
 
 -- One source you can add: [+] name  TSM's description ... grip. row.source = the source it shows.
@@ -340,7 +341,7 @@ local function SourceRow(index)
   action:SetPoint("LEFT", 0, 0)
   action:SetScript("OnClick", Core.Guard(M, "adding a line to the tooltip", function()
     AddSource(row.source)
-    Redraw()
+    Refresh()
   end))
   row.action = action
   local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -384,7 +385,7 @@ end
 -- Layout: your lines, then the sources to add (the page grows to fit)
 -- ============================================================================
 
-function Redraw()
+function Refresh()
   local y = -LINES_TOP -- where the next thing goes, counted down from the editor's top (so it's negative)
   local shownCount = 0
   for _, line in ipairs(draft.lines) do
@@ -442,7 +443,8 @@ end
 -- The page
 -- ============================================================================
 
-local function CreateOptions()
+-- From M:OnEnable (PriceTooltip.lua)
+function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
   local panel = page.panel
@@ -452,26 +454,24 @@ local function CreateOptions()
   page:TipOver(anchor, "Price Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
     "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
-  -- Show (saves right away, like everything on the page). The dropdown lists the choices by their names on
-  -- screen ("While Shift is held"); picking one saves its key ("shift").
+  -- Show (saves right away, like everything on the page). The dropdown shows each choice's name on screen
+  -- ("While Shift is held") and hands back its key ("shift").
   anchor = page:Header(anchor, "Show")
-  local showDropdown, showUpdate, dropdownOffset
-  local function PickShow(pickedName)
+  local showDropdown, refreshShow, dropdownOffset
+  local function PickShow(key)
     Core.SafeCall(M, "picking when the tooltip shows", function()
-      for key, name in pairs(M.SHOW) do
-        if name == pickedName and draft then draft.show = key end
-      end
-      showUpdate()
+      if M.SHOW[key] and draft then draft.show = key end
+      refreshShow()
       Changed()
     end)
   end
-  showDropdown, showUpdate, dropdownOffset = Options.Dropdown(panel, 260, "",
+  showDropdown, refreshShow, dropdownOffset = Options.Dropdown(panel, 260, "",
     function()
-      local names = {}
-      for _, key in ipairs(M.SHOW_ORDER) do names[#names + 1] = M.SHOW[key] end
-      return names
+      local entries = {}
+      for _, key in ipairs(M.SHOW_ORDER) do entries[#entries + 1] = { text = M.SHOW[key], value = key } end
+      return entries
     end,
-    function(name) return M.SHOW[draft and draft.show or M.db.global.show] == name end,
+    function(key) return (draft and draft.show or M.db.global.show) == key end,
     PickShow)
   showDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -8)
   M.showDropdown, M.PickShow = showDropdown, PickShow
@@ -517,8 +517,8 @@ local function CreateOptions()
     draft.lines = M.CopyLines(M.DEFAULT_LINES)
     draft.heading, draft.headingColor = M.HEADING, nil
     headingBox:SetText(M.HEADING)
-    headingSwatch.Update()
-    Redraw()
+    headingSwatch.Refresh()
+    Refresh()
     Changed()
   end
   M.resetButton = resetButton
@@ -539,7 +539,7 @@ local function CreateOptions()
     local text = strtrim(box:GetText() or "")
     searchHint:SetShown(text == "")
     filter = text:lower()
-    if draft then Redraw() end
+    if draft then Refresh() end
   end))
   searchBox:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
   searchBox:SetScript("OnEscapePressed", function(box)
@@ -558,12 +558,12 @@ local function CreateOptions()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
         lines = M.CopyLines(M.Lines()), show = M.db.global.show }
       linesAtOpen = M.CopyLines(M.Lines())
-      showUpdate()
+      refreshShow()
       sources, sourceExists = M.AllSources(), {}
       headingBox:SetText(draft.heading)
       headingBox:SetCursorPosition(0)
-      headingSwatch.Update()
-      Redraw()
+      headingSwatch.Refresh()
+      Refresh()
     end,
     IsDirty = function()
       if not draft then return false end
@@ -584,9 +584,4 @@ local function CreateOptions()
   M.Draft = function() return draft end
 
   page:Register()
-end
-
-function M:OnEnable()
-  CreateOptions()
-  M.EnableHook()
 end

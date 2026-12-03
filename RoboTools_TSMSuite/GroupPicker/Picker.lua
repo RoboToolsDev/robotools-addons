@@ -17,13 +17,13 @@ local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
 local BAR_START_TOP = 110 -- how far under the top of the screen the bar sits until it's dragged somewhere
 
-local function UpdateBar()
+local function RefreshBar()
   if not bar then return end
   local count = M.PendingCount()
   bar.label:SetText(("%d TSM group %s waiting"):format(count, count == 1 and "move" or "moves"))
   bar:SetShown(count > 0)
 end
-M.PendingChanged = UpdateBar
+M.PendingChanged = RefreshBar
 
 -- Where it was dragged to (saved as { point, x, y }), or the top of the screen
 local function PlaceBar()
@@ -66,22 +66,12 @@ local function CreateBar()
   bar.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
     M.CancelPending()
   end))
-  -- A button's hover tooltip: a gold title, then what it does
-  local function AddTip(button, title, text)
-    button:HookScript("OnEnter", function(self)
-      Core.Tooltip.Show(self, function(tooltip)
-        tooltip:AddLine(title, Theme.Color("accent"))
-        Core.Tooltip.AddWrapped(tooltip, text)
-      end, { module = M })
-    end)
-    button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-  end
-  AddTip(bar.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still uses "
-    .. "the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.")
-  AddTip(bar.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
-    .. "TSM never loaded them.")
+  UI.AddTip(bar.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still uses "
+    .. "the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
+  UI.AddTip(bar.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
+    .. "TSM never loaded them.", M)
   PlaceBar()
-  UpdateBar()
+  RefreshBar()
 end
 
 -- The frame under the mouse (newer clients can have several: the top one)
@@ -173,7 +163,7 @@ local function CreatePicker()
   picker.settings:SetPoint("RIGHT", picker.close, "LEFT", -4, 0)
   picker.settings:SetScript("OnClick", Core.Guard(M, "opening Group Picker's settings", function()
     M.ClosePicker()
-    if M.optionsPage then M.optionsPage:Open() end
+    M.OpenOptions()
   end))
   picker.title = Theme.Text(picker:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   picker.title:SetPoint("LEFT", picker.icon, "RIGHT", 6, 0)
@@ -213,7 +203,7 @@ local function CreatePicker()
   -- The grip: a new width, and the most the group list grows to (the picker stays as tall as what it shows).
   -- The Ungroup row counts as always there, so the list's room doesn't jump when the item leaves its group.
   local frameRoom = SEARCH_TOP + UNGROUP_ROOM + PICKER_EDGE -- the picker's height around its tree
-  picker.applySize = function(width, height)
+  function picker.ApplySize(width, height)
     -- (never taller than the screen: more groups than fit scroll inside it)
     local screenHeight = UIParent.GetHeight and UIParent:GetHeight()
     if type(screenHeight) == "number" and screenHeight > 0 then
@@ -224,7 +214,7 @@ local function CreatePicker()
     tree:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
   end
   picker.grip = UI.SavedSizeGrip(picker, PICKER_NAME, { module = M, context = "resizing the group picker",
-    sizes = function() return M.db.global.sizes end, apply = picker.applySize,
+    sizes = function() return M.db.global.sizes end, apply = picker.ApplySize,
     minWidth = PICKER_MIN_WIDTH, minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
     defaultWidth = PICKER_WIDTH, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
 
@@ -258,7 +248,7 @@ function M.OpenPicker(link, owner)
   picker.icon:SetTexture(Core.Item.Icon(itemString))
   picker.title:SetText(link)
   picker.group:SetText("TSM group: " .. M.FormatPath(picker.current))
-  picker.applySize(picker.grip:SavedSize()) -- (at the size it was left at)
+  picker.ApplySize(picker.grip:SavedSize()) -- (at the size it was left at)
   picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
   if not M.AnchorToItem(picker, owner) then
     picker:ClearAllPoints()
@@ -491,7 +481,9 @@ function M.HideFocus()
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
 end
 
-M.IsFocusShown = function() return focus ~= nil and focus:IsShown() end
+function M.IsFocusShown()
+  return focus ~= nil and focus:IsShown()
+end
 
 -- /robotools dev group: one chat line per hover with the keys held, saying what was decided
 local debugOn = false

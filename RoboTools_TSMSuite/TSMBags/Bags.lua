@@ -499,7 +499,7 @@ end
 local function InPath(group, path)
   if not group then return false end
   group, path = group:lower(), path:lower()
-  return group == path or group:sub(1, #path + 1) == path .. TSM.GROUP_SEP
+  return group == path or group:sub(1, #path + 1) == path .. TSM.GROUP_SEPARATOR
 end
 
 -- Blizzard's item class IDs (Enum.ItemClass) this module names
@@ -507,9 +507,9 @@ local CLASS_CONTAINER, CLASS_WEAPON, CLASS_ARMOR, CLASS_QUIVER, CLASS_QUEST, CLA
 local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subclasses are soul, herb, ... bags
 
 -- Whether this character can disenchant (the core's check). Read each time the bags are arranged and kept in
--- M.canDisenchant, so learning Enchanting shows up right away.
+-- M.couldDisenchant (what it said at the last arrange), so learning Enchanting shows up right away.
 M.CanDisenchant = Core.Item.CanDisenchant
-M.canDisenchant = true
+M.couldDisenchant = true
 
 -- The guide's flag sources, by which suggestion each one is ("ah" / "de" / "vendor")
 local FLAG_KEYS = {}
@@ -591,11 +591,7 @@ end
 -- Whether TSM has a group at this path (a section whose group was deleted or renamed in TSM matches nothing;
 -- the settings page says so)
 function M.GroupExists(path)
-  if type(path) ~= "string" then return false end
-  for _, existing in ipairs(TSM.GroupPaths()) do
-    if type(existing) == "string" and existing:lower() == path:lower() then return true end
-  end
-  return false
+  return TSM.GroupExists(path, true)
 end
 
 -- Whether a TSM group already has a section of the player's (the group list checks those off)
@@ -648,7 +644,7 @@ end
 -- above it, else a built-in one for a group above it (DNS, Equipment). Its key, or nil.
 local function ParentSectionKey(path)
   local levels = TSM.GroupLevels(path)
-  local parentPath = table.concat(levels, TSM.GROUP_SEP, 1, #levels - 1)
+  local parentPath = table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1)
   if parentPath == "" then return nil end
   local bestKey, bestDepth = nil, 0
   for _, custom in ipairs(M.CustomSections()) do
@@ -1172,7 +1168,7 @@ end
 local HOLE_PREFIX = "x:" -- a placeholder square's key is "x:<number>" (never a real "bag:slot")
 
 function M.Arrange(state, scan, sort)
-  M.canDisenchant = M.CanDisenchant()
+  M.couldDisenchant = M.CanDisenchant()
   ArrangeAll(state, scan, sort)
   for _, item in ipairs(scan.items) do item.section = M.SectionOf(item) end
   local order = {} -- [section key] = the keys of its squares, in order
@@ -1254,7 +1250,7 @@ end
 function M.MatchesSearch(item, text)
   if not text or text == "" then return true end
   if item.name:find(text, 1, true) then return true end
-  return item.group ~= nil and item.group:lower():gsub("`", " > "):find(text, 1, true) ~= nil
+  return item.group ~= nil and item.group:lower():gsub(TSM.GROUP_SEPARATOR, " > "):find(text, 1, true) ~= nil
 end
 
 -- ============================================================================

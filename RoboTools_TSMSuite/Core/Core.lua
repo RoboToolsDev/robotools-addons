@@ -143,7 +143,7 @@ end
 
 -- Matches TSM's disambiguated name: just the full name on Forever (names are unique), Name-Realm elsewhere.
 ---@return string
-function Core.CharKey()
+function Core.CharacterKey()
   if Core.IsForever() then return Core.PlayerFullName() end
   return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
 end

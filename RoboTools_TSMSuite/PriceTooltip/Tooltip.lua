@@ -152,7 +152,8 @@ local function AddBlock(tooltip, data)
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
   local isBound = Core.Item.TooltipIsBound(data) -- (a soulbound copy may get Vendor Item for Disenchant)
-  for _, priced in ipairs(M.ForCopy(M.BuildLines(itemString), itemString, isBound)) do -- { line, source, value, ... }
+  -- (each priced line: { line, source, value, reference })
+  for _, priced in ipairs(M.LinesForCopy(M.BuildLines(itemString), itemString, isBound)) do
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
     if text then
@@ -189,7 +190,7 @@ end
 M.AddBlock = AddBlock
 
 -- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
--- takes a /reload, like every module). From M:OnEnable (Options.lua).
+-- takes a /reload, like every module). From M:OnEnable (PriceTooltip.lua).
 function M.EnableHook()
   local guardedAddBlock = Core.Guard(M, "adding prices to an item tooltip", AddBlock)
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

@@ -255,3 +255,13 @@ S.AddDevCommand("chat", M, "Craft Links: print the chat box limits it splits mes
     :format(tostring(Ask("GetVisibleTextByteLimit")), tostring(Ask("GetMaxBytes")),
       tostring(Ask("GetMaxLetters")), visible, raw))
 end)
+
+-- ============================================================================
+-- Start up
+-- ============================================================================
+
+-- Its page (Options.lua) and the side window (Window.lua)
+function M:OnEnable()
+  M.CreateOptions()
+  M.EnableWindow()
+end

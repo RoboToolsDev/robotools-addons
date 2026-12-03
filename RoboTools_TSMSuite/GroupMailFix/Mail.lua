@@ -15,7 +15,9 @@ M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCE
 local GetNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
 local PickupItem = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
 
-local function GetSlotInfo(bag, slot)
+-- What a bag slot holds: its link, whether it's locked, whether it's soulbound, its stack size (nothing when
+-- it's empty)
+local function SlotInfo(bag, slot)
   if C_Container and C_Container.GetContainerItemInfo then
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if info then return info.hyperlink, info.isLocked, info.isBound, info.stackCount end
@@ -84,7 +86,7 @@ function M.Scan()
   local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
     for slot = 1, (GetNumSlots(bag) or 0) do
-      local link, locked, bound, count = GetSlotInfo(bag, slot)
+      local link, locked, bound, count = SlotInfo(bag, slot)
       if link and not bound then
         local itemString = TSM.ItemString(link)
         if itemString then
@@ -158,9 +160,9 @@ function M.Collect(kind)
   return M.Sort((M.Scan())).send[kind.key].all
 end
 
--- The last full scan, reused by redraws that don't change the bags or the rules (+ / -, tabs,
--- collapsing, the Send button preview). M.Invalidate() = rescan next time: on bag changes,
--- mailbox open, sends, and any settings change. Sending never uses it.
+-- The last full scan, reused by refreshes that don't change the bags or the rules (+ / -, tabs,
+-- collapsing, the Send button preview: M.RefreshFromLastScan). M.Invalidate() = rescan next time: on bag
+-- changes, mailbox open, sends, and any settings change (M.Refresh). Sending never uses it.
 local cached
 
 function M.Invalidate()

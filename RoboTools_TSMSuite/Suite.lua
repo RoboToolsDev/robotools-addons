@@ -12,6 +12,7 @@ local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
 local WELCOME_DELAY = 3 -- seconds after login before the first-login welcome (the login screen settles first)
+local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 
 -- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
@@ -104,7 +105,7 @@ end
 -- First-run setup: a new install goes through these steps before its settings pages show (each page
 -- shows the step that's up instead, Options.SetGate). Modules add theirs at load time:
 --   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
---     it's still to do (replay = /robotools dev setup is going through it again), title, text = fn(), yes,
+--     it's still to do (replay = /robotools runsetup is going through it again), title, text = fn(), yes,
 --     no (false = no second button), onYes = fn() (inside the click),
 --     endsSetup = true: its No ends the whole setup (everything shows as it always did),
 --     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
@@ -149,16 +150,16 @@ local function OpenOptions()
 end
 
 -- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" empties it
-local function ShowErrors(rest)
+local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() == "clear" then
     Core.Errors.Clear()
     S:Print("Error log cleared.")
     return
   end
-  UI.ShowCopyWindow(TITLE .. ": error log", Core.Errors.Report())
+  UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
 end
 S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
-  ShowErrors)
+  OpenErrorLog)
 
 -- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
@@ -266,7 +267,7 @@ function S.AddPageSection(slot, M, build)
   table.insert(S.pageSections[slot], { module = M, build = build })
 end
 
-local function BuildSections(page, slot, anchor)
+local function AddModuleSections(page, slot, anchor)
   for _, section in ipairs(S.pageSections[slot]) do
     anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor)
       or anchor
@@ -275,7 +276,7 @@ local function BuildSections(page, slot, anchor)
 end
 
 -- Whether module on / off changes wait for a reload: shows / hides the Reload UI button on every page
-function S.UpdateReload()
+function S.RefreshReloadNeeded()
   local changed = false
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and IsOn(M) ~= M.enabled then changed = true end
@@ -290,9 +291,9 @@ Options.EnableRow = function(page)
   local M = page.M
   if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
-  row:SetSize(200, 26)
+  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_SIZE)
   local checkbox = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  checkbox:SetSize(26, 26)
+  checkbox:SetSize(Options.CHECKBOX_SIZE, Options.CHECKBOX_SIZE)
   checkbox:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
   local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
@@ -300,7 +301,7 @@ Options.EnableRow = function(page)
   page.enableRow = row
   checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
     SetOn(M, self:GetChecked() and true or false)
-    S.UpdateReload()
+    S.RefreshReloadNeeded()
   end))
   Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off.\nTakes effect after a reload.", S)
   page.enableCheck = checkbox
@@ -320,8 +321,8 @@ local function CreateOptions()
   -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (Quick Setup)
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
-  anchor = BuildSections(page, "start", anchor)
-  anchor = BuildSections(page, "main", anchor)
+  anchor = AddModuleSections(page, "start", anchor)
+  anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
   -- RoboTools TSM Suite (this addon's own settings): one row per module setup step (modules that are on),
@@ -362,7 +363,7 @@ local function CreateOptions()
         return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
       end
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
-        S.UpdateReload, Tip)
+        S.RefreshReloadNeeded, Tip)
     end
   end
 
@@ -381,7 +382,7 @@ local function CreateOptions()
     Core.Config.BUG_URL .. " with the error log below.")
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() ShowErrors() end))
+  errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() OpenErrorLog() end))
   local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   page:Loader(function()
@@ -394,7 +395,7 @@ local function CreateOptions()
     errorsText:SetText(text)
   end)
 
-  page:Loader(S.UpdateReload)
+  page:Loader(S.RefreshReloadNeeded)
   page:Register()
 end
 

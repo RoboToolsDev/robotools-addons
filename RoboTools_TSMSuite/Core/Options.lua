@@ -76,9 +76,7 @@ end
 ---@param role string an Options.COLORS key
 ---@return string
 function Options.Code(role)
-  local r, g, b = Options.RGB(role)
-  local function ToByte(channel) return math.floor(channel * 255 + 0.5) end -- 0-1 -> 0-255
-  return ("|cff%02x%02x%02x"):format(ToByte(r), ToByte(g), ToByte(b))
+  return Core.Theme.HexCode(Options.RGB(role))
 end
 
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
@@ -161,7 +159,7 @@ end
 -- A small color square: click opens the color picker, right-click goes back to the default.
 -- getColor() = { r, g, b } to show, then true when that's the default (nothing picked yet);
 -- setColor({ r, g, b }) or setColor(nil) for the default. Cancelling the picker puts back what was there,
--- so a default stays the default. Call swatch.Update() after the color changes some other way, and
+-- so a default stays the default. Call swatch.Refresh() after the color changes some other way, and
 -- swatch.Detach() when the swatch now stands for something else (a list row reused for another entry):
 -- a picker still open for the old one is ignored from then on. M = the module, for error messages.
 ---@param parent Frame
@@ -180,7 +178,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
   fill:SetPoint("TOPLEFT", 2, -2)
   fill:SetPoint("BOTTOMRIGHT", -2, 2)
   swatch.fill = fill
-  function swatch.Update()
+  function swatch.Refresh()
     local color = getColor()
     fill:SetColorTexture(color[1], color[2], color[3])
   end
@@ -192,7 +190,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
     swatch.Detach() -- (a picker left open from an earlier click no longer counts)
     if mouseButton == "RightButton" then
       setColor(nil)
-      swatch.Update()
+      swatch.Refresh()
       return
     end
     local thisPick = pickId
@@ -201,7 +199,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
       if thisPick ~= pickId then return end
       if cancelled and wasDefault then picked = nil end
       setColor(picked)
-      swatch.Update()
+      swatch.Refresh()
     end))
   end))
   swatch:SetScript("OnEnter", function(self)
@@ -302,13 +300,7 @@ local function PickArrow(box, choices, onPick, module)
   arrow:SetScript("OnClick", function() if menu:IsShown() then Close() else Open() end end)
   arrow:SetScript("OnEnter", function(self) self.icon:SetVertexColor(Options.RGB("value")) end)
   arrow:SetScript("OnLeave", function(self) UI.SetIcon(self.icon, "caretDown", "textDim") end)
-  menu:SetScript("OnShow", function()
-    -- (the click that opened it was already down: only the next one elsewhere closes it)
-    Core.RegisterEvent(menu, "GLOBAL_MOUSE_DOWN", function()
-      if not (menu:IsMouseOver() or arrow:IsMouseOver()) then Close() end
-    end, "closing a pick list")
-  end)
-  menu:SetScript("OnHide", function() Core.UnregisterEvent(menu, "GLOBAL_MOUSE_DOWN") end)
+  UI.HideOnClickAway(menu, arrow, "closing a pick list")
   arrow:SetScript("OnHide", Close)
   return arrow
 end
@@ -626,16 +618,7 @@ end
 ---@param text string|(fun(): string)|nil
 ---@param M RoboTools.Module
 function Options.AddTip(frame, title, text, M)
-  if not (frame and frame.HookScript) then return end
-  if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
-  frame:HookScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tooltip)
-      if title then tooltip:AddLine(title, Core.Theme.Color("accent")) end
-      local body = type(text) == "function" and text() or text
-      if body and body ~= "" then Core.Tooltip.AddWrapped(tooltip, body) end
-    end, { module = M, context = "showing a setting's tip" })
-  end)
-  frame:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  UI.AddTip(frame, title, text, M, "showing a setting's tip")
 end
 
 -- A see-through frame over a font string, so hovering the text shows a tooltip
@@ -774,7 +757,7 @@ end
 ---@param setter fun(text: string)
 ---@param check (fun(status: FontString))|nil
 ---@param tip string|nil
----@param choices (fun(): string[])|nil a Pick menu after the box: picking one fills the box and saves it
+---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@return RoboTools.Anchor
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
   local panel, page = self.panel, self
@@ -790,28 +773,28 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
   box:SetAutoFocus(false)
 
   local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  status:SetPoint("LEFT", box, "RIGHT", 10, 0)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
-  local row, updatePicks = {}, nil
+  local row, refreshPickArrow = {}, nil -- (refreshPickArrow: the arrow only shows while there's a choice)
   if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
     local arrow = PickArrow(box, choices, function(choice)
       box:SetText(choice)
       row.Commit()
     end, page.M)
     box:SetTextInsets(0, PICK_ARROW_ROOM, 0, 0)
-    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
     if tip then Options.AddTip(arrow, label, tip, page.M) end
-    updatePicks = function() arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0) end
-  else
-    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+    refreshPickArrow = function()
+      arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
+    end
   end
 
   function row.Load()
     box:SetText(getter() or "")
     box:SetCursorPosition(0)
     if check then check(status) end
-    if updatePicks then updatePicks() end
+    if refreshPickArrow then refreshPickArrow() end
   end
   function row.IsDirty()
     return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
@@ -878,6 +861,7 @@ function Page:InfoRow(anchor, label, fill, tip)
 end
 
 local CHECKBOX_SIZE = 26 -- the game's checkbox, and the row it sits in
+Options.CHECKBOX_SIZE = CHECKBOX_SIZE -- (the Suite's Enable row on every module page is the same size)
 
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
@@ -1007,14 +991,15 @@ end
 -- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
 -- two entries can share a name (backups).
 -- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
--- Returns the frame, an update function and the x offset to line it up with labels.
+-- Returns the frame, a function that refreshes it (after the list or the choice changed) and the x offset to
+-- line it up with labels.
 ---@param parent Frame
 ---@param width number
 ---@param placeholder string
 ---@param getList fun(): (string|{ text: string, value: any })[]
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
----@return Frame dropdown, fun() update, number xOffset
+---@return Frame dropdown, fun() refresh, number xOffset
 function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
   local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
   if ok and dropdown and dropdown.SetupMenu then
@@ -1154,7 +1139,7 @@ function Page:ProfileSection(anchor, intro)
   page.newProfileBox = newBox
 
   local activeLabel = Label(newLabel, "Set active profile", -30)
-  local activeDropdown, updateActive, dropdownOffset = Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local activeDropdown, refreshActive, dropdownOffset = Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
     function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
@@ -1163,7 +1148,7 @@ function Page:ProfileSection(anchor, intro)
   -- Copy From
   local copyLabel = Label(activeLabel, "Copy From", -40)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDropdown, updateCopy = Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local copyDropdown, refreshCopy =Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", dropdownOffset, -4)
@@ -1171,7 +1156,7 @@ function Page:ProfileSection(anchor, intro)
   -- Delete a Profile
   local deleteLabel = Label(copyLabel, "Delete a Profile", -40)
   page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local deleteDropdown, updateDelete = Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local deleteDropdown, refreshDelete =Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
     function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
@@ -1185,9 +1170,9 @@ function Page:ProfileSection(anchor, intro)
 
   self:Loader(function()
     currentText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), db():GetProfileName()))
-    updateActive()
-    updateCopy()
-    updateDelete()
+    refreshActive()
+    refreshCopy()
+    refreshDelete()
     local hasOthers = #db():OtherProfiles() > 0
     SetLabelEnabled(copyLabel, hasOthers)
     SetLabelEnabled(deleteLabel, hasOthers)

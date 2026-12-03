@@ -18,3 +18,8 @@ function M.CreateOptions()
   anchor = page:Text(anchor, "Reload before renaming or deleting groups in /tsm.", "GameFontNormal", -10)
   page:Register()
 end
+
+-- Opens this page (the picker's gear)
+function M.OpenOptions()
+  if M.optionsPage then M.optionsPage:Open() end
+end

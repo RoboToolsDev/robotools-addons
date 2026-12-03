@@ -221,13 +221,21 @@ function Theme.RGB(role)
   return Theme.Color(role)
 end
 
+-- "|cffRRGGBB" for r, g, b from 0 to 1 (the one place a color becomes a text color code); close it with "|r"
+---@param r number
+---@param g number
+---@param b number
+---@return string
+function Theme.HexCode(r, g, b)
+  local function ToByte(channel) return math.max(0, math.min(255, math.floor(channel * 255 + 0.5))) end
+  return ("|cff%02x%02x%02x"):format(ToByte(r), ToByte(g), ToByte(b))
+end
+
 -- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"
 ---@param role RoboTools.ColorRole|"positive"|"negative"
 ---@return string
 function Theme.Code(role)
-  local r, g, b = Theme.RGB(role)
-  local function ToByte(channel) return math.max(0, math.min(255, math.floor(channel * 255 + 0.5))) end
-  return ("|cff%02x%02x%02x"):format(ToByte(r), ToByte(g), ToByte(b))
+  return Theme.HexCode(Theme.RGB(role))
 end
 
 -- ============================================================================
