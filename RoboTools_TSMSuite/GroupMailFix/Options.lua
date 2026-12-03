@@ -176,8 +176,8 @@ function M.CreateOptions()
     function(skip) M.db.profile.skipUngrouped = skip end, nil,
     "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.")
 
-  -- The TSM flags, found on their own (Quick Setup adds them for a new player)
-  anchor = page:Header(anchor, "TSM flags")
+  -- The RoboTools flags, found on their own (Quick Setup adds them for a new player)
+  anchor = page:Header(anchor, "RoboTools flags")
   for _, kind in ipairs(KINDS) do
     anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,
       FlagTip(kind, "mail to your " .. kind.role))
