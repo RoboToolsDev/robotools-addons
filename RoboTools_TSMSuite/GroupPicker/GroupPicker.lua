@@ -28,9 +28,17 @@ local TSM = Core.TSM
 --   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
 --     shows in the middle of the screen, or in the sidebar's foot while that's open.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
---   global.newGroups = { [group path] = true }: groups made here ("+ New group") that TSM doesn't have yet.
+--   global.newGroups = { [group path] = rev }: groups made here ("+ New group") that TSM doesn't have yet.
 --     They're written to TSM's saved groups as the UI reloads or the game closes, never before (TSM can't
---     take a new group mid-session), and the list is emptied at the next login.
+--     take a new group mid-session), and the list is emptied at the next login. rev = how many group moves
+--     (below) were waiting when it was made: its path is in the names those moves had given by then.
+--   global.groupMoves = { { from = group path, to = new group path }, ... }: groups dragged into another in
+--     the sidebar, oldest first, that TSM doesn't have yet. Like new groups they're written as the UI reloads
+--     or the game closes (together with the new groups, in the order things happened), and emptied at the next
+--     login. Each `from` and `to` is in the names the moves before it gave.
+--   global.pending[key].rev: the same count, for an item moved into a group.
+--   global.lastMoves = { { from, to }, ... }: the group moves the last reload wrote to TSM, kept so the sidebar
+--     can offer to undo them (that's the same moves the other way round, waiting like any other).
 -- ============================================================================
 
 -- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
@@ -45,7 +53,8 @@ local M = Core:NewModule("GroupPicker", {
   migrations = {},
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
-  defaults = { global = { pending = {}, newGroups = {}, sizes = {} }, profile = {} },
+  defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {} },
+    profile = {} },
 })
 ns.GroupPicker = M
 M.KEYS_TEXT = KEYS_TEXT
@@ -58,14 +67,31 @@ function M.PendingChanged() end
 -- After the waiting moves changed: the core hears which ones are waiting (so the bags, the tooltip and the
 -- mailbox show each item in its new group already, before TSM has loaded the move), then our own windows
 local function WaitingChanged()
+  local global = M.db.global
+  -- Every path here is shown under the name the waiting group moves give it by now: a path made before a move
+  -- (its rev says how many moves there were) goes through the moves after it
   local newPaths = {}
-  for path in pairs(M.db.global.newGroups) do newPaths[#newPaths + 1] = path end
+  for path, rev in pairs(global.newGroups) do
+    newPaths[#newPaths + 1] = TSM.MovedPath(path, global.groupMoves, tonumber(rev) or 0)
+  end
   table.sort(newPaths)
+  TSM.SetWaitingGroupMoves(global.groupMoves)
   TSM.SetWaitingGroupPaths(newPaths)
   local moves = {}
-  for key, move in pairs(M.db.global.pending) do moves[key] = move.to end
+  for key, move in pairs(global.pending) do moves[key] = TSM.MovedPath(move.to, global.groupMoves, move.rev or 0) end
   TSM.SetWaitingGroups(moves)
   M.PendingChanged()
+end
+
+-- The group an item is in as it's shown now: the path saved for it, under the names the waiting group moves
+-- give. (An item put in a group after a move already has the new name; one saved before the move has the old.)
+---@param key string the item's key in TSM's items table
+---@param savedPath string|nil
+---@return string|nil
+local function ShownPath(key, savedPath)
+  if not savedPath then return nil end
+  local move = M.db.global.pending[key]
+  return TSM.MovedPath(savedPath, M.db.global.groupMoves, move and move.rev or 0)
 end
 
 -- ============================================================================
@@ -106,7 +132,7 @@ function M.NewGroup(name, parent)
   -- (TSM's own separator can't be part of a name: it would be read as another level)
   if #TSM.GroupLevels(path) ~= #levels then return nil, "A group's name can't have a ` in it." end
   if TSM.GroupExists(path, true) then return nil, ("There's already a group %s."):format(M.FormatPath(path)) end
-  M.db.global.newGroups[path] = true
+  M.db.global.newGroups[path] = #M.db.global.groupMoves -- (its path is in the names the moves so far gave)
   WaitingChanged()
   return path
 end
@@ -118,12 +144,91 @@ function M.NewGroupCount()
   return count
 end
 
--- Writes the waiting groups into TSM's saved groups (the reload or logout is under way: TSM loads them next)
-local function WriteNewGroups()
-  for path in pairs(M.db.global.newGroups) do
-    local ok, why = TSM.CreateGroup(path)
-    if not ok then M:Print(("Couldn't make the group %s: %s"):format(M.FormatPath(path), tostring(why))) end
+-- Moves a group, and everything in it, inside another group (or to the top level, toParent = ""). It waits for
+-- the reload like every other change: the Suite shows it right away (the core knows: TSM.SetWaitingGroupMoves),
+-- TSM gets it as the UI reloads or the game closes. Returns the group's new path, or nil + why not.
+---@param from string the group's path as shown now
+---@param toParent string the group it goes inside, "" for the top level
+---@return string|nil path, string|nil why
+function M.MoveGroup(from, toParent)
+  if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
+    return nil, "That group isn't there any more."
   end
+  if type(toParent) ~= "string" or (toParent ~= "" and not TSM.GroupExists(toParent)) then
+    return nil, "The group it was going into isn't there any more."
+  end
+  if toParent == from or toParent:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then
+    return nil, "A group can't go inside itself."
+  end
+  if toParent == TSM.ParentGroup(from) then return nil, "It's already there." end
+  local levels = TSM.GroupLevels(from)
+  local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
+  if TSM.GroupExists(path, true) then
+    return nil, ("There's already a group %s there."):format(M.FormatPath(path))
+  end
+  local moves = M.db.global.groupMoves
+  moves[#moves + 1] = { from = from, to = path }
+  WaitingChanged()
+  return path
+end
+
+-- The group moves the last reload wrote, undone: the same moves the other way round, last one first, waiting
+-- like any other. Returns how many, or nil + why not.
+---@return number|nil count, string|nil why
+function M.UndoLastMoves()
+  local last = M.db.global.lastMoves
+  if #last == 0 then return nil, "There are no group moves to undo." end
+  local count = 0
+  for index = #last, 1, -1 do
+    local move = last[index]
+    local path, why = M.MoveGroup(move.to, TSM.ParentGroup(move.from))
+    if not path then
+      return count > 0 and count or nil, ("Couldn't undo moving %s: %s"):format(M.FormatPath(move.from), why)
+    end
+    M.db.global.groupMoves[#M.db.global.groupMoves].undo = true
+    count = count + 1
+  end
+  return count
+end
+
+-- Whether the sidebar has group moves to offer to undo
+function M.CanUndoMoves()
+  return #M.db.global.lastMoves > 0
+end
+
+-- Writes what's waiting into TSM's saved groups (the reload or logout is under way: TSM loads them next), in
+-- the order it happened: the groups made when there were no moves yet, the first move, the groups made after
+-- it, the next move... An item put in a group after a move already has its new path, so that move leaves it.
+-- A change that doesn't fit is said in chat and skipped; the rest goes on. The moves written are kept for Undo.
+local function WriteGroupChanges()
+  local global = M.db.global
+  local moves, written, wroteUndo = global.groupMoves, {}, false
+  local function WriteNewGroupsMadeAt(rev)
+    local paths = {}
+    for path, madeAt in pairs(global.newGroups) do
+      if (tonumber(madeAt) or 0) == rev then paths[#paths + 1] = path end
+    end
+    table.sort(paths)
+    for _, path in ipairs(paths) do
+      local ok, why = TSM.CreateGroup(path)
+      if not ok then M:Print(("Couldn't make the group %s: %s"):format(M.FormatPath(path), tostring(why))) end
+    end
+  end
+  WriteNewGroupsMadeAt(0)
+  for index, move in ipairs(moves) do
+    local newerThanMove = {}
+    for key, itemMove in pairs(global.pending) do
+      if (itemMove.rev or 0) >= index then newerThanMove[key] = true end
+    end
+    local ok, why = TSM.MoveGroup(move.from, move.to, newerThanMove)
+    if ok then
+      if move.undo then wroteUndo = true else written[#written + 1] = { from = move.from, to = move.to } end
+    else
+      M:Print(("Couldn't move the group %s: %s"):format(M.FormatPath(move.from), tostring(why)))
+    end
+    WriteNewGroupsMadeAt(index)
+  end
+  if #moves > 0 then global.lastMoves = wroteUndo and {} or written end
 end
 
 -- ============================================================================
@@ -165,7 +270,7 @@ function M.CurrentGroup(itemString)
   local items = M.ItemsTable()
   if not items then return TSM.GroupPath(itemString) end
   local key = M.StoredKey(itemString, items)
-  return key and items[key] or nil
+  return key and ShownPath(key, items[key]) or nil
 end
 
 -- "Sell > Mats" from "Sell`Mats"
@@ -205,9 +310,14 @@ function M.PendingCount()
   return count
 end
 
--- Everything waiting for a reload: the moves, and the new groups
+-- How many group moves are waiting for the reload
+function M.GroupMoveCount()
+  return #M.db.global.groupMoves
+end
+
+-- Everything waiting for a reload: the moves, the new groups and the group moves
 function M.WaitingCount()
-  return M.PendingCount() + M.NewGroupCount()
+  return M.PendingCount() + M.NewGroupCount() + M.GroupMoveCount()
 end
 
 -- The waiting move for an item, or nil
@@ -249,16 +359,21 @@ function M.Assign(itemString, path, link)
     if not path then return false end -- not grouped, nothing to take out
     key = M.NewKey(itemString)
   end
-  if groupBefore == path then return false end
+  -- (compared as shown: a group a waiting move renamed is the same group under either name)
+  if ShownPath(key, groupBefore) == path then return false end
   items[key] = path
   -- Remember where it was before this session's first move, so moving it back cancels the move
-  local pending = M.db.global.pending
+  local global = M.db.global
+  local pending = global.pending
   local originalGroup = pending[key] and pending[key].from
   if originalGroup == nil then originalGroup = groupBefore or false end
-  if originalGroup == (path or false) then
+  local originalNow = originalGroup and TSM.MovedPath(originalGroup, global.groupMoves, 0) or false
+  if originalNow == (path or false) then
+    items[key] = originalGroup or nil -- (back to exactly what TSM has: a group move still waiting renames it)
     pending[key] = nil
   else
-    pending[key] = { to = path or false, from = originalGroup, link = link }
+    -- rev: how many group moves are waiting now, so `path` is read in the names they gave by then
+    pending[key] = { to = path or false, from = originalGroup, link = link, rev = #global.groupMoves }
   end
   WaitingChanged()
   return true
@@ -304,6 +419,7 @@ function M.CancelPending()
   end
   M.db.global.pending = {}
   M.db.global.newGroups = {} -- (never written to TSM yet: they're just gone)
+  M.db.global.groupMoves = {} -- (the same: TSM never heard of them)
   WaitingChanged()
   return undone
 end
@@ -360,11 +476,14 @@ function M:OnEnable()
   -- New groups from the last session were written to TSM as it ended, and TSM has loaded them by now. This
   -- session's are written the same way, as the UI reloads or the game closes.
   M.db.global.newGroups = {}
-  M:RegisterEvent("PLAYER_LOGOUT", WriteNewGroups, "making your new TSM groups")
+  M:RegisterEvent("PLAYER_LOGOUT", WriteGroupChanges, "making your new TSM groups and moving your groups")
+  local groupMoves = M.db.global.groupMoves
+  M.db.global.groupMoves = {} -- (the same for the group moves: TSM has them now)
   if next(M.db.global.pending) then
     -- The moves from before the reload / logout aren't waiting any more (TSM loads them as it starts), so the
     -- waiting-moves bar never comes back with them. TSM loads its groups during login; give it a moment,
-    -- then say what it picked up.
+    -- then say what it picked up. (A group a group move renamed is in the group it was moved to now.)
+    for _, move in pairs(M.db.global.pending) do move.to = TSM.MovedPath(move.to, groupMoves, move.rev or 0) end
     M.toVerify, M.db.global.pending = M.db.global.pending, {}
     WaitingChanged()
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
