@@ -858,9 +858,23 @@ local SAME_SPOT_SECONDS = 1
 local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
 local Now = Core.Now
 
+-- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
+-- game's auto-compare setting). They hang off the normal tooltip, which is invisible under our box, so they'd
+-- float somewhere off by themselves: while our box is up they're invisible too (alpha only). Their anchors are
+-- never touched: the game anchors the pair to each other and to the tooltip, and the one time we moved them
+-- it refused its own next placement ("anchor family connection", bundle 1 step 18).
+local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+
+local function SetCompareTooltipsAlpha(alpha)
+  for _, name in ipairs(COMPARE_TOOLTIPS) do
+    local compareTooltip = _G[name]
+    if type(compareTooltip) == "table" and compareTooltip.SetAlpha then compareTooltip:SetAlpha(alpha) end
+  end
+end
+
 -- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen). focus.isPinned says
--- it hangs off the screen alone, not off the item or the normal tooltip: only then can the compare tooltips
--- hang off it (anything else could loop back to them, which the game refuses: "anchor family connection").
+-- it hangs off the screen alone, not off the item or the normal tooltip, so nothing the game anchors can
+-- loop back to it.
 local function PinFocus()
   local x, y = focus.GetLeft and tonumber(focus:GetLeft()), focus.GetBottom and tonumber(focus:GetBottom())
   if not (x and y) then return end
@@ -927,58 +941,7 @@ local function ShowFocus(link, isBound)
   if lastPlacement then lastPlacement.at = Now() end
   focus:Show()
   GameTooltip:SetAlpha(0)
-  M.PlaceCompareTooltips()
-end
-
--- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
--- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits
--- somewhere else, so while our box is up they line up against it instead: on its side away from the item,
--- along the same edge. The game re-places them whenever the tooltip refreshes, so this runs every frame the
--- box is up.
-local COMPARE_GAP = 2
-local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
-local placingCompareTooltips = false -- (our own SetPoint calls don't re-trigger the hook below)
-local hookedCompareTooltips = {}
-
--- The game places them again on every tooltip refresh. Hooked into their own SetPoint, ours runs right after
--- the game's, in the same frame, so they never show at the game's spot (no flicker between the two).
-local function HookCompareTooltip(compareTooltip)
-  if hookedCompareTooltips[compareTooltip] or not hooksecurefunc then return end
-  hookedCompareTooltips[compareTooltip] = true
-  hooksecurefunc(compareTooltip, "SetPoint",
-    Core.Guard(M, "lining the compare tooltips up with the group box", function()
-      if not placingCompareTooltips and focus and focus:IsShown() then M.PlaceCompareTooltips() end
-    end))
-end
-
-function M.PlaceCompareTooltips()
-  -- (not pinned yet: they stay where the game put them this time; the next refresh tries again)
-  if not (focus and focus:IsShown() and focus.isPinned) then return end
-  local itemCorner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
-  local sharedEdge = itemCorner:find("TOP") and "TOP" or "BOTTOM" -- they line up along the box's top or bottom
-  local awaySide = itemCorner:find("RIGHT") and "LEFT" or "RIGHT" -- the box's side facing away from the item
-  local towardSide = awaySide == "LEFT" and "RIGHT" or "LEFT"
-  -- Each one hangs off our box only (the second one further out by the first one's width), never off the
-  -- other tooltip: the game anchors the pair to each other, so chaining ours would make a loop.
-  local distance = COMPARE_GAP -- how far out from the box the next one starts
-  placingCompareTooltips = true
-  for _, name in ipairs(COMPARE_TOOLTIPS) do
-    local compareTooltip = _G[name]
-    if type(compareTooltip) == "table" and compareTooltip.IsShown and compareTooltip:IsShown() then
-      HookCompareTooltip(compareTooltip)
-      -- (where it was, in case the game refuses the new spot: another addon may hang frames off it too)
-      local point, relativeTo, relativePoint, offsetX, offsetY = compareTooltip:GetPoint(1)
-      compareTooltip:ClearAllPoints()
-      local placed = pcall(compareTooltip.SetPoint, compareTooltip, sharedEdge .. towardSide, focus,
-        sharedEdge .. awaySide, awaySide == "LEFT" and -distance or distance, 0)
-      if not placed and point then
-        compareTooltip:ClearAllPoints()
-        pcall(compareTooltip.SetPoint, compareTooltip, point, relativeTo, relativePoint, offsetX, offsetY)
-      end
-      distance = distance + (tonumber(compareTooltip.GetWidth and compareTooltip:GetWidth()) or 0) + COMPARE_GAP
-    end
-  end
-  placingCompareTooltips = false
+  SetCompareTooltipsAlpha(0)
 end
 
 function M.HideFocus()
@@ -986,6 +949,7 @@ function M.HideFocus()
   if lastPlacement then lastPlacement.at = Now() end -- (the same item back right away goes in the same spot)
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
+  SetCompareTooltipsAlpha(1)
 end
 
 function M.IsFocusShown()
@@ -1033,7 +997,7 @@ local function FocusOnUpdate()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   else
     if GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
-    M.PlaceCompareTooltips()
+    SetCompareTooltipsAlpha(0) -- (they come and go with the game's own refreshes)
   end
 end
 M.FocusOnUpdate = FocusOnUpdate
@@ -1090,6 +1054,16 @@ function M.EnableUI()
     end)
     GameTooltip:HookScript("OnShow", keepHidden)
     GameTooltip:HookScript("OnUpdate", keepHidden)
+    -- (the compare tooltips the same way, by their OnShow only: it never touches their anchors)
+    local keepCompareHidden = Core.Guard(M, "keeping the compare tooltips hidden", function()
+      if focusLink and focus and focus:IsShown() then SetCompareTooltipsAlpha(0) end
+    end)
+    for _, name in ipairs(COMPARE_TOOLTIPS) do
+      local compareTooltip = _G[name]
+      if type(compareTooltip) == "table" and compareTooltip.HookScript then
+        compareTooltip:HookScript("OnShow", keepCompareHidden)
+      end
+    end
   end
   M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for its keys")
 end
