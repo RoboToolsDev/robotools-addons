@@ -131,7 +131,8 @@ function M.CreateOptions()
     items = function()
       local items = {}
       for _, row in ipairs(M.LayoutRows()) do
-        local note = row.group
+        -- (what the row is tied to: its TSM group, or what a built-in one shows)
+        local note = row.group and ("TSM group: " .. row.group) or M.BUILT_IN_NOTES[row.key]
         if row.missing then
           note = "TSM group not found: " .. row.group
         elseif row.empty then
@@ -143,9 +144,10 @@ function M.CreateOptions()
         elseif row.builtIn then
           removeTip = REMOVE_TIPS.builtIn
         end
+        -- (every row can be renamed; Full Inventory is the one that can't be removed)
         items[#items + 1] = { key = row.key, label = row.label, note = note, bad = row.missing,
           depth = row.container and 1 or 0, holds = row.kind == "container", top = row.kind == "all",
-          fixed = row.kind == "all", plain = row.builtIn, removeTip = removeTip }
+          keep = row.kind == "all", removeTip = removeTip }
       end
       return items
     end,
