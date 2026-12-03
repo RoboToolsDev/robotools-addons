@@ -1,4 +1,9 @@
-# Publishes a release to CurseForge when a version tag (v1.2.3) is pushed. Nothing else triggers it.
+# Publishes to CurseForge when a version tag is pushed. Nothing else triggers it.
+#   v1.2.3        a release: the newest CHANGELOG.md entry is its notes
+#   v1.2.4-alpha  a test build from dev for friends (CurseForge's Alpha channel; the packager marks any tag
+#                 with "alpha" in it as Alpha, so Release-channel players never get it). Each alpha takes the
+#                 next patch number; the release then ships as the last alpha's number. Its notes are the
+#                 tag's message: git tag -a v1.2.4-alpha -F notes.md
 # CurseForge only: no GitHub release, no other sites. Needs the repo secret CF_API_TOKEN.
 name: Release to CurseForge
 
@@ -6,6 +11,7 @@ on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha"
 
 permissions:
   contents: read
@@ -18,9 +24,33 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The release notes are the newest entry in CHANGELOG.md (from its first "## " heading to the next).
-      - name: Cut the release notes from CHANGELOG.md
-        run: awk '/^## /{n++} n==1' CHANGELOG.md > RELEASE_NOTES.md
+      # A release's notes are the newest entry in CHANGELOG.md (from its first "## " heading to the next).
+      # An alpha's are the message of its tag (an annotated tag, written like the CHANGELOG), or, for a tag with
+      # no message, the commits since the last release. The packaged TOC gets the alpha's version, so
+      # /robotools errors names the build a tester is on. (The TOC in git keeps the release version.)
+      - name: Release notes and version
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *-alpha ]]; then
+            # (the tag itself, so its message is there even if the checkout made a plain one of it)
+            git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+            notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+            last_release=$(git describe --tags --abbrev=0 --exclude='*-alpha*' --exclude='*-working' HEAD)
+            {
+              echo "## $GITHUB_REF_NAME (alpha test build)"
+              echo
+              echo "Test build from dev for friends helping test. Expect bugs; send /robotools errors with any report."
+              echo
+              if [ -n "$notes" ]; then
+                echo "$notes"
+              else
+                echo "Changes since $last_release:"
+                git log --no-merges --format='- %s' "$last_release"..HEAD
+              fi
+            } > RELEASE_NOTES.md
+            sed -i "s/^## Version: .*/## Version: ${GITHUB_REF_NAME#v}/" RoboTools_TSMSuite/RoboTools_TSMSuite.toc
+          else
+            awk '/^## /{n++} n==1' CHANGELOG.md > RELEASE_NOTES.md
+          fi
 
       # -g forever: list the file under WoW Forever only. The TOC's Interface line names other clients too,
       # and without this the packager would list every one of them.

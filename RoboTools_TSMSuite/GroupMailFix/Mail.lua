@@ -15,7 +15,9 @@ M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCE
 local GetNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
 local PickupItem = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
 
-local function GetSlotInfo(bag, slot)
+-- What a bag slot holds: its link, whether it's locked, whether it's soulbound, its stack size (nothing when
+-- it's empty)
+local function SlotInfo(bag, slot)
   if C_Container and C_Container.GetContainerItemInfo then
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if info then return info.hyperlink, info.isLocked, info.isBound, info.stackCount end
@@ -34,19 +36,20 @@ local function PassesGroupRules(itemString, profile)
     return true
   end
   for _, level in ipairs(TSM.GroupLevels(path)) do
-    for _, dnm in ipairs(profile.dnmGroups) do
-      if level == dnm then return false, "dnm", dnm end
+    for _, doNotMailGroup in ipairs(profile.dnmGroups) do
+      if level == doNotMailGroup then return false, "dnm", doNotMailGroup end
     end
   end
   return true
 end
 
 local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
+local BIND_TYPE_RETURN = 14 -- the game's GetItemInfo gives an item's bind type as its 14th return
 
--- Bind on Equip (from the item's info, which the client has for anything in your bags)
+-- Bind on Equip, "BoE" (from the item's info, which the client has for anything in your bags)
 local function IsBoE(link)
-  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  return info ~= nil and select(14, info(link)) == BIND_ON_EQUIP
+  local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  return getItemInfo ~= nil and select(BIND_TYPE_RETURN, getItemInfo(link)) == BIND_ON_EQUIP
 end
 
 local function IsFlagged(itemString, flag)
@@ -69,8 +72,10 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
--- Every unbound, unlocked bag slot that a mail flag or the vendor flag marks, in one pass over the bags:
---   { bag, slot, link, count, item, flagged = { ah = true, ... }, kinds = { "AH", ... }, why, group, boe }
+-- Every unbound, unlocked bag slot that a mail flag or the vendor flag marks, in one pass over the bags.
+-- One entry per stack:
+--   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true, ... } (the kinds whose flag
+--     marks it), kinds = { "AH", ... } (their labels), why, group, boe }
 --   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
 --   flags), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
@@ -81,30 +86,35 @@ function M.Scan()
   local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
     for slot = 1, (GetNumSlots(bag) or 0) do
-      local link, locked, bound, count = GetSlotInfo(bag, slot)
+      local link, locked, bound, count = SlotInfo(bag, slot)
       if link and not bound then
         local itemString = TSM.ItemString(link)
         if itemString then
           seen[itemString] = true
           if not locked then
+            -- What the flags say, then the core's rule (Core.Item.Suggestions): a DE flag on something that
+            -- can't be disenchanted (an enchanting mat) means the AH tab, the Banker's
+            local raw = { vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag) }
+            for _, kind in ipairs(M.KINDS) do raw[kind.key] = IsFlagged(itemString, flags[kind.key]) end
+            local says = Item.Suggestions(raw, itemString, false) -- (bound items never get here)
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
-              if IsFlagged(itemString, flags[kind.key]) then
+              if says[kind.key] then
                 flagged[kind.key] = true
                 kinds[#kinds + 1] = kind.label
               end
             end
-            local vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag)
-            if vendor or #kinds > 0 then
+            local toVendor = says.vendor
+            if toVendor or #kinds > 0 then
               local why, group
-              if vendor then
+              if toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
               else -- group rules only checked for flagged items
-                local passes, w, g = PassesGroupRules(itemString, profile)
-                if not passes then why, group = w, g end
+                local passes, reason, matchedGroup = PassesGroupRules(itemString, profile)
+                if not passes then why, group = reason, matchedGroup end
               end
-              entries[#entries + 1] = { bag, slot, link = link, count = count or 1, item = itemString,
-                flagged = flagged, kinds = kinds, why = why, group = group, boe = IsBoE(link) }
+              entries[#entries + 1] = { bag = bag, slot = slot, link = link, count = count or 1,
+                item = itemString, flagged = flagged, kinds = kinds, why = why, group = group, boe = IsBoE(link) }
             end
           end
         end
@@ -120,24 +130,24 @@ end
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {}, vendor = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
-  for _, e in ipairs(entries) do
-    local move = moves[e.item]
-    if e.why then -- held back by the rules, unless moved into a tab with +
+  for _, entry in ipairs(entries) do
+    local move = moves[entry.item]
+    if entry.why then -- held back by the rules, unless moved into a tab with +
       local tab = move and view.send[move]
       if tab then
-        tab.additional[#tab.additional + 1] = e
-        tab.all[#tab.all + 1] = e
+        tab.additional[#tab.additional + 1] = entry
+        tab.all[#tab.all + 1] = entry
       else
-        local list = view.ignored[e.why]
-        list[#list + 1] = e
+        local heldSection = view.ignored[entry.why]
+        heldSection[#heldSection + 1] = entry
       end
     elseif move == "ignored" then
-      view.ignored.grouped[#view.ignored.grouped + 1] = e
+      view.ignored.grouped[#view.ignored.grouped + 1] = entry
     else
-      for key in pairs(e.flagged) do
+      for key in pairs(entry.flagged) do
         local tab = view.send[key]
-        tab.grouped[#tab.grouped + 1] = e
-        tab.all[#tab.all + 1] = e
+        tab.grouped[#tab.grouped + 1] = entry
+        tab.all[#tab.all + 1] = entry
       end
     end
   end
@@ -150,9 +160,9 @@ function M.Collect(kind)
   return M.Sort((M.Scan())).send[kind.key].all
 end
 
--- The last full scan, reused by redraws that don't change the bags or the rules (+ / -, tabs,
--- collapsing, the Send button preview). M.Invalidate() = rescan next time: on bag changes,
--- mailbox open, sends, and any settings change. Sending never uses it.
+-- The last full scan, reused by refreshes that don't change the bags or the rules (+ / -, tabs,
+-- collapsing, the Send button preview: M.RefreshFromLastScan). M.Invalidate() = rescan next time: on bag
+-- changes, mailbox open, sends, and any settings change (M.Refresh). Sending never uses it.
 local cached
 
 function M.Invalidate()
@@ -174,17 +184,18 @@ end
 
 -- Stacks of this kind's items sent to Grouped items ignored with -
 function M.HeldCount(view, kind)
-  local n = 0
-  for _, e in ipairs(view.ignored.grouped) do
-    if e.flagged[kind.key] then n = n + 1 end
+  local stacks = 0
+  for _, entry in ipairs(view.ignored.grouped) do
+    if entry.flagged[kind.key] then stacks = stacks + 1 end
   end
-  return n
+  return stacks
 end
 
 -- ============================================================================
 -- Sending
 -- ============================================================================
 
+-- Blizzard's mail window, on its Send Mail tab (its second tab)
 local function ShowSendTab()
   if MailFrameTab_OnClick then
     MailFrameTab_OnClick(nil, 2)
@@ -197,7 +208,7 @@ function M.SendBatch(kind)
   if M.pending then return end
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("No %s alt set in profile \"%s\". /robotools opt to set one."):format(kind.label, M.db:GetProfileName()))
+    M:Print(("No %s set in profile \"%s\". /robotools opt to set one."):format(kind.role, M.db:GetProfileName()))
     return
   end
   if alt:lower() == Core.PlayerFullName():lower() then
@@ -206,24 +217,24 @@ function M.SendBatch(kind)
   end
 
   if MailFrame:IsShown() then ShowSendTab() end -- TSM's mail UI doesn't need Blizzard's Send tab
-  for i = 1, MAX_ATTACH do
-    if GetSendMailItem(i) then
+  for attachSlot = 1, MAX_ATTACH do
+    if GetSendMailItem(attachSlot) then
       M:Print("A mail already has items attached. Send it or clear it first.")
       return
     end
   end
 
-  local list = M.Collect(kind)
-  if #list == 0 then
+  local toSend = M.Collect(kind) -- one entry per stack (see M.Scan)
+  if #toSend == 0 then
     M:Print("Nothing to send for " .. kind.label .. ".")
     return
   end
 
   local attached = 0
-  for i = 1, #list do
+  for _, entry in ipairs(toSend) do
     if attached >= MAX_ATTACH then break end
     ClearCursor()
-    PickupItem(list[i][1], list[i][2])
+    PickupItem(entry.bag, entry.slot)
     ClickSendMailItemButton(attached + 1)
     if CursorHasItem() then
       ClearCursor() -- couldn't be mailed, skip it
@@ -239,26 +250,26 @@ function M.SendBatch(kind)
   SetSendMailMoney(0)
   SetSendMailCOD(0)
   SendMail(alt, "TSM " .. kind.label, "")
-  local left = #list - attached
+  local stacksLeft = #toSend - attached
   M:Print(("Sent %d to %s.%s"):format(attached, alt,
-    left > 0 and (" %d left, click again."):format(left) or ""))
+    stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or ""))
 end
 
--- What the next click mails (its first MAX_ATTACH stacks), one entry per item in bag order:
--- { { link, count = all stacks added up, stacks = how many stacks }, ... }, then how many stacks wait for
--- later clicks
-function M.NextBatch(list)
-  local batch = math.min(#list, MAX_ATTACH)
-  local order, byLink = {}, {}
-  for i = 1, batch do
-    local link = list[i].link
-    local e = byLink[link]
-    if not e then
-      e = { link = link, count = 0, stacks = 0 }
-      byLink[link] = e
-      order[#order + 1] = e
+-- What the next click mails (the first MAX_ATTACH stacks of toSend), one line per item in bag order:
+-- { { link, count = all its stacks added up, stacks = how many stacks }, ... }, then how many stacks wait
+-- for later clicks
+function M.NextBatch(toSend)
+  local batchSize = math.min(#toSend, MAX_ATTACH)
+  local lines, lineByLink = {}, {}
+  for index = 1, batchSize do
+    local entry = toSend[index]
+    local line = lineByLink[entry.link]
+    if not line then
+      line = { link = entry.link, count = 0, stacks = 0 }
+      lineByLink[entry.link] = line
+      lines[#lines + 1] = line
     end
-    e.count, e.stacks = e.count + list[i].count, e.stacks + 1
+    line.count, line.stacks = line.count + entry.count, line.stacks + 1
   end
-  return order, #list - batch
+  return lines, #toSend - batchSize
 end

@@ -23,27 +23,37 @@ Core.Theme = Theme
 -- terms as this addon's own LICENSE file.
 -- ============================================================================
 
-local DEG_TO_RAD = math.pi / 180
+-- An OKLCH color is a lightness, a chroma (how colorful) and a hue (an angle on the color wheel). It turns
+-- into the RGB a screen shows in three steps: OKLCH -> OKLab (the same color on two color axes instead of an
+-- angle) -> linear RGB (light intensity) -> sRGB (what the game takes). The numbers are OKLab's own.
+
+local DEGREES_TO_RADIANS = math.pi / 180
+-- The most chroma a lightness + hue can have and still be a real RGB color ("in gamut") is found by halving
+-- the range GAMUT_ITERATIONS times; a channel may miss 0-1 by GAMUT_EPSILON and still count.
 local GAMUT_EPSILON, GAMUT_ITERATIONS, MAX_CHROMA = 0.0001, 24, 0.5
 
-local function FromLinear(c)
-  if c > 0.0031308 then return 1.055 * (c ^ (1 / 2.4)) - 0.055 end
-  return 12.92 * c
+-- One linear-light channel (0-1) as the sRGB value a screen takes (0-1): the standard sRGB gamma curve
+local function LinearToSRGB(linear)
+  if linear > 0.0031308 then return 1.055 * (linear ^ (1 / 2.4)) - 0.055 end
+  return 12.92 * linear
 end
 
-local function OKLabToLinearRGB(L, A, B)
-  local l = L + 0.3963377774 * A + 0.2158037573 * B
-  local m = L - 0.1055613458 * A - 0.0638541728 * B
-  local s = L - 0.0894841775 * A - 1.2914855480 * B
-  l, m, s = l * l * l, m * m * m, s * s * s
-  return 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+-- OKLab (lightness 0-1, its green-red axis, its blue-yellow axis) -> linear r, g, b. `long`, `medium` and
+-- `short` are the eye's three cone responses, which OKLab is defined through.
+local function OKLabToLinearRGB(lightness, greenRed, blueYellow)
+  local long = lightness + 0.3963377774 * greenRed + 0.2158037573 * blueYellow
+  local medium = lightness - 0.1055613458 * greenRed - 0.0638541728 * blueYellow
+  local short = lightness - 0.0894841775 * greenRed - 1.2914855480 * blueYellow
+  long, medium, short = long * long * long, medium * medium * medium, short * short * short
+  return 4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
+    -1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
+    -0.0041960863 * long - 0.7034186147 * medium + 1.7076147010 * short
 end
 
-local function LCHToLinearRGB(l, c, h)
-  local hrad = h * DEG_TO_RAD
-  return OKLabToLinearRGB(l, c * math.cos(hrad), c * math.sin(hrad))
+-- OKLCH (lightness 0-1, chroma, hue in degrees) -> linear r, g, b
+local function LCHToLinearRGB(lightness, chroma, hue)
+  local hueRadians = hue * DEGREES_TO_RADIANS
+  return OKLabToLinearRGB(lightness, chroma * math.cos(hueRadians), chroma * math.sin(hueRadians))
 end
 
 local function InGamut(r, g, b)
@@ -51,36 +61,41 @@ local function InGamut(r, g, b)
     and b >= -GAMUT_EPSILON and b <= 1 + GAMUT_EPSILON
 end
 
-local function MaxChroma(l, h)
-  if l <= 0 or l >= 100 then return 0 end
+-- The most chroma a lightness (0-100) and hue can have and still be a real RGB color
+local function MaxChroma(lightness, hue)
+  if lightness <= 0 or lightness >= 100 then return 0 end
   local low, high = 0, MAX_CHROMA
   for _ = 1, GAMUT_ITERATIONS do
-    local mid = (low + high) / 2
-    if InGamut(LCHToLinearRGB(l / 100, mid, h)) then low = mid else high = mid end
+    local middle = (low + high) / 2
+    if InGamut(LCHToLinearRGB(lightness / 100, middle, hue)) then low = middle else high = middle end
   end
   return low
 end
 
-local function Channel(v)
-  return math.floor(FromLinear(math.min(math.max(v, 0), 1)) * 255 + 0.5)
+-- One linear channel as a whole number from 0 to 255
+local function LinearToByte(linear)
+  return math.floor(LinearToSRGB(math.min(math.max(linear, 0), 1)) * 255 + 0.5)
 end
 
 -- Lightness 0-100, chroma, hue in degrees -> r, g, b from 0 to 255 (chroma capped to the RGB gamut)
----@param l number
----@param c number
----@param h number
+---@param lightness number
+---@param chroma number
+---@param hue number
 ---@return number r, number g, number b
-function Theme.ToRGB(l, c, h)
-  if l <= 0 then return 0, 0, 0 end
-  if l >= 100 then return 255, 255, 255 end
-  c = math.min(c, MaxChroma(l, h))
-  local r, g, b = LCHToLinearRGB(l / 100, c, h)
-  return Channel(r), Channel(g), Channel(b)
+function Theme.ToRGB(lightness, chroma, hue)
+  if lightness <= 0 then return 0, 0, 0 end
+  if lightness >= 100 then return 255, 255, 255 end
+  chroma = math.min(chroma, MaxChroma(lightness, hue))
+  local r, g, b = LCHToLinearRGB(lightness / 100, chroma, hue)
+  return LinearToByte(r), LinearToByte(g), LinearToByte(b)
 end
 
 -- ============================================================================
 -- TSM's themes and the roles we use
 -- ============================================================================
+
+-- A ramp is { hue, chroma }, the way TSM saves a Custom theme's: these name the two positions
+local HUE, CHROMA = 1, 2
 
 -- Hue and chroma of each built-in theme's ramps (TSM's ThemeColorSets.lua)
 local THEMES = {
@@ -93,17 +108,17 @@ local THEMES = {
 Theme.THEMES = THEMES
 local ACCENT = { 94.2, 0.168 } -- TSM's gold, the same in every theme
 
--- Our roles -> TSM's color token (ramp, lightness step)
----@alias RoboTools.ColorRole "bg"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
+-- Our roles -> TSM's color token: which ramp it's on (a theme ramp's name, or ACCENT itself) and how light
+---@alias RoboTools.ColorRole "background"|"box"|"boxHigh"|"border"|"outline"|"text"|"textDim"|"accent"
 local ROLES = {
-  bg = { "neutral", 18 },      -- surface/main: window background
-  box = { "neutral", 22 },     -- container/low: tabs, buttons
-  boxHigh = { "neutral", 30 }, -- container/high: the open tab, a hovered button
-  border = { "neutral", 40 },  -- outline/variant
-  outline = { "neutral", 70 }, -- outline/main: scrollbar thumbs
-  text = { "neutral", 96 },    -- on/surface
-  textDim = { "neutral", 80 }, -- on/surface/low
-  accent = { ACCENT, 80 },     -- accent/main
+  background = { ramp = "neutral", lightness = 18 }, -- surface/main: window background
+  box = { ramp = "neutral", lightness = 22 },     -- container/low: tabs, buttons
+  boxHigh = { ramp = "neutral", lightness = 30 }, -- container/high: the open tab, a hovered button
+  border = { ramp = "neutral", lightness = 40 },  -- outline/variant
+  outline = { ramp = "neutral", lightness = 70 }, -- outline/main: scrollbar thumbs
+  text = { ramp = "neutral", lightness = 96 },    -- on/surface
+  textDim = { ramp = "neutral", lightness = 80 }, -- on/surface/low
+  accent = { ramp = ACCENT, lightness = 80 },     -- accent/main
 }
 
 -- TSM's green and red (positive/main, error/main): built from its shared ramps, so they're the same in
@@ -111,36 +126,40 @@ local ROLES = {
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
 
--- TSM's auction percent colors (its Theme AUCTION_PCT_COLORS), the same in every theme: a percent under the
--- first number gets that r, g, b (0-255). Blue, green, yellow, orange, red.
-Theme.AUCTION_PCT = {
-  { 50, 32, 118, 247 }, { 80, 79, 247, 32 }, { 110, 225, 247, 32 }, { 135, 247, 122, 32 }, { math.huge, 247, 45, 32 },
+-- TSM's auction percent colors (its Theme AUCTION_PCT_COLORS), the same in every theme: a percent under
+-- `below` gets that color (r, g, b from 0 to 255). Blue, green, yellow, orange, red.
+local AUCTION_PERCENT_BANDS = {
+  { below = 50, 32, 118, 247 }, { below = 80, 79, 247, 32 }, { below = 110, 225, 247, 32 },
+  { below = 135, 247, 122, 32 }, { below = math.huge, 247, 45, 32 },
 }
 
-local function PercentBand(pct)
-  for _, band in ipairs(Theme.AUCTION_PCT) do
-    if pct < band[1] then return band end
+-- r, g, b (0-255) of the band a percent falls in
+local function PercentBytes(percent)
+  for _, band in ipairs(AUCTION_PERCENT_BANDS) do
+    if percent < band.below then return band[1], band[2], band[3] end
   end
 end
 
 -- r, g, b (0-1) for a percent, in TSM's auction percent colors
----@param pct number
+---@param percent number
 ---@return number r, number g, number b
-function Theme.PercentColor(pct)
-  local band = PercentBand(pct)
-  return band[2] / 255, band[3] / 255, band[4] / 255
+function Theme.PercentColor(percent)
+  local r, g, b = PercentBytes(percent)
+  return r / 255, g / 255, b / 255
 end
 
 -- "|cffRRGGBB" for a percent, in TSM's auction percent colors; close it with "|r"
----@param pct number
+---@param percent number
 ---@return string
-function Theme.PercentCode(pct)
-  local band = PercentBand(pct)
-  return ("|cff%02x%02x%02x"):format(band[2], band[3], band[4])
+function Theme.PercentCode(percent)
+  return ("|cff%02x%02x%02x"):format(PercentBytes(percent))
 end
 
-local function Ramp(v)
-  if type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then return v end
+-- `saved` if it's a usable ramp ({ hue, chroma }, both numbers), else nil
+local function ValidRamp(saved)
+  if type(saved) == "table" and type(saved[HUE]) == "number" and type(saved[CHROMA]) == "number" then
+    return saved
+  end
 end
 
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
@@ -150,32 +169,35 @@ end
 function Theme.TSMTheme()
   local key = Core.TSM.Global("theme")
   if key == "custom" then
-    local c = Core.TSM.Global("customTheme")
-    if type(c) ~= "table" then c = {} end
-    local d = THEMES.default
-    return { neutral = Ramp(c.surface) or d.neutral, primary = Ramp(c.primary) or d.primary,
-      secondary = Ramp(c.secondary) or d.secondary }, "custom"
+    local custom = Core.TSM.Global("customTheme")
+    if type(custom) ~= "table" then custom = {} end
+    local fallback = THEMES.default
+    -- (TSM calls the Custom theme's neutral ramp "surface")
+    return { neutral = ValidRamp(custom.surface) or fallback.neutral,
+      primary = ValidRamp(custom.primary) or fallback.primary,
+      secondary = ValidRamp(custom.secondary) or fallback.secondary }, "custom"
   end
   if type(key) == "string" and THEMES[key] then return THEMES[key], key end
   return THEMES.default, "default"
 end
 
-local palette, paletteSig
+-- The palette is only rebuilt when the theme's ramps change: paletteSignature = the ramps it was built from
+local palette, paletteSignature
 
 -- { role = { r, g, b } (0-1) } for the active TSM theme
 ---@return table<RoboTools.ColorRole, number[]>
 function Theme.Palette()
   local ramps = Theme.TSMTheme()
-  local sig = table.concat({ ramps.neutral[1], ramps.neutral[2], ramps.primary[1], ramps.primary[2],
-    ramps.secondary[1], ramps.secondary[2] }, ",")
-  if sig ~= paletteSig then
+  local signature = table.concat({ ramps.neutral[HUE], ramps.neutral[CHROMA], ramps.primary[HUE],
+    ramps.primary[CHROMA], ramps.secondary[HUE], ramps.secondary[CHROMA] }, ",")
+  if signature ~= paletteSignature then
     palette = {}
-    for role, spec in pairs(ROLES) do
-      local ramp = type(spec[1]) == "table" and spec[1] or ramps[spec[1]]
-      local r, g, b = Theme.ToRGB(spec[2], ramp[2], ramp[1])
+    for role, token in pairs(ROLES) do
+      local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
+      local r, g, b = Theme.ToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
       palette[role] = { r / 255, g / 255, b / 255 }
     end
-    paletteSig = sig
+    paletteSignature = signature
   end
   return palette
 end
@@ -184,8 +206,8 @@ end
 ---@param role RoboTools.ColorRole
 ---@return number r, number g, number b
 function Theme.Color(role)
-  local c = Theme.Palette()[role]
-  return c[1], c[2], c[3]
+  local color = Theme.Palette()[role]
+  return color[1], color[2], color[3]
 end
 
 -- r, g, b (0-1) for a role, or "positive" / "negative" (TSM's green / red, the same in every theme)
@@ -193,19 +215,27 @@ end
 ---@return number r, number g, number b
 function Theme.RGB(role)
   if role == "positive" or role == "negative" then
-    local c = role == "positive" and Theme.POSITIVE or Theme.NEGATIVE
-    return c[1] / 255, c[2] / 255, c[3] / 255
+    local bytes = role == "positive" and Theme.POSITIVE or Theme.NEGATIVE
+    return bytes[1] / 255, bytes[2] / 255, bytes[3] / 255
   end
   return Theme.Color(role)
+end
+
+-- "|cffRRGGBB" for r, g, b from 0 to 1 (the one place a color becomes a text color code); close it with "|r"
+---@param r number
+---@param g number
+---@param b number
+---@return string
+function Theme.HexCode(r, g, b)
+  local function ToByte(channel) return math.max(0, math.min(255, math.floor(channel * 255 + 0.5))) end
+  return ("|cff%02x%02x%02x"):format(ToByte(r), ToByte(g), ToByte(b))
 end
 
 -- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"
 ---@param role RoboTools.ColorRole|"positive"|"negative"
 ---@return string
 function Theme.Code(role)
-  local r, g, b = Theme.RGB(role)
-  local function Byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))) end
-  return ("|cff%02x%02x%02x"):format(Byte(r), Byte(g), Byte(b))
+  return Theme.HexCode(Theme.RGB(role))
 end
 
 -- ============================================================================
@@ -236,77 +266,86 @@ Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
 -- ============================================================================
 
 local FONT_DIR = Theme.MEDIA .. "Fonts\\"
--- role -> TSM font file and size (TSM's text style), its color role, then the Blizzard font used if TSM's
--- file can't be loaded
+local SEMIBOLD = "Montserrat\\Montserrat-SemiBold.ttf"
+local MEDIUM = "Montserrat\\Montserrat-Medium.ttf"
+local EXTRABOLD = "Montserrat\\Montserrat-ExtraBold.ttf"
+local NUMBERS = "Roboto\\Roboto-Medium.ttf"
+-- role -> TSM's font file and size (TSM's name for that text style in the comment), the color role it's
+-- drawn in, and the Blizzard font used if TSM's file can't be loaded
 ---@alias RoboTools.TextRole "title"|"header"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
 local TEXT_ROLES = {
-  title = { "Montserrat\\Montserrat-SemiBold.ttf", 13, "text", "GameFontNormal" },        -- body/medium/small
-  header = { "Montserrat\\Montserrat-SemiBold.ttf", 11, "accent", "GameFontNormalSmall" }, -- body/medium/x-small
-  text = { "Montserrat\\Montserrat-Medium.ttf", 11, "text", "GameFontHighlightSmall" },     -- body/regular/x-small
-  dim = { "Montserrat\\Montserrat-Medium.ttf", 11, "textDim", "GameFontDisableSmall" },
-  windowName = { "Montserrat\\Montserrat-ExtraBold.ttf", 13, "textDim", "GameFontNormal" }, -- a window's name (bags)
-  number = { "Roboto\\Roboto-Medium.ttf", 11, "textDim", "GameFontHighlightSmall" },        -- numeric/regular/x-small
-  glyph = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "text", "GameFontNormalLarge" },  -- the < / > collapse button
-  action = { "Montserrat\\Montserrat-ExtraBold.ttf", 16, "accent", "GameFontNormalLarge" }, -- a row's + / - button
+  -- body/medium/small
+  title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },
+  -- body/medium/x-small
+  header = { file = SEMIBOLD, size = 11, color = "accent", fallback = "GameFontNormalSmall" },
+  -- body/regular/x-small
+  text = { file = MEDIUM, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
+  dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
+  -- a window's name (the bags)
+  windowName = { file = EXTRABOLD, size = 13, color = "textDim", fallback = "GameFontNormal" },
+  -- numeric/regular/x-small
+  number = { file = NUMBERS, size = 11, color = "textDim", fallback = "GameFontHighlightSmall" },
+  -- the < / > collapse button
+  glyph = { file = EXTRABOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
+  -- a row's + / - button
+  action = { file = EXTRABOLD, size = 16, color = "accent", fallback = "GameFontNormalLarge" },
 }
-Theme.TEXT_ROLES = TEXT_ROLES
 
-local fonts = {} -- role -> our font object, or false if TSM's file couldn't be loaded
+local loadedFonts = {} -- role -> our font object, or false if TSM's file couldn't be loaded
 
 local function TSMFont(role)
-  if fonts[role] == nil then
-    local spec = TEXT_ROLES[role]
-    local f = CreateFont and CreateFont("RoboToolsFont_" .. role)
-    local ok = false
-    if f then
-      ok = f:SetFont(FONT_DIR .. spec[1], spec[2], "") ~= false and f:GetFont() ~= nil
+  if loadedFonts[role] == nil then
+    local style = TEXT_ROLES[role]
+    local font = CreateFont and CreateFont("RoboToolsFont_" .. role)
+    local loaded = false
+    if font then
+      loaded = font:SetFont(FONT_DIR .. style.file, style.size, "") ~= false and font:GetFont() ~= nil
     end
-    fonts[role] = ok and f or false
+    loadedFonts[role] = loaded and font or false
   end
-  return fonts[role] or nil
+  return loadedFonts[role] or nil
 end
 
 -- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded
 ---@param role RoboTools.TextRole
 ---@return Font
 function Theme.Font(role)
-  return TSMFont(role) or _G[TEXT_ROLES[role][4]]
+  return TSMFont(role) or _G[TEXT_ROLES[role].fallback]
 end
 
 -- ============================================================================
 -- Styling + refresh
 -- ============================================================================
 
-local texts = setmetatable({}, { __mode = "k" }) -- FontString -> role
-local refreshers = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
+local styledTexts = setmetatable({}, { __mode = "k" }) -- FontString -> the role it's styled for
+local refreshCallbacks = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
 Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/UI.lua fills it)
 
-local function ApplyText(fs, role)
-  local spec = TEXT_ROLES[role]
+local function ApplyText(fontString, role)
   local font = Theme.Font(role)
-  if font then fs:SetFontObject(font) end
-  fs:SetTextColor(Theme.Color(spec[3]))
+  if font then fontString:SetFontObject(font) end
+  fontString:SetTextColor(Theme.Color(TEXT_ROLES[role].color))
 end
 
 -- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh
----@param fs FontString
+---@param fontString FontString
 ---@param role RoboTools.TextRole
----@return FontString fs
-function Theme.Text(fs, role)
-  texts[fs] = role
-  ApplyText(fs, role)
-  return fs
+---@return FontString fontString
+function Theme.Text(fontString, role)
+  styledTexts[fontString] = role
+  ApplyText(fontString, role)
+  return fontString
 end
 
 -- Runs fn after every Theme.Refresh, for anything that paints its own colors
 ---@param fn fun()
 function Theme.OnRefresh(fn)
-  refreshers[#refreshers + 1] = fn
+  refreshCallbacks[#refreshCallbacks + 1] = fn
 end
 
 -- Re-applies the current theme to everything styled (cheap; a few dozen font strings and frames)
 function Theme.Refresh()
-  for fs, role in pairs(texts) do ApplyText(fs, role) end
+  for fontString, role in pairs(styledTexts) do ApplyText(fontString, role) end
   if Theme.ApplyBoxes then Theme.ApplyBoxes() end
-  for _, fn in ipairs(refreshers) do fn() end
+  for _, fn in ipairs(refreshCallbacks) do fn() end
 end
