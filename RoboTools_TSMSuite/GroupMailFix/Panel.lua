@@ -213,6 +213,10 @@ function M.RefreshFromLastScan()
   local kind = M.OpenKind()
   local tab = view.send[kind.key]
   local alt = M.GetAlt(kind)
+  -- (a tab only for someone who gets mail: M.ShownKinds)
+  local shownTabs = {}
+  for _, shownKind in ipairs(M.ShownKinds()) do shownTabs[shownKind.key] = true end
+  tabs:SetShownTabs(shownTabs)
   tabs:Select(kind.key)
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local missingFlag = M.MissingFlag(kind)
@@ -362,9 +366,10 @@ end
 -- Dock the panel to the mail window you can see, top to bottom, so its height follows
 -- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
 -- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
+-- With nobody to mail (the player said so, and set no one since), the panel stays away.
 local currentAnchor
 local function WatchMailWindow()
-  local target = VisibleMailWindow()
+  local target = #M.ShownKinds() > 0 and VisibleMailWindow() or nil
   if target ~= currentAnchor then
     currentAnchor = target
     panel:Dock(target)
