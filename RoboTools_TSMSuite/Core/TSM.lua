@@ -328,6 +328,64 @@ function TSM.GroupLevels(path)
 end
 
 -- ============================================================================
+-- Writing TSM's groups (Group Picker, Quick Setup). TSM_API reads groups but can't change them, so a change
+-- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.
+-- ============================================================================
+
+-- The active TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"), or nil + why not (said
+-- in plain words)
+---@param name string
+---@return table|nil saved, string|nil why
+function TSM.ProfileTable(name)
+  local db = TSM.DB()
+  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  local key = TSM.ProfileKey(TSM.KEYS[name])
+  if not key then return nil, "TSM didn't say which profile is active." end
+  local saved = db[key]
+  if type(saved) ~= "table" then
+    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  return saved
+end
+
+-- The group a path sits under: "Sell`Mats" -> "Sell"; a top-level group's is Base Group, ""
+---@param path string
+---@return string
+function TSM.ParentGroup(path)
+  local levels = TSM.GroupLevels(path)
+  return table.concat(levels, TSM.GROUP_SEPARATOR, 1, math.max(#levels - 1, 0))
+end
+
+-- Makes a TSM group, and any missing group above it, the way TSM's own Groups page does: a new group starts
+-- with its parent's operations, not overriding them (TSM fills in the rest when it loads). TSM shows it after
+-- a reload. true (also when it's there already), or false + why
+---@param path string
+---@return boolean ok, string|nil why
+function TSM.CreateGroup(path)
+  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, "A group needs a name." end
+  local groups, why = TSM.ProfileTable("groups")
+  if not groups then return false, why end
+  local levels = TSM.GroupLevels(path)
+  for depth = 1, #levels do
+    local levelPath = table.concat(levels, TSM.GROUP_SEPARATOR, 1, depth)
+    if type(groups[levelPath]) ~= "table" then
+      local operations = {}
+      local parentOperations = groups[TSM.ParentGroup(levelPath)]
+      for typeName, names in pairs(type(parentOperations) == "table" and parentOperations or {}) do
+        if type(names) == "table" then
+          local inherited = {}
+          for _, operationName in ipairs(names) do inherited[#inherited + 1] = operationName end
+          operations[typeName] = inherited
+        end
+      end
+      groups[levelPath] = operations
+    end
+  end
+  return true
+end
+
+-- ============================================================================
 -- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
 -- ============================================================================
 
@@ -368,6 +426,18 @@ function TSM.GroupTree()
   end
   Sort(root)
   return root.children
+end
+
+-- The node at a path in a TSM.GroupTree (its subgroups under it), or nil when there's no such group
+---@param tree table[] from TSM.GroupTree
+---@param path string
+---@return table|nil
+function TSM.GroupNode(tree, path)
+  for _, node in ipairs(tree) do
+    if node.path == path then return node end
+    if TSM.GroupContains(node, path) then return TSM.GroupNode(node.children, path) end
+  end
+  return nil
 end
 
 -- true when path is node's own group or one of its subgroups

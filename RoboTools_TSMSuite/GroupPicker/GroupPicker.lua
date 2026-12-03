@@ -57,16 +57,7 @@ end
 
 -- TSM's items table for the active profile, or nil + why not (said in plain words)
 function M.ItemsTable()
-  local db = TSM.DB()
-  if not db then return nil, "TradeSkillMaster isn't loaded." end
-  local key = TSM.ProfileKey(TSM.KEYS.groupItems)
-  if not key then return nil, "TSM didn't say which profile is active." end
-  local items = db[key]
-  if type(items) ~= "table" then
-    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
-      .. "Nothing was changed."):format(TSM.BUILT_FOR)
-  end
-  return items
+  return TSM.ProfileTable("groupItems")
 end
 
 -- "i:9292" from "i:9292::1:12750" (pets: "p:123")
