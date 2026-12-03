@@ -1122,6 +1122,7 @@ end
 --   nameWidth (150): the name's width when rename is used,
 --   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
 -- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
+-- keep = true (no minus: it can be renamed, not removed),
 -- plain = true (no name box, but it can be removed), note = a short line after its controls (bad = true
 -- shows it in red), and removeTip = what hovering its minus says. opts.addTip = what hovering a plus says.
 -- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
@@ -1495,7 +1496,7 @@ function Options.ReorderList(page, anchor, opts)
       row.text:SetText(item.label)
       local fixed = item.fixed and true or false
       local plain = fixed or (item.plain and true or false)
-      if row.minus then row.minus:SetShown(not fixed) end
+      if row.minus then row.minus:SetShown(not fixed and not item.keep) end
       if row.edit then
         row.edit:SetShown(not plain)
         row.text:SetShown(plain)

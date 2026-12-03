@@ -26,6 +26,8 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.hidden = { [built-in section key] = true }: built-in sections the player turned off (missing =
 --     none). A turned-off section matches nothing and isn't shown; it keeps its place in a container, so it
 --     comes back there.
+--   global.labels = { [built-in section key or "all"] = name }: the player's names for built-in rows (missing =
+--     the default name)
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
 --   global.tidy = false when "Sorting also tidies your real bags" is off (missing = on; Tidy.lua)
@@ -199,6 +201,23 @@ M.SECTIONS = {
   { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
 }
 
+-- The built-in sections' own names (global.labels[key] renames one on screen; its key never changes)
+local DEFAULT_LABELS = {}
+for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
+
+-- What each built-in row is tied to, for the settings list (like a section's TSM group path)
+M.BUILT_IN_NOTES = {
+  gear = "Built-in: equipment sets and TSM group " .. Core.Config.EQUIPMENT_GROUP,
+  dns = "Built-in: TSM group " .. DNS,
+  ah = "Built-in: TSM flag " .. SOURCES.ah,
+  de = "Built-in: TSM flag " .. SOURCES.de,
+  vendor = "Built-in: TSM flag " .. SOURCES.vendor,
+  other = "Built-in: any other grouped item",
+  quest = "Built-in: quest items",
+  keys = "Built-in: keys and the keyring",
+  all = "Built-in: every slot",
+}
+
 -- Every section that's on (the built-in ones the player hasn't turned off, then the player's), by key, and in
 -- the order they're checked. Filled by M.Rebuild, which runs at login and after every change to the player's
 -- sections or containers.
@@ -216,6 +235,14 @@ local function Hidden()
   if not saved then return {} end
   if type(saved.hidden) ~= "table" then saved.hidden = {} end
   return saved.hidden
+end
+
+-- The player's names for built-in rows: { [key] = name } (saved; missing = the default name)
+local function Labels()
+  local saved = Saved()
+  if not saved then return {} end
+  if type(saved.labels) ~= "table" then saved.labels = {} end
+  return saved.labels
 end
 
 function M.AllSections()
@@ -252,8 +279,9 @@ local function RebuildSections()
     sectionByKey[section.key] = section
     checkOrder[section.index] = section
   end
-  local hidden = Hidden()
+  local hidden, labels = Hidden(), Labels()
   for _, section in ipairs(M.SECTIONS) do
+    section.label = type(labels[section.key]) == "string" and labels[section.key] or DEFAULT_LABELS[section.key]
     if not hidden[section.key] then Add(section) end
   end
   for _, custom in ipairs(M.CustomSections()) do -- custom = { key, group, label }, as saved
@@ -292,7 +320,11 @@ function M.DefaultUnits()
   return defaultUnits
 end
 
+local ALL_ITEMS_LABEL = ALL_ITEMS.label -- (its default name; the player's, if any, is in global.labels.all)
+
 local function RebuildUnits()
+  local savedName = Labels()[ALL_ITEMS.key]
+  ALL_ITEMS.label = type(savedName) == "string" and savedName or ALL_ITEMS_LABEL
   defaultUnits = {}
   for key in pairs(unitByKey) do unitByKey[key] = nil end
   for key in pairs(unitOfSection) do unitOfSection[key] = nil end
@@ -657,12 +689,18 @@ M.GROUP_TOGGLE = {
 -- Options.lua set this)
 function M.SectionsChanged() end
 
--- Renames one of the player's sections (an empty name puts the group's own name back)
+-- Renames a section: one of the player's (an empty name puts the group's own name back), or a built-in one or
+-- Full Inventory (saved in global.labels; an empty name or the default puts the default back)
 function M.RenameSection(key, label)
-  local custom = FindByKey(M.CustomSections(), key)
-  if not custom then return false end
   label = Trimmed(label)
-  custom.label = label ~= "" and label or GroupName(custom.group)
+  local custom = FindByKey(M.CustomSections(), key)
+  if custom then
+    custom.label = label ~= "" and label or GroupName(custom.group)
+  else
+    local default = key == ALL_ITEMS.key and ALL_ITEMS_LABEL or DEFAULT_LABELS[key]
+    if not default then return false end
+    Labels()[key] = (label ~= "" and label ~= default) and label or nil
+  end
   M.Rebuild()
   return true
 end
