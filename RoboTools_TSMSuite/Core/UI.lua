@@ -1659,7 +1659,8 @@ end
 --     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
 --     rows take no drops.
 --   onMoveGroup = fn(from, toParent): a group's row was dragged onto another group's row (toParent = that group)
---     or onto the search box (toParent = "", the top level). Without it, rows can't be dragged.
+--     or onto the "Top level" row that tops the list while it's dragged (toParent = "", the top level). Without
+--     it, rows can't be dragged.
 --   canMoveGroup = fn(from, toParent) -> whether the group can go there (a place that can't isn't lit). }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
@@ -1744,6 +1745,8 @@ end
 local TREE_GHOST_MARGIN = 40 -- how much narrower the dragged group's ghost is than the tree
 local TREE_GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
 local TREE_DROP_ALPHA = 0.3 -- the group a dragged group would land in, lit
+local TREE_DROP_LEVELS_ABOVE = 5 -- frame levels above the tree's list, so the lit target is over the rows
+local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- (see StartGroupDrag)
 
 ---@param parent Frame
 ---@param opts table
@@ -1818,13 +1821,20 @@ function UI.GroupTree(parent, opts)
   tree.empty:SetJustifyH("LEFT")
 
   -- Dragging a group onto another, when opts.onMoveGroup(from, toParent) is given ("" = the top level):
-  -- a ghost with the group's name follows the cursor, the group it would go inside is lit, and over the search
-  -- box (a "top level" drop target for as long as the drag lasts) it goes to the top level. opts.canMoveGroup(from,
-  -- toParent) says whether a place will do; a group never goes inside itself or where it already is.
+  -- a ghost with the group's name follows the cursor, the group it would go inside is lit, and the "Top level"
+  -- row that tops the tree for as long as the drag lasts (not for a group that's top level already) sends it to
+  -- the top level. opts.canMoveGroup(from, toParent) says whether a place will do; a group never goes inside
+  -- itself or where it already is.
   local dragFrom -- the path of the group being dragged, nil when none is
   if opts.onMoveGroup then
     local ghost = UI.DragGhost(opts.width - TREE_GHOST_MARGIN)
-    local highlight = tree.child:CreateTexture(nil, "OVERLAY")
+    -- The lit target is its own frame, above the rows: the rows are frames of their own (their hover fill
+    -- included) and always draw over anything on tree.child itself (bundle 1 step 35)
+    local highlightFrame = CreateFrame("Frame", nil, tree.child)
+    highlightFrame:SetAllPoints(tree.child)
+    highlightFrame:SetFrameLevel(tree.child:GetFrameLevel() + TREE_DROP_LEVELS_ABOVE)
+    highlightFrame:EnableMouse(false)
+    local highlight = highlightFrame:CreateTexture(nil, "OVERLAY")
     local function PaintHighlight()
       local r, g, b = Theme.Color("accent")
       highlight:SetColorTexture(r, g, b, TREE_DROP_ALPHA)
@@ -1832,13 +1842,7 @@ function UI.GroupTree(parent, opts)
     PaintHighlight()
     Theme.OnRefresh(PaintHighlight)
     highlight:Hide()
-    tree.rootDrop = UI.Button(tree, 10, rowHeight)
-    tree.rootDrop:SetText("Drop here: top level")
-    tree.rootDrop:SetPoint("TOPLEFT", search, "TOPLEFT", 0, 0)
-    tree.rootDrop:SetPoint("BOTTOMRIGHT", search, "BOTTOMRIGHT", 0, 0)
-    tree.rootDrop:SetFrameLevel(search:GetFrameLevel() + 5)
-    tree.rootDrop:Hide()
-    tree.ghost, tree.dropHighlight = ghost, highlight
+    tree.ghost, tree.dropHighlight, tree.dropHighlightFrame = ghost, highlight, highlightFrame
 
     local function CanMove(from, toParent)
       if toParent == from or toParent:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return false end
@@ -1847,10 +1851,9 @@ function UI.GroupTree(parent, opts)
       return Core.SafeCall(module, "checking where a group can go", opts.canMoveGroup, from, toParent) and true or false
     end
 
-    -- The place under the cursor a group can be dropped: "" over the top-level target, a group's path over its
-    -- row (and which row), nil anywhere else
+    -- The place under the cursor a group can be dropped: a group's path over its row (and which row), "" over
+    -- the "Top level" row, nil anywhere else
     local function DropTargetAtCursor()
-      if tree.rootDrop:IsShown() and tree.rootDrop:IsMouseOver() then return "", nil end
       local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
       if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then
         return nil
@@ -1872,7 +1875,7 @@ function UI.GroupTree(parent, opts)
       ghost:ClearAllPoints()
       ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + TREE_GHOST_CURSOR_GAP, cursorY / scale)
       local target, index = DropTargetAtCursor()
-      if target and target ~= "" and index and CanMove(dragFrom, target) and tree.rowPool[index] then
+      if target and index and CanMove(dragFrom, target) and tree.rowPool[index] then
         highlight:ClearAllPoints()
         highlight:SetAllPoints(tree.rowPool[index])
         highlight:Show()
@@ -1882,22 +1885,28 @@ function UI.GroupTree(parent, opts)
     end))
 
     local function EndGroupDrag()
-      dragFrom = nil
+      local hadTopLevelRow = tree.showTopLevelRow
+      dragFrom, tree.showTopLevelRow = nil, nil
       ghost:Hide()
       highlight:Hide()
-      tree.rootDrop:Hide()
       updater:Hide()
+      if hadTopLevelRow then tree:Refresh() end -- (the "Top level" row goes)
     end
     tree:HookScript("OnHide", EndGroupDrag)
 
     ---@param row Button the group's row
     function tree.StartGroupDrag(row)
-      if dragFrom or not row.node or Core.Item.CursorLink() then return end -- (an item in hand isn't a group)
+      -- (the "Top level" row isn't a group, and an item in hand isn't one either)
+      if dragFrom or not row.node or row.node.isTopLevel or Core.Item.CursorLink() then return end
       dragFrom = row.node.path
       ghost.text:SetText(TSM.FormatGroup(dragFrom))
       ghost:Show()
-      tree.rootDrop:SetShown(TSM.ParentGroup(dragFrom) ~= "") -- (a top-level group has nowhere higher to go)
       updater:Show()
+      -- (a top-level group has nowhere higher to go)
+      if TSM.ParentGroup(dragFrom) ~= "" then
+        tree.showTopLevelRow = true
+        tree:Refresh()
+      end
     end
 
     function tree.FinishGroupDrag()
@@ -1932,9 +1941,12 @@ function UI.GroupTree(parent, opts)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     -- (a click with an item in hand drops it here; any other click picks the group)
     row:SetScript("OnClick", function(self)
+      if self.node.isTopLevel then return end -- (the drag's "Top level" row isn't a group)
       if not Drop(self.node.path) then Pick(self.node.path) end
     end)
-    row:SetScript("OnReceiveDrag", function(self) Drop(self.node.path) end)
+    row:SetScript("OnReceiveDrag", function(self)
+      if not self.node.isTopLevel then Drop(self.node.path) end
+    end)
     if opts.onMoveGroup then -- (a drag from the row itself moves the group)
       row:RegisterForDrag("LeftButton")
       row:SetScript("OnDragStart", Core.Guard(module, "dragging a group", function(self) tree.StartGroupDrag(self) end))
@@ -1978,6 +1990,10 @@ function UI.GroupTree(parent, opts)
   -- Redraws the tree for the current search and open / closed groups
   function tree:Refresh()
     local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+    -- (while a nested group is dragged, "Top level" tops the list: the place to drop it to take it out)
+    if self.showTopLevelRow then
+      table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
+    end
     self.rows = rows
     local searching = strtrim(self.filter or "") ~= ""
     for index, shown in ipairs(rows) do -- shown = { node, depth, label }
@@ -1987,6 +2003,7 @@ function UI.GroupTree(parent, opts)
       -- (with the eye column on the left, the tree itself starts right of it)
       local eyeRoom = (row.toggle and UI.groupToggle) and (TREE_TOGGLE_SIZE + TREE_TOGGLE_GAP) or 0
       local indent = TREE_EDGE + eyeRoom + shown.depth * TREE_INDENT
+      local isTopLevelRow = node.isTopLevel
       local hasSubgroups = #node.children > 0 and not searching
       row.expander:ClearAllPoints()
       row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
@@ -1996,8 +2013,8 @@ function UI.GroupTree(parent, opts)
       end
       local toggle = row.toggle and UI.groupToggle
       if row.toggle then
-        row.toggle:SetShown(toggle ~= nil)
-        if toggle then
+        row.toggle:SetShown(toggle ~= nil and not isTopLevelRow)
+        if toggle and not isTopLevelRow then
           local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path)
           UI.PaintEye(row.toggle.icon, isOn and true or false)
         end
@@ -2007,10 +2024,11 @@ function UI.GroupTree(parent, opts)
       row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
       row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
-      Theme.Text(row.text, TSM.GroupContains(node, self.current) and "header" or "text")
+      Theme.Text(row.text, isTopLevelRow and "dim"
+        or TSM.GroupContains(node, self.current) and "header" or "text")
       local checked = node.path == self.current
       if opts.isChecked then checked = opts.isChecked(node.path) and true or false end
-      row.check:SetShown(checked)
+      row.check:SetShown(checked and not isTopLevelRow)
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
       row:Show()

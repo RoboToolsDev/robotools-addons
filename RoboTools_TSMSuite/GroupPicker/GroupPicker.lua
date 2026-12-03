@@ -187,6 +187,19 @@ end
 -- on to, like its picked group and the groups' eyes, in step with it)
 M.MovedGroupPath = TSM.MovePath
 
+-- The groups a group is inside, nearest first ("Sell`Mats`Cloth" -> "Sell`Mats", "Sell"; none for a top-level one)
+---@param path string
+---@return string[]
+function M.GroupsAbove(path)
+  local above = {}
+  local parent = TSM.ParentGroup(path)
+  while parent ~= "" do
+    above[#above + 1] = parent
+    parent = TSM.ParentGroup(parent)
+  end
+  return above
+end
+
 -- The group at `path` and every group under it, as shown now
 ---@param path string
 ---@return string[]
