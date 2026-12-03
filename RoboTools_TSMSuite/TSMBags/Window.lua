@@ -30,7 +30,6 @@ local BOTTOM_BAND = BOTTOM_EDGE + ROW_HEIGHT + ROW_GAP -- the bottom band: where
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
 local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
-local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
 local GROUPS_WIDTH = 80 -- the Groups button (the bags window): its name and the arrow beside it
@@ -570,7 +569,7 @@ function View:UnitBox(index)
     box:EnableMouse(false)
     self.unitBoxes[index] = box
   end
-  UI.Box(box, UNIT_ALPHA, "box", "border")
+  UI.SectionBox(box) -- (the same box look Group Mail Fix's lists have)
   return box
 end
 
