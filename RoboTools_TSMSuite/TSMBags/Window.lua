@@ -1314,6 +1314,18 @@ local function EachButton(bag, slot, fn)
   end
 end
 
+-- Added at load time, so a turned-off module's command can still say it's off
+ns.Suite.AddDevCommand("bags", M,
+  "RoboTools Bags: every bag as the game describes it, to copy into a bug report (reset = forget bags that " ..
+  "refused an item)", function(rest)
+    if strtrim(rest or ""):lower() == "reset" then
+      M.ForgetRefusingBags()
+      M:Print("Sort will use every bag again.")
+      return
+    end
+    UI.OpenCopyWindow("RoboTools Bags: bag report", M.BagReport())
+  end)
+
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
   if M.otherAddon then -- another bag addon owns the bags and the bank: say so once, so B doing nothing makes sense
@@ -1401,6 +1413,7 @@ function M.EnableBags()
     if bag and slot then EachButton(bag, slot, RefreshButton) end
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
+  M:RegisterEvent("UI_ERROR_MESSAGE", function() M.OnGameError() end, "sorting your bags after the game refused a move")
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then

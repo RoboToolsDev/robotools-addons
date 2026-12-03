@@ -38,6 +38,9 @@ local TSM, Item = Core.TSM, Core.Item
 --     their header (bags); global.bankCollapsed the same for the bank. A new player starts with FOLDED.
 --   global.bankPoint = { point, x, y }: where the bank window was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
+--   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
+--     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
+--     Tidy.lua). /robotools dev bags reset empties it.
 -- ============================================================================
 
 -- The container every player starts with: the three flag sections side by side. It's saved like any other, so
@@ -1061,14 +1064,15 @@ function M.BagFamily(bag)
     local _, family = C_Container.GetContainerNumFreeSlots(bag)
     if type(family) == "number" and family ~= 0 then return family end
   end
-  local bagItemID = M.BagItemID(bag)
-  if not (bagItemID and C_Item) then return 0 end
+  -- (the bag item's ID, or else its name: both calls below take either)
+  local bagItem = M.BagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
+  if not (bagItem and C_Item) then return 0 end
   -- (an item that is a bag reports the family of what it holds)
-  local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItemID)
+  local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItem)
   if type(family) == "number" and family ~= 0 then return family end
   if C_Item.GetItemInfoInstant then
     -- (its 6th and 7th returns are the item's class and subclass IDs)
-    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(bagItemID)
+    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(bagItem)
     if classID == CLASS_QUIVER or (classID == CLASS_CONTAINER and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
       return M.UNKNOWN_FAMILY
     end
@@ -1081,6 +1085,36 @@ end
 M.specialBags = {} -- bag -> true, from the last bags scan (their empty slots show the bag's icon)
 function M.IsSpecialBag(bag)
   return M.IsReagentBag(bag) or M.BagFamily(bag) ~= 0
+end
+
+-- Every bag you carry as the game describes it, as text for a bug report (/robotools dev bags): its size, the
+-- bag item, each way the game says what it holds, and what the tidy makes of it (0 = takes anything,
+-- M.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
+function M.BagReport()
+  local lines = { ("RoboTools TSM Suite %s: bag report"):format(Core.Version()) }
+  local tidyReads = {}
+  for _, tidyBag in ipairs(M.TidyState("bags").bags) do
+    tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family
+  end
+  for _, bag in ipairs(M.BagIDs()) do
+    local size = C_Container.GetContainerNumSlots(bag) or 0
+    local slotsFamily
+    if C_Container.GetContainerNumFreeSlots then slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag)) end
+    local bagItemID = M.BagItemID(bag)
+    local bagName = bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag) or nil
+    local itemFamily, classID, subclassID
+    if bagItemID and C_Item then
+      itemFamily = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItemID)
+      if C_Item.GetItemInfoInstant then
+        -- (its 6th and 7th returns are the item's class and subclass IDs)
+        classID, subclassID = select(6, C_Item.GetItemInfoInstant(bagItemID))
+      end
+    end
+    lines[#lines + 1] = ("bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | " ..
+      "tidy reads %s"):format(bag, size, tostring(bagItemID), tostring(bagName), tostring(slotsFamily),
+      tostring(itemFamily), tostring(classID), tostring(subclassID), tostring(tidyReads[bag]))
+  end
+  return table.concat(lines, "\n")
 end
 
 -- What's in the bags (or the bank: bank = true) now: { items, byKey = { ["bag:slot"] = item }, all =
