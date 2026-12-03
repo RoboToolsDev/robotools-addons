@@ -433,22 +433,52 @@ local function RefreshPanelItem()
   panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
 end
 
--- Fits the tree between the lines on top and what's under it: the section list, the Ungroup row and, while it
--- shows, the waiting moves' foot
+-- The room the group tree and the section list share (the line between them is LIST_GAP of it), and the least
+-- each keeps while that line is dragged: the tree its search box and a few rows, the list its heading and two rows
+local splitSpace = 0
+local function ListLeast() return LIST_TITLE_HEIGHT + UI.SPLIT_MIN_ROWS * SIZE.tsmRow end
+
+-- How tall the section list is: all of it (its heading and every row) while there's room, or the share the
+-- player dragged the line to; never so tall the tree is under its least, never taller than it needs
+local function ListHeight()
+  local list = panel.sectionList
+  if not list:IsShown() then return 0 end
+  local wanted = list.height
+  local share = M.db.global.panelSplit
+  local height = share and (splitSpace - UI.SplitTop(share, splitSpace, UI.GROUP_TREE_MIN_HEIGHT, ListLeast()))
+    or wanted
+  return math.max(math.min(height, wanted, splitSpace - UI.GROUP_TREE_MIN_HEIGHT), math.min(ListLeast(), wanted))
+end
+
+-- Fits the tree between the lines on top and what's under it: the section list (scrolling when the player gave
+-- it less room than its rows need), the Ungroup row and, while it shows, the waiting moves' foot
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
   local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
-  local listRoom = panel.sectionList:IsShown() and (panel.sectionList.height + LIST_GAP) or 0
   local undoRoom = panel.undo:IsShown() and PANEL_UNGROUP_ROOM or 0 -- (its row sits right above the foot)
   panel.undo:ClearAllPoints()
   panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
   panel.ungroup:ClearAllPoints()
   panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom + undoRoom)
+  local room = height - PANEL_TREE_TOP - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE
+  splitSpace = room - LIST_GAP
+  local listHeight = ListHeight()
+  panel.sectionList.givenHeight = listHeight
   panel.sectionList:ClearAllPoints()
   panel.sectionList:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, LIST_GAP)
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE,
-    height - PANEL_TREE_TOP - listRoom - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE)
+  panel.sectionList:SetHeight(math.max(listHeight, 1))
+  local scroll = panel.sectionList.scroll
+  UI.SetListHeight(scroll, panel.sectionList.child, scroll.contentHeight or 0) -- (the scrollbar, for the new room)
+  -- (the line sits in the gap right above the list)
+  if panel.split then
+    panel.split:ClearAllPoints()
+    panel.split:SetPoint("BOTTOMLEFT", panel.sectionList, "TOPLEFT", 0, 0)
+    panel.split:SetWidth(PANEL_WIDTH - 2 * PANEL_EDGE)
+    panel.split:SetHeight(LIST_GAP)
+    panel.split:SetShown(panel.sectionList:IsShown())
+  end
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, room - (listHeight > 0 and (listHeight + LIST_GAP) or 0))
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -523,7 +553,7 @@ RedrawOpenPanel = function()
   if panel and PanelIsOpen() then OpenPanelTree() end
 end
 
--- "+ New group": makes a group inside `parent` (DNS when left out; it waits for the reload, like a move) and,
+-- "+ New group": makes a group inside `parent` (the top level when left out; it waits for the reload, like a move) and,
 -- when the sidebar is on an item, puts that item in it. Its eye is on, so it shows in the bags wherever it is.
 -- Says why in chat when the name won't do. Returns the new group's path, or nil.
 function M.CreateNewGroup(name, parent)
@@ -552,17 +582,24 @@ end
 
 -- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
 -- them), each with the group tree's eye and its name. A right-click on a row renames it.
+local LIST_SCROLLBAR_ROOM = 10 -- the list's right edge, for the thin scrollbar (like the group tree's)
 local function CreateSectionList(body)
   local list = CreateFrame("Frame", nil, body)
-  local rowHeight, width = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
-  list:SetWidth(width)
+  local rowHeight, listWidth = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
+  local width = listWidth - LIST_SCROLLBAR_ROOM -- (a row)
+  list:SetWidth(listWidth)
+  -- list.height = what the heading and every row need; list:SetHeight is what it's given (the player can drag
+  -- the line above it: less room, and the rows scroll)
   list.rowPool, list.height = {}, 0
   list.title = Theme.Text(list:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.title:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
+  list.scroll, list.child = UI.ScrollList(list, width)
+  list.scroll:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT)
+  list.scroll:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -LIST_SCROLLBAR_ROOM, 0)
   local function RowButton(index)
     local row = list.rowPool[index]
     if row then return row end
-    row = CreateFrame("Button", nil, list)
+    row = CreateFrame("Button", nil, list.child)
     row:SetSize(width, rowHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (either button renames it; the eye is its own button)
     UI.HoverFill(row)
@@ -606,12 +643,13 @@ local function CreateSectionList(body)
       UI.PaintEye(row.toggle.icon, row.isOn)
       row.text:SetText(shown.label)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT - (index - 1) * rowHeight)
+      row:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
       row:Show()
     end
     for index = #rows + 1, #list.rowPool do list.rowPool[index]:Hide() end
     list.height = #rows > 0 and (LIST_TITLE_HEIGHT + #rows * rowHeight) or 0
-    list:SetHeight(math.max(list.height, 1))
+    UI.SetListHeight(list.scroll, list.child, #rows * rowHeight)
+    list:SetHeight(math.max(list.givenHeight or list.height, 1))
     list:SetShown(#rows > 0)
   end
   return list
@@ -650,6 +688,18 @@ local function CreatePanel()
   panel.flash:Hide()
   panel.sectionList = CreateSectionList(body)
   panel.RefreshSectionList = panel.sectionList.Refresh
+  -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when
+  -- they get less than they need), right-click for all the rows showing again
+  panel.split = UI.SplitHandle(body, { module = M, context = "resizing the groups and the rows under them",
+    share = function() return splitSpace > 0 and (splitSpace - ListHeight()) / splitSpace or 0.5 end,
+    space = function() return splitSpace end,
+    minTop = UI.GROUP_TREE_MIN_HEIGHT, minBottom = ListLeast,
+    save = function(share)
+      -- (never a list taller than its rows: past that the line just stops)
+      if share and splitSpace > 0 then share = math.max(share, (splitSpace - panel.sectionList.height) / splitSpace) end
+      M.db.global.panelSplit = share
+    end,
+    apply = LayoutPanel })
   panel.icon = body:CreateTexture(nil, "ARTWORK")
   panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
   panel.icon:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_EDGE)
