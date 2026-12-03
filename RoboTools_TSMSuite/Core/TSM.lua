@@ -166,7 +166,8 @@ TSM.KEYS = {
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
-  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... } }
+  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
+                                                      --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
 }
 
@@ -183,11 +184,13 @@ function TSM.GlobalKey(key)
   return "g@ @" .. key
 end
 
--- "p@<profile>@<key>": a key of the active TSM profile, or nil when TSM doesn't say which profile is active
+-- "p@<profile>@<key>": a key of a TSM profile (the active one unless `profile` names another), or nil when
+-- TSM doesn't say which profile is active
 ---@param key string
+---@param profile string|nil
 ---@return string|nil
-function TSM.ProfileKey(key)
-  local profile = TSM.Profile()
+function TSM.ProfileKey(key, profile)
+  profile = profile or TSM.Profile()
   return profile and ("p@" .. profile .. "@" .. key) or nil
 end
 
@@ -217,6 +220,32 @@ function TSM.Profiles()
     if type(name) == "string" then names[#names + 1] = name end
   end
   return Core.SortNames(names)
+end
+
+-- Makes a TSM profile. TSM_API can switch profiles but not make one, so the name goes on TSM's saved list of
+-- profiles; TSM gives a listed profile its default for every setting it's missing when it next loads (after a
+-- reload), and from then on it's a profile like any other. true (also when it's there already), or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.CreateProfile(name)
+  local db = TSM.DB()
+  if not db then return false, "TradeSkillMaster isn't loaded." end
+  -- (TSM's own rule for a profile's name: some text without the @ its saved keys are split by)
+  if type(name) ~= "string" or name == "" or name:find("@", 1, true) then
+    return false, "That isn't a name TSM takes for a profile."
+  end
+  if name == TSM.Profile() then return true end -- (the profile TSM is on is there, whatever its list looks like)
+  local scopeKeys = db[TSM.KEYS.scopeKeys]
+  local profiles = type(scopeKeys) == "table" and scopeKeys.profile
+  if type(profiles) ~= "table" then
+    return false, ("TSM's saved profiles aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  for _, existing in ipairs(profiles) do
+    if existing == name then return true end
+  end
+  profiles[#profiles + 1] = name
+  return true
 end
 
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
@@ -392,11 +421,34 @@ function TSM.GroupPath(itemString)
   return path
 end
 
--- Every TSM group's path
+-- Groups the Suite will make in TSM at the next reload (Group Picker's "+ New group"): TSM doesn't have them
+-- yet, but inside the Suite they count as groups right away, like a waiting move.
+local waitingPaths = {}
+
+-- Hands over the groups waiting to be made (all of them, each time they change), then tells whoever asked to
+-- hear about group changes
+---@param paths string[]
+function TSM.SetWaitingGroupPaths(paths)
+  waitingPaths = {}
+  for index, path in ipairs(paths) do waitingPaths[index] = path end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
+-- Every TSM group's path, the ones waiting to be made included
 ---@return string[]
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
-  return ok and type(paths) == "table" and paths or {}
+  paths = ok and type(paths) == "table" and paths or {}
+  if #waitingPaths == 0 then return paths end
+  local all, known = {}, {}
+  for _, path in ipairs(paths) do
+    all[#all + 1] = path
+    known[path] = true
+  end
+  for _, path in ipairs(waitingPaths) do
+    if not known[path] then all[#all + 1] = path end
+  end
+  return all
 end
 
 -- Whether TSM has a group at this path (anyCase = true: whatever its letter case)

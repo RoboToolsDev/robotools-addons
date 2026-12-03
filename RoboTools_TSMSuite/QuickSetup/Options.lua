@@ -38,7 +38,8 @@ function M.PreviewText(snapshot)
   if not setup then return ERROR_RED .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
   if not ok then return ERROR_RED .. why .. "|r" end
-  local changes = M.Preview(setup)
+  local isPreferred = snapshot == nil
+  local changes = M.Preview(setup, M.TargetProfile(snapshot))
   if changes.total == 0 then return "Already applied. Nothing to change." end
   local lines = { GOLD .. "Will change:|r" }
   -- "- 3 groups (detail)", left out when the count is 0
@@ -59,7 +60,13 @@ function M.PreviewText(snapshot)
   AddLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   -- (the gathering order and the source formats each count as one setting)
   AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
-  lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
+  if isPreferred then
+    -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
+    lines[#lines + 1] = DIM .. ("The groups and operations go into a TSM profile of their own, \"%s\". The " ..
+      "profile you're on now isn't changed. Your other sources stay."):format(M.PREFERRED_PROFILE) .. "|r"
+  else
+    lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
+  end
   return table.concat(lines, "\n")
 end
 
@@ -97,6 +104,11 @@ end
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
   "current setup is backed up first.\n\nYour UI will reload."
+-- What the Preferred settings' Apply asks: it says what will happen before anything does
+local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with the guide's groups and operations, and moves " ..
+  "every character to it. The profile you're on now isn't changed: pick it again under TSM profile on this " ..
+  "page to go back.\n\nCustom sources and TSM settings are shared by every profile: the matching ones are " ..
+  "overwritten, after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
 local function CreatePopups()
@@ -109,7 +121,7 @@ local function CreatePopups()
       if ok then Core.UI.Reload() else M:Print(why) end
     end
   end
-  Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. OVERWRITE,
+  Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK,
     ApplyThen(function() return M.Apply() end),
     { module = M, context = "applying the RoboTools Preferred TSM Settings" })
   Confirm("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
@@ -207,8 +219,9 @@ local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
-  page:TipOver(info, "RoboTools Preferred TSM Settings", "Custom sources, groups, operations and settings from " ..
-    "the guide, in one click. Your matching TSM setup is backed up first, then replaced.")
+  page:TipOver(info, "RoboTools Preferred TSM Settings", ("Custom sources, groups, operations and settings from " ..
+    "the guide, in one click. The groups and operations go into a TSM profile of their own, \"%s\", so the " ..
+    "profile you're on now isn't changed. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local preview = page:Text(info, "", nil, -6)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
@@ -389,10 +402,12 @@ S.AddSetupGateStep(M, {
   yes = "Yes", no = "No",
   isOpen = function(replay) return (replay or not M.db.global.applied) and (M.Check()) == true end,
   text = function()
-    return "Yes adds the guide's TSM price sources, groups, operations and settings, puts every character on " ..
-      "the same TSM profile, and reloads your UI.\nNo keeps your TSM setup as it is.\n\n" .. M.PreviewText() ..
-      "\n\n" .. GOLD .. "Your current TSM setup is backed up first.|r Restore it anytime on the " ..
-      Core.Config.TITLE .. " page, under Backups."
+    return ("Yes adds the guide's TSM price sources and settings, makes a TSM profile named \"%s\" with its " ..
+      "groups and operations, puts every character on it, and reloads your UI.\nNo keeps your TSM setup as it " ..
+      "is.\n\n"):format(M.PREFERRED_PROFILE) .. M.PreviewText() ..
+      "\n\n" .. GOLD .. "The TSM profile you're on now isn't changed, and your setup is backed up first.|r Go " ..
+      "back anytime on the " .. Core.Config.TITLE .. " page: your old profile under TSM profile, the backup " ..
+      "under Backups."
   end,
   onYes = function()
     local ok, why = M.Apply()

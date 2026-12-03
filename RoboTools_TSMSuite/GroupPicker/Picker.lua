@@ -23,9 +23,10 @@ local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap bet
 -- how long one fade takes
 local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
--- "2 TSM group moves waiting"
+-- "2 TSM group moves waiting" ("changes" once a new group is among them)
 local function WaitingText(count)
-  return ("%d TSM group %s waiting"):format(count, count == 1 and "move" or "moves")
+  local what = M.NewGroupCount() > 0 and "change" or "move"
+  return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
 -- The label and the two buttons, in a bar-sized frame (the bar itself, and the sidebar's foot)
@@ -80,7 +81,7 @@ local function PanelIsOpen()
 end
 
 local function RefreshBar()
-  local count = M.PendingCount()
+  local count = M.WaitingCount()
   if panel then panel.RefreshFoot(count) end
   if not bar then return end
   bar.label:SetText(WaitingText(count))
@@ -353,17 +354,28 @@ function M.IsPanelCollapsed()
   return M.db.global.panelCollapsed ~= false
 end
 
+local NEW_GROUP_POPUP = "ROBOTOOLS_GROUPS_NEW_GROUP"
+
+-- What was typed into one of the game's text popups (its text box: clients name it differently)
+local function PopupText(popup)
+  local editBox = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
+  return editBox and editBox.GetText and editBox:GetText() or ""
+end
+
 -- Renaming a row of the section list: asks for the name in the game's own text popup (an empty name puts the
 -- row's own name back). data = the row's key.
 UI.Confirm(RENAME_POPUP, "Name for %s in your bags:", function(popup, key)
   local sectionList = UI.sectionList
   if not sectionList then return end
-  -- (the popup's text box: clients name it differently)
-  local editBox = popup.editBox or popup.EditBox or (popup.GetEditBox and popup:GetEditBox())
-  local name = editBox and editBox.GetText and editBox:GetText() or ""
-  Core.SafeCall(sectionList.module, "renaming a section of your bags", sectionList.rename, key, name)
+  Core.SafeCall(sectionList.module, "renaming a section of your bags", sectionList.rename, key, PopupText(popup))
   if panel and panel.RefreshSectionList then panel.RefreshSectionList() end
 end, { accept = "Rename", editBox = true, module = M, context = "renaming a section of your bags" })
+
+-- "+ New group": asks for its name the same way
+UI.Confirm(NEW_GROUP_POPUP, ("New TSM group inside %s. Its name:\n\n(A > between two names makes a group inside " ..
+  "a group: Food > Fish.)"):format(Core.Config.DNS_GROUP), function(popup)
+    M.CreateNewGroup(PopupText(popup))
+  end, { accept = "Make it", editBox = true, module = M, context = "making a new TSM group" })
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
 local function RefreshPanelItem()
@@ -424,6 +436,26 @@ local function OpenPanelTree()
   panel.sectionList.Refresh()
   panel.tree:Open(panel.current)
   LayoutPanel()
+end
+
+-- "+ New group": makes a group inside DNS (it waits for the reload, like a move) and, when the sidebar is on
+-- an item, puts that item in it. Says why in chat when the name won't do. Returns the new group's path, or nil.
+function M.CreateNewGroup(name)
+  local path, why = M.NewGroup(name)
+  if not path then
+    M:Print(why)
+    return nil
+  end
+  if panel and PanelIsOpen() then
+    panel.tree:Open(path) -- (your groups again, the new one's branch open)
+    if panel.itemString then
+      PanelAssign(panel.itemString, panel.link, path)
+    else
+      panel.tree:SetCurrent(nil)
+    end
+    LayoutPanel()
+  end
+  return path
 end
 
 -- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
@@ -549,8 +581,18 @@ local function CreatePanel()
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
 
+  -- Under the tree, side by side: Ungroup and + New group
+  local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2
+  panel.newGroup = UI.Button(body, halfWidth)
+  panel.newGroup:SetText("+ New group")
+  panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", function()
+    StaticPopup_Show(NEW_GROUP_POPUP)
+  end))
+  UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside %s. With an item picked, the item " ..
+    "goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
   -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
-  panel.ungroup = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
+  panel.ungroup = UI.Button(body, halfWidth)
+  panel.newGroup:SetPoint("LEFT", panel.ungroup, "RIGHT", PANEL_EDGE, 0)
   panel.ungroup:SetText("Ungroup")
   local ungroup = Core.Guard(M, "taking an item out of its TSM group", function()
     local link = Core.Item.CursorLink()
