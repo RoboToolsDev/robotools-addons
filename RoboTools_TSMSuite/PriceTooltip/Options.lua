@@ -449,8 +449,8 @@ local function CreateOptions()
 
   local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
     "them into order.", nil, -8)
-  page:TipOver(anchor, "Price Tooltip", "Account-wide. Turn off the custom source lines in TSM's own tooltip " ..
-    "settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
+  page:TipOver(anchor, "Price Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
+    "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
   -- Show (saves right away, like everything on the page). The dropdown lists the choices by their names on
   -- screen ("While Shift is held"); picking one saves its key ("shift").

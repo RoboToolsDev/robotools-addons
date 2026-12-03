@@ -136,10 +136,10 @@ local function CreateOptions()
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
     "on the Profiles page.")
 
-  local description = page:Text(profileLine, "A mailbox window with a tab per alt. Each Send mails up to " ..
-    MAX_ATTACH .. " flagged bag items to that alt.")
-  page:TipOver(description, "Group Mail Fix", "- holds an item back, + sends a held-back one (until a reload). " ..
-    "Do Not Send lists what the rules below hold back, and items to vendor. Soulbound items never go.")
+  local description = page:Text(profileLine, "A mailbox window with a tab for your Banker and one for your " ..
+    "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.")
+  page:TipOver(description, "Group Mail Fix", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
+    "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(description, "", "GameFontNormal", -8)
@@ -155,16 +155,16 @@ local function CreateOptions()
       function() return M.db.profile.alts[kind.key] end,
       function(name) M.SetAlt(kind, name) end,
       function(status) CheckAlt(status, kind) end,
-      ("The character who %s: they get your %s mail. Any character works: your main, an alt, or another " ..
-        "player. Pick one of yours, or type a name. Saves when you press Enter or click away.")
-        :format(kind.job, kind.label),
+      ("The character who %s and gets your %s mail.\nAny character works: your main, an alt or another " ..
+        "player. Pick one of yours from the arrow, or type a name."):format(kind.job, kind.label),
       M.OwnCharacters)
   end
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
-    "Your characters are the ones TradeSkillMaster knows on this account, plus accounts linked with its Account " ..
-    "Syncing. A new alt counts once you've logged it in. Account-wide.")
+    "Asks before a Send to someone who isn't one of your characters.\n" ..
+    "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
+    "once you've logged it in.")
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")
@@ -172,7 +172,8 @@ local function CreateOptions()
     "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
   anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
     function() return M.db.profile.skipUngrouped end,
-    function(skip) M.db.profile.skipUngrouped = skip end)
+    function(skip) M.db.profile.skipUngrouped = skip end, nil,
+    "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.")
 
   -- The TSM flags, found on their own (Quick Setup adds them for a new player)
   anchor = page:Header(anchor, "TSM flags")
@@ -188,8 +189,8 @@ local function CreateOptions()
       M.SetVendorHold(on)
       page:Reload() -- the Vendor flag line shows Off / Found
     end, nil,
-    "Items your vendor flag marks stay in your bags (Do Not Send > Vendor), even when the AH or DE flag marks " ..
-    "them too.")
+    "On: items your vendor flag marks stay in your bags (Do Not Send > Vendor), even when the AH or DE flag " ..
+    "marks them too.\nOff: they mail like anything else the AH or DE flag marks.")
 
   page:Register()
 end

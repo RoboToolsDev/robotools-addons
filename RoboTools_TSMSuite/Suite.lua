@@ -302,7 +302,7 @@ Options.EnableRow = function(page)
     SetOn(M, self:GetChecked() and true or false)
     S.UpdateReload()
   end))
-  Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off. Takes effect after a Reload UI.", S)
+  Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off.\nTakes effect after a reload.", S)
   page.enableCheck = checkbox
   page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
@@ -374,7 +374,7 @@ local function CreateOptions()
     UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
-    SetMinimapHidden, function() end)
+    SetMinimapHidden, function() end, "/robotools opt still opens these settings.")
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
@@ -470,7 +470,9 @@ S.AddSetupGateStep(S, {
     local lines = { "Each part of the Suite has its own page in this list, under " .. TITLE .. ":", "" }
     for _, M in ipairs(Core.moduleOrder) do
       if IsOptional(M) and IsOn(M) then
-        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, tostring(M.spec.description or ""))
+        -- (its description's first line: what it does, not what turning it off does)
+        local whatItDoes = tostring(M.spec.description or ""):match("^[^\n]*")
+        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, whatItDoes)
       end
     end
     lines[#lines + 1] = ""

@@ -644,8 +644,8 @@ end
 M.GROUP_TOGGLE = {
   module = M,
   title = "Show in your bags",
-  tip = "On: this group gets its own section in RoboTools Bags. Off: its items go in the nearest parent group " ..
-    "that's on, or where the other sections put them.",
+  tip = "On: this group gets its own section in RoboTools Bags.\n" ..
+    "Off: its items go to the nearest parent group that's on, or where the other sections put them.",
   isOn = function(path) return M.HasSection(path) end,
   set = function(path, on)
     if on then M.AddSection(path) else M.RemoveSection(M.SectionFor(path)) end

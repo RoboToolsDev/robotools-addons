@@ -233,9 +233,9 @@ local function BuildShareAndBackups(page, anchor)
   local profileLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, "TSM profile", "TSM keeps groups and operations per profile. Every character on " ..
-    "your account switches to this one when it logs in, so they all see the same groups. Applying a setup " ..
-    "picks the profile it went into. AuctionDB prices still follow the realm you're on.")
+  page:TipOver(profileLabel, "TSM profile", "Every character on your account switches to this TSM profile when " ..
+    "it logs in, so they all see the same groups and operations.\n" ..
+    "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")
   -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
   local profileDropdown, updateProfile, profileOffset = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
     function()
@@ -285,8 +285,8 @@ local function BuildShareAndBackups(page, anchor)
   page.savesNote = backupsNote
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
   backupButton:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
-  Options.AddTip(backupButton, "Back up my setup now", ("Apply and Restore also back up your current setup " ..
-    "first. Keeps the last %d."):format(M.MAX_SAVES), M)
+  Options.AddTip(backupButton, "Back up my setup now", ("Saves your TSM setup as it is now.\n" ..
+    "Apply and Restore back it up on their own too. Keeps the last %d."):format(M.MAX_SAVES), M)
   backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
     local ok, why = M.Check()
     if not ok then
