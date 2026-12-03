@@ -356,12 +356,15 @@ local SAME_SPOT_SECONDS = 1
 local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
 local Now = Core.Now
 
--- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen)
+-- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen). focus.isPinned says
+-- it hangs off the screen alone, not off the item or the normal tooltip: only then can the compare tooltips
+-- hang off it (anything else could loop back to them, which the game refuses: "anchor family connection").
 local function PinFocus()
   local x, y = focus.GetLeft and tonumber(focus:GetLeft()), focus.GetBottom and tonumber(focus:GetBottom())
   if not (x and y) then return end
   focus:ClearAllPoints()
   focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+  focus.isPinned = true
   return x, y
 end
 
@@ -370,9 +373,10 @@ local function PlaceFocus(link)
   if last and last.link == link and last.x and Now() - last.at < SAME_SPOT_SECONDS then
     focus:ClearAllPoints()
     focus:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", last.x, last.y)
-    focus.corner = last.corner
+    focus.corner, focus.isPinned = last.corner, true
     return
   end
+  focus.isPinned = false
   local owner = TooltipOwner()
   focus.corner = M.AnchorToItem(focus, owner)
   if not focus.corner then
@@ -446,7 +450,8 @@ local function HookCompareTooltip(compareTooltip)
 end
 
 function M.PlaceCompareTooltips()
-  if not (focus and focus:IsShown()) then return end
+  -- (not pinned yet: they stay where the game put them this time; the next refresh tries again)
+  if not (focus and focus:IsShown() and focus.isPinned) then return end
   local itemCorner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
   local sharedEdge = itemCorner:find("TOP") and "TOP" or "BOTTOM" -- they line up along the box's top or bottom
   local awaySide = itemCorner:find("RIGHT") and "LEFT" or "RIGHT" -- the box's side facing away from the item
@@ -459,9 +464,15 @@ function M.PlaceCompareTooltips()
     local compareTooltip = _G[name]
     if type(compareTooltip) == "table" and compareTooltip.IsShown and compareTooltip:IsShown() then
       HookCompareTooltip(compareTooltip)
+      -- (where it was, in case the game refuses the new spot: another addon may hang frames off it too)
+      local point, relativeTo, relativePoint, offsetX, offsetY = compareTooltip:GetPoint(1)
       compareTooltip:ClearAllPoints()
-      compareTooltip:SetPoint(sharedEdge .. towardSide, focus, sharedEdge .. awaySide,
-        awaySide == "LEFT" and -distance or distance, 0)
+      local placed = pcall(compareTooltip.SetPoint, compareTooltip, sharedEdge .. towardSide, focus,
+        sharedEdge .. awaySide, awaySide == "LEFT" and -distance or distance, 0)
+      if not placed and point then
+        compareTooltip:ClearAllPoints()
+        pcall(compareTooltip.SetPoint, compareTooltip, point, relativeTo, relativePoint, offsetX, offsetY)
+      end
       distance = distance + (tonumber(compareTooltip.GetWidth and compareTooltip:GetWidth()) or 0) + COMPARE_GAP
     end
   end
