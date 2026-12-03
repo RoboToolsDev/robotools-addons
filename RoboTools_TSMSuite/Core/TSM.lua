@@ -417,6 +417,43 @@ function TSM.OnItemGroupChanged(fn)
   groupListeners[#groupListeners + 1] = fn
 end
 
+-- Group moves TSM hasn't loaded yet (a group dragged into another in the Group Picker's sidebar), oldest first:
+-- { { from = "Sell", to = "DNS`Sell" }, ... }. TSM still has the old paths until it reloads; inside the Suite
+-- every path TSM gives is shown under its new name right away (TSM.GroupPath, TSM.GroupPaths).
+local waitingMoves = {}
+
+-- Where a group's path goes when the group `from` is moved to `to`: the group itself, and every group under it,
+-- take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). Any other path is as it was.
+---@param path string|nil
+---@param from string
+---@param to string
+---@return string|nil
+function TSM.MovePath(path, from, to)
+  if type(path) ~= "string" or from == "" then return path end
+  if path == from or path:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return to .. path:sub(#from + 1) end
+  return path
+end
+
+-- A path after the moves in a list, from the one after `after` on (0 = all of them): what a path made before
+-- those moves is called now
+---@param path string|nil
+---@param moves { from: string, to: string }[]
+---@param after number|nil
+---@return string|nil
+function TSM.MovedPath(path, moves, after)
+  for index = (after or 0) + 1, #moves do path = TSM.MovePath(path, moves[index].from, moves[index].to) end
+  return path
+end
+
+-- Hands over the waiting group moves (all of them, each time they change), then tells whoever asked to hear
+-- about group changes
+---@param moves { from: string, to: string }[]
+function TSM.SetWaitingGroupMoves(moves)
+  waitingMoves = {}
+  for index, move in ipairs(moves) do waitingMoves[index] = { from = move.from, to = move.to } end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
 -- The TSM group an item is in ("Farming`DNS"), or nil when it's in none. A waiting move counts already.
 ---@param itemString string
 ---@return string|nil
@@ -432,7 +469,7 @@ function TSM.GroupPath(itemString)
     local okBase, basePath = Call("GetGroupPathByItem", base)
     if (okBase and basePath or nil) == path then return waitingGroups[base] or nil end
   end
-  return path
+  return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
 end
 
 -- Groups the Suite will make in TSM at the next reload (Group Picker's "+ New group"): TSM doesn't have them
@@ -448,11 +485,17 @@ function TSM.SetWaitingGroupPaths(paths)
   for _, listener in ipairs(groupListeners) do listener() end
 end
 
--- Every TSM group's path, the ones waiting to be made included
+-- Every TSM group's path, the ones waiting to be made included, and the ones a waiting move moved under their new
+-- paths
 ---@return string[]
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
   paths = ok and type(paths) == "table" and paths or {}
+  if #waitingMoves > 0 then
+    local moved = {}
+    for index, path in ipairs(paths) do moved[index] = TSM.MovedPath(path, waitingMoves) end
+    paths = moved
+  end
   if #waitingPaths == 0 then return paths end
   local all, known = {}, {}
   for _, path in ipairs(paths) do
@@ -542,6 +585,76 @@ function TSM.CreateGroup(path)
         end
       end
       groups[levelPath] = operations
+    end
+  end
+  return true
+end
+
+-- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
+-- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
+-- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless
+-- the whole move fits: TSM has the group, the group it goes into, and no group at any new path.
+-- keepItems = { [item key] = true }: items that already have their new path (put in a group after the move was
+-- asked for), left as they are. true, or false + why (in plain words)
+---@param from string
+---@param to string
+---@param keepItems table<string, boolean>|nil
+---@return boolean ok, string|nil why
+function TSM.MoveGroup(from, to, keepItems)
+  local groups, why = TSM.ProfileTable("groups")
+  if not groups then return false, why end
+  local items, whyItems = TSM.ProfileTable("groupItems")
+  if not items then return false, whyItems end
+  if type(from) ~= "string" or from == "" or type(groups[from]) ~= "table" then
+    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(from)))
+  end
+  if type(to) ~= "string" or #TSM.GroupLevels(to) == 0 then return false, "A group needs a place to go." end
+  local parent = TSM.ParentGroup(to)
+  if parent ~= "" and type(groups[parent]) ~= "table" then
+    return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
+  end
+  if to == from or to:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then
+    return false, "A group can't go inside itself."
+  end
+  -- Every group that moves, and the path it takes (all checked before the first one is touched)
+  local changes, newPaths = {}, {}
+  for path in pairs(groups) do
+    if type(path) == "string" and TSM.MovePath(path, from, to) ~= path then
+      local newPath = TSM.MovePath(path, from, to)
+      if groups[newPath] ~= nil then
+        return false, ("TSM already has a group %s."):format(TSM.FormatGroup(newPath))
+      end
+      changes[path] = newPath
+      newPaths[#newPaths + 1] = newPath
+    end
+  end
+  for oldPath, newPath in pairs(changes) do
+    groups[newPath] = groups[oldPath]
+    groups[oldPath] = nil
+  end
+  for key, path in pairs(items) do
+    if type(path) == "string" and not (keepItems and keepItems[key]) then
+      local newPath = TSM.MovePath(path, from, to)
+      if newPath ~= path then items[key] = newPath end
+    end
+  end
+  -- A group that doesn't set its own operations of a kind takes its parent's, from the top of the moved groups
+  -- down (TSM does the same: it re-inherits, then every group below follows)
+  table.sort(newPaths, function(a, b)
+    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
+    if depthA ~= depthB then return depthA < depthB end
+    return a < b
+  end)
+  for _, path in ipairs(newPaths) do
+    local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
+    for typeName, names in pairs(operations) do
+      if type(names) == "table" and not names.override then
+        for index = #names, 1, -1 do names[index] = nil end
+        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
+        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
+          names[#names + 1] = operationName
+        end
+      end
     end
   end
   return true
