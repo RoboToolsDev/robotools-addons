@@ -500,9 +500,9 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  M.EnableUI()
   -- New groups from the last session were written to TSM as it ended, and TSM has loaded them by now. This
-  -- session's are written the same way, as the UI reloads or the game closes.
+  -- session's are written the same way, as the UI reloads or the game closes. (Cleared before the UI is made:
+  -- the waiting-moves bar counts what's here when it's drawn.)
   M.db.global.newGroups = {}
   M:RegisterEvent("PLAYER_LOGOUT", WriteGroupChanges, "making your new TSM groups and moving your groups")
   local groupMoves = M.db.global.groupMoves
@@ -513,7 +513,9 @@ function M:OnEnable()
     -- then say what it picked up. (A group a group move renamed is in the group it was moved to now.)
     for _, move in pairs(M.db.global.pending) do move.to = TSM.MovedPath(move.to, groupMoves, move.rev or 0) end
     M.toVerify, M.db.global.pending = M.db.global.pending, {}
-    WaitingChanged()
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
+  M.EnableUI()
+  -- (every time: the core and the bar hear that nothing is waiting, group moves and new groups included)
+  WaitingChanged()
 end
