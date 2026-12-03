@@ -250,6 +250,9 @@ local function CreateMinimapButton()
       end
     end,
   })
+  -- (no launcher: something else already took that name with the data broker. No button then, rather than an
+  -- error that would stop the rest of the Suite's startup.)
+  if not launcher then return end
   iconLibrary:Register(MINIMAP_NAME, launcher, S.db.global.minimap)
   minimapButtons = iconLibrary
 end
