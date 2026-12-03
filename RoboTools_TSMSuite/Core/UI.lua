@@ -236,7 +236,12 @@ local function ApplyBox(frame, box)
     frame.rtRound = rounded
   end
   local r, g, b = Theme.Color(box.fill)
-  rounded.outer.square, rounded.inner.square = box.square, box.square
+  local square = box.square
+  if frame.rtJoined then -- (corners another box is docked on right now: UI.JoinCorners)
+    square = Core.Copy(box.square or {})
+    for point in pairs(frame.rtJoined) do square[point] = true end
+  end
+  rounded.outer.square, rounded.inner.square = square, square
   rounded.outer:SetRadius(box.radius)
   rounded.outer:SetShown(true)
   if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
@@ -280,6 +285,17 @@ end
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
+end
+
+-- Squares a box's corners where another box is docked right against it (a flush side panel), on top of the
+-- box's own square ones, so the seam has no notch. nil = none any more. Kept when the box is drawn again.
+---@param frame Frame
+---@param corners table<string, boolean>|nil
+function UI.JoinCorners(frame, corners)
+  if not frame then return end
+  frame.rtJoined = corners and next(corners) and corners or nil
+  local box = Theme.boxes[frame]
+  if box then ApplyBox(frame, box) end
 end
 
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
@@ -1230,10 +1246,21 @@ function UI.SidePanel(opts)
     if not collapsed then
       square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
       if opts.flush then
-        square[onLeft and "TOPRIGHT" or "TOPLEFT"], square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true, true
+        -- (hung past the bottom of a shorter window, its own bottom corner on that edge stays round)
+        square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
+        if not panel.isTaller then square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true end
       end
     end
     UI.WindowBox(win, square)
+    -- ...and the window it's docked on squares its corners on that edge too, while the panel is open on it
+    if opts.flush and panel.target then
+      local joined = nil
+      if not collapsed and win:IsShown() then
+        local side = panel.onLeft and "LEFT" or "RIGHT"
+        joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
+      end
+      UI.JoinCorners(panel.target, joined)
+    end
     UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
       onLeft and JOIN_TAB_LEFT or JOIN_TAB)
     panel.grip:Refresh()
@@ -1258,9 +1285,15 @@ function UI.SidePanel(opts)
     local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
     local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
     UI.DockRight(win, target, panel.onLeft, opts.flush, ownHeight)
+    local isTaller = ownHeight ~= nil
+    if isTaller ~= (panel.isTaller or false) then
+      panel.isTaller = isTaller
+      panel:Layout() -- (its bottom corner on the seam: round when it hangs past the window, else square)
+    end
   end
 
   function panel:Dock(target, onLeft)
+    if opts.flush and panel.target and panel.target ~= target then UI.JoinCorners(panel.target, nil) end
     panel.target, panel.onLeft = target, onLeft and true or false
     if target then
       Theme.Refresh() -- picks up a theme switched in TSM since the last time
@@ -1311,22 +1344,15 @@ end
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup") }.
--- It opens next to the mouse (the game puts its popups at the top of the screen, where they're easy to
--- miss), just under it, so a second click on the same spot doesn't land on its buttons, and kept on screen.
+-- It opens in the middle of the screen (the game puts its popups at the top, where they're easy to miss).
 -- ============================================================================
 
-local CURSOR_GAP = 16 -- how far under the mouse a popup's top edge sits
-
--- Puts a frame just under the mouse, kept on screen
+-- Puts a frame in the middle of the screen
 ---@param frame Frame
-function UI.PlaceAtCursor(frame)
-  if not (GetCursorPosition and frame and frame.SetPoint) then return end
-  local x, y = GetCursorPosition()
-  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-  if type(x) ~= "number" or type(y) ~= "number" or scale <= 0 then return end
+function UI.PlaceAtCenter(frame)
+  if not (frame and frame.SetPoint) then return end
   frame:ClearAllPoints()
-  frame:SetPoint("TOP", UIParent, "BOTTOMLEFT", x / scale, y / scale - CURSOR_GAP)
-  if frame.SetClampedToScreen then frame:SetClampedToScreen(true) end
+  frame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
 end
 
 ---@param name string the popup's key in StaticPopupDialogs
@@ -1341,7 +1367,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
     OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup by the mouse", UI.PlaceAtCursor, popup)
+      Core.SafeCall(opts.module, "opening a popup mid-screen", UI.PlaceAtCenter, popup)
     end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
@@ -1592,7 +1618,8 @@ function UI.SetGroupToggle(toggle)
 end
 -- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
--- UI.SetGroupPanel({ toggle = fn() opens or folds it, module = M }). One at a time; nil = none.
+-- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now, module = M }).
+-- One at a time; nil = none.
 UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)

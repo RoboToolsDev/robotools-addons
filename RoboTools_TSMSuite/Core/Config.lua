@@ -49,7 +49,7 @@ Config.EQUIPMENT_GROUP = "Equipment"
 Config.PICKER_KEYS = "Ctrl+Alt"
 
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
-Config.PANEL_OPACITY = 0.75
+Config.PANEL_OPACITY = 0.9
 
 -- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
 -- to type, and less important details
