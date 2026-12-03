@@ -30,8 +30,9 @@ local function WaitingText(count)
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
--- The label and the two buttons, in a bar-sized frame (the bar itself, and the sidebar's foot)
-local function AddWaitingControls(frame, reloadFrame)
+-- The label and the two buttons, in a bar-sized frame (the bar itself, and the sidebar's foot). pulseWhole =
+-- the pulse goes around the whole frame (the bar), not just Confirm & Reload.
+local function AddWaitingControls(frame, reloadFrame, pulseWhole)
   frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
   local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
@@ -51,14 +52,28 @@ local function AddWaitingControls(frame, reloadFrame)
     .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
   UI.AddTip(frame.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
     .. "TSM never loaded them.", M)
-  -- A slow pulse around Confirm & Reload while it shows, so a waiting reload isn't missed. It only runs while
+  -- A slow gold pulse while it shows, so a waiting reload isn't missed: around Confirm & Reload in the sidebar's
+  -- foot; around the whole bar mid-screen (a rounded ring just behind it, so its edge glows). It only runs while
   -- the frame is shown.
-  local glow = frame:CreateTexture(nil, "BORDER")
-  glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
-  glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
-  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
-  PaintGlow()
-  Theme.OnRefresh(PaintGlow)
+  local glow
+  if pulseWhole then
+    glow = CreateFrame("Frame", nil, frame:GetParent(), UI.BACKDROP_TEMPLATE)
+    glow:SetPoint("TOPLEFT", frame, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
+    glow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
+    glow:SetFrameStrata(frame:GetFrameStrata())
+    glow:SetFrameLevel(math.max(frame:GetFrameLevel() - 1, 0))
+    UI.Box(glow, 1, "accent", false, SIZE.windowRadius + GLOW_SPREAD) -- (gold, like the header's flash)
+    glow:SetShown(frame:IsShown())
+    frame:HookScript("OnShow", function() glow:Show() end)
+    frame:HookScript("OnHide", function() glow:Hide() end)
+  else
+    glow = frame:CreateTexture(nil, "BORDER")
+    glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
+    glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
+    local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
+    PaintGlow()
+    Theme.OnRefresh(PaintGlow)
+  end
   frame.glow = glow
   local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
   if pulse and pulse.CreateAnimation then
@@ -109,7 +124,7 @@ local function CreateBar()
   bar:SetScript("OnDragStop", bar.StopMovingOrSizing)
   bar:Hide()
   UI.PopupBox(bar)
-  AddWaitingControls(bar, bar)
+  AddWaitingControls(bar, bar, true)
   RefreshBar()
 end
 
@@ -969,7 +984,8 @@ ns.Suite.AddDevCommand("group", M,
 function M.EnableUI()
   CreateBar()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
-  UI.SetGroupPanel({ toggle = M.TogglePanel, module = M })
+  -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
+  UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))

@@ -456,7 +456,7 @@ end
 
 -- ============================================================================
 -- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections under it,
--- then Quest, Keys and Other. Each is a row with an eye and a name of its own in the groups sidebar, right
+-- then Other, Quest and Keys. Each is a row with an eye and a name of its own in the groups sidebar, right
 -- under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one
 -- place.
 -- ============================================================================
@@ -464,7 +464,7 @@ end
 -- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all three flags.
 local SECTION_ROWS = { { key = SUGGEST.key, depth = 0 } }
 for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
-for _, sectionKey in ipairs({ "quest", "keys", "other" }) do
+for _, sectionKey in ipairs({ "other", "quest", "keys" }) do -- (Other right under Suggest, as in the bags)
   SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
 end
 
