@@ -1,0 +1,90 @@
+-- RoboToolsCore, front end: the shared right-click menu (UI.OpenMenu, part of UI.lua). Split from
+-- UI/Controls.lua, whose dropdown it borrows the row look and sizes from.
+
+local _, ns = ...
+local Core = ns.Core
+local Theme = Core.Theme
+local UI = Core.UI
+
+local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
+
+-- A small menu at the cursor (a right-click menu): one row per entry, in the dropdown's look. entries =
+-- { { label = "Open in Flag Editor", onPick = fn() }, ... }. owner = the frame it came from (a press on it doesn't
+-- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
+-- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
+local menu -- the one menu every caller shares (made on first use)
+local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
+local function CloseWithOwner(owner) -- (hooked once per owner)
+  if owner.menuCloseHooked or not owner.HookScript then return end
+  owner.menuCloseHooked = true
+  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then menu:Hide() end end)
+end
+
+local function MenuRow(index)
+  local row = menu.rows[index]
+  if row then return row end
+  row = CreateFrame("Button", nil, menu)
+  row:SetHeight(ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", menu, "TOPLEFT", EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
+  row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
+  UI.HoverFill(row)
+  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+  row:SetScript("OnClick", function(self)
+    menu:Hide()
+    Core.SafeCall(menu.module, menu.context, self.onPick)
+  end)
+  menu.rows[index] = row
+  return row
+end
+
+---@param owner Frame
+---@param entries table[] { label = string, onPick = fun() }
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.OpenMenu(owner, entries, module, context)
+  if not menu then
+    menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
+    -- Esc closes the menu and nothing else (the game's own Esc list closes every window in it at once, so the
+    -- menu isn't in that list, like the Confirm popup): any other key goes on to the game. Hidden, it takes no keys.
+    menu:EnableKeyboard(true)
+    menu:SetScript("OnKeyDown", function(self, key)
+      if key == "ESCAPE" then
+        self:SetPropagateKeyboardInput(false)
+        self:Hide()
+      else
+        self:SetPropagateKeyboardInput(true)
+      end
+    end)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu:Hide()
+    menu.rows = {}
+    UI.MenuBox(menu)
+    UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
+    UI.menu = menu -- (the shared menu frame, for tests)
+  end
+  menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
+  CloseWithOwner(owner)
+  menu:SetSize(MENU_ROW_WIDTH + 2 * EDGE, #entries * ROW_HEIGHT + 2 * EDGE)
+  for index, entry in ipairs(entries) do
+    local row = MenuRow(index)
+    row.onPick = entry.onPick
+    row.text:SetText(entry.label)
+    row:Show()
+  end
+  for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
+  local cursorX, cursorY = 0, 0
+  if GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
+  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
+  menu:Hide() -- (a menu already open elsewhere: shown again below, so its click-away check restarts)
+  menu:Show()
+end
