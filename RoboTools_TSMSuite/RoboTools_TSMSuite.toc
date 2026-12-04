@@ -19,6 +19,7 @@ Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
 Core\Options.lua
+Core\OptionsWindow.lua
 Suite.lua
 GroupMailFix\Settings.lua
 GroupMailFix\Mail.lua

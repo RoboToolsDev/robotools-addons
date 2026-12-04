@@ -1,4 +1,5 @@
--- RoboToolsCore, front end: options pages (Options > AddOns) and the Ace3-style profile section.
+-- RoboToolsCore, front end: options pages (shown in the settings window, Core/OptionsWindow.lua) and the
+-- Ace3-style profile section.
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
@@ -7,7 +8,7 @@
 -- How a page is built: Options.NewPage(M) makes it, then each widget call (page:Header, page:CheckRow,
 -- page:EditRow, ...) takes the thing to sit under (`anchor`) and returns the next anchor, so a page reads top to
 -- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
--- A page with opts.parent shows as a child (+) under that page in the AddOns list.
+-- A page with opts.parent is a tab after the first page's. opts.shortTitle = a shorter name for its tab.
 
 local _, ns = ...
 local Core = ns.Core
@@ -21,7 +22,7 @@ Core.Options = Options
 
 ---@class RoboTools.Page
 ---@field M RoboTools.Module the module whose page it is
----@field outer Frame what the game's settings show
+---@field outer Frame what the settings window shows for this page
 ---@field panel Frame the scrolling panel everything sits on
 ---@field rows table[] every row with a Load()
 ---@field opts table what Options.NewPage was given
@@ -1618,8 +1619,8 @@ end
 Options.pendingChildren = {}
 Options.childrenRegistered = false
 
--- Adds the page to Options > AddOns: top level right away; a child (+) under opts.parent once
--- Options.RegisterChildren runs (or right away, if that already happened)
+-- Adds the page to the settings window (Core/OptionsWindow.lua): the parentless page (the Suite's) right away; a
+-- child under opts.parent once Options.RegisterChildren runs (or right away, if that already happened)
 function Page:Register()
   if self.opts.parent and not Options.childrenRegistered then
     Options.pendingChildren[#Options.pendingChildren + 1] = self
@@ -1644,88 +1645,19 @@ function Options.RegisterChildren(first)
     Options.childOrder[#Options.childOrder + 1] = page.outer.name
   end
   Options.pendingChildren = {}
-  Options.CreateSettingsDragHandle()
 end
 
--- ============================================================================
--- The game's settings window (Options > AddOns). It's Blizzard's and other addons share it, so nothing of it
--- is replaced: our entry starts expanded (its pages listed under it), and a small frame of ours over its title
--- lets it be dragged. Where it sits isn't kept: the game centers it again after a reload.
--- ============================================================================
+-- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
+Options.windowPages = {}
 
-local DRAG_HANDLE_HEIGHT = 24 -- the strip along the window's top that drags it
-local DRAG_HANDLE_CLOSE_ROOM = 32 -- left free at the strip's right end, for the window's own close button
-
--- Our entry in the game's category list starts expanded: the field the list reads when it draws (other addons
--- on this client set it the same way), and the method where the client has one
-local function ExpandCategory(category)
-  if type(category) ~= "table" then return end
-  category.expanded = true
-  if type(category.SetExpanded) == "function" then pcall(category.SetExpanded, category, true) end
-end
-
--- A strip of our own over the settings window's title: drag it to move the window (not in combat). Made once,
--- after our pages are in (Options.dragHandle).
-function Options.CreateSettingsDragHandle()
-  local window = SettingsPanel
-  if Options.dragHandle or type(window) ~= "table" or not window.SetMovable then return end
-  local handle = CreateFrame("Frame", nil, window)
-  handle:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
-  handle:SetPoint("TOPRIGHT", window, "TOPRIGHT", -DRAG_HANDLE_CLOSE_ROOM, 0)
-  handle:SetHeight(DRAG_HANDLE_HEIGHT)
-  handle:EnableMouse(true)
-  handle:SetScript("OnMouseDown", Core.Guard(nil, "moving the settings window", function(_, button)
-    if button ~= "LeftButton" or (InCombatLockdown and InCombatLockdown()) then return end
-    window:SetMovable(true)
-    window:SetClampedToScreen(true)
-    window:StartMoving()
-    handle.isMoving = true
-  end))
-  handle:SetScript("OnMouseUp", Core.Guard(nil, "moving the settings window", function()
-    if not handle.isMoving then return end
-    handle.isMoving = false
-    window:StopMovingOrSizing()
-    -- (the game remembers a frame a player moved; this one goes back to the middle at the next reload)
-    if window.SetUserPlaced then pcall(window.SetUserPlaced, window, false) end
-  end))
-  Options.dragHandle = handle
-end
-
--- Puts the page in the game's settings now (the modern Settings panel, or the old options frame)
+-- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
+-- Options > AddOns entry, which is only a button that opens the window (Core/OptionsWindow.lua).
 function Page:RegisterNow()
-  local parent = self.opts.parent
-  if Settings and Settings.RegisterCanvasLayoutCategory then
-    if parent and parent.category and Settings.RegisterCanvasLayoutSubcategory then
-      self.category = Settings.RegisterCanvasLayoutSubcategory(parent.category, self.outer, self.outer.name)
-      ExpandCategory(parent.category) -- (its pages show under it without clicking its arrow)
-    else
-      self.category = Settings.RegisterCanvasLayoutCategory(self.outer, self.outer.name)
-      Settings.RegisterAddOnCategory(self.category)
-    end
-  elseif InterfaceOptions_AddCategory then
-    if parent then self.outer.parent = parent.outer.name end
-    InterfaceOptions_AddCategory(self.outer)
-  end
+  Options.windowPages[#Options.windowPages + 1] = self
+  if not self.opts.parent then Options.RegisterLink(self.outer.name) end
 end
 
--- Opens the game's settings on this page. Not in combat: the game blocks addons from opening its settings
--- then, so every way in (slash commands, the minimap button, a window's gear) says so instead.
+-- Opens the settings window on this page
 function Page:Open()
-  if InCombatLockdown and InCombatLockdown() then
-    self.M:Print("Settings open after combat.")
-    return
-  end
-  if self.category and Settings and Settings.OpenToCategory then
-    Settings.OpenToCategory(self.category:GetID())
-    -- Some clients open the parent for a child page's ID; select the child directly then
-    local settings = SettingsPanel
-    if self.opts.parent and settings and settings.GetCurrentCategory and settings.SelectCategory then
-      pcall(function()
-        if settings:GetCurrentCategory() ~= self.category then settings:SelectCategory(self.category) end
-      end)
-    end
-  elseif InterfaceOptionsFrame_OpenToCategory then
-    InterfaceOptionsFrame_OpenToCategory(self.outer)
-    InterfaceOptionsFrame_OpenToCategory(self.outer) -- old client bug: first call can land on the wrong page
-  end
+  Options.OpenWindow(self)
 end
