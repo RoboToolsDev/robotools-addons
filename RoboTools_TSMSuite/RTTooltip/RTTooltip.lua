@@ -15,7 +15,11 @@ local TSM = Core.TSM
 -- there are no per realm + faction profiles.
 --   schema = 2 (1: 1.1.0 first saved settings; 2: Show loses "shift", since Shift already means "price the
 --     whole stack": a saved "shift" becomes "ctrl")
---   global.show = "always" / "ctrl" / "alt" (only while that key is held)
+--   global.show = "always" / "ctrl" / "alt" / "shift" / "custom" (only while that key is held; custom = the key
+--     bound to "RT Tooltip: show prices" in the game's Keybindings; "shift" is a Show key again, the schema 2
+--     migration below only ever moved a saved "shift" from before 1.1.0)
+--   global.stackKey = the same choices, for pricing the whole stack (default "shift", as it always was); a key
+--     the defaults fill in, so no schema bump
 --   global.heading = the block's heading text; nil = M.HEADING
 --   global.headingColor = { r, g, b }; nil = TSM's accent gold
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
@@ -82,7 +86,7 @@ local M = Core:NewModule("RTTooltip", {
     end,
   },
   profiles = false,
-  defaults = { global = { show = "always" }, profile = {} },
+  defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
 })
 ns.RTTooltip = M
 M.DEFAULT_LINES = DEFAULT_LINES
@@ -174,10 +178,28 @@ function M.TrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
--- When the block shows (global.show): the choices and their names, in the order the page lists them. (Shift
--- isn't one of them: held over a stack, it prices the whole stack.)
-M.SHOW = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held" }
-M.SHOW_ORDER = { "always", "ctrl", "alt" }
+-- The keys a setting can ask for (global.show: when the block shows, global.stackKey: when gold lines price the
+-- whole stack): the choices and their names, in the order the page lists them. "custom" is a key the player binds
+-- in the game's Keybindings (the actions below, listed in Bindings.xml).
+M.SHOW = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held",
+  shift = "While Shift is held", custom = "Custom key" }
+M.SHOW_ORDER = { "always", "ctrl", "alt", "shift", "custom" }
+M.SHOW_ACTION = "ROBOTOOLS_RTTOOLTIP_SHOW" -- the "RT Tooltip: show prices" binding
+M.STACK_ACTION = "ROBOTOOLS_RTTOOLTIP_STACK" -- the "RT Tooltip: stack total" binding
+
+-- Whether a choice's key is down now: always is, ctrl / alt / shift while that key is held, custom while the
+-- binding `action` is held. Anything else (a value from a newer version) is not.
+---@param choice string a key of M.SHOW
+---@param action string the Bindings.xml action a custom choice means
+---@return boolean
+function M.KeyHeld(choice, action)
+  if choice == "always" then return true end
+  if choice == "ctrl" then return IsControlKeyDown and IsControlKeyDown() and true or false end
+  if choice == "alt" then return IsAltKeyDown and IsAltKeyDown() and true or false end
+  if choice == "shift" then return IsShiftKeyDown and IsShiftKeyDown() and true or false end
+  if choice == "custom" then return Core.Keybinds.IsHeld(action) end
+  return false
+end
 
 local CACHE_SECONDS = 1 -- an item's values are reused this long (tooltips redraw several times a second)
 M.HEADING = "Pricing Info" -- the block's heading until the player renames it

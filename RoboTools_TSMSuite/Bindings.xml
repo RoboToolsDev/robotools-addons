@@ -1,0 +1,12 @@
+<Bindings>
+  <!-- Key bindings in the game's Options > Keybindings, under one "RoboTools: TSM Enhancement Suite" header
+       (Core/Keybinds.lua sets the header's and every row's text). runOnUp: the game calls the code on the press
+       and on the release (keystate "down" / "up"), so a key can be held like Shift is. Every action added here
+       gets a Core.Keybinds.Register in the module that uses it. -->
+  <Binding name="ROBOTOOLS_RTTOOLTIP_SHOW" header="ROBOTOOLS" runOnUp="true">
+    if RoboToolsKeybinds then RoboToolsKeybinds.Press("ROBOTOOLS_RTTOOLTIP_SHOW", keystate) end
+  </Binding>
+  <Binding name="ROBOTOOLS_RTTOOLTIP_STACK" runOnUp="true">
+    if RoboToolsKeybinds then RoboToolsKeybinds.Press("ROBOTOOLS_RTTOOLTIP_STACK", keystate) end
+  </Binding>
+</Bindings>

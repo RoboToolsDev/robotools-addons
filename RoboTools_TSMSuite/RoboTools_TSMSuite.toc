@@ -13,6 +13,7 @@
 Core\Core.lua
 Core\Config.lua
 Core\Errors.lua
+Core\Keybinds.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
 Core\Item.lua
@@ -42,6 +43,7 @@ RTMatLink\Window.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
 RTTooltip\Tooltip.lua
+RTTooltip\ShowKeys.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\Picker.lua

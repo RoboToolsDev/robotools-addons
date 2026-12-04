@@ -16,7 +16,7 @@ local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent
 local ROW_WIDTH = 560 -- a row in either list
 local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
 local LINES_TOP = 24 -- first line row, below "Your lines"
-local EDITOR_TOP = 300 -- roughly where the line editor starts on the page, for the page's height
+local EDITOR_TOP = 388 -- roughly where the line editor starts on the page, for the page's height
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 620, 100 -- (Refresh sets its real height)
 local PAGE_BOTTOM_MARGIN = 30 -- under the editor
 local ACTION_SIZE = 18 -- a row's + / - button
@@ -452,30 +452,12 @@ function M.CreateOptions()
   page:TipOver(anchor, "RT Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
     "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
-  -- Show (saves right away, like everything on the page). The dropdown shows each choice's name on screen
-  -- ("While Ctrl is held") and hands back its key ("ctrl").
+  -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
   anchor = page:Header(anchor, "Show")
-  local showDropdown, refreshShow, dropdownOffset
-  local function PickShow(key)
-    Core.SafeCall(M, "picking when the tooltip shows", function()
-      if M.SHOW[key] and draft then draft.show = key end
-      refreshShow()
-      Changed()
-    end)
-  end
-  showDropdown, refreshShow, dropdownOffset = Options.Dropdown(panel, 260, "",
-    function()
-      local entries = {}
-      for _, key in ipairs(M.SHOW_ORDER) do entries[#entries + 1] = { text = M.SHOW[key], value = key } end
-      return entries
-    end,
-    function(key) return (draft and draft.show or M.db.global.show) == key end,
-    PickShow)
-  showDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -8)
-  M.showDropdown, M.PickShow = showDropdown, PickShow
+  local refreshShowKeys = M.CreateShowSection(page, anchor, function() return draft end, Changed)
 
   -- Heading: text + color
-  local headingLabel = page:Header(anchor, "Heading", -62) -- (-62: below the Show dropdown)
+  local headingLabel = page:Header(anchor, "Heading", -150) -- (-150: below the Show section's dropdowns and key line)
   local headingBox = UI.TextBox(panel, 200)
   headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
   headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
@@ -547,9 +529,9 @@ function M.CreateOptions()
     Load = function()
       EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
-        lines = M.CopyLines(M.Lines()), show = M.db.global.show }
+        lines = M.CopyLines(M.Lines()), show = M.db.global.show, stackKey = M.db.global.stackKey }
       linesAtOpen = M.CopyLines(M.Lines())
-      refreshShow()
+      refreshShowKeys()
       sources, sourceExists = M.AllSources(), {}
       headingBox:SetText(draft.heading)
       headingBox:SetCursorPosition(0)
@@ -560,6 +542,7 @@ function M.CreateOptions()
       if not draft then return false end
       return (draft.heading ~= "" and draft.heading or M.HEADING) ~= M.Heading()
         or draft.show ~= M.db.global.show
+        or draft.stackKey ~= M.db.global.stackKey
         or not M.SameColor(draft.headingColor, M.db.global.headingColor)
         or not M.SameLines(draft.lines, M.Lines())
     end,
@@ -568,6 +551,7 @@ function M.CreateOptions()
       saved.heading = (draft.heading ~= "" and draft.heading ~= M.HEADING) and draft.heading or nil
       saved.headingColor = M.CopyColor(draft.headingColor)
       if M.SHOW[draft.show] then saved.show = draft.show end
+      if M.SHOW[draft.stackKey] then saved.stackKey = draft.stackKey end
       M.SaveLines(draft.lines)
     end,
   }

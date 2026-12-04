@@ -154,6 +154,11 @@ function Options.OpenWindow(page)
   Core.SafeCall(page and page.M, "opening the settings window", OpenWindowNow, page)
 end
 
+-- Puts the settings window away (a page that sends the player to a game window, like Keybindings, calls this)
+function Options.CloseWindow()
+  if win then win:Hide() end
+end
+
 -- ============================================================================
 -- The game's Options > AddOns: one page of ours with a button that opens the window
 -- ============================================================================
