@@ -321,7 +321,7 @@ local function CreateOptions()
   -- shows which copy this is; otherwise the usual name
   local tocTitle = Core.Meta("Title")
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
-  local page = Options.NewPage(S, { title = name })
+  local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)

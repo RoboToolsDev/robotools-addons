@@ -1653,15 +1653,15 @@ end
 -- top of the screen, where they're easy to miss).
 -- ============================================================================
 
--- The window a popup belongs to: `window` (a frame, or a function giving one) while it's shown; else the
--- game's settings window while that's open (every popup raised from a settings page, wherever the player
--- dragged it); else nil (the screen)
+-- The window a popup belongs to: `window` (a frame, or a function giving one) while it's shown; else our
+-- settings window while that's open (UI.settingsWindow, made by Core/OptionsWindow.lua: every popup raised
+-- from a settings page, wherever the player dragged it); else nil (the screen)
 ---@param window Frame|fun(): Frame|nil|nil
 ---@return Frame|nil
 function UI.PopupOwner(window)
   if type(window) == "function" then window = window() end
   if type(window) == "table" and window.IsShown and window:IsShown() then return window end
-  local settings = SettingsPanel
+  local settings = UI.settingsWindow
   if type(settings) == "table" and settings.IsShown and settings:IsShown() then return settings end
   return nil
 end
