@@ -5,7 +5,7 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local CreateBar, OpensOnLeft = M.pickerParts.CreateBar, M.pickerParts.OpensOnLeft
-local FocusKeysHeld, OnBagsWindow = M.sidebarParts.FocusKeysHeld, M.sidebarParts.OnBagsWindow
+local OnBagsWindow = M.sidebarParts.OnBagsWindow
 local DOCK_NAME, PANEL_MIN_HEIGHT = M.sidebarParts.dockName, M.sidebarParts.panelMinHeight
 local OnModifiedClick = M.OnModifiedClick
 
@@ -14,6 +14,15 @@ local OnModifiedClick = M.OnModifiedClick
 -- stays up underneath at alpha 0 (so its owner and hide logic keep working) and comes back when the keys are
 -- let go. Our tooltip is a plain frame, not a GameTooltip, so other addons' tooltip hooks can't add lines.
 -- ============================================================================
+
+-- Whether the hover key (global.focusKey, Ctrl+Alt unless changed) is held now: the core's check for the player's
+-- key choice. Shift never counts for a modifier choice (Shift is the stack total key and the compare tooltips'
+-- key); a custom key is the player's own pick, so it's trusted as bound.
+local function FocusKeysHeld()
+  local keys, choice = Core.Keybinds, M.FocusChoice()
+  if choice ~= "custom" and keys.ModifierHeld("shift") then return false end
+  return keys.ChoiceHeld(choice, M.FOCUS_ACTION)
+end
 
 local focus -- our frame: the small group box
 local focusLink -- the link of the item it's showing, nil while it's hidden
@@ -203,7 +212,7 @@ local function OnItemTooltip(tooltip, data)
   end
   local link = Core.Item.TooltipLink(tooltip)
   if type(link) ~= "string" then
-    DebugPrint(M.FOCUS_KEYS_TEXT .. " held, but the tooltip has no item link")
+    DebugPrint(M.FocusKeysText() .. " held, but the tooltip has no item link")
     return
   end
   local isBagItem, why = M.BagItemCheck(tooltip, data, link)
@@ -236,7 +245,7 @@ M.FocusOnUpdate = FocusOnUpdate
 function M.ToggleDebug()
   debugOn = not debugOn
   M:Print(debugOn and ("debug on: hold %s over items to see what RT Group Picker decides. /rts dev group again "
-    .. "to stop."):format(M.FOCUS_KEYS_TEXT) or "debug off.")
+    .. "to stop."):format(M.FocusKeysText()) or "debug off.")
 end
 
 -- A modifier key went down or up: only act when that changed whether the keys are held
@@ -299,3 +308,9 @@ function M.EnableUI()
   end
   M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for its keys")
 end
+
+-- The hover key's row in the game's Keybindings (Bindings.xml): a custom key going down or up switches the
+-- tooltip the same way a modifier key does (only while the module is on: the row shows either way)
+Core.Keybinds.Register(M, M.FOCUS_ACTION, "RT Group Picker: show item's group", function()
+  if M.enabled then OnModifierChanged() end
+end)

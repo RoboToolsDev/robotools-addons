@@ -16,7 +16,8 @@ local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent
 local ROW_WIDTH = 560 -- a row in either list
 local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
 local LINES_TOP = 24 -- first line row, below "Your lines"
-local EDITOR_TOP = 388 -- roughly where the line editor starts on the page, for the page's height
+local SHOW_SECTION_MARGIN = 34 -- the Show section's last row to the Heading header
+local EDITOR_TOP = 414 -- roughly where the line editor starts on the page, for the page's height
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 620, 100 -- (Refresh sets its real height)
 local PAGE_BOTTOM_MARGIN = 30 -- under the editor
 local ACTION_SIZE = 18 -- a row's + / - button
@@ -454,10 +455,10 @@ function M.CreateOptions()
 
   -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
   anchor = page:Header(anchor, "Show")
-  local refreshShowKeys = M.CreateShowSection(page, anchor, function() return draft end, Changed)
+  local refreshShowKeys, showHeight = M.CreateShowSection(page, anchor, function() return draft end, Changed)
 
-  -- Heading: text + color
-  local headingLabel = page:Header(anchor, "Heading", -150) -- (-150: below the Show section's dropdowns and key line)
+  -- Heading: text + color (below the Show section's two rows)
+  local headingLabel = page:Header(anchor, "Heading", -(showHeight + SHOW_SECTION_MARGIN))
   local headingBox = UI.TextBox(panel, 200)
   headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
   headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
@@ -550,8 +551,8 @@ function M.CreateOptions()
       local saved = M.db.global
       saved.heading = (draft.heading ~= "" and draft.heading ~= M.HEADING) and draft.heading or nil
       saved.headingColor = M.CopyColor(draft.headingColor)
-      if M.SHOW[draft.show] then saved.show = draft.show end
-      if M.SHOW[draft.stackKey] then saved.stackKey = draft.stackKey end
+      if M.KEY_OFFERED[draft.show] then saved.show = draft.show end
+      if M.KEY_OFFERED[draft.stackKey] then saved.stackKey = draft.stackKey end
       M.SaveLines(draft.lines)
     end,
   }

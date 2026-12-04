@@ -1,7 +1,7 @@
 -- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+click an item (or drag it
--- onto the sidebar) and pick its TSM group from a menu of your group tree. While Ctrl+Alt is held over a bag or
--- bank item, its tooltip shows only the group (focus mode). (Alt+right-click clashes with other addons on bag
--- items, like OneForAll's junk list: Alt+left-click is the one to lead with.)
+-- onto the sidebar) and pick its TSM group from a menu of your group tree. While the hover key (Ctrl+Alt unless
+-- changed) is held over a bag or bank item, its tooltip shows only the group (focus mode). (Alt+right-click
+-- clashes with other addons on bag items, like OneForAll's junk list: Alt+left-click is the one to lead with.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -24,6 +24,9 @@ local TSM = Core.TSM
 -- profile, not per realm, so no profiles here; the key was GroupPicker until the RT rename, the root migration 2 in
 -- Suite.lua moves it)
 --   schema = 2 (1: first saved settings; 2: global.sizes key follows the picker's new frame name)
+--   global.focusKey = the hover key's key choice (Core.Keybinds.CHOICES: "ctrlAlt" / "ctrl" / "alt" / "custom", the
+--     key bound to "RT Group Picker: show item's group" in the game's Keybindings); a key the defaults fill in
+--     ("ctrlAlt", what it always was), so no schema bump. A value this version doesn't offer counts as "ctrlAlt".
 --   global.pending = { [item string as written to TSM] = { to = group path or false (ungrouped),
 --     from = group path or false, link = the item's link } }: moves TSM hasn't loaded yet. Checked and
 --     cleared at the next login.
@@ -46,10 +49,10 @@ local TSM = Core.TSM
 --     can offer to undo them (that's the same moves the other way round, waiting like any other).
 -- ============================================================================
 
--- The keys: the click that opens the menu on a bag or bank item, and the keys held over one to see its group.
--- Named once (Core/Config.lua) for every text that mentions them; Sidebar.lua checks the keys themselves
--- (ClickKeysHeld, FocusKeysHeld).
-local CLICK_KEYS_TEXT, FOCUS_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS, Core.Config.PICKER_FOCUS_KEYS
+-- The keys: the click that opens the menu on a bag or bank item (named once in Core/Config.lua for every text that
+-- mentions it; Sidebar.lua checks it, ClickKeysHeld), and the hover key held over one to see its group (a setting:
+-- Focus.lua checks it, FocusKeysHeld).
+local CLICK_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
@@ -71,11 +74,35 @@ local M = Core:NewModule("RTGroupPicker", {
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
-  defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {} },
-    profile = {} },
+  defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {},
+    focusKey = "ctrlAlt" }, profile = {} },
 })
 ns.RTGroupPicker = M
-M.CLICK_KEYS_TEXT, M.FOCUS_KEYS_TEXT = CLICK_KEYS_TEXT, FOCUS_KEYS_TEXT
+M.CLICK_KEYS_TEXT = CLICK_KEYS_TEXT
+
+-- The hover key (global.focusKey): the choices it offers (no Always: that would replace every tooltip; no Shift:
+-- Shift is the stack total key and the compare tooltips' key), its Bindings.xml action, and what the core's
+-- same-key note calls it
+M.FOCUS_OFFERS = { "ctrlAlt", "ctrl", "alt", "custom" }
+M.FOCUS_ACTION = "ROBOTOOLS_RTGROUPPICKER_FOCUS" -- the "RT Group Picker: show item's group" binding
+M.FOCUS_LABEL = "RT Group Picker: Hover key"
+Core.Keybinds.UseChoice(M, M.FOCUS_LABEL, function() return M.db and M.FocusChoice() end)
+
+-- The hover key's key choice now: the saved one, or Ctrl+Alt for a value this version doesn't offer
+---@return string
+function M.FocusChoice()
+  local choice = M.db.global.focusKey
+  for _, offered in ipairs(M.FOCUS_OFFERS) do
+    if choice == offered then return choice end
+  end
+  return "ctrlAlt"
+end
+
+-- The hover key as help text ("Ctrl+Alt", or the key bound in Keybindings)
+---@return string
+function M.FocusKeysText()
+  return Core.Keybinds.ChoiceText(M.FocusChoice(), M.FOCUS_ACTION)
+end
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 

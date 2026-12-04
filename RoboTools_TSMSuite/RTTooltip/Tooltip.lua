@@ -96,9 +96,9 @@ end
 -- silently: the options page says no key is bound), and so does a value this version doesn't know.
 local function ModifierHeld()
   local show = M.db.global.show
-  if not M.SHOW[show] then return true end
+  if not M.KEY_OFFERED[show] then return true end
   if show == "custom" and not Core.Keybinds.KeyText(M.SHOW_ACTION) then return true end
-  return M.KeyHeld(show, M.SHOW_ACTION)
+  return Core.Keybinds.ChoiceHeld(show, M.SHOW_ACTION)
 end
 
 -- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
@@ -145,7 +145,7 @@ M.StackCount = StackCount
 -- The stack size to price while the stack total key is held (global.stackKey, Shift unless changed; 1 without
 -- the key, for single items, or if it can't be read)
 local function Quantity(tooltip, data)
-  if not M.KeyHeld(M.db.global.stackKey, M.STACK_ACTION) then return 1 end
+  if not Core.Keybinds.ChoiceHeld(M.db.global.stackKey, M.STACK_ACTION) then return 1 end
   -- (the extra parentheses keep it to one value: with no stack size to read there's nothing returned at all,
   -- and tonumber() with nothing is an error)
   local stackSize = tonumber((Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data)))
