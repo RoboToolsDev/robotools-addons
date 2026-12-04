@@ -5,7 +5,7 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local CreateBar, OpensOnLeft = M.pickerParts.CreateBar, M.pickerParts.OpensOnLeft
-local KeysHeld, OnBagsWindow = M.sidebarParts.KeysHeld, M.sidebarParts.OnBagsWindow
+local FocusKeysHeld, OnBagsWindow = M.sidebarParts.FocusKeysHeld, M.sidebarParts.OnBagsWindow
 local DOCK_NAME, PANEL_MIN_HEIGHT = M.sidebarParts.dockName, M.sidebarParts.panelMinHeight
 local OnModifiedClick = M.OnModifiedClick
 
@@ -158,7 +158,7 @@ local function ShowFocus(link, isBound)
   end
   focus.hint:ClearAllPoints()
   focus.hint:SetPoint("TOPLEFT", move and focus.note or focus.suggestion, "BOTTOMLEFT", 0, -6)
-  focus.hint:SetText("Right-click to change its group")
+  focus.hint:SetText("Click to change its group")
   local function TextWidth(fontString) return tonumber(fontString:GetStringWidth()) or 0 end
   local widestLine = math.max(TextWidth(focus.name), TextWidth(focus.group), TextWidth(focus.suggestion),
     TextWidth(focus.note), TextWidth(focus.hint))
@@ -180,7 +180,7 @@ function M.HideFocus()
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
   -- (the game's refreshes drop the box for a moment with the keys still held: the compare tooltips wait for the
   -- keys to be let go, so they don't flash in between)
-  if not KeysHeld() then SetCompareTooltipsHidden(false) end
+  if not FocusKeysHeld() then SetCompareTooltipsHidden(false) end
 end
 
 function M.IsFocusShown()
@@ -197,13 +197,13 @@ end
 -- TooltipDataProcessor post-call for item tooltips: take over while the keys are held on a bag / bank item
 local function OnItemTooltip(tooltip, data)
   if tooltip ~= GameTooltip then return end
-  if not KeysHeld() or M.pickerOpen then
+  if not FocusKeysHeld() or M.pickerOpen then
     if focusLink then M.HideFocus() end
     return
   end
   local link = Core.Item.TooltipLink(tooltip)
   if type(link) ~= "string" then
-    DebugPrint(M.KEYS_TEXT .. " held, but the tooltip has no item link")
+    DebugPrint(M.FOCUS_KEYS_TEXT .. " held, but the tooltip has no item link")
     return
   end
   local isBagItem, why = M.BagItemCheck(tooltip, data, link)
@@ -223,7 +223,7 @@ local function FocusOnUpdate()
   local shownLink = GameTooltip.GetItem and select(2, GameTooltip:GetItem())
   if not GameTooltip:IsShown() or tooltipWasHidden or shownLink ~= focusLink then
     M.HideFocus()
-  elseif not KeysHeld() then
+  elseif not FocusKeysHeld() then
     M.HideFocus()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   else
@@ -236,12 +236,12 @@ M.FocusOnUpdate = FocusOnUpdate
 function M.ToggleDebug()
   debugOn = not debugOn
   M:Print(debugOn and ("debug on: hold %s over items to see what RT Group Picker decides. /rts dev group again "
-    .. "to stop."):format(M.KEYS_TEXT) or "debug off.")
+    .. "to stop."):format(M.FOCUS_KEYS_TEXT) or "debug off.")
 end
 
 -- A modifier key went down or up: only act when that changed whether the keys are held
 local function OnModifierChanged()
-  local keysHeld = KeysHeld()
+  local keysHeld = FocusKeysHeld()
   if not keysHeld then SetCompareTooltipsHidden(false) end -- (let go: the compare tooltips are the game's again)
   if not (GameTooltip and GameTooltip:IsShown()) then return end
   if keysHeld == (focusLink ~= nil) then return end -- (the box is up exactly while the keys are held)
@@ -288,7 +288,7 @@ function M.EnableUI()
     GameTooltip:HookScript("OnUpdate", keepHidden)
     -- (the compare tooltips the same way, by their OnShow only: it never touches their anchors)
     local keepCompareHidden = Core.Guard(M, "keeping the compare tooltips hidden", function()
-      if KeysHeld() and focusLink then SetCompareTooltipsHidden(true) end
+      if FocusKeysHeld() and focusLink then SetCompareTooltipsHidden(true) end
     end)
     for _, name in ipairs(COMPARE_TOOLTIPS) do
       local compareTooltip = _G[name]

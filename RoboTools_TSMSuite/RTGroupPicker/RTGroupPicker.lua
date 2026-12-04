@@ -1,7 +1,7 @@
--- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Ctrl+Alt+right-click an item
--- and pick its TSM group from a menu of your group tree. While Ctrl+Alt is held over a bag or bank item, its
--- tooltip shows only the group (focus mode). (Not Alt: other addons take Alt+right-click on bag items, like
--- OneForAll's junk list.)
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+click an item (or drag it
+-- onto the sidebar) and pick its TSM group from a menu of your group tree. While Ctrl+Alt is held over a bag or
+-- bank item, its tooltip shows only the group (focus mode). (Alt+right-click clashes with other addons on bag
+-- items, like OneForAll's junk list: Alt+left-click is the one to lead with.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -46,16 +46,17 @@ local TSM = Core.TSM
 --     can offer to undo them (that's the same moves the other way round, waiting like any other).
 -- ============================================================================
 
--- The keys to hold: over a bag or bank item to see its group, and with a right-click to change it. Named once
--- (Core/Config.lua) for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
-local KEYS_TEXT = Core.Config.PICKER_KEYS
+-- The keys: the click that opens the menu on a bag or bank item, and the keys held over one to see its group.
+-- Named once (Core/Config.lua) for every text that mentions them; Sidebar.lua checks the keys themselves
+-- (ClickKeysHeld, FocusKeysHeld).
+local CLICK_KEYS_TEXT, FOCUS_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS, Core.Config.PICKER_FOCUS_KEYS
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
-  description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group.\nOff: " .. KEYS_TEXT ..
+  description = CLICK_KEYS_TEXT .. " a bag item to put it in a TSM group.\nOff: " .. CLICK_KEYS_TEXT ..
     " does nothing on your items.",
   schema = 2,
   migrations = {
@@ -74,7 +75,7 @@ local M = Core:NewModule("RTGroupPicker", {
     profile = {} },
 })
 ns.RTGroupPicker = M
-M.KEYS_TEXT = KEYS_TEXT
+M.CLICK_KEYS_TEXT, M.FOCUS_KEYS_TEXT = CLICK_KEYS_TEXT, FOCUS_KEYS_TEXT
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 

@@ -44,6 +44,16 @@ function Keybinds.Press(action, state)
 end
 if frame then frame.Press = Keybinds.Press end
 
+-- Whether a modifier key ("ctrl", "alt" or "shift") is down now. The one place that asks the game, for every
+-- module that gives a key choice (RT Tooltip's Show and Stack total keys, RT Group Picker's click).
+---@param modifier string "ctrl", "alt" or "shift"
+---@return boolean
+function Keybinds.ModifierHeld(modifier)
+  local isDown = (modifier == "ctrl" and IsControlKeyDown) or (modifier == "alt" and IsAltKeyDown)
+    or (modifier == "shift" and IsShiftKeyDown)
+  return isDown and isDown() and true or false
+end
+
 -- A binding's key without its modifiers ("SHIFT-F" -> "F"), as IsKeyDown names it; nil for a mouse button
 -- or the wheel (IsKeyDown can't tell, so those are trusted as pressed)
 local MODIFIERS = { "ALT", "CTRL", "SHIFT", "META" }
