@@ -1,7 +1,7 @@
--- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+click an item (or drag it
--- onto the sidebar) and pick its TSM group from a menu of your group tree. While the hover key (Ctrl+Alt unless
--- changed) is held over a bag or bank item, its tooltip shows only the group (focus mode). (Alt+right-click
--- clashes with other addons on bag items, like OneForAll's junk list: Alt+left-click is the one to lead with.)
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+right-click an item (or drag
+-- it onto the sidebar) and pick its TSM group from a menu of your group tree. While the hover key (Ctrl+Alt unless
+-- changed) is held over a bag or bank item, its tooltip shows only the group (focus mode). (Alt+left-click never
+-- reached the Suite in game, so Alt+right-click is the one key: Robot's call.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
