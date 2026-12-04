@@ -15,6 +15,8 @@ function M.CreateOptions()
   local function HowToUse()
     return "- " .. GOLD .. "Drag|r an item from your bags onto a group in the panel.\n" ..
       "- Or " .. GOLD .. M.CLICK_KEYS_TEXT .. "|r an item: pick a group. Ungroup takes it out.\n" ..
+      "- " .. GOLD .. M.REMOVE_KEYS_TEXT .. "|r an item: takes it out of its group (back to its item group if " ..
+      "you added them, else ungrouped). It waits for the reload like any move.\n" ..
       "- " .. GOLD .. M.FocusKeysText() .. "|r over a bag or bank item: its TSM group."
   end
   local howToUse = page:Text(anchor, HowToUse())

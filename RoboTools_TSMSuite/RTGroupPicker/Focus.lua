@@ -167,7 +167,7 @@ local function ShowFocus(link, isBound)
   end
   focus.hint:ClearAllPoints()
   focus.hint:SetPoint("TOPLEFT", move and focus.note or focus.suggestion, "BOTTOMLEFT", 0, -6)
-  focus.hint:SetText("Click to change its group")
+  focus.hint:SetText(M.CLICK_KEYS_TEXT .. " to change its group, " .. M.REMOVE_KEYS_TEXT .. " to take it out")
   local function TextWidth(fontString) return tonumber(fontString:GetStringWidth()) or 0 end
   local widestLine = math.max(TextWidth(focus.name), TextWidth(focus.group), TextWidth(focus.suggestion),
     TextWidth(focus.note), TextWidth(focus.hint))

@@ -442,22 +442,30 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The click keys (M.CLICK_KEYS_TEXT says them to players; the hover key is a setting, FocusKeysHeld in Focus.lua):
--- Alt held (Ctrl may be too), which opens the menu on an item with the right mouse button. Fixed, not a setting.
--- (Alt+left-click never reached us in game, and the right button is the one wanted.) Shift never counts:
--- Shift-click splits stacks.
-local function ClickKeysHeld()
+-- The click keys (M.CLICK_KEYS_TEXT and M.REMOVE_KEYS_TEXT say them to players; the hover key is a setting,
+-- FocusKeysHeld in Focus.lua): Alt held opens the menu on an item with the right mouse button, Ctrl+Alt takes the
+-- item out of its group. Fixed, not settings. (Alt+left-click never reached us in game, and the right
+-- button is the one wanted.) Shift never counts: Shift-click splits stacks.
+-- Returns "add", "remove" or nil.
+local function ClickKind()
   local keys = Core.Keybinds
-  return keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
+  if not keys.ModifierHeld("alt") or keys.ModifierHeld("shift") then return nil end
+  return keys.ModifierHeld("ctrl") and "remove" or "add"
 end
 
 -- The click keys + a right click only; plain clicks and other modifiers are left alone
 local function OnModifiedClick(link)
   if type(link) ~= "string" or not link:match("item:%d+") then return end
-  if not ClickKeysHeld() then return end
+  local kind = ClickKind()
+  if not kind then return end
   local mouseButton = GetMouseButtonClicked and GetMouseButtonClicked()
   if mouseButton ~= "RightButton" then return end
-  M.OpenPicker(link, MouseFocus())
+  if kind == "add" then
+    M.OpenPicker(link, MouseFocus())
+    return
+  end
+  local itemString = M.ItemString(link)
+  if itemString then M.TakeOut(itemString, link) end
 end
 M.OnModifiedClick = OnModifiedClick
 
