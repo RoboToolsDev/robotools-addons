@@ -89,11 +89,12 @@ end
 -- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
 -- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
--- Folded, either one is just a header with its item count.
-function View:Blocks(order)
+-- Folded, either one is just a header with its item count. openAll = every one drawn open, whatever is folded
+-- (how tall the window would be with everything showing: View:Refresh sizes the window with it).
+function View:Blocks(order, openAll)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
-    local folded = M.IsCollapsed(unit.key, self.key)
+    local folded = not openAll and M.IsCollapsed(unit.key, self.key)
     if unit.all then
       blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self.allOrder, area = "all", unit = unit,
         folded = folded }

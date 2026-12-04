@@ -4,9 +4,10 @@
 -- look). Then the sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items
 -- (every slot, sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. It sizes itself a little wider than tall (M.PickColumns). Its corner grip makes it wider in
--- whole columns and taller or shorter; once dragged, it keeps that size (a right-click on the grip goes back
--- to sizing itself).
+-- sections scroll. It sizes itself: as wide as Full Inventory's squares want (M.PickColumns), as tall as every
+-- section opened, up to the screen's limit. Its corner grip makes it wider in whole columns and taller or
+-- shorter; once dragged, it keeps that size (a right-click on the grip goes back to sizing itself, and wider
+-- if it would be taller than wide: M.WidenColumns).
 -- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
 -- banker's window. Neither does anything while another bag addon is on.
 
@@ -111,6 +112,23 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
     if better then best = candidate end
   end
   return best.columns
+end
+
+-- The column count after a right-click on the corner grip (back to sizing itself): the one PickColumns gave, or
+-- the fewest more that make the window a rectangle only a little wider than tall (ASPECT_MIN), since with every
+-- section open the window is tall. heightFor(columns) = how tall it is at that width, everything open; maxHeight
+-- = the most the screen allows.
+---@param columns number
+---@param heightFor fun(columns: number): number
+---@param maxHeight number
+---@return number columns
+function M.WidenColumns(columns, heightFor, maxHeight)
+  while columns < AUTO_MAX_COLUMNS do
+    local shownHeight = math.min(heightFor(columns), maxHeight)
+    if (WIDTH_BASE + columns * CELL) / shownHeight >= ASPECT_MIN then break end
+    columns = columns + 1
+  end
+  return columns
 end
 
 -- Blizzard's item buttons differ between clients: these call a method / a global function only where the
