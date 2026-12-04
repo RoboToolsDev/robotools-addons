@@ -463,6 +463,7 @@ end
 function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then CreatePanel() end
+    M.DropMissingDoNotMail() -- (before the first scan, so a gone group isn't counted)
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
     currentAnchor, mailShownAt, stuckSince, stuckAsked = false, Core.Now(), nil, nil
     dockWatcher:Show()
