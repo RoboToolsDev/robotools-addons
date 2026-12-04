@@ -457,9 +457,7 @@ end
 
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
 -- default (on inside DNS, off elsewhere). Equipment's and DNS's own eyes turn their built-in section on and off.
-function M.SetGroupShown(path, on)
-  if type(path) ~= "string" then return end
-  on = on and true or false
+local function SaveGroupShown(path, on)
   local builtIn = BuiltInFor(path)
   if builtIn then
     Hidden()[builtIn] = not on or nil
@@ -467,6 +465,27 @@ function M.SetGroupShown(path, on)
     Shown()[path:lower()] = nil
   else
     Shown()[path:lower()] = on
+  end
+end
+
+function M.SetGroupShown(path, on)
+  if type(path) ~= "string" then return end
+  SaveGroupShown(path, on and true or false)
+  if not M.GroupsChanged() then M.Rebuild() end
+end
+
+-- Flips a group's eye and the eye of every group under it, folded away or not (one rebuild). A subgroup whose
+-- eye is a built-in section's switch (Equipment, or a group named DNS) keeps its own: that switch is shared
+-- with other groups, so a parent's eye mustn't move it.
+function M.SetGroupBranchShown(path, on)
+  if type(path) ~= "string" then return end
+  on = on and true or false
+  SaveGroupShown(path, on)
+  local parent = { path = path }
+  for _, other in ipairs(TSM.GroupPaths()) do
+    if type(other) == "string" and other ~= path and TSM.GroupContains(parent, other) and not BuiltInFor(other) then
+      SaveGroupShown(other, on)
+    end
   end
   if not M.GroupsChanged() then M.Rebuild() end
 end
@@ -653,10 +672,15 @@ M.GROUP_TOGGLE = {
   module = M,
   title = "Show in your bags",
   tip = "On: this group gets its own section in RoboTools Bags.\n" ..
-    "Off: its items go to the nearest group above it that's on, or where the other sections put them.",
+    "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
+    "It turns the groups under it the same way; each can still be switched on its own after.",
   isOn = function(path) return M.IsGroupShown(path) end,
   set = function(path, on)
     M.SetGroupShown(path, on)
+    M.SectionsChanged()
+  end,
+  setBranch = function(path, on)
+    M.SetGroupBranchShown(path, on)
     M.SectionsChanged()
   end,
 }
