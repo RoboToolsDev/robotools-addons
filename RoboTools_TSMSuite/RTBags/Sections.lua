@@ -5,32 +5,33 @@ local Core, M = ns.Core, ns.RTBags
 local TSM = Core.TSM
 
 -- ============================================================================
--- Sections: the rules an item is matched against. `check` is the order (lowest first): an item goes in the
--- first one that matches, so keys and quest items always win, Equipment (items you put in a TSM group named
--- Equipment, and equipment set items) comes next, then your groups and DNS, and Vendor beats DE and AH (like
--- RT Mail). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything
--- else.
+-- Sections: the rules an item is matched against, in one written order (M.PRIORITY, the first that matches wins):
+-- keys and quest items always win, then your groups inside DNS, the DNS flag, equipment sets, your other groups,
+-- then the flags (Vendor beats DE and AH, like RT Mail). Being soulbound gear doesn't put an item in Equipment: it
+-- follows its flags like anything else.
 -- The flag sections follow the core's rule (Core.Item.Suggestions): a DE flag on something that can't be
 -- disenchanted (an enchanting mat) goes to AH, or Vendor when soulbound; on a character without Enchanting,
--- soulbound items flagged for DE go to Vendor. Something you keep (a DNS or Equipment group, an equipment
--- set) never shows under a flag, whatever is turned off.
+-- soulbound items flagged for DE go to Vendor. Something you keep (the DNS flag, an equipment set) never shows
+-- under a flag, whatever is turned off.
 -- An item no section matches is only in All items. Rules: flag = a RoboTools flag ("ah" / "de" / "vendor"),
--- groups = TSM group names (any level of the item's group path), path = one TSM group and its subgroups (a
--- group section), grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the
--- window stays compact).
+-- dnsFlag = the DNS flag's items (Core.DoNotSell), path = one TSM group and its subgroups (a group section),
+-- grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the window stays
+-- compact).
 --
 -- M.SECTIONS are the built-in ones; any of them can be turned off (global.hidden) and put back later.
 -- The group sections aren't saved: there's one for every TSM group whose eye is on (M.IsGroupShown), worked
 -- out from TSM's group tree, so a group made, renamed or moved in TSM just shows up. The deeper group wins
 -- when two of them hold an item (DNS > Food beats DNS), so a group with its eye off hands its items to the
--- nearest group above it that's on.
+-- next section that matches: the DNS flag's own, for a group inside DNS.
 -- ============================================================================
 
-local DNS, EQUIPMENT = Core.Config.DNS_GROUP, Core.Config.EQUIPMENT_GROUP -- the guide's (Core/Config.lua)
-local GROUP_CHECK = 4.5 -- where a group section is checked: after DNS (4), before Vendor (5)
--- ...except one for a group inside a DNS group (DNS > Resupply > Food and Water): it's more specific than DNS,
--- so it's checked just before DNS (and still after Equipment), or its section would always stay empty
-local INSIDE_DNS_CHECK = 3.5
+local DNS = Core.Config.DNS_GROUP
+-- The order an item is matched in, first to last. "groupsInDNS" and "groups" stand for the group sections: a
+-- group inside a DNS group is more specific than the DNS flag and goes before it, or its section would always
+-- stay empty. Written once; the sections' `check` is their place in it.
+M.PRIORITY = { "keys", "quest", "groupsInDNS", "dns", "gear", "groups", "vendor", "de", "ah", "other" }
+local CHECK = {}
+for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
@@ -43,16 +44,14 @@ local function InsideDNS(path)
   return false
 end
 M.SECTIONS = {
-  -- Held (RT Hold Item): the items on the Hold list, always first and always on top of the window
-  { key = "hold", label = Core.Config.HOLD_LABEL, hold = true, check = 0 },
-  { key = "gear", label = "Equipment", sets = true, groups = { EQUIPMENT }, check = 3 },
-  { key = "dns", label = DNS, groups = { DNS }, check = 4 },
-  { key = "ah", label = "AH", flag = "ah", check = 7 },
-  { key = "de", label = "Disenchant", flag = "de", check = 6 },
-  { key = "vendor", label = "Vendor", flag = "vendor", check = 5 },
-  { key = "other", label = "Other", grouped = true, check = 8 },
-  { key = "quest", label = "Quest", quest = true, check = 2 },
-  { key = "keys", label = "Keys", keyItems = true, check = 1, small = true },
+  { key = "dns", label = Core.Config.DNS_NAME, dnsFlag = true, check = CHECK.dns },
+  { key = "gear", label = "Equipment", sets = true, check = CHECK.gear },
+  { key = "ah", label = "AH", flag = "ah", check = CHECK.ah },
+  { key = "de", label = "Disenchant", flag = "de", check = CHECK.de },
+  { key = "vendor", label = "Vendor", flag = "vendor", check = CHECK.vendor },
+  { key = "other", label = "Other", grouped = true, check = CHECK.other },
+  { key = "quest", label = "Quest", quest = true, check = CHECK.quest },
+  { key = "keys", label = "Keys", keyItems = true, check = CHECK.keys, small = true },
 }
 
 -- The built-in sections' own names (global.names[key] renames one on screen; its key never changes)
@@ -110,21 +109,11 @@ function M.CheckOrder()
   return checkOrder
 end
 
--- The built-in section a group's eye stands for: Equipment's for a group named Equipment or inside one, DNS's
--- for a group named DNS. nil for any other group (its eye is its own section).
-local function BuiltInFor(path)
-  local levels = TSM.GroupLevels(path)
-  for _, level in ipairs(levels) do
-    if level:lower() == EQUIPMENT:lower() then return "gear" end
-  end
-  if #levels > 0 and levels[#levels]:lower() == DNS:lower() then return "dns" end
-end
-
--- Whether a TSM group shows as a section in the bags (its eye)
+-- Whether a TSM group shows as a section in the bags (its eye). Every TSM group is an ordinary group here, the one
+-- named DNS and one named Equipment too (their built-in sections are the DNS flag and equipment sets, with rows of
+-- their own); a group inside a DNS group starts on, any other starts off.
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
-  local builtIn = BuiltInFor(path)
-  if builtIn then return not Hidden()[builtIn] end
   local flipped = Shown()[path:lower()]
   if flipped ~= nil then return flipped end
   return InsideDNS(path)
@@ -154,10 +143,11 @@ local function RebuildSections()
   -- The group sections, in TSM's tree order (a group right before its subgroups)
   local function AddShownGroups(nodes)
     for _, node in ipairs(nodes) do
-      if not BuiltInFor(node.path) and M.IsGroupShown(node.path) then
+      if M.IsGroupShown(node.path) then
         local levels = TSM.GroupLevels(node.path)
         Add({ key = GROUP_PREFIX .. node.path:lower(), label = GroupLabel(levels), path = node.path,
-          topGroup = levels[1], check = InsideDNS(node.path) and INSIDE_DNS_CHECK or GROUP_CHECK, depth = #levels })
+          topGroup = levels[1], check = InsideDNS(node.path) and CHECK.groupsInDNS or CHECK.groups,
+          depth = #levels })
       end
       AddShownGroups(node.children)
     end
@@ -213,10 +203,8 @@ local function RebuildUnits()
     end
     return boxByTopGroup[boxKey]
   end
-  -- Held first of all (a box with nothing on in it isn't shown: Add skips it)
-  if sectionByKey.hold then Add({ key = "hold", label = sectionByKey.hold.label, parts = { "hold" } }) end
-  -- DNS's box next: Equipment, the items sitting in DNS itself, then (below) its subgroups
-  for _, builtIn in ipairs({ "gear", "dns" }) do
+  -- DNS's box first: the DNS flag's items, then Equipment (equipment sets), then (below) the groups inside DNS
+  for _, builtIn in ipairs({ "dns", "gear" }) do
     if sectionByKey[builtIn] then table.insert(BoxFor(DNS).parts, builtIn) end
   end
   for _, section in ipairs(sections) do
@@ -273,12 +261,9 @@ function M.GroupsChanged()
 end
 
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
--- default (on inside DNS, off elsewhere). Equipment's and DNS's own eyes turn their built-in section on and off.
+-- default (on inside DNS, off elsewhere).
 local function SaveGroupShown(path, on)
-  local builtIn = BuiltInFor(path)
-  if builtIn then
-    Hidden()[builtIn] = not on or nil
-  elseif on == InsideDNS(path) then
+  if on == InsideDNS(path) then
     Shown()[path:lower()] = nil
   else
     Shown()[path:lower()] = on
@@ -291,16 +276,14 @@ function M.SetGroupShown(path, on)
   if not M.GroupsChanged() then M.Rebuild() end
 end
 
--- Flips a group's eye and the eye of every group under it, folded away or not (one rebuild). A subgroup whose
--- eye is a built-in section's switch (Equipment, or a group named DNS) keeps its own: that switch is shared
--- with other groups, so a parent's eye mustn't move it.
+-- Flips a group's eye and the eye of every group under it, folded away or not (one rebuild).
 function M.SetGroupBranchShown(path, on)
   if type(path) ~= "string" then return end
   on = on and true or false
   SaveGroupShown(path, on)
   local parent = { path = path }
   for _, other in ipairs(TSM.GroupPaths()) do
-    if type(other) == "string" and other ~= path and TSM.GroupContains(parent, other) and not BuiltInFor(other) then
+    if type(other) == "string" and other ~= path and TSM.GroupContains(parent, other) then
       SaveGroupShown(other, on)
     end
   end
@@ -310,17 +293,16 @@ end
 -- ============================================================================
 -- The parts of the window that aren't TSM groups, each a row with an eye and a name of its own in the groups
 -- sidebar, right under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is
--- managed in one place. Two flat lists, no parent row: the RoboTools flags (Hold, Vendor, Disenchant, AH), then the
+-- managed in one place. Two flat lists, no parent row: the RoboTools flags (DNS, Vendor, Disenchant, AH), then the
 -- built-in ones (Equipment sets, Quest, Keys). Other has no row: it's always on, in the Suggest box.
 -- ============================================================================
 
 -- The rows, top to bottom: a section's key, or { heading = text } for the label that starts the second list.
--- Equipment sets: the Equipment section, filled by your equipment sets (and a TSM Equipment group, for anyone
--- who has one), shown in DNS's box.
-local SECTION_ROWS = { "hold", "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
--- A row that says what fills it, shown dim after its name: Hold is the one flag you fill yourself (from the Group
--- Picker: its Hold item button, or an item dragged onto this row)
-local ROW_NOTES = { hold = "you pick the items" }
+-- Equipment sets: the Equipment section, filled by your equipment sets, shown in DNS's box.
+local SECTION_ROWS = { "dns", "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
+-- A row that says what fills it, shown dim after its name: DNS is the one flag you fill yourself (from the Group
+-- Picker: its Add to DNS button, or an item dragged onto this row)
+local ROW_NOTES = { dns = "you pick the items" }
 -- A row's own name where it isn't its section's: the Equipment section's row says where its items come from
 local ROW_LABELS = { gear = "Equipment sets" }
 
@@ -362,7 +344,7 @@ M.SECTION_LIST = {
         rows[index] = { heading = row.heading }
       else
         rows[index] = { key = row, label = M.RowName(row), isOn = M.IsRowShown(row), note = ROW_NOTES[row],
-          isHold = row == "hold" or nil,
+          isDNS = row == "dns" or nil,
           flagKey = Core.Config.SOURCES[row] and row or nil } -- (the three flag rows: their flag)
       end
     end

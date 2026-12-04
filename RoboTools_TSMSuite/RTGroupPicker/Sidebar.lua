@@ -173,12 +173,12 @@ local function PanelAssign(itemString, link, path)
   if isNewItem then FlashPanelItem() end
 end
 
--- Holds an item from the sidebar (dropped on the Hold row; toggle = the row's menu: hold or release, whichever the
+-- Flags an item DNS from the sidebar (dropped on the DNS row; toggle = the row's menu: add or remove, whichever the
 -- item needs), which then shows that item
-local function PanelHold(link, toggle)
+local function PanelDNS(link, toggle)
   local itemString = M.ItemString(link)
   if not itemString then return end
-  if toggle then M.ToggleHold(itemString, link) else M.HoldItem(itemString, link) end
+  if toggle then M.ToggleDNS(itemString, link) else M.AddToDNS(itemString, link) end
   local isNewItem = itemString ~= panel.itemString
   panel.itemString, panel.link = itemString, link
   UI.SetPickedItem(link)
@@ -297,7 +297,7 @@ local function CreatePanel()
   panel.flash.fill:Hide()
   panel.flash:Hide()
   panel.sectionList = M.sectionListParts.Create(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE,
-    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName, onHold = PanelHold,
+    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName, onDNS = PanelDNS,
     pickedItem = function() return panel.itemString, panel.link end })
   panel.RefreshSectionList = panel.sectionList.Refresh
   -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when

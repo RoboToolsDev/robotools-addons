@@ -12,9 +12,9 @@
 -- picked up.
 -- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
--- Files: RTGroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Hold.lua (RT Hold Item: hold,
--- release, the DNS mirror; no frames), Picker.lua (the waiting moves, the picker, the sidebar, the group box),
--- Options.lua (its page).
+-- Files: RTGroupPicker.lua (this: settings, TSM's groups, the moves; no frames), DoNotSell.lua (the DNS flag: add,
+-- remove, the DNS mirror, the login sync; no frames), Picker.lua (the waiting moves, the picker, the sidebar, the
+-- group box), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -48,8 +48,7 @@ local TSM = Core.TSM
 --   global.pending[key].rev: the same count, for an item moved into a group.
 --   global.lastMoves = { { from, to }, ... }: the group moves the last reload wrote to TSM, kept so the sidebar
 --     can offer to undo them (that's the same moves the other way round, waiting like any other).
---   global.holdImportAsks = how many times the login ask about the DNS group's items was shown (it stops after
---     two). No schema bump: nothing old to change. The held items themselves are the Suite's (Core.Hold).
+--   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here.)
 -- ============================================================================
 
 -- The keys: the click that opens the menu on a bag or bank item (named once in Core/Config.lua for every text that
@@ -79,7 +78,7 @@ local M = Core:NewModule("RTGroupPicker", {
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
   defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {},
-    focusKey = "ctrlAlt", holdImportAsks = 0 }, profile = {} },
+    focusKey = "ctrlAlt" }, profile = {} },
 })
 ns.RTGroupPicker = M
 M.CLICK_KEYS_TEXT = CLICK_KEYS_TEXT
@@ -362,13 +361,13 @@ function M.FormatPath(path)
 end
 
 -- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an
--- item in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "held"
--- for one on the Hold list (RT Hold Item)
+-- item in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS"
+-- for one on the DNS flag's list
 function M.GroupLine(itemString, path)
   local line = "TSM group: " .. M.FormatPath(path)
   local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
   if itemID and Core.Item.IsInEquipmentSet(tonumber(itemID)) then line = line .. ", in an equipment set" end
-  if Core.Hold.IsHeld(itemString) then line = line .. ", held" end
+  if Core.DoNotSell.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
   return line
 end
 
@@ -379,7 +378,7 @@ end
 function M.Suggestion(itemString, isBound)
   local Config = Core.Config
   -- (what the flags say, whatever group it's in: the box shows the group on its own line)
-  local says = Core.Verdict.For({ itemString = itemString, isBound = isBound, group = false, fresh = true }).says
+  local says = Core.Verdict.For({ itemString = itemString, isBound = isBound, fresh = true }).says
   local said = {}
   for _, key in ipairs(Config.SUGGESTION_ORDER) do
     if says[key] then said[#said + 1] = Config.SUGGESTIONS[key] end
@@ -592,7 +591,7 @@ function M:OnEnable()
     M.toVerify, M.db.global.pending = M.db.global.pending, {}
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
-  M.EnableHold()
+  M.EnableDNS()
   M.EnableUI()
   -- (every time: the core and the bar hear that nothing is waiting, group moves and new groups included)
   WaitingChanged()

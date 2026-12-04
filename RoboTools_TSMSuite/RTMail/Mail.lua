@@ -74,7 +74,7 @@ end
 --   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
 --   flags), "set" (it's in one of your equipment sets), "dnm" (group = the Do Not Mail group it matched),
---   "ungrouped" or "hold" (it's held, RT Hold Item: checked first, and it never moves with +).
+--   "ungrouped" or "dns" (it has the DNS flag: checked first, and it never moves with +).
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, flags, profile = {}, {}, {}, M.db.profile
@@ -104,8 +104,8 @@ function M.Scan()
             local toVendor = says.vendor
             if toVendor or #kinds > 0 then
               local why, group
-              if Core.Hold.IsHeld(itemString) then
-                why = "hold" -- RT Hold Item: never mailed, whatever the flags say, and not movable with +
+              if Core.DoNotSell.IsDNS(itemString) then
+                why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +
               elseif toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
               elseif setSlots[bag] and setSlots[bag][slot] then
@@ -130,12 +130,12 @@ end
 --   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, set = {...}, dnm = {...},
 --   vendor = {...} }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, dnm = {}, vendor = {}, hold = {} } }
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, dnm = {}, vendor = {}, dns = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
-    if entry.why then -- held back by the rules, unless moved into a tab with + (a held item never moves)
-      local tab = entry.why ~= "hold" and move and view.send[move] or nil
+    if entry.why then -- held back by the rules, unless moved into a tab with + (a DNS item never moves)
+      local tab = entry.why ~= "dns" and move and view.send[move] or nil
       if tab then
         tab.additional[#tab.additional + 1] = entry
         tab.all[#tab.all + 1] = entry

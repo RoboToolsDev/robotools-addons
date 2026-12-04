@@ -92,13 +92,13 @@ local function CountText(line)
 end
 
 local SECTION_NAMES = { ungrouped = "Ungrouped", set = "Equipment sets", dnm = "Do Not Mail", vendor = "Vendor",
-  hold = "Held items" }
+  dns = "DNS" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
   local reason
-  if line.why == "hold" then
-    reason = ("It's held (%s), so it's never mailed."):format(Core.Config.HOLD_NAME)
+  if line.why == "dns" then
+    reason = ("It's flagged DNS (%s), so it's never mailed."):format(Core.Config.DNS_TIP)
   elseif line.why == "vendor" then
     reason = ("Your vendor flag (%s) says to vendor it now."):format(M.GetFlag(M.VENDOR))
   elseif line.why == "dnm" then
@@ -117,14 +117,14 @@ local function ReasonText(line)
 end
 
 -- A row's section says where it is: section.list = "send" (Items to Send) or "held" (Do Not Send), and
--- section.key = which part of that list ("grouped", "additional", "ungrouped", "set", "dnm", "vendor", "hold").
+-- section.key = which part of that list ("grouped", "additional", "ungrouped", "set", "dnm", "vendor", "dns").
 
 -- What the row's + / - does, for its tooltip
 local function ActionTip(button)
   local row = button.row
   local line, section = row.data, row.section
   if not line or not section then return "" end
-  if section.key == "hold" then return "Held items are never mailed. Release the hold in RT Group Picker." end
+  if section.key == "dns" then return "DNS items are never mailed. Take the DNS flag off in RT Group Picker." end
   if section.list == "send" then
     if section.key == "grouped" then return "Don't send: move to Grouped items ignored." end
     return "Don't send: move back to " .. (SECTION_NAMES[line.why] or "Do Not Send") .. "."
@@ -139,7 +139,7 @@ end
 local function OnAction(button)
   local row = button.row
   local line, section = row.data, row.section
-  if not line or not section or section.key == "hold" then return end -- (a held item is never mailed)
+  if not line or not section or section.key == "dns" then return end -- (a DNS item is never mailed)
   if section.list == "send" then
     M.SetMove(line.item, section.key == "grouped" and "ignored" or nil)
   elseif section.key == "grouped" then
@@ -318,7 +318,7 @@ function M.RefreshFromLastScan()
     return boeOnly
   end
   heldList:Set({
-    Section("held", "hold", "Held items", ShownHeld(view.ignored.hold), "held"),
+    Section("held", "dns", "DNS", ShownHeld(view.ignored.dns), "held"),
     Section("held", "grouped", "Grouped items ignored", ShownHeld(view.ignored.grouped), "held"),
     Section("held", "ungrouped", "Ungrouped", ShownHeld(view.ignored.ungrouped), "held"),
     Section("held", "set", "Equipment sets", ShownHeld(view.ignored.set), "held"),

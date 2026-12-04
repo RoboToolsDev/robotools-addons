@@ -41,15 +41,12 @@ Config.NO_SUGGESTION = "No Suggestion"
 -- The guide's "do not sell" TSM group: kept out of mail (RT Mail) and shown on its own (RT Bags)
 Config.DNS_GROUP = "DNS"
 
--- The TSM group for gear you keep (at any level, like DNS`Equipment): RT Bags shows it under Equipment
-Config.EQUIPMENT_GROUP = "Equipment"
-
--- RT Hold Item: the flag that beats every other one and does what the DNS group did. It's a per-item list
--- the Suite keeps (Core.Hold), never a TSM source. The docs and UI say "Hold" for the flag, "Held" for an item
--- in it, and "DNS" only for the TSM group that mirrors it (Config.DNS_GROUP) so TSM skips held items too.
-Config.HOLD_FLAG = "rthold"
-Config.HOLD_NAME = "RT Hold Item"
-Config.HOLD_LABEL = "Held"
+-- The DNS flag (Do Not Sell): an RT Item Flag that beats every other one. It's a per-item list the Suite keeps
+-- (Core.DoNotSell), never a TSM source. The TSM group DNS (Config.DNS_GROUP) mirrors it so TSM skips these items
+-- too. DNS is the one name an RT flag and a TSM group share.
+Config.DNS_FLAG = "rtdns"
+Config.DNS_NAME = "DNS"
+Config.DNS_TIP = "Do Not Sell"
 
 -- RT Group Picker's click, named once here for every text that mentions it: the click that opens its menu on a
 -- bag or bank item (Alt held; right mouse button). The hover key is a setting (Core.Keybinds key choices).
