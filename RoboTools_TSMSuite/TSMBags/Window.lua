@@ -1128,7 +1128,8 @@ function View:CreateTopRow()
     Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
     win.groups.name = groupsName
     -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
-    -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
+    -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶"). Its height is
+    -- always the name's (see NameGroupsButton)
     local arrow = win.groups:CreateTexture(nil, "OVERLAY")
     win.groups.arrow = arrow
     local function NameGroupsButton()
@@ -1139,13 +1140,12 @@ function View:CreateTopRow()
       local pointsLeft = opensLeft ~= isOpen
       UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
       -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
-      -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name
+      -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name.
+      -- It's anchored to the name's own middle, not the button's, so its height is the name's whichever side
+      -- it's on (bundle 1g step 5: level when open, too low when shut, with both tied to the button)
+      local edgeOffset = GROUPS_WIDTH / 2 - GROUPS_ARROW_EDGE - Theme.SIZE.icon / 2
       arrow:ClearAllPoints()
-      if pointsLeft then
-        arrow:SetPoint("LEFT", win.groups, "LEFT", GROUPS_ARROW_EDGE, 0)
-      else
-        arrow:SetPoint("RIGHT", win.groups, "RIGHT", -GROUPS_ARROW_EDGE, 0)
-      end
+      arrow:SetPoint("CENTER", groupsName, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
     end
     NameGroupsButton()
     win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
