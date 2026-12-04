@@ -24,6 +24,8 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
+--   global.catalogApplied = { version = Core.Catalog.VERSION when the item groups were last added to TSM,
+--     at = time() } (Groups.lua; a new key with no default: no schema bump)
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a

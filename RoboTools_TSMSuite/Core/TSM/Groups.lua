@@ -200,6 +200,28 @@ function TSM.CreateGroup(path)
   return true
 end
 
+-- The key an item is grouped under in TSM's items table (`items`: TSM.ProfileTable("groupItems")): its own
+-- string, or its base item's (TSM groups every variant of a base item that's grouped). nil when it isn't grouped.
+---@param itemString string
+---@param items table<string, string>
+---@return string|nil
+function TSM.StoredItemKey(itemString, items)
+  if items[itemString] then return itemString end
+  local base = TSM.BaseItemString(itemString)
+  if base and items[base] then return base end
+end
+
+-- The key a new (ungrouped) item gets, the way TSM's Groups page adds items: its "Ungrouped item mode"
+-- (TSM > Groups > Items). "specific" keeps the variant; "base" and "level" use the base item (on Forever an
+-- item's level string is its base string).
+---@param itemString string
+---@return string
+function TSM.NewItemKey(itemString)
+  local mode = TSM.Global("ungroupedMode") or "specific"
+  if mode == "base" or mode == "level" then return TSM.BaseItemString(itemString) or itemString end
+  return itemString
+end
+
 -- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
 -- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
 -- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless

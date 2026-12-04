@@ -337,20 +337,10 @@ M.BaseString = TSM.BaseItemString
 
 -- The key an item is grouped under in TSM's table: its own string, or its base item's (TSM groups every
 -- variant of a base item that's grouped). nil when it isn't grouped.
-function M.StoredKey(itemString, items)
-  if items[itemString] then return itemString end
-  local base = M.BaseString(itemString)
-  if base and items[base] then return base end
-end
+M.StoredKey = TSM.StoredItemKey
 
--- The key a new (ungrouped) item gets, the way TSM's Groups page adds items: its "Ungrouped item mode"
--- (TSM > Groups > Items). "specific" keeps the variant; "base" and "level" use the base item (on
--- Forever an item's level string is its base string).
-function M.NewKey(itemString)
-  local mode = TSM.Global("ungroupedMode") or "specific"
-  if mode == "base" or mode == "level" then return M.BaseString(itemString) or itemString end
-  return itemString
-end
+-- The key a new (ungrouped) item gets, the way TSM's Groups page adds items (the core knows the rule)
+M.NewKey = TSM.NewItemKey
 
 -- The item's group right now, including moves TSM hasn't loaded yet (they're in the same table)
 function M.CurrentGroup(itemString)
