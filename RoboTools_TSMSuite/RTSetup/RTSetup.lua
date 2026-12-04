@@ -303,7 +303,10 @@ end
 M.Same = Same
 
 -- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
--- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay.
+-- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay. So do the
+-- modules the shipped group says nothing about: TSM fills in every group's other operation lists itself (a group
+-- that doesn't override a kind takes its parent's), and those are TSM's, not a difference to "fix" (the preview
+-- kept saying "Will change" after an Apply).
 -- A group is { [TSM module] = the operations assigned to it }. shippedOperations = the setup's operations by
 -- module.
 local function MergedGroup(theirs, mine, shippedOperations)
@@ -311,7 +314,7 @@ local function MergedGroup(theirs, mine, shippedOperations)
   local merged = Core.Copy(theirs)
   if type(mine) == "table" then
     for module, assigned in pairs(mine) do
-      if shippedOperations[module] == nil then
+      if shippedOperations[module] == nil or theirs[module] == nil then
         merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
       end
     end
