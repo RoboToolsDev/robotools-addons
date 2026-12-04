@@ -67,7 +67,8 @@ local function BuildTabs()
     local page = Options.windowPages[index]
     if page then ShowPage(page) end
   end, nil, true)
-  win.tabBar:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -TITLE_HEIGHT)
+  -- (centered up and down in the area under the title, so it stays in the middle whatever height the window is)
+  win.tabBar:SetPoint("LEFT", win, "LEFT", EDGE, -(TITLE_HEIGHT - EDGE) / 2)
   win.tabBar:SetWidth(PAGE_LIST_WIDTH)
   win.tabCount = #Options.windowPages
 end
