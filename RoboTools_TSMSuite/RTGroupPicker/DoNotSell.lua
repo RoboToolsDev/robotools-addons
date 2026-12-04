@@ -142,9 +142,17 @@ end
 function M.DNSWaiting()
   local count = 0
   for key, move in pairs(M.db.global.pending) do
-    if type(move.to) == "string" and move.to:lower() == DNS:lower() and DNSList.IsDNS(key) then count = count + 1 end
+    if M.IsDNSMove(key, move) then count = count + 1 end
   end
   return count
+end
+
+-- Whether a waiting move is a DNS mirror move: a DNS item on its way into TSM's top-level DNS group
+---@param key string the item's key in TSM's items table
+---@param move table the waiting move ({ to, from, ... })
+---@return boolean
+function M.IsDNSMove(key, move)
+  return type(move.to) == "string" and move.to:lower() == DNS:lower() and DNSList.IsDNS(key)
 end
 
 -- When the auction house opens: one chat line if DNS items aren't in TSM's DNS group yet. Nothing is blocked (the

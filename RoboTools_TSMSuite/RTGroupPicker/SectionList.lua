@@ -117,6 +117,11 @@ local function CreateSectionList(body, opts)
     end))
     UI.AddTip(row.flagButton, "RT Item Flags", "Opens this flag in the Flag Editor, with the values for the " ..
       "item you picked here.", M, nil, PlaceBesidePanel)
+    -- The DNS row's check mark: the picked item is on the DNS flag (like the group tree's check on its group)
+    row.check = row:CreateTexture(nil, "ARTWORK")
+    UI.SetIcon(row.check, "check", "accent")
+    row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.check:Hide()
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     row.text:SetPoint("LEFT", row.toggle, "RIGHT", 6, 0)
     row.text:SetPoint("RIGHT", row.flagButton, "LEFT", -4, 0)
@@ -129,6 +134,15 @@ local function CreateSectionList(body, opts)
     end))
     row:SetScript("OnClick", Core.Guard(M, "using a section's row", function(self, mouseButton)
       if self.isDNS and DropOnDNS() then return end -- (an item in hand is flagged, not a rename)
+      if self.isDNS and mouseButton ~= "RightButton" then
+        -- (an item picked in the sidebar: a click on the DNS row flags it, or takes the flag off; rename is for
+        -- when no item is picked)
+        local itemString, link = opts.pickedItem()
+        if itemString then
+          opts.onDNS(link, true)
+          return
+        end
+      end
       if mouseButton == "RightButton" then
         OpenRowMenu(self)
       else
@@ -142,6 +156,14 @@ local function CreateSectionList(body, opts)
       "rename it. Right-click for more.", M, nil, PlaceBesidePanel)
     list.rowPool[index] = row
     return row
+  end
+  -- The DNS row's check mark: on while the item the sidebar is on is flagged DNS
+  function list.RefreshChecks()
+    local itemString = opts.pickedItem()
+    local flagged = itemString ~= nil and Core.DoNotSell.IsDNS(itemString)
+    for _, row in pairs(list.rowPool) do
+      if row.check then row.check:SetShown(row.isDNS == true and flagged and row:IsShown()) end
+    end
   end
   function list.Refresh()
     local sectionList = UI.sectionList
@@ -185,6 +207,7 @@ local function CreateSectionList(body, opts)
     UI.SetListHeight(list.scroll, list.child, #rows * rowHeight)
     list:SetHeight(math.max(list.givenHeight or list.height, 1))
     list:SetShown(#rows > 0)
+    list.RefreshChecks()
   end
   return list
 end
