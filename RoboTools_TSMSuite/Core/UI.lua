@@ -1423,6 +1423,14 @@ function UI.SidePanel(opts)
         return
       end
       UI.BringToFront(target)
+      -- (the click's own raise (SetToplevel on whichever window it landed on) runs after this event and can lift
+      -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the Mail Fix
+      -- panel. So once more a frame later, after it)
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0, Core.Guard(opts.module, "bringing a side panel and its window to the front", function()
+          if panel.target == target and win:IsShown() then UI.BringToFront(target) end
+        end))
+      end
     end, "bringing a side panel and its window to the front")
   end)
   win:HookScript("OnHide", function() Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN") end)
@@ -1871,7 +1879,8 @@ end
 -- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
 -- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
--- isOnLeft = fn() -> whether it opens on the window's left, module = M }). One at a time; nil = none.
+-- isOnLeft = fn() -> whether it opens on the window's left, minHeight = the least height it needs (the window
+-- is at least that tall while it's open, so the two bottom edges line up), module = M }). One at a time; nil = none.
 UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
