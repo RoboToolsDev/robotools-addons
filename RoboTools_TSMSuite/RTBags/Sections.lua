@@ -304,41 +304,27 @@ function M.SetGroupBranchShown(path, on)
 end
 
 -- ============================================================================
--- The parts of the window that aren't TSM groups: Suggest (the box) with its three flag sections and Other
--- under it, then Quest and Keys. Each is a row with an eye and a name of its own in the groups sidebar, right
--- under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one
--- place.
+-- The parts of the window that aren't TSM groups, each a row with an eye and a name of its own in the groups
+-- sidebar, right under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is
+-- managed in one place. Two flat lists, no parent row: the RoboTools flags (Vendor, Disenchant, AH), then the
+-- built-in ones (Equipment sets, Quest, Keys). Other has no row: it's always on, in the Suggest box.
 -- ============================================================================
 
--- The rows, top to bottom: { key, depth (1 = under Suggest) }. Suggest's own row stands for all four in it.
--- Equipment sets comes first: the Equipment section, filled by your equipment sets (and a TSM Equipment group,
--- for anyone who has one), shown in DNS's box.
-local SECTION_ROWS = { { key = "gear", depth = 0 }, { key = SUGGEST.key, depth = 0 } }
-for _, sectionKey in ipairs(SUGGEST_SECTIONS) do SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 1 } end
-for _, sectionKey in ipairs({ "quest", "keys" }) do
-  SECTION_ROWS[#SECTION_ROWS + 1] = { key = sectionKey, depth = 0 }
-end
+-- The rows, top to bottom: a section's key, or { heading = text } for the label that starts the second list.
+-- Equipment sets: the Equipment section, filled by your equipment sets (and a TSM Equipment group, for anyone
+-- who has one), shown in DNS's box.
+local SECTION_ROWS = { "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
 -- A row's own name where it isn't its section's: the Equipment section's row says where its items come from
 local ROW_LABELS = { gear = "Equipment sets" }
 
--- The built-in sections a row's eye turns on and off: its own, or all four of Suggest's for its row
-local function SectionsOfRow(key)
-  return key == SUGGEST.key and SUGGEST_SECTIONS or { key }
-end
-
--- Whether a row is shown in the bags (Suggest: while any of its flags is)
+-- Whether a row is shown in the bags
 function M.IsRowShown(key)
-  local hidden = Hidden()
-  for _, sectionKey in ipairs(SectionsOfRow(key)) do
-    if not hidden[sectionKey] then return true end
-  end
-  return false
+  return not Hidden()[key]
 end
 
--- Turns a row on or off (Suggest: its three flags together)
+-- Turns a row on or off
 function M.SetRowShown(key, on)
-  local hidden = Hidden()
-  for _, sectionKey in ipairs(SectionsOfRow(key)) do hidden[sectionKey] = not on or nil end
+  Hidden()[key] = not on or nil
   M.Rebuild()
 end
 
@@ -346,12 +332,12 @@ end
 function M.RowName(key)
   local name = Names()[key]
   if type(name) == "string" then return name end
-  return key == SUGGEST.key and SUGGEST.label or ROW_LABELS[key] or DEFAULT_LABELS[key]
+  return ROW_LABELS[key] or DEFAULT_LABELS[key]
 end
 
 -- Renames a row (an empty name, or its own name, puts its own back). Returns false for a key that isn't a row.
 function M.RenameRow(key, name)
-  local ownName = key == SUGGEST.key and SUGGEST.label or ROW_LABELS[key] or DEFAULT_LABELS[key]
+  local ownName = ROW_LABELS[key] or DEFAULT_LABELS[key]
   if not ownName then return false end
   name = type(name) == "string" and strtrim(name) or ""
   Names()[key] = (name ~= "" and name ~= ownName and name ~= DEFAULT_LABELS[key]) and name or nil
@@ -361,12 +347,16 @@ end
 
 M.SECTION_LIST = {
   module = M,
-  title = "Also in your bags",
+  title = "RT Flags",
   rows = function()
     local rows = {}
     for index, row in ipairs(SECTION_ROWS) do
-      rows[index] = { key = row.key, depth = row.depth, label = M.RowName(row.key), isOn = M.IsRowShown(row.key),
-        flagKey = Core.Config.SOURCES[row.key] and row.key or nil } -- (Suggest's three flag rows: their flag)
+      if type(row) == "table" then
+        rows[index] = { heading = row.heading }
+      else
+        rows[index] = { key = row, label = M.RowName(row), isOn = M.IsRowShown(row),
+          flagKey = Core.Config.SOURCES[row] and row or nil } -- (the three flag rows: their flag)
+      end
     end
     return rows
   end,

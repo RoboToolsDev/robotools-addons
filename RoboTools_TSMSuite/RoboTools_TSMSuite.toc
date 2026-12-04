@@ -52,6 +52,7 @@ RTTooltip\ShowKeys.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\Picker.lua
+RTGroupPicker\SectionList.lua
 RTGroupPicker\Sidebar.lua
 RTGroupPicker\Focus.lua
 RTGroupPicker\Options.lua
