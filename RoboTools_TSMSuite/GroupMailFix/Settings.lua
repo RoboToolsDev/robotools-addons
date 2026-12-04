@@ -50,7 +50,9 @@ end
 --     Another source name in flags[key] was typed into the old flag boxes (the page only shows flags now);
 --     still honored. A flag's old name typed there ("zdenow") counts as that flag, whatever TSM calls it now.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
---   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used) }
+--   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
+--     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
+--     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
 --   schema = 7 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;

@@ -40,7 +40,15 @@ function M.PreviewText(snapshot)
   if not ok then return ERROR_RED .. why .. "|r" end
   local isPreferred = snapshot == nil
   local changes = M.Preview(setup, M.TargetProfile(snapshot))
-  if changes.total == 0 then return "Already applied. Nothing to change." end
+  if changes.total == 0 then
+    -- (the Preferred settings sit in a profile of their own: with the account on another one, Apply is grey
+    -- because that profile is already full, not because nothing's wrong, so say where to switch to it)
+    if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
+      return ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below."):format(
+        M.PREFERRED_PROFILE)
+    end
+    return "Already applied. Nothing to change."
+  end
   local lines = { GOLD .. "Will change:|r" }
   -- "- 3 groups (detail)", left out when the count is 0
   local function AddLine(count, what, detail)
@@ -263,8 +271,9 @@ local function AddShareAndBackupSections(page, anchor)
       if profile == "" then
         M:Print("Each character keeps its own TSM profile.")
       else
+        -- (one line: this character's own switch is said by this one, not by a second)
         M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(profile))
-        M.KeepAccountProfile()
+        M.KeepAccountProfile(true)
       end
       page:Reload()
     end))

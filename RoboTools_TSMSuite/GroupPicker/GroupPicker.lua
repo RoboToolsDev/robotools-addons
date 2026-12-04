@@ -28,6 +28,9 @@ local TSM = Core.TSM
 --   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
 --     shows in the middle of the screen, or in the sidebar's foot while that's open.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
+--   global.panelSplit = the group tree's share (0 to 1) of the room it shares with the rows under it, where the
+--     player dragged the line between them (missing = the rows get all the room they need). Added without a
+--     schema bump: nothing old to change, and an older version just ignores it.
 --   global.newGroups = { [group path] = rev }: groups made here ("+ New group") that TSM doesn't have yet.
 --     They're written to TSM's saved groups as the UI reloads or the game closes, never before (TSM can't
 --     take a new group mid-session), and the list is emptied at the next login. rev = how many group moves
@@ -95,28 +98,29 @@ local function ShownPath(key, savedPath)
 end
 
 -- ============================================================================
--- New groups: "+ New group" in the sidebar makes a group inside the group picked in the tree, or inside DNS (the
--- guide's keep-it group, where a player's own groups grow) when none is. TSM can't take a new group mid-session,
+-- New groups: "+ New group" in the sidebar makes a group inside the group picked in the tree, or at the top
+-- level when none is (nothing picked, or an item that's in no group, means the top level, not a hidden default
+-- inside DNS; the popup always says where it goes). TSM can't take a new group mid-session,
 -- so it waits like a move does: the Suite shows it
 -- right away (the core knows: TSM.SetWaitingGroupPaths), and it's written to TSM's saved groups as the UI
 -- reloads or the game closes (PLAYER_LOGOUT), starting with its parent group's operations, like a group made
 -- on TSM's own Groups page.
 -- ============================================================================
 
-local NEW_GROUP_PARENT = Core.Config.DNS_GROUP
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
--- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else DNS
+-- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
+-- (the top level)
 ---@param parent string|nil
 ---@return string
 function M.NewGroupParent(parent)
   if type(parent) == "string" and #TSM.GroupLevels(parent) > 0 and TSM.GroupExists(parent) then return parent end
-  return NEW_GROUP_PARENT
+  return ""
 end
 
--- A new group inside `parent` (DNS when left out), waiting for the reload. name = its name, or several with >
--- between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its path, or
--- nil + why not.
+-- A new group inside `parent` (the top level when left out), waiting for the reload. name = its name, or several
+-- with > between them for a group inside a group ("Food > Fish"; the ones above it are made too). Returns its
+-- path, or nil + why not.
 ---@param name string
 ---@param parent string|nil
 ---@return string|nil path, string|nil why
@@ -186,6 +190,19 @@ end
 -- A path after a group move: where `path` is once the group `from` has gone to `to` (the UI keeps what it holds
 -- on to, like its picked group and the groups' eyes, in step with it)
 M.MovedGroupPath = TSM.MovePath
+
+-- The groups a group is inside, nearest first ("Sell`Mats`Cloth" -> "Sell`Mats", "Sell"; none for a top-level one)
+---@param path string
+---@return string[]
+function M.GroupsAbove(path)
+  local above = {}
+  local parent = TSM.ParentGroup(path)
+  while parent ~= "" do
+    above[#above + 1] = parent
+    parent = TSM.ParentGroup(parent)
+  end
+  return above
+end
 
 -- The group at `path` and every group under it, as shown now
 ---@param path string
@@ -500,9 +517,9 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  M.EnableUI()
   -- New groups from the last session were written to TSM as it ended, and TSM has loaded them by now. This
-  -- session's are written the same way, as the UI reloads or the game closes.
+  -- session's are written the same way, as the UI reloads or the game closes. (Cleared before the UI is made:
+  -- the waiting-moves bar counts what's here when it's drawn.)
   M.db.global.newGroups = {}
   M:RegisterEvent("PLAYER_LOGOUT", WriteGroupChanges, "making your new TSM groups and moving your groups")
   local groupMoves = M.db.global.groupMoves
@@ -513,7 +530,9 @@ function M:OnEnable()
     -- then say what it picked up. (A group a group move renamed is in the group it was moved to now.)
     for _, move in pairs(M.db.global.pending) do move.to = TSM.MovedPath(move.to, groupMoves, move.rev or 0) end
     M.toVerify, M.db.global.pending = M.db.global.pending, {}
-    WaitingChanged()
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
+  M.EnableUI()
+  -- (every time: the core and the bar hear that nothing is waiting, group moves and new groups included)
+  WaitingChanged()
 end
