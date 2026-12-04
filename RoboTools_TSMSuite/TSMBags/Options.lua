@@ -21,7 +21,7 @@ function M.CreateOptions()
 
   -- Another bag addon on: why nothing happens, and one button that turns it off for every character (asks, then
   -- reloads). Folded to nothing when there's none, so the page starts right under it.
-  local status = page:Text(page.title, "", "GameFontNormal", -8)
+  local status = page:Text(page.title, "", "header", -8)
   page.status = status
   local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)

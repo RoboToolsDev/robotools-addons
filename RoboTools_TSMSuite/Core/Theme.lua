@@ -125,6 +125,8 @@ local ROLES = {
 -- every TSM theme. r, g, b from 0 to 255. Used for the market trend's up / down caret and percent.
 Theme.POSITIVE = { Theme.ToRGB(76, 0.201, 151.5) }
 Theme.NEGATIVE = { Theme.ToRGB(65, 0.232, 28.7) }
+-- An amber between them for "check this" (a setting that needs a look); also the same in every theme
+Theme.WARNING = { Theme.ToRGB(78, 0.16, 65) }
 
 -- TSM's auction percent colors (its Theme AUCTION_PCT_COLORS), the same in every theme: a percent under
 -- `below` gets that color (r, g, b from 0 to 255). Blue, green, yellow, orange, red.
@@ -211,13 +213,11 @@ function Theme.Color(role)
 end
 
 -- r, g, b (0-1) for a role, or "positive" / "negative" (TSM's green / red, the same in every theme)
----@param role RoboTools.ColorRole|"positive"|"negative"
+---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return number r, number g, number b
 function Theme.RGB(role)
-  if role == "positive" or role == "negative" then
-    local bytes = role == "positive" and Theme.POSITIVE or Theme.NEGATIVE
-    return bytes[1] / 255, bytes[2] / 255, bytes[3] / 255
-  end
+  local fixed = ({ positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING })[role]
+  if fixed then return fixed[1] / 255, fixed[2] / 255, fixed[3] / 255 end
   return Theme.Color(role)
 end
 
@@ -232,7 +232,7 @@ function Theme.HexCode(r, g, b)
 end
 
 -- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"
----@param role RoboTools.ColorRole|"positive"|"negative"
+---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return string
 function Theme.Code(role)
   return Theme.HexCode(Theme.RGB(role))
@@ -272,8 +272,10 @@ local EXTRABOLD = "Montserrat\\Montserrat-ExtraBold.ttf"
 local NUMBERS = "Roboto\\Roboto-Medium.ttf"
 -- role -> TSM's font file and size (TSM's name for that text style in the comment), the color role it's
 -- drawn in, and the Blizzard font used if TSM's file can't be loaded
----@alias RoboTools.TextRole "title"|"header"|"subheader"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
+---@alias RoboTools.TextRole "headline"|"title"|"header"|"subheader"|"text"|"dim"|"windowName"|"number"|"glyph"|"action"
 local TEXT_ROLES = {
+  -- a settings page's name and a setup step's title: a size up from `title`
+  headline = { file = SEMIBOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
   -- body/medium/small
   title = { file = SEMIBOLD, size = 13, color = "text", fallback = "GameFontNormal" },
   -- body/medium/x-small

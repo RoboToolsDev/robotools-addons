@@ -130,7 +130,7 @@ function M.CreateOptions()
   M.optionsPage = page
 
   -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
-  local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
+  local profileLine = page:Text(page.title, "", "header", -8)
   page:Loader(function()
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
@@ -143,7 +143,7 @@ function M.CreateOptions()
     "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
-  local setupBanner = page:Text(description, "", "GameFontNormal", -8)
+  local setupBanner = page:Text(description, "", "header", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))

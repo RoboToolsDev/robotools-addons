@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
-local Options = Core.Options
+local Options, Theme = Core.Options, Core.Theme
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
 -- warn = check this, error = a problem
@@ -251,7 +251,7 @@ end
 local function AddShareAndBackupSections(page, anchor)
   -- TSM profile: the one every character on the account uses (Apply sets it; picking one switches you now)
   anchor = page:Header(anchor, "TSM profile")
-  local profileLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   profileLabel:SetText("Every character uses")
   page:TipOver(profileLabel, "TSM profile", "Every character on your account switches to this TSM profile once, " ..
@@ -338,7 +338,7 @@ local function AddShareAndBackupSections(page, anchor)
     function(index) return index == pickedIndex end,
     function(index) page.PickBackup(index) end)
   -- (labelled, so it's clear the dropdown holds your saved backups to restore)
-  local backupLabel = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local backupLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   backupLabel:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -16)
   backupLabel:SetText("Saved backups")
   backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8 + dropdownOffset, 0)
@@ -359,7 +359,7 @@ local function AddShareAndBackupSections(page, anchor)
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
-  local pickedLine = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  local pickedLine = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   pickedLine:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -42) -- (under the dropdown's row)
   pickedLine:SetWidth(600)
   pickedLine:SetJustifyH("LEFT")
