@@ -3,8 +3,8 @@
 -- so they can't disagree.
 -- Where the answer comes from today: the RoboTools flags (TSM custom sources, read through Core.TSM), the
 -- core's rule for a Disenchant flag an item can't use (Core.Item.Suggestions), and what the player keeps
--- (a DNS or Equipment group, an equipment set). The math behind the flags still runs in TSM; when it moves
--- into the Suite, it moves in behind this file and nothing that asks has to change.
+-- (held with RT Hold Item, a DNS or Equipment group, an equipment set). The math behind the flags still runs in
+-- TSM; when it moves into the Suite, it moves in behind this file and nothing that asks has to change.
 
 local _, ns = ...
 local Core = ns.Core
@@ -63,17 +63,21 @@ end
 -- equipment set, group = its TSM group path, or false for "in none" (left out: TSM is asked, a waiting Group
 -- Picker move counted already), fresh = true to ask TSM now instead of using what's kept (one item being looked
 -- at, where a just-retuned source should show) }.
--- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), isKept, says = { ah, de, vendor }
--- (what the flags say after the core's rule, whether it's kept or not), flagged = what the flag sources
--- themselves say }. The tables are shared: read them, don't change them.
+-- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), isKept, isHeld (kept because
+-- it's on the Hold list: the first reason), says = { ah, de, vendor } (what the flags say after the core's rule,
+-- whether it's kept or not), flagged = what the flag sources themselves say }. The tables are shared: read
+-- them, don't change them.
 ---@param item table
----@return { kind: string|nil, isKept: boolean, says: table<string, boolean>, flagged: table<string, boolean> }
+---@return { kind: string|nil, isKept: boolean, isHeld: boolean, says: table<string, boolean>, flagged: table }
 function Verdict.For(item)
   local itemString, isBound = item.itemString, item.isBound and true or false
   local flags = FlagsFor(itemString, item.itemID, isBound, item.fresh)
   local group = item.group
   if group == nil and itemString then group = TSM.GroupPath(itemString) end
-  local isKept = (item.inSet and true or false) or Verdict.IsKeptGroup(group or nil)
+  -- Keep has reasons, applied before any flag: Hold (RT Hold Item, the first), an equipment set, a DNS or
+  -- Equipment group. The flags never change.
+  local isHeld = Core.Hold.IsHeld(itemString)
+  local isKept = isHeld or (item.inSet and true or false) or Verdict.IsKeptGroup(group or nil)
   local kind = isKept and Verdict.KEEP or nil
   if not kind then
     for _, flagKey in ipairs(Verdict.FLAG_ORDER) do
@@ -83,5 +87,5 @@ function Verdict.For(item)
       end
     end
   end
-  return { kind = kind, isKept = isKept, says = flags.says, flagged = flags.flagged }
+  return { kind = kind, isKept = isKept, isHeld = isHeld, says = flags.says, flagged = flags.flagged }
 end

@@ -43,6 +43,8 @@ local function InsideDNS(path)
   return false
 end
 M.SECTIONS = {
+  -- Held (RT Hold Item): the items on the Hold list, always first and always on top of the window
+  { key = "hold", label = Core.Config.HOLD_LABEL, hold = true, check = 0 },
   { key = "gear", label = "Equipment", sets = true, groups = { EQUIPMENT }, check = 3 },
   { key = "dns", label = DNS, groups = { DNS }, check = 4 },
   { key = "ah", label = "AH", flag = "ah", check = 7 },
@@ -211,7 +213,9 @@ local function RebuildUnits()
     end
     return boxByTopGroup[boxKey]
   end
-  -- DNS's box first: Equipment, the items sitting in DNS itself, then (below) its subgroups
+  -- Held first of all (a box with nothing on in it isn't shown: Add skips it)
+  if sectionByKey.hold then Add({ key = "hold", label = sectionByKey.hold.label, parts = { "hold" } }) end
+  -- DNS's box next: Equipment, the items sitting in DNS itself, then (below) its subgroups
   for _, builtIn in ipairs({ "gear", "dns" }) do
     if sectionByKey[builtIn] then table.insert(BoxFor(DNS).parts, builtIn) end
   end
@@ -306,14 +310,17 @@ end
 -- ============================================================================
 -- The parts of the window that aren't TSM groups, each a row with an eye and a name of its own in the groups
 -- sidebar, right under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is
--- managed in one place. Two flat lists, no parent row: the RoboTools flags (Vendor, Disenchant, AH), then the
+-- managed in one place. Two flat lists, no parent row: the RoboTools flags (Hold, Vendor, Disenchant, AH), then the
 -- built-in ones (Equipment sets, Quest, Keys). Other has no row: it's always on, in the Suggest box.
 -- ============================================================================
 
 -- The rows, top to bottom: a section's key, or { heading = text } for the label that starts the second list.
 -- Equipment sets: the Equipment section, filled by your equipment sets (and a TSM Equipment group, for anyone
 -- who has one), shown in DNS's box.
-local SECTION_ROWS = { "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
+local SECTION_ROWS = { "hold", "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
+-- A row that says what fills it, shown dim after its name: Hold is the one flag you fill yourself (from the Group
+-- Picker: its Hold item button, or an item dragged onto this row)
+local ROW_NOTES = { hold = "you pick the items" }
 -- A row's own name where it isn't its section's: the Equipment section's row says where its items come from
 local ROW_LABELS = { gear = "Equipment sets" }
 
@@ -354,7 +361,8 @@ M.SECTION_LIST = {
       if type(row) == "table" then
         rows[index] = { heading = row.heading }
       else
-        rows[index] = { key = row, label = M.RowName(row), isOn = M.IsRowShown(row),
+        rows[index] = { key = row, label = M.RowName(row), isOn = M.IsRowShown(row), note = ROW_NOTES[row],
+          isHold = row == "hold" or nil,
           flagKey = Core.Config.SOURCES[row] and row or nil } -- (the three flag rows: their flag)
       end
     end

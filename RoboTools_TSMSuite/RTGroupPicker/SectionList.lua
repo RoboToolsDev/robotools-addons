@@ -2,6 +2,7 @@
 -- the groups). A heading, then one row per part of the bags that isn't a group (as UI.sectionList gives them,
 -- with a label row where a second list starts), each with the group tree's eye and its name. A click on a row's
 -- name renames it; a right-click opens its menu (Hide / Show, Rename, and Open in Flag Editor on a flag's row).
+-- The Hold row (RT Hold Item) also takes an item dropped on it, and its menu holds or releases the sidebar's item.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -32,7 +33,8 @@ local function PlaceBesidePanel(tooltip, row)
 end
 
 -- opts.width = the list's width, opts.titleHeight = its heading's height, opts.askName(key, label) = asks for a
--- row's new name (the sidebar's popup)
+-- row's new name (the sidebar's popup), opts.pickedItem() = the item the sidebar is on (item string, link),
+-- opts.onHold(link, toggle) = hold the item (toggle: hold or release, whichever it needs)
 ---@param body Frame the sidebar's body
 ---@param opts table
 local function CreateSectionList(body, opts)
@@ -63,12 +65,29 @@ local function CreateSectionList(body, opts)
       row.key, not row.isOn)
     list.Refresh()
   end
-  -- A right-click on a row: its eye in words, its name, and the Flag Editor on a flag's row
+  -- An item held on the cursor lands on the Hold row (RT Hold Item): it goes back to its bag slot and is held.
+  -- Returns whether there was an item to drop.
+  local function DropOnHold()
+    local link = Core.Item.CursorLink()
+    if not link then return false end
+    Core.Item.ClearCursor()
+    opts.onHold(link)
+    return true
+  end
+  -- A right-click on a row: its eye in words, its name, the Flag Editor on a flag's row, and on the Hold row
+  -- Hold / Release hold for the item the sidebar is on
   local function OpenRowMenu(row)
     local entries = {
       { label = row.isOn and "Hide" or "Show", onPick = function() FlipRowEye(row) end },
       { label = "Rename", onPick = function() opts.askName(row.key, row.label) end },
     }
+    if row.isHold then
+      local itemString, link = opts.pickedItem()
+      if itemString then
+        entries[#entries + 1] = { label = Core.Hold.IsHeld(itemString) and "Release hold" or "Hold the item",
+          onPick = function() opts.onHold(link, true) end }
+      end
+    end
     if row.flagKey and UI.logicEditor then
       entries[#entries + 1] = { label = "Open in Flag Editor", onPick = function() OpenFlagEditor(row.flagKey) end }
     end
@@ -105,7 +124,11 @@ local function CreateSectionList(body, opts)
     row.text:SetWordWrap(false)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+    row:SetScript("OnReceiveDrag", Core.Guard(M, "holding a dropped item", function(self)
+      if self.isHold then DropOnHold() end
+    end))
     row:SetScript("OnClick", Core.Guard(M, "using a section's row", function(self, mouseButton)
+      if self.isHold and DropOnHold() then return end -- (an item in hand is held, not a rename)
       if mouseButton == "RightButton" then
         OpenRowMenu(self)
       else
@@ -142,10 +165,12 @@ local function CreateSectionList(body, opts)
         if heading then heading:Hide() end
         row = RowButton(index)
         row.key, row.label, row.isOn = shown.key, shown.label, shown.isOn and true or false
-        row.flagKey = shown.flagKey
+        row.flagKey, row.isHold = shown.flagKey, shown.isHold and true or false
         row.flagButton:SetShown(shown.flagKey ~= nil and UI.logicEditor ~= nil)
         UI.PaintEye(row.toggle.icon, row.isOn)
-        row.text:SetText(shown.label)
+        -- (a row that says what fills it: its note, dim, after its name)
+        row.text:SetText(shown.note and ("%s %s(%s)|r"):format(shown.label, Theme.Code("textDim"), shown.note)
+          or shown.label)
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
         row:Show()
