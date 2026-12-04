@@ -194,9 +194,7 @@ M.STACK_ACTION = "ROBOTOOLS_RTTOOLTIP_STACK" -- the "RT Tooltip: stack total" bi
 ---@return boolean
 function M.KeyHeld(choice, action)
   if choice == "always" then return true end
-  if choice == "ctrl" then return IsControlKeyDown and IsControlKeyDown() and true or false end
-  if choice == "alt" then return IsAltKeyDown and IsAltKeyDown() and true or false end
-  if choice == "shift" then return IsShiftKeyDown and IsShiftKeyDown() and true or false end
+  if choice == "ctrl" or choice == "alt" or choice == "shift" then return Core.Keybinds.ModifierHeld(choice) end
   if choice == "custom" then return Core.Keybinds.IsHeld(action) end
   return false
 end

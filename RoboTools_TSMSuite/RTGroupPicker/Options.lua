@@ -13,8 +13,9 @@ function M.CreateOptions()
   anchor = page:Header(anchor, "How to use it")
   local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
   anchor = page:Text(anchor,
-    "- " .. GOLD .. M.KEYS_TEXT .. "|r over a bag or bank item: its TSM group.\n" ..
-    "- " .. GOLD .. M.KEYS_TEXT .. "+right-click|r: pick a group. Ungroup takes it out.")
+    "- " .. GOLD .. "Drag|r an item from your bags onto a group in the panel.\n" ..
+    "- Or " .. GOLD .. M.CLICK_KEYS_TEXT .. "|r an item: pick a group. Ungroup takes it out.\n" ..
+    "- " .. GOLD .. M.FOCUS_KEYS_TEXT .. "|r over a bag or bank item: its TSM group.")
   anchor = page:Text(anchor, "Reload before renaming or deleting groups in /tsm.", "header", -10)
   page:Register()
 end

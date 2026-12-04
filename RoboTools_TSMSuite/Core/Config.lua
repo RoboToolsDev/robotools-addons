@@ -44,9 +44,10 @@ Config.DNS_GROUP = "DNS"
 -- The TSM group for gear you keep (at any level, like DNS`Equipment): RT Bags shows it under Equipment
 Config.EQUIPMENT_GROUP = "Equipment"
 
--- RT Group Picker's keys: held over a bag or bank item, and with a right-click to change its group. Named once
--- here for every text that mentions them (RT Group Picker's own, and RT Bags' page pointing at it).
-Config.PICKER_KEYS = "Ctrl+Alt"
+-- RT Group Picker's keys, named once here for every text that mentions them: the click that opens its menu on a
+-- bag or bank item (Alt held; either mouse button), and the keys held over an item to see only its group.
+Config.PICKER_CLICK_KEYS = "Alt+click"
+Config.PICKER_FOCUS_KEYS = "Ctrl+Alt"
 
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
 -- the gear, title = the tooltip's title.

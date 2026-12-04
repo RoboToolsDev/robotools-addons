@@ -17,7 +17,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- once the bags' Groups button opens it (that button, or its own arrow, shuts it again).
 -- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
 -- their group here: drag one from the bags onto a group (or click the item, then the group), or
--- Ctrl+Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
+-- Alt+click it and click a group. Ungroup, under the tree, takes an item out of its group the same
 -- ways. The waiting moves sit in its foot.
 -- Under the groups: the parts of the bags that aren't groups (Suggest and its flags, Quest, Keys, Other), as
 -- rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, and a
@@ -539,7 +539,7 @@ function M.TogglePanel()
   M.PanelChanged()
 end
 
--- The keys + right-click on an item while the bags are open: the sidebar opens on that item. Returns false
+-- The click keys + a click on an item while the bags are open: the sidebar opens on that item. Returns false
 -- where there's no bags window for it (the picker opens then).
 function M.ShowInPanel(link)
   if not M.dockTarget then return false end
@@ -561,24 +561,33 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The RT Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
--- The one place that says which keys; the hover box and the click both ask this.
-local function KeysHeld()
-  return IsControlKeyDown ~= nil and IsControlKeyDown() and IsAltKeyDown ~= nil and IsAltKeyDown()
-    and not (IsShiftKeyDown and IsShiftKeyDown()) and true or false
+-- The RT Group Picker's two sets of keys, each named for what it does (M.CLICK_KEYS_TEXT, M.FOCUS_KEYS_TEXT say
+-- them to players). The one place that says which keys they are. Shift never counts: Shift-click splits stacks.
+-- The click keys: Alt held (Ctrl may be too), which opens the menu on an item, with either mouse button.
+local function ClickKeysHeld()
+  local keys = Core.Keybinds
+  return keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
 end
 
--- The keys + right button only; plain clicks and other modifiers are left alone
+-- The focus keys: Ctrl and Alt held over an item, which shows only its group in the tooltip (Focus.lua)
+local function FocusKeysHeld()
+  local keys = Core.Keybinds
+  return keys.ModifierHeld("ctrl") and keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
+end
+
+-- The click keys + a left or right click only; plain clicks and other modifiers are left alone
 local function OnModifiedClick(link)
   if type(link) ~= "string" or not link:match("item:%d+") then return end
-  if not KeysHeld() then return end
-  if not (GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton") then return end
+  if not ClickKeysHeld() then return end
+  local mouseButton = GetMouseButtonClicked and GetMouseButtonClicked()
+  if mouseButton ~= "LeftButton" and mouseButton ~= "RightButton" then return end
   M.OpenPicker(link, MouseFocus())
 end
 M.OnModifiedClick = OnModifiedClick
 
 -- What Focus.lua takes from this file (it lists what it uses at its top, under these names)
 M.sidebarParts = {
-  KeysHeld = KeysHeld, OnBagsWindow = OnBagsWindow, dockName = DOCK_NAME, panelMinHeight = PANEL_MIN_HEIGHT,
+  FocusKeysHeld = FocusKeysHeld, OnBagsWindow = OnBagsWindow, dockName = DOCK_NAME,
+  panelMinHeight = PANEL_MIN_HEIGHT,
 }
 
