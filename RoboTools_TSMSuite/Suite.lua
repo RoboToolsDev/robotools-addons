@@ -1,8 +1,8 @@
 -- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
 -- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/).
 -- This file is the Suite itself: its options page (module on/off + settings shared by every module), the
--- Profiles page, the minimap button, /robotools and the first-login welcome.
--- It loads before the modules, so it's the first module the core sets up at login.
+-- Profiles page, the minimap button, /rts and the first-login welcome. It loads before the modules, so it's
+-- the first module the core sets up at login.
 
 local _, ns = ...
 local Core = ns.Core
@@ -121,17 +121,16 @@ local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't giv
 end
 
 -- ============================================================================
--- Commands: /robotools (alias /rts). Modules add theirs with S.AddCommand at load time, so a
+-- Commands: /rts (long name /robotools). Modules add theirs with S.AddCommand at load time, so a
 -- turned-off module's command can still say it's off.
 -- ============================================================================
 
-S.commands, S.commandOrder = {}, {}
-S.devCommands, S.devOrder = {}, {}
+S.commands, S.commandOrder, S.devCommands, S.devOrder = {}, {}, {}, {}
 
--- name = "status"; M = the module it belongs to; help = one line for /robotools; fn(rest)
-function S.AddCommand(name, M, help, fn)
+-- name = "mail"; M = its module; help = one line for /rts; fn(rest); hidden = an old name, works but isn't listed
+function S.AddCommand(name, M, help, fn, hidden)
   S.commands[name] = { module = M, help = help, fn = fn }
-  S.commandOrder[#S.commandOrder + 1] = name
+  if not hidden then S.commandOrder[#S.commandOrder + 1] = name end
 end
 
 -- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
@@ -146,7 +145,7 @@ end
 -- First-run setup: a new install goes through these steps before its settings pages show (each page
 -- shows the step that's up instead, Options.SetGate). Modules add theirs at load time:
 --   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
---     it's still to do (replay = /robotools runsetup is going through it again), title, text = fn(), yes,
+--     it's still to do (replay = /rts setup is going through it again), title, text = fn(), yes,
 --     no (false = no second button), onYes = fn() (inside the click),
 --     endsSetup = true: its No ends the whole setup (everything shows as it always did),
 --     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
@@ -174,15 +173,21 @@ end
 -- Why a module isn't running this session, or nil if it is
 local function OffMessage(M)
   if M.enabled then return end
-  return ("%s is turned off. /robotools opt to turn it on."):format(M.title)
+  return ("%s is turned off. /rts opt to turn it on."):format(M.title)
 end
 S.OffMessage = OffMessage
 
+-- One help line under the header (the Suite's name is on the header only, so the list stays short)
+local function PrintHelpLine(name, help) print(("  %s/rts %s|r - %s"):format(Options.Code("key"), name, help)) end
+
+-- The modules' commands in the order they load, then the Suite's own (errors, setup) at the bottom
 local function PrintHelp()
-  S:Print(("v%s. Commands (/robotools or /rts):"):format(Core.Version()))
-  S:Print("  /robotools opt - open the options")
-  for _, name in ipairs(S.commandOrder) do
-    S:Print(("  /robotools %s - %s"):format(name, S.commands[name].help))
+  S:Print(("v%s. Commands:"):format(Core.Version()))
+  PrintHelpLine("opt", "open the options")
+  for _, ownCommands in ipairs({ false, true }) do
+    for _, name in ipairs(S.commandOrder) do
+      if (S.commands[name].module == S) == ownCommands then PrintHelpLine(name, S.commands[name].help) end
+    end
   end
 end
 
@@ -190,24 +195,20 @@ local function OpenOptions()
   if S.page then S.page:Open() end
 end
 
--- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" and "/robotools clearlog" empty it
-local function ClearErrorLog()
+-- The error log as copyable text (Core/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
+local function OpenErrorLog(rest)
+  if strtrim(rest or ""):lower() ~= "clear" then
+    UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
+    return
+  end
   Core.Errors.Clear()
   S:Print("Error log cleared.")
 end
+S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
+S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
-local function OpenErrorLog(rest)
-  if strtrim(rest or ""):lower() == "clear" then
-    ClearErrorLog()
-    return
-  end
-  UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
-end
-S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools clearlog empties it)",
-  OpenErrorLog)
-S.AddCommand("clearlog", S, "empty the error log (same as /robotools errors clear)", ClearErrorLog)
-
--- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
+-- "/rts <name> <rest>" runs that command with `rest`; "/rts dev <name> <rest>" a troubleshooting one
+-- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
@@ -222,9 +223,7 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
     command = S.devCommands[(devName or ""):lower()]
     if not command then
       S:Print("Troubleshooting commands:")
-      for _, listed in ipairs(S.devOrder) do
-        S:Print(("  /robotools dev %s - %s"):format(listed, S.devCommands[listed].help))
-      end
+      for _, listed in ipairs(S.devOrder) do PrintHelpLine("dev " .. listed, S.devCommands[listed].help) end
       return
     end
     name = "dev " .. devName
@@ -237,7 +236,7 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   if offMessage then
     S:Print(offMessage)
   else
-    Core.SafeCall(command.module, "running /robotools " .. name, command.fn, rest)
+    Core.SafeCall(command.module, "running /rts " .. name, command.fn, rest)
   end
 end)
 
@@ -423,10 +422,10 @@ local function CreateOptions()
     UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
-    SetMinimapHidden, function() end, "/robotools opt still opens these settings.")
+    SetMinimapHidden, function() end, "/rts opt still opens these settings.")
 
   anchor = page:Header(anchor, "Help")
-  anchor = page:Text(anchor, "Commands: /robotools (or /rts). Found a bug? Report it at " ..
+  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it at " ..
     Core.Config.BUG_URL .. " with the error log below.")
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
@@ -527,7 +526,7 @@ S.AddSetupGateStep(S, {
     end
     lines[#lines + 1] = ""
     lines[#lines + 1] = "This page: your TSM setup, its backups, and each part on or off."
-    lines[#lines + 1] = "Every command: /robotools" -- (its own line, so the command never wraps in two)
+    lines[#lines + 1] = "Every command: /rts" --(its own line, so the command never wraps in two)
     return table.concat(lines, "\n")
   end,
   onYes = function() S.db.global.setupDone = true end,
@@ -558,14 +557,15 @@ local function CurrentSetupStep()
 end
 Options.SetGate(CurrentSetupStep)
 
--- /robotools runsetup: go through the setup again (anyone can; it's how a player gets back to it). Until the
--- next reload, steps are asked with replay = true (step 1 then shows even when its settings were applied).
-S.AddCommand("runsetup", S, "go through the first-run setup again (Yes on its first step applies the " ..
-  "Preferred settings again, backup first)", function()
-    local saved = S.db.global
-    saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
-    OpenOptions()
-  end)
+-- /rts setup (the old "runsetup" still works): go through the setup again; anyone can, it's how a player gets
+-- back to it. Until the next reload, steps are asked with replay = true (step 1 shows even when it was applied).
+local function RunSetupAgain()
+  S.db.global.setupDone, S.db.global.setupSkipped, S.setupReplay = false, {}, true
+  OpenOptions()
+end
+S.AddCommand("setup", S, "run the first-run setup again (its first step can re-apply the Preferred settings, " ..
+  "backup first)", RunSetupAgain)
+S.AddCommand("runsetup", S, "run the first-run setup again", RunSetupAgain, true)
 
 -- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
 function S.MarkSetup()

@@ -235,7 +235,7 @@ M.FocusOnUpdate = FocusOnUpdate
 
 function M.ToggleDebug()
   debugOn = not debugOn
-  M:Print(debugOn and ("debug on: hold %s over items to see what RT Group Picker decides. /robotools dev group again "
+  M:Print(debugOn and ("debug on: hold %s over items to see what RT Group Picker decides. /rts dev group again "
     .. "to stop."):format(M.KEYS_TEXT) or "debug off.")
 end
 

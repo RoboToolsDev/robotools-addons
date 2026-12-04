@@ -416,9 +416,8 @@ M.setupParts = { MergedGroup = MergedGroup, PreparePreferredProfile = PreparePre
 -- Start up
 -- ============================================================================
 
--- (Its Apply sits right under Getting started on the Suite page, so it has no setup step of its own)
-ns.Suite.AddCommand("setup", M, "RT Setup: open it (on the RoboTools: TSM Enhancement Suite page)",
-  function() if M.page then M.page:Open() end end)
+-- (Its Apply sits right under Getting started on the Suite page, so it has no setup step of its own; /rts setup
+-- is the Suite's first-run setup again, which asks for it)
 
 function M:OnEnable()
   M.AdoptAccountProfile()

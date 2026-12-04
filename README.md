@@ -38,7 +38,7 @@ Everything is in the RoboTools settings window: type `/robotools opt`, click the
 
 **RT Bags:** press B. Turn off Baganator or any other bag addon first. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 
-Type `/robotools` (or `/rts`) for all commands. Each module has its own: `/rts mail`, `/rts matlink`, `/rts bags`, `/rts setup`.
+Type `/rts` (or `/robotools`) for all commands. Each module has its own: `/rts mail`, `/rts matlink`, `/rts bags`, `/rts setup`.
 
 ## Notes
 
@@ -47,6 +47,6 @@ Type `/robotools` (or `/rts`) for all commands. Each module has its own: `/rts m
 
 ## Found a bug?
 
-[Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (free GitHub account needed). Type `/robotools errors` in game and paste what it shows; a screenshot helps a lot too.
+[Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (free GitHub account needed). Type `/rts errors` in game and paste what it shows; a screenshot helps a lot too.
 
 Made by Robot, with coding assistance from Tobor. MIT licensed (see LICENSE). The theme's color math is ported from TradeSkillMaster's LibTSMUtil (MIT), so the Suite's colors match TSM's exactly.

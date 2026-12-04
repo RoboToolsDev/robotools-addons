@@ -22,7 +22,7 @@ function M.CreateOptions()
     "- " .. GOLD .. "Shift-click|r an item: every line shows its value. Branches TSM didn't take are dimmed.\n" ..
     "- " .. GOLD .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then " .. GOLD ..
     "Run|r.\n" ..
-    "- Or type " .. GOLD .. "/robotools logic|r.")
+    "- Or type " .. GOLD .. "/rts logic|r.")
   page:TipOver(howTo, "Item Logic Editor", "Defaults never change, so every item gets the same verdict " ..
     "everywhere. Your own sources are yours to tune.")
 
