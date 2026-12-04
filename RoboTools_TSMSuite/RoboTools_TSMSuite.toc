@@ -18,6 +18,12 @@ Core\Item.lua
 Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
+Core\UI\Grips.lua
+Core\UI\Controls.lua
+Core\UI\Panels.lua
+Core\UI\TextWindows.lua
+Core\UI\GroupTree.lua
+Core\UI\Tabs.lua
 Core\Options.lua
 Core\OptionsWindow.lua
 Suite.lua
