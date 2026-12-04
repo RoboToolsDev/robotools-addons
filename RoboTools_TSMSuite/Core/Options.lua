@@ -329,9 +329,12 @@ function Options.NewPage(M, opts)
   local outer = CreateFrame("Frame")
   outer.name = opts.title or M.title
   local scroll, panel = UI.ScrollList(outer, PAGE_WIDTH)
-  scroll:SetPoint("TOPLEFT", 0, -4)
-  -- (room on the right for the thin scrollbar, and under it for the Reload UI button)
-  scroll:SetPoint("BOTTOMRIGHT", -Core.Theme.SIZE.gutter, PAGE_BOTTOM_ROOM)
+  -- (the page is always PAGE_WIDTH wide and sits in the middle of the window's page area, its thin scrollbar
+  -- just right of it, so a wider window leaves equal room on both sides; under it, room for the Reload UI button)
+  local centerShift = -Core.Theme.SIZE.gutter / 2
+  scroll:SetPoint("TOP", outer, "TOP", centerShift, -4)
+  scroll:SetPoint("BOTTOM", outer, "BOTTOM", centerShift, PAGE_BOTTOM_ROOM)
+  scroll:SetWidth(PAGE_WIDTH)
   UI.SetListHeight(scroll, panel, PAGE_START_HEIGHT)
 
   local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
