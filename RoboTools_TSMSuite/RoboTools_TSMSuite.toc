@@ -14,6 +14,7 @@ Core\Core.lua
 Core\Config.lua
 Core\Errors.lua
 Core\TSM.lua
+Core\TSM\Groups.lua
 Core\Item.lua
 Core\Verdict.lua
 Core\Theme.lua
