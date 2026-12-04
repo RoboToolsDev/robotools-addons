@@ -1,7 +1,7 @@
--- Item Logic Editor (RoboTools: TSM Enhancement Suite module): read the logic behind every RoboTools flag
--- as Python, one part per line, with each line's live value for a test item, and write your own sources the same
--- way. The three default flags and everything they read are read-only: a player copies one into a source of their
--- own to change it.
+-- RT Item Flags (RoboTools: TSM Enhancement Suite module; its window is the Flag Editor): read the logic behind
+-- every RoboTools flag as Python, one part per line, with each line's live value for a test item, and write your
+-- own sources the same way. The three default flags and everything they read are read-only: a player copies
+-- one into a source of their own to change it.
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
 -- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
 -- Files: Lang.lua (the language layer), this file (data, values, cells, Run; never makes frames), Window.lua (the
@@ -23,7 +23,7 @@ local Lang = ns.LogicLang
 -- ============================================================================
 
 local M = Core:NewModule("ItemLogic", {
-  title = "Item Logic Editor",
+  title = "RT Item Flags",
   description = "Read the logic behind every RoboTools flag, and write your own, in Python.",
   schema = 1,
   migrations = {},
@@ -356,7 +356,7 @@ end
 -- Start up
 -- ============================================================================
 
-ns.Suite.AddCommand("logic", M, "Item Logic Editor: open it (\"logic <flag>\" opens on that flag)",
+ns.Suite.AddCommand("logic", M, "RT Item Flags: open the Flag Editor (\"logic <flag>\" opens on that flag)",
   function(rest)
     M.Open(Lang.Trim(rest or ""):lower())
   end)

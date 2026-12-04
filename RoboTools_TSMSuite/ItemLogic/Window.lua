@@ -1,4 +1,4 @@
--- Item Logic Editor: the window. Left: search, the RoboTools defaults (read-only) and your own sources, + New.
+-- Flag Editor: the window. Left: search, the RoboTools defaults (read-only) and your own sources, + New.
 -- Right: the picked source as a notebook cell (Python): Run, Copy to my own, Copy as TSM, a test item, and Run's
 -- output (the value, what it saves, variable changes, each line's value), then Save & Reload, Delete and Undo last
 -- save along the bottom (each asks first in a popup on this window). Built from the core's UI; every
@@ -322,11 +322,11 @@ local function CreateWindow()
   UI.WindowBox(win)
   UI.CloseOnEscape(WINDOW_NAME)
 
-  win.close = UI.CloseButton(win, function() win:Hide() end, M, "closing the Item Logic Editor")
+  win.close = UI.CloseButton(win, function() win:Hide() end, M, "closing the Flag Editor")
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
   win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
-  win.title:SetText("Item Logic Editor")
+  win.title:SetText("Flag Editor")
 
   -- Left: search, the list, + New
   win.search = UI.SearchBox(win, { hint = "Search sources", module = M, context = "searching sources",
@@ -506,7 +506,7 @@ local function CreateWindow()
   end)
 
   CreatePopups()
-  win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Item Logic Editor",
+  win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Flag Editor",
     sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
 end

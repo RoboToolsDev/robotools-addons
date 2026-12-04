@@ -69,7 +69,7 @@ function UI.SetSectionList(sectionList)
   UI.sectionList = sectionList
 end
 
--- A window that shows the logic behind a RoboTools flag, as one module offers it (the Item Logic Editor), so
+-- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so
 -- another module can have a button for it without the two calling each other.
 -- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.
 UI.logicEditor = nil
@@ -79,7 +79,7 @@ function UI.SetLogicEditor(logicEditor)
 end
 
 -- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
--- that wants to follow along (the Item Logic Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
+-- that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
 -- hears it: fn(link) each time a new item is picked.
 local pickedItemListeners = {}
 ---@param link string an item link

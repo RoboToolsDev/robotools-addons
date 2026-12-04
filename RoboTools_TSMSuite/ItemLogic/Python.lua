@@ -1,4 +1,4 @@
--- Item Logic Editor: the language layer, second half (Lang.lua is the first: tokens, parser, TSM strings): the
+-- Flag Editor: the language layer, second half (Lang.lua is the first: tokens, parser, TSM strings): the
 -- Python view and reading Python back. Pure Lua (no game calls), so it's tested offline.
 
 local _, ns = ...

@@ -1,4 +1,4 @@
--- Item Logic Editor: options page (a child of the Suite's page).
+-- RT Item Flags: options page (a child of the Suite's page).
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.ItemLogic, ns.Suite
@@ -11,9 +11,9 @@ function M.CreateOptions()
 
   local anchor = page:Text(page.title, "Read the logic behind every RoboTools flag, and write your own, in Python.",
     nil, -8)
-  local open = Options.SmallButton(page.panel, "Open Item Logic Editor", 200)
+  local open = Options.SmallButton(page.panel, "Open Flag Editor", 200)
   open:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  open:SetScript("OnClick", Core.Guard(M, "opening the Item Logic Editor", function() M.Open() end))
+  open:SetScript("OnClick", Core.Guard(M, "opening the Flag Editor", function() M.Open() end))
   page.openButton = open
   anchor = page:Header(open, "How to use it")
   local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
@@ -23,7 +23,7 @@ function M.CreateOptions()
     "- " .. GOLD .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then " .. GOLD ..
     "Run|r.\n" ..
     "- Or type " .. GOLD .. "/rts logic|r.")
-  page:TipOver(howTo, "Item Logic Editor", "Defaults never change, so every item gets the same verdict " ..
+  page:TipOver(howTo, "Flag Editor", "Defaults never change, so every item gets the same verdict " ..
     "everywhere. Your own sources are yours to tune.")
 
   page:Register()

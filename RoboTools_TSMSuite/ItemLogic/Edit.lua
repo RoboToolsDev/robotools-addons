@@ -1,4 +1,4 @@
--- Item Logic Editor: names, cells, running, saving and undo (ItemLogic.lua is the module; this is part of it).
+-- Flag Editor: names, cells, running, saving and undo (ItemLogic.lua is the module; this is part of it).
 
 local _, ns = ...
 local TSM = ns.Core.TSM
@@ -251,7 +251,7 @@ function M.Save(name, run)
     end
   end
   M.drafts[name], M.cells[name] = nil, nil
-  M.db.global.report = ("Saved %s to TSM. Undo last save in the Item Logic Editor puts it back."):format(
+  M.db.global.report = ("Saved %s to TSM. Undo last save in the Flag Editor puts it back."):format(
     table.concat(names, ", "))
   return true
 end
@@ -287,7 +287,7 @@ function M.Delete(name)
     table.remove(M.db.global.undo, 1)
     return false, whyNot
   end
-  M.db.global.report = ("Deleted %s from TSM. Undo last save in the Item Logic Editor puts it back."):format(name)
+  M.db.global.report = ("Deleted %s from TSM. Undo last save in the Flag Editor puts it back."):format(name)
   return true
 end
 
