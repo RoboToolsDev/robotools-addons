@@ -693,9 +693,15 @@ ns.Suite.AddCommand("logic", M, "Item Logic Editor: open it (/robotools logic <f
     M.Open(Lang.Trim(rest or ""):lower())
   end)
 
+-- The source a flag key ("ah") is read by in TSM, for opening the window on it
+function M.FlagSource(flagKey)
+  return TSM.FlagSource(flagKey)
+end
+
 function M:OnEnable()
   M.CreateOptions()
   M.SayReport()
+  M.OfferToOthers() -- (Window.lua: the sidebar's Logic button, and following the sidebar's picked item)
   -- Shift-click an item while the window is open: it becomes the test item
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)
