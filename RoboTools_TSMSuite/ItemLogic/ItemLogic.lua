@@ -3,7 +3,7 @@
 -- way. The three default flags and everything they read are read-only: a player copies one into a source of their
 -- own to change it.
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
--- TSM. This first part only reads and runs; nothing is written to TSM.
+-- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
 -- Files: Lang.lua (the language layer), this file (data, values, cells, Run; never makes frames), Window.lua (the
 -- window), Options.lua (its settings page).
 
@@ -17,6 +17,9 @@ local Lang = ns.LogicLang
 --   schema = 1 (1: first saved settings)
 --   global.testItem = the last test item's link
 --   global.sizes = { [window name] = { width, height } } the window's grip keeps its size here
+--   global.undo = { newest first: { label, date, sources = { [name] = { text, format } or { gone = true } } } }
+--     what every source a save, delete or undo touched held just before (the backup "Undo last save" puts back)
+--   global.report = the chat line to say after the reload that wrote into TSM (said once, then cleared)
 -- ============================================================================
 
 local M = Core:NewModule("ItemLogic", {
@@ -25,7 +28,7 @@ local M = Core:NewModule("ItemLogic", {
   schema = 1,
   migrations = {},
   profiles = false,
-  defaults = { global = { sizes = {} }, profile = {} },
+  defaults = { global = { sizes = {}, undo = {} }, profile = {} },
 })
 ns.ItemLogic = M
 
@@ -33,6 +36,7 @@ local UVAR_PREFIX = "uvar" -- what TSM-side names of a cell's assignments start 
 local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM shows a source's value
 local COPY_PREFIX = "my" -- a copy of a default is named my<name> (letters only, like every TSM name)
 local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when my<name> is taken
+local MAX_UNDO = 10 -- backups kept for "Undo last save" (the oldest goes first)
 
 function M.IsUvar(name)
   return type(name) == "string" and name:sub(1, #UVAR_PREFIX) == UVAR_PREFIX
@@ -522,6 +526,165 @@ function M.Copy(name)
 end
 
 -- ============================================================================
+-- Writing into TSM: Save, Delete, Undo last save. Each one asks first (the window's popup, saying what changes),
+-- keeps a backup of what it replaces, writes, and the window reloads (TSM reads its sources when it loads).
+-- ============================================================================
+
+-- What saving a run writes: { { name, text, format, old (nil = new) }, ... } the source first, then each
+-- variable that's new or changed. nil + why when it can't be saved.
+function M.SavePlan(name, run)
+  if type(run) ~= "table" then return nil, "Run it first." end
+  if not run.canSave then return nil, run.whyNot or ("TSM won't take it: " .. tostring(run.why)) end
+  local sources = M.Sources()
+  local writes = {}
+  if sources[name] ~= run.text then
+    writes[1] = { name = name, text = run.text, format = run.format, old = sources[name], usedBy = M.UsedBy(name) }
+  end
+  for _, uvar in ipairs(run.uvars) do
+    if uvar.status ~= "same" then
+      writes[#writes + 1] = { name = uvar.name, text = uvar.text, format = uvar.format, old = uvar.old,
+        usedBy = uvar.usedBy }
+    end
+  end
+  if #writes == 0 then return nil, "Nothing to save: TSM has this already." end
+  return writes
+end
+
+-- The plan in plain words, one line each, for the popup that asks: "mysrc (new)", "uvarmin: 30 -> 50, also
+-- changes testsrc"
+function M.PlanText(writes)
+  local lines = {}
+  for _, write in ipairs(writes) do
+    local line = write.old and ("%s: %s -> %s"):format(write.name, write.old, write.text)
+      or ("%s (new): %s"):format(write.name, write.text)
+    if write.usedBy and #write.usedBy > 0 then line = line .. ", also changes " .. table.concat(write.usedBy, ", ") end
+    lines[#lines + 1] = line
+  end
+  return table.concat(lines, "\n")
+end
+
+-- Keeps what each named source holds now (text and format, or gone) as the newest backup
+local function Backup(label, names)
+  local sources, formats = M.Sources(), TSM.CustomSources()
+  local kept = {}
+  for _, name in ipairs(names) do
+    kept[name] = sources[name] and { text = sources[name], format = formats[name] or "gold" } or { gone = true }
+  end
+  local undo = M.db.global.undo
+  table.insert(undo, 1, { label = label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept })
+  while #undo > MAX_UNDO do table.remove(undo) end
+end
+
+-- Saves a run into TSM (after backing up what it replaces). true, or false + why. The caller reloads.
+function M.Save(name, run)
+  local writes, why = M.SavePlan(name, run)
+  if not writes then return false, why end
+  local names = {}
+  for _, write in ipairs(writes) do names[#names + 1] = write.name end
+  Backup("save " .. name, names)
+  -- (every write is checked before any is made, so a refusal leaves TSM as it was)
+  for _, write in ipairs(writes) do
+    if not write.name:match("^%l+$") then
+      table.remove(M.db.global.undo, 1)
+      return false, ("%s: TSM names can only use letters."):format(write.name)
+    end
+  end
+  for _, write in ipairs(writes) do
+    local ok, whyNot = TSM.SetCustomSource(write.name, write.text, write.format)
+    if not ok then
+      table.remove(M.db.global.undo, 1) -- (nothing to undo: the first write is refused before anything changes)
+      return false, whyNot
+    end
+  end
+  M.drafts[name], M.cells[name] = nil, nil
+  M.db.global.report = ("Saved %s to TSM. Undo last save in the Item Logic Editor puts it back."):format(
+    table.concat(names, ", "))
+  return true
+end
+
+-- Whether a source can be deleted: true, or false + why. A new one (not saved) always can; a default never; a
+-- source other sources read can't (they'd stop working in TSM)
+function M.CanDelete(name)
+  if M.drafts[name] and not M.Sources()[name] then return true end
+  if not M.Sources()[name] then return false, ("%s isn't a source."):format(tostring(name)) end
+  if M.IsDefault(name) then return false, ("%s is a default and can't be deleted."):format(name) end
+  local users = M.UsedBy(name)
+  if #users > 0 then
+    return false, ("%s is read by %s. Change those first."):format(name, table.concat(users, ", "))
+  end
+  return true
+end
+
+-- Whether deleting it needs TSM (and a reload): false for a new one that was never saved
+function M.IsSaved(name)
+  return M.Sources()[name] ~= nil
+end
+
+-- Deletes a source: a new one is just dropped; a saved one is taken out of TSM after a backup (the caller
+-- reloads). true, or false + why
+function M.Delete(name)
+  local ok, why = M.CanDelete(name)
+  if not ok then return false, why end
+  M.drafts[name], M.cells[name] = nil, nil
+  if not M.IsSaved(name) then return true end
+  Backup("delete " .. name, { name })
+  local removed, whyNot = TSM.RemoveCustomSource(name)
+  if not removed then
+    table.remove(M.db.global.undo, 1)
+    return false, whyNot
+  end
+  M.db.global.report = ("Deleted %s from TSM. Undo last save in the Item Logic Editor puts it back."):format(name)
+  return true
+end
+
+-- The newest backup, or nil
+function M.LastBackup()
+  return M.db.global.undo[1]
+end
+
+-- What undoing the newest backup puts back, in plain words (one line per source), or nil when there's none
+function M.UndoText()
+  local backup = M.LastBackup()
+  if not backup then return nil end
+  local names, lines = {}, {}
+  for name in pairs(backup.sources) do names[#names + 1] = name end
+  table.sort(names)
+  for _, name in ipairs(names) do
+    local kept = backup.sources[name]
+    lines[#lines + 1] = kept.gone and (name .. ": removed (it didn't exist before)")
+      or (name .. ": back to " .. kept.text)
+  end
+  return ("Undo \"%s\" (%s):\n%s"):format(backup.label, backup.date, table.concat(lines, "\n"))
+end
+
+-- Puts the newest backup back into TSM and drops it (the one before it is next). true, or false + why. The
+-- caller reloads.
+function M.Undo()
+  local backup = M.LastBackup()
+  if not backup then return false, "There's nothing to undo." end
+  for name, kept in pairs(backup.sources) do
+    local ok, why
+    if kept.gone then
+      ok, why = TSM.RemoveCustomSource(name)
+    else
+      ok, why = TSM.SetCustomSource(name, kept.text, kept.format)
+    end
+    if not ok then return false, why end
+  end
+  table.remove(M.db.global.undo, 1)
+  M.db.global.report = ("Undid \"%s\" in TSM."):format(backup.label)
+  return true
+end
+
+-- After the reload that wrote into TSM: one chat line saying what was done
+function M.SayReport()
+  local report = M.db.global.report
+  if type(report) ~= "string" then return end
+  M.db.global.report = nil
+  M:Print(report)
+end
+
+-- ============================================================================
 -- Start up
 -- ============================================================================
 
@@ -532,6 +695,7 @@ ns.Suite.AddCommand("logic", M, "Item Logic Editor: open it (/robotools logic <f
 
 function M:OnEnable()
   M.CreateOptions()
+  M.SayReport()
   -- Shift-click an item while the window is open: it becomes the test item
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)

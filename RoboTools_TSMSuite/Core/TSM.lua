@@ -320,6 +320,44 @@ function TSM.CustomSourceStrings()
   return stringBySource
 end
 
+-- TSM's two custom source tables (texts, formats), or nil + why when TSM doesn't keep them where this version
+-- expects. Nothing is written when this fails.
+local function CustomSourceTables()
+  local sources, formats = TSM.Global("customSources"), TSM.Global("customFormats")
+  if type(sources) ~= "table" or type(formats) ~= "table" then
+    return nil, nil, ("TSM doesn't keep its custom sources where this version expects (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  return sources, formats
+end
+
+-- Writes one custom source into TSM (account-wide): its text and its format ("gold" / "number" / "pct", gold
+-- when left out). TSM reads its saved data when it loads, so the caller reloads after. Only the player's yes
+-- (and a backup of what was there) comes before this. true, or false + why
+---@param name string lowercase letters only, TSM's rule for a source's name
+---@param text string the TSM price string
+---@param format string|nil
+---@return boolean ok, string|nil why
+function TSM.SetCustomSource(name, text, format)
+  if type(name) ~= "string" or not name:match("^%l+$") then return false, "TSM names can only use letters." end
+  if type(text) ~= "string" or text == "" then return false, "There's nothing to save." end
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name] = text
+  formats[name] = format or "gold"
+  return true
+end
+
+-- Takes one custom source out of TSM (its text and its format). The caller reloads after. true, or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.RemoveCustomSource(name)
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name], formats[name] = nil, nil
+  return true
+end
+
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
