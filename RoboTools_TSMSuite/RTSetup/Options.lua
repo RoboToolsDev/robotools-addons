@@ -471,14 +471,17 @@ S.AddPageSection("start", M, AddPreferredSection)
 S.AddPageSection("main", M, AddItemGroupsSection)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
--- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes applies the
--- Preferred settings (backup first) and reloads; No ends the setup, and everything shows as it always did.
--- Not asked when TSM isn't there to apply them to, or they were applied before.
+-- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes opens the same dimmed
+-- confirm as the Apply button (what changes, what other modules drop), and its Apply backs up, applies and
+-- reloads; No ends the setup, and everything shows as it always did.
+-- Not asked when TSM isn't there to apply them to, or there is nothing left to apply (TSM already holds them).
 S.AddSetupGateStep(M, {
   key = "preferred", order = 1, endsSetup = true, reloads = true,
   title = "Use the " .. M.PREFERRED .. "?",
   yes = "Yes", no = "No",
-  isOpen = function(replay) return (replay or not M.db.global.applied) and (M.Check()) == true end,
+  isOpen = function(replay)
+    return (replay or not M.db.global.applied) and (M.Check()) == true and M.HasChanges()
+  end,
   text = function()
     return ("Yes adds the guide's TSM price sources and settings, makes a TSM profile named \"%s\" with its " ..
       "groups and operations, puts every character on it, and reloads your UI.\nNo keeps your TSM setup as it " ..
@@ -488,7 +491,6 @@ S.AddSetupGateStep(M, {
       "under Backups."
   end,
   onYes = function()
-    local ok, why = M.Apply()
-    if ok then Core.UI.Reload() else M:Print(why) end
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText())
   end,
 })

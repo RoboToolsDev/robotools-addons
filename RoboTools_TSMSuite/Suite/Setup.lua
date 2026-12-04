@@ -1,0 +1,125 @@
+-- The Suite, part of Suite.lua: the first-run setup (the steps a new install goes through, /rts setup, the
+-- first-login welcome). Loads right after Suite.lua; modules add their steps at load time with
+-- S.AddSetupGateStep (defined in Suite.lua).
+
+local _, ns = ...
+local Core = ns.Core
+local UI, Options = Core.UI, Core.Options
+local S = ns.Suite
+local IsOptional, IsOn, OpenOptions = S.IsOptional, S.IsOn, S.OpenOptions
+
+local TITLE = Core.Config.TITLE
+
+-- ============================================================================
+-- First-run setup: which step is up (Options shows it on every settings page until the setup is over)
+-- ============================================================================
+
+local TOUR_ORDER = 1000 -- the tour comes after every module's step
+
+-- The tour: one line per module that's on (its own description), where its page is, and Got it
+S.AddSetupGateStep(S, {
+  key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
+  title = "You're set!",
+  isOpen = function() return true end,
+  text = function()
+    local lines = { "Your settings are in place. Each part of the Suite has its own page in this list, under " ..
+      TITLE .. ":", "" }
+    for _, M in ipairs(Core.moduleOrder) do
+      if IsOptional(M) and IsOn(M) then
+        -- (its description's first line: what it does, not what turning it off does)
+        local whatItDoes = tostring(M.spec.description or ""):match("^[^\n]*")
+        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, whatItDoes)
+      end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "This page: your TSM setup, its backups, and each part on or off."
+    lines[#lines + 1] = "Every command: /rts" --(its own line, so the command never wraps in two)
+    return table.concat(lines, "\n")
+  end,
+  onYes = function() S.db.global.setupDone = true end,
+})
+
+-- /rts setup on a setup that's already finished asks first, so a stray command doesn't walk anyone through it
+-- again: Run it again goes on to the steps, Cancel leaves the setup done. A setup still going just shows its step.
+S.AddSetupGateStep(S, {
+  key = "rerun", order = 0, endsSetup = true,
+  title = "Run the setup again?",
+  yes = "Run it again", no = "Cancel",
+  isOpen = function() return S.askToRerun == true end,
+  text = function()
+    return "You've been through the setup already. Running it again asks the same questions: the Preferred " ..
+      "TSM Settings (if there's anything left to apply), then the steps from each part of the Suite.\n\n" ..
+      "Nothing changes until you answer them."
+  end,
+  onYes = function() S.askToRerun = nil end,
+})
+
+-- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
+local function CurrentSetupStep()
+  local saved = S.db and S.db.global
+  if not saved or saved.setupDone ~= false then return nil end
+  for _, step in ipairs(S.setupGateSteps) do
+    local isOn = step.module == S or IsOn(step.module)
+    if isOn and not saved.setupSkipped[step.key]
+      and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) then
+      return {
+        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module,
+        page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
+        onYes = function()
+          -- (a Yes that reloads: the settings open again after it, on the next step)
+          if step.reloads then saved.setupReopen = true end
+          step.onYes()
+        end,
+        onNo = function()
+          if step.endsSetup then saved.setupDone = true else saved.setupSkipped[step.key] = true end
+        end,
+      }
+    end
+  end
+end
+Options.SetGate(CurrentSetupStep)
+
+-- /rts setup (the old "runsetup" still works): go through the setup again; anyone can, it's how a player gets
+-- back to it. Until the next reload, steps are asked with replay = true (step 1 shows even when it was applied,
+-- as long as there is something left to apply). A finished setup asks first (the "rerun" step above).
+local function RunSetupAgain()
+  local saved = S.db.global
+  S.askToRerun = saved.setupDone == true
+  saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
+  OpenOptions()
+end
+S.AddCommand("setup", S, "run the first-run setup again (its first step can re-apply the Preferred settings, " ..
+  "backup first)", RunSetupAgain)
+S.AddCommand("runsetup", S, "run the first-run setup again", RunSetupAgain, true)
+
+-- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
+function S.MarkSetup()
+  local saved = S.db.global
+  if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
+end
+
+-- A new install's first login: one popup offering to set things up (never again, whatever they pick); Set up
+-- opens our own settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end
+-- (no popup in the middle of a fight).
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
+  "quick questions, then you're done.", OpenOptions,
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false })
+
+-- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
+-- in combat)
+function S.ResumeSetup()
+  if not S.db.global.setupReopen then return end
+  S.db.global.setupReopen = nil
+  if S.db.global.setupDone == false then OpenOptions() end
+end
+
+function S.Welcome()
+  if S.db.global.welcomed then return end
+  if InCombatLockdown() then
+    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.Welcome, "welcoming a new player after combat")
+    return
+  end
+  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
+  S.db.global.welcomed = true
+  UI.ShowConfirm("ROBOTOOLS_WELCOME")
+end
