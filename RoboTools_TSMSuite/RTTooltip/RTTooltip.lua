@@ -1,8 +1,8 @@
--- Price Tooltip (RoboTools TSM Suite module): adds a block to item tooltips with your TSM custom sources,
--- in your order, with readable labels and formats. TSM's own tooltip can only list custom sources a-z by
--- their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
+-- RT Tooltip (RoboTools: TSM Enhancement Suite module; was Price Tooltip): adds a block to item tooltips with
+-- your TSM custom sources, in your order, with readable labels and formats. TSM's own tooltip can only list
+-- custom sources a-z by their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
 -- Values only come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals.
--- Files: PriceTooltip.lua (this: settings, the lines, values and formats; no frames), Tooltip.lua (draws the
+-- Files: RTTooltip.lua (this: settings, the lines, values and formats; no frames), Tooltip.lua (draws the
 -- block on item tooltips), Options.lua (its page).
 
 local _, ns = ...
@@ -10,8 +10,9 @@ local Core = ns.Core
 local TSM = Core.TSM
 
 -- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.PriceTooltip). Account-wide: TSM custom
--- sources are account-wide too, so there are no per realm + faction profiles.
+-- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTTooltip; the key was PriceTooltip until the RT
+-- rename, the root migration 2 in Suite.lua moves it). Account-wide: TSM custom sources are account-wide too, so
+-- there are no per realm + faction profiles.
 --   schema = 2 (1: 1.1.0 first saved settings; 2: Show loses "shift", since Shift already means "price the
 --     whole stack": a saved "shift" becomes "ctrl")
 --   global.show = "always" / "ctrl" / "alt" (only while that key is held)
@@ -70,8 +71,8 @@ for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
   DEFAULT_SUGGESTION_LINES[key] = Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
 end
 
-local M = Core:NewModule("PriceTooltip", {
-  title = "Price Tooltip",
+local M = Core:NewModule("RTTooltip", {
+  title = "RT Tooltip",
   description = "Adds your choice of TSM prices to item tooltips.",
   schema = 2,
   migrations = {
@@ -83,7 +84,7 @@ local M = Core:NewModule("PriceTooltip", {
   profiles = false,
   defaults = { global = { show = "always" }, profile = {} },
 })
-ns.PriceTooltip = M
+ns.RTTooltip = M
 M.DEFAULT_LINES = DEFAULT_LINES
 
 -- The line list in use: the player's own, or the defaults until they edit it
@@ -304,7 +305,7 @@ local function SuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
--- The lines for the copy being hovered, after the core's rule (Core.Item.Suggestions, the one RoboTools Bags
+-- The lines for the copy being hovered, after the core's rule (Core.Item.Suggestions, the one RT Bags
 -- sorts by): a DE flag on something that can't be disenchanted (an enchanting mat) reads Post Auction, or
 -- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item. What the
 -- rule takes away goes; what it adds shows in the Disenchant line's spot (your line for it, else the default

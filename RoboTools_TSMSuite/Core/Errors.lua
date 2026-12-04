@@ -42,7 +42,7 @@ function Errors.Versions()
   return Core.Version(), wowVersion, Core.TSM.Version()
 end
 
--- "Group Mail Fix" for a module, the label itself for a string, the addon's title otherwise
+-- "RT Mail" for a module, the label itself for a string, the addon's title otherwise
 local function OwnerName(owner)
   if type(owner) == "table" and owner.title then return owner.title end
   if type(owner) == "string" then return owner end

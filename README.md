@@ -4,16 +4,16 @@ Small World of Warcraft addons and fixes for **WoW Forever**. The current ones w
 
 | Addon | Version | What it does |
 | --- | --- | --- |
-| **RoboTools TSM Suite** | 1.6.8 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
+| **RoboTools: TSM Enhancement Suite** | 1.6.8 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |
 
 **Modules**
 
-- **Group Mail Fix:** adds a window to the mailbox (Blizzard's or TSM's) with a Mail to Banker and a Mail to Disenchanter tab (one for each character you set; both are optional). Each Send click mails up to 12 bag items that your TSM flag sources (`zpostaucnow`, `zdenow` by default) mark, to that tab's character. Hit - on anything you want to keep, or + to send something that's held back. Skips soulbound items, anything in a Do Not Mail group and anything your vendor flag (`zvendornow`) says to vendor; Do Not Send shows what's held back and why. Asks first if that character isn't one of yours (TSM's list, including accounts linked with its Account Syncing).
-- **Craft Links:** adds a side window to TSM's Crafting window listing your queued crafts. Click one and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box; shift-click for 1x. Nothing is sent until you press Enter.
-- **Price Tooltip:** adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. Shows always, or only while Ctrl or Alt is held. Hold Shift on a stack to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`).
-- **RoboTools Bags:** your bags and bank in sections by what TSM says to do with each item (Equipment, DNS, AH / Disenchant / Vendor, Other, Quest), plus All items and Keys. Add your own sections from any TSM group, put sections side by side in containers, and turn off the ones you don't use. Fold sections, search, sort; nothing moves while the bags are open. Sort also tidies your real bags and bank: stacks combine, special bags fill first, then one bag at a time. Stays out of the way if another bag addon (like Baganator) is on.
-- **Group Picker:** hold Ctrl+Alt over a bag or bank item to see its TSM group; Ctrl+Alt+right-click moves it to another group.
-- **Quick Setup** (on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups. Every character on your account then uses the same TSM profile, so they all see the same groups.
+- **RT Mail** (was Group Mail Fix): adds a window to the mailbox (Blizzard's or TSM's) with a Mail to Banker and a Mail to Disenchanter tab (one for each character you set; both are optional). Each Send click mails up to 12 bag items that your TSM flag sources (`zpostaucnow`, `zdenow` by default) mark, to that tab's character. Hit - on anything you want to keep, or + to send something that's held back. Skips soulbound items, anything in a Do Not Mail group and anything your vendor flag (`zvendornow`) says to vendor; Do Not Send shows what's held back and why. Asks first if that character isn't one of yours (TSM's list, including accounts linked with its Account Syncing).
+- **RT Mat Link** (was Craft Links): adds a side window to TSM's Crafting window listing your queued crafts. Click one and `Mats for [Item]x3: [Mat]x2, ...` goes in your chat box; shift-click for 1x. Nothing is sent until you press Enter.
+- **RT Tooltip** (was Price Tooltip): adds a block to item tooltips with whichever TSM sources you pick, in your order, with your own names, formats (gold, %, count, flag) and colors. Shows always, or only while Ctrl or Alt is held. Hold Shift on a stack to see gold values for the whole stack. Gold lines can show TSM's market trend arrow (`[▲3%]`).
+- **RT Bags** (was RoboTools Bags): your bags and bank in sections by what TSM says to do with each item (Equipment, DNS, AH / Disenchant / Vendor, Other, Quest), plus All items and Keys. Add your own sections from any TSM group, put sections side by side in containers, and turn off the ones you don't use. Fold sections, search, sort; nothing moves while the bags are open. Sort also tidies your real bags and bank: stacks combine, special bags fill first, then one bag at a time. Stays out of the way if another bag addon (like Baganator) is on.
+- **RT Group Picker** (was Group Picker): hold Ctrl+Alt over a bag or bank item to see its TSM group; Ctrl+Alt+right-click moves it to another group.
+- **RT Setup** (was Quick Setup, on the Suite page): apply the RoboTools Preferred TSM Settings in one click, share your setup as a string, and keep backups. Every character on your account then uses the same TSM profile, so they all see the same groups.
 
 ## Install
 
@@ -24,21 +24,21 @@ Get it on **[CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enh
 3. Copy the `RoboTools_TSMSuite` folder into
    `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`.
    Delete an older `RoboTools_TSMSuite` folder first.
-4. Launch WoW and make sure RoboTools TSM Suite is checked under AddOns.
+4. Launch WoW and make sure RoboTools: TSM Enhancement Suite is checked under AddOns.
 
 ## Setup
 
-Everything is in the RoboTools settings window: type `/robotools opt`, click the minimap button, or press **Open RoboTools settings** under **Options > AddOns > RoboTools TSM Suite**. Each part of the Suite has its own tab across the top, and the sections of the open tab are listed on the left. Settings save as you change them. The Suite tab has two parts: **Your TSM setup** (the Preferred TSM Settings, Share and Backups) and **RoboTools TSM Suite** (Getting started, turning modules on or off, and the settings they share like window background and minimap button). Anything still to set up glows. It always follows your TSM theme. A new install asks a couple of quick setup questions the first time you open the settings; `/robotools runsetup` runs them again.
+Everything is in the RoboTools settings window: type `/robotools opt`, click the minimap button, or press **Open RoboTools settings** under **Options > AddOns > RoboTools: TSM Enhancement Suite**. Each part of the Suite has its own tab across the top, and the sections of the open tab are listed on the left. Settings save as you change them. The Suite tab has two parts: **Your TSM setup** (the Preferred TSM Settings, Share and Backups) and **RoboTools: TSM Enhancement Suite** (Getting started, turning modules on or off, and the settings they share like window background and minimap button). Anything still to set up glows. It always follows your TSM theme. A new install asks a couple of quick setup questions the first time you open the settings; `/robotools runsetup` runs them again.
 
-**Group Mail Fix:** open its page (the gear on its mailbox window takes you there) and set your Banker and Disenchanter: pick one of your characters from the arrow, or type a name, full name with surname. Any character works, even your main. `DNS` is set as a Do Not Mail group by default.
+**RT Mail:** open its page (the gear on its mailbox window takes you there) and set your Banker and Disenchanter: pick one of your characters from the arrow, or type a name, full name with surname. Any character works, even your main. `DNS` is set as a Do Not Mail group by default.
 
-**Craft Links:** no setup. Open a profession in TSM and queue something; the Craft Links window sits on the right. Click a craft (or shift-click for 1x), then press Enter.
+**RT Mat Link:** no setup. Open a profession in TSM and queue something; the RT Mat Link window sits on the right. Click a craft (or shift-click for 1x), then press Enter.
 
-**Price Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
+**RT Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. To change it, open its page: + adds a source, - takes it off, drag the grip on the right to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
 
-**RoboTools Bags:** press B. Turn off Baganator or any other bag addon first. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
+**RT Bags:** press B. Turn off Baganator or any other bag addon first. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 
-Type `/robotools` (or `/rts`) for all commands.
+Type `/robotools` (or `/rts`) for all commands. Each module has its own: `/rts mail`, `/rts matlink`, `/rts bags`, `/rts setup`.
 
 ## Notes
 

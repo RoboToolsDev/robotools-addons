@@ -195,8 +195,8 @@ end
 -- ============================================================================
 
 ---@class RoboTools.Module
----@field name string its key in the saved settings ("MailFix")
----@field title string its name on screen ("Group Mail Fix")
+---@field name string its key in the saved settings ("RTMail")
+---@field title string its name on screen ("RT Mail")
 ---@field spec table what Core:NewModule was given
 ---@field enabled boolean
 ---@field db RoboTools.DB its saved settings, from login on

@@ -1,16 +1,16 @@
--- RoboTools Bags: options page (a child of the Suite's page). Short: the windows explain themselves; help is in
+-- RT Bags: options page (a child of the Suite's page). Short: the windows explain themselves; help is in
 -- tooltips.
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.TSMBags, ns.Suite
+local Core, M, S = ns.Core, ns.RTBags, ns.Suite
 local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
-local TURN_OFF_POPUP = "ROBOTOOLS_BAGS_TURN_OFF_OTHER"
+local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
-Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?\n\nRoboTools Bags takes over " ..
+Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?\n\nRT Bags takes over " ..
   "your bags. You can turn it back on in the AddOns list.", function(_, name)
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
@@ -30,7 +30,7 @@ function M.CreateOptions()
     if M.CanTurnOff(other) then StaticPopup_Show(TURN_OFF_POPUP, other, nil, other) end
   end))
   Options.AddTip(turnOff, "Turn it off", "Turns it off for every character on this account, then reloads so " ..
-    "RoboTools Bags takes over. You can turn it back on in the AddOns list.", M)
+    "RT Bags takes over. You can turn it back on in the AddOns list.", M)
   page.turnOff = turnOff
   page:Loader(function()
     local other = M.otherAddon or M.OtherBagAddon()

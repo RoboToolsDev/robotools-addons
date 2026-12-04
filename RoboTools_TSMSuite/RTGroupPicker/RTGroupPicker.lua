@@ -1,6 +1,7 @@
--- Group Picker (RoboTools TSM Suite module): Ctrl+Alt+right-click an item and pick its TSM group from a menu
--- of your group tree. While Ctrl+Alt is held over a bag or bank item, its tooltip shows only the group
--- (focus mode). (Not Alt: other addons take Alt+right-click on bag items, like OneForAll's junk list.)
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Ctrl+Alt+right-click an item
+-- and pick its TSM group from a menu of your group tree. While Ctrl+Alt is held over a bag or bank item, its
+-- tooltip shows only the group (focus mode). (Not Alt: other addons take Alt+right-click on bag items, like
+-- OneForAll's junk list.)
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -9,9 +10,9 @@
 -- Cancel moves to undo them), and the rest of the Suite already shows each item in its new group (the core
 -- hears about every waiting move: TSM.SetWaitingGroups); after the reload one chat line confirms what TSM
 -- picked up.
--- With RoboTools Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
+-- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
--- Files: GroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Picker.lua (the waiting moves,
+-- Files: RTGroupPicker.lua (this: settings, TSM's groups, the moves; no frames), Picker.lua (the waiting moves,
 -- the picker, the sidebar, the group box), Options.lua (its page).
 
 local _, ns = ...
@@ -19,9 +20,10 @@ local Core = ns.Core
 local TSM = Core.TSM
 
 -- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.GroupPicker (account-wide: TSM groups are per TSM
--- profile, not per realm, so no profiles here)
---   schema = 1 (1: first saved settings)
+-- Saved settings: RoboTools_TSMSuiteDB.modules.RTGroupPicker (account-wide: TSM groups are per TSM
+-- profile, not per realm, so no profiles here; the key was GroupPicker until the RT rename, the root migration 2 in
+-- Suite.lua moves it)
+--   schema = 2 (1: first saved settings; 2: global.sizes key follows the picker's new frame name)
 --   global.pending = { [item string as written to TSM] = { to = group path or false (ungrouped),
 --     from = group path or false, link = the item's link } }: moves TSM hasn't loaded yet. Checked and
 --     cleared at the next login.
@@ -48,18 +50,30 @@ local TSM = Core.TSM
 -- (Core/Config.lua) for every text that mentions them; Picker.lua checks the keys themselves (KeysHeld).
 local KEYS_TEXT = Core.Config.PICKER_KEYS
 
-local M = Core:NewModule("GroupPicker", {
-  title = "Group Picker",
+-- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
+local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
+
+local M = Core:NewModule("RTGroupPicker", {
+  title = "RT Group Picker",
   description = KEYS_TEXT .. "+right-click a bag item to put it in a TSM group.\nOff: " .. KEYS_TEXT ..
     " does nothing on your items.",
-  schema = 1,
-  migrations = {},
+  schema = 2,
+  migrations = {
+    -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size
+    -- over (a size already saved under the new name wins; the old key is cleared either way)
+    [2] = function(saved)
+      local sizes = type(saved.global) == "table" and saved.global.sizes
+      if type(sizes) ~= "table" or sizes[OLD_PICKER_NAME] == nil then return end
+      if sizes[NEW_PICKER_NAME] == nil then sizes[NEW_PICKER_NAME] = sizes[OLD_PICKER_NAME] end
+      sizes[OLD_PICKER_NAME] = nil
+    end,
+  },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
   defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {} },
     profile = {} },
 })
-ns.GroupPicker = M
+ns.RTGroupPicker = M
 M.KEYS_TEXT = KEYS_TEXT
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
@@ -335,7 +349,7 @@ end
 
 -- What the guide's TSM sources suggest for an item, in words: "Post Auction", "Disenchant / Vendor Item"
 -- (when more than one says 1), or "No Suggestion". Grouped or not, every item gets priced by them.
--- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RoboTools Bags
+-- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RT Bags
 -- sorts by) turns a DE flag the item can't use into Post Auction or Vendor Item.
 function M.Suggestion(itemString, isBound)
   local Config = Core.Config

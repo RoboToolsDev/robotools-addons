@@ -306,7 +306,7 @@ end
 local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
 
 -- A section's box: a light rounded box with the theme's outline, behind a header and what's under it (RoboTools
--- Bags' units, Group Mail Fix's two lists). For a frame made with UI.BACKDROP_TEMPLATE.
+-- Bags' units, RT Mail's two lists). For a frame made with UI.BACKDROP_TEMPLATE.
 ---@param frame Frame
 function UI.SectionBox(frame)
   UI.Box(frame, SECTION_BOX_ALPHA, "box", "border")
@@ -1618,7 +1618,8 @@ end
 -- ============================================================================
 -- Side panel: the window every module docks next to a TSM or Blizzard window.
 -- See-through box (UI.Opacity()), a body for the module's content, and a < / > button that
--- collapses it to a thin strip. opts = { name ("Craft Links", for tooltips), module = M (error messages),
+-- collapses it to a thin strip. opts = { name ("RT Mat Link", for tooltips), module = M (error messages),
+-- frameName = its global frame name ("RoboTools_RTMailPanel"; nil = unnamed),
 -- width, stripWidth (24), collapsed = fn() -> bool, setCollapsed = fn(bool), onToggle = fn() (optional),
 -- flush = true (docked on one of our own windows: right against it, no gap, square corners where they touch),
 -- minHeight = the least height its content needs (docked on a shorter window it keeps that height, hung from the
@@ -1656,7 +1657,7 @@ end
 ---@return table panel { win, body, toggle, Layout, Dock }
 function UI.SidePanel(opts)
   local panel = { opts = opts }
-  local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+  local win = CreateFrame("Frame", opts.frameName, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
   win:EnableMouse(true) -- don't click through to the world
   win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
@@ -1677,7 +1678,7 @@ function UI.SidePanel(opts)
       end
       UI.BringToFront(target)
       -- (the click's own raise (SetToplevel on whichever window it landed on) runs after this event and can lift
-      -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the Mail Fix
+      -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the RT Mail
       -- panel. So once more a frame later, after it)
       if C_Timer and C_Timer.After then
         C_Timer.After(0, Core.Guard(opts.module, "bringing a side panel and its window to the front", function()
@@ -2127,7 +2128,7 @@ end
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
 -- ============================================================================
 
--- A switch for each group that one module offers every group tree that asks for it (RoboTools Bags: show the
+-- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
 -- group as a section in your bags), so another module's tree can show it without the two calling each other.
 -- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
 -- does, module = M }). One at a time; nil = none.
@@ -2136,7 +2137,7 @@ UI.groupToggle = nil
 function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
 end
--- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
+-- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
 -- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
 -- isOnLeft = fn() -> whether it opens on the window's left, minHeight = the least height it needs (the window
@@ -2146,7 +2147,7 @@ UI.groupPanel = nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
--- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RoboTools Bags:
+-- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RT Bags:
 -- Suggest and its flags, Quest, Keys, Other), each with the same eye as a group and a name the player can change.
 -- UI.SetSectionList({ rows = fn() -> { { key, label, depth (0 or 1), isOn, flagKey (a row that is one of the
 --   RoboTools flags: its key in Config.SOURCES) }, ... }, set = fn(key, on), rename = fn(key, label) ("" = its own
@@ -2167,7 +2168,7 @@ function UI.SetLogicEditor(logicEditor)
   UI.logicEditor = logicEditor
 end
 
--- The item a module is working on right now (Group Picker's sidebar: the item it's showing), for any other module
+-- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
 -- that wants to follow along (the Item Logic Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
 -- hears it: fn(link) each time a new item is picked.
 local pickedItemListeners = {}

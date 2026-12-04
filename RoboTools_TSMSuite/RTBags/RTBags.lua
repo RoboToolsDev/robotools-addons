@@ -1,4 +1,4 @@
--- RoboTools Bags (RoboTools TSM Suite module; key and folder TSMBags): your bags (and your bank, in the same
+-- RT Bags (RoboTools: TSM Enhancement Suite module; key and folder RTBags): your bags (and your bank, in the same
 -- window design) with quick-access sections on top (your DNS groups, Equipment, the AH / Disenchant / Vendor
 -- flags, ...) and an "All items" grid below that always shows every slot in its real bag spot, so nothing
 -- shifts when you sell or loot. Items shown in an open section above are dimmed in All items; fold a section
@@ -8,7 +8,7 @@
 -- work like the default bags (an item shown twice has two buttons for the same slot; both work).
 -- The one thing that does move real items is the Sort button's tidy (Tidy.lua): stacks combine, special bags
 -- fill first, then one bag at a time.
--- Files: Bags.lua (settings, sections, order), Tidy.lua (the Sort button's tidy of the real bags), Window.lua
+-- Files: RTBags.lua (settings, sections, order), Tidy.lua (the Sort button's tidy of the real bags), Window.lua
 -- (the window, taking over B), Options.lua (its page).
 
 local _, ns = ...
@@ -16,10 +16,11 @@ local Core = ns.Core
 local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.TSMBags (account-wide)
---   schema = 5 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
+-- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags until the RT rename, the root
+-- migration 2 in Suite.lua moves it)
+--   schema = 6 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
---     install starts with Other on; 5: ...off again)
+--     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names)
 --   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
 --     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
 --     on for a group inside DNS, off for any other.
@@ -54,10 +55,13 @@ local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, key
 local FOLDED = { quest = true, keys = true }
 local BANK_FOLDED = { quest = true }
 
-local M = Core:NewModule("TSMBags", {
-  title = "RoboTools Bags",
+-- What migration 6 renames (frozen: migrations never change): the windows' old frame names, which keyed global.sizes
+local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }
+
+local M = Core:NewModule("RTBags", {
+  title = "RT Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 5,
+  schema = 6,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -82,7 +86,7 @@ local M = Core:NewModule("TSMBags", {
         end
       end
     end,
-    -- 3: the sections follow TSM's group tree and the eye on each group (Group Picker's sidebar), so there's
+    -- 3: the sections follow TSM's group tree and the eye on each group (RT Group Picker's sidebar), so there's
     -- no list to build any more. A group that had a section keeps its eye on; the saved sections, containers,
     -- order and names are put aside in layoutBefore. A new install (startedAt 0) starts without Other.
     [3] = function(saved, startedAt)
@@ -117,13 +121,25 @@ local M = Core:NewModule("TSMBags", {
       if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
       saved.global.hidden.other = true
     end,
+    -- 6: the RT rename renamed the windows' frames, and global.sizes is keyed by frame name: move each saved size over
+    -- (a size already saved under the new name wins; the old key is cleared either way).
+    [6] = function(saved)
+      local sizes = type(saved.global) == "table" and saved.global.sizes
+      if type(sizes) ~= "table" then return end
+      for oldName, newName in pairs(OLD_SIZE_KEYS) do
+        if sizes[oldName] ~= nil then
+          if sizes[newName] == nil then sizes[newName] = sizes[oldName] end
+          sizes[oldName] = nil
+        end
+      end
+    end,
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
   defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {} },
     profile = {} },
 })
-ns.TSMBags = M
+ns.RTBags = M
 
 -- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
 function M.SlotKey(bag, slot)
@@ -144,7 +160,7 @@ function M.SortMode()
   return M.SORT_LABELS[M.db.global.autoSort] and M.db.global.autoSort or "open"
 end
 
--- Other bag addons: RoboTools Bags stays out of the way while one of these is on
+-- Other bag addons: RT Bags stays out of the way while one of these is on
 M.OTHER_BAG_ADDONS = { "Baganator", "Bagnon", "AdiBags", "ArkInventory", "BetterBags", "Combuctor", "Inventorian",
   "LiteBag", "Sorted", "OneBag3", "ElvUI" }
 -- A whole UI that only has bags as one part: it counts only while its bags are on, and it's never offered to be
@@ -178,10 +194,10 @@ function M.OtherBagAddonNote()
   local other = M.otherAddon or M.OtherBagAddon()
   if not other then return nil end
   if not M.CanTurnOff(other) then
-    return ("%s's bags are on, so RoboTools Bags stays out of the way. Turn off ElvUI's bags in its settings " ..
+    return ("%s's bags are on, so RT Bags stays out of the way. Turn off ElvUI's bags in its settings " ..
       "(/ec > Bags) to use it."):format(other)
   end
-  return ("%s is on, so RoboTools Bags stays out of the way. Turn %s off to use it."):format(other, other)
+  return ("%s is on, so RT Bags stays out of the way. Turn %s off to use it."):format(other, other)
 end
 
 M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
@@ -200,7 +216,7 @@ end
 -- Sections: the rules an item is matched against. `check` is the order (lowest first): an item goes in the
 -- first one that matches, so keys and quest items always win, Equipment (items you put in a TSM group named
 -- Equipment, and equipment set items) comes next, then your groups and DNS, and Vendor beats DE and AH (like
--- Group Mail Fix). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything
+-- RT Mail). Being soulbound gear doesn't put an item in Equipment: it follows its flags like anything
 -- else.
 -- The flag sections follow the core's rule (Core.Item.Suggestions): a DE flag on something that can't be
 -- disenchanted (an enchanting mat) goes to AH, or Vendor when soulbound; on a character without Enchanting,
@@ -666,12 +682,12 @@ function M.SectionOf(item)
   end
 end
 
--- The eye on each group in a group tree (Group Picker's): on = that group is a section in your bags. Off:
+-- The eye on each group in a group tree (RT Group Picker's): on = that group is a section in your bags. Off:
 -- its items fold into the nearest group above it that's on (the deepest one wins).
 M.GROUP_TOGGLE = {
   module = M,
   title = "Show in your bags",
-  tip = "On: this group gets its own section in RoboTools Bags.\n" ..
+  tip = "On: this group gets its own section in RT Bags.\n" ..
     "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
     "It turns the groups under it the same way; each can still be switched on its own after.",
   isOn = function(path) return M.IsGroupShown(path) end,
@@ -819,7 +835,7 @@ local function ItemFromSlot(bag, slot, info, order)
     classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
     isBound = info.isBound and true or false, isQuest = isQuest,
     isKey = classID == CLASS_KEY or M.IsKeyring(bag),
-    -- (its TSM group, a waiting Group Picker move counted already: the core knows)
+    -- (its TSM group, a waiting RT Group Picker move counted already: the core knows)
     group = itemString and TSM.GroupPath(itemString) or nil,
     order = order,
   }
@@ -880,7 +896,7 @@ end
 -- bag item, each way the game says what it holds, and what the tidy makes of it (0 = takes anything,
 -- M.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
 function M.BagReport()
-  local lines = { ("RoboTools TSM Suite %s: bag report"):format(Core.Version()) }
+  local lines = { ("RoboTools: TSM Enhancement Suite %s: bag report"):format(Core.Version()) }
   local tidyReads = {}
   for _, tidyBag in ipairs(M.TidyState("bags").bags) do
     tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family
@@ -1243,12 +1259,12 @@ end
 -- Start up
 -- ============================================================================
 
-ns.Suite.AddCommand("bags", M, "RoboTools Bags: open or close your bags", function() M.Toggle() end)
+ns.Suite.AddCommand("bags", M, "RT Bags: open or close your bags", function() M.Toggle() end)
 
 function M:OnEnable()
   M.CreateOptions()
   M.EnableBags()
-  -- An item's group changed inside the Suite (a Group Picker move, waiting for a reload): it shows in its new
+  -- An item's group changed inside the Suite (an RT Group Picker move, waiting for a reload): it shows in its new
   -- section right away. The sections are packed again, so no empty square is left where it was (the player
   -- moved it on purpose; nothing in the real bags moves).
   TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))

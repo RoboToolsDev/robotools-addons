@@ -1,8 +1,8 @@
--- Craft Links: the side window on TSM's Crafting window. One row per queued craft: hover previews the message,
--- click puts it in the chat box. Everything it shows comes from CraftLinks.lua (the module's logic).
+-- RT Mat Link: the side window on TSM's Crafting window. One row per queued craft: hover previews the message,
+-- click puts it in the chat box. Everything it shows comes from RTMatLink.lua (the module's logic).
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.CraftLinks, ns.Suite
+local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local UI, Tooltip, Theme = Core.UI, Core.Tooltip, Core.Theme
 local SIZE = Theme.SIZE
 
@@ -121,7 +121,8 @@ M.Refresh = function() Refresh(true) end
 
 local function CreateWindow()
   panel = UI.SidePanel({
-    name = "Craft Links",
+    name = "RT Mat Link",
+    frameName = "RoboTools_RTMatLinkPanel",
     module = M,
     width = PANEL_WIDTH,
     collapsed = function() return M.db.global.collapsed end,
@@ -132,7 +133,7 @@ local function CreateWindow()
 
   local title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   title:SetPoint("TOPLEFT", SIZE.pad, -SIZE.pad)
-  title:SetText("Craft Links")
+  title:SetText("RT Mat Link")
 
   -- Fixed width + word wrap so it wraps instead of cutting off with "..."; the list starts below it
   local hint = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
@@ -181,17 +182,19 @@ local function OnCraftingUI(shown, frame)
   end
 end
 
--- From M:OnEnable (CraftLinks.lua)
+-- From M:OnEnable (RTMatLink.lua)
 function M.EnableWindow()
   CreateWindow()
   M.WatchCraftingWindow(OnCraftingUI)
 end
 
-S.AddCommand("collapse", M, "Craft Links: collapse or expand the side window", function()
+local function CollapseWindow()
   if not anchorFrame then
-    M:Print("Open TSM's Crafting window first. The Craft Links list sits on its right.")
+    M:Print("Open TSM's Crafting window first. The RT Mat Link list sits on its right.")
     return
   end
   M.db.global.collapsed = not M.db.global.collapsed
   Layout()
-end)
+end
+S.AddCommand("collapse", M, "RT Mat Link: collapse or expand the side window", CollapseWindow)
+S.AddCommand("matlink", M, "RT Mat Link: the same as /robotools collapse", CollapseWindow)

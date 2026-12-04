@@ -1,8 +1,8 @@
--- Group Mail Fix (RoboTools TSM Suite module): one click at the mailbox = one mail of flagged items
--- to the right alt. The flag logic lives in TSM. Retune your sources there and this follows along.
+-- RT Mail (RoboTools: TSM Enhancement Suite module; was Group Mail Fix): one click at the mailbox = one mail of
+-- flagged items to the right alt. The flag logic lives in TSM. Retune your sources there and this follows along.
 -- Was the standalone TSM Group Mail Fix addon (1.x - 2.2.0).
 --
--- Files (load order): Settings.lua (this: saved settings), Mail.lua (bag scan + sending),
+-- Files (load order): RTMail.lua (this: saved settings), Mail.lua (bag scan + sending),
 -- Panel.lua (mailbox side panel), Options.lua (options page, /robotools status, setup).
 
 local _, ns = ...
@@ -43,7 +43,8 @@ local function IsSetUp(profile)
 end
 
 -- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.MailFix)
+-- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
+-- migration 2 in Suite.lua moves it)
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
 --     flags[key] = nil means that kind's default source; flags.vendor = "" means the Vendor hold is off
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
@@ -59,7 +60,7 @@ end
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
 -- ============================================================================
 
--- The migrations below take `saved`: this module's saved settings as stored (RoboTools_TSMSuiteDB.modules.MailFix).
+-- The migrations below take `saved`: this module's saved settings as stored (RoboTools_TSMSuiteDB.modules.RTMail).
 
 -- v1.1/1.2: profiles[realm - faction] = { ah, de } plus account-wide flags/skipGroups
 local function MigrateOldSettings(saved)
@@ -185,8 +186,8 @@ local migrations = {
   end,
 }
 
-local M = Core:NewModule("MailFix", {
-  title = "Group Mail Fix",
+local M = Core:NewModule("RTMail", {
+  title = "RT Mail",
   description = "Mails flagged bag items to your Banker and Disenchanter, one click per mail.",
   schema = 7,
   migrations = migrations,
@@ -195,7 +196,7 @@ local M = Core:NewModule("MailFix", {
     profile = DEFAULT_PROFILE,
   },
 })
-ns.MailFix = M
+ns.RTMail = M
 
 M.MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
 M.KINDS = KINDS
@@ -281,7 +282,7 @@ function M.CheckFlag(flag)
   return false, err or "Not a valid TSM source"
 end
 
--- The kind's TSM source when TSM doesn't have it (a new player before Quick Setup), else nil
+-- The kind's TSM source when TSM doesn't have it (a new player before RT Setup), else nil
 function M.MissingFlag(kind)
   local flag = M.GetFlag(kind)
   if flag ~= "" and not M.CheckFlag(flag) then return flag end

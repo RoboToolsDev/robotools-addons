@@ -1,5 +1,5 @@
--- RoboTools TSM Suite: QOL tools for TradeSkillMaster, one module per folder (GroupMailFix/, CraftLinks/,
--- PriceTooltip/, GroupPicker/, QuickSetup/, TSMBags/).
+-- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
+-- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/).
 -- This file is the Suite itself: its options page (module on/off + settings shared by every module), the
 -- Profiles page, the minimap button, /robotools and the first-login welcome.
 -- It loads before the modules, so it's the first module the core sets up at login.
@@ -14,10 +14,36 @@ local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDat
 local WELCOME_DELAY = 3 -- seconds after login before the first-login welcome (the login screen settles first)
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 
--- RoboTools_TSMSuiteDB = { schema = 1, modules = { [module name] = that module's settings },
+-- RoboTools_TSMSuiteDB = { schema = 2, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
 -- Root migrations are only for the file's own layout; each module migrates its own settings.
-Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
+--   schema = 2 (the modules' keys became their RT names)
+
+-- The modules' saved keys before the RT rename -> now (frozen for migrations: they never change). Root migration 2
+-- moves each module's settings; the Suite's schema 5 moves the on / off switches keyed by the same names.
+local OLD_MODULE_KEYS = {
+  MailFix = "RTMail", TSMBags = "RTBags", CraftLinks = "RTMatLink",
+  GroupPicker = "RTGroupPicker", PriceTooltip = "RTTooltip", QuickSetup = "RTSetup",
+}
+
+-- Moves each saved[oldKey] to saved[newKey] (an entry already there wins), clearing the old key. Safe to run twice.
+local function MoveOldKeys(saved)
+  for oldKey, newKey in pairs(OLD_MODULE_KEYS) do
+    if saved[oldKey] ~= nil then
+      if saved[newKey] == nil then saved[newKey] = saved[oldKey] end
+      saved[oldKey] = nil
+    end
+  end
+end
+
+Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
+  schema = 2,
+  migrations = {
+    [2] = function(root)
+      if type(root.modules) == "table" then MoveOldKeys(root.modules) end
+    end,
+  },
+})
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
@@ -31,14 +57,15 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", { schema = 1, migrations = {} })
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 4 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--   schema = 5 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
---     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key.)
+--     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
+--     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 4,
+  schema = 5,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -50,6 +77,20 @@ local S = Core:NewModule("Suite", {
     end,
     [4] = function(saved)
       if saved.global then saved.global.matchTheme = nil end
+    end,
+    -- 5: a module that was turned off stays off under its new key; the setup import window's saved size follows
+    -- its new frame name (a size already saved under the new name wins)
+    [5] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" then return end
+      if type(global.enabled) == "table" then MoveOldKeys(global.enabled) end
+      local sizes = global.windowSizes
+      if type(sizes) == "table" and sizes.RoboToolsQuickSetupImport ~= nil then
+        if sizes.RoboTools_RTSetupImportWindow == nil then
+          sizes.RoboTools_RTSetupImportWindow = sizes.RoboToolsQuickSetupImport
+        end
+        sizes.RoboToolsQuickSetupImport = nil
+      end
     end,
   },
   defaults = {
@@ -65,7 +106,7 @@ S.WELCOME_DELAY = WELCOME_DELAY
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
--- Whether a module can be turned off: every module but the Suite itself and its always-on parts (Quick Setup)
+-- Whether a module can be turned off: every module but the Suite itself and its always-on parts (RT Setup)
 local function IsOptional(M)
   return M ~= S and not M.spec.alwaysOn
 end
@@ -119,7 +160,7 @@ function S.AddSetupGateStep(M, step)
 end
 
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
--- "Group Mail Fix status"; fn does it), so the Suite's code never calls into a module.
+-- "RT Mail status"; fn does it), so the Suite's code never calls into a module.
 function S.SetMinimapAction(M, label, fn)
   S.minimapAction = { module = M, label = label, fn = fn }
 end
@@ -204,7 +245,7 @@ end)
 -- Which modules run this session
 -- ============================================================================
 
--- A module runs unless it's turned off (parts of the Suite itself, like Quick Setup, always run)
+-- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run)
 Core.SetEnabledCheck(function(M)
   return not IsOptional(M) or IsOn(M)
 end)
@@ -266,7 +307,7 @@ end
 -- Options: the Suite's page (parent of every module's page)
 -- ============================================================================
 
--- Sections other modules put on the Suite's page (Quick Setup's Preferred settings, Share, Backups).
+-- Sections other modules put on the Suite's page (RT Setup's Preferred settings, Share, Backups).
 -- Both slots sit in the "Your TSM setup" group: slot = "start" (inside its RoboTools Preferred TSM Settings
 -- section) or "main" (sections of their own after it, each starting with page:Header);
 -- build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
@@ -325,14 +366,14 @@ local function CreateOptions()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
 
-  -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (Quick Setup)
+  -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (RT Setup)
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
   anchor = AddModuleSections(page, "start", anchor)
   anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
-  -- RoboTools TSM Suite (this addon's own settings): one row per module setup step (modules that are on),
+  -- RoboTools: TSM Enhancement Suite (this addon's own settings): one row per module setup step (modules that are on),
   -- Done / To do; then Modules, Look, Help
   anchor = page:Group(anchor, TITLE)
   anchor = page:Header(anchor, "Getting started")
@@ -407,7 +448,7 @@ local function CreateOptions()
 end
 
 -- Profiles: its own page under the Suite's. One profile for every module: each module's per-realm settings
--- (like Group Mail Fix's alts) follow the profile picked here. The Suite still owns the list.
+-- (like RT Mail's alts) follow the profile picked here. The Suite still owns the list.
 local function CreateProfilesPage()
   local page = Options.NewPage(S, {
     title = "Profiles",
@@ -416,16 +457,16 @@ local function CreateProfilesPage()
     popupPrefix = "ROBOTOOLS",
     profileText = {
       copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like Group Mail Fix's Banker and Disenchanter.",
+        .. "like RT Mail's Banker and Disenchanter.",
       reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
-        .. "like Group Mail Fix's Banker and Disenchanter.",
+        .. "like RT Mail's Banker and Disenchanter.",
     },
   })
   S.profilesPage = page
   -- (a new player wondered whether they had to do something here: the first line says they don't)
   local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
     "profile on its own, and your characters there share it.", nil, -8)
-  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like Group Mail Fix's Banker and " ..
+  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like RT Mail's Banker and " ..
     "Disenchanter.")
   page:Register()
 end
@@ -446,7 +487,7 @@ local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then CreateOffPage(M) end
   end
-  -- Every page is made: under RoboTools TSM Suite, Profiles first, then the modules a-z
+  -- Every page is made: under RoboTools: TSM Enhancement Suite, Profiles first, then the modules a-z
   Options.RegisterChildren(function(page) return page == S.profilesPage end)
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))

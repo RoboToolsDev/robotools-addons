@@ -9,9 +9,9 @@ local Config = {}
 Core.Config = Config
 
 -- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
-Config.TITLE = "RoboTools TSM Suite"
+Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
--- The RoboTools flags: TSM custom sources (Quick Setup adds them) that each give a value above 0 for an item to
+-- The RoboTools flags: TSM custom sources (RT Setup adds them) that each give a value above 0 for an item to
 -- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: every
 -- module asks Core.TSM (TSM.Flags, TSM.FlagSource), which also knows the names below.
 Config.SOURCES = {
@@ -27,7 +27,7 @@ Config.OLD_SOURCES = {
   vendor = "zvendornow",
 }
 
--- What each of those sources suggests, in words (Price Tooltip's "Suggest: ..." lines, Group Picker's box), in
+-- What each of those sources suggests, in words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box), in
 -- the order they're listed; NO_SUGGESTION when none of them says 1
 Config.SUGGESTION_ORDER = { "ah", "de", "vendor" }
 Config.SUGGESTIONS = {
@@ -38,14 +38,14 @@ Config.SUGGESTIONS = {
 Config.SUGGEST_PREFIX = "Suggest: "
 Config.NO_SUGGESTION = "No Suggestion"
 
--- The guide's "do not sell" TSM group: kept out of mail (Group Mail Fix) and shown on its own (RoboTools Bags)
+-- The guide's "do not sell" TSM group: kept out of mail (RT Mail) and shown on its own (RT Bags)
 Config.DNS_GROUP = "DNS"
 
--- The TSM group for gear you keep (at any level, like DNS`Equipment): RoboTools Bags shows it under Equipment
+-- The TSM group for gear you keep (at any level, like DNS`Equipment): RT Bags shows it under Equipment
 Config.EQUIPMENT_GROUP = "Equipment"
 
--- Group Picker's keys: held over a bag or bank item, and with a right-click to change its group. Named once
--- here for every text that mentions them (Group Picker's own, and RoboTools Bags' page pointing at it).
+-- RT Group Picker's keys: held over a bag or bank item, and with a right-click to change its group. Named once
+-- here for every text that mentions them (RT Group Picker's own, and RT Bags' page pointing at it).
 Config.PICKER_KEYS = "Ctrl+Alt"
 
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
@@ -60,7 +60,7 @@ Config.CHAT = {
   dim = "|cff888888",
 }
 
--- Price Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
+-- RT Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
 -- not part of a TSM theme: the player can change any line's color on its page.
 Config.LINE_COLORS = {
   vendorBuy = { 0, 0.957, 0.827 },     -- teal

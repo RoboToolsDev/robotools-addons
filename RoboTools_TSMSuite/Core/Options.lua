@@ -702,7 +702,7 @@ function Page:Header(anchor, text, gap)
   return self:AddSection(header)
 end
 
--- A header a page places itself (inside a frame that lays itself out, like Price Tooltip's line editor) that
+-- A header a page places itself (inside a frame that lays itself out, like RT Tooltip's line editor) that
 -- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
 Options.SECTION_SPACE = SECTION.space
 ---@param header FontString
