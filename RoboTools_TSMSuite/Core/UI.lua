@@ -2244,7 +2244,9 @@ function UI.GroupTree(parent, opts)
         if not toggle then return end
         local path = self.row.node.path
         local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path)
-        Core.SafeCall(toggle.module, toggle.title or "switching a group", toggle.set, path, not isOn)
+        -- (the eye takes the groups under it along when the module offers that: setBranch)
+        local flip = toggle.setBranch or toggle.set
+        Core.SafeCall(toggle.module, toggle.title or "switching a group", flip, path, not isOn)
         tree:Refresh()
       end)
       row.toggle:SetScript("OnEnter", function(self)
