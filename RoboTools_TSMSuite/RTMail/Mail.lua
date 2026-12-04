@@ -1,7 +1,7 @@
--- Group Mail Fix: bag scan + sending. One click = one mail (Blizzard rule: nothing chained).
+-- RT Mail: bag scan + sending. One click = one mail (Blizzard rule: nothing chained).
 
 local _, ns = ...
-local Core, M = ns.Core, ns.MailFix
+local Core, M = ns.Core, ns.RTMail
 local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 

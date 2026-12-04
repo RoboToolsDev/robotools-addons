@@ -1,13 +1,14 @@
--- Quick Setup (RoboTools TSM Suite module): applies the RoboTools Preferred TSM Settings in one click (custom
+-- RT Setup (RoboTools: TSM Enhancement Suite module; was Quick Setup): applies the RoboTools Preferred TSM
+-- Settings in one click (custom
 -- sources, groups + items, operations, and the TSM settings the guide has you set), shares setups as export
 -- strings, and keeps backups of your own setup (handy after a TSM update or before trying something new).
 --
 -- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes straight
 -- into the table TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. Same path as
--- Group Picker. Everything goes through one key map (below), so a TSM update that moves a key is one new map
+-- RT Group Picker. Everything goes through one key map (below), so a TSM update that moves a key is one new map
 -- entry, and every write checks the value fits what the installed TSM keeps there first.
--- The Preferred settings: QuickSetup/Data.lua (generated, never hand-edited).
--- Page: QuickSetup/Options.lua.
+-- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited).
+-- Page: RTSetup/Options.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -15,7 +16,8 @@ local TSM = Core.TSM
 local TSMDB, KEYS = TSM.DB, TSM.KEYS
 
 -- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.QuickSetup (account-wide, like TSM's own setup)
+-- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
+-- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
 --   schema = 1 (1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from)
@@ -39,9 +41,9 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- ============================================================================
 
 -- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
--- Its saved settings stay under modules.QuickSetup (the key is never renamed or reused).
-local M = Core:NewModule("QuickSetup", {
-  title = "Quick Setup",
+-- Its saved settings live under modules.RTSetup (the key is never renamed or reused again).
+local M = Core:NewModule("RTSetup", {
+  title = "RT Setup",
   description = "RoboTools Preferred TSM Settings in one click, setup sharing, and backups.",
   alwaysOn = true,
   schema = 1,
@@ -49,7 +51,7 @@ local M = Core:NewModule("QuickSetup", {
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
 })
-ns.QuickSetup = M
+ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
 M.MAX_SAVES = 5
@@ -62,7 +64,7 @@ M.FIELD_NAMES = {
   operations = "operations", gatheringSources = "gathering source order",
 }
 
--- The settings Quick Setup copies, with readable names: every setting on TSM's settings pages that a friend
+-- The settings RT Setup copies, with readable names: every setting on TSM's settings pages that a friend
 -- should get (TSM 4.15's schema, LibTSMSystem AddonSettings/Schema.lua), plus the post scan columns.
 -- This is the allow-list: nothing else is ever captured or written, whatever a snapshot or an import string
 -- holds. The script that generates Data.lua reads this same list, and the project's tests check it against
@@ -271,7 +273,7 @@ function M.Check()
       local key, why = M.Key(field)
       if not key then return false, why end
       if type(db[key]) ~= "table" then
-        local builtFor = ns.QuickSetupData and ns.QuickSetupData.tsmVersion or TSM.BUILT_FOR
+        local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
         return false, ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
           .. "use the guide instead."):format(M.FIELD_NAMES[field], builtFor)
       end
@@ -397,7 +399,7 @@ end
 -- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
 -- (M.Check).
 function M.HasChanges(snapshot)
-  local setup = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot)).total > 0) and true or false
 end
 
@@ -563,7 +565,7 @@ end
 function M.Apply(snapshot)
   local isPreferred = snapshot == nil
   local profile = M.TargetProfile(snapshot)
-  snapshot = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  snapshot = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   if not snapshot then return false, "That setup can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
@@ -615,7 +617,7 @@ end
 
 -- ============================================================================
 -- One TSM profile for the whole account. TSM keeps groups and operations per profile and lets each
--- character pick its own, so a character on another profile sees other groups (a Group Picker move on a main
+-- character pick its own, so a character on another profile sees other groups (an RT Group Picker move on a main
 -- didn't show on a bank alt). Price sources aren't affected: AuctionDB follows the realm you're on.
 -- ============================================================================
 
@@ -685,7 +687,7 @@ function M.KeepAccountProfile(quiet)
   end
   if not exists then
     M:Print(("TSM profile \"%s\" isn't there anymore, so this character stays on \"%s\". Pick one under "
-      .. "TSM profile on the RoboTools TSM Suite page."):format(accountProfile, current))
+      .. "TSM profile on the RoboTools: TSM Enhancement Suite page."):format(accountProfile, current))
     return "missing"
   end
   local ok, why = TSM.SetProfile(accountProfile)
@@ -873,11 +875,11 @@ end
 
 local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- an imported setup's name; its date and TSM version
 
--- Keeps only what Quick Setup can use from an imported snapshot, in the shapes it expects. Returns the
+-- Keeps only what RT Setup can use from an imported snapshot, in the shapes it expects. Returns the
 -- snapshot, or nil + why when there's nothing usable.
 local function Clean(imported)
   if type(imported) ~= "table" or type(imported.fields) ~= "table" then
-    return nil, "it isn't a Quick Setup string"
+    return nil, "it isn't an RT Setup string"
   end
   local given = imported.fields
   -- A copy of `map` with only the entries whose key and value pass their checks (nil when it isn't a table)
@@ -945,7 +947,8 @@ function M.Decode(text)
   -- kind: "D" = the payload is compressed, "R" = it's the plain serialized text
   local format, kind, payload = text:match("^" .. PREFIX .. ":(%d+):([DR]):(.+)$")
   if tonumber(format) > M.FORMAT then
-    return nil, "That setup string comes from a newer RoboTools TSM Suite. Update the addon, then import it."
+    return nil, "That setup string comes from a newer RoboTools: TSM Enhancement Suite. Update the addon, " ..
+      "then import it."
   end
   if kind == "D" then
     local deflate = Deflate()
@@ -977,7 +980,7 @@ end
 -- ============================================================================
 
 -- (Its Apply sits right under Getting started on the Suite page, so it has no setup step of its own)
-ns.Suite.AddCommand("setup", M, "Quick Setup: open it (on the RoboTools TSM Suite page)",
+ns.Suite.AddCommand("setup", M, "RT Setup: open it (on the RoboTools: TSM Enhancement Suite page)",
   function() if M.page then M.page:Open() end end)
 
 function M:OnEnable()
@@ -987,6 +990,6 @@ function M:OnEnable()
     C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", M.KeepAccountProfile))
   end
   if M.db.global.report then
-    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what Quick Setup did", M.SayReport))
+    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what RT Setup did", M.SayReport))
   end
 end

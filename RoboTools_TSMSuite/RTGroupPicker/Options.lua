@@ -1,8 +1,8 @@
--- Group Picker: options page (a child of the Suite's page). Nothing to set; it explains how it works.
+-- RT Group Picker: options page (a child of the Suite's page). Nothing to set; it explains how it works.
 -- Keep the player-facing text short.
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.GroupPicker, ns.Suite
+local Core, M, S = ns.Core, ns.RTGroupPicker, ns.Suite
 local Options = Core.Options
 
 function M.CreateOptions()

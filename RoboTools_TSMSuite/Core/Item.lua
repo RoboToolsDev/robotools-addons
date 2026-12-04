@@ -128,8 +128,8 @@ function Item.CanDisenchant()
 end
 
 -- Whether a soulbound item that TSM says to disenchant should be vendored here instead: it can't be mailed to a
--- disenchanter, so on a character without Enchanting selling is what's left. One rule for RoboTools Bags (it
--- goes in Vendor), Price Tooltip and Group Picker (they say Vendor Item).
+-- disenchanter, so on a character without Enchanting selling is what's left. One rule for RT Bags (it
+-- goes in Vendor), RT Tooltip and RT Group Picker (they say Vendor Item).
 ---@param isBound boolean
 ---@return boolean
 function Item.VendorInsteadOfDisenchant(isBound)
@@ -160,7 +160,7 @@ end
 -- What the guide's flags mean for one item: { ah, de, vendor } (true = do that) from what TSM's flag sources
 -- say. A DE flag on something that can't be disenchanted means post it (vendor it when it's soulbound, since a
 -- soulbound item can't be posted); a soulbound DE item on a character without Enchanting means vendor it. The
--- one rule RoboTools Bags, Group Mail Fix, Price Tooltip and Group Picker all follow.
+-- one rule RT Bags, RT Mail, RT Tooltip and RT Group Picker all follow.
 ---@param flagged { ah: boolean, de: boolean, vendor: boolean } what the flag sources say
 ---@param item string|number
 ---@param isBound boolean
@@ -224,7 +224,7 @@ end
 
 -- ============================================================================
 -- Equipment sets (the character panel's Equipment Manager): an item in one counts as Equipment everywhere in
--- the Suite, whether or not it's in a TSM group (the bags, the Group Picker, Group Mail Fix, the verdict).
+-- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the verdict).
 -- ============================================================================
 
 -- What a set's item locations hold besides real places (-1 = an empty slot, 0 = a slot the set ignores, 1 =

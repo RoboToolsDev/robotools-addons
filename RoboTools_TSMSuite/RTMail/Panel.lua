@@ -1,4 +1,4 @@
--- Group Mail Fix: mailbox side panel. One window with a tab per Send button (Mail to Banker /
+-- RT Mail: mailbox side panel. One window with a tab per Send button (Mail to Banker /
 -- Mail to Disenchanter): Items to Send on top and Do Not Send (Ignored items) below, each in its own box that
 -- folds (they share the room half and half; a folded one gives its room to the other), the Send button at the
 -- bottom. Do Not Send has Grouped items ignored / Ungrouped / Equipment sets / Do Not Mail / Vendor sections.
@@ -6,7 +6,7 @@
 -- mail window is showing (Blizzard's or TSM's).
 
 local _, ns = ...
-local Core, M = ns.Core, ns.MailFix
+local Core, M = ns.Core, ns.RTMail
 local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 local KINDS = M.KINDS
 
@@ -53,7 +53,7 @@ M.frames = {}
 
 -- Before mailing a character that isn't yours (M.ShouldConfirmRecipient): Accept sends that one mail (its
 -- click is the one click for that mail), Cancel sends nothing
-UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send Mail to is not an alt on this " ..
+UI.Confirm("ROBOTOOLS_RTMAIL_NOT_YOURS", "The character you're attempting to send Mail to is not an alt on this " ..
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
   end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours",
@@ -62,7 +62,7 @@ UI.Confirm("ROBOTOOLS_GMF_NOT_YOURS", "The character you're attempting to send M
 -- TSM's mail got stuck (TSMMailStuckLook above): a popup of its own says so and offers the reload (Accept
 -- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
 -- then on that mailbox opens nothing, so the reload has to be obvious), with one chat line the first time.
-local TSM_STUCK_POPUP = "ROBOTOOLS_GMF_TSM_MAIL_STUCK"
+local TSM_STUCK_POPUP = "ROBOTOOLS_RTMAIL_TSM_MAIL_STUCK"
 UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead." ..
   "\n\nReload UI now to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's " ..
   "mail together. Close Options first to avoid it.)", function() UI.Reload() end,
@@ -288,7 +288,7 @@ function M.RefreshFromLastScan()
   if not alt then
     altText:SetText(red .. ("No %s set for this realm yet.|r"):format(kind.role))
   elseif missingFlag then
-    altText:SetText(red .. ("No TSM source \"%s\". Quick Setup adds it.|r"):format(missingFlag))
+    altText:SetText(red .. ("No TSM source \"%s\". RT Setup adds it.|r"):format(missingFlag))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end
@@ -331,7 +331,8 @@ end
 
 local function CreateWindow()
   panel = UI.SidePanel({
-    name = "Group Mail Fix",
+    name = "RT Mail",
+    frameName = "RoboTools_RTMailPanel",
     module = M,
     width = PANEL_WIDTH,
     collapsed = function() return M.Panel().collapsed end,
@@ -369,7 +370,7 @@ local function CreateWindow()
       return
     end
     if M.ShouldConfirmRecipient(kind) then
-      StaticPopup_Show("ROBOTOOLS_GMF_NOT_YOURS", M.GetAlt(kind), nil, kind)
+      StaticPopup_Show("ROBOTOOLS_RTMAIL_NOT_YOURS", M.GetAlt(kind), nil, kind)
       return
     end
     M.SendBatch(kind)

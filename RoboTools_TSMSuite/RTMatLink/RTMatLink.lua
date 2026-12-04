@@ -1,9 +1,9 @@
--- Craft Links (RoboTools TSM Suite module): a side window on TSM's Crafting window listing every
--- queued craft. Click a craft: its mats for the queued amount go into the chat box as links with
+-- RT Mat Link (RoboTools: TSM Enhancement Suite module; was Craft Links): a side window on TSM's Crafting
+-- window listing every queued craft. Click a craft: its mats for the queued amount go into the chat box as links with
 -- counts. Shift-click: the same for 1x of the craft. Nothing is sent for you: you press Enter.
 -- Long lists are split into 255-character parts; click again for each part.
 -- Was the standalone TSM Craft Links addon (1.x - 2.1.0).
--- Files: CraftLinks.lua (this: settings, the queue, building the chat messages; no frames), Window.lua (the
+-- Files: RTMatLink.lua (this: settings, the queue, building the chat messages; no frames), Window.lua (the
 -- side window), Options.lua (its page).
 
 local _, ns = ...
@@ -11,14 +11,15 @@ local Core, S = ns.Core, ns.Suite
 local TSM, Item = Core.TSM, Core.Item
 
 -- ============================================================================
--- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.CraftLinks)
+-- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMatLink; the key was CraftLinks until the RT rename, the
+-- root migration 2 in Suite.lua moves it)
 --   schema = 2 (1: v2.0 first saved settings; 2: v2.1 shared core layout)
 --   global.collapsed = true while the side window is collapsed to a strip
 --   profiles / assign: per realm + faction profiles (none used yet)
 -- ============================================================================
 
-local M = Core:NewModule("CraftLinks", {
-  title = "Craft Links",
+local M = Core:NewModule("RTMatLink", {
+  title = "RT Mat Link",
   description = "Puts the mats for your queued crafts in your chat box as item links.",
   schema = 2,
   migrations = {
@@ -31,7 +32,7 @@ local M = Core:NewModule("CraftLinks", {
   },
   defaults = { global = { collapsed = false }, profile = {} },
 })
-ns.CraftLinks = M
+ns.RTMatLink = M
 
 -- ============================================================================
 -- TSM's crafting queue. A "craft" below is one queued entry:
@@ -77,7 +78,7 @@ end
 
 -- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false)
 function M.WatchCraftingWindow(fn)
-  local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:CraftLinks",
+  local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:RTMatLink",
     Core.Guard(M, "opening or closing with TSM's Crafting window", fn))
   if not ok then M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
 end
@@ -247,7 +248,7 @@ end
 -- /robotools dev chat
 -- ============================================================================
 
-S.AddDevCommand("chat", M, "Craft Links: print the chat box limits it splits messages by", function()
+S.AddDevCommand("chat", M, "RT Mat Link: print the chat box limits it splits messages by", function()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
   local function Ask(method) return editBox and editBox[method] and editBox[method](editBox) end
   local visible, raw = Item.ChatLimits()

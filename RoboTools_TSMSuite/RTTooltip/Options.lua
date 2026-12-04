@@ -1,15 +1,15 @@
--- Price Tooltip: options page (a child of the Suite's page).
+-- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
--- - and + move a row between the two lists (like Group Mail Fix); drag a row by its grip (far right) to
+-- - and + move a row between the two lists (like RT Mail); drag a row by its grip (far right) to
 -- reorder it, or drag it between the lists. Every edit saves right away (the editor's working copy, `draft`,
 -- is stored on each change).
 --
 -- Two words used throughout: a "line" is one line of the tooltip block ({ source, label, format, on, hideZero,
--- color }, see PriceTooltip.lua); a "source" is a TSM price source you could add ({ key, label, custom,
+-- color }, see RTTooltip.lua); a "source" is a TSM price source you could add ({ key, label, custom,
 -- format }, from M.AllSources).
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
+local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
 local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
@@ -44,7 +44,7 @@ local function Changed()
   end
 end
 
-UI.Confirm("ROBOTOOLS_PT_RESET", "Put the tooltip lines and heading back to the defaults?",
+UI.Confirm("ROBOTOOLS_RTTOOLTIP_RESET", "Put the tooltip lines and heading back to the defaults?",
   function() M.ResetEditor() end, { module = M, context = "resetting the tooltip lines" })
 
 local function SourceExists(sourceName)
@@ -441,7 +441,7 @@ end
 -- The page
 -- ============================================================================
 
--- From M:OnEnable (PriceTooltip.lua)
+-- From M:OnEnable (RTTooltip.lua)
 function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
@@ -449,7 +449,7 @@ function M.CreateOptions()
 
   local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
     "them into order.", nil, -8)
-  page:TipOver(anchor, "Price Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
+  page:TipOver(anchor, "RT Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
     "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
 
   -- Show (saves right away, like everything on the page). The dropdown shows each choice's name on screen
@@ -507,7 +507,7 @@ function M.CreateOptions()
   page:AddSection(linesHeader)
   local resetButton = Options.SmallButton(editor, "Reset to defaults", 150)
   resetButton:SetPoint("LEFT", linesHeader, "RIGHT", 16, 0)
-  resetButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_PT_RESET") end)
+  resetButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RTTOOLTIP_RESET") end)
   -- (asks first: it saves right away)
   function M.ResetEditor()
     draft.lines = M.CopyLines(M.DEFAULT_LINES)

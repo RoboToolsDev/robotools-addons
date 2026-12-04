@@ -14,7 +14,7 @@ local Verdict = {}
 Core.Verdict = Verdict
 
 -- The kinds of verdict. "keep" wins over every flag; among the flags Vendor beats Disenchant beats AH (the
--- order RoboTools Bags and Group Mail Fix have always used).
+-- order RT Bags and RT Mail have always used).
 Verdict.KEEP = "keep"
 Verdict.FLAG_ORDER = { "vendor", "de", "ah" }
 

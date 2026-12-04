@@ -1,4 +1,4 @@
--- Item Logic Editor (RoboTools TSM Suite module): read the logic behind every RoboTools flag
+-- Item Logic Editor (RoboTools: TSM Enhancement Suite module): read the logic behind every RoboTools flag
 -- as Python, one part per line, with each line's live value for a test item, and write your own sources the same
 -- way. The three default flags and everything they read are read-only: a player copies one into a source of their
 -- own to change it.

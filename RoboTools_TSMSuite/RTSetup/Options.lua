@@ -1,11 +1,11 @@
--- Quick Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
+-- RT Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
 -- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses),
 -- Share (export / import a setup) and Backups
 -- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI.
 -- Keep the player-facing text short.
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.QuickSetup, ns.Suite
+local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme = Core.Options, Core.Theme
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
@@ -34,7 +34,7 @@ end
 -- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
 -- one
 function M.PreviewText(snapshot)
-  local setup = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
+  local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   if not setup then return ERROR_RED .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
   if not ok then return ERROR_RED .. why .. "|r" end
@@ -80,7 +80,7 @@ end
 
 -- Version line for the Preferred settings, plus notes when applied before or TSM differs
 function M.InfoText()
-  local preferred = ns.QuickSetupData
+  local preferred = ns.RTSetupData
   if type(preferred) ~= "table" then return "" end
   local text = ("Version %s (TSM %s)"):format(tostring(preferred.date), tostring(preferred.tsmVersion))
   local applied = M.db.global.applied
@@ -129,15 +129,15 @@ local function CreatePopups()
       if ok then Core.UI.Reload() else M:Print(why) end
     end
   end
-  Confirm("ROBOTOOLS_QS_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK,
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK,
     ApplyThen(function() return M.Apply() end),
     { module = M, context = "applying the RoboTools Preferred TSM Settings" })
-  Confirm("ROBOTOOLS_QS_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
+  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup" })
-  Confirm("ROBOTOOLS_QS_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
+  Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
     .. "current setup is backed up first.\n\nYour UI will reload.",
     ApplyThen(function(_, save)
       local index = M.SaveIndex(save)
@@ -145,12 +145,12 @@ local function CreatePopups()
       return M.Restore(index)
     end), { module = M, context = "restoring a TSM backup" })
   -- (each popup holds the backup itself, not its spot in the list: the list can shift while the popup is up)
-  Confirm("ROBOTOOLS_QS_DELETE", "Delete backup \"%s\"?", function(_, save)
+  Confirm("ROBOTOOLS_RTSETUP_DELETE", "Delete backup \"%s\"?", function(_, save)
     local index = M.SaveIndex(save)
     if index then M.Delete(index) else M:Print(GONE) end
     if M.page then M.page:Reload() end
   end, { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" })
-  Confirm("ROBOTOOLS_QS_RENAME", "Rename backup \"%s\":", function(popup, save)
+  Confirm("ROBOTOOLS_RTSETUP_RENAME", "Rename backup \"%s\":", function(popup, save)
     local index = M.SaveIndex(save)
     local box = popup and (popup.editBox or popup.EditBox)
     if index then M.Rename(index, box and box:GetText() or "") else M:Print(GONE) end
@@ -170,7 +170,7 @@ local importWindow
 function M.OpenImportWindow()
   local UI, Theme = Core.UI, Core.Theme
   if not importWindow then
-    importWindow = UI.TextWindow("RoboToolsQuickSetupImport", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
+    importWindow = UI.TextWindow("RoboTools_RTSetupImportWindow", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
       strata = "DIALOG", title = "Import a setup",
       hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
       bottom = IMPORT_BOTTOM, minHeight = IMPORT_MIN_HEIGHT, module = M })
@@ -206,7 +206,7 @@ function M.OpenImportWindow()
       win.apply:SetEnabled(M.HasChanges(imported)) -- ("Nothing to change" always means greyed out)
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
-      if M.imported then StaticPopup_Show("ROBOTOOLS_QS_APPLY_IMPORT", tostring(M.imported.label)) end
+      if M.imported then StaticPopup_Show("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label)) end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
     M.importWin = win
@@ -219,7 +219,7 @@ function M.OpenImportWindow()
   return importWindow
 end
 
--- Quick Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
+-- RT Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
 -- then Share and Backups. M.page is the Suite's page.
 
 -- Getting started: RoboTools Preferred TSM Settings (what Apply changes, then Apply)
@@ -233,7 +233,7 @@ local function AddPreferredSection(page, anchor)
   local preview = page:Text(info, "", nil, -6)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
-  applyButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_QS_APPLY") end)
+  applyButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RTSETUP_APPLY") end)
   page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
     info:SetText(M.InfoText())
@@ -345,9 +345,9 @@ local function AddShareAndBackupSections(page, anchor)
   page.backupLabel = backupLabel
   -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
   local BACKUP_ACTIONS = {
-    { key = "restore", label = "Restore", popup = "ROBOTOOLS_QS_RESTORE" },
-    { key = "rename", label = "Rename", popup = "ROBOTOOLS_QS_RENAME" },
-    { key = "delete", label = "Delete", popup = "ROBOTOOLS_QS_DELETE" },
+    { key = "restore", label = "Restore", popup = "ROBOTOOLS_RTSETUP_RESTORE" },
+    { key = "rename", label = "Rename", popup = "ROBOTOOLS_RTSETUP_RENAME" },
+    { key = "delete", label = "Delete", popup = "ROBOTOOLS_RTSETUP_DELETE" },
   }
   local actionButtons, leftNeighbor = {}, backupDropdown -- (each button sits right of the one before it)
   for _, action in ipairs(BACKUP_ACTIONS) do

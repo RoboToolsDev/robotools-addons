@@ -98,7 +98,7 @@ end
 local flagSources = {}
 
 -- The source name a flag is read by: its new name when TSM has it, else its old name when TSM has that one,
--- else the new name (so a missing flag is reported under the name Quick Setup adds)
+-- else the new name (so a missing flag is reported under the name RT Setup adds)
 ---@param key string "ah" / "de" / "vendor"
 ---@return string|nil source nil when key isn't a flag
 function TSM.FlagSource(key)
@@ -161,7 +161,7 @@ end
 
 -- ============================================================================
 -- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read (or, for Group
--- Picker and Quick Setup, written) here. Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
+-- Picker and RT Setup, written) here. Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
 -- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
 -- ============================================================================
 
@@ -447,7 +447,7 @@ function TSM.BaseItemString(itemString)
   return type(itemString) == "string" and itemString:match("^([ip]:%d+)") or nil
 end
 
--- Group moves TSM hasn't loaded yet (Group Picker's, waiting for a reload): { [the item's key in TSM's items
+-- Group moves TSM hasn't loaded yet (RT Group Picker's, waiting for a reload): { [the item's key in TSM's items
 -- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
 -- the tooltip and the mailbox show an item in its new group the moment it's moved.
 local waitingGroups = {}
@@ -467,7 +467,7 @@ function TSM.OnItemGroupChanged(fn)
   groupListeners[#groupListeners + 1] = fn
 end
 
--- Group moves TSM hasn't loaded yet (a group dragged into another in the Group Picker's sidebar), oldest first:
+-- Group moves TSM hasn't loaded yet (a group dragged into another in the RT Group Picker's sidebar), oldest first:
 -- { { from = "Sell", to = "DNS`Sell" }, ... }. TSM still has the old paths until it reloads; inside the Suite
 -- every path TSM gives is shown under its new name right away (TSM.GroupPath, TSM.GroupPaths).
 local waitingMoves = {}
@@ -522,7 +522,7 @@ function TSM.GroupPath(itemString)
   return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
 end
 
--- Groups the Suite will make in TSM at the next reload (Group Picker's "+ New group"): TSM doesn't have them
+-- Groups the Suite will make in TSM at the next reload (RT Group Picker's "+ New group"): TSM doesn't have them
 -- yet, but inside the Suite they count as groups right away, like a waiting move.
 local waitingPaths = {}
 
@@ -583,7 +583,7 @@ function TSM.GroupLevels(path)
 end
 
 -- ============================================================================
--- Writing TSM's groups (Group Picker, Quick Setup). TSM_API reads groups but can't change them, so a change
+-- Writing TSM's groups (RT Group Picker, RT Setup). TSM_API reads groups but can't change them, so a change
 -- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.
 -- ============================================================================
 

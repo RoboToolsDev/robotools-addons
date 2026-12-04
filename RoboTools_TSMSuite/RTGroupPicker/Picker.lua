@@ -1,10 +1,10 @@
--- Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Ctrl+Alt+right-click
--- an item), the sidebar docked beside RoboTools Bags (your groups, drag an item onto one), and the small group
+-- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Ctrl+Alt+right-click
+-- an item), the sidebar docked beside RT Bags (your groups, drag an item onto one), and the small group
 -- box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
--- GroupPicker.lua (the module's logic); this file never touches TSM.
+-- RTGroupPicker.lua (the module's logic); this file never touches TSM.
 
 local _, ns = ...
-local Core, M = ns.Core, ns.GroupPicker
+local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 
@@ -93,7 +93,7 @@ local function AddWaitingControls(frame, reloadFrame, pulseWhole)
   end
 end
 
--- The window the sidebar docks on (RoboTools Bags', while it's open; nil = none)
+-- The window the sidebar docks on (RT Bags', while it's open; nil = none)
 local dockTarget
 
 -- Whether the sidebar is open beside the bags right now (so the waiting moves show in its foot)
@@ -188,7 +188,7 @@ end
 -- opened from does (bags or bank closed).
 -- ============================================================================
 
-local PICKER_NAME = "RoboToolsGroupPicker" -- the picker's global frame name (Esc closes windows by name)
+local PICKER_NAME = "RoboTools_RTGroupPickerWindow" -- the picker's global frame name (Esc closes windows by name)
 local PICKER_WIDTH = SIZE.panel
 local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name and the X still fit)
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
@@ -223,10 +223,11 @@ local function CreatePicker()
   picker.icon:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -PICKER_EDGE)
   picker.close = UI.CloseButton(picker, function() M.ClosePicker() end, M, "closing the group picker")
   picker.close:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -SIZE.pad, -SIZE.pad) -- centered on the item's line
-  -- The settings gear, left of the X (like RoboTools Bags' top row): Group Picker's page
-  picker.settings = UI.IconButton(picker, PICKER_GEAR_SIZE, "configure", "Settings", "Open Group Picker's settings.", M)
+  -- The settings gear, left of the X (like RT Bags' top row): RT Group Picker's page
+  picker.settings = UI.IconButton(picker, PICKER_GEAR_SIZE, "configure", "Settings",
+    "Open RT Group Picker's settings.", M)
   picker.settings:SetPoint("RIGHT", picker.close, "LEFT", -4, 0)
-  picker.settings:SetScript("OnClick", Core.Guard(M, "opening Group Picker's settings", function()
+  picker.settings:SetScript("OnClick", Core.Guard(M, "opening RT Group Picker's settings", function()
     M.ClosePicker()
     M.OpenOptions()
   end))
@@ -250,7 +251,7 @@ local function CreatePicker()
   end))
 
   -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
-  -- (groupToggle: each group's eye, when another part of the Suite offers one: RoboTools Bags' sections)
+  -- (groupToggle: each group's eye, when another part of the Suite offers one: RT Bags' sections)
   local tree = UI.GroupTree(picker, { width = PICKER_WIDTH - 2 * PICKER_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
     onOpenTSMGroups = function() M.ClosePicker() end, -- (TSM's window takes over; the picker would sit on it)
@@ -347,8 +348,8 @@ function M.ClosePicker()
 end
 
 -- ============================================================================
--- The sidebar: your TSM groups beside your bags. A side panel (the core's, like Mail Fix's and Craft Links')
--- docked on RoboTools Bags' window while that's open. The bags offer their window through the core
+-- The sidebar: your TSM groups beside your bags. A side panel (the core's, like RT Mail's and RT Mat Link's)
+-- docked on RT Bags' window while that's open. The bags offer their window through the core
 -- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
 -- once the bags' Groups button opens it (that button, or its own arrow, shuts it again).
 -- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
@@ -356,14 +357,14 @@ end
 -- Ctrl+Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
 -- ways. The waiting moves sit in its foot.
 -- Under the groups: the parts of the bags that aren't groups (Suggest and its flags, Quest, Keys, Other), as
--- rows another module offers through the core (UI.sectionList: RoboTools Bags'). Each has the same eye, and a
+-- rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, and a
 -- right-click renames it, so everything the bags show is named and switched in this one place.
--- Where there's no bags window to dock on (another bag addon, RoboTools Bags off), the picker above is used.
+-- Where there's no bags window to dock on (another bag addon, RT Bags off), the picker above is used.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
 -- ============================================================================
 
-local DOCK_NAME = "bags" -- the window it docks on, as RoboTools Bags names it for the core
+local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
 local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in the title strip, and its gap
@@ -377,7 +378,8 @@ local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
 local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
 local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
-local TEXT_POPUP_NAME = "RoboToolsGroupsTextPopup" -- the popup that asks for a name (Esc closes windows by name)
+-- the popup that asks for a name (Esc closes windows by name)
+local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 -- The least height the sidebar needs: its title strip, a few groups, the section list, the buttons and the
 -- waiting moves. On bags shorter than that (a new character's) it keeps this height instead of the bags'.
 local PANEL_MIN_HEIGHT = 470
@@ -511,7 +513,7 @@ end
 -- A group dragged onto another group, or onto the top level (toParent = ""): it waits for the reload like a move
 -- (its groups keep their eyes), and the sidebar shows where it went.
 local function PanelMoveGroup(from, toParent)
-  -- Every group in it keeps its eye (the bags' switch for it, when RoboTools Bags offers one): read before the
+  -- Every group in it keeps its eye (the bags' switch for it, when RT Bags offers one): read before the
   -- move, put on the new paths after it
   local toggle = UI.groupToggle
   local eyes = {}
@@ -665,7 +667,7 @@ local function CreateSectionList(body)
         self.row.key, not self.row.isOn)
       list.Refresh()
     end))
-    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nClick its name to " ..
+    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RT Bags.\nClick its name to " ..
       "rename it.", M, nil, PlaceBesidePanel)
     list.rowPool[index] = row
     return row
@@ -843,7 +845,7 @@ function M.PanelChanged()
   RefreshBar() -- (the waiting moves change places with it)
 end
 
--- RoboTools Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
+-- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
 -- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
 local function OnBagsWindow(win)
   local wasClosed = win == nil and dockTarget ~= nil
@@ -887,7 +889,7 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
+-- The RT Group Picker's keys (M.KEYS_TEXT names them): Ctrl and Alt held, Shift not (Shift-click splits stacks).
 -- The one place that says which keys; the hover box and the click both ask this.
 local function KeysHeld()
   return IsControlKeyDown ~= nil and IsControlKeyDown() and IsAltKeyDown ~= nil and IsAltKeyDown()
@@ -1129,7 +1131,7 @@ M.FocusOnUpdate = FocusOnUpdate
 
 function M.ToggleDebug()
   debugOn = not debugOn
-  M:Print(debugOn and ("debug on: hold %s over items to see what Group Picker decides. /robotools dev group again "
+  M:Print(debugOn and ("debug on: hold %s over items to see what RT Group Picker decides. /robotools dev group again "
     .. "to stop."):format(M.KEYS_TEXT) or "debug off.")
 end
 
@@ -1145,12 +1147,12 @@ local function OnModifierChanged()
 end
 
 -- ============================================================================
--- Start up (from M:OnEnable in GroupPicker.lua)
+-- Start up (from M:OnEnable in RTGroupPicker.lua)
 -- ============================================================================
 
 -- Added at load time, so a turned-off module's command can still say it's off
 ns.Suite.AddDevCommand("group", M,
-  "Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
+  "RT Group Picker: say in chat why hovering with its keys held shows the group box or not (again = off)",
   function() M.ToggleDebug() end)
 
 function M.EnableUI()

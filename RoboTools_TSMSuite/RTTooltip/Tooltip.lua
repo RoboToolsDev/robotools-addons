@@ -1,9 +1,9 @@
--- Price Tooltip: what you see. Adds the price block to item tooltips (laid out like a TSM tooltip section),
--- priced for the whole stack while Shift is held. The lines and their values come from PriceTooltip.lua (the
+-- RT Tooltip: what you see. Adds the price block to item tooltips (laid out like a TSM tooltip section),
+-- priced for the whole stack while Shift is held. The lines and their values come from RTTooltip.lua (the
 -- module's logic); this file never touches TSM.
 
 local _, ns = ...
-local Core, M = ns.Core, ns.PriceTooltip
+local Core, M = ns.Core, ns.RTTooltip
 local Theme = Core.Theme
 
 local INDENT = "  " -- lines sit indented under the heading, like TSM's own sections
@@ -189,7 +189,7 @@ end
 M.AddBlock = AddBlock
 
 -- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
--- takes a /reload, like every module). From M:OnEnable (PriceTooltip.lua).
+-- takes a /reload, like every module). From M:OnEnable (RTTooltip.lua).
 function M.EnableHook()
   local guardedAddBlock = Core.Guard(M, "adding prices to an item tooltip", AddBlock)
   if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

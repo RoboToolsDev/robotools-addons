@@ -1,7 +1,7 @@
--- Group Mail Fix: options page (a child of the Suite's page), first-time setup, /robotools status.
+-- RT Mail: options page (a child of the Suite's page), first-time setup, /robotools status.
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.MailFix, ns.Suite
+local Core, M, S = ns.Core, ns.RTMail, ns.Suite
 local Options = Core.Options
 local KINDS, MAX_ATTACH = M.KINDS, M.MAX_ATTACH
 
@@ -29,9 +29,10 @@ local function PrintStatus()
   M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
 end
 
-S.AddCommand("status", M, "Group Mail Fix: show who gets your mail (Banker, Disenchanter), flags and rules",
+S.AddCommand("status", M, "RT Mail: show who gets your mail (Banker, Disenchanter), flags and rules",
   PrintStatus)
-S.SetMinimapAction(M, "Group Mail Fix status", PrintStatus)
+S.AddCommand("mail", M, "RT Mail: the same as /robotools status", PrintStatus)
+S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt
 S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
@@ -42,11 +43,11 @@ S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetU
 S.AddSetupGateStep(M, {
   key = "mail", order = 2,
   title = "Who gets your mail?",
-  yes = "Open Group Mail Fix settings", no = "Skip",
+  yes = "Open RT Mail settings", no = "Skip",
   isOpen = function() return not M.IsSetUp(M.db.profile) end,
   text = function()
-    return "Group Mail Fix mails your flagged items in one click: auction items to your Banker, gear to " ..
-      "disenchant to your Disenchanter.\n\nSet them on Group Mail Fix's page: pick one of your characters or " ..
+    return "RT Mail mails your flagged items in one click: auction items to your Banker, gear to " ..
+      "disenchant to your Disenchanter.\n\nSet them on RT Mail's page: pick one of your characters or " ..
       "type a name. Any character works, even your main."
   end,
   onYes = function() if page then page:Open() end end,
@@ -82,7 +83,7 @@ local function ShowFlag(kind, value, status)
   if M.CheckFlag(M.GetFlag(kind)) then
     Options.SetCheckStatus(status, true, "Found")
   else
-    Options.SetCheckStatus(status, false, "Missing: run Quick Setup or add it in TSM")
+    Options.SetCheckStatus(status, false, "Missing: run RT Setup or add it in TSM")
   end
 end
 
@@ -94,8 +95,8 @@ local function FlagTip(kind, purpose)
     local tip = ("A TSM custom source that gives 1 for items to %s. Found in your TSM custom sources on its own, " ..
       "nothing to set up."):format(purpose)
     if flag ~= "" and not found then
-      tip = tip .. ("\n\nMissing: %s. Quick Setup on the RoboTools TSM Suite page adds it, or make a custom " ..
-        "source named %s in TSM."):format(err, flag)
+      tip = tip .. ("\n\nMissing: %s. RT Setup on the RoboTools: TSM Enhancement Suite page adds it, or make " ..
+        "a custom source named %s in TSM."):format(err, flag)
     end
     return tip
   end
@@ -139,7 +140,7 @@ function M.CreateOptions()
 
   local description = page:Text(profileLine, "A mailbox window with a tab for your Banker and one for your " ..
     "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.")
-  page:TipOver(description, "Group Mail Fix", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
+  page:TipOver(description, "RT Mail", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
     "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
@@ -176,7 +177,7 @@ function M.CreateOptions()
     function(skip) M.db.profile.skipUngrouped = skip end, nil,
     "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.")
 
-  -- The RoboTools flags, found on their own (Quick Setup adds them for a new player)
+  -- The RoboTools flags, found on their own (RT Setup adds them for a new player)
   anchor = page:Header(anchor, "RoboTools flags")
   for _, kind in ipairs(KINDS) do
     anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,

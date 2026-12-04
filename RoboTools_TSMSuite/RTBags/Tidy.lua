@@ -1,4 +1,4 @@
--- RoboTools Bags: tidying the real bags (what a sort does before it orders the window).
+-- RT Bags: tidying the real bags (what a sort does before it orders the window).
 -- The window is only a view, so on its own a sort never moves an item. A tidy does, three ways at once:
 --   1. stacks: partial stacks of the same item are combined, up to the item's max stack;
 --   2. special bags: an item that fits the reagent bag or another special bag (soul bag, quiver, herb bag,
@@ -23,7 +23,7 @@
 -- (the ones you carry) or "bank".
 
 local _, ns = ...
-local Core, M = ns.Core, ns.TSMBags
+local Core, M = ns.Core, ns.RTBags
 
 local MOVES_PER_PASS = 16 -- moves sent at once (each on slots of its own); the next ones wait for these
 local MAX_PASSES = 200 -- a run never goes on longer than this

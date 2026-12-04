@@ -1,4 +1,4 @@
--- RoboTools Bags: the windows. The bags and the bank are two views made the same way (M.NewView), so they look and
+-- RT Bags: the windows. The bags and the bank are two views made the same way (M.NewView), so they look and
 -- work exactly alike. Top row: search, (bank: Buy tab), Sort, settings, close (one line, TSM look). Then the
 -- sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items (every slot,
 -- sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
@@ -10,7 +10,7 @@
 -- banker's window. Neither does anything while another bag addon is on.
 
 local _, ns = ...
-local Core, M = ns.Core, ns.TSMBags
+local Core, M = ns.Core, ns.RTBags
 local UI, Theme = Core.UI, Core.Theme
 
 local SLOT_SIZE, SLOT_GAP = 37, 4 -- an item square, and the space between two of them
@@ -569,7 +569,7 @@ function View:UnitBox(index)
     box:EnableMouse(false)
     self.unitBoxes[index] = box
   end
-  UI.SectionBox(box) -- (the same box look Group Mail Fix's lists have)
+  UI.SectionBox(box) -- (the same box look RT Mail's lists have)
   return box
 end
 
@@ -952,7 +952,7 @@ function View:Refresh(sort, fit)
   win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
   local missingSources = M.MissingSources()
-  win.note:SetText(#missingSources > 0 and ("%sNo TSM source %s. Quick Setup adds it.|r"):format(
+  win.note:SetText(#missingSources > 0 and ("%sNo TSM source %s. RT Setup adds it.|r"):format(
     Theme.Code("negative"), missingSources[1]) or "")
 end
 
@@ -1109,11 +1109,11 @@ function View:CreateTopRow()
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
   win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_HEIGHT) -- as tall as the row
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
-  win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
+  win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RT Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-  win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenOptions() end))
+  win.settings:SetScript("OnClick", Core.Guard(M, "opening RT Bags' settings", function() M.OpenOptions() end))
   -- Groups (the bags window only), at the left end of the row, on the side its sidebar opens: the sidebar
-  -- another part of the Suite offers for your TSM groups (Group Picker's: move items between groups, pick what
+  -- another part of the Suite offers for your TSM groups (RT Group Picker's: move items between groups, pick what
   -- shows here). Not there while nothing offers one.
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
@@ -1384,11 +1384,11 @@ local function EndBankVisit()
 end
 
 M.bags = M.NewView({
-  key = "bags", title = "RoboTools Bags", frameName = "RoboToolsTSMBags",
+  key = "bags", title = "RT Bags", frameName = "RoboTools_RTBagsWindow",
   pointKey = "point", defaultPoint = { "RIGHT", -70, -18 },
 })
 M.bank = M.NewView({
-  key = "bank", title = "RoboTools Bank", frameName = "RoboToolsTSMBank", bank = true,
+  key = "bank", title = "RT Bank", frameName = "RoboTools_RTBagsBankWindow", bank = true,
   pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 155, -92 }, onClose = EndBankVisit,
 })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
@@ -1492,14 +1492,14 @@ end
 
 -- Added at load time, so a turned-off module's command can still say it's off
 ns.Suite.AddDevCommand("bags", M,
-  "RoboTools Bags: every bag as the game describes it, to copy into a bug report (reset = forget bags that " ..
+  "RT Bags: every bag as the game describes it, to copy into a bug report (reset = forget bags that " ..
   "refused an item)", function(rest)
     if strtrim(rest or ""):lower() == "reset" then
       M.ForgetRefusingBags()
       M:Print("Sort will use every bag again.")
       return
     end
-    UI.OpenCopyWindow("RoboTools Bags: bag report", M.BagReport())
+    UI.OpenCopyWindow("RT Bags: bag report", M.BagReport())
   end)
 
 function M.EnableBags()
@@ -1512,7 +1512,7 @@ function M.EnableBags()
   function M.SectionsChanged()
     M.RefreshAll(true)
   end
-  -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
+  -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
   UI.SetSectionList(M.SECTION_LIST)
