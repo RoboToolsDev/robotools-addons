@@ -1,0 +1,178 @@
+-- RoboToolsCore, front end: tabs and sectioned lists (UI widgets, part of UI.lua).
+
+local _, ns = ...
+local Core = ns.Core
+local Theme = Core.Theme
+local UI, Tooltip = Core.UI, Core.Tooltip
+local SIZE = Theme.SIZE
+
+-- ============================================================================
+-- Tabs and sectioned lists
+-- ============================================================================
+
+-- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... };
+-- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
+-- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
+-- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
+local TAB_GAP = 2 -- between two tabs
+local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
+---@param parent Frame
+---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
+---@param onSelect fun(key: string)
+---@param module RoboTools.Module|nil
+---@return Frame bar
+function UI.TabBar(parent, tabs, onSelect, module)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetHeight(SIZE.button)
+  bar.buttons = {}
+  for index, tab in ipairs(tabs) do
+    local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+    button.key = tab.key
+    button:SetHeight(SIZE.button)
+    button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    button.text:SetPoint("CENTER", 0, 0)
+    button.text:SetText(tab.label)
+    button:SetScript("OnClick", function(self)
+      Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
+    end)
+    button:SetScript("OnEnter", function(self)
+      if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
+      if tab.tip then
+        Tooltip.Show(self, function(tooltip)
+          Tooltip.AddWrapped(tooltip, type(tab.tip) == "function" and tab.tip() or tab.tip)
+        end, { module = module })
+      end
+    end)
+    button:SetScript("OnLeave", function()
+      bar:Select(bar.selected)
+      Tooltip.Hide()
+    end)
+    bar.buttons[index] = button
+  end
+  -- The shown tabs share the bar's width evenly, TAB_GAP apart (bar.shownTabs = their keys; nil = all)
+  local function PlaceTabs()
+    local shownButtons = {}
+    for _, button in ipairs(bar.buttons) do
+      local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
+      button:SetShown(isShown)
+      if isShown then shownButtons[#shownButtons + 1] = button end
+    end
+    local barWidth, tabCount = bar:GetWidth(), #shownButtons
+    if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
+    local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
+    for index, button in ipairs(shownButtons) do
+      button:ClearAllPoints()
+      button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
+      button:SetWidth(tabWidth)
+    end
+  end
+  bar:SetScript("OnSizeChanged", PlaceTabs)
+
+  ---@param shownKeys table<string, boolean>|nil
+  function bar:SetShownTabs(shownKeys)
+    self.shownTabs = shownKeys
+    PlaceTabs()
+  end
+
+  function bar:Select(key)
+    PlaceTabs() -- in case the bar got its width before OnSizeChanged was hooked
+    self.selected = key
+    for _, button in ipairs(self.buttons) do
+      local open = button.key == key
+      button.selected = open
+      -- open tab: brighter box with a gold border and gold text; the others dim
+      UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
+        open and "accent" or "border")
+      button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
+    end
+  end
+  Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
+  return bar
+end
+
+-- A scroll list in sections, each with a small header that hides when the section is empty.
+-- list:Set(sections, emptyText) where sections = { { title, items, rowType, rowHeight, fill(row, item) }, ... };
+-- createRow(rowType, child) makes a row of that type (rows are pooled per type).
+-- list.footer (optional FontString on list.child) sits under the last row, or under the empty text.
+-- list.scroll / list.child are the frames (anchor list.scroll); list.shown = shown rows, top to bottom.
+local SECTION_HEADER_HEIGHT = 16 -- a section's title line
+local SECTION_GAP = 4 -- under a section's last row
+local EMPTY_LIST_HEIGHT = 20 -- the "nothing here" line, when every section is empty
+local FOOTER_HEIGHT = 24 -- room for list.footer (2 lines if it wraps)
+---@param parent Frame
+---@param width number
+---@param createRow fun(rowType: string, child: Frame): Frame
+---@return table list
+function UI.SectionList(parent, width, createRow)
+  local scroll, child = UI.ScrollList(parent, width)
+  local list = { scroll = scroll, child = child, pools = {}, headers = {}, shown = {} }
+  list.empty = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  list.empty:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -4)
+  list.empty:SetWidth(width - 4)
+  list.empty:SetJustifyH("LEFT")
+
+  -- The index-th section's title line, made the first time it's needed
+  local function Header(index)
+    local header = list.headers[index]
+    if not header then
+      header = Theme.Text(child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+      header:SetJustifyH("LEFT")
+      list.headers[index] = header
+    end
+    return header
+  end
+
+  function list:Set(sections, emptyText)
+    local usedRows = {} -- rowType -> how many of that type's pooled rows are in use
+    local y, total = 0, 0 -- how far down the next thing goes; items shown so far
+    self.shown = {}
+    for sectionIndex, section in ipairs(sections) do
+      local header = Header(sectionIndex)
+      local items = section.items or {}
+      if #items > 0 then
+        header:ClearAllPoints()
+        header:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+        header:SetText(section.title)
+        header:Show()
+        y = y + SECTION_HEADER_HEIGHT
+        local pool = self.pools[section.rowType] or {}
+        self.pools[section.rowType] = pool
+        for _, item in ipairs(items) do
+          local poolIndex = (usedRows[section.rowType] or 0) + 1
+          usedRows[section.rowType] = poolIndex
+          local row = pool[poolIndex]
+          if not row then
+            row = createRow(section.rowType, child)
+            pool[poolIndex] = row
+          end
+          row.data, row.section = item, section
+          row:ClearAllPoints()
+          row:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
+          section.fill(row, item)
+          row:Show()
+          self.shown[#self.shown + 1] = row
+          y = y + section.rowHeight
+        end
+        total = total + #items
+        y = y + SECTION_GAP
+      else
+        header:Hide()
+      end
+    end
+    for index = #sections + 1, #self.headers do self.headers[index]:Hide() end
+    for rowType, pool in pairs(self.pools) do
+      for index = (usedRows[rowType] or 0) + 1, #pool do pool[index]:Hide() end
+    end
+    self.empty:SetText(total == 0 and (emptyText or "") or "")
+    if total == 0 then y = EMPTY_LIST_HEIGHT end
+    if self.footer then
+      self.footer:ClearAllPoints()
+      self.footer:SetPoint("TOPLEFT", child, "TOPLEFT", 2, -(y + 2))
+      y = y + FOOTER_HEIGHT
+    end
+    UI.SetListHeight(scroll, child, y)
+    self.count = total
+    return total
+  end
+  return list
+end
