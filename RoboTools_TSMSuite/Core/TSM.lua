@@ -73,6 +73,77 @@ function TSM.IsPriceValid(source)
   return valid, err
 end
 
+-- ============================================================================
+-- The RoboTools flags (Core/Config.lua names them): the one place that reads them. A flag marks an item when
+-- its source gives a value above 0. A TSM setup from before the flags were renamed only has the old names, so
+-- each flag is read by its new name when TSM has it, else by its old one.
+-- ============================================================================
+
+-- source name (new or old, lowercase) -> which flag it is ("ah" / "de" / "vendor")
+local flagKeyBySource = {}
+for _, names in ipairs({ Core.Config.SOURCES, Core.Config.OLD_SOURCES }) do
+  for key, source in pairs(names) do flagKeyBySource[source] = key end
+end
+
+-- Which flag a source name is ("ah" / "de" / "vendor"), under its new or its old name; nil for any other source
+---@param source string|nil
+---@return string|nil
+function TSM.FlagKey(source)
+  if type(source) ~= "string" then return nil end
+  return flagKeyBySource[strtrim(source):lower()]
+end
+
+-- flag key -> the name TSM has for it. Only a name TSM said it has is remembered (for the session): a flag TSM
+-- doesn't have yet is asked about again, so one made in TSM after login shows up without a reload.
+local flagSources = {}
+
+-- The source name a flag is read by: its new name when TSM has it, else its old name when TSM has that one,
+-- else the new name (so a missing flag is reported under the name Quick Setup adds)
+---@param key string "ah" / "de" / "vendor"
+---@return string|nil source nil when key isn't a flag
+function TSM.FlagSource(key)
+  if flagSources[key] then return flagSources[key] end
+  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
+  if not source then return nil end
+  if TSM.IsPriceValid(source) then
+    flagSources[key] = source
+  elseif oldSource and TSM.IsPriceValid(oldSource) then
+    flagSources[key] = oldSource
+  end
+  return flagSources[key] or source
+end
+
+-- Every name a flag goes by: its name now, then the name it had before the rename (for a list of every source
+-- that is that flag, like the Item Logic Editor's)
+---@param key string "ah" / "de" / "vendor"
+---@return string[]
+function TSM.FlagNames(key)
+  local names = {}
+  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
+  if source then names[#names + 1] = source end
+  if oldSource then names[#names + 1] = oldSource end
+  return names
+end
+
+-- Whether a source marks an item (gives it a value above 0)
+---@param source string
+---@param itemString string|nil
+---@return boolean
+function TSM.IsFlagged(source, itemString)
+  if not itemString then return false end -- (an item TSM has no item string for: nothing to price)
+  local value = TSM.PriceValue(source, itemString)
+  return value ~= nil and value > 0
+end
+
+-- Which RoboTools flags mark an item: { ah = true / false, de = ..., vendor = ... }
+---@param itemString string|nil
+---@return table<string, boolean>
+function TSM.Flags(itemString)
+  local flagged = {}
+  for key in pairs(Core.Config.SOURCES) do flagged[key] = TSM.IsFlagged(TSM.FlagSource(key), itemString) end
+  return flagged
+end
+
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
 ---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()
@@ -107,7 +178,8 @@ TSM.KEYS = {
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
-  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... } }
+  scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
+                                                      --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
 }
 
@@ -117,6 +189,20 @@ function TSM.DB()
   return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
 end
 
+-- Adds a key TSM's saved data doesn't have yet (a new TSM profile's part). While the game runs, TSM locks that
+-- table against new keys ("Attempting to modify a protected table"); changing a key that's there is fine. TSM
+-- reads its saved data only when it loads, so the reload that follows picks it up. A key that's there is left as
+-- it is. true when it was added
+---@param key string
+---@param value any
+---@return boolean
+function TSM.AddSavedKey(key, value)
+  local db = TSM.DB()
+  if not db or type(key) ~= "string" or rawget(db, key) ~= nil then return false end
+  rawset(db, key, value)
+  return true
+end
+
 -- "g@ @<key>": an account-wide key
 ---@param key string
 ---@return string
@@ -124,11 +210,13 @@ function TSM.GlobalKey(key)
   return "g@ @" .. key
 end
 
--- "p@<profile>@<key>": a key of the active TSM profile, or nil when TSM doesn't say which profile is active
+-- "p@<profile>@<key>": a key of a TSM profile (the active one unless `profile` names another), or nil when
+-- TSM doesn't say which profile is active
 ---@param key string
+---@param profile string|nil
 ---@return string|nil
-function TSM.ProfileKey(key)
-  local profile = TSM.Profile()
+function TSM.ProfileKey(key, profile)
+  profile = profile or TSM.Profile()
   return profile and ("p@" .. profile .. "@" .. key) or nil
 end
 
@@ -158,6 +246,32 @@ function TSM.Profiles()
     if type(name) == "string" then names[#names + 1] = name end
   end
   return Core.SortNames(names)
+end
+
+-- Makes a TSM profile. TSM_API can switch profiles but not make one, so the name goes on TSM's saved list of
+-- profiles; TSM gives a listed profile its default for every setting it's missing when it next loads (after a
+-- reload), and from then on it's a profile like any other. true (also when it's there already), or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.CreateProfile(name)
+  local db = TSM.DB()
+  if not db then return false, "TradeSkillMaster isn't loaded." end
+  -- (TSM's own rule for a profile's name: some text without the @ its saved keys are split by)
+  if type(name) ~= "string" or name == "" or name:find("@", 1, true) then
+    return false, "That isn't a name TSM takes for a profile."
+  end
+  if name == TSM.Profile() then return true end -- (the profile TSM is on is there, whatever its list looks like)
+  local scopeKeys = db[TSM.KEYS.scopeKeys]
+  local profiles = type(scopeKeys) == "table" and scopeKeys.profile
+  if type(profiles) ~= "table" then
+    return false, ("TSM's saved profiles aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  for _, existing in ipairs(profiles) do
+    if existing == name then return true end
+  end
+  profiles[#profiles + 1] = name
+  return true
 end
 
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
@@ -204,6 +318,44 @@ function TSM.CustomSourceStrings()
     if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
   end
   return stringBySource
+end
+
+-- TSM's two custom source tables (texts, formats), or nil + why when TSM doesn't keep them where this version
+-- expects. Nothing is written when this fails.
+local function CustomSourceTables()
+  local sources, formats = TSM.Global("customSources"), TSM.Global("customFormats")
+  if type(sources) ~= "table" or type(formats) ~= "table" then
+    return nil, nil, ("TSM doesn't keep its custom sources where this version expects (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  return sources, formats
+end
+
+-- Writes one custom source into TSM (account-wide): its text and its format ("gold" / "number" / "pct", gold
+-- when left out). TSM reads its saved data when it loads, so the caller reloads after. Only the player's yes
+-- (and a backup of what was there) comes before this. true, or false + why
+---@param name string lowercase letters only, TSM's rule for a source's name
+---@param text string the TSM price string
+---@param format string|nil
+---@return boolean ok, string|nil why
+function TSM.SetCustomSource(name, text, format)
+  if type(name) ~= "string" or not name:match("^%l+$") then return false, "TSM names can only use letters." end
+  if type(text) ~= "string" or text == "" then return false, "There's nothing to save." end
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name] = text
+  formats[name] = format or "gold"
+  return true
+end
+
+-- Takes one custom source out of TSM (its text and its format). The caller reloads after. true, or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.RemoveCustomSource(name)
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name], formats[name] = nil, nil
+  return true
 end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
@@ -288,19 +440,122 @@ function TSM.Money(copper)
   return Core.Item.PlainMoney(copper)
 end
 
--- The TSM group an item is in ("Farming`DNS"), or nil when it's in none
+-- "i:9292" from "i:9292::1:12750" (pets: "p:123"): the base item a variant belongs to
+---@param itemString string|nil
+---@return string|nil
+function TSM.BaseItemString(itemString)
+  return type(itemString) == "string" and itemString:match("^([ip]:%d+)") or nil
+end
+
+-- Group moves TSM hasn't loaded yet (Group Picker's, waiting for a reload): { [the item's key in TSM's items
+-- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
+-- the tooltip and the mailbox show an item in its new group the moment it's moved.
+local waitingGroups = {}
+local groupListeners = {} -- called after the waiting moves change
+
+-- Hands over the waiting moves (all of them, each time they change), then tells whoever asked to hear
+---@param moves table<string, string|false>
+function TSM.SetWaitingGroups(moves)
+  waitingGroups = {}
+  for key, path in pairs(moves) do waitingGroups[key] = path or false end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
+-- fn() runs whenever an item's group changed inside the Suite (a waiting move made or cancelled)
+---@param fn fun()
+function TSM.OnItemGroupChanged(fn)
+  groupListeners[#groupListeners + 1] = fn
+end
+
+-- Group moves TSM hasn't loaded yet (a group dragged into another in the Group Picker's sidebar), oldest first:
+-- { { from = "Sell", to = "DNS`Sell" }, ... }. TSM still has the old paths until it reloads; inside the Suite
+-- every path TSM gives is shown under its new name right away (TSM.GroupPath, TSM.GroupPaths).
+local waitingMoves = {}
+
+-- Where a group's path goes when the group `from` is moved to `to`: the group itself, and every group under it,
+-- take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). Any other path is as it was.
+---@param path string|nil
+---@param from string
+---@param to string
+---@return string|nil
+function TSM.MovePath(path, from, to)
+  if type(path) ~= "string" or from == "" then return path end
+  if path == from or path:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return to .. path:sub(#from + 1) end
+  return path
+end
+
+-- A path after the moves in a list, from the one after `after` on (0 = all of them): what a path made before
+-- those moves is called now
+---@param path string|nil
+---@param moves { from: string, to: string }[]
+---@param after number|nil
+---@return string|nil
+function TSM.MovedPath(path, moves, after)
+  for index = (after or 0) + 1, #moves do path = TSM.MovePath(path, moves[index].from, moves[index].to) end
+  return path
+end
+
+-- Hands over the waiting group moves (all of them, each time they change), then tells whoever asked to hear
+-- about group changes
+---@param moves { from: string, to: string }[]
+function TSM.SetWaitingGroupMoves(moves)
+  waitingMoves = {}
+  for index, move in ipairs(moves) do waitingMoves[index] = { from = move.from, to = move.to } end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
+-- The TSM group an item is in ("Farming`DNS"), or nil when it's in none. A waiting move counts already.
 ---@param itemString string
 ---@return string|nil
 function TSM.GroupPath(itemString)
+  local waiting = waitingGroups[itemString]
+  if waiting ~= nil then return waiting or nil end
   local ok, path = Call("GetGroupPathByItem", itemString)
-  return ok and path or nil
+  path = ok and path or nil
+  -- A move of the base item moves every variant that follows it (TSM groups a variant with its base item
+  -- unless the variant has a group of its own)
+  local base = next(waitingGroups) and TSM.BaseItemString(itemString)
+  if base and base ~= itemString and waitingGroups[base] ~= nil then
+    local okBase, basePath = Call("GetGroupPathByItem", base)
+    if (okBase and basePath or nil) == path then return waitingGroups[base] or nil end
+  end
+  return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
 end
 
--- Every TSM group's path
+-- Groups the Suite will make in TSM at the next reload (Group Picker's "+ New group"): TSM doesn't have them
+-- yet, but inside the Suite they count as groups right away, like a waiting move.
+local waitingPaths = {}
+
+-- Hands over the groups waiting to be made (all of them, each time they change), then tells whoever asked to
+-- hear about group changes
+---@param paths string[]
+function TSM.SetWaitingGroupPaths(paths)
+  waitingPaths = {}
+  for index, path in ipairs(paths) do waitingPaths[index] = path end
+  for _, listener in ipairs(groupListeners) do listener() end
+end
+
+-- Every TSM group's path, the ones waiting to be made included, and the ones a waiting move moved under their new
+-- paths
 ---@return string[]
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
-  return ok and type(paths) == "table" and paths or {}
+  paths = ok and type(paths) == "table" and paths or {}
+  if #waitingMoves > 0 then
+    local moved = {}
+    for index, path in ipairs(paths) do moved[index] = TSM.MovedPath(path, waitingMoves) end
+    paths = moved
+  end
+  if #waitingPaths == 0 then return paths end
+  local all, known = {}, {}
+  for _, path in ipairs(paths) do
+    all[#all + 1] = path
+    known[path] = true
+  end
+  for _, path in ipairs(waitingPaths) do
+    if not known[path] then all[#all + 1] = path end
+  end
+  return all
 end
 
 -- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
@@ -325,6 +580,134 @@ function TSM.GroupLevels(path)
   local levels = {}
   for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do levels[#levels + 1] = level end
   return levels
+end
+
+-- ============================================================================
+-- Writing TSM's groups (Group Picker, Quick Setup). TSM_API reads groups but can't change them, so a change
+-- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.
+-- ============================================================================
+
+-- The active TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"), or nil + why not (said
+-- in plain words)
+---@param name string
+---@return table|nil saved, string|nil why
+function TSM.ProfileTable(name)
+  local db = TSM.DB()
+  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  local key = TSM.ProfileKey(TSM.KEYS[name])
+  if not key then return nil, "TSM didn't say which profile is active." end
+  local saved = db[key]
+  if type(saved) ~= "table" then
+    return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  return saved
+end
+
+-- The group a path sits under: "Sell`Mats" -> "Sell"; a top-level group's is Base Group, ""
+---@param path string
+---@return string
+function TSM.ParentGroup(path)
+  local levels = TSM.GroupLevels(path)
+  return table.concat(levels, TSM.GROUP_SEPARATOR, 1, math.max(#levels - 1, 0))
+end
+
+-- Makes a TSM group, and any missing group above it, the way TSM's own Groups page does: a new group starts
+-- with its parent's operations, not overriding them (TSM fills in the rest when it loads). TSM shows it after
+-- a reload. true (also when it's there already), or false + why
+---@param path string
+---@return boolean ok, string|nil why
+function TSM.CreateGroup(path)
+  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, "A group needs a name." end
+  local groups, why = TSM.ProfileTable("groups")
+  if not groups then return false, why end
+  local levels = TSM.GroupLevels(path)
+  for depth = 1, #levels do
+    local levelPath = table.concat(levels, TSM.GROUP_SEPARATOR, 1, depth)
+    if type(groups[levelPath]) ~= "table" then
+      local operations = {}
+      local parentOperations = groups[TSM.ParentGroup(levelPath)]
+      for typeName, names in pairs(type(parentOperations) == "table" and parentOperations or {}) do
+        if type(names) == "table" then
+          local inherited = {}
+          for _, operationName in ipairs(names) do inherited[#inherited + 1] = operationName end
+          operations[typeName] = inherited
+        end
+      end
+      groups[levelPath] = operations
+    end
+  end
+  return true
+end
+
+-- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
+-- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
+-- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless
+-- the whole move fits: TSM has the group, the group it goes into, and no group at any new path.
+-- keepItems = { [item key] = true }: items that already have their new path (put in a group after the move was
+-- asked for), left as they are. true, or false + why (in plain words)
+---@param from string
+---@param to string
+---@param keepItems table<string, boolean>|nil
+---@return boolean ok, string|nil why
+function TSM.MoveGroup(from, to, keepItems)
+  local groups, why = TSM.ProfileTable("groups")
+  if not groups then return false, why end
+  local items, whyItems = TSM.ProfileTable("groupItems")
+  if not items then return false, whyItems end
+  if type(from) ~= "string" or from == "" or type(groups[from]) ~= "table" then
+    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(from)))
+  end
+  if type(to) ~= "string" or #TSM.GroupLevels(to) == 0 then return false, "A group needs a place to go." end
+  local parent = TSM.ParentGroup(to)
+  if parent ~= "" and type(groups[parent]) ~= "table" then
+    return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
+  end
+  if to == from or to:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then
+    return false, "A group can't go inside itself."
+  end
+  -- Every group that moves, and the path it takes (all checked before the first one is touched)
+  local changes, newPaths = {}, {}
+  for path in pairs(groups) do
+    if type(path) == "string" and TSM.MovePath(path, from, to) ~= path then
+      local newPath = TSM.MovePath(path, from, to)
+      if groups[newPath] ~= nil then
+        return false, ("TSM already has a group %s."):format(TSM.FormatGroup(newPath))
+      end
+      changes[path] = newPath
+      newPaths[#newPaths + 1] = newPath
+    end
+  end
+  for oldPath, newPath in pairs(changes) do
+    groups[newPath] = groups[oldPath]
+    groups[oldPath] = nil
+  end
+  for key, path in pairs(items) do
+    if type(path) == "string" and not (keepItems and keepItems[key]) then
+      local newPath = TSM.MovePath(path, from, to)
+      if newPath ~= path then items[key] = newPath end
+    end
+  end
+  -- A group that doesn't set its own operations of a kind takes its parent's, from the top of the moved groups
+  -- down (TSM does the same: it re-inherits, then every group below follows)
+  table.sort(newPaths, function(a, b)
+    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
+    if depthA ~= depthB then return depthA < depthB end
+    return a < b
+  end)
+  for _, path in ipairs(newPaths) do
+    local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
+    for typeName, names in pairs(operations) do
+      if type(names) == "table" and not names.override then
+        for index = #names, 1, -1 do names[index] = nil end
+        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
+        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
+          names[#names + 1] = operationName
+        end
+      end
+    end
+  end
+  return true
 end
 
 -- ============================================================================
@@ -368,6 +751,18 @@ function TSM.GroupTree()
   end
   Sort(root)
   return root.children
+end
+
+-- The node at a path in a TSM.GroupTree (its subgroups under it), or nil when there's no such group
+---@param tree table[] from TSM.GroupTree
+---@param path string
+---@return table|nil
+function TSM.GroupNode(tree, path)
+  for _, node in ipairs(tree) do
+    if node.path == path then return node end
+    if TSM.GroupContains(node, path) then return TSM.GroupNode(node.children, path) end
+  end
+  return nil
 end
 
 -- true when path is node's own group or one of its subgroups

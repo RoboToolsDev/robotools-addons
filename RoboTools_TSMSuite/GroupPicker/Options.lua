@@ -15,7 +15,7 @@ function M.CreateOptions()
   anchor = page:Text(anchor,
     "- " .. GOLD .. M.KEYS_TEXT .. "|r over a bag or bank item: its TSM group.\n" ..
     "- " .. GOLD .. M.KEYS_TEXT .. "+right-click|r: pick a group. Ungroup takes it out.")
-  anchor = page:Text(anchor, "Reload before renaming or deleting groups in /tsm.", "GameFontNormal", -10)
+  anchor = page:Text(anchor, "Reload before renaming or deleting groups in /tsm.", "header", -10)
   page:Register()
 end
 

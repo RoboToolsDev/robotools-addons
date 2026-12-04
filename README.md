@@ -28,7 +28,7 @@ Get it on **[CurseForge](https://www.curseforge.com/wow/addons/robotools-tsm-enh
 
 ## Setup
 
-Everything is under **Options > AddOns > RoboTools TSM Suite** (click the + for each module's page), or type `/robotools opt`. Settings save as you change them. The Suite page has two parts: **Your TSM setup** (the Preferred TSM Settings, Share and Backups) and **RoboTools TSM Suite** (Getting started, turning modules on or off, and the settings they share like window background and minimap button). Anything still to set up glows. It always follows your TSM theme. A new install asks a couple of quick setup questions the first time you open the settings; `/robotools runsetup` runs them again.
+Everything is in the RoboTools settings window: type `/robotools opt`, click the minimap button, or press **Open RoboTools settings** under **Options > AddOns > RoboTools TSM Suite**. Each part of the Suite has its own tab across the top, and the sections of the open tab are listed on the left. Settings save as you change them. The Suite tab has two parts: **Your TSM setup** (the Preferred TSM Settings, Share and Backups) and **RoboTools TSM Suite** (Getting started, turning modules on or off, and the settings they share like window background and minimap button). Anything still to set up glows. It always follows your TSM theme. A new install asks a couple of quick setup questions the first time you open the settings; `/robotools runsetup` runs them again.
 
 **Group Mail Fix:** open its page (the gear on its mailbox window takes you there) and set your Banker and Disenchanter: pick one of your characters from the arrow, or type a name, full name with surname. Any character works, even your main. `DNS` is set as a Do Not Mail group by default.
 

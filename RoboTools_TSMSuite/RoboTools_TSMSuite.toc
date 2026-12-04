@@ -15,9 +15,11 @@ Core\Config.lua
 Core\Errors.lua
 Core\TSM.lua
 Core\Item.lua
+Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
 Core\Options.lua
+Core\OptionsWindow.lua
 Suite.lua
 GroupMailFix\Settings.lua
 GroupMailFix\Mail.lua
@@ -35,6 +37,10 @@ GroupPicker\Options.lua
 QuickSetup\Data.lua
 QuickSetup\QuickSetup.lua
 QuickSetup\Options.lua
+ItemLogic\Lang.lua
+ItemLogic\ItemLogic.lua
+ItemLogic\Window.lua
+ItemLogic\Options.lua
 TSMBags\Bags.lua
 TSMBags\Tidy.lua
 TSMBags\Window.lua

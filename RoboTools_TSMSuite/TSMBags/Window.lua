@@ -30,9 +30,12 @@ local BOTTOM_BAND = BOTTOM_EDGE + ROW_HEIGHT + ROW_GAP -- the bottom band: where
 local UNIT_PAD, UNIT_GAP = 6, 8 -- inside each unit's box, and between boxes
 local HEADER_INDENT = 12 -- a header's name starts right of its fold arrow
 local HEADING_GAP = 4 -- under a container's own header, before its sections' labels
-local UNIT_ALPHA = 0.35 -- how solid a unit's box is over the window
 local BUY_WIDTH = 90 -- the bank's Buy tab button (clients where bank tabs are real tabs)
 local SORT_WIDTH = 64 -- the Sort button
+local GROUPS_WIDTH = 92 -- the Groups button (the bags window): its name in the middle, the arrow at one edge
+local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on its side
+local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
+local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
@@ -56,15 +59,16 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
 local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.0, 1.4, 1.15
--- Dragged with its corner grip, a window can be RESIZE_MIN_COLUMNS to RESIZE_MAX_COLUMNS wide. Its width is
+-- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
+-- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
-local RESIZE_MIN_COLUMNS, RESIZE_MAX_COLUMNS = 8, 24
+local RESIZE_MIN_COLUMNS = 8
 local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
 
--- The column count for a window `width` wide (nearest whole column, within the grip's limits)
+-- The column count for a window `width` wide (nearest whole column, at least the grip's least)
 function M.ColumnsFor(width)
   local columns = math.floor((width - WIDTH_BASE) / CELL + 0.5)
-  return math.min(math.max(columns, RESIZE_MIN_COLUMNS), RESIZE_MAX_COLUMNS)
+  return math.max(columns, RESIZE_MIN_COLUMNS)
 end
 
 -- How far a window's shape is from the target, the same either way (twice too wide = twice too tall)
@@ -565,7 +569,7 @@ function View:UnitBox(index)
     box:EnableMouse(false)
     self.unitBoxes[index] = box
   end
-  UI.Box(box, UNIT_ALPHA, "box", "border")
+  UI.SectionBox(box) -- (the same box look Group Mail Fix's lists have)
   return box
 end
 
@@ -593,15 +597,20 @@ function View:Blocks(order)
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
             folded = true }
         else
-          if unit.container then
+          -- The sections with something to show. A box showing just one, under the box's own name (DNS's box
+          -- with only DNS's own items), is drawn as that one section: one header, not the same name twice.
+          local shownSections = {}
+          for _, sectionKey in ipairs(unit.parts) do
+            if #order[sectionKey] > 0 then shownSections[#shownSections + 1] = M.sectionByKey[sectionKey] end
+          end
+          local asBox = unit.container
+            and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
+          if asBox then
             blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true }
           end
-          for _, sectionKey in ipairs(unit.parts) do
-            if #order[sectionKey] > 0 then
-              local section = M.sectionByKey[sectionKey]
-              blocks[#blocks + 1] = { label = section.label, keys = order[sectionKey], area = "top", unit = unit,
-                small = section.small, plain = unit.container }
-            end
+          for _, section in ipairs(shownSections) do
+            blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
+              small = section.small, plain = asBox }
           end
         end
       end
@@ -613,28 +622,51 @@ end
 local LABEL_CHAR_WIDTH = 6.5 -- a header's width per letter, when the game can't measure the text
 local LABEL_ROOM = 16 -- added to a header's text: its fold arrow and a little air
 
-function View:Layout(scan, order)
-  local child, columns, gridWidth = self.win.child, self.columns, self.gridWidth
-  local blocks = self:Blocks(order)
+-- How wide a block's header text is. Measured on one hidden font string and kept for the refresh (View:Refresh
+-- empties the keep), never on the live headers: trying a window width is arithmetic, not drawing.
+function View:LabelWidth(block)
+  local role = block.plain and "subheader" or "header" -- (the same roles View:Layout styles the headers with)
+  local kept = self.labelWidths
+  if not kept then
+    kept = {}
+    self.labelWidths = kept
+  end
+  local keptKey = role .. "\001" .. block.label
+  local width = kept[keptKey]
+  if not width then
+    local measure = self.measureText
+    if not measure then
+      measure = self.win.child:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      measure:Hide()
+      self.measureText = measure
+    end
+    Theme.Text(measure, role)
+    measure:SetText(block.label)
+    width = measure.GetStringWidth and measure:GetStringWidth()
+    if type(width) ~= "number" or width <= 0 then width = #block.label * LABEL_CHAR_WIDTH end
+    kept[keptKey] = width
+  end
+  return width
+end
+
+-- Works out where everything goes at this.columns, touching no frame: for each block its left, top, squares
+-- per row, columns spanned and scale; for each unit its box's top and bottom; and the content's height. The
+-- window width is tried at every column count with this (View:Layout then draws the one that was picked).
+function View:PlanLayout(blocks)
+  local columns, gridWidth = self.columns, self.gridWidth
   -- The pen: column = the next free column on the current line, y = that line's top (0 at the top, going
   -- down = more negative), lineHeight = the tallest block on the line so far
   local column, y, lineHeight = 0, 0, 0
-  local shownButtons, holeCount = {}, 0 -- button key -> true for every button placed; placeholders used
-  local unit, unitTop, boxCount = nil, 0, 0 -- the unit being laid out, where its box starts, boxes used
+  local unit, unitTop = nil, 0 -- the unit being laid out, where its box starts
+  local placed, boxes = {}, {} -- block index -> its place; one { unit, top, bottom } per unit
   local function NewLine()
     if column > 0 then column, y, lineHeight = 0, y - lineHeight - SECTION_GAP, 0 end
   end
-  -- Draws the box around the unit that just ended, and moves the pen below it
+  -- Closes the box around the unit that just ended, and moves the pen below it
   local function FinishUnit()
     if not unit then return end
     local unitBottom = y - lineHeight - UNIT_PAD
-    boxCount = boxCount + 1
-    local box = self:UnitBox(boxCount)
-    box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, unitTop)
-    box:SetSize(self.contentWidth, unitTop - unitBottom)
-    box.unitKey = unit.key
-    box:Show()
+    boxes[#boxes + 1] = { unit = unit, top = unitTop, bottom = unitBottom }
     column, y, lineHeight = 0, unitBottom - UNIT_GAP, 0
   end
   for blockIndex, block in ipairs(blocks) do
@@ -646,14 +678,9 @@ function View:Layout(scan, order)
     local keys = block.keys
     local scale = block.small and SMALL_SCALE or 1
     local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
-    local header = self:Header(blockIndex)
-    header.text:SetText(block.label)
-    header.tip, header.tipTitle = block.unit.tip, block.unit.label
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
-    local labelWidth = header.text.GetStringWidth and header.text:GetStringWidth()
-    if type(labelWidth) ~= "number" or labelWidth <= 0 then labelWidth = #block.label * LABEL_CHAR_WIDTH end
     local labelColumns = math.min(columns,
-      math.max(1, math.ceil((labelWidth + LABEL_ROOM + SLOT_GAP) / CELL)))
+      math.max(1, math.ceil((self:LabelWidth(block) + LABEL_ROOM + SLOT_GAP) / CELL)))
     -- perRow: squares per row; span: columns the block takes on its line (at least its name)
     local perRow, span
     if block.heading then -- a container's own header: a line to itself
@@ -672,23 +699,59 @@ function View:Layout(scan, order)
       span = math.max(perRow, labelColumns)
       if column + span > columns then NewLine() end
     end
-    local blockLeft = UNIT_PAD + column * CELL
+    placed[blockIndex] = { left = UNIT_PAD + column * CELL, top = y, perRow = perRow, span = span, scale = scale,
+      cell = cell }
+    -- (a short last row in All items just leaves the rest of that row open)
+    local rows = math.ceil(#keys / perRow)
+    if block.heading then -- its sections start right under it
+      column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
+    else
+      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
+      lineHeight = math.max(lineHeight, blockHeight)
+      column = (block.small or block.area == "all") and columns or (column + span)
+    end
+  end
+  FinishUnit()
+  return { blocks = placed, boxes = boxes, height = #boxes > 0 and -(y + UNIT_GAP) or 0 }
+end
+
+-- Draws the blocks (View:Blocks) as View:PlanLayout places them at this.columns. Returns the content height.
+function View:Layout(scan, blocks)
+  local child, gridWidth = self.win.child, self.gridWidth
+  local plan = self:PlanLayout(blocks)
+  local shownButtons, holeCount = {}, 0 -- button key -> true for every button placed; placeholders used
+  for boxIndex, planned in ipairs(plan.boxes) do
+    local box = self:UnitBox(boxIndex)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", child, "TOPLEFT", 0, planned.top)
+    box:SetSize(self.contentWidth, planned.top - planned.bottom)
+    box.unitKey = planned.unit.key
+    box:Show()
+  end
+  local boxCount = #plan.boxes
+  for blockIndex, block in ipairs(blocks) do
+    local place = plan.blocks[blockIndex]
+    local keys, scale, cell, perRow = block.keys, place.scale, place.cell, place.perRow
+    local blockLeft, blockTop = place.left, place.top
+    local header = self:Header(blockIndex)
+    header.text:SetText(block.label)
+    header.tip, header.tipTitle = block.unit.tip, block.unit.label
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
     header.unitKey = not block.plain and block.unit.key or nil
     header:EnableMouse(not block.plain)
     header.caret:SetShown(not block.plain)
     header.text:SetPoint("LEFT", header, "LEFT", block.plain and 0 or HEADER_INDENT, 0)
-    Theme.Text(header.text, block.plain and "dim" or "header")
+    Theme.Text(header.text, block.plain and "subheader" or "header")
     header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, y)
-    header:SetWidth((block.small or block.heading) and gridWidth or (span * CELL - SLOT_GAP))
+    header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, blockTop)
+    header:SetWidth((block.small or block.heading) and gridWidth or (place.span * CELL - SLOT_GAP))
     UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
     header:Show()
     for squareIndex, key in ipairs(keys) do
       local squareColumn, squareRow = (squareIndex - 1) % perRow, math.floor((squareIndex - 1) / perRow)
       -- (a scaled frame's offsets are in its own scale)
       local squareLeft = (blockLeft + squareColumn * cell) / scale
-      local squareTop = (y - HEADER_HEIGHT - squareRow * cell) / scale
+      local squareTop = (blockTop - HEADER_HEIGHT - squareRow * cell) / scale
       if M.IsHole(key) then -- a spot kept for an item that left: looks like an empty slot
         holeCount = holeCount + 1
         local hole = self:Hole(holeCount)
@@ -710,17 +773,7 @@ function View:Layout(scan, order)
         shownButtons[button.key] = true
       end
     end
-    -- (a short last row in All items just leaves the rest of that row open)
-    local rows = math.ceil(#keys / perRow)
-    if block.heading then -- its sections start right under it
-      column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
-    else
-      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
-      lineHeight = math.max(lineHeight, blockHeight)
-      column = (block.small or block.area == "all") and columns or (column + span)
-    end
   end
-  FinishUnit()
   for index = holeCount + 1, #self.holes do self.holes[index]:Hide() end
   for index = boxCount + 1, #self.unitBoxes do self.unitBoxes[index]:Hide() end
   for index = #blocks + 1, #self.headers do self.headers[index]:Hide() end
@@ -728,7 +781,7 @@ function View:Layout(scan, order)
     -- (the bag strip places its own)
     if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then button:Hide() end
   end
-  return boxCount > 0 and -(y + UNIT_GAP) or 0 -- the content's height
+  return plan.height
 end
 
 -- ============================================================================
@@ -806,9 +859,35 @@ function View:RefreshTopRow()
   local buyButton = win.buy
   local canBuy = buyButton ~= nil and M.CanBuyBankTab()
   if buyButton then buyButton:SetShown(canBuy) end
+  -- (the Groups button is there while something offers a groups sidebar; the search box starts right of it)
+  local hasGroupPanel = win.groups ~= nil and UI.groupPanel ~= nil
+  if win.groups then win.groups:SetShown(hasGroupPanel) end
   win.search:ClearAllPoints()
-  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+  if hasGroupPanel then
+    win.search:SetPoint("TOPLEFT", win.groups, "TOPRIGHT", 6, 0)
+  else
+    win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+  end
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
+end
+
+-- The least height this window has now: MIN_HEIGHT, or while the groups sidebar is open the height the sidebar
+-- needs (bundle 1e: on shorter bags it hung lower than the window), never past what the screen allows
+function View:LeastHeight()
+  local groupPanel = UI.groupPanel
+  if self.spec.bank or not (groupPanel and groupPanel.minHeight and groupPanel.isOpen and groupPanel.isOpen()) then
+    return MIN_HEIGHT
+  end
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  local maxHeight = type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  return math.max(math.min(groupPanel.minHeight, maxHeight), MIN_HEIGHT)
+end
+
+-- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
+function View:GrowForSidebar()
+  local win = self.win
+  local least = self:LeastHeight()
+  if win and win:IsShown() and (tonumber(win:GetHeight()) or 0) < least then win:SetHeight(least) end
 end
 
 -- The size this window was left at with its corner grip ({ width, height }), or nil while it sizes itself
@@ -834,7 +913,10 @@ function View:Refresh(sort, fit)
     return
   end
   self.dirty = false
+  self.labelWidths = nil -- (header text widths are measured again: the theme may have changed since)
   if sort then M.ClearCache() end
+  -- (opening or sorting: a group made, renamed or moved in TSM since shows up now)
+  if sort or fit then M.GroupsChanged() end
   local scan = M.Scan(self.spec.bank)
   self.scan = scan
   local savedSize = fit and self:SavedSize()
@@ -844,21 +926,25 @@ function View:Refresh(sort, fit)
   local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
   local maxHeight = screenHeight * MAX_SCREEN_SHARE
   if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
-  if fit and not savedSize then -- its width from its shape: laid out at each width it could have, then picked
+  local blocks = self:Blocks(order)
+  if fit and not savedSize then -- its width from its shape: worked out at each width it could have, then picked
     local view = self
+    -- (worked out, not drawn: only the width picked is laid out on screen, below; 14 full layouts a time made
+    -- opening the bags hitch for about 200 ms)
     self:SetWindowColumns(M.PickColumns(#scan.all, function(columns)
-      view:SetWindowColumns(columns)
-      return TOP_BAND + view:Layout(scan, order) + BOTTOM_BAND
+      view:SetColumns(columns)
+      return TOP_BAND + view:PlanLayout(blocks).height + BOTTOM_BAND
     end, maxHeight))
   end
-  local contentHeight = self:Layout(scan, order)
+  local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- its top edge staying where it is
     self:KeepTop()
+    local least = self:LeastHeight() -- (MIN_HEIGHT, or the open sidebar's own least)
     if savedSize then
-      win:SetHeight(math.max(savedSize.height, MIN_HEIGHT))
+      win:SetHeight(math.max(savedSize.height, least))
     else -- as tall as what's shown, up to 80% of the screen
-      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
+      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, least), math.max(maxHeight, least)))
     end
   end
   self:RefreshTopRow()
@@ -1026,6 +1112,52 @@ function View:CreateTopRow()
   win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RoboTools Bags' settings.", M)
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
   win.settings:SetScript("OnClick", Core.Guard(M, "opening RoboTools Bags' settings", function() M.OpenOptions() end))
+  -- Groups (the bags window only), at the left end of the row, on the side its sidebar opens: the sidebar
+  -- another part of the Suite offers for your TSM groups (Group Picker's: move items between groups, pick what
+  -- shows here). Not there while nothing offers one.
+  if not self.spec.bank then
+    win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
+    win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+    -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
+    -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)
+    local groupsName = win.groups:CreateFontString(nil, "OVERLAY")
+    Theme.Text(groupsName, "title")
+    groupsName:SetPoint("CENTER", win.groups, "CENTER", 0, GROUPS_LABEL_LIFT)
+    groupsName:SetText("Groups")
+    groupsName:SetTextColor(Theme.Color("text"))
+    Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
+    win.groups.name = groupsName
+    -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
+    -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
+    local arrow = win.groups:CreateTexture(nil, "OVERLAY")
+    win.groups.arrow = arrow
+    local function NameGroupsButton()
+      local groupPanel = UI.groupPanel
+      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+      local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
+      if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
+      local pointsLeft = opensLeft ~= isOpen
+      UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
+      -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
+      -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name
+      arrow:ClearAllPoints()
+      if pointsLeft then
+        arrow:SetPoint("LEFT", win.groups, "LEFT", GROUPS_ARROW_EDGE, 0)
+      else
+        arrow:SetPoint("RIGHT", win.groups, "RIGHT", -GROUPS_ARROW_EDGE, 0)
+      end
+    end
+    NameGroupsButton()
+    win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
+    win.groups:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function()
+      local groupPanel = UI.groupPanel
+      if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
+      NameGroupsButton()
+      self:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
+    end))
+    UI.AddTip(win.groups, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
+      "to put it there, and click a group's eye to show it as a section here.", M)
+  end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
@@ -1086,7 +1218,7 @@ function View:CreateWindow()
         view:SetWindowColumns(columns)
         view:Refresh(false, false) -- (the squares flow into the new columns; nothing re-sorts)
       end
-      win:SetHeight(math.max(height, MIN_HEIGHT))
+      win:SetHeight(math.max(height, view:LeastHeight()))
     end,
     save = function(width, height)
       M.db.global.sizes[name] = { width = width, height = height }
@@ -1195,18 +1327,22 @@ function View:Open()
   UI.WindowBox(self.win)
   self:Place()
   self.win:Show()
+  UI.BringToFront(self.win) -- (in front of the mail panel and the rest, wholly: they never draw through each other)
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)
   -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
   self:Place()
   -- Sorting when the bags open tidies the real bags too, when something in them changed since the last time
   if M.SortMode() == "open" and M.NeedsTidy(self.key) then self:Sort(true) end
+  -- (the bags window is open: another module's side panel can dock on it)
+  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, self.win) end
 end
 
 -- Closed: the search clears, and new items count as seen (like Blizzard's bags)
 function View:OnClosed()
   if self.closing then return end
   self.closing = true
+  if self.key == "bags" then UI.SetDockWindow(DOCK_NAME, nil) end -- (a side panel docked on it goes with it)
   self.sortWaiting = nil
   if M.IsTidying(self.key) then -- a Sort in progress stops with its window (the other window's can go then)
     M.StopTidy(self.key)
@@ -1372,18 +1508,14 @@ function M.EnableBags()
     M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
     return
   end
-  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows and,
-  -- if it's showing, the page's Sections list catch up
+  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up
   function M.SectionsChanged()
     M.RefreshAll(true)
-    local page = M.optionsPage
-    if page and page.sectionList and page.outer:IsVisible() then
-      page.sectionList.Refresh()
-      page:Relayout()
-    end
   end
   -- Group trees that ask for it (Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
+  -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
+  UI.SetSectionList(M.SECTION_LIST)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

@@ -211,8 +211,9 @@ end
 -- The active TSM profile's name, or nil
 M.Profile = TSM.Profile
 
--- TSM's key for a part ("groups") or a setting ("namespace@key"), or nil + why not
-function M.Key(field)
+-- TSM's key for a part ("groups") or a setting ("namespace@key"), or nil + why not. profile = the TSM profile
+-- a per-profile part is asked for (the active one when it's left out).
+function M.Key(field, profile)
   local db = TSMDB()
   if not db then return nil, "TradeSkillMaster isn't loaded." end
   if field:find("@", 1, true) then return TSM.GlobalKey(field) end -- (a setting: they're all account-wide)
@@ -225,9 +226,39 @@ function M.Key(field)
     scope, key = "profile", map.profileOperations
   end
   if scope == "global" then return TSM.GlobalKey(key) end
-  local profileKey = TSM.ProfileKey(key)
+  local profileKey = TSM.ProfileKey(key, profile)
   if not profileKey then return nil, "TSM didn't say which profile is active." end
   return profileKey
+end
+
+-- ============================================================================
+-- The Preferred settings' own TSM profile. Applying them never touches the profile the player is on: they go
+-- into a profile of their own (made the first time), and every character is moved to it. The player's old
+-- profile stays exactly as it was, and picking it again under "TSM profile" on the Suite's page goes back.
+-- (An imported setup, a backup and a restore all work on the active profile, as before.)
+-- ============================================================================
+
+M.PREFERRED_PROFILE = "RoboTools Default"
+local PROFILE_FIELDS = { "groups", "items", "operations", "gatheringSources" } -- the parts TSM keeps per profile
+
+-- Makes that profile if TSM doesn't have it yet, with an empty table for each per-profile part it's missing
+-- (operations: one per TSM module, like the active profile's), so the setup has somewhere to go. TSM fills in
+-- everything else itself when it next loads. true, or false + why
+local function PreparePreferredProfile()
+  local ok, why = TSM.CreateProfile(M.PREFERRED_PROFILE)
+  if not ok then return false, why end
+  local db = TSMDB()
+  for _, field in ipairs(PROFILE_FIELDS) do
+    local key, activeKey = M.Key(field, M.PREFERRED_PROFILE), M.Key(field)
+    if key and key ~= activeKey and db[key] == nil then
+      local part = {}
+      if field == "operations" and type(db[activeKey]) == "table" then
+        for module in pairs(db[activeKey]) do part[module] = {} end
+      end
+      TSM.AddSavedKey(key, part)
+    end
+  end
+  return true
 end
 
 -- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.
@@ -289,7 +320,8 @@ end
 -- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
 --   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
 --   formats = custom source formats that would change, total = changes in all }
-function M.Preview(snapshot)
+-- profile = the TSM profile its per-profile parts would go into (the active one when left out)
+function M.Preview(snapshot, profile)
   local db = TSMDB() or {}
   local theirs = snapshot.fields
   local changes = {
@@ -298,7 +330,7 @@ function M.Preview(snapshot)
   }
   -- What the current TSM has for a part ({} when it has none)
   local function Mine(field)
-    local key = M.Key(field)
+    local key = M.Key(field, profile)
     return key and type(db[key]) == "table" and db[key] or {}
   end
   local mySources = Mine("sources")
@@ -366,7 +398,13 @@ end
 -- (M.Check).
 function M.HasChanges(snapshot)
   local setup = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
-  return (setup ~= nil and M.Check() and M.Preview(setup).total > 0) and true or false
+  return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot)).total > 0) and true or false
+end
+
+-- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given),
+-- or nil for an imported one (the active profile)
+function M.TargetProfile(snapshot)
+  if snapshot == nil then return M.PREFERRED_PROFILE end
 end
 
 -- ============================================================================
@@ -473,12 +511,13 @@ end
 
 -- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
 -- merge = false (restoring a save): every part becomes exactly what was saved.
-local function Write(snapshot, merge, report)
+-- profile = the TSM profile its per-profile parts go into (the active one when left out).
+local function Write(snapshot, merge, report, profile)
   local db = TSMDB()
   local theirs = snapshot.fields
   for _, field in ipairs(M.FIELDS) do
     local value, name = theirs[field], M.FIELD_NAMES[field]
-    local key, why = M.Key(field)
+    local key, why = M.Key(field, profile)
     if value == nil then
       -- not in this snapshot: nothing to do
     elseif not key then
@@ -515,20 +554,29 @@ local function Write(snapshot, merge, report)
   end
 end
 
--- Copies a setup into the active TSM profile, after backing yours up: the Preferred settings (no snapshot
--- given) or an imported one (snapshot = M.imported). Returns true, or false + why. The caller reloads the UI.
+-- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
+--   * The Preferred settings (no snapshot given) go into their own TSM profile (M.PREFERRED_PROFILE, made the
+--     first time), so the profile the player is on isn't touched; applying them again only tops that profile up.
+--   * An imported setup (snapshot = M.imported) goes into the active profile.
+-- Either way every character on the account is then moved to that profile, once. Custom sources and TSM's
+-- settings are account-wide, whatever the profile.
 function M.Apply(snapshot)
   local isPreferred = snapshot == nil
+  local profile = M.TargetProfile(snapshot)
   snapshot = M.UpgradeSnapshot(snapshot or ns.QuickSetupData)
   if not snapshot then return false, "That setup can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   M.Save(true)
+  if isPreferred then
+    local prepared, whyNot = PreparePreferredProfile()
+    if not prepared then return false, whyNot end
+  end
   local report = { what = "applied", label = label, skipped = {} }
-  Write(snapshot, true, report)
+  Write(snapshot, true, report, profile)
   if isPreferred then M.db.global.applied = { date = snapshot.date, at = time and time() or 0 } end
-  M.SetAccountProfile(M.Profile()) -- every character on the account moves to this profile, once
+  M.SetAccountProfile(profile or M.Profile()) -- every character on the account moves to this profile, once
   M.db.global.report = report
   return true
 end
@@ -617,8 +665,10 @@ end
 -- Puts this character on the account's TSM profile when it's on another one, saying so in one line. Once per
 -- pick: a character already moved over for this pick stays on whatever profile the player picked in TSM since.
 -- Returns what happened: "off" / "same" / "kept" (the player's own pick in TSM) / "switched" / "missing" (the
--- profile was renamed or deleted) / "failed"
-function M.KeepAccountProfile()
+-- profile was renamed or deleted) / "failed". quiet = the caller says it in its own line (a switch that worked
+-- isn't announced here; one that didn't still is).
+---@param quiet boolean|nil
+function M.KeepAccountProfile(quiet)
   local accountProfile = M.AccountProfile()
   if not accountProfile then return "off" end
   local current = M.Profile()
@@ -644,7 +694,9 @@ function M.KeepAccountProfile()
     return "failed"
   end
   picksApplied[character] = pick
-  M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
+  if not quiet then
+    M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
+  end
   return "switched"
 end
 
