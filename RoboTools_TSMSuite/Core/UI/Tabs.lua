@@ -17,6 +17,8 @@ local SIZE = Theme.SIZE
 -- vertical = true: a column instead (a side list): every tab as wide as the bar, one under the other, and the
 -- bar is as tall as they are; anchor the bar's top-left and give it a width.
 local TAB_GAP = 2 -- between two tabs
+-- a side list's buttons are roomier: 15% taller (and in the next font size up), with air between them
+local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
@@ -31,8 +33,9 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   for index, tab in ipairs(tabs) do
     local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
     button.key = tab.key
-    button:SetHeight(SIZE.button)
-    button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
+    button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
+    button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
+      vertical and "title" or "header")
     button.text:SetPoint("CENTER", 0, 0)
     button.text:SetText(tab.label)
     button:SetScript("OnClick", function(self)
@@ -61,13 +64,13 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
       if isShown then shownButtons[#shownButtons + 1] = button end
     end
     if vertical then
-      local rowHeight = SIZE.button + TAB_GAP
+      local rowHeight = LIST_TAB_HEIGHT + LIST_TAB_GAP
       for index, button in ipairs(shownButtons) do
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -(index - 1) * rowHeight)
         button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(index - 1) * rowHeight)
       end
-      local wanted = math.max(SIZE.button, #shownButtons * rowHeight - TAB_GAP)
+      local wanted = math.max(LIST_TAB_HEIGHT, #shownButtons * rowHeight - LIST_TAB_GAP)
       if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
       return
     end

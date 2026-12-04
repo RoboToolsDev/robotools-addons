@@ -18,7 +18,7 @@ local WINDOW_NAME = "RoboToolsOptions"
 local EDGE = SIZE.pad -- the window's edge to what's in it
 local TITLE_HEIGHT = 30 -- the title row, where the close button sits
 local BODY_GAP = 8 -- between the page list and the page
-local PAGE_LIST_WIDTH = 150 -- the side list of page buttons
+local PAGE_LIST_WIDTH = 172 -- the side list of page buttons
 -- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, beside the list: the window never goes narrower
 local WINDOW_MIN_WIDTH = EDGE + PAGE_LIST_WIDTH + BODY_GAP + Options.PAGE_WIDTH + SIZE.gutter + EDGE
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, 660 -- (it opens at its narrowest; wider is the player's call)
