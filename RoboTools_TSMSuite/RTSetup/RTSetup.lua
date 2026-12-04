@@ -414,6 +414,28 @@ function M.TargetProfile(snapshot)
   if snapshot == nil then return M.PREFERRED_PROFILE end
 end
 
+-- Every group path a TSM profile would have once a setup is applied to it (merging never takes a group away): the
+-- profile's own groups plus the setup's, sorted. profile = as in M.Preview (the active one when left out).
+---@param setup table the setup (M.UpgradeSnapshot)
+---@param profile string|nil
+---@return string[]
+function M.GroupPathsAfter(setup, profile)
+  local db = TSMDB() or {}
+  local key = M.Key("groups", profile)
+  local own = key and type(db[key]) == "table" and db[key] or {}
+  local seen, paths = {}, {}
+  for _, groups in ipairs({ own, setup.fields.groups or {} }) do
+    for path in pairs(groups) do
+      if not seen[path] then
+        seen[path] = true
+        paths[#paths + 1] = path
+      end
+    end
+  end
+  table.sort(paths)
+  return paths
+end
+
 -- What Saves.lua takes from this file (it lists them at its top, under these names)
 M.setupParts = { MergedGroup = MergedGroup, PreparePreferredProfile = PreparePreferredProfile }
 

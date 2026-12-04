@@ -347,7 +347,7 @@ function Options.NewPage(M, opts)
 
   local reloadButton = Options.SmallButton(outer, "Reload UI", 120)
   reloadButton:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
-  reloadButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RELOAD_UI") end)
+  reloadButton:SetScript("OnClick", function() UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end)
   Options.AddTip(reloadButton, "Reload UI", "Some changes on these pages take effect after a reload.", M)
   reloadButton:SetShown(Options.reloadNeeded)
   page.reloadButton = reloadButton

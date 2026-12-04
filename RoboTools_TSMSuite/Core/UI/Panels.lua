@@ -1,5 +1,5 @@
--- RoboToolsCore, front end: the collapse toggle, docking, TSM's windows, the side panel, reloading and the confirm
--- popup (UI widgets, part of UI.lua).
+-- RoboToolsCore, front end: the collapse toggle, docking, TSM's windows, the side panel and reloading (UI widgets,
+-- part of UI.lua). The confirm popup is in Confirm.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -449,70 +449,11 @@ end
 -- The reload is asked for first, before anything else runs: hiding a frame runs other scripts (its OnHide, a
 -- tooltip closing), and the game can stop counting the click as a click after those.
 -- frame (optional) = one of OUR OWN frames to hide after that (the bar or window whose button was clicked), so
--- it isn't left on screen while the game reloads. Never the game's popup: from a UI.Confirm accept, call
--- UI.Reload() with nothing. Hiding the game's popup inside its own accept gets the reload blocked too.
+-- it isn't left on screen while the game reloads. Never the confirm popup: from a UI.Confirm accept, call
+-- UI.Reload() with nothing (the popup hides after the accept has run, so the reload is already asked for).
 ---@param frame Frame|nil
 function UI.Reload(frame)
   ReloadUI()
   if frame and frame.Hide then frame:Hide() end
-end
-
--- ============================================================================
--- Confirm popup: the game's yes / no box, set up once under `name`; show it with
--- StaticPopup_Show(name, textArg1, textArg2, data). text may hold %s (the text args).
--- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
--- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
--- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
--- frame, or a function that gives one; see UI.PlaceOn), atTop = true (with no window, stay at the top of the
--- screen where the game puts it, not mid-screen) }.
--- It opens centered on the window it's asked from, so the eye is already there (the game puts its popups at the
--- top of the screen, where they're easy to miss).
--- ============================================================================
-
--- The window a popup belongs to: `window` (a frame, or a function giving one) while it's shown; else our
--- settings window while that's open (UI.settingsWindow, made by Core/OptionsWindow.lua: every popup raised
--- from a settings page, wherever the player dragged it); else nil (the screen)
----@param window Frame|fun(): Frame|nil|nil
----@return Frame|nil
-function UI.PopupOwner(window)
-  if type(window) == "function" then window = window() end
-  if type(window) == "table" and window.IsShown and window:IsShown() then return window end
-  local settings = UI.settingsWindow
-  if type(settings) == "table" and settings.IsShown and settings:IsShown() then return settings end
-  return nil
-end
-
--- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none.
--- atTop = true: with no window to belong to, it stays where the game puts a popup (top-middle) so it stands out.
----@param frame Frame
----@param window Frame|fun(): Frame|nil|nil
----@param atTop boolean|nil
-function UI.PlaceOn(frame, window, atTop)
-  if not (frame and frame.SetPoint) then return end
-  local owner = UI.PopupOwner(window)
-  if atTop and not owner then return end
-  frame:ClearAllPoints()
-  frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
-end
-
----@param name string the popup's key in StaticPopupDialogs
----@param text string
----@param onAccept fun(popup: Frame, data: any)
----@param opts table|nil
----@return table dialog the StaticPopupDialogs entry
-function UI.Confirm(name, text, onAccept, opts)
-  opts = opts or {}
-  if Core.otherCopy then return {} end -- (a second copy of the Suite leaves the first copy's popups alone)
-  StaticPopupDialogs[name] = {
-    text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
-    timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
-    OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window, opts.atTop)
-    end,
-    OnAccept = function(popup, data)
-      Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
-    end,
-  }
-  return StaticPopupDialogs[name]
 end
 

@@ -235,7 +235,7 @@ local SAVE_POPUP, DELETE_POPUP, UNDO_POPUP = "ROBOTOOLS_LOGIC_SAVE", "ROBOTOOLS_
 local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI will reload."
 
 -- Runs write(data); reloads when it worked, else says why. The reload comes straight away: this runs inside the
--- game's popup (see UI.Reload).
+-- confirm popup's Accept (see UI.Reload).
 local function WriteThen(write)
   return function(_, data)
     local ok, why = write(data)
@@ -264,7 +264,7 @@ function M.AskSave()
     M:Print(why)
     return
   end
-  StaticPopup_Show(SAVE_POPUP, M.PlanText(writes), nil, { name = selected, run = win.run })
+  UI.ShowConfirm(SAVE_POPUP, M.PlanText(writes), nil, { name = selected, run = win.run })
 end
 
 -- Delete: a new one is just dropped; a saved one asks first
@@ -280,7 +280,7 @@ function M.AskDelete()
     M.Select(nil)
     return
   end
-  StaticPopup_Show(DELETE_POPUP, selected, nil, { name = selected })
+  UI.ShowConfirm(DELETE_POPUP, selected, nil, { name = selected })
 end
 
 -- Undo last save: asks with what it puts back
@@ -290,7 +290,7 @@ function M.AskUndo()
     M:Print("There's nothing to undo.")
     return
   end
-  StaticPopup_Show(UNDO_POPUP, text)
+  UI.ShowConfirm(UNDO_POPUP, text)
 end
 
 -- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)
