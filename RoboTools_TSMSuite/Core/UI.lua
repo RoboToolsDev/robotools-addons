@@ -418,6 +418,22 @@ function UI.Button(parent, width, height, template)
   return button
 end
 
+-- A window's name in the title strip on top of our own windows (SIZE.windowTitle tall): centered between
+-- leftRoom and rightRoom from the frame's edges, on the strip's middle line, one line. Windows docked side by
+-- side (the bags and the groups sidebar) both place theirs here, so the names sit on one line.
+UI.WINDOW_TITLE_MIDDLE = SIZE.windowTitle / 2 + 1 -- (1 under the strip's middle: Montserrat sits high)
+---@param text FontString
+---@param frame Frame
+---@param leftRoom number
+---@param rightRoom number
+function UI.PlaceWindowTitle(text, frame, leftRoom, rightRoom)
+  text:ClearAllPoints()
+  text:SetPoint("LEFT", frame, "TOPLEFT", leftRoom, -UI.WINDOW_TITLE_MIDDLE)
+  text:SetPoint("RIGHT", frame, "TOPRIGHT", -rightRoom, -UI.WINDOW_TITLE_MIDDLE)
+  text:SetJustifyH("CENTER")
+  text:SetWordWrap(false)
+end
+
 -- TSM's icon sheet (LibTSMApp Config/TexturePacks.lua, 14x14 icons): used from TSM's folder, never copied
 UI.ICON_FILE = Theme.MEDIA .. "IconPack.tga"
 UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 sheet
@@ -2091,6 +2107,8 @@ end
 --   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
 --   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does,
 --   onOpenTSMGroups = fn() before the TSM Groups button (right of the search box) opens TSM's Groups page,
+--   note = true: a one-line note under the search box (tree.note, dim; the caller sets its text), so the search
+--     row can sit right under a title strip and still line up with a toolbar row beside it,
 --   onDrop = fn(path, link): an item held on the cursor (picked up from a bag) was dropped on a group's row, by
 --     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
 --     rows take no drops.
@@ -2180,6 +2198,7 @@ local TREE_TOGGLE_GAP = 4 -- the eye column to the tree right of it
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
 local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
 local TREE_GAP = 6 -- between the search box and the tree
+local TREE_NOTE_ROOM, TREE_NOTE_GAP = 16, 4 -- opts.note's line under the search box (its room, its gap above)
 local TREE_SCROLLBAR_ROOM = 10 -- room on the tree's right for the thin scrollbar
 local TREE_MIN_ROWS = 3 -- however small a drag makes it, the list shows this many rows
 
@@ -2273,8 +2292,16 @@ function UI.GroupTree(parent, opts)
     if firstMatch then Pick(firstMatch.node.path) end
   end)
 
+  local noteRoom = opts.note and TREE_NOTE_ROOM or 0
+  if opts.note then
+    tree.note = Theme.Text(tree:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+    tree.note:SetPoint("TOPLEFT", search, "BOTTOMLEFT", TREE_EDGE, -TREE_NOTE_GAP)
+    tree.note:SetPoint("RIGHT", tree, "RIGHT", 0, 0)
+    tree.note:SetJustifyH("LEFT")
+    tree.note:SetWordWrap(false)
+  end
   tree.scroll, tree.child = UI.ScrollList(tree, listWidth)
-  tree.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -TREE_GAP)
+  tree.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -(TREE_GAP + noteRoom))
   tree.scroll:SetWidth(listWidth)
   tree.empty = Theme.Text(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)
@@ -2505,7 +2532,7 @@ function UI.GroupTree(parent, opts)
     local listHeight = math.min(math.max(#rows, 1) * rowHeight, maxListHeight)
     self.scroll:SetHeight(listHeight)
     UI.SetListHeight(self.scroll, self.child, #rows * rowHeight)
-    local height = rowHeight + TREE_GAP + listHeight -- the search box, the gap, the list
+    local height = rowHeight + noteRoom + TREE_GAP + listHeight -- the search box, its note, the gap, the list
     self:SetHeight(height)
     if opts.onLayout then opts.onLayout(height) end
   end
@@ -2529,7 +2556,7 @@ function UI.GroupTree(parent, opts)
   ---@param maxHeight number the whole tree's, search box included
   function tree:Resize(width, maxHeight)
     listWidth = width - TREE_SCROLLBAR_ROOM
-    maxListHeight = math.max(maxHeight - rowHeight - TREE_GAP, TREE_MIN_ROWS * rowHeight)
+    maxListHeight = math.max(maxHeight - rowHeight - noteRoom - TREE_GAP, TREE_MIN_ROWS * rowHeight)
     self:SetWidth(width)
     self.scroll:SetWidth(listWidth)
     self.child:SetWidth(listWidth)
@@ -2543,6 +2570,7 @@ end
 -- The tallest a group tree gets by default (its search box and TREE_MAX_ROWS rows)
 UI.GROUP_TREE_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MAX_ROWS * SIZE.tsmRow
 UI.GROUP_TREE_MIN_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MIN_ROWS * SIZE.tsmRow
+UI.GROUP_TREE_NOTE_ROOM = TREE_NOTE_ROOM -- what opts.note adds to those
 
 -- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
 -- shows it under anchor (the button that asked). A pick, Esc, the X or a click anywhere else closes it.

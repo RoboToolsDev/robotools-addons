@@ -23,7 +23,7 @@ local PAD, ROW_HEIGHT, HEADER_HEIGHT, SECTION_GAP = 10, Theme.SIZE.tsmRow, 16, 1
 -- (bank), Sort, settings and close, then the boxes. Bottom: a row with free slots, a warning and gold, 12px
 -- off the edge. Rows are 24px, 8px from the boxes.
 local BOTTOM_EDGE, ROW_GAP = 12, 8
-local TITLE_HEIGHT = 26 -- the open strip at the top
+local TITLE_HEIGHT = Theme.SIZE.windowTitle -- the open strip at the top (the groups sidebar's is the same)
 local SEARCH_TOP = TITLE_HEIGHT -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_HEIGHT + ROW_GAP -- where the sections start
 local BOTTOM_BAND = BOTTOM_EDGE + ROW_HEIGHT + ROW_GAP -- the bottom band: where the sections end
@@ -1102,9 +1102,9 @@ end
 
 function View:CreateTopRow()
   local win, view = self.win, self
-  -- The open strip on top: just the window's name (grab anywhere on it to drag the window)
+  -- The open strip on top: just the window's name, centered (grab anywhere on it to drag the window)
   win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
-  win.title:SetPoint("LEFT", win, "TOPLEFT", PAD + 2, -(TITLE_HEIGHT / 2 + 1))
+  UI.PlaceWindowTitle(win.title, win, PAD, PAD)
   win.title:SetText(self.spec.title)
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
   win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_HEIGHT) -- as tall as the row
