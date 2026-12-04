@@ -21,8 +21,10 @@ Core.Tooltip = Tooltip
 local shownOwner, shownBuild, shownOptions -- the tooltip that's up: its frame, what draws it, Show's opts
 
 local function DrawTooltip()
-  GameTooltip:SetOwner(shownOwner, "ANCHOR_CURSOR")
-  Core.SafeCall(shownOptions.module, shownOptions.context or "showing a tooltip", shownBuild, GameTooltip)
+  local module, context, place = shownOptions.module, shownOptions.context or "showing a tooltip", shownOptions.place
+  GameTooltip:SetOwner(shownOwner, place and "ANCHOR_NONE" or "ANCHOR_CURSOR")
+  if place then Core.SafeCall(module, context, place, GameTooltip, shownOwner) end
+  Core.SafeCall(module, context, shownBuild, GameTooltip)
   GameTooltip:Show()
 end
 
@@ -42,7 +44,8 @@ local function OnTooltipEvent()
 end
 
 -- build(tooltip) adds the lines; opts = { modifier = true, items = true, module = M (for error messages),
--- context = "previewing a craft's message" (default "showing a tooltip") }
+-- context = "previewing a craft's message" (default "showing a tooltip"),
+-- place = fn(tooltip, owner) that anchors the tooltip itself (default: at the cursor) }
 ---@param owner Frame
 ---@param build fun(tooltip: GameTooltip)
 ---@param opts table|nil
@@ -127,13 +130,15 @@ function UI.HideOnClickAway(frame, opener, context)
 end
 
 -- A hover tooltip on a frame: title in the theme's gold, text under it in its text color (wrapped). text may
--- be a function, read each time it shows. module = M and context name it in error messages.
+-- be a function, read each time it shows. module = M and context name it in error messages. place (optional) =
+-- fn(tooltip, frame) that anchors it, where the cursor's spot would be in the way (see Tooltip.Show).
 ---@param frame Frame
 ---@param title string|nil
 ---@param text string|(fun(): string)|nil
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
-function UI.AddTip(frame, title, text, module, context)
+---@param place fun(tooltip: GameTooltip, owner: Frame)|nil
+function UI.AddTip(frame, title, text, module, context, place)
   if not (frame and frame.HookScript) then return end
   if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
   frame:HookScript("OnEnter", function(self)
@@ -141,7 +146,7 @@ function UI.AddTip(frame, title, text, module, context)
       if title then tooltip:AddLine(title, Theme.Color("accent")) end
       local body = type(text) == "function" and text() or text
       if body and body ~= "" then Tooltip.AddWrapped(tooltip, body) end
-    end, { module = module, context = context })
+    end, { module = module, context = context, place = place })
   end)
   frame:HookScript("OnLeave", function() Tooltip.Hide() end)
 end
@@ -613,6 +618,122 @@ function UI.ResizeGrip(win, opts)
   return grip
 end
 
+-- ============================================================================
+-- Split handle: the thin strip between two boxes stacked one above the other. Dragging it up or down moves the
+-- line between them; right-click puts it back in the middle. The caller keeps the share and places the boxes
+-- (UI.SplitTop says how tall the upper one is); the handle only reads and writes the share.
+-- ============================================================================
+
+local SPLIT_MIN_ROWS = 2 -- the least a split box keeps beyond its header, in rows (callers' minimums say it in px)
+local SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT = 36, 3 -- the small bar in the middle of the strip, so it reads as a handle
+local SPLIT_LINE_ALPHA = 0.35 -- the thin line across the whole strip, so the strip is easy to see
+local SPLIT_REACH = 2 -- how far the strip answers the mouse past its top and bottom (px; no more: headers start 2 down)
+local SPLIT_LEVELS_ABOVE = 10 -- frame levels above its parent, so the boxes' own frames never sit over it
+UI.SPLIT_MIN_ROWS = SPLIT_MIN_ROWS
+
+-- The height of the upper of two boxes that share `space` pixels: `share` of it (nil = half), never leaving
+-- the upper one under minTop or the lower one under minBottom (when both can't fit, half and half)
+---@param share number|nil the upper box's share of the room, 0 to 1
+---@param space number the room the two share, in pixels
+---@param minTop number
+---@param minBottom number
+---@return number height
+function UI.SplitTop(share, space, minTop, minBottom)
+  if minTop + minBottom >= space then return math.floor(space / 2) end
+  local wanted = math.floor(space * (tonumber(share) or 0.5) + 0.5)
+  return math.max(minTop, math.min(wanted, space - minBottom))
+end
+
+-- opts = { share = fn() -> the upper box's saved share (nil = even), space = fn() -> the room the two share (px),
+--   minTop, minBottom = fn() or number: the least each keeps, save = fn(share) (nil = back to even),
+--   apply = fn() lays the boxes out again, module = M, context = what dragging does, in plain words }
+---@param parent Frame
+---@param opts table
+---@return Button handle
+function UI.SplitHandle(parent, opts)
+  local module = opts.module
+  local handle = CreateFrame("Button", nil, parent)
+  handle:EnableMouse(true)
+  handle:RegisterForClicks("RightButtonUp")
+  -- (above the boxes' own frames, and again each time it shows: a window that docks moves its levels)
+  local function RaiseHandle() handle:SetFrameLevel((parent:GetFrameLevel() or 0) + SPLIT_LEVELS_ABOVE) end
+  RaiseHandle()
+  handle:SetScript("OnShow", RaiseHandle)
+  -- (a little past the strip, top and bottom, so it's easy to hit)
+  handle:SetHitRectInsets(0, 0, -SPLIT_REACH, -SPLIT_REACH)
+  handle.line = handle:CreateTexture(nil, "ARTWORK")
+  handle.line:SetHeight(1)
+  handle.line:SetPoint("LEFT", handle, "LEFT", 0, 0)
+  handle.line:SetPoint("RIGHT", handle, "RIGHT", 0, 0)
+  handle.bar = handle:CreateTexture(nil, "OVERLAY")
+  handle.bar:SetSize(SPLIT_BAR_WIDTH, SPLIT_BAR_HEIGHT)
+  handle.bar:SetPoint("CENTER")
+  local function Paint(isLit)
+    handle.bar:SetColorTexture(Theme.Color(isLit and "accent" or "text"))
+    handle.line:SetColorTexture(Theme.Color(isLit and "accent" or "textDim"))
+    handle.line:SetAlpha(isLit and 1 or SPLIT_LINE_ALPHA)
+  end
+  Paint(false)
+  Theme.OnRefresh(function() Paint(false) end)
+  local function Min(value) return type(value) == "function" and value() or value or 0 end
+  local function Limits() return Min(opts.minTop), Min(opts.minBottom) end
+  local start -- while dragging: { cursorY, top } at the press
+
+  -- Every frame of a drag: the line follows the cursor, with each box above its least
+  local function Follow()
+    if not IsMouseButtonDown("LeftButton") then
+      handle:StopDrag()
+      return
+    end
+    local _, cursorY = CursorIn(handle)
+    local space = opts.space()
+    if not space or space <= 0 then return end
+    local minTop, minBottom = Limits()
+    local top = UI.SplitTop((start.top + start.cursorY - cursorY) / space, space, minTop, minBottom)
+    if top == handle.lastTop then return end
+    handle.lastTop = top
+    opts.save(top / space)
+    opts.apply()
+  end
+
+  function handle:StopDrag()
+    if not start then return end
+    start, self.dragging = nil, false
+    self:SetScript("OnUpdate", nil)
+    Paint(self:IsMouseOver())
+  end
+
+  handle:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" then return end
+    local space = opts.space()
+    if not space or space <= 0 then return end
+    Tooltip.Hide()
+    local minTop, minBottom = Limits()
+    local _, cursorY = CursorIn(self)
+    start = { cursorY = cursorY, top = UI.SplitTop(opts.share(), space, minTop, minBottom) }
+    self.lastTop, self.dragging = nil, true
+    self:SetScript("OnUpdate", Core.Guard(module, opts.context or "resizing two boxes", Follow))
+  end)
+  handle:SetScript("OnMouseUp", function(self) self:StopDrag() end)
+  handle:SetScript("OnHide", function(self) self:StopDrag() end)
+  handle:SetScript("OnClick", Core.Guard(module, opts.context or "resizing two boxes", function()
+    opts.save(nil)
+    opts.apply()
+  end))
+  handle:SetScript("OnEnter", function(self)
+    Paint(true)
+    Tooltip.Show(self, function(tooltip)
+      tooltip:AddLine("Drag to resize", Theme.Color("accent"))
+      Tooltip.AddWrapped(tooltip, "Right-click: back to half and half.")
+    end, { module = module })
+  end)
+  handle:SetScript("OnLeave", function(self)
+    if not self.dragging then Paint(false) end
+    Tooltip.Hide()
+  end)
+  return handle
+end
+
 -- A grip whose size is kept under name, in opts.sizes() (a module's own table) or else UI.SavedSizes(); opts
 -- as UI.ResizeGrip's, plus defaultWidth / defaultHeight (what a right-click goes back to).
 -- grip:SavedSize() = the kept width, height (or the defaults).
@@ -838,6 +959,66 @@ end
 
 local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows; px per wheel notch
 local MIN_THUMB_HEIGHT = 20 -- however long the list, the thumb stays big enough to grab
+local SCROLLBAR_GRAB_MARGIN = 6 -- the mouse catches this far either side of the 4px thumb
+
+-- Where the cursor is below the top of `bar`, in the bar's own units; nil when it can't be told
+---@param bar Slider
+---@return number|nil
+local function CursorBelowBarTop(bar)
+  local top, scale = bar:GetTop(), bar:GetEffectiveScale()
+  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return nil end
+  local _, cursorY = GetCursorPosition()
+  if type(cursorY) ~= "number" then return nil end
+  return top - cursorY / scale
+end
+
+-- Puts the bar's value where the cursor says: the thumb keeps the spot on it that was grabbed (`grabOffset`
+-- down from its top), so a drag down is more value (later rows) and a drag up is less
+---@param bar Slider
+---@param grabOffset number
+local function FollowCursor(bar, grabOffset)
+  local below = CursorBelowBarTop(bar)
+  local _, range = bar:GetMinMaxValues()
+  local thumbHeight, barHeight = bar.thumb:GetHeight(), bar:GetHeight()
+  if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
+    return
+  end
+  local track = barHeight - thumbHeight -- how far the thumb's top can travel
+  if track <= 0 then return end
+  local share = math.min(math.max((below - grabOffset) / track, 0), 1)
+  bar:SetValue(share * range)
+end
+
+-- A press on a scrollbar's grab frame: on the thumb, it keeps the spot grabbed; on the empty bar, the thumb's
+-- middle jumps to the cursor. Follows the cursor until UI.StopScrollDrag.
+---@param grab Frame the frame over the bar that takes the mouse
+---@param bar Slider
+function UI.StartScrollDrag(grab, bar)
+  local below = CursorBelowBarTop(bar)
+  local _, range = bar:GetMinMaxValues()
+  local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
+  if not (below and type(range) == "number" and range > 0 and type(thumbHeight) == "number"
+    and type(barHeight) == "number" and type(value) == "number") then
+    return
+  end
+  local thumbTop = (barHeight - thumbHeight) * value / range
+  local grabOffset = below - thumbTop
+  if grabOffset < 0 or grabOffset > thumbHeight then grabOffset = thumbHeight / 2 end
+  grab.dragging = true
+  FollowCursor(bar, grabOffset)
+  grab:SetScript("OnUpdate", function() FollowCursor(bar, grabOffset) end) -- (only runs while it's set)
+end
+
+-- Lets go of the thumb
+---@param grab Frame
+---@param bar Slider
+---@param paint fun(hovered: boolean) the thumb's color, hovered or not
+function UI.StopScrollDrag(grab, bar, paint)
+  if not grab.dragging then return end
+  grab.dragging = nil
+  grab:SetScript("OnUpdate", nil)
+  paint(grab:IsMouseOver() and true or false)
+end
 
 -- Scrollbar only when the list (scroll.contentHeight) is taller than the space it has, with a thumb as long
 -- as the share of the list you can see. Checked on every list update and whenever the scroll area
@@ -879,9 +1060,7 @@ function UI.ScrollList(parent, width)
   bar:SetWidth(SCROLLBAR_WIDTH)
   bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 4, 0)
   bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 4, 0)
-  bar:SetHitRectInsets(-6, -6, 0, 0) -- easier to grab than 4px
   bar:SetValueStep(1)
-  if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
   local thumb = bar:CreateTexture(nil, "OVERLAY")
   thumb:SetSize(SCROLLBAR_WIDTH, MIN_THUMB_HEIGHT)
   bar:SetThumbTexture(thumb)
@@ -889,13 +1068,29 @@ function UI.ScrollList(parent, width)
   local function Paint(hovered)
     thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
   end
-  bar:SetScript("OnEnter", function() Paint(true) end)
-  bar:SetScript("OnLeave", function() Paint(false) end)
   bar:SetScript("OnValueChanged", function(_, scrolled) scroll:SetVerticalScroll(scrolled) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   bar:Hide()
   scroll.ScrollBar = bar
+
+  -- The thumb is dragged by our own math, not the game's Slider drag (which moved the list backwards, bundle
+  -- 1f steps 16 and 19): the slider keeps the value (wheel, FitScrollBar, OnValueChanged), and this frame, laid
+  -- over it, takes the mouse. Dragging down always means later rows.
+  bar:EnableMouse(false)
+  local grab = CreateFrame("Frame", nil, bar)
+  grab:SetAllPoints(bar)
+  grab:SetHitRectInsets(-SCROLLBAR_GRAB_MARGIN, -SCROLLBAR_GRAB_MARGIN, 0, 0) -- easier to grab than 4px
+  grab:EnableMouse(true)
+  grab:SetScript("OnEnter", function() Paint(true) end)
+  grab:SetScript("OnLeave", function() if not grab.dragging then Paint(false) end end)
+  bar:SetScript("OnEnter", function() Paint(true) end) -- (kept for a bar nothing covers)
+  bar:SetScript("OnLeave", function() Paint(false) end)
+  grab:SetScript("OnMouseDown", function(_, mouseButton)
+    if mouseButton == "LeftButton" then UI.StartScrollDrag(grab, bar) end
+  end)
+  grab:SetScript("OnMouseUp", function() UI.StopScrollDrag(grab, bar, Paint) end)
+  grab:SetScript("OnHide", function() UI.StopScrollDrag(grab, bar, Paint) end)
 
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, wheelDirection) -- 1 = wheel up, -1 = wheel down
@@ -1099,7 +1294,8 @@ function UI.DockRight(frame, target, onLeft, flush, ownHeight)
   end
   if ownHeight then frame:SetHeight(ownHeight) end
   frame:SetFrameStrata(target:GetFrameStrata())
-  frame:SetFrameLevel(target:GetFrameLevel() + DOCK_LEVELS_ABOVE)
+  -- (never lower than it is: a panel the player clicked, or UI.BringToFront raised, stays in front)
+  frame:SetFrameLevel(math.max(frame:GetFrameLevel() or 0, target:GetFrameLevel() + DOCK_LEVELS_ABOVE))
 end
 
 -- ============================================================================
@@ -1259,6 +1455,24 @@ end
 local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
 local DEFAULT_STRIP_WIDTH = 24 -- a collapsed side panel, unless opts.stripWidth says otherwise
 
+-- The frame under the mouse that gets the click (newer clients have several under it: the top one)
+local function MouseTopFrame()
+  if GetMouseFoci then
+    local frames = GetMouseFoci()
+    return frames and frames[1]
+  end
+  return GetMouseFocus and GetMouseFocus()
+end
+
+-- Whether `frame` is `ancestor` or sits somewhere inside it
+local function IsInside(frame, ancestor)
+  while frame do
+    if frame == ancestor then return true end
+    frame = frame.GetParent and frame:GetParent() or nil
+  end
+  return false
+end
+
 ---@param opts table
 ---@return table panel { win, body, toggle, Layout, Dock }
 function UI.SidePanel(opts)
@@ -1266,7 +1480,34 @@ function UI.SidePanel(opts)
   local win = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
   win:EnableMouse(true) -- don't click through to the world
+  win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
   win:Hide()
+  win:HookScript("OnShow", function() UI.BringToFront(win) end)
+  -- (SetToplevel only counts a click on the panel's own empty space, not on its buttons and lists, and never one
+  -- on the window it's docked on: so while it shows, a click on any part of either brings both in front)
+  win:HookScript("OnShow", function()
+    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function()
+      local target = panel.target
+      if not target then return end
+      local clicked = MouseTopFrame()
+      if not clicked then return end
+      if IsInside(clicked, win) then
+        target:Raise() -- (the window it's docked on comes up with it, then the panel above that)
+      elseif not IsInside(clicked, target) then
+        return
+      end
+      UI.BringToFront(target)
+      -- (the click's own raise (SetToplevel on whichever window it landed on) runs after this event and can lift
+      -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the Mail Fix
+      -- panel. So once more a frame later, after it)
+      if C_Timer and C_Timer.After then
+        C_Timer.After(0, Core.Guard(opts.module, "bringing a side panel and its window to the front", function()
+          if panel.target == target and win:IsShown() then UI.BringToFront(target) end
+        end))
+      end
+    end, "bringing a side panel and its window to the front")
+  end)
+  win:HookScript("OnHide", function() Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN") end)
   local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
   body:SetAllPoints()
   panel.win, panel.body = win, body
@@ -1337,6 +1578,11 @@ function UI.SidePanel(opts)
     end
   end
 
+  -- Back above its target, after the target was raised (see UI.BringToFront)
+  function panel:Restack()
+    if panel.target and win:IsShown() then Fit() end
+  end
+
   function panel:Dock(target, onLeft)
     if opts.flush and panel.target and panel.target ~= target then UI.JoinCorners(panel.target, nil) end
     panel.target, panel.onLeft = target, onLeft and true or false
@@ -1359,6 +1605,18 @@ function UI.SidePanel(opts)
   sidePanels[#sidePanels + 1] = panel
   panel:Layout()
   return panel
+end
+
+-- Brings one of our windows in front of the others: all of it, children included, so two windows that overlap
+-- (the bags and the mail panel at a mailbox) never draw through each other. The side panels docked on it go up
+-- with it, so they stay above it. Called when a window shows; a click does the same by itself on a window set
+-- SetToplevel(true).
+---@param win Frame
+function UI.BringToFront(win)
+  win:Raise()
+  for _, panel in ipairs(sidePanels) do
+    if panel.target == win then panel:Restack() end
+  end
 end
 
 -- After a shared look setting changed (opacity): re-apply it to every side panel
@@ -1389,7 +1647,8 @@ end
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
--- frame, or a function that gives one; see UI.PlaceOn) }.
+-- frame, or a function that gives one; see UI.PlaceOn), atTop = true (with no window, stay at the top of the
+-- screen where the game puts it, not mid-screen) }.
 -- It opens centered on the window it's asked from, so the eye is already there (the game puts its popups at the
 -- top of the screen, where they're easy to miss).
 -- ============================================================================
@@ -1407,13 +1666,17 @@ function UI.PopupOwner(window)
   return nil
 end
 
--- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none
+-- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none.
+-- atTop = true: with no window to belong to, it stays where the game puts a popup (top-middle) so it stands out.
 ---@param frame Frame
 ---@param window Frame|fun(): Frame|nil|nil
-function UI.PlaceOn(frame, window)
+---@param atTop boolean|nil
+function UI.PlaceOn(frame, window, atTop)
   if not (frame and frame.SetPoint) then return end
+  local owner = UI.PopupOwner(window)
+  if atTop and not owner then return end
   frame:ClearAllPoints()
-  frame:SetPoint("CENTER", UI.PopupOwner(window) or UIParent, "CENTER", 0, 0)
+  frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
 end
 
 ---@param name string the popup's key in StaticPopupDialogs
@@ -1428,7 +1691,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
     OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window)
+      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window, opts.atTop)
     end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
@@ -1510,6 +1773,16 @@ function UI.TextPopup(name, opts)
     self:Raise()
     box:SetFocus()
     box:HighlightText()
+    -- Again a moment later: the click that opened this can hand the focus back to what it was on, and the
+    -- name should be typeable right away (Enter takes it)
+    if C_Timer and C_Timer.After then
+      C_Timer.After(0, function()
+        if self:IsShown() and not box:HasFocus() then
+          box:SetFocus()
+          box:HighlightText()
+        end
+      end)
+    end
   end
   return dialog
 end
@@ -1659,7 +1932,8 @@ end
 --     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
 --     rows take no drops.
 --   onMoveGroup = fn(from, toParent): a group's row was dragged onto another group's row (toParent = that group)
---     or onto the search box (toParent = "", the top level). Without it, rows can't be dragged.
+--     or onto the "Top level" row that tops the list while it's dragged (toParent = "", the top level). Without
+--     it, rows can't be dragged.
 --   canMoveGroup = fn(from, toParent) -> whether the group can go there (a place that can't isn't lit). }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
@@ -1684,7 +1958,8 @@ end
 -- A sidebar for your TSM groups that one module offers (Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
 -- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
--- isOnLeft = fn() -> whether it opens on the window's left, module = M }). One at a time; nil = none.
+-- isOnLeft = fn() -> whether it opens on the window's left, minHeight = the least height it needs (the window
+-- is at least that tall while it's open, so the two bottom edges line up), module = M }). One at a time; nil = none.
 UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
@@ -1744,6 +2019,8 @@ end
 local TREE_GHOST_MARGIN = 40 -- how much narrower the dragged group's ghost is than the tree
 local TREE_GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
 local TREE_DROP_ALPHA = 0.3 -- the group a dragged group would land in, lit
+local TREE_DROP_LEVELS_ABOVE = 5 -- frame levels above the tree's list, so the lit target is over the rows
+local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- (see StartGroupDrag)
 
 ---@param parent Frame
 ---@param opts table
@@ -1818,13 +2095,20 @@ function UI.GroupTree(parent, opts)
   tree.empty:SetJustifyH("LEFT")
 
   -- Dragging a group onto another, when opts.onMoveGroup(from, toParent) is given ("" = the top level):
-  -- a ghost with the group's name follows the cursor, the group it would go inside is lit, and over the search
-  -- box (a "top level" drop target for as long as the drag lasts) it goes to the top level. opts.canMoveGroup(from,
-  -- toParent) says whether a place will do; a group never goes inside itself or where it already is.
+  -- a ghost with the group's name follows the cursor, the group it would go inside is lit, and the "Top level"
+  -- row that tops the tree for as long as the drag lasts (not for a group that's top level already) sends it to
+  -- the top level. opts.canMoveGroup(from, toParent) says whether a place will do; a group never goes inside
+  -- itself or where it already is.
   local dragFrom -- the path of the group being dragged, nil when none is
   if opts.onMoveGroup then
     local ghost = UI.DragGhost(opts.width - TREE_GHOST_MARGIN)
-    local highlight = tree.child:CreateTexture(nil, "OVERLAY")
+    -- The lit target is its own frame, above the rows: the rows are frames of their own (their hover fill
+    -- included) and always draw over anything on tree.child itself (bundle 1 step 35)
+    local highlightFrame = CreateFrame("Frame", nil, tree.child)
+    highlightFrame:SetAllPoints(tree.child)
+    highlightFrame:SetFrameLevel(tree.child:GetFrameLevel() + TREE_DROP_LEVELS_ABOVE)
+    highlightFrame:EnableMouse(false)
+    local highlight = highlightFrame:CreateTexture(nil, "OVERLAY")
     local function PaintHighlight()
       local r, g, b = Theme.Color("accent")
       highlight:SetColorTexture(r, g, b, TREE_DROP_ALPHA)
@@ -1832,13 +2116,7 @@ function UI.GroupTree(parent, opts)
     PaintHighlight()
     Theme.OnRefresh(PaintHighlight)
     highlight:Hide()
-    tree.rootDrop = UI.Button(tree, 10, rowHeight)
-    tree.rootDrop:SetText("Drop here: top level")
-    tree.rootDrop:SetPoint("TOPLEFT", search, "TOPLEFT", 0, 0)
-    tree.rootDrop:SetPoint("BOTTOMRIGHT", search, "BOTTOMRIGHT", 0, 0)
-    tree.rootDrop:SetFrameLevel(search:GetFrameLevel() + 5)
-    tree.rootDrop:Hide()
-    tree.ghost, tree.dropHighlight = ghost, highlight
+    tree.ghost, tree.dropHighlight, tree.dropHighlightFrame = ghost, highlight, highlightFrame
 
     local function CanMove(from, toParent)
       if toParent == from or toParent:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return false end
@@ -1847,10 +2125,9 @@ function UI.GroupTree(parent, opts)
       return Core.SafeCall(module, "checking where a group can go", opts.canMoveGroup, from, toParent) and true or false
     end
 
-    -- The place under the cursor a group can be dropped: "" over the top-level target, a group's path over its
-    -- row (and which row), nil anywhere else
+    -- The place under the cursor a group can be dropped: a group's path over its row (and which row), "" over
+    -- the "Top level" row, nil anywhere else
     local function DropTargetAtCursor()
-      if tree.rootDrop:IsShown() and tree.rootDrop:IsMouseOver() then return "", nil end
       local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
       if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then
         return nil
@@ -1872,7 +2149,7 @@ function UI.GroupTree(parent, opts)
       ghost:ClearAllPoints()
       ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + TREE_GHOST_CURSOR_GAP, cursorY / scale)
       local target, index = DropTargetAtCursor()
-      if target and target ~= "" and index and CanMove(dragFrom, target) and tree.rowPool[index] then
+      if target and index and CanMove(dragFrom, target) and tree.rowPool[index] then
         highlight:ClearAllPoints()
         highlight:SetAllPoints(tree.rowPool[index])
         highlight:Show()
@@ -1882,22 +2159,28 @@ function UI.GroupTree(parent, opts)
     end))
 
     local function EndGroupDrag()
-      dragFrom = nil
+      local hadTopLevelRow = tree.showTopLevelRow
+      dragFrom, tree.showTopLevelRow = nil, nil
       ghost:Hide()
       highlight:Hide()
-      tree.rootDrop:Hide()
       updater:Hide()
+      if hadTopLevelRow then tree:Refresh() end -- (the "Top level" row goes)
     end
     tree:HookScript("OnHide", EndGroupDrag)
 
     ---@param row Button the group's row
     function tree.StartGroupDrag(row)
-      if dragFrom or not row.node or Core.Item.CursorLink() then return end -- (an item in hand isn't a group)
+      -- (the "Top level" row isn't a group, and an item in hand isn't one either)
+      if dragFrom or not row.node or row.node.isTopLevel or Core.Item.CursorLink() then return end
       dragFrom = row.node.path
       ghost.text:SetText(TSM.FormatGroup(dragFrom))
       ghost:Show()
-      tree.rootDrop:SetShown(TSM.ParentGroup(dragFrom) ~= "") -- (a top-level group has nowhere higher to go)
       updater:Show()
+      -- (a top-level group has nowhere higher to go)
+      if TSM.ParentGroup(dragFrom) ~= "" then
+        tree.showTopLevelRow = true
+        tree:Refresh()
+      end
     end
 
     function tree.FinishGroupDrag()
@@ -1932,9 +2215,12 @@ function UI.GroupTree(parent, opts)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     -- (a click with an item in hand drops it here; any other click picks the group)
     row:SetScript("OnClick", function(self)
+      if self.node.isTopLevel then return end -- (the drag's "Top level" row isn't a group)
       if not Drop(self.node.path) then Pick(self.node.path) end
     end)
-    row:SetScript("OnReceiveDrag", function(self) Drop(self.node.path) end)
+    row:SetScript("OnReceiveDrag", function(self)
+      if not self.node.isTopLevel then Drop(self.node.path) end
+    end)
     if opts.onMoveGroup then -- (a drag from the row itself moves the group)
       row:RegisterForDrag("LeftButton")
       row:SetScript("OnDragStart", Core.Guard(module, "dragging a group", function(self) tree.StartGroupDrag(self) end))
@@ -1978,6 +2264,10 @@ function UI.GroupTree(parent, opts)
   -- Redraws the tree for the current search and open / closed groups
   function tree:Refresh()
     local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+    -- (while a nested group is dragged, "Top level" tops the list: the place to drop it to take it out)
+    if self.showTopLevelRow then
+      table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
+    end
     self.rows = rows
     local searching = strtrim(self.filter or "") ~= ""
     for index, shown in ipairs(rows) do -- shown = { node, depth, label }
@@ -1987,6 +2277,7 @@ function UI.GroupTree(parent, opts)
       -- (with the eye column on the left, the tree itself starts right of it)
       local eyeRoom = (row.toggle and UI.groupToggle) and (TREE_TOGGLE_SIZE + TREE_TOGGLE_GAP) or 0
       local indent = TREE_EDGE + eyeRoom + shown.depth * TREE_INDENT
+      local isTopLevelRow = node.isTopLevel
       local hasSubgroups = #node.children > 0 and not searching
       row.expander:ClearAllPoints()
       row.expander:SetPoint("LEFT", row, "LEFT", indent, 0)
@@ -1996,8 +2287,8 @@ function UI.GroupTree(parent, opts)
       end
       local toggle = row.toggle and UI.groupToggle
       if row.toggle then
-        row.toggle:SetShown(toggle ~= nil)
-        if toggle then
+        row.toggle:SetShown(toggle ~= nil and not isTopLevelRow)
+        if toggle and not isTopLevelRow then
           local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path)
           UI.PaintEye(row.toggle.icon, isOn and true or false)
         end
@@ -2007,10 +2298,11 @@ function UI.GroupTree(parent, opts)
       row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
       row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
-      Theme.Text(row.text, TSM.GroupContains(node, self.current) and "header" or "text")
+      Theme.Text(row.text, isTopLevelRow and "dim"
+        or TSM.GroupContains(node, self.current) and "header" or "text")
       local checked = node.path == self.current
       if opts.isChecked then checked = opts.isChecked(node.path) and true or false end
-      row.check:SetShown(checked)
+      row.check:SetShown(checked and not isTopLevelRow)
       row:ClearAllPoints()
       row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
       row:Show()

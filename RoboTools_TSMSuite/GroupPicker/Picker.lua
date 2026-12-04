@@ -18,6 +18,7 @@ local SIZE = Theme.SIZE
 local bar
 local panel -- the sidebar beside the bags (a UI.SidePanel; made in CreatePanel, below)
 local RedrawOpenPanel -- redraws the sidebar's groups and item when it's open (set with the sidebar, below)
+local isReloading = false -- Confirm & Reload was clicked: whatever closes on the way must keep the waiting moves
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
 -- The pulse around Confirm & Reload: how far it reaches past the button, how faint and how bright it gets, and
@@ -40,7 +41,10 @@ local function AddWaitingControls(frame, reloadFrame, pulseWhole)
   frame.confirm:SetText("Confirm & Reload")
   frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
   -- (reloadFrame = the bar: one of our own frames the reload may hide on its way; the sidebar's foot gives none)
-  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function() UI.Reload(reloadFrame) end))
+  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function()
+    isReloading = true
+    UI.Reload(reloadFrame)
+  end))
   frame.cancel = UI.Button(frame, buttonWidth)
   frame.cancel:SetText("Cancel moves")
   frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
@@ -368,7 +372,7 @@ local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree (and t
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
-local LIST_TITLE_HEIGHT, LIST_GAP = 18, 6 -- the section list's heading, and the room above the list
+local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
 local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
 local TEXT_POPUP_NAME = "RoboToolsGroupsTextPopup" -- the popup that asks for a name (Esc closes windows by name)
 -- The least height the sidebar needs: its two top lines, a few groups, the section list, the buttons and the
@@ -401,16 +405,18 @@ local function AskSectionName(key, label)
 end
 
 -- The group "+ New group" makes its group inside: the item's group while the sidebar is on an item, else the
--- group picked in the tree with a click, else DNS
+-- group picked in the tree with a click, else none ("", the top level: an item in no group, or in an equipment
+-- set only, has no group to go inside)
 local function NewGroupParent()
   local picked = panel and ((panel.itemString and panel.current) or panel.selected)
   return M.NewGroupParent(picked)
 end
 
--- "+ New group": asks for its name the same way
+-- "+ New group": asks for its name the same way, saying where it goes
 local function AskNewGroupName()
   local parent = NewGroupParent()
-  AskText(("New group inside %s"):format(M.FormatPath(parent)), "", function(name) M.CreateNewGroup(name, parent) end)
+  local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
+  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
 end
 
 -- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
@@ -431,22 +437,53 @@ local function RefreshPanelItem()
   panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
 end
 
--- Fits the tree between the lines on top and what's under it: the section list, the Ungroup row and, while it
--- shows, the waiting moves' foot
+-- The room the group tree and the section list share (the line between them is LIST_GAP of it), and the least
+-- each keeps while that line is dragged: the tree its search box and a few rows, the list its heading and two rows
+local splitSpace = 0
+local function ListLeast() return LIST_TITLE_HEIGHT + UI.SPLIT_MIN_ROWS * SIZE.tsmRow end
+
+-- How tall the section list is: all of it (its heading and every row) until the player drags the line, then
+-- wherever they put it (empty room under the rows is fine, like the mail boxes); never so tall the tree is under
+-- its least
+local function ListHeight()
+  local list = panel.sectionList
+  if not list:IsShown() then return 0 end
+  local wanted = list.height
+  local share = M.db.global.panelSplit
+  local height = share and (splitSpace - UI.SplitTop(share, splitSpace, UI.GROUP_TREE_MIN_HEIGHT, ListLeast()))
+    or wanted
+  return math.max(math.min(height, splitSpace - UI.GROUP_TREE_MIN_HEIGHT), math.min(ListLeast(), wanted))
+end
+
+-- Fits the tree between the lines on top and what's under it: the section list (scrolling when the player gave
+-- it less room than its rows need), the Ungroup row and, while it shows, the waiting moves' foot
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
   local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
-  local listRoom = panel.sectionList:IsShown() and (panel.sectionList.height + LIST_GAP) or 0
   local undoRoom = panel.undo:IsShown() and PANEL_UNGROUP_ROOM or 0 -- (its row sits right above the foot)
   panel.undo:ClearAllPoints()
   panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
   panel.ungroup:ClearAllPoints()
   panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom + undoRoom)
+  local room = height - PANEL_TREE_TOP - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE
+  splitSpace = room - LIST_GAP
+  local listHeight = ListHeight()
+  panel.sectionList.givenHeight = listHeight
   panel.sectionList:ClearAllPoints()
   panel.sectionList:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, LIST_GAP)
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE,
-    height - PANEL_TREE_TOP - listRoom - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE)
+  panel.sectionList:SetHeight(math.max(listHeight, 1))
+  local scroll = panel.sectionList.scroll
+  UI.SetListHeight(scroll, panel.sectionList.child, scroll.contentHeight or 0) -- (the scrollbar, for the new room)
+  -- (the line sits in the gap right above the list)
+  if panel.split then
+    panel.split:ClearAllPoints()
+    panel.split:SetPoint("BOTTOMLEFT", panel.sectionList, "TOPLEFT", 0, 0)
+    panel.split:SetWidth(PANEL_WIDTH - 2 * PANEL_EDGE)
+    panel.split:SetHeight(LIST_GAP)
+    panel.split:SetShown(panel.sectionList:IsShown())
+  end
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, room - (listHeight > 0 and (listHeight + LIST_GAP) or 0))
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -482,6 +519,9 @@ local function PanelMoveGroup(from, toParent)
       eyes[path] = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
     end
   end
+  -- Which groups the tree has shut: the same ones are shut after it (the moved branch's keep theirs)
+  local shut = {}
+  for path, isShut in pairs(panel.tree.collapsed) do shut[path] = isShut end
   local newPath, why = M.MoveGroup(from, toParent)
   if not newPath then
     M:Print(why)
@@ -495,7 +535,12 @@ local function PanelMoveGroup(from, toParent)
   end
   if panel.selected then panel.selected = M.MovedGroupPath(panel.selected, from, newPath) end
   RefreshPanelItem()
-  panel.tree:Open(newPath) -- (your groups again, the moved one's branch open)
+  panel.tree:Open(newPath) -- (your groups again)
+  local collapsed = {}
+  for path, isShut in pairs(shut) do collapsed[M.MovedGroupPath(path, from, newPath)] = isShut end
+  -- (the groups it landed in are open, so it's there to see)
+  for _, parent in ipairs(M.GroupsAbove(newPath)) do collapsed[parent] = nil end
+  panel.tree.collapsed = collapsed
   panel.tree:SetCurrent(panel.current or panel.selected)
   LayoutPanel()
 end
@@ -513,7 +558,7 @@ RedrawOpenPanel = function()
   if panel and PanelIsOpen() then OpenPanelTree() end
 end
 
--- "+ New group": makes a group inside `parent` (DNS when left out; it waits for the reload, like a move) and,
+-- "+ New group": makes a group inside `parent` (the top level when left out; it waits for the reload, like a move) and,
 -- when the sidebar is on an item, puts that item in it. Its eye is on, so it shows in the bags wherever it is.
 -- Says why in chat when the name won't do. Returns the new group's path, or nil.
 function M.CreateNewGroup(name, parent)
@@ -542,17 +587,44 @@ end
 
 -- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
 -- them), each with the group tree's eye and its name. A right-click on a row renames it.
+local LIST_SCROLLBAR_ROOM = 10 -- the list's right edge, for the thin scrollbar (like the group tree's)
+local ROW_TIP_GAP = 4 -- between the sidebar's edge and a row's tooltip
+
+-- Where a row's tooltip goes: off the sidebar, on the side away from the bags, level with the row, so it never
+-- covers the rows or their thin scrollbar (a tooltip at the cursor did)
+local function PlaceBesidePanel(tooltip, row)
+  tooltip:ClearAllPoints()
+  tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", ROW_TIP_GAP, 0)
+  local win = panel and panel.win
+  if not win then return end
+  local rowLeft, rowRight = tonumber(row:GetLeft()), tonumber(row:GetRight())
+  local winLeft, winRight = tonumber(win:GetLeft()), tonumber(win:GetRight())
+  if not (rowLeft and rowRight and winLeft and winRight) then return end
+  tooltip:ClearAllPoints()
+  if panel.onLeft then -- (the sidebar is on the bags' left: the tooltip goes further left)
+    tooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -(rowLeft - winLeft) - ROW_TIP_GAP, 0)
+  else
+    tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", (winRight - rowRight) + ROW_TIP_GAP, 0)
+  end
+end
+
 local function CreateSectionList(body)
   local list = CreateFrame("Frame", nil, body)
-  local rowHeight, width = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
-  list:SetWidth(width)
+  local rowHeight, listWidth = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
+  local width = listWidth - LIST_SCROLLBAR_ROOM -- (a row)
+  list:SetWidth(listWidth)
+  -- list.height = what the heading and every row need; list:SetHeight is what it's given (the player can drag
+  -- the line above it: less room, and the rows scroll)
   list.rowPool, list.height = {}, 0
   list.title = Theme.Text(list:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   list.title:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
+  list.scroll, list.child = UI.ScrollList(list, width)
+  list.scroll:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT)
+  list.scroll:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -LIST_SCROLLBAR_ROOM, 0)
   local function RowButton(index)
     local row = list.rowPool[index]
     if row then return row end
-    row = CreateFrame("Button", nil, list)
+    row = CreateFrame("Button", nil, list.child)
     row:SetSize(width, rowHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (either button renames it; the eye is its own button)
     UI.HoverFill(row)
@@ -579,7 +651,7 @@ local function CreateSectionList(body)
       list.Refresh()
     end))
     UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RoboTools Bags.\nClick its name to " ..
-      "rename it.", M)
+      "rename it.", M, nil, PlaceBesidePanel)
     list.rowPool[index] = row
     return row
   end
@@ -596,12 +668,13 @@ local function CreateSectionList(body)
       UI.PaintEye(row.toggle.icon, row.isOn)
       row.text:SetText(shown.label)
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT - (index - 1) * rowHeight)
+      row:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
       row:Show()
     end
     for index = #rows + 1, #list.rowPool do list.rowPool[index]:Hide() end
     list.height = #rows > 0 and (LIST_TITLE_HEIGHT + #rows * rowHeight) or 0
-    list:SetHeight(math.max(list.height, 1))
+    UI.SetListHeight(list.scroll, list.child, #rows * rowHeight)
+    list:SetHeight(math.max(list.givenHeight or list.height, 1))
     list:SetShown(#rows > 0)
   end
   return list
@@ -640,6 +713,14 @@ local function CreatePanel()
   panel.flash:Hide()
   panel.sectionList = CreateSectionList(body)
   panel.RefreshSectionList = panel.sectionList.Refresh
+  -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when
+  -- they get less than they need), right-click for all the rows showing again
+  panel.split = UI.SplitHandle(body, { module = M, context = "resizing the groups and the rows under them",
+    share = function() return splitSpace > 0 and (splitSpace - ListHeight()) / splitSpace or 0.5 end,
+    space = function() return splitSpace end,
+    minTop = UI.GROUP_TREE_MIN_HEIGHT, minBottom = ListLeast,
+    save = function(share) M.db.global.panelSplit = share end,
+    apply = LayoutPanel })
   panel.icon = body:CreateTexture(nil, "ARTWORK")
   panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
   panel.icon:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_EDGE)
@@ -750,10 +831,18 @@ function M.PanelChanged()
   RefreshBar() -- (the waiting moves change places with it)
 end
 
--- RoboTools Bags' window opened (win) or closed (nil)
+-- RoboTools Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
+-- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
 local function OnBagsWindow(win)
+  local wasClosed = win == nil and dockTarget ~= nil
+  if win then isReloading = false end -- (a reload the game refused doesn't keep the moves safe for ever)
   dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
+  if wasClosed and not isReloading and M.WaitingCount() > 0 then
+    local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
+    M.CancelPending()
+    M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+  end
   M.PanelChanged()
 end
 
@@ -858,9 +947,44 @@ local SAME_SPOT_SECONDS = 1
 local function TooltipOwner() return GameTooltip.GetOwner and GameTooltip:GetOwner() or nil end
 local Now = Core.Now
 
+-- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
+-- game's auto-compare setting). They hang off the normal tooltip, which is invisible under our box, so they'd
+-- float somewhere off by themselves. While the keys are held they go under a hidden frame of ours (their parent,
+-- nothing else: the game's own Show / SetAlpha calls on them then change nothing, where an alpha of ours lost to
+-- its refreshes and flashed, bundle 1b step 4). Their anchors are never touched: the game anchors the pair to
+-- each other and to the tooltip, and the one time we moved them it refused its own next placement ("anchor
+-- family connection", bundle 1 step 18). Put back under their own parent once the keys are let go.
+local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
+local compareHider -- the hidden frame
+local compareParents = {} -- name -> the parent a compare tooltip had before, while it's under the hidden frame
+
+-- (It asks the tooltip where it hangs now, never its own notes: the game puts a compare tooltip back under
+-- UIParent each time it places the pair, and a note saying "already hidden" let that one show, bundle 1c step 4.)
+local function SetCompareTooltipsHidden(hidden)
+  for _, name in ipairs(COMPARE_TOOLTIPS) do
+    local compareTooltip = _G[name]
+    if type(compareTooltip) == "table" and compareTooltip.SetParent then
+      local isUnderHider = compareHider ~= nil and compareTooltip:GetParent() == compareHider
+      if hidden and not isUnderHider then
+        if not compareHider then
+          compareHider = CreateFrame("Frame", nil, UIParent)
+          compareHider:Hide()
+        end
+        -- (the parent to give back: the game's own, not the hider, if a note of ours is still there)
+        local parent = compareTooltip:GetParent()
+        compareParents[name] = parent ~= compareHider and parent or compareParents[name] or UIParent
+        compareTooltip:SetParent(compareHider)
+      elseif not hidden and compareParents[name] then
+        if isUnderHider then compareTooltip:SetParent(compareParents[name]) end
+        compareParents[name] = nil
+      end
+    end
+  end
+end
+
 -- Turns the box's current anchor into a fixed screen spot (its bottom-left on the screen). focus.isPinned says
--- it hangs off the screen alone, not off the item or the normal tooltip: only then can the compare tooltips
--- hang off it (anything else could loop back to them, which the game refuses: "anchor family connection").
+-- it hangs off the screen alone, not off the item or the normal tooltip, so nothing the game anchors can
+-- loop back to it.
 local function PinFocus()
   local x, y = focus.GetLeft and tonumber(focus:GetLeft()), focus.GetBottom and tonumber(focus:GetBottom())
   if not (x and y) then return end
@@ -927,58 +1051,7 @@ local function ShowFocus(link, isBound)
   if lastPlacement then lastPlacement.at = Now() end
   focus:Show()
   GameTooltip:SetAlpha(0)
-  M.PlaceCompareTooltips()
-end
-
--- The game's "currently equipped" comparison tooltips (they show on gear with Shift, or always with the
--- game's auto-compare setting). They hang off the normal tooltip, which is hidden under our box and sits
--- somewhere else, so while our box is up they line up against it instead: on its side away from the item,
--- along the same edge. The game re-places them whenever the tooltip refreshes, so this runs every frame the
--- box is up.
-local COMPARE_GAP = 2
-local COMPARE_TOOLTIPS = { "ShoppingTooltip1", "ShoppingTooltip2" }
-local placingCompareTooltips = false -- (our own SetPoint calls don't re-trigger the hook below)
-local hookedCompareTooltips = {}
-
--- The game places them again on every tooltip refresh. Hooked into their own SetPoint, ours runs right after
--- the game's, in the same frame, so they never show at the game's spot (no flicker between the two).
-local function HookCompareTooltip(compareTooltip)
-  if hookedCompareTooltips[compareTooltip] or not hooksecurefunc then return end
-  hookedCompareTooltips[compareTooltip] = true
-  hooksecurefunc(compareTooltip, "SetPoint",
-    Core.Guard(M, "lining the compare tooltips up with the group box", function()
-      if not placingCompareTooltips and focus and focus:IsShown() then M.PlaceCompareTooltips() end
-    end))
-end
-
-function M.PlaceCompareTooltips()
-  -- (not pinned yet: they stay where the game put them this time; the next refresh tries again)
-  if not (focus and focus:IsShown() and focus.isPinned) then return end
-  local itemCorner = focus.corner or "BOTTOMRIGHT" -- the box's corner that sits at the item
-  local sharedEdge = itemCorner:find("TOP") and "TOP" or "BOTTOM" -- they line up along the box's top or bottom
-  local awaySide = itemCorner:find("RIGHT") and "LEFT" or "RIGHT" -- the box's side facing away from the item
-  local towardSide = awaySide == "LEFT" and "RIGHT" or "LEFT"
-  -- Each one hangs off our box only (the second one further out by the first one's width), never off the
-  -- other tooltip: the game anchors the pair to each other, so chaining ours would make a loop.
-  local distance = COMPARE_GAP -- how far out from the box the next one starts
-  placingCompareTooltips = true
-  for _, name in ipairs(COMPARE_TOOLTIPS) do
-    local compareTooltip = _G[name]
-    if type(compareTooltip) == "table" and compareTooltip.IsShown and compareTooltip:IsShown() then
-      HookCompareTooltip(compareTooltip)
-      -- (where it was, in case the game refuses the new spot: another addon may hang frames off it too)
-      local point, relativeTo, relativePoint, offsetX, offsetY = compareTooltip:GetPoint(1)
-      compareTooltip:ClearAllPoints()
-      local placed = pcall(compareTooltip.SetPoint, compareTooltip, sharedEdge .. towardSide, focus,
-        sharedEdge .. awaySide, awaySide == "LEFT" and -distance or distance, 0)
-      if not placed and point then
-        compareTooltip:ClearAllPoints()
-        pcall(compareTooltip.SetPoint, compareTooltip, point, relativeTo, relativePoint, offsetX, offsetY)
-      end
-      distance = distance + (tonumber(compareTooltip.GetWidth and compareTooltip:GetWidth()) or 0) + COMPARE_GAP
-    end
-  end
-  placingCompareTooltips = false
+  SetCompareTooltipsHidden(true)
 end
 
 function M.HideFocus()
@@ -986,6 +1059,9 @@ function M.HideFocus()
   if lastPlacement then lastPlacement.at = Now() end -- (the same item back right away goes in the same spot)
   if focus then focus:Hide() end
   if GameTooltip and GameTooltip.SetAlpha then GameTooltip:SetAlpha(1) end
+  -- (the game's refreshes drop the box for a moment with the keys still held: the compare tooltips wait for the
+  -- keys to be let go, so they don't flash in between)
+  if not KeysHeld() then SetCompareTooltipsHidden(false) end
 end
 
 function M.IsFocusShown()
@@ -1033,7 +1109,7 @@ local function FocusOnUpdate()
     if GameTooltip.RefreshData then GameTooltip:RefreshData() end
   else
     if GameTooltip.GetAlpha and (tonumber(GameTooltip:GetAlpha()) or 0) > 0 then GameTooltip:SetAlpha(0) end
-    M.PlaceCompareTooltips()
+    SetCompareTooltipsHidden(true)
   end
 end
 M.FocusOnUpdate = FocusOnUpdate
@@ -1046,8 +1122,9 @@ end
 
 -- A modifier key went down or up: only act when that changed whether the keys are held
 local function OnModifierChanged()
-  if not (GameTooltip and GameTooltip:IsShown()) then return end
   local keysHeld = KeysHeld()
+  if not keysHeld then SetCompareTooltipsHidden(false) end -- (let go: the compare tooltips are the game's again)
+  if not (GameTooltip and GameTooltip:IsShown()) then return end
   if keysHeld == (focusLink ~= nil) then return end -- (the box is up exactly while the keys are held)
   if not keysHeld then M.HideFocus() end
   -- Re-run the tooltip: with the keys held we take over, without them the normal tooltip comes back
@@ -1068,7 +1145,7 @@ function M.EnableUI()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
   -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
-    isOnLeft = OpensOnLeft, module = M })
+    isOnLeft = OpensOnLeft, minHeight = PANEL_MIN_HEIGHT, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))
@@ -1090,6 +1167,16 @@ function M.EnableUI()
     end)
     GameTooltip:HookScript("OnShow", keepHidden)
     GameTooltip:HookScript("OnUpdate", keepHidden)
+    -- (the compare tooltips the same way, by their OnShow only: it never touches their anchors)
+    local keepCompareHidden = Core.Guard(M, "keeping the compare tooltips hidden", function()
+      if KeysHeld() and focusLink then SetCompareTooltipsHidden(true) end
+    end)
+    for _, name in ipairs(COMPARE_TOOLTIPS) do
+      local compareTooltip = _G[name]
+      if type(compareTooltip) == "table" and compareTooltip.HookScript then
+        compareTooltip:HookScript("OnShow", keepCompareHidden)
+      end
+    end
   end
   M:RegisterEvent("MODIFIER_STATE_CHANGED", OnModifierChanged, "switching the item tooltip for its keys")
 end
