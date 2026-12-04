@@ -42,6 +42,7 @@ local DROPDOWN_WIDTH = 120 -- unless opts.width says otherwise
 local DROPDOWN_ROW_HEIGHT = SIZE.button
 local DROPDOWN_MAX_HEIGHT = 400
 local MENU_EDGE = 4 -- a dropdown menu's edge to its rows
+UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- (the right-click menu, UI/Menu.lua, uses both)
 local MENU_SCROLL_ROOM = 10 -- a scrolling list's rows stop this far short of its right edge, for the thin bar
 
 -- opts.items as { { key, label }, ... }: a plain name is its own key
@@ -173,76 +174,7 @@ function UI.Dropdown(parent, opts)
   return dropdown
 end
 
--- A small menu at the cursor (a right-click menu): one row per entry, in the dropdown's look. entries =
--- { { label = "Open in Flag Editor", onPick = fn() }, ... }. owner = the frame it came from (a press on it doesn't
--- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
--- click elsewhere, Esc or the owner hiding (its window closing) closes it.
-local menu -- the one menu every caller shares (made on first use)
-local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
-local function CloseWithOwner(owner) -- (hooked once per owner)
-  if owner.menuCloseHooked or not owner.HookScript then return end
-  owner.menuCloseHooked = true
-  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then menu:Hide() end end)
-end
-
-local function MenuRow(index)
-  local row = menu.rows[index]
-  if row then return row end
-  row = CreateFrame("Button", nil, menu)
-  row:SetHeight(DROPDOWN_ROW_HEIGHT)
-  row:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT)
-  row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE, -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT)
-  UI.HoverFill(row)
-  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
-  row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-  row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
-  row.text:SetJustifyH("LEFT")
-  row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
-  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-  row:SetScript("OnClick", function(self)
-    menu:Hide()
-    Core.SafeCall(menu.module, menu.context, self.onPick)
-  end)
-  menu.rows[index] = row
-  return row
-end
-
----@param owner Frame
----@param entries table[] { label = string, onPick = fun() }
----@param module RoboTools.Module|nil
----@param context string|nil
-function UI.OpenMenu(owner, entries, module, context)
-  if not menu then
-    menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
-    UI.CloseOnEscape(MENU_NAME)
-    menu:SetFrameStrata("FULLSCREEN_DIALOG")
-    menu:SetClampedToScreen(true)
-    menu:EnableMouse(true)
-    menu:Hide()
-    menu.rows = {}
-    UI.MenuBox(menu)
-    UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
-    UI.menu = menu -- (the shared menu frame, for tests)
-  end
-  menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
-  CloseWithOwner(owner)
-  menu:SetSize(MENU_ROW_WIDTH + 2 * MENU_EDGE, #entries * DROPDOWN_ROW_HEIGHT + 2 * MENU_EDGE)
-  for index, entry in ipairs(entries) do
-    local row = MenuRow(index)
-    row.onPick = entry.onPick
-    row.text:SetText(entry.label)
-    row:Show()
-  end
-  for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
-  local cursorX, cursorY = 0, 0
-  if GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
-  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-  menu:ClearAllPoints()
-  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
-  menu:Hide() -- (a menu already open elsewhere: shown again below, so its click-away check restarts)
-  menu:Show()
-end
+-- (The right-click menu, UI.OpenMenu, is in UI/Menu.lua.)
 
 -- ============================================================================
 -- Inputs for settings: a text box, a checkbox and a slider, flat in the theme's colors like the buttons
