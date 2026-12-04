@@ -356,10 +356,12 @@ end
 -- Start up
 -- ============================================================================
 
-ns.Suite.AddCommand("logic", M, "RT Item Flags: open the Flag Editor (\"logic <flag>\" opens on that flag)",
-  function(rest)
-    M.Open(Lang.Trim(rest or ""):lower())
-  end)
+local function OpenFlagEditor(rest)
+  M.Open(Lang.Trim(rest or ""):lower())
+end
+ns.Suite.AddCommand("flags", M, "RT Item Flags: open the Flag Editor (\"flags <flag>\" opens on that flag)",
+  OpenFlagEditor)
+ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
 -- The source a flag key ("ah") is read by in TSM, for opening the window on it
 function M.FlagSource(flagKey)

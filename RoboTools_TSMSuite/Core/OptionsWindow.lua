@@ -67,14 +67,14 @@ local function BuildTabs()
   if win.tabBar then win.tabBar:Hide() end
   local tabs = {}
   for index, page in ipairs(Options.windowPages) do
-    tabs[index] = { key = index, label = page.opts.shortTitle or page.outer.name }
+    tabs[index] = { key = index, label = page.opts.shortTitle or page.outer.name, heading = page.listHeading }
   end
   win.tabBar = UI.TabBar(win, tabs, function(index)
     local page = Options.windowPages[index]
     if page then ShowPage(page) end
   end, nil, true)
-  -- (centered up and down in the list's box, so it stays in the middle whatever height the window is)
-  win.tabBar:SetPoint("LEFT", win.pageList, "LEFT", LIST_PAD, 0)
+  -- (at the top of the list's box)
+  win.tabBar:SetPoint("TOPLEFT", win.pageList, "TOPLEFT", LIST_PAD, -LIST_PAD)
   win.tabBar:SetWidth(PAGE_LIST_WIDTH)
   win.tabCount = #Options.windowPages
 end
@@ -176,16 +176,16 @@ function Options.RegisterLink(name)
   frame.name = name
   Options.linkPage = frame
   local text = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight"), "text")
-  text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, -16)
+  text:SetPoint("BOTTOM", frame, "CENTER", 0, 6) -- (the text and the button sit in the middle of the page)
   text:SetWidth(LINK_TEXT_WIDTH)
-  text:SetJustifyH("LEFT")
+  text:SetJustifyH("CENTER")
   text:SetText("The settings have their own window.")
   -- (the game's own red button: this page sits in the game's settings window, where our look would stand out.
   -- The only stock Blizzard widget in the Suite; test_layout allows it in this file alone)
   local button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
   button:SetSize(LINK_BUTTON_WIDTH, SIZE.button)
   button:SetText("Open RoboTools settings")
-  button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+  button:SetPoint("TOP", frame, "CENTER", 0, -6)
   button:SetScript("OnClick", Core.Guard(nil, "opening the RoboTools settings", OpenFromLink))
   frame.button = button
   if Settings and Settings.RegisterCanvasLayoutCategory then

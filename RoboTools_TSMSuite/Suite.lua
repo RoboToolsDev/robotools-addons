@@ -487,7 +487,7 @@ local function AfterModules()
     if IsOptional(M) and not M.enabled then CreateOffPage(M) end
   end
   -- Every page is made: under RoboTools: TSM Enhancement Suite, Profiles first, then the modules a-z
-  Options.RegisterChildren(function(page) return page == S.profilesPage end)
+  Options.RegisterChildren(function(page) return page == S.profilesPage end, "Module Options")
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
   elseif S.db.global.setupReopen then
