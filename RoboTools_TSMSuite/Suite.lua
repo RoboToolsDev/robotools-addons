@@ -55,8 +55,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.setupSkipped[step key] = true: that setup step was skipped
 --   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
---   global.held[base item string] = { from = the TSM group it was in, or false }: the RT Hold Item list
---     (Core.Hold). A new key with a default needs no schema bump.
+--   global.dns[base item string] = true: the DNS flag's list (Core.DoNotSell). A new key with a default needs no
+--     schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 5 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -97,7 +97,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, held = {} },
+      windowSizes = {}, setupSkipped = {}, dns = {} },
     profile = {},
   },
 })
@@ -105,8 +105,8 @@ ns.Suite = S
 Core.SetProfileOwner(S)
 S.WELCOME_DELAY = WELCOME_DELAY
 
--- The RT Hold Item list (Core.Hold) is saved here, account-wide
-Core.Hold.UseStore(function() return S.db and S.db.global.held end)
+-- The DNS flag's list (Core.DoNotSell) is saved here, account-wide
+Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end

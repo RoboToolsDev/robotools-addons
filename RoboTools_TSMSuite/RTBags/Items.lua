@@ -45,18 +45,18 @@ M.couldDisenchant = true
 -- The core's verdict for an item (Core.Verdict), asked once per item per arrange (item.verdict): what the flags
 -- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
 -- soulbound; a soulbound DE item on a character without Enchanting to Vendor), and whether it's something you
--- keep (a DNS or Equipment group, an equipment set). A kept item never shows under a flag, even while its
--- own section is turned off.
+-- keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its own section is
+-- turned off.
 local function VerdictOf(item)
   if not item.verdict then
     item.verdict = Core.Verdict.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
-      inSet = item.inSet, group = item.group or false })
+      inSet = item.inSet })
   end
   return item.verdict
 end
 
 local function Matches(section, item)
-  if section.hold then return Core.Hold.IsHeld(item.itemString) end -- (RT Hold Item: nothing else can match it)
+  if section.dnsFlag then return Core.DoNotSell.IsDNS(item.itemString) end
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end

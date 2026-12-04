@@ -20,7 +20,7 @@ Core\TSM\Inventory.lua
 Core\Item.lua
 Core\GroupRefs.lua
 Core\Catalog.lua
-Core\Hold.lua
+Core\DoNotSell.lua
 Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
@@ -53,7 +53,7 @@ RTTooltip\Tooltip.lua
 RTTooltip\ShowKeys.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
-RTGroupPicker\Hold.lua
+RTGroupPicker\DoNotSell.lua
 RTGroupPicker\Picker.lua
 RTGroupPicker\SectionList.lua
 RTGroupPicker\Sidebar.lua
