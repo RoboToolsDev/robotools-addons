@@ -11,9 +11,17 @@ Core.Config = Config
 -- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
 Config.TITLE = "RoboTools TSM Suite"
 
--- The guide's TSM custom sources (Quick Setup adds them): each gives 1 for an item to post on the AH, mail to
--- the disenchanter, or vendor. Group Mail Fix, RoboTools Bags and Price Tooltip all read them from here.
+-- The RoboTools flags: TSM custom sources (Quick Setup adds them) that each give a value above 0 for an item to
+-- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: every
+-- module asks Core.TSM (TSM.Flags, TSM.FlagSource), which also knows the names below.
 Config.SOURCES = {
+  ah = "rtauction",
+  de = "rtdisenchant",
+  vendor = "rtvendor",
+}
+-- What the flags were called before they were renamed. A TSM setup from then only has these, so Core.TSM reads
+-- a flag by its old name while TSM doesn't have the new one.
+Config.OLD_SOURCES = {
   ah = "zpostaucnow",
   de = "zdenow",
   vendor = "zvendornow",
@@ -41,7 +49,7 @@ Config.EQUIPMENT_GROUP = "Equipment"
 Config.PICKER_KEYS = "Ctrl+Alt"
 
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
-Config.PANEL_OPACITY = 0.75
+Config.PANEL_OPACITY = 0.9
 
 -- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
 -- to type, and less important details

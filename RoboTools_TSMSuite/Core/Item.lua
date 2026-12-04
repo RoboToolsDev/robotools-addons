@@ -53,6 +53,20 @@ function Item.Icon(item)
   if GetItemIcon then return GetItemIcon(item) end
 end
 
+-- The link of the item on the cursor (picked up from a bag, held for a drop), or nil when it holds no item
+---@return string|nil
+function Item.CursorLink()
+  if not GetCursorInfo then return nil end
+  -- (for an item the game gives: "item", its ID, its link)
+  local kind, _, link = GetCursorInfo()
+  return kind == "item" and type(link) == "string" and link or nil
+end
+
+-- Puts what's on the cursor back where it came from (an item goes back to its bag slot)
+function Item.ClearCursor()
+  if ClearCursor then ClearCursor() end
+end
+
 -- The link of the item a tooltip is showing, or nil
 ---@param tooltip GameTooltip
 ---@return string|nil
@@ -207,3 +221,69 @@ function Item.ChatLimits()
   end
   return visible, raw
 end
+
+-- ============================================================================
+-- Equipment sets (the character panel's Equipment Manager): an item in one counts as Equipment everywhere in
+-- the Suite, whether or not it's in a TSM group (the bags, the Group Picker, Group Mail Fix, the verdict).
+-- ============================================================================
+
+-- What a set's item locations hold besides real places (-1 = an empty slot, 0 = a slot the set ignores, 1 =
+-- a slot the set leaves alone)
+local NOT_AN_ITEM = { [-1] = true, [0] = true, [1] = true }
+local setItemIDs -- { [item ID] = true } for every item in a set, worked out once until the sets change
+
+-- The bag slots holding an item from one of your equipment sets (in your bags, not the bank or worn):
+-- { [bag] = { [slot] = true } }
+---@return table<number, table<number, boolean>>
+function Item.EquipmentSetSlots()
+  local setSlots = {}
+  local equipmentSets = C_EquipmentSet
+  if not (equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemLocations) then
+    return setSlots
+  end
+  for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
+    for _, location in pairs(equipmentSets.GetItemLocations(setID) or {}) do
+      if type(location) == "number" and not NOT_AN_ITEM[location] then
+        -- The game packs where the item is into that one number; its own helpers unpack it
+        local inBags, slot, bag
+        if EquipmentManager_GetLocationData then
+          local where = EquipmentManager_GetLocationData(location)
+          if type(where) == "table" then inBags, slot, bag = where.isBags, where.slot, where.bag end
+        elseif EquipmentManager_UnpackLocation then
+          local _, _, isInBags, _, itsSlot, itsBag = EquipmentManager_UnpackLocation(location)
+          inBags, slot, bag = isInBags, itsSlot, itsBag -- (the returns: player, bank, bags, void storage, slot, bag)
+        end
+        if inBags and bag and slot then
+          setSlots[bag] = setSlots[bag] or {}
+          setSlots[bag][slot] = true
+        end
+      end
+    end
+  end
+  return setSlots
+end
+
+-- Whether an item (its ID) is in one of your equipment sets. By item, not by bag slot: where only the slot
+-- will do (two of the same ring, one in a set), use Item.EquipmentSetSlots.
+---@param itemID number|nil
+---@return boolean
+function Item.IsInEquipmentSet(itemID)
+  itemID = tonumber(itemID)
+  if not itemID then return false end
+  if not setItemIDs then
+    setItemIDs = {}
+    local equipmentSets = C_EquipmentSet
+    if equipmentSets and equipmentSets.GetEquipmentSetIDs and equipmentSets.GetItemIDs then
+      for _, setID in ipairs(equipmentSets.GetEquipmentSetIDs() or {}) do
+        for _, id in pairs(equipmentSets.GetItemIDs(setID) or {}) do
+          if type(id) == "number" and id > 0 then setItemIDs[id] = true end
+        end
+      end
+    end
+  end
+  return setItemIDs[itemID] == true
+end
+
+-- (a set saved, changed or deleted: worked out again the next time it's asked)
+Core.RegisterEvent(Item, "EQUIPMENT_SETS_CHANGED", function() setItemIDs = nil end,
+  "noting your equipment sets changed")

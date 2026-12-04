@@ -11,7 +11,7 @@ local page
 -- Status (/robotools status, minimap right-click)
 -- ============================================================================
 
--- "zdenow" or "zdenow (missing)", for chat
+-- "rtdisenchant" or "rtdisenchant (missing)", for chat
 local function FlagText(kind)
   local flag = M.GetFlag(kind)
   if M.CheckFlag(flag) then return flag end
@@ -130,7 +130,7 @@ function M.CreateOptions()
   M.optionsPage = page
 
   -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
-  local profileLine = page:Text(page.title, "", "GameFontNormal", -8)
+  local profileLine = page:Text(page.title, "", "header", -8)
   page:Loader(function()
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
@@ -143,7 +143,7 @@ function M.CreateOptions()
     "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
   -- First-time setup line, right under the description so a new user sees it first
-  local setupBanner = page:Text(description, "", "GameFontNormal", -8)
+  local setupBanner = page:Text(description, "", "header", -8)
   page:Loader(function()
     setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
@@ -176,8 +176,8 @@ function M.CreateOptions()
     function(skip) M.db.profile.skipUngrouped = skip end, nil,
     "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.")
 
-  -- The TSM flags, found on their own (Quick Setup adds them for a new player)
-  anchor = page:Header(anchor, "TSM flags")
+  -- The RoboTools flags, found on their own (Quick Setup adds them for a new player)
+  anchor = page:Header(anchor, "RoboTools flags")
   for _, kind in ipairs(KINDS) do
     anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,
       FlagTip(kind, "mail to your " .. kind.role))

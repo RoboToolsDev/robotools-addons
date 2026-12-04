@@ -149,17 +149,22 @@ local function OpenOptions()
   if S.page then S.page:Open() end
 end
 
--- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" empties it
+-- The error log as copyable text (Core/Errors.lua); "/robotools errors clear" and "/robotools clearlog" empty it
+local function ClearErrorLog()
+  Core.Errors.Clear()
+  S:Print("Error log cleared.")
+end
+
 local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() == "clear" then
-    Core.Errors.Clear()
-    S:Print("Error log cleared.")
+    ClearErrorLog()
     return
   end
   UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
 end
-S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools errors clear empties it)",
+S.AddCommand("errors", S, "show the error log to copy into a bug report (/robotools clearlog empties it)",
   OpenErrorLog)
+S.AddCommand("clearlog", S, "empty the error log (same as /robotools errors clear)", ClearErrorLog)
 
 -- "/robotools <name> <rest>" runs that command with `rest`; "/robotools dev <name> <rest>" a troubleshooting one
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
@@ -294,12 +299,11 @@ Options.EnableRow = function(page)
   local M = page.M
   if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
-  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_SIZE)
-  local checkbox = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  checkbox:SetSize(Options.CHECKBOX_SIZE, Options.CHECKBOX_SIZE)
-  checkbox:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
-  local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
+  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_ROW)
+  local checkbox = UI.Checkbox(row)
+  checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
+  local text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
   page.enableRow = row
   checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
@@ -316,7 +320,7 @@ local function CreateOptions()
   -- shows which copy this is; otherwise the usual name
   local tocTitle = Core.Meta("Title")
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
-  local page = Options.NewPage(S, { title = name })
+  local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
@@ -339,7 +343,7 @@ local function CreateOptions()
       local button = Options.SmallButton(page.panel, step.label, 300)
       button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
       button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
-      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight") -- "Done" / "To do"
+      local mark = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text") -- "Done" / "To do"
       mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
       stepRows[#stepRows + 1] = { step = step, button = button, mark = mark }
       anchor = button
@@ -386,7 +390,7 @@ local function CreateOptions()
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() OpenErrorLog() end))
-  local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
@@ -430,7 +434,7 @@ end
 local function CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page })
   M.offPage = page
-  local note = page:Text(page.title, "", "GameFontNormal", -12)
+  local note = page:Text(page.title, "", "header", -12)
   page:EnableUnder(note)
   page:Loader(function() note:SetText(OffMessage(M) or "") end)
   page:Register()
@@ -528,20 +532,17 @@ function S.MarkSetup()
   if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
 end
 
--- A new install's first login: one popup offering to set things up (never again, whatever they pick).
--- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
+-- A new install's first login: one popup offering to set things up (never again, whatever they pick); Set up
+-- opens our own settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end
+-- (no popup in the middle of a fight).
 UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
   "quick questions, then you're done.", OpenOptions,
-  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true })
 
--- After a setup step's reload: the settings open again, on the next step (once; after combat if needed)
+-- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
+-- in combat)
 function S.ResumeSetup()
   if not S.db.global.setupReopen then return end
-  if InCombatLockdown() then
-    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.ResumeSetup, "going on with the setup after combat")
-    return
-  end
-  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
   S.db.global.setupReopen = nil
   if S.db.global.setupDone == false then OpenOptions() end
 end

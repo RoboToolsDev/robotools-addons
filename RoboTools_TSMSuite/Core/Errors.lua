@@ -141,7 +141,11 @@ function Core.SafeCall(owner, context, fn, ...)
     local count = Errors.Record(owner, context, err, Stack())
     if count <= MAX_FORWARD and geterrorhandler then
       local handler = geterrorhandler()
-      if handler then pcall(handler, err) end -- BugSack / BugGrabber / Blizzard's popup
+      if handler then
+        Errors.forwarding = true -- (so the game's error window, heard below, doesn't count it a second time)
+        pcall(handler, err) -- BugSack / BugGrabber / Blizzard's popup
+        Errors.forwarding = false
+      end
     end
     return err
   end) }
@@ -250,6 +254,53 @@ for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
 end
 
 -- ============================================================================
+-- Errors raised outside our own capture: in the game's or another addon's code, sometimes set off by something
+-- we did, so they never reach Core.SafeCall. The game hands every Lua error to its error window
+-- (ScriptErrorsFrame), and we listen there. One that names our files goes into the saved log like any other.
+-- The rest are kept for this session only (the last MAX_OUTSIDE, repeats counted), so a popup that closed too
+-- fast can still be read and copied: the report lists them under the Suite's own.
+-- With BugSack / BugGrabber installed the game's window never hears about errors; those addons keep them.
+-- ============================================================================
+
+local MAX_OUTSIDE = 10 -- errors from outside the Suite kept for the session
+local OUR_FILES = "RoboTools_TSMSuite" -- our folder's name, in every path of ours an error or its stack names
+local outside = {} -- newest first: { time, message, stack, count }
+
+local function OnGameError(_, message)
+  if Errors.forwarding then return end -- (one of ours, already logged, on its way to the game's window)
+  message = tostring(message or "?")
+  local stack = debugstack and debugstack(3, 12, 4) or ""
+  if message:find(OUR_FILES, 1, true) or stack:find(OUR_FILES, 1, true) then
+    Errors.Record(nil, "running code its own error capture doesn't cover", message, stack)
+    return
+  end
+  for _, entry in ipairs(outside) do
+    if entry.message == message then
+      entry.count, entry.time = entry.count + 1, Timestamp()
+      return
+    end
+  end
+  table.insert(outside, 1, { time = Timestamp(), message = message, stack = stack, count = 1 })
+  while #outside > MAX_OUTSIDE do table.remove(outside) end
+end
+
+-- Starts listening to the game's error window. Called once at login (the window is the game's own; nothing of
+-- it is changed: the listener only runs after it).
+function Errors.WatchGameErrors()
+  if Errors.watching or not hooksecurefunc then return end
+  if type(ScriptErrorsFrame) ~= "table" or type(ScriptErrorsFrame.OnError) ~= "function" then return end
+  Errors.watching = true
+  -- (pcall: nothing may throw inside the game's own error handling)
+  hooksecurefunc(ScriptErrorsFrame, "OnError", function(...) pcall(OnGameError, ...) end)
+end
+
+-- This session's errors from outside the Suite, newest first
+---@return table[] entries { time, message, stack, count }
+function Errors.Outside()
+  return outside
+end
+
+-- ============================================================================
 -- The report (/robotools errors): plain text to copy into a bug report
 -- ============================================================================
 
@@ -272,7 +323,7 @@ end
 function Errors.Clear()
   local log = Log()
   if log then for index = #log, 1, -1 do log[index] = nil end end
-  pending, seen = {}, {}
+  pending, seen, outside = {}, {}, {}
 end
 
 ---@return string report plain text, one error after another
@@ -309,5 +360,20 @@ function Errors.Report()
   end
   Section("This session", thisSession)
   Section("Earlier", earlier)
+  -- Errors the game showed that don't name the Suite's files: listed so a popup that closed can still be read
+  if #outside > 0 then
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("== Other errors this session (%d, not from %s: another addon or the game) =="):format(
+      #outside, Core.Config.TITLE)
+    for _, entry in ipairs(outside) do
+      lines[#lines + 1] = ""
+      lines[#lines + 1] = ("%s%s"):format(entry.time, entry.count > 1 and ("  x" .. entry.count) or "")
+      lines[#lines + 1] = "Error: " .. entry.message
+      if entry.stack ~= "" then
+        lines[#lines + 1] = "Stack:"
+        for line in entry.stack:gmatch("[^\n]+") do lines[#lines + 1] = "  " .. line end
+      end
+    end
+  end
   return table.concat(lines, "\n")
 end

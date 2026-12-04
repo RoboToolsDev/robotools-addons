@@ -52,11 +52,6 @@ local function IsBoE(link)
   return getItemInfo ~= nil and select(BIND_TYPE_RETURN, getItemInfo(link)) == BIND_ON_EQUIP
 end
 
-local function IsFlagged(itemString, flag)
-  local value = TSM.PriceValue(flag, itemString)
-  return value ~= nil and value >= 1
-end
-
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
 --   moves[itemString] = "ah" / "de"  a held-back item (Ungrouped / Do Not Mail) moved into that tab with +
@@ -78,10 +73,12 @@ end
 --     marks it), kinds = { "AH", ... } (their labels), why, group, boe }
 --   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
---   flags), "dnm" (group = the Do Not Mail group it matched) or "ungrouped".
+--   flags), "set" (it's in one of your equipment sets), "dnm" (group = the Do Not Mail group it matched) or
+--   "ungrouped".
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, flags, profile = {}, {}, {}, M.db.profile
+  local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set still mails)
   for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
   local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
@@ -94,8 +91,8 @@ function M.Scan()
           if not locked then
             -- What the flags say, then the core's rule (Core.Item.Suggestions): a DE flag on something that
             -- can't be disenchanted (an enchanting mat) means the AH tab, the Banker's
-            local raw = { vendor = vendorFlag ~= "" and IsFlagged(itemString, vendorFlag) }
-            for _, kind in ipairs(M.KINDS) do raw[kind.key] = IsFlagged(itemString, flags[kind.key]) end
+            local raw = { vendor = vendorFlag ~= "" and TSM.IsFlagged(vendorFlag, itemString) }
+            for _, kind in ipairs(M.KINDS) do raw[kind.key] = TSM.IsFlagged(flags[kind.key], itemString) end
             local says = Item.Suggestions(raw, itemString, false) -- (bound items never get here)
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
@@ -109,6 +106,8 @@ function M.Scan()
               local why, group
               if toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
+              elseif setSlots[bag] and setSlots[bag][slot] then
+                why = "set" -- in one of your equipment sets: Equipment, kept like DNS (unless moved with +)
               else -- group rules only checked for flagged items
                 local passes, reason, matchedGroup = PassesGroupRules(itemString, profile)
                 if not passes then why, group = reason, matchedGroup end
@@ -126,9 +125,10 @@ end
 
 -- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
 --   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
---   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, dnm = {...}, vendor = {...} }
+--   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, set = {...}, dnm = {...},
+--   vendor = {...} }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, dnm = {}, vendor = {} } }
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, dnm = {}, vendor = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
@@ -208,7 +208,8 @@ function M.SendBatch(kind)
   if M.pending then return end
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("No %s set in profile \"%s\". /robotools opt to set one."):format(kind.role, M.db:GetProfileName()))
+    M:Print(("No %s set in profile \"%s\". Use the gear on the mailbox panel to set one."):format(
+      kind.role, M.db:GetProfileName()))
     return
   end
   if alt:lower() == Core.PlayerFullName():lower() then

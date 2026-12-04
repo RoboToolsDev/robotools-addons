@@ -10,7 +10,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.PriceTooltip, ns.Suite
-local Options, UI = Core.Options, Core.UI
+local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
 local ROW_WIDTH = 560 -- a row in either list
@@ -259,10 +259,8 @@ local function LineRow(index)
   end))
   row.action = action
 
-  local label = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-  label:SetSize(170, 20)
+  local label = UI.TextBox(row, 170, 20)
   label:SetPoint("LEFT", action, "RIGHT", 10, 0)
-  label:SetAutoFocus(false)
   label:SetScript("OnTextChanged", Core.Guard(M, "renaming a tooltip line", function(box, typedByPlayer)
     if not typedByPlayer then return end
     row.line.label = strtrim(box:GetText() or "")
@@ -272,7 +270,7 @@ local function LineRow(index)
   label:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   row.label = label
 
-  local sourceText = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local sourceText = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   sourceText:SetPoint("LEFT", label, "RIGHT", 10, 0)
   sourceText:SetWidth(130)
   sourceText:SetJustifyH("LEFT")
@@ -344,10 +342,10 @@ local function SourceRow(index)
     Refresh()
   end))
   row.action = action
-  local name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local name = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   name:SetPoint("LEFT", action, "RIGHT", 10, 0)
   row.name = name
-  local description = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local description = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   description:SetPoint("LEFT", name, "RIGHT", 10, 0)
   description:SetWidth(340)
   description:SetJustifyH("LEFT")
@@ -434,7 +432,7 @@ function Refresh()
   end
 
   editor:SetHeight(-y)
-  page.panel:SetHeight(EDITOR_TOP - y + PAGE_BOTTOM_MARGIN)
+  UI.SetListHeight(page.scroll, page.panel, EDITOR_TOP - y + PAGE_BOTTOM_MARGIN)
   page:Relayout() -- (the section boxes follow the lines)
   Changed()
 end
@@ -478,10 +476,8 @@ function M.CreateOptions()
 
   -- Heading: text + color
   local headingLabel = page:Header(anchor, "Heading", -62) -- (-62: below the Show dropdown)
-  local headingBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-  headingBox:SetSize(200, 20)
-  headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 6, -8)
-  headingBox:SetAutoFocus(false)
+  local headingBox = UI.TextBox(panel, 200)
+  headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
   headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
     if not typedByPlayer then return end
     draft.heading = strtrim(box:GetText() or "")
@@ -505,7 +501,7 @@ function M.CreateOptions()
   -- (-44: below the heading's box)
   editor:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -44 - Options.SECTION_SPACE)
   M.editor = editor
-  local linesHeader = editor:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  local linesHeader = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "header")
   linesHeader:SetPoint("TOPLEFT", 0, 0)
   linesHeader:SetText("Your lines")
   page:AddSection(linesHeader)
@@ -522,32 +518,27 @@ function M.CreateOptions()
     Changed()
   end
   M.resetButton = resetButton
-  editor.empty = editor:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
-  editor.addHeader = editor:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  editor.addHeader = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "header")
   editor.addHeader:SetText("Add sources")
   page:AddSection(editor.addHeader)
-  local searchBox = CreateFrame("EditBox", nil, editor, "InputBoxTemplate")
-  searchBox:SetSize(200, 20)
+  local searchBox = UI.SearchBox(editor, { hint = "Search", module = M, context = "searching TSM sources",
+    onChange = function(text)
+      filter = strtrim(text):lower()
+      if draft then Refresh() end
+    end })
+  searchBox:SetWidth(200)
   searchBox:SetPoint("LEFT", editor.addHeader, "RIGHT", 16, 0)
-  searchBox:SetAutoFocus(false)
-  local searchHint = searchBox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  searchHint:SetPoint("LEFT", 4, 0)
-  searchHint:SetText("Search")
-  searchBox:SetScript("OnTextChanged", Core.Guard(M, "searching TSM sources", function(box)
-    local text = strtrim(box:GetText() or "")
-    searchHint:SetShown(text == "")
-    filter = text:lower()
-    if draft then Refresh() end
-  end))
-  searchBox:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
   searchBox:SetScript("OnEscapePressed", function(box)
-    box:SetText("")
+    box:SetSearch("")
+    filter = ""
+    if draft then Refresh() end
     box:ClearFocus()
   end)
   M.searchBox = searchBox
-  editor.noSources = editor:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  editor.noSources = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")
   CreateDragFrames()
   M.dragFrame = dragFrame

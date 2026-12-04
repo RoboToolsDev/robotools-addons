@@ -1,4 +1,5 @@
--- RoboToolsCore, front end: options pages (Options > AddOns) and the Ace3-style profile section.
+-- RoboToolsCore, front end: options pages (shown in the settings window, Core/OptionsWindow.lua) and the
+-- Ace3-style profile section.
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
@@ -7,12 +8,11 @@
 -- How a page is built: Options.NewPage(M) makes it, then each widget call (page:Header, page:CheckRow,
 -- page:EditRow, ...) takes the thing to sit under (`anchor`) and returns the next anchor, so a page reads top to
 -- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
--- A page with opts.parent shows as a child (+) under that page in the AddOns list.
+-- A page with opts.parent is a tab after the first page's. opts.shortTitle = a shorter name for its tab.
 
 local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
-local ADDON_NAME = Core.ADDON_NAME
 
 local Options = {}
 Core.Options = Options
@@ -21,25 +21,24 @@ Core.Options = Options
 
 ---@class RoboTools.Page
 ---@field M RoboTools.Module the module whose page it is
----@field outer Frame what the game's settings show
+---@field outer Frame what the settings window shows for this page
 ---@field panel Frame the scrolling panel everything sits on
 ---@field rows table[] every row with a Load()
 ---@field opts table what Options.NewPage was given
 local Page = {}
 Page.__index = Page
 
--- Settings-page colors, by role. These pages are built on Blizzard's widgets (a TSM-styled settings window
--- is planned), so they use Blizzard's palette, kept here once for every page: when that window lands, point
--- these at Core.Theme and every page follows.
+-- Settings-page colors, by role: each names a Core.Theme color, so every page follows the player's TSM theme
+-- (and Theme.Refresh repaints it). Kept here once for every page; pages ask Options.RGB / Options.Code.
 Options.COLORS = {
-  key = { 1, 0.82, 0 },    -- gold: headers, the word to notice, drop markers
-  value = { 1, 1, 1 },     -- white: values, hovered handles
-  dim = { 0.6, 0.6, 0.6 }, -- grey: less important, turned off
-  good = { 0.4, 1, 0.4 },  -- green: OK, done
-  warn = { 1, 0.69, 0.13 }, -- orange: check this
-  bad = { 1, 0.4, 0.4 },   -- red: a problem
-  section = { 0, 0, 0 },   -- a section box's fill (see SECTION.fillAlpha)
-  sectionEdge = { 0.45, 0.45, 0.45 }, -- its outline
+  key = "accent",       -- gold: headers, the word to notice, drop markers
+  value = "text",       -- white: values, hovered handles
+  dim = "textDim",      -- grey: less important, turned off
+  good = "positive",    -- green: OK, done
+  warn = "warning",     -- amber: check this
+  bad = "negative",     -- red: a problem
+  section = "box",      -- a section box's fill (see SECTION.fillAlpha)
+  sectionEdge = "border", -- its outline
 }
 
 -- Section boxes: every Page:Header starts a section, drawn as a box around the header and what's under it
@@ -50,7 +49,7 @@ local SECTION = {
   side = 6,         -- box edge to the page's left and right
   space = 14,       -- extra room a header leaves above itself for the two box edges
   line = 1,         -- outline thickness
-  fillAlpha = 0.25,
+  fillAlpha = 0.6,
   edgeAlpha = 0.6,
 }
 
@@ -68,15 +67,14 @@ local GROUP = {
 ---@param role string an Options.COLORS key
 ---@return number r, number g, number b
 function Options.RGB(role)
-  local color = Options.COLORS[role]
-  return color[1], color[2], color[3]
+  return Core.Theme.RGB(Options.COLORS[role])
 end
 
 -- "|cffRRGGBB" for a role, to color part of a line; close it with "|r"
 ---@param role string an Options.COLORS key
 ---@return string
 function Options.Code(role)
-  return Core.Theme.HexCode(Options.RGB(role))
+  return Core.Theme.Code(Options.COLORS[role])
 end
 
 -- Every save / click on a page runs through Core.SafeCall, named for the page's module
@@ -122,14 +120,13 @@ end
 local BUTTON_HEIGHT = 22 -- a settings-page button
 local SWATCH_SIZE = 18 -- a color square
 
--- A settings-page button (the game's own look, like the rest of the page)
+-- A settings-page button: the core's flat button, with its text
 ---@param parent Frame
 ---@param text string
 ---@param width number
 ---@return Button
 function Options.SmallButton(parent, text, width)
-  local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  button:SetSize(width, BUTTON_HEIGHT)
+  local button = UI.Button(parent, width, BUTTON_HEIGHT)
   button:SetText(text)
   return button
 end
@@ -235,6 +232,7 @@ Options.EnableRow = nil
 
 local PAGE_WIDTH = 650 -- the scrolling panel every page's content sits on
 local PAGE_START_HEIGHT = 1000 -- until the page first opens and Page:FitHeight measures what's on it
+local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI button
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page
 local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
 -- The columns every label + control + status row shares, so rows line up down the page
@@ -272,7 +270,7 @@ local function PickArrow(box, choices, onPick, module)
     pickRow:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE, rowTop)
     pickRow:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PICK_EDGE, rowTop)
     UI.HoverFill(pickRow)
-    pickRow.text = pickRow:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    pickRow.text = Core.Theme.Text(pickRow:CreateFontString(nil, "ARTWORK"), "text")
     pickRow.text:SetPoint("LEFT", pickRow, "LEFT", 6, 0)
     pickRow:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     pickRow:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
@@ -318,17 +316,16 @@ function Options.NewPage(M, opts)
   opts = opts or {}
   local outer = CreateFrame("Frame")
   outer.name = opts.title or M.title
-  local scroll = CreateFrame("ScrollFrame", nil, outer, "UIPanelScrollFrameTemplate")
+  local scroll, panel = UI.ScrollList(outer, PAGE_WIDTH)
   scroll:SetPoint("TOPLEFT", 0, -4)
-  scroll:SetPoint("BOTTOMRIGHT", -28, 40) -- room for the scrollbar, and for the Reload UI button
-  local panel = CreateFrame("Frame", nil, scroll)
-  panel:SetSize(PAGE_WIDTH, PAGE_START_HEIGHT)
-  scroll:SetScrollChild(panel)
+  -- (room on the right for the thin scrollbar, and under it for the Reload UI button)
+  scroll:SetPoint("BOTTOMRIGHT", -Core.Theme.SIZE.gutter, PAGE_BOTTOM_ROOM)
+  UI.SetListHeight(scroll, panel, PAGE_START_HEIGHT)
 
   local page = setmetatable({ M = M, outer = outer, scroll = scroll, panel = panel, rows = {}, opts = opts }, Page)
   page.onChange = opts.onChange or function() end
 
-  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  local title = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "headline")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText(outer.name .. "  " .. Options.Code("dim") .. "v" .. Core.Version() .. "|r")
   page.title = title
@@ -366,7 +363,13 @@ function Page:FitHeight()
   for _, region in ipairs({ panel:GetRegions() }) do Measure(region) end -- its text and textures
   for _, child in ipairs({ panel:GetChildren() }) do Measure(child) end -- its buttons, boxes, lists
   self:LayoutSections(top, lowest)
-  panel:SetHeight(math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
+  UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
+end
+
+-- Colors one part of a section's box (its fill, an edge or its divider) in a role at an alpha
+local function PaintPart(texture)
+  local r, g, b = Options.RGB(texture.rtRole)
+  texture:SetColorTexture(r, g, b, texture.rtAlpha)
 end
 
 -- A section's box: a faint fill and a thin outline, drawn on the panel itself (under its text and widgets)
@@ -374,8 +377,8 @@ local function SectionBox(panel, edgeAlpha)
   local box = { parts = {} }
   local function Part(layer, role, alpha)
     local texture = panel:CreateTexture(nil, layer)
-    local r, g, b = Options.RGB(role)
-    texture:SetColorTexture(r, g, b, alpha)
+    texture.rtRole, texture.rtAlpha = role, alpha
+    PaintPart(texture)
     texture.rtSectionBox = true -- (not content: FitHeight skips it)
     texture:Hide()
     box.parts[#box.parts + 1] = texture
@@ -396,14 +399,26 @@ local function SectionBox(panel, edgeAlpha)
     for _, part in ipairs(self.parts) do part:SetShown(shown) end
   end
   -- Inside a group a section has no box of its own: a thin dim line above it divides it from the one before
-  local r, g, b = Options.RGB("sectionEdge")
   box.divider = panel:CreateTexture(nil, "BORDER")
-  box.divider:SetColorTexture(r, g, b, GROUP.dividerAlpha)
+  box.divider.rtRole, box.divider.rtAlpha = "sectionEdge", GROUP.dividerAlpha
+  PaintPart(box.divider)
   box.divider:SetHeight(SECTION.line)
   box.divider.rtSectionBox = true
   box.divider:Hide()
   return box
 end
+
+-- A theme switch repaints every page's boxes (they hold their colors in their parts)
+Core.Theme.OnRefresh(function()
+  for _, page in ipairs(Options.pages) do
+    for _, list in ipairs({ page.groups or {}, page.sections or {} }) do
+      for _, section in ipairs(list) do
+        for _, part in ipairs(section.box.parts) do PaintPart(part) end
+        PaintPart(section.box.divider)
+      end
+    end
+  end
+end)
 
 -- Places each box: from just above its header down to where the next box starts (or the lowest thing on the
 -- page). A group's box runs to the first thing after it that isn't one of its sections; its last section's
@@ -508,17 +523,17 @@ local function GateFrame(page)
   local gateFrame = CreateFrame("Frame", nil, page.outer)
   gateFrame:SetPoint("TOPLEFT", page.outer, "TOPLEFT", 16, -16)
   gateFrame:SetPoint("BOTTOMRIGHT", page.outer, "BOTTOMRIGHT", -16, 40)
-  gateFrame.title = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormalHuge")
+  gateFrame.title = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "headline")
   gateFrame.title:SetPoint("TOP", gateFrame, "TOP", 0, -GATE_TOP)
   gateFrame.title:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.title:SetJustifyH("CENTER")
   -- (the text block is centered on the page; its lines stay left-aligned, so a list reads as a list)
-  gateFrame.text = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  gateFrame.text = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "text")
   gateFrame.text:SetPoint("TOP", gateFrame.title, "BOTTOM", 0, -18)
   gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.text:SetJustifyH("LEFT")
   gateFrame.text:SetSpacing(3)
-  gateFrame.pickOne = gateFrame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "header")
   gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
   gateFrame.pickOne:SetText(GATE_PICK_ONE)
   gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
@@ -633,16 +648,16 @@ function Page:TipOver(fontString, title, text)
   return hoverArea
 end
 
--- Text under anchor. font defaults to white (the page's normal size), gap (the space under anchor, a
--- negative number) to -6, width to TEXT_WIDTH.
+-- Text under anchor. role is how it's styled (a Theme text role; default "text", the page's normal text; "header"
+-- is the gold one), gap (the space under anchor, a negative number) to -6, width to TEXT_WIDTH.
 ---@param anchor RoboTools.Anchor
 ---@param text string
----@param font string|nil a Blizzard font object's name
+---@param role RoboTools.TextRole|nil
 ---@param gap number|nil
 ---@param width number|nil
 ---@return FontString
-function Page:Text(anchor, text, font, gap, width)
-  local fontString = self.panel:CreateFontString(nil, "ARTWORK", font or "GameFontHighlight")
+function Page:Text(anchor, text, role, gap, width)
+  local fontString = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), role or "text")
   fontString:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -6)
   fontString:SetWidth(width or TEXT_WIDTH)
   fontString:SetJustifyH("LEFT")
@@ -680,7 +695,7 @@ local HEADER_GAP = -16 -- the space a section's or group's header leaves under w
 function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
-  local header = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
   header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
     (gap or HEADER_GAP) - SECTION.space)
   header:SetText(text)
@@ -706,7 +721,7 @@ end
 ---@return FontString header
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
-  local header = self.panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
   header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or HEADER_GAP) - SECTION.space - GROUP.space)
   header:SetText(text)
   local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
@@ -761,18 +776,16 @@ end
 ---@return RoboTools.Anchor
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
   local panel, page = self.panel, self
-  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
-  local box = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-  box:SetSize(CONTROL_WIDTH, 20)
+  local box = UI.TextBox(panel, CONTROL_WIDTH)
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
-  box:SetAutoFocus(false)
 
-  local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   status:SetPoint("LEFT", box, "RIGHT", 10, 0)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
@@ -783,7 +796,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
       box:SetText(choice)
       row.Commit()
     end, page.M)
-    box:SetTextInsets(0, PICK_ARROW_ROOM, 0, 0)
+    box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
     if tip then Options.AddTip(arrow, label, tip, page.M) end
     refreshPickArrow = function()
       arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
@@ -832,20 +845,20 @@ end
 ---@return RoboTools.Anchor
 function Page:InfoRow(anchor, label, fill, tip)
   local panel = self.panel
-  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
   -- (an edit box's typed text starts 6px inside the box: the value starts and ends where that text would)
-  local value = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local value = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   value:SetPoint("LEFT", text, "RIGHT", 14, 0)
   value:SetWidth(CONTROL_WIDTH - 6)
   value:SetJustifyH("LEFT")
   value:SetWordWrap(false)
 
-  local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   status:SetPoint("LEFT", value, "RIGHT", 10, 0)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
@@ -860,8 +873,8 @@ function Page:InfoRow(anchor, label, fill, tip)
   return self:Add(text, { Load = function() Safe(page, "showing " .. label, fill, value, status) end })
 end
 
-local CHECKBOX_SIZE = 26 -- the game's checkbox, and the row it sits in
-Options.CHECKBOX_SIZE = CHECKBOX_SIZE -- (the Suite's Enable row on every module page is the same size)
+local CHECKBOX_ROW = UI.CHECKBOX_SIZE + 4 -- a checkbox row's height: the box and a little air
+Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module page is the same height)
 
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
@@ -876,14 +889,13 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
   local holder = CreateFrame("Frame", nil, panel)
-  holder:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
+  holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
-  local checkbox = CreateFrame("CheckButton", nil, holder, "UICheckButtonTemplate")
-  checkbox:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
-  checkbox:SetPoint("TOPLEFT", -4, 0) -- (the box's art has a little room on its left)
+  local checkbox = UI.Checkbox(holder)
+  checkbox:SetPoint("LEFT", holder, "LEFT", 0, 0)
   holder.check = checkbox
-  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", checkbox, "RIGHT", 4, 0)
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText(label)
   holder.label = text
   local page = self
@@ -902,8 +914,8 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip)
   return self:Add(holder, { Load = Load })
 end
 
--- Label + slider + percent text, saving as it moves. Built by hand (no template) so it looks the
--- same on every client. after() runs on each step (default: the page's onChange). tip = hover help.
+-- Label + slider + percent text, saving as it moves. after() runs on each step (default: the page's
+-- onChange). tip = hover help.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param minValue number
@@ -917,32 +929,17 @@ end
 function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip)
   local panel = self.panel
   after = after or self.onChange
-  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
   if tip then self:TipOver(text, label, tip) end
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
-  local slider = CreateFrame("Slider", nil, panel, UI.BACKDROP_TEMPLATE)
-  slider:SetOrientation("HORIZONTAL")
-  slider:SetSize(CONTROL_WIDTH, 17)
+  local slider = UI.Slider(panel, CONTROL_WIDTH, minValue, maxValue, step)
   slider:SetPoint("LEFT", text, "RIGHT", 8, 0)
-  if slider.SetBackdrop then
-    slider:SetBackdrop({
-      bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
-      edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
-      tile = true, tileSize = 8, edgeSize = 8,
-      insets = { left = 3, right = 3, top = 6, bottom = 6 },
-    })
-  end
-  slider:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
-  slider:SetMinMaxValues(minValue, maxValue)
-  slider:SetValueStep(step)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
-  slider:EnableMouseWheel(true)
 
-  local percentText = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+  local percentText = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
   percentText:SetPoint("LEFT", slider, "RIGHT", 10, 0)
   local function ShowPercent(value) percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5))) end
 
@@ -956,9 +953,6 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
       after()
     end)
   end)
-  slider:SetScript("OnMouseWheel", function(self, wheelDirection) -- 1 = wheel up, -1 = wheel down
-    self:SetValue(self:GetValue() + wheelDirection * step)
-  end)
   return self:Add(text, { Load = function()
     loading = true
     slider:SetValue(getter())
@@ -967,32 +961,13 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
   end })
 end
 
-local dropdownCount = 0 -- old-style dropdowns need a frame name each
--- A dropdown's list scrolls past this height (a TSM group list can be very long)
-local DROPDOWN_MAX_HEIGHT = 400
--- An old-style dropdown's art has room on its left: it's set this far left to line up with the labels
-local OLD_DROPDOWN_OFFSET = -16
-
--- getList()'s entries as { text, value }: a plain name is both
-local function DropdownEntries(getList)
-  local entries = {}
-  for index, item in ipairs(getList()) do
-    if type(item) == "table" then
-      entries[index] = { text = item.text, value = item.value }
-    else
-      entries[index] = { text = item, value = item }
-    end
-  end
-  return entries
-end
-
--- Dropdown of names (profiles, formats, backups...). With isSelected it's a pick-one list that shows the
--- choice (Set active profile); without, a pick-to-act menu (Copy From, Delete).
--- getList() gives the entries: plain names, or { text = shown, value = handed to isSelected / onPick } when
--- two entries can share a name (backups).
--- Uses the modern dropdown where the client has it, else the old UIDropDownMenu.
+-- Dropdown of names (profiles, formats, backups...): the core's UI.Dropdown behind the page API. With isSelected
+-- it's a pick-one list that shows the choice (Set active profile); without, a pick-to-act menu (Copy From,
+-- Delete). A long list scrolls.
+-- getList() gives the entries each time the list opens: plain names, or { text = shown, value = handed to
+-- isSelected / onPick } when two entries can share a name (backups). Values are compared with ==.
 -- Returns the frame, a function that refreshes it (after the list or the choice changed) and the x offset to
--- line it up with labels.
+-- line it up with labels (always 0 now: kept so the call sites stay as they are).
 ---@param parent Frame
 ---@param width number
 ---@param placeholder string
@@ -1001,50 +976,28 @@ end
 ---@param onPick fun(value: any)
 ---@return Frame dropdown, fun() refresh, number xOffset
 function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
-  local ok, dropdown = pcall(CreateFrame, "DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
-  if ok and dropdown and dropdown.SetupMenu then
-    dropdown:SetWidth(width)
-    if dropdown.SetDefaultText then dropdown:SetDefaultText(placeholder) end
-    dropdown:SetupMenu(function(_, menu)
-      if menu.SetScrollMode then menu:SetScrollMode(DROPDOWN_MAX_HEIGHT) end -- a long list scrolls
-      for _, entry in ipairs(DropdownEntries(getList)) do
-        if isSelected then
-          menu:CreateRadio(entry.text, function() return isSelected(entry.value) end,
-            function() onPick(entry.value) end)
-        else
-          menu:CreateButton(entry.text, function() onPick(entry.value) end)
-        end
+  local function Items()
+    local items = {}
+    for index, item in ipairs(getList()) do
+      if type(item) == "table" then
+        items[index] = { key = item.value, label = item.text }
+      else
+        items[index] = { key = item, label = item }
       end
-    end)
-    return dropdown, function()
-      dropdown:GenerateMenu()
-      dropdown:SetEnabled(#getList() > 0)
-    end, 0
+    end
+    return items
   end
-  -- The old UIDropDownMenu (clients without the modern one)
-  dropdownCount = dropdownCount + 1
-  dropdown = CreateFrame("Frame", ADDON_NAME .. "Dropdown" .. dropdownCount, parent, "UIDropDownMenuTemplate")
-  UIDropDownMenu_SetWidth(dropdown, width - 30) -- (the template adds about 30px of its own art)
-  UIDropDownMenu_Initialize(dropdown, function(_, level)
-    for _, entry in ipairs(DropdownEntries(getList)) do
-      local info = UIDropDownMenu_CreateInfo()
-      info.text = entry.text
-      info.notCheckable = not isSelected
-      info.checked = isSelected and isSelected(entry.value) or nil
-      info.func = function() onPick(entry.value); CloseDropDownMenus() end
-      UIDropDownMenu_AddButton(info, level)
-    end
-  end)
-  return dropdown, function()
-    local shownText = placeholder
-    if isSelected then
-      for _, entry in ipairs(DropdownEntries(getList)) do
-        if isSelected(entry.value) then shownText = entry.text end
+  local get
+  if isSelected then
+    get = function()
+      for _, item in ipairs(Items()) do
+        if isSelected(item.key) then return item.key end
       end
     end
-    UIDropDownMenu_SetText(dropdown, shownText)
-    if #getList() > 0 then UIDropDownMenu_EnableDropDown(dropdown) else UIDropDownMenu_DisableDropDown(dropdown) end
-  end, OLD_DROPDOWN_OFFSET
+  end
+  local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = onPick,
+    placeholder = placeholder, context = "picking from a settings list" })
+  return dropdown, function() dropdown:Refresh() end, 0
 end
 
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
@@ -1092,7 +1045,7 @@ function Page:ProfileSection(anchor, intro)
 
   -- A gold label under `above`, `gap` below it (a negative number, default -8)
   local function Label(above, text, gap)
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    local label = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
     label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap or -8)
     label:SetText(text)
     return label
@@ -1116,10 +1069,8 @@ function Page:ProfileSection(anchor, intro)
   -- New, or pick an existing profile
   local newLabel = Label(resetButton, "New", -12)
   page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
-  local newBox = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
-  newBox:SetSize(CONTROLS_WIDTH, 20)
-  newBox:SetAutoFocus(false)
-  newBox:SetPoint("TOPLEFT", newLabel, "BOTTOMLEFT", 6, -4)
+  local newBox = UI.TextBox(panel, CONTROLS_WIDTH)
+  newBox:SetPoint("TOPLEFT", newLabel, "BOTTOMLEFT", 0, -4)
   newBox:SetScript("OnEnterPressed", function(self)
     local name = strtrim(self:GetText() or "")
     self:SetText("")
@@ -1217,7 +1168,7 @@ end
 local LIST_WIDTH = 300 -- unless opts.width says otherwise
 local LIST_ROW_HEIGHT = 24
 local LIST_NAME_WIDTH = 150 -- a row's name box
-local LIST_EDIT_INSET = 6 -- the game's input box draws its left edge this far outside itself
+local LIST_NAME_HEIGHT = 20 -- a row's name box
 local LIST_INDENT = 22 -- how far in a row inside another sits (nested lists)
 local LIST_HOLDER_ALPHA = 0.1 -- the faint band behind a row that holds others
 local LIST_ADD_GAP, LIST_TITLE_HEIGHT = 8, 18 -- above the rows you can add; their label's line
@@ -1265,7 +1216,7 @@ function Options.DragGhost(width)
   ghost:SetSize(width, BUTTON_HEIGHT)
   ghost:SetFrameStrata("TOOLTIP")
   UI.PopupBox(ghost)
-  ghost.text = ghost:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  ghost.text = Core.Theme.Text(ghost:CreateFontString(nil, "ARTWORK"), "text")
   ghost.text:SetPoint("LEFT", 8, 0)
   ghost:Hide()
   return ghost
@@ -1439,7 +1390,7 @@ function Options.ReorderList(page, anchor, opts)
   end
 
   if opts.availableTitle then
-    list.addTitle = list:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    list.addTitle = Core.Theme.Text(list:CreateFontString(nil, "ARTWORK"), "dim")
     list.addTitle:SetText(opts.availableTitle)
     list.addTitle:SetTextColor(Options.RGB("dim"))
     list.addTitle:Hide()
@@ -1455,10 +1406,8 @@ function Options.ReorderList(page, anchor, opts)
 
   -- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back
   local function AddNameBox(row)
-    local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
-    box:SetSize(nameWidth - LIST_EDIT_INSET, 20)
-    box:SetPoint("LEFT", row, "LEFT", nameLeft + LIST_EDIT_INSET, 0)
-    box:SetAutoFocus(false)
+    local box = UI.TextBox(row, nameWidth, LIST_NAME_HEIGHT)
+    box:SetPoint("LEFT", row, "LEFT", nameLeft, 0)
     local function Commit()
       local text = strtrim(box:GetText() or "")
       if text ~= (row.label or "") then list.Rename(row.key, text) end
@@ -1482,7 +1431,7 @@ function Options.ReorderList(page, anchor, opts)
     row = CreateFrame("Frame", nil, list)
     row:SetSize(width, rowHeight)
     row:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -(index - 1) * rowHeight)
-    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
     row.text:SetPoint("LEFT", row, "LEFT", nameLeft, 0)
     if opts.nested then
       row.band = row:CreateTexture(nil, "BACKGROUND")
@@ -1502,7 +1451,7 @@ function Options.ReorderList(page, anchor, opts)
     end
     if opts.rename then
       AddNameBox(row)
-      row.note = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+      row.note = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
       row.note:SetPoint("LEFT", row, "LEFT", nameLeft + nameWidth + 12, 0)
       row.note:SetPoint("RIGHT", row, "RIGHT", -rightRoom, 0) -- (a long note stops short of the controls)
       row.note:SetJustifyH("LEFT")
@@ -1552,7 +1501,7 @@ function Options.ReorderList(page, anchor, opts)
     row.plus:SetPoint("LEFT", row, "LEFT", 0, 0)
     row.plus:SetScript("OnClick", function() list.Add(row.key) end)
     Options.AddTip(row.plus, "Put back", function() return opts.addTip or LIST_ADD_TIP end, M)
-    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    row.text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
     row.text:SetPoint("LEFT", row, "LEFT", LIST_BUTTON_ROOM, 0)
     list.addRows[index] = row
     return row
@@ -1618,8 +1567,8 @@ end
 Options.pendingChildren = {}
 Options.childrenRegistered = false
 
--- Adds the page to Options > AddOns: top level right away; a child (+) under opts.parent once
--- Options.RegisterChildren runs (or right away, if that already happened)
+-- Adds the page to the settings window (Core/OptionsWindow.lua): the parentless page (the Suite's) right away; a
+-- child under opts.parent once Options.RegisterChildren runs (or right away, if that already happened)
 function Page:Register()
   if self.opts.parent and not Options.childrenRegistered then
     Options.pendingChildren[#Options.pendingChildren + 1] = self
@@ -1644,88 +1593,19 @@ function Options.RegisterChildren(first)
     Options.childOrder[#Options.childOrder + 1] = page.outer.name
   end
   Options.pendingChildren = {}
-  Options.CreateSettingsDragHandle()
 end
 
--- ============================================================================
--- The game's settings window (Options > AddOns). It's Blizzard's and other addons share it, so nothing of it
--- is replaced: our entry starts expanded (its pages listed under it), and a small frame of ours over its title
--- lets it be dragged. Where it sits isn't kept: the game centers it again after a reload.
--- ============================================================================
+-- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
+Options.windowPages = {}
 
-local DRAG_HANDLE_HEIGHT = 24 -- the strip along the window's top that drags it
-local DRAG_HANDLE_CLOSE_ROOM = 32 -- left free at the strip's right end, for the window's own close button
-
--- Our entry in the game's category list starts expanded: the field the list reads when it draws (other addons
--- on this client set it the same way), and the method where the client has one
-local function ExpandCategory(category)
-  if type(category) ~= "table" then return end
-  category.expanded = true
-  if type(category.SetExpanded) == "function" then pcall(category.SetExpanded, category, true) end
-end
-
--- A strip of our own over the settings window's title: drag it to move the window (not in combat). Made once,
--- after our pages are in (Options.dragHandle).
-function Options.CreateSettingsDragHandle()
-  local window = SettingsPanel
-  if Options.dragHandle or type(window) ~= "table" or not window.SetMovable then return end
-  local handle = CreateFrame("Frame", nil, window)
-  handle:SetPoint("TOPLEFT", window, "TOPLEFT", 0, 0)
-  handle:SetPoint("TOPRIGHT", window, "TOPRIGHT", -DRAG_HANDLE_CLOSE_ROOM, 0)
-  handle:SetHeight(DRAG_HANDLE_HEIGHT)
-  handle:EnableMouse(true)
-  handle:SetScript("OnMouseDown", Core.Guard(nil, "moving the settings window", function(_, button)
-    if button ~= "LeftButton" or (InCombatLockdown and InCombatLockdown()) then return end
-    window:SetMovable(true)
-    window:SetClampedToScreen(true)
-    window:StartMoving()
-    handle.isMoving = true
-  end))
-  handle:SetScript("OnMouseUp", Core.Guard(nil, "moving the settings window", function()
-    if not handle.isMoving then return end
-    handle.isMoving = false
-    window:StopMovingOrSizing()
-    -- (the game remembers a frame a player moved; this one goes back to the middle at the next reload)
-    if window.SetUserPlaced then pcall(window.SetUserPlaced, window, false) end
-  end))
-  Options.dragHandle = handle
-end
-
--- Puts the page in the game's settings now (the modern Settings panel, or the old options frame)
+-- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
+-- Options > AddOns entry, which is only a button that opens the window (Core/OptionsWindow.lua).
 function Page:RegisterNow()
-  local parent = self.opts.parent
-  if Settings and Settings.RegisterCanvasLayoutCategory then
-    if parent and parent.category and Settings.RegisterCanvasLayoutSubcategory then
-      self.category = Settings.RegisterCanvasLayoutSubcategory(parent.category, self.outer, self.outer.name)
-      ExpandCategory(parent.category) -- (its pages show under it without clicking its arrow)
-    else
-      self.category = Settings.RegisterCanvasLayoutCategory(self.outer, self.outer.name)
-      Settings.RegisterAddOnCategory(self.category)
-    end
-  elseif InterfaceOptions_AddCategory then
-    if parent then self.outer.parent = parent.outer.name end
-    InterfaceOptions_AddCategory(self.outer)
-  end
+  Options.windowPages[#Options.windowPages + 1] = self
+  if not self.opts.parent then Options.RegisterLink(self.outer.name) end
 end
 
--- Opens the game's settings on this page. Not in combat: the game blocks addons from opening its settings
--- then, so every way in (slash commands, the minimap button, a window's gear) says so instead.
+-- Opens the settings window on this page
 function Page:Open()
-  if InCombatLockdown and InCombatLockdown() then
-    self.M:Print("Settings open after combat.")
-    return
-  end
-  if self.category and Settings and Settings.OpenToCategory then
-    Settings.OpenToCategory(self.category:GetID())
-    -- Some clients open the parent for a child page's ID; select the child directly then
-    local settings = SettingsPanel
-    if self.opts.parent and settings and settings.GetCurrentCategory and settings.SelectCategory then
-      pcall(function()
-        if settings:GetCurrentCategory() ~= self.category then settings:SelectCategory(self.category) end
-      end)
-    end
-  elseif InterfaceOptionsFrame_OpenToCategory then
-    InterfaceOptionsFrame_OpenToCategory(self.outer)
-    InterfaceOptionsFrame_OpenToCategory(self.outer) -- old client bug: first call can land on the wrong page
-  end
+  Options.OpenWindow(self)
 end
