@@ -1,0 +1,520 @@
+-- RoboToolsCore, front end: options pages, part of Options.lua: a page's rows (tips, text, headers and groups,
+-- edit / info / check / slider rows, dropdown, the profile section).
+
+local _, ns = ...
+local Core = ns.Core
+local UI, Options = Core.UI, Core.Options
+local Page, Safe = Options.Page, Options.Safe
+local SECTION, GROUP = Options.SECTION, Options.GROUP
+local SectionBox, PickArrow = Options.SectionBox, Options.PickArrow
+
+local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
+-- The columns every label + control + status row shares, so rows line up down the page
+local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
+local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
+
+-- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
+-- in its text color. text may be a function, read each time it shows. M = the page's module, for error messages.
+---@param frame Frame
+---@param title string
+---@param text string|(fun(): string)|nil
+---@param M RoboTools.Module
+function Options.AddTip(frame, title, text, M)
+  UI.AddTip(frame, title, text, M, "showing a setting's tip")
+end
+
+-- A see-through frame over a font string, so hovering the text shows a tooltip
+---@param fontString FontString
+---@param title string
+---@param text string|(fun(): string)|nil
+---@return Frame hoverArea
+function Page:TipOver(fontString, title, text)
+  local hoverArea = CreateFrame("Frame", nil, self.panel)
+  hoverArea:SetAllPoints(fontString)
+  Options.AddTip(hoverArea, title, text, self.M)
+  return hoverArea
+end
+
+-- Text under anchor. role is how it's styled (a Theme text role; default "text", the page's normal text; "header"
+-- is the gold one), gap (the space under anchor, a negative number) to -6, width to TEXT_WIDTH.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param role RoboTools.TextRole|nil
+---@param gap number|nil
+---@param width number|nil
+---@return FontString
+function Page:Text(anchor, text, role, gap, width)
+  local fontString = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), role or "text")
+  fontString:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap or -6)
+  fontString:SetWidth(width or TEXT_WIDTH)
+  fontString:SetJustifyH("LEFT")
+  fontString:SetText(text or "")
+  return fontString
+end
+
+-- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
+-- section: the first header or group goes under it. Returns the anchor to put that header under.
+local function PlaceEnableRow(page, anchor)
+  local row = page.enableRow
+  if not row or page.enablePlaced then return anchor end
+  page.enablePlaced = true
+  row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+  return row
+end
+
+-- For a page with no sections (a turned-off module's): puts the Enable row under anchor. Returns what to
+-- anchor the next thing under.
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
+function Page:EnableUnder(anchor)
+  return PlaceEnableRow(self, anchor)
+end
+
+local HEADER_GAP = -16 -- the space a section's or group's header leaves under what's above it, unless told
+
+-- A section's header. Everything from here to the next header is that section and gets a box around it
+-- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
+-- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
+function Page:Header(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
+  local group = self.openGroup
+  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
+    (gap or HEADER_GAP) - SECTION.space)
+  header:SetText(text)
+  return self:AddSection(header)
+end
+
+-- A header a page places itself (inside a frame that lays itself out, like RT Tooltip's line editor) that
+-- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
+Options.SECTION_SPACE = SECTION.space
+---@param header FontString
+---@return FontString header
+function Page:AddSection(header)
+  self.sections = self.sections or {}
+  self.sections[#self.sections + 1] = { header = header, box = SectionBox(self.panel), group = self.openGroup }
+  return header
+end
+
+-- A group: a bigger box around the sections (Page:Header) that come after it, up to Page:EndGroup, so the
+-- page shows which settings belong together. Its header is a size up from a section's. Returns the header.
+---@param anchor RoboTools.Anchor
+---@param text string
+---@param gap number|nil
+---@return FontString header
+function Page:Group(anchor, text, gap)
+  anchor = PlaceEnableRow(self, anchor)
+  local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or HEADER_GAP) - SECTION.space - GROUP.space)
+  header:SetText(text)
+  local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
+  self.groups = self.groups or {}
+  self.groups[#self.groups + 1] = group
+  self.openGroup = group
+  return header
+end
+
+-- Ends the open group; returns an anchor back at the page's own left edge for what comes next
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
+function Page:EndGroup(anchor)
+  local group = self.openGroup
+  self.openGroup = nil
+  if not group or anchor == group.header then return anchor end
+  return self:Marker(anchor, -GROUP.indent, 0) -- (stepped back out by the group's indent)
+end
+
+-- An unseen 1px frame at an offset from under `anchor`, for the next thing on the page to anchor under: where
+-- a row has to start somewhere its neighbor's own edges don't give (below a dropdown, back out of an indent).
+-- Without an anchor it's left unplaced, for a page that moves it around itself.
+---@param anchor RoboTools.Anchor|nil
+---@param x number|nil
+---@param y number|nil
+---@return Frame marker
+function Page:Marker(anchor, x, y)
+  local marker = CreateFrame("Frame", nil, self.panel)
+  marker:SetSize(1, 1)
+  if anchor then marker:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x or 0, y or 0) end
+  return marker
+end
+
+-- Green "OK" or a red error next to a box
+---@param status FontString
+---@param ok boolean
+---@param text string|nil
+function Options.SetCheckStatus(status, ok, text)
+  status:SetText(text or "")
+  status:SetTextColor(Options.RGB(ok and "good" or "bad"))
+end
+
+-- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
+-- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): string
+---@param setter fun(text: string)
+---@param check (fun(status: FontString))|nil
+---@param tip string|nil
+---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
+---@return RoboTools.Anchor
+function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
+  local panel, page = self.panel, self
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  text:SetWidth(LABEL_WIDTH)
+  text:SetJustifyH("LEFT")
+  text:SetText(label)
+
+  local box = UI.TextBox(panel, CONTROL_WIDTH)
+  box:SetPoint("LEFT", text, "RIGHT", 8, 0)
+
+  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+  status:SetWidth(STATUS_WIDTH)
+  status:SetJustifyH("LEFT")
+
+  local row, refreshPickArrow = {}, nil -- (refreshPickArrow: the arrow only shows while there's a choice)
+  if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
+    local arrow = PickArrow(box, choices, function(choice)
+      box:SetText(choice)
+      row.Commit()
+    end, page.M)
+    box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
+    if tip then Options.AddTip(arrow, label, tip, page.M) end
+    refreshPickArrow = function()
+      arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
+    end
+  end
+
+  function row.Load()
+    box:SetText(getter() or "")
+    box:SetCursorPosition(0)
+    if check then check(status) end
+    if refreshPickArrow then refreshPickArrow() end
+  end
+  function row.IsDirty()
+    return strtrim(box:GetText() or "") ~= strtrim(getter() or "")
+  end
+  -- Saves what's typed (if it changed), shows the saved value back, and applies it
+  function row.Commit()
+    if not row.IsDirty() then return end
+    Safe(page, "saving " .. label, setter, box:GetText())
+    row.Load()
+    Safe(page, "applying " .. label, page.onChange)
+  end
+  box:SetScript("OnEnterPressed", function(self)
+    row.Commit()
+    self:ClearFocus()
+  end)
+  box:SetScript("OnEscapePressed", function(self)
+    row.Load() -- back to the saved value, so leaving the box saves nothing
+    self:ClearFocus()
+  end)
+  box:SetScript("OnEditFocusLost", function() row.Commit() end)
+  if tip then
+    page:TipOver(text, label, tip)
+    Options.AddTip(box, label, tip, page.M)
+  end
+  return self:Add(text, row)
+end
+
+-- Label + a value the player can't edit + status text, lined up with EditRow's label, box and status:
+-- for something found on its own (fill(value, status) fills both each time the page loads). tip = hover help
+-- on the whole row. Returns the label, for anchoring.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param fill fun(value: FontString, status: FontString)
+---@param tip string|(fun(): string)|nil
+---@return RoboTools.Anchor
+function Page:InfoRow(anchor, label, fill, tip)
+  local panel = self.panel
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  text:SetWidth(LABEL_WIDTH)
+  text:SetJustifyH("LEFT")
+  text:SetText(label)
+
+  -- (an edit box's typed text starts 6px inside the box: the value starts and ends where that text would)
+  local value = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  value:SetPoint("LEFT", text, "RIGHT", 14, 0)
+  value:SetWidth(CONTROL_WIDTH - 6)
+  value:SetJustifyH("LEFT")
+  value:SetWordWrap(false)
+
+  local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  status:SetPoint("LEFT", value, "RIGHT", 10, 0)
+  status:SetWidth(STATUS_WIDTH)
+  status:SetJustifyH("LEFT")
+
+  if tip then
+    local hoverArea = CreateFrame("Frame", nil, panel)
+    hoverArea:SetPoint("TOPLEFT", text, "TOPLEFT")
+    hoverArea:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT")
+    Options.AddTip(hoverArea, label, tip, self.M)
+  end
+  local page = self
+  return self:Add(text, { Load = function() Safe(page, "showing " .. label, fill, value, status) end })
+end
+
+local CHECKBOX_ROW = UI.CHECKBOX_SIZE + 4 -- a checkbox row's height: the box and a little air
+Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module page is the same height)
+
+-- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
+-- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param getter fun(): boolean
+---@param setter fun(on: boolean)
+---@param after (fun())|nil
+---@param tip string|(fun(): string)|nil
+---@return Frame holder
+function Page:CheckRow(anchor, label, getter, setter, after, tip)
+  local panel = self.panel
+  after = after or self.onChange
+  local holder = CreateFrame("Frame", nil, panel)
+  holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
+  holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  local checkbox = UI.Checkbox(holder)
+  checkbox:SetPoint("LEFT", holder, "LEFT", 0, 0)
+  holder.check = checkbox
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
+  text:SetText(label)
+  holder.label = text
+  local page = self
+  local function Load() checkbox:SetChecked(getter()) end
+  if tip then
+    Options.AddTip(checkbox, label, tip, page.M)
+    page:TipOver(text, label, tip)
+  end
+  checkbox:SetScript("OnClick", function(self)
+    local on = self:GetChecked() and true or false
+    Safe(page, "saving " .. label, function()
+      setter(on)
+      after()
+    end)
+  end)
+  return self:Add(holder, { Load = Load })
+end
+
+-- Label + slider + percent text, saving as it moves. after() runs on each step (default: the page's
+-- onChange). tip = hover help.
+---@param anchor RoboTools.Anchor
+---@param label string
+---@param minValue number
+---@param maxValue number
+---@param step number
+---@param getter fun(): number
+---@param setter fun(value: number)
+---@param after (fun())|nil
+---@param tip string|nil
+---@return RoboTools.Anchor
+function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip)
+  local panel = self.panel
+  after = after or self.onChange
+  local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
+  if tip then self:TipOver(text, label, tip) end
+  text:SetWidth(LABEL_WIDTH)
+  text:SetJustifyH("LEFT")
+  text:SetText(label)
+
+  local slider = UI.Slider(panel, CONTROL_WIDTH, minValue, maxValue, step)
+  slider:SetPoint("LEFT", text, "RIGHT", 8, 0)
+
+  local percentText = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
+  percentText:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+  local function ShowPercent(value) percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5))) end
+
+  local loading, page = false, self -- loading = Load is setting the slider: show it, don't save it
+  slider:SetScript("OnValueChanged", function(_, value)
+    value = math.floor(value / step + 0.5) * step -- (snapped to a step: dragging can land in between)
+    ShowPercent(value)
+    if loading then return end
+    Safe(page, "saving " .. label, function()
+      setter(value)
+      after()
+    end)
+  end)
+  return self:Add(text, { Load = function()
+    loading = true
+    slider:SetValue(getter())
+    ShowPercent(getter())
+    loading = false
+  end })
+end
+
+-- Dropdown of names (profiles, formats, backups...): the core's UI.Dropdown behind the page API. With isSelected
+-- it's a pick-one list that shows the choice (Set active profile); without, a pick-to-act menu (Copy From,
+-- Delete). A long list scrolls.
+-- getList() gives the entries each time the list opens: plain names, or { text = shown, value = handed to
+-- isSelected / onPick } when two entries can share a name (backups). Values are compared with ==.
+-- Returns the frame, a function that refreshes it (after the list or the choice changed) and the x offset to
+-- line it up with labels (always 0 now: kept so the call sites stay as they are).
+---@param parent Frame
+---@param width number
+---@param placeholder string
+---@param getList fun(): (string|{ text: string, value: any })[]
+---@param isSelected (fun(value: any): boolean)|nil
+---@param onPick fun(value: any)
+---@return Frame dropdown, fun() refresh, number xOffset
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
+  local function Items()
+    local items = {}
+    for index, item in ipairs(getList()) do
+      if type(item) == "table" then
+        items[index] = { key = item.value, label = item.text }
+      else
+        items[index] = { key = item, label = item }
+      end
+    end
+    return items
+  end
+  local get
+  if isSelected then
+    get = function()
+      for _, item in ipairs(Items()) do
+        if isSelected(item.key) then return item.key end
+      end
+    end
+  end
+  local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = onPick,
+    placeholder = placeholder, context = "picking from a settings list" })
+  return dropdown, function() dropdown:Refresh() end, 0
+end
+
+-- The profile section, laid out like the Ace3 profile panel most addons use: one column,
+-- a short description above each control. Reset / New / Set active / Copy From / Delete,
+-- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
+-- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
+---@param anchor RoboTools.Anchor
+---@param intro string|nil
+---@return RoboTools.Anchor
+function Page:ProfileSection(anchor, intro)
+  local page, M, panel = self, self.M, self.panel
+  local db = function() return M.db end
+  local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
+  local texts = self.opts.profileText or {}
+  local function Done()
+    page:Reload()
+    page.onChange()
+  end
+
+  UI.Confirm(prefix .. "_COPY_PROFILE",
+    texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
+    function(_, source)
+      local target = db():GetProfileName()
+      db():CopyProfile(source)
+      M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
+      Done()
+    end, { module = M, context = "copying a profile" })
+  UI.Confirm(prefix .. "_RESET_PROFILE", texts.reset or "Reset profile \"%s\" to the defaults?",
+    function(_, name)
+      db():ResetProfile(name)
+      M:Print(("Reset profile \"%s\" to the defaults."):format(name))
+      Done()
+    end, { accept = OKAY or "Okay", module = M, context = "resetting a profile" })
+  UI.Confirm(prefix .. "_DELETE_PROFILE",
+    "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
+    function(_, name)
+      if db():DeleteProfile(name) then
+        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
+      end
+      Done()
+    end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
+
+  local profileHeader = self:Header(anchor, "Profile")
+  local CONTROLS_WIDTH = 400 -- the name box and the three dropdowns
+
+  -- A gold label under `above`, `gap` below it (a negative number, default -8)
+  local function Label(above, text, gap)
+    local label = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
+    label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap or -8)
+    label:SetText(text)
+    return label
+  end
+
+  -- The current profile (hover: how profiles work), then Reset Profile. Help lives in tooltips.
+  local currentText = self:Text(profileHeader, "", nil, -10)
+  self:TipOver(currentText, "Profiles", function()
+    return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
+      format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
+  end)
+  local resetButton = Options.SmallButton(panel, "Reset Profile", 200)
+  resetButton:SetPoint("TOPLEFT", currentText, "BOTTOMLEFT", 0, -8)
+  resetButton:SetScript("OnClick", function()
+    local name = db():GetProfileName()
+    StaticPopup_Show(prefix .. "_RESET_PROFILE", name, nil, name)
+  end)
+  Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
+  page.profileText = currentText
+
+  -- New, or pick an existing profile
+  local newLabel = Label(resetButton, "New", -12)
+  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
+  local newBox = UI.TextBox(panel, CONTROLS_WIDTH)
+  newBox:SetPoint("TOPLEFT", newLabel, "BOTTOMLEFT", 0, -4)
+  newBox:SetScript("OnEnterPressed", function(self)
+    local name = strtrim(self:GetText() or "")
+    self:SetText("")
+    self:ClearFocus()
+    if name == "" then return end
+    Safe(page, "switching profiles", function()
+      if db():HasProfile(name) then
+        M:Print("Switched to existing profile \"" .. name .. "\".")
+      else
+        M:Print("Created profile \"" .. name .. "\". " .. Core.RealmFaction() .. " now uses it.")
+      end
+      db():UseProfile(name)
+      Done()
+    end)
+  end)
+  newBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+  page.newProfileBox = newBox
+
+  local activeLabel = Label(newLabel, "Set active profile", -30)
+  local activeDropdown, refreshActive, dropdownOffset = Options.Dropdown(panel, CONTROLS_WIDTH, "",
+    function() return db():ListProfiles() end,
+    function(name) return name == db():GetProfileName() end,
+    function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
+  activeDropdown:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", dropdownOffset, -4)
+
+  -- Copy From
+  local copyLabel = Label(activeLabel, "Copy From", -40)
+  page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
+  local copyDropdown, refreshCopy =Options.Dropdown(panel, CONTROLS_WIDTH, "",
+    function() return db():OtherProfiles() end, nil,
+    function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
+  copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", dropdownOffset, -4)
+
+  -- Delete a Profile
+  local deleteLabel = Label(copyLabel, "Delete a Profile", -40)
+  page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
+  local deleteDropdown, refreshDelete =Options.Dropdown(panel, CONTROLS_WIDTH, "",
+    function() return db():OtherProfiles() end, nil,
+    function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
+  deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
+
+  local sectionEnd = self:Marker(deleteLabel, 0, -30) -- (under the last dropdown)
+
+  -- Copy From / Delete labels go grey when there's nothing to pick, like Ace3
+  local function SetLabelEnabled(label, enabled)
+    label:SetTextColor(Options.RGB(enabled and "key" or "dim"))
+  end
+
+  self:Loader(function()
+    currentText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), db():GetProfileName()))
+    refreshActive()
+    refreshCopy()
+    refreshDelete()
+    local hasOthers = #db():OtherProfiles() > 0
+    SetLabelEnabled(copyLabel, hasOthers)
+    SetLabelEnabled(deleteLabel, hasOthers)
+  end)
+  return sectionEnd
+end
+
