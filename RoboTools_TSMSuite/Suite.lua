@@ -537,7 +537,7 @@ end
 -- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
 UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
   "quick questions, then you're done.", OpenOptions,
-  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup" })
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true })
 
 -- After a setup step's reload: the settings open again, on the next step (once; after combat if needed)
 function S.ResumeSetup()
