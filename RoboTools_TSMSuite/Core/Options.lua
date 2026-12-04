@@ -241,6 +241,7 @@ end
 Options.EnableRow = nil
 
 local PAGE_WIDTH = 650 -- the scrolling panel every page's content sits on
+Options.PAGE_WIDTH = PAGE_WIDTH -- (the settings window never gets narrower than this plus its side list)
 local PAGE_START_HEIGHT = 1000 -- until the page first opens and Page:FitHeight measures what's on it
 local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI button
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page

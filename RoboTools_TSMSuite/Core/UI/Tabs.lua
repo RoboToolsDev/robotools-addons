@@ -14,14 +14,17 @@ local SIZE = Theme.SIZE
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
 -- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
 -- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
+-- vertical = true: a column instead (a side list): every tab as wide as the bar, one under the other, and the
+-- bar is as tall as they are; anchor the bar's top-left and give it a width.
 local TAB_GAP = 2 -- between two tabs
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
 ---@param onSelect fun(key: string)
 ---@param module RoboTools.Module|nil
+---@param vertical boolean|nil
 ---@return Frame bar
-function UI.TabBar(parent, tabs, onSelect, module)
+function UI.TabBar(parent, tabs, onSelect, module, vertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
   bar.buttons = {}
@@ -56,6 +59,17 @@ function UI.TabBar(parent, tabs, onSelect, module)
       local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
       button:SetShown(isShown)
       if isShown then shownButtons[#shownButtons + 1] = button end
+    end
+    if vertical then
+      local rowHeight = SIZE.button + TAB_GAP
+      for index, button in ipairs(shownButtons) do
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -(index - 1) * rowHeight)
+        button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(index - 1) * rowHeight)
+      end
+      local wanted = math.max(SIZE.button, #shownButtons * rowHeight - TAB_GAP)
+      if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
+      return
     end
     local barWidth, tabCount = bar:GetWidth(), #shownButtons
     if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
