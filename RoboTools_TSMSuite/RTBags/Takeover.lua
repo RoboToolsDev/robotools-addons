@@ -145,7 +145,7 @@ ns.Suite.AddDevCommand("bags", M,
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
   if M.otherAddon then -- another bag addon owns the bags and the bank: say so once, so B doing nothing makes sense
-    M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /robotools opt.")
+    M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
     return
   end
   -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up

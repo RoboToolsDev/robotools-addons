@@ -118,7 +118,7 @@ function Errors.Record(owner, context, message, stack, quiet)
     context = context, message = message, stack = stack, count = 1 })
   if count == 1 and not quiet then
     local chat = Core.Config.CHAT
-    print(("%s%s hit an error while %s.|r It's saved: type %s/robotools errors|r to see or copy it.")
+    print(("%s%s hit an error while %s.|r It's saved: type %s/rts errors|r to see or copy it.")
       :format(chat.error, name, context or "running", chat.command))
   end
   return count

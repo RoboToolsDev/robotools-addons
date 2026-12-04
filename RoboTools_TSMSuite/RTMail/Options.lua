@@ -8,7 +8,7 @@ local KINDS, MAX_ATTACH = M.KINDS, M.MAX_ATTACH
 local page
 
 -- ============================================================================
--- Status (/robotools status, minimap right-click)
+-- Status (/rts mail, minimap right-click)
 -- ============================================================================
 
 -- "rtdisenchant" or "rtdisenchant (missing)", for chat
@@ -29,9 +29,8 @@ local function PrintStatus()
   M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
 end
 
-S.AddCommand("status", M, "RT Mail: show who gets your mail (Banker, Disenchanter), flags and rules",
-  PrintStatus)
-S.AddCommand("mail", M, "RT Mail: the same as /robotools status", PrintStatus)
+S.AddCommand("mail", M, "RT Mail: who gets your mail (Banker, Disenchanter), flags and rules", PrintStatus)
+S.AddCommand("status", M, "RT Mail: the same as /rts mail", PrintStatus, true)
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt

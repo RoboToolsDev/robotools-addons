@@ -356,7 +356,7 @@ end
 -- Start up
 -- ============================================================================
 
-ns.Suite.AddCommand("logic", M, "Item Logic Editor: open it (/robotools logic <flag> opens on that flag)",
+ns.Suite.AddCommand("logic", M, "Item Logic Editor: open it (\"logic <flag>\" opens on that flag)",
   function(rest)
     M.Open(Lang.Trim(rest or ""):lower())
   end)

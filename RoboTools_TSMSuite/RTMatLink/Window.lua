@@ -196,5 +196,5 @@ local function CollapseWindow()
   M.db.global.collapsed = not M.db.global.collapsed
   Layout()
 end
-S.AddCommand("collapse", M, "RT Mat Link: collapse or expand the side window", CollapseWindow)
-S.AddCommand("matlink", M, "RT Mat Link: the same as /robotools collapse", CollapseWindow)
+S.AddCommand("matlink", M, "RT Mat Link: collapse or expand the side window", CollapseWindow)
+S.AddCommand("collapse", M, "RT Mat Link: the same as /rts matlink", CollapseWindow, true)
