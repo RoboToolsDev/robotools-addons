@@ -532,20 +532,17 @@ function S.MarkSetup()
   if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
 end
 
--- A new install's first login: one popup offering to set things up (never again, whatever they pick).
--- Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (the settings panel is protected).
+-- A new install's first login: one popup offering to set things up (never again, whatever they pick); Set up
+-- opens our own settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end
+-- (no popup in the middle of a fight).
 UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
   "quick questions, then you're done.", OpenOptions,
   { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true })
 
--- After a setup step's reload: the settings open again, on the next step (once; after combat if needed)
+-- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
+-- in combat)
 function S.ResumeSetup()
   if not S.db.global.setupReopen then return end
-  if InCombatLockdown() then
-    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.ResumeSetup, "going on with the setup after combat")
-    return
-  end
-  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
   S.db.global.setupReopen = nil
   if S.db.global.setupDone == false then OpenOptions() end
 end
