@@ -167,7 +167,7 @@ local function PanelAssign(itemString, link, path)
   local isNewItem = itemString ~= panel.itemString
   M.Assign(itemString, path, link)
   panel.itemString, panel.link = itemString, link
-  UI.SetPickedItem(link) -- (anything that follows the picked item, like the Item Logic Editor's test item)
+  UI.SetPickedItem(link) -- (anything that follows the picked item, like the Flag Editor's test item)
   RefreshPanelItem()
   panel.tree:SetCurrent(panel.current)
   if isNewItem then FlashPanelItem() end
@@ -301,7 +301,7 @@ local function CreateSectionList(body)
     row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
     row.toggle.icon:SetPoint("CENTER")
     -- A flag's row (AH, Disenchant, Vendor) also opens the logic behind it, where something offers that (the
-    -- Item Logic Editor, through the core)
+    -- Flag Editor, through the core)
     row.logic = UI.Button(row, LOGIC_BUTTON_WIDTH, rowHeight - 4)
     row.logic:SetText("Logic")
     row.logic:SetPoint("RIGHT", row, "RIGHT", -2, 0)
@@ -311,7 +311,7 @@ local function CreateSectionList(body)
       if not (editor and self.row.flagKey) then return end
       Core.SafeCall(editor.module, "opening a flag's logic", editor.open, self.row.flagKey)
     end))
-    UI.AddTip(row.logic, "Logic", "Opens the Item Logic Editor on this flag: what decides it, line by line, with " ..
+    UI.AddTip(row.logic, "Logic", "Opens the Flag Editor on this flag: what decides it, line by line, with " ..
       "the values for the item you picked here.", M, nil, PlaceBesidePanel)
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     row.text:SetPoint("LEFT", row.toggle, "RIGHT", 6, 0)

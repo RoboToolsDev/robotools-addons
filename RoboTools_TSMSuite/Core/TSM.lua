@@ -115,7 +115,7 @@ function TSM.FlagSource(key)
 end
 
 -- Every name a flag goes by: its name now, then the name it had before the rename (for a list of every source
--- that is that flag, like the Item Logic Editor's)
+-- that is that flag, like the Flag Editor's)
 ---@param key string "ah" / "de" / "vendor"
 ---@return string[]
 function TSM.FlagNames(key)
