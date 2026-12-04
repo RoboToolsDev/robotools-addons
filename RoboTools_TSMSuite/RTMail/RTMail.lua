@@ -301,6 +301,28 @@ function M.MissingDoNotMailGroups()
   return missing
 end
 
+-- Takes the names TSM has no group for out of the Do Not Mail list (a group that's gone, like the old
+-- RESTOCK CONSUMES after the Preferred groups went in): a missing group never holds anything back, so it only
+-- misleads. A list left empty by that goes back to the default (DNS), when TSM has that group. Does nothing
+-- while TSM has no groups at all (not loaded yet). Says it in one chat line. Returns the dropped names.
+-- (RT Setup can't call this, so it runs when the mailbox opens and when the page opens.)
+function M.DropMissingDoNotMail()
+  if #Core.TSM.GroupPaths() == 0 then return {} end
+  local missing = M.MissingDoNotMailGroups()
+  if #missing == 0 then return missing end
+  local isMissing, kept = {}, {}
+  for _, name in ipairs(missing) do isMissing[name] = true end
+  for _, name in ipairs(M.db.profile.dnmGroups) do
+    if not isMissing[name] then kept[#kept + 1] = name end
+  end
+  local default = Core.Config.DNS_GROUP
+  if #kept == 0 and Core.TSM.GroupExists(default) then kept[1] = default end
+  M.db.profile.dnmGroups = kept
+  M:Print(("Do Not Mail dropped %s: TSM has no group by that name anymore.%s"):format(
+    table.concat(missing, ", "), #kept > 0 and (" Now: " .. table.concat(kept, ", ") .. ".") or ""))
+  return missing
+end
+
 -- The Do Not Mail groups as the page shows them: "DNS, Keep"
 function M.DoNotMailText()
   return table.concat(M.db.profile.dnmGroups, ", ")

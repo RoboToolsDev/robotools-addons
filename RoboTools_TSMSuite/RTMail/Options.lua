@@ -127,6 +127,7 @@ function M.CreateOptions()
   -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
   local profileLine = page:Text(page.title, "", "header", -8)
   page:Loader(function()
+    M.DropMissingDoNotMail() -- (before the Do Not Mail box fills in below)
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
