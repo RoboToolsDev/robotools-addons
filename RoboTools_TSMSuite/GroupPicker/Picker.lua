@@ -1145,7 +1145,7 @@ function M.EnableUI()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
   -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
-    isOnLeft = OpensOnLeft, module = M })
+    isOnLeft = OpensOnLeft, minHeight = PANEL_MIN_HEIGHT, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))

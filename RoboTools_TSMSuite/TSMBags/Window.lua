@@ -871,6 +871,25 @@ function View:RefreshTopRow()
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
 end
 
+-- The least height this window has now: MIN_HEIGHT, or while the groups sidebar is open the height the sidebar
+-- needs (bundle 1e: on shorter bags it hung lower than the window), never past what the screen allows
+function View:LeastHeight()
+  local groupPanel = UI.groupPanel
+  if self.spec.bank or not (groupPanel and groupPanel.minHeight and groupPanel.isOpen and groupPanel.isOpen()) then
+    return MIN_HEIGHT
+  end
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  local maxHeight = type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  return math.max(math.min(groupPanel.minHeight, maxHeight), MIN_HEIGHT)
+end
+
+-- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
+function View:GrowForSidebar()
+  local win = self.win
+  local least = self:LeastHeight()
+  if win and win:IsShown() and (tonumber(win:GetHeight()) or 0) < least then win:SetHeight(least) end
+end
+
 -- The size this window was left at with its corner grip ({ width, height }), or nil while it sizes itself
 function View:SavedSize()
   local saved = M.db.global.sizes[self.spec.frameName]
@@ -921,10 +940,11 @@ function View:Refresh(sort, fit)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- its top edge staying where it is
     self:KeepTop()
+    local least = self:LeastHeight() -- (MIN_HEIGHT, or the open sidebar's own least)
     if savedSize then
-      win:SetHeight(math.max(savedSize.height, MIN_HEIGHT))
+      win:SetHeight(math.max(savedSize.height, least))
     else -- as tall as what's shown, up to 80% of the screen
-      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, MIN_HEIGHT), maxHeight))
+      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, least), math.max(maxHeight, least)))
     end
   end
   self:RefreshTopRow()
@@ -1098,10 +1118,15 @@ function View:CreateTopRow()
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
     win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
-    win.groups:SetText("Groups")
-    -- (the name's spot, set once here and never again: the middle of the button, open or shut)
-    win.groups.label:ClearAllPoints()
-    win.groups.label:SetPoint("CENTER", win.groups, "CENTER", 0, GROUPS_LABEL_LIFT)
+    -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
+    -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)
+    local groupsName = win.groups:CreateFontString(nil, "OVERLAY")
+    Theme.Text(groupsName, "title")
+    groupsName:SetPoint("CENTER", win.groups, "CENTER", 0, GROUPS_LABEL_LIFT)
+    groupsName:SetText("Groups")
+    groupsName:SetTextColor(Theme.Color("text"))
+    Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
+    win.groups.name = groupsName
     -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
     -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶")
     local arrow = win.groups:CreateTexture(nil, "OVERLAY")
@@ -1128,6 +1153,7 @@ function View:CreateTopRow()
       local groupPanel = UI.groupPanel
       if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
       NameGroupsButton()
+      self:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
     end))
     UI.AddTip(win.groups, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
       "to put it there, and click a group's eye to show it as a section here.", M)
@@ -1192,7 +1218,7 @@ function View:CreateWindow()
         view:SetWindowColumns(columns)
         view:Refresh(false, false) -- (the squares flow into the new columns; nothing re-sorts)
       end
-      win:SetHeight(math.max(height, MIN_HEIGHT))
+      win:SetHeight(math.max(height, view:LeastHeight()))
     end,
     save = function(width, height)
       M.db.global.sizes[name] = { width = width, height = height }
