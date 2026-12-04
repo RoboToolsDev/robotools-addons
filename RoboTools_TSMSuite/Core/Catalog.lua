@@ -193,16 +193,6 @@ function Catalog.Path(itemString)
   return info and Catalog.PathFor(info) or nil
 end
 
--- What to show for an item whose TSM group is `tsmGroup` (nil or "" = in none, or in Base Group): its catalog
--- path, or nil when it's in a real TSM group (that wins, always) or the catalog has nothing for it
----@param itemString string|nil
----@param tsmGroup string|nil
----@return string|nil
-function Catalog.Category(itemString, tsmGroup)
-  if tsmGroup and tsmGroup ~= "" then return nil end
-  return Catalog.Path(itemString)
-end
-
 -- "Consumables > Potions" from "Consumables`Potions"
 ---@param path string
 ---@return string

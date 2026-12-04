@@ -389,8 +389,10 @@ function UI.SetHover(row, hovered)
   row.hoverFill:SetShown(hovered and true or false)
 end
 
+local DISABLED_ALPHA = 0.45 -- how faint a disabled button is drawn
+
 -- Flat button in the theme's colors, like TSM's: box color, 1px border, title font, brighter while
--- hovered, dim text while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
+-- hovered, dim text and faint while disabled. :SetText / :GetText work as usual. Use HookScript for OnEnter /
 -- OnLeave so the hover look stays.
 -- template = an extra Blizzard template to inherit too (e.g. one that brings its own secure click script)
 ---@param parent Frame
@@ -412,6 +414,7 @@ function UI.Button(parent, width, height, template)
     local enabled = button:IsEnabled()
     UI.Box(button, 1, hovered and enabled and "boxHigh" or "box", "border")
     label:SetTextColor(Theme.Color(enabled and "text" or "textDim"))
+    button:SetAlpha(enabled and 1 or DISABLED_ALPHA) -- (dim text alone wasn't enough: a dead button read as live)
   end
   button:SetScript("OnEnter", function() Paint(true) end)
   button:SetScript("OnLeave", function() Paint(false) end)
