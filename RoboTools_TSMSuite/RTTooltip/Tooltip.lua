@@ -188,6 +188,9 @@ local function AddBlock(tooltip, data)
     table.insert(rows, noSuggestionAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
+  -- Last: where the catalog files the item, when it's in none of the player's TSM groups
+  local category = M.CategoryText(itemString)
+  if category then rows[#rows + 1] = { label = "Category", text = category, color = M.DefaultTextColor() } end
   if #rows == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
   tooltip:AddLine(" ")

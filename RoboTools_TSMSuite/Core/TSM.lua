@@ -179,6 +179,9 @@ TSM.KEYS = {
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
+  warbankQuantity = "internalData@warbankQuantity",   -- global: { [item string] = how many in the warband bank }
+  characterQuantities = { "internalData@bagQuantity", "internalData@bankQuantity", -- per character: the same,
+    "internalData@mailQuantity", "internalData@auctionQuantity" },                 --   in bags, bank, mail, auctions
   scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
                                                       --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }

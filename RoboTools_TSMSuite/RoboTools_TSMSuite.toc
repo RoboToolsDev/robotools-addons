@@ -16,7 +16,9 @@ Core\Errors.lua
 Core\Keybinds.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
+Core\TSM\Inventory.lua
 Core\Item.lua
+Core\Catalog.lua
 Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
@@ -54,6 +56,7 @@ RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
 RTSetup\Saves.lua
+RTSetup\Groups.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua
