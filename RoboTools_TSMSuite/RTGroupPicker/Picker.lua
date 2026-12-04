@@ -197,7 +197,7 @@ local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
-local UNGROUP_ROOM = 32 -- the buttons' row under the tree: DNS, and Ungroup beside it when the item is in a group
+local UNGROUP_ROOM = 32 -- the buttons' row under the tree: Ungroup and the DNS button
 local OPEN_LEVELS = 2 -- it opens with the top-level groups and their subgroups open (deeper ones shut)
 local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
 
@@ -238,7 +238,7 @@ local function CreatePicker()
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)
 
-  -- The buttons' row: Add to DNS / Remove from DNS (the DNS flag), with Ungroup beside it when the item is in a group
+  -- The buttons' row: Ungroup and Add to DNS / Remove from DNS (the DNS flag), side by side
   picker.ungroup = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
   picker.ungroup:SetText("Ungroup")
   picker.ungroup:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", PICKER_EDGE, PICKER_EDGE)
@@ -251,17 +251,12 @@ local function CreatePicker()
   UI.AddTip(picker.dns, ("DNS (%s)"):format(Core.Config.DNS_TIP), "A DNS item is kept: never mailed, never " ..
     "suggested for the AH, the vendor or disenchanting, and shown in the DNS box of your bags. Click again to " ..
     "take it off.", M)
-  -- Sizes the two buttons for the picker's width: side by side with Ungroup, else the DNS button alone across
+  -- Sizes the two buttons for the picker's width: side by side. Ungroup is always there: on an item in no group
+  -- it says so in chat (a missing button read like no way to take an item out)
   function picker.LayoutButtons(width)
-    local inner = width - 2 * PICKER_EDGE
-    picker.ungroup:SetShown(picker.current ~= nil)
-    if picker.current then
-      local half = (inner - PICKER_EDGE) / 2
-      picker.ungroup:SetWidth(half)
-      picker.dns:SetWidth(half)
-    else
-      picker.dns:SetWidth(inner)
-    end
+    local half = (width - 2 * PICKER_EDGE - PICKER_EDGE) / 2
+    picker.ungroup:SetWidth(half)
+    picker.dns:SetWidth(half)
   end
   -- Add to DNS or Remove from DNS, for the item it's open on
   function picker.RefreshDNS()
@@ -355,6 +350,10 @@ end
 function M.PickGroup(path)
   if not (picker and picker:IsShown()) then return end
   if path ~= nil and path == picker.current then path = nil end -- (a click on the group it's in takes it out)
+  if path == nil and picker.current == nil then -- (Ungroup on an item in no group: say so, it isn't a missing button)
+    M:Print(("%s is in no group already."):format(picker.link or picker.itemString))
+    return
+  end
   M.Assign(picker.itemString, path, picker.link)
   picker.current = M.CurrentGroup(picker.itemString)
   picker.group:SetText(M.GroupLine(picker.itemString, picker.current))
