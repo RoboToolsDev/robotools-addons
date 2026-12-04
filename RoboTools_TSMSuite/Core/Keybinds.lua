@@ -9,6 +9,8 @@ local Keybinds = {}
 Core.Keybinds = Keybinds
 
 Keybinds.HEADER_KEY = "ROBOTOOLS" -- Bindings.xml's header="ROBOTOOLS" (BINDING_HEADER_ROBOTOOLS is its text)
+-- The game also lists the header as a row of its own when Keybindings is searched (found in game), and reads
+-- that row's name from BINDING_NAME_HEADER_<key>: without it the row shows the raw "HEADER_ROBOTOOLS".
 
 local onChange, owners = {}, {} -- action -> what to run on a press / release, and whose it is (for error messages)
 local rowTexts = {} -- action -> its row's text in Keybindings
@@ -18,6 +20,7 @@ local heldSince = {} -- action -> the time its key went down, while it's held
 local frame
 if not Core.otherCopy then
   BINDING_HEADER_ROBOTOOLS = Core.Config.TITLE
+  BINDING_NAME_HEADER_ROBOTOOLS = Core.Config.TITLE
   frame = CreateFrame("Frame", "RoboToolsKeybinds")
 end
 
