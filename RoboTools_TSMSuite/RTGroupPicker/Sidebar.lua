@@ -19,9 +19,10 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- their group here: drag one from the bags onto a group (or click the item, then the group), or
 -- Alt+click it and click a group. Ungroup, under the tree, takes an item out of its group the same
 -- ways. The waiting moves sit in its foot.
--- Under the groups: the parts of the bags that aren't groups (Suggest and its flags, Quest, Keys, Other), as
--- rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, and a
--- right-click renames it, so everything the bags show is named and switched in this one place.
+-- Under the groups: the parts of the bags that aren't groups (the RoboTools flags, then Equipment sets, Quest,
+-- Keys), as rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, a
+-- click on its name renames it, and a right-click opens its menu (Hide / Show, Rename, Open in Flag Editor), so
+-- everything the bags show is named and switched in this one place.
 -- Where there's no bags window to dock on (another bag addon, RT Bags off), the picker above is used.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
@@ -40,7 +41,6 @@ local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on say
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
 local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
-local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 -- The least height the sidebar needs: its title strip, a few groups, the section list, the buttons and the
@@ -251,126 +251,6 @@ function M.CreateNewGroup(name, parent)
   return path
 end
 
--- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
--- them), each with the group tree's eye and its name. A right-click on a row renames it.
-local LIST_SCROLLBAR_ROOM = 10 -- the list's right edge, for the thin scrollbar (like the group tree's)
-local ROW_TIP_GAP = 4 -- between the sidebar's edge and a row's tooltip
-
--- Where a row's tooltip goes: off the sidebar, on the side away from the bags, level with the row, so it never
--- covers the rows or their thin scrollbar (a tooltip at the cursor did)
-local function PlaceBesidePanel(tooltip, row)
-  tooltip:ClearAllPoints()
-  tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", ROW_TIP_GAP, 0)
-  local win = panel and panel.win
-  if not win then return end
-  local rowLeft, rowRight = tonumber(row:GetLeft()), tonumber(row:GetRight())
-  local winLeft, winRight = tonumber(win:GetLeft()), tonumber(win:GetRight())
-  if not (rowLeft and rowRight and winLeft and winRight) then return end
-  tooltip:ClearAllPoints()
-  if panel.onLeft then -- (the sidebar is on the bags' left: the tooltip goes further left)
-    tooltip:SetPoint("TOPRIGHT", row, "TOPLEFT", -(rowLeft - winLeft) - ROW_TIP_GAP, 0)
-  else
-    tooltip:SetPoint("TOPLEFT", row, "TOPRIGHT", (winRight - rowRight) + ROW_TIP_GAP, 0)
-  end
-end
-
-local function CreateSectionList(body)
-  local list = CreateFrame("Frame", nil, body)
-  local rowHeight, listWidth = SIZE.tsmRow, PANEL_WIDTH - 2 * PANEL_EDGE
-  local width = listWidth - LIST_SCROLLBAR_ROOM -- (a row)
-  list:SetWidth(listWidth)
-  -- list.height = what the heading and every row need; list:SetHeight is what it's given (the player can drag
-  -- the line above it: less room, and the rows scroll)
-  list.rowPool, list.height = {}, 0
-  list.title = Theme.Text(list:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  list.title:SetPoint("TOPLEFT", list, "TOPLEFT", 0, 0)
-  list.scroll, list.child = UI.ScrollList(list, width)
-  list.scroll:SetPoint("TOPLEFT", list, "TOPLEFT", 0, -LIST_TITLE_HEIGHT)
-  list.scroll:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", -LIST_SCROLLBAR_ROOM, 0)
-  local function RowButton(index)
-    local row = list.rowPool[index]
-    if row then return row end
-    row = CreateFrame("Button", nil, list.child)
-    row:SetSize(width, rowHeight)
-    row:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (either button renames it; the eye is its own button)
-    UI.HoverFill(row)
-    row.toggle = CreateFrame("Button", nil, row)
-    row.toggle:SetSize(UI.EYE_SIZE, UI.EYE_SIZE)
-    row.toggle.row = row
-    row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
-    row.toggle.icon:SetPoint("CENTER")
-    -- A flag's row (AH, Disenchant, Vendor) also has a flag icon that opens the logic behind it, where something
-    -- offers that (the Flag Editor, through the core). A click opens the editor on this flag; a right-click
-    -- shows a menu with the same choice.
-    row.flagButton = UI.IconButton(row, rowHeight - 4, "flag")
-    row.flagButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    row.flagButton:SetPoint("RIGHT", row, "RIGHT", -2, 0)
-    row.flagButton.row = row
-    local function OpenFlagEditor(flagRow)
-      local editor = UI.logicEditor
-      if not (editor and flagRow.flagKey) then return end
-      Core.SafeCall(editor.module, "opening a flag in the Flag Editor", editor.open, flagRow.flagKey)
-    end
-    row.flagButton:SetScript("OnClick", Core.Guard(M, "using a flag's icon", function(self, mouseButton)
-      if mouseButton == "RightButton" then
-        local flagRow = self.row
-        UI.OpenMenu(self, { { label = "Open in Flag Editor", onPick = function() OpenFlagEditor(flagRow) end } },
-          M, "opening a flag in the Flag Editor")
-      else
-        OpenFlagEditor(self.row)
-      end
-    end))
-    UI.AddTip(row.flagButton, "RT Item Flags", "Click: opens this flag in the Flag Editor, with the values for " ..
-      "the item you picked here.\nRight-click: more.", M, nil, PlaceBesidePanel)
-    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-    row.text:SetPoint("LEFT", row.toggle, "RIGHT", 6, 0)
-    row.text:SetPoint("RIGHT", row.flagButton, "LEFT", -4, 0)
-    row.text:SetJustifyH("LEFT")
-    row.text:SetWordWrap(false)
-    row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
-    row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    row:SetScript("OnClick", Core.Guard(M, "asking for a section's name", function(self)
-      AskSectionName(self.key, self.label)
-    end))
-    row.toggle:SetScript("OnClick", Core.Guard(M, "showing or hiding a section of your bags", function(self)
-      local sectionList = UI.sectionList
-      if not sectionList then return end
-      Core.SafeCall(sectionList.module, "showing or hiding a section of your bags", sectionList.set,
-        self.row.key, not self.row.isOn)
-      list.Refresh()
-    end))
-    UI.AddTip(row, "Show in your bags", "The eye turns this on or off in RT Bags.\nClick its name to " ..
-      "rename it.", M, nil, PlaceBesidePanel)
-    list.rowPool[index] = row
-    return row
-  end
-  function list.Refresh()
-    local sectionList = UI.sectionList
-    local rows = sectionList and Core.SafeCall(sectionList.module, "listing your bags' sections", sectionList.rows)
-      or {}
-    list.title:SetText(sectionList and sectionList.title or "")
-    for index, shown in ipairs(rows) do -- shown = { key, label, depth, isOn }
-      local row = RowButton(index)
-      row.key, row.label, row.isOn = shown.key, shown.label, shown.isOn and true or false
-      row.flagKey = shown.flagKey
-      row.flagButton:SetShown(shown.flagKey ~= nil and UI.logicEditor ~= nil)
-      row.toggle:ClearAllPoints()
-      row.toggle:SetPoint("LEFT", row, "LEFT", 4 + (shown.depth or 0) * LIST_INDENT, 0)
-      UI.PaintEye(row.toggle.icon, row.isOn)
-      row.text:SetText(shown.label)
-      row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", list.child, "TOPLEFT", 0, -(index - 1) * rowHeight)
-      row:Show()
-    end
-    for index = #rows + 1, #list.rowPool do list.rowPool[index]:Hide() end
-    list.height = #rows > 0 and (LIST_TITLE_HEIGHT + #rows * rowHeight) or 0
-    UI.SetListHeight(list.scroll, list.child, #rows * rowHeight)
-    list:SetHeight(math.max(list.givenHeight or list.height, 1))
-    list:SetShown(#rows > 0)
-  end
-  return list
-end
-
 local function CreatePanel()
   -- (no arrow tab or gear of its own: the bags' Groups button opens and shuts it, and shut it isn't shown)
   panel = UI.SidePanel({ name = "Groups", module = M, width = PANEL_WIDTH, flush = true, hideToggle = true,
@@ -402,7 +282,8 @@ local function CreatePanel()
   end))
   panel.flash.fill:Hide()
   panel.flash:Hide()
-  panel.sectionList = CreateSectionList(body)
+  panel.sectionList = M.sectionListParts.Create(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE,
+    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName })
   panel.RefreshSectionList = panel.sectionList.Refresh
   -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when
   -- they get less than they need), right-click for all the rows showing again

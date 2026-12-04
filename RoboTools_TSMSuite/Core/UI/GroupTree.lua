@@ -57,11 +57,13 @@ UI.groupPanel = nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
--- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RT Bags:
--- Suggest and its flags, Quest, Keys, Other), each with the same eye as a group and a name the player can change.
--- UI.SetSectionList({ rows = fn() -> { { key, label, depth (0 or 1), isOn, flagKey (a row that is one of the
---   RoboTools flags: its key in Config.SOURCES) }, ... }, set = fn(key, on), rename = fn(key, label) ("" = its own
---   name back), title = the list's heading, module = M }).
+-- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RT Bags: the
+-- RoboTools flags, then Equipment sets, Quest, Keys), each with the same eye as a group and a name the player can
+-- change.
+-- UI.SetSectionList({ rows = fn() -> { { key, label, isOn, flagKey (a row that is one of the RoboTools flags:
+--   its key in Config.SOURCES) } or { heading = text } (a label that starts the next list), ... },
+--   set = fn(key, on), rename = fn(key, label) ("" = its own name back), title = the list's heading,
+--   module = M }).
 -- One at a time; nil = none.
 UI.sectionList = nil
 ---@param sectionList table|nil
@@ -318,12 +320,41 @@ function UI.GroupTree(parent, opts)
     end
   end
 
+  -- Whether a group's eye is on (nil while no module offers one)
+  local function GroupEyeOn(path)
+    local toggle = UI.groupToggle
+    if not toggle then return nil end
+    return Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
+  end
+
+  -- Flips a group's eye (the eye takes the groups under it along when the module offers that: setBranch)
+  local function FlipGroupEye(path)
+    local toggle = UI.groupToggle
+    if not toggle then return end
+    local flip = toggle.setBranch or toggle.set
+    Core.SafeCall(toggle.module, toggle.title or "switching a group", flip, path, not GroupEyeOn(path))
+    tree:Refresh()
+  end
+
+  -- A right-click on a group's row: its eye in words (Hide / Show), and TSM's Groups page
+  local function OpenRowMenu(row)
+    local path = row.node.path
+    local entries = {}
+    local isOn = GroupEyeOn(path)
+    if isOn ~= nil then
+      entries[#entries + 1] = { label = isOn and "Hide" or "Show", onPick = function() FlipGroupEye(path) end }
+    end
+    entries[#entries + 1] = { label = "Open in TSM Groups", onPick = function() UI.OpenTSMGroups() end }
+    UI.OpenMenu(row, entries, module, "using a group's menu")
+  end
+
   -- The index-th row button, made the first time it's needed and reused after
   local function RowButton(index)
     local row = tree.rowPool[index]
     if row then return row end
     row = CreateFrame("Button", nil, tree.child)
     row:SetSize(listWidth, rowHeight)
+    row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     UI.HoverFill(row)
     row.expander = CreateFrame("Button", nil, row) -- the caret that opens / closes its subgroups
     row.expander:SetSize(TREE_EXPANDER_WIDTH, rowHeight)
@@ -338,11 +369,16 @@ function UI.GroupTree(parent, opts)
     row.text:SetWordWrap(false)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    -- (a click with an item in hand drops it here; any other click picks the group)
-    row:SetScript("OnClick", function(self)
+    -- (a click with an item in hand drops it here; any other left click picks the group; a right-click opens
+    -- its menu)
+    row:SetScript("OnClick", Core.Guard(module, "clicking a group", function(self, mouseButton)
       if self.node.isTopLevel then return end -- (the drag's "Top level" row isn't a group)
-      if not Drop(self.node.path) then Pick(self.node.path) end
-    end)
+      if mouseButton == "RightButton" then
+        OpenRowMenu(self)
+      elseif not Drop(self.node.path) then
+        Pick(self.node.path)
+      end
+    end))
     row:SetScript("OnReceiveDrag", function(self)
       if not self.node.isTopLevel then Drop(self.node.path) end
     end)
@@ -365,14 +401,7 @@ function UI.GroupTree(parent, opts)
       row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
       row.toggle.icon:SetPoint("CENTER")
       row.toggle:SetScript("OnClick", function(self)
-        local toggle = UI.groupToggle
-        if not toggle then return end
-        local path = self.row.node.path
-        local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path)
-        -- (the eye takes the groups under it along when the module offers that: setBranch)
-        local flip = toggle.setBranch or toggle.set
-        Core.SafeCall(toggle.module, toggle.title or "switching a group", flip, path, not isOn)
-        tree:Refresh()
+        FlipGroupEye(self.row.node.path)
       end)
       row.toggle:SetScript("OnEnter", function(self)
         local toggle = UI.groupToggle
