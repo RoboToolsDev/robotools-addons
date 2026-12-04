@@ -363,21 +363,21 @@ function M.CategoryShown()
   return M.db.global.showCategory ~= false
 end
 
--- Whether the tooltip says an item is Ungrouped: it's in no TSM group and it isn't a DNS item (that line says DNS)
+-- The Group line's text: the item's TSM group ("Sell > Mats", the DNS group too), or "Ungrouped" when it's in none
 ---@param itemString string
----@return boolean
-function M.IsUngrouped(itemString)
-  return TSM.GroupPath(itemString) == nil and not Core.DoNotSell.IsDNS(itemString)
+---@return string
+function M.GroupText(itemString)
+  local path = TSM.GroupPath(itemString)
+  return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 
--- The Category line's text for an item ("Consumables > Potions"), or nil when it shouldn't show: the line is
--- off, the item is in a TSM group of the player's (that group wins and the block is about prices, not groups),
--- or the catalog has no place for it
+-- The Category line's text for an item ("Consumables > Potions"): its RT group, the catalog's place for it, whatever
+-- TSM group it's in. nil when the line is off or the catalog has no place for it.
 ---@param itemString string
 ---@return string|nil
 function M.CategoryText(itemString)
   if not M.CategoryShown() then return nil end
-  local path = Core.Catalog.Category(itemString, TSM.GroupPath(itemString))
+  local path = Core.Catalog.Path(itemString)
   return path and Core.Catalog.Label(path) or nil
 end
 

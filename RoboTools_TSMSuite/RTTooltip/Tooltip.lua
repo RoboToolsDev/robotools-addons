@@ -192,11 +192,11 @@ local function AddBlock(tooltip, data)
   if Core.DoNotSell.IsDNS(itemString) then
     rows[#rows + 1] = { label = Core.Config.DNS_NAME, text = Core.Config.DNS_TIP, color = M.DefaultTextColor() }
   end
-  -- Last: where the item is. An item in no TSM group says so (a DNS item already said DNS above), then where the
-  -- catalog files it. (The block only shows for an item that has something else to say.)
+  -- Last: where the item is. Group = its TSM group (Ungrouped when it has none), Category = its RT group (where the
+  -- catalog files it). (The block only shows for an item that has something else to say.)
   local category = M.CategoryText(itemString)
-  if (#rows > 0 or category) and M.IsUngrouped(itemString) then
-    rows[#rows + 1] = { label = "Group", text = "Ungrouped", color = M.DefaultTextColor() }
+  if #rows > 0 or category then
+    rows[#rows + 1] = { label = "Group", text = M.GroupText(itemString), color = M.DefaultTextColor() }
   end
   if category then rows[#rows + 1] = { label = "Category", text = category, color = M.DefaultTextColor() } end
   if #rows == 0 then return end
