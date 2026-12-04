@@ -53,7 +53,9 @@ RTSetup\Saves.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua
+ItemLogic\Python.lua
 ItemLogic\ItemLogic.lua
+ItemLogic\Edit.lua
 ItemLogic\Window.lua
 ItemLogic\Options.lua
 RTBags\RTBags.lua
