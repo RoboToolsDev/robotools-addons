@@ -1,0 +1,53 @@
+-- RoboToolsCore, front end: options pages, part of Options.lua: putting the pages in the settings window.
+
+local _, ns = ...
+local Core = ns.Core
+local Options = Core.Options
+local Page = Options.Page
+
+-- Child pages wait until every module has made its page, then go in together in order (Options.RegisterChildren)
+Options.pendingChildren = {}
+Options.childrenRegistered = false
+
+-- Adds the page to the settings window (Core/OptionsWindow.lua): the parentless page (the Suite's) right away; a
+-- child under opts.parent once Options.RegisterChildren runs (or right away, if that already happened)
+function Page:Register()
+  if self.opts.parent and not Options.childrenRegistered then
+    Options.pendingChildren[#Options.pendingChildren + 1] = self
+    return
+  end
+  self:RegisterNow()
+end
+
+-- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest a-z by name
+---@param first (fun(page: RoboTools.Page): boolean)|nil
+function Options.RegisterChildren(first)
+  local pages = Options.pendingChildren
+  table.sort(pages, function(a, b)
+    local aGoesFirst, bGoesFirst = first and first(a) or false, first and first(b) or false
+    if aGoesFirst ~= bGoesFirst then return aGoesFirst end
+    return tostring(a.outer.name):lower() < tostring(b.outer.name):lower()
+  end)
+  Options.childrenRegistered = true
+  Options.childOrder = {}
+  for _, page in ipairs(pages) do
+    page:RegisterNow()
+    Options.childOrder[#Options.childOrder + 1] = page.outer.name
+  end
+  Options.pendingChildren = {}
+end
+
+-- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
+Options.windowPages = {}
+
+-- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
+-- Options > AddOns entry, which is only a button that opens the window (Core/OptionsWindow.lua).
+function Page:RegisterNow()
+  Options.windowPages[#Options.windowPages + 1] = self
+  if not self.opts.parent then Options.RegisterLink(self.outer.name) end
+end
+
+-- Opens the settings window on this page
+function Page:Open()
+  Options.OpenWindow(self)
+end

@@ -1,0 +1,147 @@
+-- RoboToolsCore, front end: options pages, part of Options.lua: the first-run setup gate and a page's reload,
+-- relayout and loader rows.
+
+local _, ns = ...
+local Core = ns.Core
+local Options = Core.Options
+local Page, Safe = Options.Page, Options.Safe
+
+-- ============================================================================
+-- First-run setup steps: while one is waiting, every settings page shows only that step in place of its
+-- settings (a new player goes through setup before anything else). The Suite decides
+-- which step is up; the core only shows it:
+--   Options.SetGate(currentStep): currentStep() -> nil when there's nothing to ask, else { title,
+--     text = fn() -> the step's words, yes = its button, no = the other (false = none), onYes / onNo =
+--     fn() (inside the click, so onYes may reload), page = a page that shows its settings anyway (the one
+--     the step sends you to), module }
+-- ============================================================================
+
+Options.gate = nil
+---@param currentStep fun(): table|nil
+function Options.SetGate(currentStep)
+  Options.gate = currentStep
+end
+
+-- A setup step's layout: everything centered on the page, the title big, the two buttons the same size (as wide
+-- as the longer label needs, never narrower than GATE_BUTTON_MIN_WIDTH) side by side under a "pick one" line
+local GATE_TOP, GATE_TEXT_WIDTH = 30, 520
+local GATE_BUTTON_MIN_WIDTH, GATE_BUTTON_HEIGHT, GATE_BUTTON_GAP = 140, 30, 16
+local GATE_LABEL_ROOM = 30 -- a button's label to its edges
+local GATE_PICK_ONE = "Pick one to go on."
+
+-- After an answer: every page that's open shows what it should now (the question or its settings)
+local function ReloadOpenPages()
+  for _, page in ipairs(Options.pages) do
+    if page.outer:IsShown() then page:Reload() end
+  end
+end
+
+-- The question on one page, made the first time it's needed
+local function GateFrame(page)
+  if page.gateFrame then return page.gateFrame end
+  local gateFrame = CreateFrame("Frame", nil, page.outer)
+  gateFrame:SetPoint("TOPLEFT", page.outer, "TOPLEFT", 16, -16)
+  gateFrame:SetPoint("BOTTOMRIGHT", page.outer, "BOTTOMRIGHT", -16, 40)
+  gateFrame.title = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "headline")
+  gateFrame.title:SetPoint("TOP", gateFrame, "TOP", 0, -GATE_TOP)
+  gateFrame.title:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.title:SetJustifyH("CENTER")
+  -- (the text block is centered on the page; its lines stay left-aligned, so a list reads as a list)
+  gateFrame.text = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "text")
+  gateFrame.text:SetPoint("TOP", gateFrame.title, "BOTTOM", 0, -18)
+  gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.text:SetJustifyH("LEFT")
+  gateFrame.text:SetSpacing(3)
+  gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "header")
+  gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
+  gateFrame.pickOne:SetText(GATE_PICK_ONE)
+  gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
+  gateFrame.no = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
+  for _, button in ipairs({ gateFrame.yes, gateFrame.no }) do button:SetHeight(GATE_BUTTON_HEIGHT) end
+  -- (each button answers the step it was drawn for)
+  gateFrame.yes:SetScript("OnClick", function(button)
+    local step = button:GetParent().step
+    if step and step.onYes then Core.SafeCall(step.module, "going on with the setup", step.onYes) end
+    ReloadOpenPages()
+  end)
+  gateFrame.no:SetScript("OnClick", function(button)
+    local step = button:GetParent().step
+    if step and step.onNo then Core.SafeCall(step.module, "skipping a setup step", step.onNo) end
+    ReloadOpenPages()
+  end)
+  page.gateFrame = gateFrame
+  return gateFrame
+end
+
+-- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
+-- Returns whether it did.
+local function ShowGate(page)
+  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
+  if type(step) ~= "table" or step.page == page then
+    if page.gateFrame then page.gateFrame:Hide() end
+    page.scroll:Show()
+    return false
+  end
+  local gateFrame = GateFrame(page)
+  gateFrame.step = step
+  gateFrame.title:SetText(step.title or "")
+  gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
+  gateFrame.yes:SetText(step.yes or YES or "Yes")
+  local hasNo = step.no ~= false
+  gateFrame.no:SetText(hasNo and (step.no or NO or "No") or "")
+  gateFrame.no:SetShown(hasNo)
+  gateFrame.pickOne:SetShown(hasNo) -- (one button: nothing to pick between)
+  -- Both buttons the same size, as wide as the longer label needs, centered side by side (or one, centered)
+  local function LabelWidth(button)
+    return tonumber(button.GetTextWidth and button:GetTextWidth()) or 0
+  end
+  local width = math.max(GATE_BUTTON_MIN_WIDTH, LabelWidth(gateFrame.yes) + GATE_LABEL_ROOM,
+    hasNo and (LabelWidth(gateFrame.no) + GATE_LABEL_ROOM) or 0)
+  gateFrame.yes:SetWidth(width)
+  gateFrame.no:SetWidth(width)
+  local below = hasNo and gateFrame.pickOne or gateFrame.text
+  gateFrame.yes:ClearAllPoints()
+  gateFrame.no:ClearAllPoints()
+  if hasNo then
+    gateFrame.yes:SetPoint("TOPRIGHT", below, "BOTTOM", -GATE_BUTTON_GAP / 2, -14)
+    gateFrame.no:SetPoint("TOPLEFT", below, "BOTTOM", GATE_BUTTON_GAP / 2, -14)
+  else
+    gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -22)
+  end
+  -- (both glow the same: neither answer is pushed on the player)
+  Options.Glow(gateFrame.yes, true)
+  Options.Glow(gateFrame.no, hasNo)
+  page.scroll:Hide()
+  gateFrame:Show()
+  return true
+end
+
+-- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
+-- section boxes to what's showing, so a long page never cuts off and a box follows what's in it. While the
+-- question (Options.SetGate) is still asked, it shows that instead.
+function Page:Reload()
+  if ShowGate(self) then return end
+  for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  self:Relayout()
+end
+
+-- Re-fits the page and its boxes next frame: for a page that moves its own things around (adds a row, ...)
+function Page:Relayout()
+  if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
+end
+
+-- Adds a row (anything with Load()); returns anchor so calls chain
+---@param anchor RoboTools.Anchor
+---@param row { Load: fun() }
+---@return RoboTools.Anchor anchor
+function Page:Add(anchor, row)
+  self.rows[#self.rows + 1] = row
+  return anchor
+end
+
+-- A row that only refreshes something when the page loads
+---@param load fun()
+function Page:Loader(load)
+  self.rows[#self.rows + 1] = { Load = load }
+end
+

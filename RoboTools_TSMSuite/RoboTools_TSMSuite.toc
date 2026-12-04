@@ -25,6 +25,10 @@ Core\UI\TextWindows.lua
 Core\UI\GroupTree.lua
 Core\UI\Tabs.lua
 Core\Options.lua
+Core\Options\Gate.lua
+Core\Options\Rows.lua
+Core\Options\Lists.lua
+Core\Options\Register.lua
 Core\OptionsWindow.lua
 Suite.lua
 RTMail\RTMail.lua
