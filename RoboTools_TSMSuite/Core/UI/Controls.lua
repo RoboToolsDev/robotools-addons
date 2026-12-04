@@ -175,10 +175,15 @@ end
 
 -- A small menu at the cursor (a right-click menu): one row per entry, in the dropdown's look. entries =
 -- { { label = "Open in Flag Editor", onPick = fn() }, ... }. owner = the frame it came from (a press on it doesn't
--- close the menu, so its own click can open it again); module / context name it in error messages. A pick or a
--- click anywhere else closes it.
+-- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
+-- click elsewhere, Esc or the owner hiding (its window closing) closes it.
 local menu -- the one menu every caller shares (made on first use)
-local MENU_ROW_WIDTH = 170
+local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
+local function CloseWithOwner(owner) -- (hooked once per owner)
+  if owner.menuCloseHooked or not owner.HookScript then return end
+  owner.menuCloseHooked = true
+  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then menu:Hide() end end)
+end
 
 local function MenuRow(index)
   local row = menu.rows[index]
@@ -209,7 +214,8 @@ end
 ---@param context string|nil
 function UI.OpenMenu(owner, entries, module, context)
   if not menu then
-    menu = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+    menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
+    UI.CloseOnEscape(MENU_NAME)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
@@ -220,6 +226,7 @@ function UI.OpenMenu(owner, entries, module, context)
     UI.menu = menu -- (the shared menu frame, for tests)
   end
   menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
+  CloseWithOwner(owner)
   menu:SetSize(MENU_ROW_WIDTH + 2 * MENU_EDGE, #entries * DROPDOWN_ROW_HEIGHT + 2 * MENU_EDGE)
   for index, entry in ipairs(entries) do
     local row = MenuRow(index)

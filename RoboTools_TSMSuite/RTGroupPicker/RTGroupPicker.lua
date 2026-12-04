@@ -53,14 +53,15 @@ local TSM = Core.TSM
 -- mentions it; Sidebar.lua checks it, ClickKeysHeld), and the hover key held over one to see its group (a setting:
 -- Focus.lua checks it, FocusKeysHeld).
 local CLICK_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS
+local REMOVE_KEYS_TEXT = Core.Config.PICKER_REMOVE_KEYS
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
-  description = CLICK_KEYS_TEXT .. " a bag item to put it in a TSM group.\nOff: " .. CLICK_KEYS_TEXT ..
-    " does nothing on your items.",
+  description = CLICK_KEYS_TEXT .. " a bag item to put it in a TSM group, " .. REMOVE_KEYS_TEXT ..
+    " to take it out.\nOff: those clicks do nothing on your items.",
   schema = 2,
   migrations = {
     -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size
@@ -79,6 +80,7 @@ local M = Core:NewModule("RTGroupPicker", {
 })
 ns.RTGroupPicker = M
 M.CLICK_KEYS_TEXT = CLICK_KEYS_TEXT
+M.REMOVE_KEYS_TEXT = REMOVE_KEYS_TEXT
 
 -- The hover key (global.focusKey): the choices it offers (no Always: that would replace every tooltip; no Shift:
 -- Shift is the stack total key and the compare tooltips' key), its Bindings.xml action, and what the core's
@@ -454,6 +456,27 @@ function M.Assign(itemString, path, link)
   end
   WaitingChanged()
   return true
+end
+
+-- Takes an item out of the group it's in (Ctrl+Alt+right-click): back to its catalog group when TSM has that
+-- group, else out of groups. It's the same waiting move as the sidebar's Ungroup (a reload writes it, Cancel and
+-- Undo work), so there's no chat line for the move itself; an item that's already there gets one line saying so.
+-- Returns true when a move was made.
+---@param itemString string TSM's item string
+---@param link string|nil the item's link, for the chat line and the after-reload message
+---@return boolean
+function M.TakeOut(itemString, link)
+  if not M.ItemsTable() then
+    M.Assign(itemString, nil, link) -- (says why it can't, once)
+    return false
+  end
+  local home = Core.Catalog.Path(itemString)
+  if home and not TSM.GroupExists(home) then home = nil end
+  if M.CurrentGroup(itemString) == home then
+    M:Print(("%s is already %s."):format(link or itemString, home and ("in " .. M.FormatPath(home)) or "ungrouped"))
+    return false
+  end
+  return M.Assign(itemString, home, link)
 end
 
 -- After the reload: one line saying what TSM picked up
