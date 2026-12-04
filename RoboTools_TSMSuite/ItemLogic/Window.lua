@@ -1,6 +1,7 @@
 -- Item Logic Editor: the window. Left: search, the RoboTools defaults (read-only) and your own sources, + New.
 -- Right: the picked source as a notebook cell (Python): Run, Copy to my own, Copy as TSM, a test item, and Run's
--- output (the value, what it saves, variable changes, each line's value). Built from the core's UI; every
+-- output (the value, what it saves, variable changes, each line's value), then Save & Reload, Delete and Undo last
+-- save along the bottom (each asks first in a popup on this window). Built from the core's UI; every
 -- question about TSM goes to the module's logic (ItemLogic.lua).
 
 local _, ns = ...
@@ -188,6 +189,7 @@ function M.RunCell()
     win.output:SetText(Dim() .. "Write the formula on the last line (name = value lines above it become " ..
       "variables), then Run.|r")
     ShowLines({})
+    M.FitButtons()
     return
   end
   local _, itemString = M.TestItem()
@@ -200,6 +202,7 @@ function M.RunCell()
     win.output:SetText(RunText(run))
     ShowLines(run.lines)
   end
+  M.FitButtons()
 end
 
 local function DrawSource(name)
@@ -218,6 +221,79 @@ local function DrawSource(name)
     win.cellFor = name
   end
   M.RunCell()
+end
+
+-- ============================================================================
+-- Save, Delete, Undo: each asks in a popup on the window, saying what will change; yes writes and reloads
+-- ============================================================================
+
+local SAVE_POPUP, DELETE_POPUP, UNDO_POPUP = "ROBOTOOLS_LOGIC_SAVE", "ROBOTOOLS_LOGIC_DELETE", "ROBOTOOLS_LOGIC_UNDO"
+local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI will reload."
+
+-- Runs write(data); reloads when it worked, else says why. The reload comes straight away: this runs inside the
+-- game's popup (see UI.Reload).
+local function WriteThen(write)
+  return function(_, data)
+    local ok, why = write(data)
+    if ok then UI.Reload() else M:Print(why) end
+  end
+end
+
+local function CreatePopups()
+  local window = function() return win end
+  UI.Confirm(SAVE_POPUP, "Save to TSM?\n\n%s\n\n" .. KEPT_LINE,
+    WriteThen(function(data) return M.Save(data.name, data.run) end),
+    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window })
+  UI.Confirm(DELETE_POPUP, "Delete %s from TSM?\n\n" .. KEPT_LINE,
+    WriteThen(function(data) return M.Delete(data.name) end),
+    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window })
+  UI.Confirm(UNDO_POPUP, "%s\n\nYour UI will reload.", WriteThen(function() return M.Undo() end),
+    { accept = "Undo & Reload", module = M, context = "undoing the last save", window = window })
+end
+
+-- Save & Reload: asks with the list of what it writes, or says why it can't
+function M.AskSave()
+  if not selected then return end
+  M.RunCell() -- (what's in the cell now is what gets saved)
+  local writes, why = M.SavePlan(selected, win.run)
+  if not writes then
+    M:Print(why)
+    return
+  end
+  StaticPopup_Show(SAVE_POPUP, M.PlanText(writes), nil, { name = selected, run = win.run })
+end
+
+-- Delete: a new one is just dropped; a saved one asks first
+function M.AskDelete()
+  if not selected then return end
+  local ok, why = M.CanDelete(selected)
+  if not ok then
+    M:Print(why)
+    return
+  end
+  if not M.IsSaved(selected) then
+    M.Delete(selected)
+    M.Select(nil)
+    return
+  end
+  StaticPopup_Show(DELETE_POPUP, selected, nil, { name = selected })
+end
+
+-- Undo last save: asks with what it puts back
+function M.AskUndo()
+  local text = M.UndoText()
+  if not text then
+    M:Print("There's nothing to undo.")
+    return
+  end
+  StaticPopup_Show(UNDO_POPUP, text)
+end
+
+-- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)
+function M.FitButtons()
+  win.save:SetEnabled(selected ~= nil and M.SavePlan(selected, win.run) ~= nil)
+  win.delete:SetEnabled(selected ~= nil and M.CanDelete(selected) == true)
+  win.undo:SetEnabled(M.LastBackup() ~= nil)
 end
 
 -- ============================================================================
@@ -358,6 +434,7 @@ local function CreateWindow()
     end
     M.SetCell(selected, self:GetText())
     win.output:SetText(Dim() .. "Edited: Run to see the result.|r")
+    win.save:SetEnabled(true) -- (Save runs it first, and says why when TSM won't take it)
   end
   cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(self, typedByPlayer)
     if typedByPlayer and selected then Edited(self) end
@@ -398,6 +475,23 @@ local function CreateWindow()
   win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
   win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
 
+  -- The bottom row: what writes into TSM. Each asks first, saying what changes, and keeps a backup.
+  win.save = SmallButton(pane, "Save & Reload", 110)
+  win.save:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
+  win.save:SetScript("OnClick", Core.Guard(M, "saving a source", function() M.AskSave() end))
+  UI.AddTip(win.save, "Save & Reload", "Writes this source (and any variable it adds or changes) into TSM, then " ..
+    "reloads. It asks first, and Undo last save puts it back.", M)
+  win.delete = SmallButton(pane, "Delete", 70)
+  win.delete:SetPoint("LEFT", win.save, "RIGHT", 6, 0)
+  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete() end))
+  UI.AddTip(win.delete, "Delete", "Takes this source out of TSM (a new one that was never saved is just dropped). " ..
+    "Not for a default, or a source others read.", M)
+  win.undo = SmallButton(pane, "Undo last save", 120)
+  win.undo:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
+  win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last save", function() M.AskUndo() end))
+  UI.AddTip(win.undo, "Undo last save", "Puts back what the last Save or Delete changed in TSM, then reloads. " ..
+    "Again goes one further back.", M)
+
   -- Run's output, then each line's value
   win.output = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.output:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -10)
@@ -406,11 +500,12 @@ local function CreateWindow()
   win.output:SetWordWrap(true)
   win.codeScroll, win.codeChild = UI.ScrollList(pane, 1)
   win.codeScroll:SetPoint("TOPLEFT", win.output, "BOTTOMLEFT", 0, -8)
-  win.codeScroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", -SIZE.gutter, 0)
+  win.codeScroll:SetPoint("BOTTOMRIGHT", win.undo, "TOPRIGHT", -SIZE.gutter, 8)
   win.codeScroll:HookScript("OnSizeChanged", function(_, width)
     if type(width) == "number" and width > 0 then win.codeChild:SetWidth(width) end
   end)
 
+  CreatePopups()
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Item Logic Editor",
     sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
