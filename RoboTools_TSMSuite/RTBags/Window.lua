@@ -53,8 +53,9 @@ local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the rea
 local DARK_ALPHA = 0.3 -- a darkened square (a search miss, or an item on show in a section above)
 local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count, like the game's own bags
 
--- A window's width, when nobody dragged one, from AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS, worked out on the whole
--- window (top and bottom rows, every section, not just the slots). In order: it fits the screen (no scrolling);
+-- A window's width, when nobody dragged one, from AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS, worked out on Full
+-- Inventory alone (its slots between the top and bottom rows; the sections above it never count, they wrap
+-- inside the width and scroll). In order: it fits the screen (no scrolling);
 -- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, a little wider than tall; of those, Full
 -- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
@@ -78,7 +79,7 @@ local function ShapeMiss(width, height)
 end
 
 -- The column count a window opens at. slotCount = Full Inventory's squares; heightFor(columns) = how tall the
--- whole window would be at that width with everything shown (laid out for real: sections wrap differently at
+-- window would be at that width with Full Inventory alone in it (worked out, not drawn: rows wrap differently at
 -- every width); maxHeight = the most the screen allows.
 ---@param slotCount number
 ---@param heightFor fun(columns: number): number
