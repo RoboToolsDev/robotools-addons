@@ -562,19 +562,20 @@ function M.ShowInPanel(link)
 end
 
 -- The click keys (M.CLICK_KEYS_TEXT says them to players; the hover key is a setting, FocusKeysHeld in Focus.lua):
--- Alt held (Ctrl may be too), which opens the menu on an item, with either mouse button. Fixed, not a setting.
--- Shift never counts: Shift-click splits stacks.
+-- Alt held (Ctrl may be too), which opens the menu on an item with the right mouse button. Fixed, not a setting.
+-- (Alt+left-click never reached us in game, and the right button is the one wanted.) Shift never counts:
+-- Shift-click splits stacks.
 local function ClickKeysHeld()
   local keys = Core.Keybinds
   return keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
 end
 
--- The click keys + a left or right click only; plain clicks and other modifiers are left alone
+-- The click keys + a right click only; plain clicks and other modifiers are left alone
 local function OnModifiedClick(link)
   if type(link) ~= "string" or not link:match("item:%d+") then return end
   if not ClickKeysHeld() then return end
   local mouseButton = GetMouseButtonClicked and GetMouseButtonClicked()
-  if mouseButton ~= "LeftButton" and mouseButton ~= "RightButton" then return end
+  if mouseButton ~= "RightButton" then return end
   M.OpenPicker(link, MouseFocus())
 end
 M.OnModifiedClick = OnModifiedClick

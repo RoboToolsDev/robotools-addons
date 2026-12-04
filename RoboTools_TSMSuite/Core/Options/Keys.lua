@@ -82,7 +82,8 @@ function Options.KeyChoiceRow(page, anchor, opts)
     if isCustom then keyLine:SetText(Keybinds.KeyText(opts.action) or "No key bound yet") end
     local other = not isCustom and Keybinds.SameKey(choice, opts.usedAs) or nil
     sameKeyNote:SetShown(other ~= nil)
-    sameKeyNote:SetText(other and ("Same key as " .. other) or "")
+    -- (red, the settings pages' "a problem" color: two settings on one key was easy to miss in the dim grey)
+    sameKeyNote:SetText(other and (Options.Code("bad") .. "Same key as " .. other .. "|r") or "")
   end
 
   local dropdown, refreshDropdown
