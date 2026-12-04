@@ -36,7 +36,8 @@ local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in
 local PANEL_TREE_TOP = SIZE.windowTitle
 -- The least the tree keeps: its search box, the note under it and a few rows
 local PANEL_TREE_LEAST = UI.GROUP_TREE_MIN_HEIGHT + UI.GROUP_TREE_NOTE_ROOM
-local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree (and the Undo button's, while it shows)
+-- One button row's room under the tree: + New group, then Ungroup with Add to DNS (and the Undo button's row)
+local PANEL_UNGROUP_ROOM = 32
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
@@ -45,7 +46,7 @@ local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and th
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 -- The least height the sidebar needs: its title strip, a few groups, the section list, the buttons and the
 -- waiting moves. On bags shorter than that (a new character's) it keeps this height instead of the bags'.
-local PANEL_MIN_HEIGHT = 470
+local PANEL_MIN_HEIGHT = 502
 
 -- Shut until the player opens it with the Groups button (saved: false = open)
 function M.IsPanelCollapsed()
@@ -100,6 +101,7 @@ local function RefreshPanelItem()
   UI.PlaceWindowTitle(panel.title, panel.body, edgeRoom, edgeRoom)
   panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
   panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
+  if panel.RefreshDNSButton then panel.RefreshDNSButton() end
 end
 
 -- The room the group tree and the section list share (the line between them is LIST_GAP of it), and the least
@@ -131,12 +133,14 @@ local function LayoutPanel()
   panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
   panel.ungroup:ClearAllPoints()
   panel.ungroup:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom + undoRoom)
-  local room = height - PANEL_TREE_TOP - PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE
+  panel.newGroup:ClearAllPoints() -- (its own row, right above Ungroup and the DNS button)
+  panel.newGroup:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, PANEL_EDGE)
+  local room = height - PANEL_TREE_TOP - 2 * PANEL_UNGROUP_ROOM - undoRoom - footRoom - PANEL_EDGE
   splitSpace = room - LIST_GAP
   local listHeight = ListHeight()
   panel.sectionList.givenHeight = listHeight
   panel.sectionList:ClearAllPoints()
-  panel.sectionList:SetPoint("BOTTOMLEFT", panel.ungroup, "TOPLEFT", 0, LIST_GAP)
+  panel.sectionList:SetPoint("BOTTOMLEFT", panel.newGroup, "TOPLEFT", 0, LIST_GAP)
   panel.sectionList:SetHeight(math.max(listHeight, 1))
   local scroll = panel.sectionList.scroll
   UI.SetListHeight(scroll, panel.sectionList.child, scroll.contentHeight or 0) -- (the scrollbar, for the new room)
@@ -339,9 +343,9 @@ local function CreatePanel()
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
   panel.note = panel.tree.note -- (the item's group, or the hint: under the search box, out of the title strip)
 
-  -- Under the tree, side by side: Ungroup and + New group
+  -- Under the tree: + New group on a row of its own, then Ungroup and Add to DNS / Remove from DNS side by side
   local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2
-  panel.newGroup = UI.Button(body, halfWidth)
+  panel.newGroup = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
   panel.newGroup:SetText("+ New group")
   panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", AskNewGroupName))
   UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside the one you clicked in the list (or the " ..
@@ -349,7 +353,6 @@ local function CreatePanel()
     "item goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
   -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
   panel.ungroup = UI.Button(body, halfWidth)
-  panel.newGroup:SetPoint("LEFT", panel.ungroup, "RIGHT", PANEL_EDGE, 0)
   panel.ungroup:SetText("Ungroup")
   local ungroup = Core.Guard(M, "taking an item out of its TSM group", function()
     local link = Core.Item.CursorLink()
@@ -363,6 +366,31 @@ local function CreatePanel()
   panel.ungroup:SetScript("OnClick", ungroup)
   panel.ungroup:SetScript("OnReceiveDrag", ungroup)
   UI.AddTip(panel.ungroup, "Ungroup", "Drop an item here to take it out of its TSM group.", M)
+  -- Add to DNS / Remove from DNS: the DNS flag for the item in hand (dropped or clicked onto it, added), else the
+  -- item the sidebar is working on (whichever it needs)
+  panel.dns = UI.Button(body, halfWidth)
+  panel.dns:SetPoint("LEFT", panel.ungroup, "RIGHT", PANEL_EDGE, 0)
+  local function DNSButton()
+    local link = Core.Item.CursorLink()
+    if link then
+      Core.Item.ClearCursor()
+      PanelDNS(link)
+    elseif panel.itemString then
+      PanelDNS(panel.link, true)
+    end
+  end
+  panel.dns:SetScript("OnClick", Core.Guard(M, "flagging an item DNS", DNSButton))
+  panel.dns:SetScript("OnReceiveDrag", Core.Guard(M, "flagging a dropped item DNS", DNSButton))
+  UI.AddTip(panel.dns, ("DNS (%s)"):format(Core.Config.DNS_TIP), "A DNS item is kept: never mailed, never " ..
+    "suggested for the AH, the vendor or disenchanting, and shown in the DNS box of your bags. Drop an item here, " ..
+    "or click it first. Click again to take it off.", M)
+  function panel.RefreshDNSButton()
+    panel.dns:SetText(Core.DoNotSell.IsDNS(panel.itemString) and "Remove from DNS" or "Add to DNS")
+    panel.sectionList.RefreshChecks() -- (and the check mark on the DNS row)
+  end
+  panel.RefreshDNSButton()
+  -- (the list changes on its own too: the login sync, the bags' menu, the picker popup)
+  Core.DoNotSell.OnChanged(function() if panel then panel.RefreshDNSButton() end end)
   -- Undo last group moves: shows only after a reload moved groups, and while no group move is waiting
   panel.undo = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
   panel.undo:SetText("Undo last group moves")
@@ -418,6 +446,9 @@ end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
 -- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
+-- Except the DNS moves (a DNS item on its way into TSM's DNS group): those stay, with the waiting-moves bar up and
+-- one line saying so, because cancelling them would leave TSM free to post a DNS item (the bags close when the
+-- auction house opens).
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
   if win then M.isReloading = false end -- (a reload the game refused doesn't keep the moves safe for ever)
@@ -425,8 +456,15 @@ local function OnBagsWindow(win)
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
   if wasClosed and not M.isReloading and M.WaitingCount() > 0 then
     local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
-    M.CancelPending()
-    M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+    local dnsWaiting = M.DNSWaiting()
+    M.CancelPending(true)
+    if M.WaitingCount() == 0 then
+      M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+    elseif dnsWaiting > 0 then
+      M:Print(("Bags closed. %d %s item%s still waiting to reach TSM's %s group (kept, not cancelled): Confirm & " ..
+        "Reload puts %s there."):format(dnsWaiting, Core.Config.DNS_NAME, dnsWaiting == 1 and "" or "s",
+        Core.Config.DNS_GROUP, dnsWaiting == 1 and "it" or "them"))
+    end
   end
   M.PanelChanged()
 end

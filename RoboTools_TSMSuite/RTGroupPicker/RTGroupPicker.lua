@@ -507,21 +507,23 @@ function M.Verify()
   end
 end
 
--- Undoes every waiting move: each item goes back to the group it was in before (or out of groups if it
--- wasn't in one). TSM hasn't loaded them yet, so no reload is needed. An item moved again inside /tsm
--- since is left as /tsm has it. Returns how many were undone.
-function M.CancelPending()
+-- Undoes every waiting move: each item goes back to the group it was in before (or out of groups if it wasn't in
+-- one). TSM hasn't loaded them yet, so no reload is needed. An item moved again inside /tsm since is left as /tsm
+-- has it. keepDNS = leave the DNS mirror moves waiting (cancelling would leave TSM free to post a DNS item).
+-- Returns how many were undone.
+function M.CancelPending(keepDNS)
   local items = M.ItemsTable()
-  local pending, undone = M.db.global.pending, 0
-  if items then
-    for key, move in pairs(pending) do
-      if (items[key] or false) == move.to then
-        items[key] = move.from or nil
-        undone = undone + 1
-      end
+  local pending, undone, kept = M.db.global.pending, 0, {}
+  for key, move in pairs(items and pending or {}) do
+    if keepDNS and M.IsDNSMove(key, move) then
+      move.rev = 0 -- (the group moves are cleared below, so it names its group as TSM has it)
+      kept[key] = move
+    elseif (items[key] or false) == move.to then
+      items[key] = move.from or nil
+      undone = undone + 1
     end
   end
-  M.db.global.pending = {}
+  M.db.global.pending = kept
   M.db.global.newGroups = {} -- (never written to TSM yet: they're just gone)
   M.db.global.groupMoves = {} -- (the same: TSM never heard of them)
   WaitingChanged()
