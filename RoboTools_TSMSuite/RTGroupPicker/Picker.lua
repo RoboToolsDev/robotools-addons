@@ -197,7 +197,7 @@ local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
-local UNGROUP_ROOM = 32 -- the Ungroup button's row, when the item is in a group
+local UNGROUP_ROOM = 32 -- the buttons' row under the tree: Hold, and Ungroup beside it when the item is in a group
 local OPEN_LEVELS = 2 -- it opens with the top-level groups and their subgroups open (deeper ones shut)
 local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
 
@@ -238,12 +238,34 @@ local function CreatePicker()
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)
 
+  -- The buttons' row: Hold / Release hold (RT Hold Item), with Ungroup beside it when the item is in a group
   picker.ungroup = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
   picker.ungroup:SetText("Ungroup")
   picker.ungroup:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", PICKER_EDGE, PICKER_EDGE)
   picker.ungroup:SetScript("OnClick", Core.Guard(M, "taking an item out of its TSM group", function()
     M.PickGroup(nil)
   end))
+  picker.hold = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
+  picker.hold:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -PICKER_EDGE, PICKER_EDGE)
+  picker.hold:SetScript("OnClick", Core.Guard(M, "holding an item", function() M.PickHold() end))
+  UI.AddTip(picker.hold, Core.Config.HOLD_NAME, "A held item is kept: never mailed, never suggested for the AH, " ..
+    "the vendor or disenchanting, and shown first in your bags. Click again to release it.", M)
+  -- Sizes the two buttons for the picker's width: side by side with Ungroup, else Hold alone across
+  function picker.LayoutButtons(width)
+    local inner = width - 2 * PICKER_EDGE
+    picker.ungroup:SetShown(picker.current ~= nil)
+    if picker.current then
+      local half = (inner - PICKER_EDGE) / 2
+      picker.ungroup:SetWidth(half)
+      picker.hold:SetWidth(half)
+    else
+      picker.hold:SetWidth(inner)
+    end
+  end
+  -- Hold or Release hold, for the item it's open on
+  function picker.RefreshHold()
+    picker.hold:SetText(Core.Hold.IsHeld(picker.itemString) and "Release hold" or "Hold item")
+  end
 
   -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
   -- (groupToggle: each group's eye, when another part of the Suite offers one: RT Bags' sections)
@@ -253,8 +275,8 @@ local function CreatePicker()
     onPick = function(path) M.PickGroup(path) end,
     onLayout = function(treeHeight)
       picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter
-      picker.ungroup:SetShown(picker.current ~= nil)
-      picker:SetHeight(SEARCH_TOP + treeHeight + (picker.current and UNGROUP_ROOM or 0) + PICKER_EDGE)
+      picker.LayoutButtons(picker.shownWidth or PICKER_WIDTH)
+      picker:SetHeight(SEARCH_TOP + treeHeight + UNGROUP_ROOM + PICKER_EDGE)
     end })
   tree:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -SEARCH_TOP)
   -- (the tree and its parts under the picker's own names too: picker.list is the tree)
@@ -271,7 +293,8 @@ local function CreatePicker()
       height = math.min(height, screenHeight - SCREEN_MARGIN)
     end
     picker:SetWidth(width)
-    picker.ungroup:SetWidth(width - 2 * PICKER_EDGE)
+    picker.shownWidth = width
+    picker.LayoutButtons(width)
     tree:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
   end
   picker.grip = UI.SavedSizeGrip(picker, PICKER_NAME, { module = M, context = "resizing the group picker",
@@ -311,6 +334,7 @@ function M.OpenPicker(link, owner)
   picker.icon:SetTexture(Core.Item.Icon(itemString))
   picker.title:SetText(link)
   picker.group:SetText(M.GroupLine(itemString, picker.current))
+  picker.RefreshHold()
   picker.ApplySize(picker.grip:SavedSize()) -- (at the size it was left at)
   picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
   if not M.AnchorToItem(picker, owner) then
@@ -336,11 +360,61 @@ function M.PickGroup(path)
   picker.list:SetCurrent(picker.current) -- (its redraw shows or hides Ungroup and fits the height)
 end
 
+-- Holds the open picker's item, or releases it. The picker stays open showing the new state (the mirror is a
+-- waiting move, so its group line and the waiting-moves bar change too).
+function M.PickHold()
+  if not (picker and picker:IsShown()) then return end
+  M.ToggleHold(picker.itemString, picker.link)
+  picker.current = M.CurrentGroup(picker.itemString)
+  picker.group:SetText(M.GroupLine(picker.itemString, picker.current))
+  picker.RefreshHold()
+  picker.list:SetCurrent(picker.current)
+end
+
 function M.ClosePicker()
   if picker then picker:Hide() end
   M.pickerOpen = false
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
+
+-- ============================================================================
+-- RT Hold Item's ask: the items already in TSM's DNS group become Held (the TSM group stays as it is, nothing
+-- there changes; only the Suite's own list gains items). Asked at login while it's due, `/rts hold import` any time.
+-- ============================================================================
+
+local DNS = Core.Config.DNS_GROUP
+UI.Confirm("ROBOTOOLS_RTGROUPPICKER_HOLD_IMPORT", ("%%s items in your %s group will become Held. %s stays in " ..
+  "TSM, nothing there changes."):format(DNS, DNS), function()
+  local added = M.ImportDNS()
+  M.db.global.holdImportAsks = M.HOLD_IMPORT_ASKS -- (done: no more asks)
+  M:Print(("Held %d item%s from TSM's %s group."):format(added, added == 1 and "" or "s", DNS))
+end, { module = M, context = "holding the items in your DNS group", accept = "Hold them", cancel = "Not now",
+  dim = false })
+
+-- Asks (or says there's nothing to ask about when it was run by hand)
+---@param byHand boolean|nil
+function M.AskHoldImport(byHand)
+  local count = #M.DNSItems()
+  if count == 0 then
+    if byHand then M:Print(("Nothing to hold: every item in your %s group is held already."):format(DNS)) end
+    return
+  end
+  if not byHand then M.CountHoldImportAsk() end
+  UI.ShowConfirm("ROBOTOOLS_RTGROUPPICKER_HOLD_IMPORT", count)
+end
+
+-- /rts hold: "import" brings in the DNS group's items, "list" says how many are held
+local function HoldCommand(rest)
+  if (rest or ""):match("^%s*import") then
+    M.AskHoldImport(true)
+  else
+    local count = Core.Hold.Count()
+    M:Print(("%d item%s held. \"/rts hold import\" holds the items in your %s group."):format(
+      count, count == 1 and " is" or "s are", DNS))
+  end
+end
+ns.Suite.AddCommand("hold", M, "RT Hold Item: how many items are held (\"hold import\" holds your DNS group's " ..
+  "items)", HoldCommand)
 
 -- What Sidebar.lua and Focus.lua take from this file (each lists what it uses at its top, under these names)
 M.pickerParts = {

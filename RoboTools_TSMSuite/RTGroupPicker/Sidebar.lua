@@ -173,6 +173,20 @@ local function PanelAssign(itemString, link, path)
   if isNewItem then FlashPanelItem() end
 end
 
+-- Holds an item from the sidebar (dropped on the Hold row; toggle = the row's menu: hold or release, whichever the
+-- item needs), which then shows that item
+local function PanelHold(link, toggle)
+  local itemString = M.ItemString(link)
+  if not itemString then return end
+  if toggle then M.ToggleHold(itemString, link) else M.HoldItem(itemString, link) end
+  local isNewItem = itemString ~= panel.itemString
+  panel.itemString, panel.link = itemString, link
+  UI.SetPickedItem(link)
+  RefreshPanelItem()
+  panel.tree:SetCurrent(panel.current)
+  if isNewItem then FlashPanelItem() end
+end
+
 -- A group dragged onto another group, or onto the top level (toParent = ""): it waits for the reload like a move
 -- (its groups keep their eyes), and the sidebar shows where it went.
 local function PanelMoveGroup(from, toParent)
@@ -283,7 +297,8 @@ local function CreatePanel()
   panel.flash.fill:Hide()
   panel.flash:Hide()
   panel.sectionList = M.sectionListParts.Create(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE,
-    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName })
+    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName, onHold = PanelHold,
+    pickedItem = function() return panel.itemString, panel.link end })
   panel.RefreshSectionList = panel.sectionList.Refresh
   -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when
   -- they get less than they need), right-click for all the rows showing again

@@ -225,4 +225,6 @@ function M:OnEnable()
   -- section right away. The sections are packed again, so no empty square is left where it was (the player
   -- moved it on purpose; nothing in the real bags moves).
   TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
+  -- An item was held or released (RT Hold Item): it moves to or from the Held section right away
+  Core.Hold.OnChanged(function() M.RefreshAll(true) end)
 end

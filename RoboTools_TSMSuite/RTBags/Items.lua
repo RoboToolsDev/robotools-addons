@@ -56,6 +56,7 @@ local function VerdictOf(item)
 end
 
 local function Matches(section, item)
+  if section.hold then return Core.Hold.IsHeld(item.itemString) end -- (RT Hold Item: nothing else can match it)
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end

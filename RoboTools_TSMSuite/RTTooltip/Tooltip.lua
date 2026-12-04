@@ -188,6 +188,10 @@ local function AddBlock(tooltip, data)
     table.insert(rows, noSuggestionAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
+  -- A held item says so (RT Hold Item: kept, whatever its flags say)
+  if Core.Hold.IsHeld(itemString) then
+    rows[#rows + 1] = { label = Core.Config.HOLD_NAME, text = Core.Config.HOLD_LABEL, color = M.DefaultTextColor() }
+  end
   -- Last: where the catalog files the item, when it's in none of the player's TSM groups
   local category = M.CategoryText(itemString)
   if category then rows[#rows + 1] = { label = "Category", text = category, color = M.DefaultTextColor() } end
