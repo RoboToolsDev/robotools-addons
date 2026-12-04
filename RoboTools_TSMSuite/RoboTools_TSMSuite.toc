@@ -54,4 +54,7 @@ ItemLogic\Options.lua
 RTBags\RTBags.lua
 RTBags\Tidy.lua
 RTBags\Window.lua
+RTBags\Layout.lua
+RTBags\Frame.lua
+RTBags\Takeover.lua
 RTBags\Options.lua
