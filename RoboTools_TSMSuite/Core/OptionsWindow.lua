@@ -16,11 +16,17 @@ local SIZE = Theme.SIZE
 
 local WINDOW_NAME = "RoboToolsOptions"
 local EDGE = SIZE.pad -- the window's edge to what's in it
-local TITLE_HEIGHT = 30 -- the title row, where the close button sits
-local BODY_GAP = 8 -- between the page list and the page
+local TITLE_HEIGHT = 38 -- the window's top edge to the bottom of the title strip (its box, with the close button)
+local BODY_GAP = 8 -- between the boxes: title strip, page list, page area
+local BODY_TOP = TITLE_HEIGHT + BODY_GAP
 local PAGE_LIST_WIDTH = 172 -- the side list of page buttons
--- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, beside the list: the window never goes narrower
-local WINDOW_MIN_WIDTH = EDGE + PAGE_LIST_WIDTH + BODY_GAP + Options.PAGE_WIDTH + SIZE.gutter + EDGE
+local LIST_PAD = 8 -- in from the page list's box to its buttons
+local LIST_BOX_WIDTH = PAGE_LIST_WIDTH + 2 * LIST_PAD
+local CONTENT_PAD = 6 -- in from the page area's box to the page, each side
+-- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, in its box, beside the list's box: the
+-- window never goes narrower
+local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Options.PAGE_WIDTH + SIZE.gutter
+  + CONTENT_PAD + EDGE
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, 660 -- (it opens at its narrowest; wider is the player's call)
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
@@ -67,8 +73,8 @@ local function BuildTabs()
     local page = Options.windowPages[index]
     if page then ShowPage(page) end
   end, nil, true)
-  -- (centered up and down in the area under the title, so it stays in the middle whatever height the window is)
-  win.tabBar:SetPoint("LEFT", win, "LEFT", EDGE, -(TITLE_HEIGHT - EDGE) / 2)
+  -- (centered up and down in the list's box, so it stays in the middle whatever height the window is)
+  win.tabBar:SetPoint("LEFT", win.pageList, "LEFT", LIST_PAD, 0)
   win.tabBar:SetWidth(PAGE_LIST_WIDTH)
   win.tabCount = #Options.windowPages
 end
@@ -99,14 +105,27 @@ local function CreateWindow()
   UI.WindowBox(win)
   UI.CloseOnEscape(WINDOW_NAME)
 
-  win.close = UI.CloseButton(win, function() win:Hide() end, nil, "closing the settings window")
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE, -EDGE)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
-
-  win.content = CreateFrame("Frame", nil, win)
-  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE + PAGE_LIST_WIDTH + BODY_GAP, -TITLE_HEIGHT)
+  -- Three boxes with the theme's outline split the window into its parts: the title strip across the top, the
+  -- page list down the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
+  win.titleStrip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  win.titleStrip:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
+  win.titleStrip:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE, -EDGE)
+  win.titleStrip:SetHeight(TITLE_HEIGHT - EDGE)
+  UI.SectionBox(win.titleStrip)
+  win.pageList = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  win.pageList:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -BODY_TOP)
+  win.pageList:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
+  win.pageList:SetWidth(LIST_BOX_WIDTH)
+  UI.SectionBox(win.pageList)
+  win.content = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE + LIST_BOX_WIDTH + BODY_GAP, -BODY_TOP)
   win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
+  UI.SectionBox(win.content)
+
+  win.close = UI.CloseButton(win, function() win:Hide() end, nil, "closing the settings window")
+  win.close:SetPoint("RIGHT", win.titleStrip, "RIGHT", -6, 0)
+  win.title = Theme.Text(win.titleStrip:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  win.title:SetPoint("LEFT", win.titleStrip, "LEFT", 10, 0)
 
   -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values)
   win:SetScript("OnHide", function(self)
