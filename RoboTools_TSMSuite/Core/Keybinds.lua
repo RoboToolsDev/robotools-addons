@@ -11,6 +11,7 @@ Core.Keybinds = Keybinds
 Keybinds.HEADER_KEY = "ROBOTOOLS" -- Bindings.xml's header="ROBOTOOLS" (BINDING_HEADER_ROBOTOOLS is its text)
 
 local onChange, owners = {}, {} -- action -> what to run on a press / release, and whose it is (for error messages)
+local rowTexts = {} -- action -> its row's text in Keybindings
 local heldSince = {} -- action -> the time its key went down, while it's held
 
 -- The key bindings only reach the first copy of the Suite (a second copy leaves them alone, like its popups)
@@ -30,7 +31,14 @@ end
 function Keybinds.Register(module, action, text, onPressOrRelease)
   if Core.otherCopy then return end
   _G["BINDING_NAME_" .. action] = text
-  owners[action], onChange[action] = module, onPressOrRelease
+  owners[action], onChange[action], rowTexts[action] = module, onPressOrRelease, text
+end
+
+-- The action's row text in Keybindings ("RT Tooltip: show prices"), for help that tells the player which row to bind
+---@param action string
+---@return string
+function Keybinds.RowText(action)
+  return rowTexts[action] or action
 end
 
 -- What Bindings.xml calls with the key's state ("down" or "up")
@@ -52,6 +60,79 @@ function Keybinds.ModifierHeld(modifier)
   local isDown = (modifier == "ctrl" and IsControlKeyDown) or (modifier == "alt" and IsAltKeyDown)
     or (modifier == "shift" and IsShiftKeyDown)
   return isDown and isDown() and true or false
+end
+
+-- ============================================================================
+-- Key choices: the list a setting offers when it holds "which key does this" (RT Tooltip's Show and Stack total,
+-- RT Group Picker's hover key). The names, the check and the help text live here once; each setting only says
+-- which of the choices it offers (Options.KeyChoiceRow draws the dropdown).
+-- ============================================================================
+
+-- Every key choice and its name for players. The saved value is the key: "custom" is a key the player binds in the
+-- game's Keybindings (the action the setting names, listed in Bindings.xml).
+Keybinds.CHOICES = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held",
+  shift = "While Shift is held", ctrlAlt = "While Ctrl+Alt is held", custom = "Custom key" }
+-- The order a dropdown lists them in
+Keybinds.CHOICE_ORDER = { "always", "ctrl", "alt", "shift", "ctrlAlt", "custom" }
+
+-- The key choices as short help text ("Ctrl+Alt"), for a choice that's a fixed key
+local CHOICE_KEYS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift", ctrlAlt = "Ctrl+Alt" }
+
+-- Whether a choice's key is down now: always is, ctrl / alt / shift / ctrlAlt while those keys are held, custom
+-- while the binding `action` is held. Anything else (a value from a newer version) is not.
+---@param choice string a key of Keybinds.CHOICES
+---@param action string the Bindings.xml action a custom choice means
+---@return boolean
+function Keybinds.ChoiceHeld(choice, action)
+  if choice == "always" then return true end
+  if choice == "ctrl" or choice == "alt" or choice == "shift" then return Keybinds.ModifierHeld(choice) end
+  if choice == "ctrlAlt" then return Keybinds.ModifierHeld("ctrl") and Keybinds.ModifierHeld("alt") end
+  if choice == "custom" then return Keybinds.IsHeld(action) end
+  return false
+end
+
+-- A choice's key as help text: "Ctrl+Alt", or the key bound in Keybindings for Custom ("your custom key" while
+-- none is bound)
+---@param choice string a key of Keybinds.CHOICES
+---@param action string the Bindings.xml action a custom choice means
+---@return string
+function Keybinds.ChoiceText(choice, action)
+  if choice == "custom" then return Keybinds.KeyText(action) or "your custom key" end
+  return CHOICE_KEYS[choice] or Keybinds.CHOICES[choice] or tostring(choice)
+end
+
+-- Each setting that holds a key choice, by its label: { module, read }. The core uses it to tell a player when two
+-- settings share a key, so no module reads another module's settings.
+local uses = {}
+local useOrder = {}
+
+-- A setting holds a key choice: `label` names it for the "Same key as <label>" note, read() gives its saved choice
+-- (nil while its settings aren't loaded). Called when the module's file loads; calling again with the same label
+-- replaces it.
+---@param module RoboTools.Module
+---@param label string
+---@param read fun(): string|nil
+function Keybinds.UseChoice(module, label, read)
+  if not uses[label] then useOrder[#useOrder + 1] = label end
+  uses[label] = { module = module, read = read }
+end
+
+-- The label of another setting that holds the same fixed key as `choice` (Ctrl, Alt, Shift or Ctrl+Alt), or nil.
+-- `ownLabel` is the asking setting's own. A turned-off module's settings don't count; neither do Always (not a
+-- key) and Custom (the game gives a bound key to one action only).
+---@param choice string|nil
+---@param ownLabel string
+---@return string|nil
+function Keybinds.SameKey(choice, ownLabel)
+  if not CHOICE_KEYS[choice or ""] then return nil end
+  for _, label in ipairs(useOrder) do
+    local use = uses[label]
+    if label ~= ownLabel and use.module.enabled ~= false then
+      local ok, other = pcall(use.read)
+      if ok and other == choice then return label end
+    end
+  end
+  return nil
 end
 
 -- A binding's key without its modifiers ("SHIFT-F" -> "F"), as IsKeyDown names it; nil for a mouse button

@@ -178,26 +178,19 @@ function M.TrendReference(source)
   return TREND_REFERENCE[strtrim(source or ""):lower()] or "dbhistorical"
 end
 
--- The keys a setting can ask for (global.show: when the block shows, global.stackKey: when gold lines price the
--- whole stack): the choices and their names, in the order the page lists them. "custom" is a key the player binds
--- in the game's Keybindings (the actions below, listed in Bindings.xml).
-M.SHOW = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held",
-  shift = "While Shift is held", custom = "Custom key" }
-M.SHOW_ORDER = { "always", "ctrl", "alt", "shift", "custom" }
+-- The key choices both settings offer (global.show: when the block shows, global.stackKey: when gold lines price
+-- the whole stack), in the order the page lists them. Their names and the check for a held key are the core's
+-- (Core.Keybinds.CHOICES, ChoiceHeld). "custom" is a key the player binds in the game's Keybindings (the actions
+-- below, listed in Bindings.xml).
+M.KEY_OFFERS = { "always", "ctrl", "alt", "shift", "custom" }
+M.KEY_OFFERED = {}
+for _, choice in ipairs(M.KEY_OFFERS) do M.KEY_OFFERED[choice] = true end
 M.SHOW_ACTION = "ROBOTOOLS_RTTOOLTIP_SHOW" -- the "RT Tooltip: show prices" binding
 M.STACK_ACTION = "ROBOTOOLS_RTTOOLTIP_STACK" -- the "RT Tooltip: stack total" binding
-
--- Whether a choice's key is down now: always is, ctrl / alt / shift while that key is held, custom while the
--- binding `action` is held. Anything else (a value from a newer version) is not.
----@param choice string a key of M.SHOW
----@param action string the Bindings.xml action a custom choice means
----@return boolean
-function M.KeyHeld(choice, action)
-  if choice == "always" then return true end
-  if choice == "ctrl" or choice == "alt" or choice == "shift" then return Core.Keybinds.ModifierHeld(choice) end
-  if choice == "custom" then return Core.Keybinds.IsHeld(action) end
-  return false
-end
+-- What the core's same-key note calls each setting
+M.SHOW_LABEL, M.STACK_LABEL = "RT Tooltip: Show", "RT Tooltip: Stack total"
+Core.Keybinds.UseChoice(M, M.SHOW_LABEL, function() return M.db and M.db.global.show end)
+Core.Keybinds.UseChoice(M, M.STACK_LABEL, function() return M.db and M.db.global.stackKey end)
 
 local CACHE_SECONDS = 1 -- an item's values are reused this long (tooltips redraw several times a second)
 M.HEADING = "Pricing Info" -- the block's heading until the player renames it

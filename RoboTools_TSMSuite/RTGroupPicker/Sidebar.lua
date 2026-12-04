@@ -561,18 +561,12 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The RT Group Picker's two sets of keys, each named for what it does (M.CLICK_KEYS_TEXT, M.FOCUS_KEYS_TEXT say
--- them to players). The one place that says which keys they are. Shift never counts: Shift-click splits stacks.
--- The click keys: Alt held (Ctrl may be too), which opens the menu on an item, with either mouse button.
+-- The click keys (M.CLICK_KEYS_TEXT says them to players; the hover key is a setting, FocusKeysHeld in Focus.lua):
+-- Alt held (Ctrl may be too), which opens the menu on an item, with either mouse button. Fixed, not a setting.
+-- Shift never counts: Shift-click splits stacks.
 local function ClickKeysHeld()
   local keys = Core.Keybinds
   return keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
-end
-
--- The focus keys: Ctrl and Alt held over an item, which shows only its group in the tooltip (Focus.lua)
-local function FocusKeysHeld()
-  local keys = Core.Keybinds
-  return keys.ModifierHeld("ctrl") and keys.ModifierHeld("alt") and not keys.ModifierHeld("shift")
 end
 
 -- The click keys + a left or right click only; plain clicks and other modifiers are left alone
@@ -587,7 +581,6 @@ M.OnModifiedClick = OnModifiedClick
 
 -- What Focus.lua takes from this file (it lists what it uses at its top, under these names)
 M.sidebarParts = {
-  FocusKeysHeld = FocusKeysHeld, OnBagsWindow = OnBagsWindow, dockName = DOCK_NAME,
-  panelMinHeight = PANEL_MIN_HEIGHT,
+  OnBagsWindow = OnBagsWindow, dockName = DOCK_NAME, panelMinHeight = PANEL_MIN_HEIGHT,
 }
 
