@@ -366,16 +366,19 @@ end
 local DOCK_NAME = "bags" -- the window it docks on, as RoboTools Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
-local PANEL_ICON_SIZE = 18 -- the picked item's icon, top left
-local PANEL_TREE_TOP = 50 -- the tree's top, under the two lines on top
+local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in the title strip, and its gap
+-- The tree's top: right under the title strip, so its search row is level with the bags' search row
+local PANEL_TREE_TOP = SIZE.windowTitle
+-- The least the tree keeps: its search box, the note under it and a few rows
+local PANEL_TREE_LEAST = UI.GROUP_TREE_MIN_HEIGHT + UI.GROUP_TREE_NOTE_ROOM
 local PANEL_UNGROUP_ROOM = 32 -- the Ungroup button's row, under the tree (and the Undo button's, while it shows)
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "TSM Groups", "Drag an item onto a group."
-local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the two top lines when a new item lands
+local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
 local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
 local LIST_INDENT = 13 -- a row under another (a flag under Suggest), like a subgroup in the tree
 local TEXT_POPUP_NAME = "RoboToolsGroupsTextPopup" -- the popup that asks for a name (Esc closes windows by name)
--- The least height the sidebar needs: its two top lines, a few groups, the section list, the buttons and the
+-- The least height the sidebar needs: its title strip, a few groups, the section list, the buttons and the
 -- waiting moves. On bags shorter than that (a new character's) it keeps this height instead of the bags'.
 local PANEL_MIN_HEIGHT = 470
 
@@ -419,20 +422,17 @@ local function AskNewGroupName()
   AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
 end
 
--- The two lines on top: the item it's working on and that item's group, or what the sidebar is for
+-- The title strip (the item it's working on, with its icon, or the sidebar's name) and the note under the search
+-- box (that item's group, or what the sidebar is for)
 local function RefreshPanelItem()
   local hasItem = panel.itemString ~= nil
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
   if hasItem then panel.selected = nil end -- (an item picked: its own group is what a new group goes in)
   panel.icon:SetShown(hasItem)
-  panel.title:ClearAllPoints()
-  if hasItem then
-    panel.icon:SetTexture(Core.Item.Icon(panel.itemString))
-    panel.title:SetPoint("LEFT", panel.icon, "RIGHT", 6, 0)
-  else
-    panel.title:SetPoint("LEFT", panel.icon, "LEFT", 0, 0)
-  end
-  panel.title:SetPoint("RIGHT", panel.body, "RIGHT", -PANEL_EDGE, 0)
+  if hasItem then panel.icon:SetTexture(Core.Item.Icon(panel.itemString)) end
+  -- (centered like the bags' name; with the icon on the left, the same room is kept on the right)
+  local edgeRoom = PANEL_EDGE + (hasItem and (PANEL_ICON_SIZE + PANEL_ICON_GAP) or 0)
+  UI.PlaceWindowTitle(panel.title, panel.body, edgeRoom, edgeRoom)
   panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
   panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
 end
@@ -450,9 +450,9 @@ local function ListHeight()
   if not list:IsShown() then return 0 end
   local wanted = list.height
   local share = M.db.global.panelSplit
-  local height = share and (splitSpace - UI.SplitTop(share, splitSpace, UI.GROUP_TREE_MIN_HEIGHT, ListLeast()))
+  local height = share and (splitSpace - UI.SplitTop(share, splitSpace, PANEL_TREE_LEAST, ListLeast()))
     or wanted
-  return math.max(math.min(height, splitSpace - UI.GROUP_TREE_MIN_HEIGHT), math.min(ListLeast(), wanted))
+  return math.max(math.min(height, splitSpace - PANEL_TREE_LEAST), math.min(ListLeast(), wanted))
 end
 
 -- Fits the tree between the lines on top and what's under it: the section list (scrolling when the player gave
@@ -706,7 +706,7 @@ local function CreatePanel()
     onToggle = function() M.PanelChanged() end })
   M.panel = panel
   local body = panel.body
-  -- (behind the two top lines: flashes when the sidebar lands on another item)
+  -- (behind the title strip: flashes when the sidebar lands on another item)
   -- (the fill is the body's own, so it sits behind the text; the small frame only times its fade)
   panel.flash = CreateFrame("Frame", nil, body)
   panel.flash:SetSize(1, 1)
@@ -735,23 +735,17 @@ local function CreatePanel()
   panel.split = UI.SplitHandle(body, { module = M, context = "resizing the groups and the rows under them",
     share = function() return splitSpace > 0 and (splitSpace - ListHeight()) / splitSpace or 0.5 end,
     space = function() return splitSpace end,
-    minTop = UI.GROUP_TREE_MIN_HEIGHT, minBottom = ListLeast,
+    minTop = PANEL_TREE_LEAST, minBottom = ListLeast,
     save = function(share) M.db.global.panelSplit = share end,
     apply = LayoutPanel })
   panel.icon = body:CreateTexture(nil, "ARTWORK")
   panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
-  panel.icon:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_EDGE)
-  panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  panel.title:SetJustifyH("LEFT")
-  panel.title:SetWordWrap(false)
-  panel.note = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  panel.note:SetPoint("TOPLEFT", panel.icon, "BOTTOMLEFT", 0, -6)
-  panel.note:SetPoint("RIGHT", body, "RIGHT", -PANEL_EDGE, 0)
-  panel.note:SetJustifyH("LEFT")
-  panel.note:SetWordWrap(false)
+  panel.icon:SetPoint("LEFT", body, "TOPLEFT", PANEL_EDGE, -UI.WINDOW_TITLE_MIDDLE)
+  -- (the same name style and spot as the bags' own, so the two windows' names sit on one line)
+  panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
 
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
-    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
+    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
     -- A click on a group moves the item the sidebar is working on (a click on the group it's in takes it
     -- out of it). With no item, it picks the group + New group goes inside (gold; a second click lets go of it).
     onPick = function(path)
@@ -770,6 +764,7 @@ local function CreatePanel()
     canMoveGroup = function(from, toParent) return M.CheckGroupMove(from, toParent) ~= nil end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
+  panel.note = panel.tree.note -- (the item's group, or the hint: under the search box, out of the title strip)
 
   -- Under the tree, side by side: Ungroup and + New group
   local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2

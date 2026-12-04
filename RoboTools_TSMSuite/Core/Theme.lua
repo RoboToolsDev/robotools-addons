@@ -246,6 +246,8 @@ Theme.SIZE = {
   panel = 280,      -- side panels and popups next to TSM's windows (Craft Links, Group Mail Fix, Group Picker)
   row = 20,         -- a list row in a side panel
   tsmRow = 24,      -- TSM's own row height (its group tree, its toolbars, its search boxes)
+  windowTitle = 26, -- the title strip on top of our own windows: windows docked side by side (the bags and the
+                    -- groups sidebar) share it, so their names and the toolbar rows under them line up
   button = 22,      -- buttons, dropdowns, tabs
   pad = 8,          -- padding inside a window
   gutter = 16,      -- room a scroll list leaves on its right for the thin scrollbar
@@ -285,8 +287,8 @@ local TEXT_ROLES = {
   -- body/regular/x-small
   text = { file = MEDIUM, size = 11, color = "text", fallback = "GameFontHighlightSmall" },
   dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
-  -- a window's name (the bags)
-  windowName = { file = EXTRABOLD, size = 13, color = "textDim", fallback = "GameFontNormal" },
+  -- a window's name in its title strip (the bags, the groups sidebar docked on them)
+  windowName = { file = EXTRABOLD, size = 15, color = "textDim", fallback = "GameFontNormal" },
   -- numeric/regular/x-small
   number = { file = NUMBERS, size = 11, color = "textDim", fallback = "GameFontHighlightSmall" },
   -- the < / > collapse button
