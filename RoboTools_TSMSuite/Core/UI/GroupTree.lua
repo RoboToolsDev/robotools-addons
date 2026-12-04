@@ -17,7 +17,7 @@ local SIZE = Theme.SIZE
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
 --   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
 --   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does,
---   onOpenTSMGroups = fn() before the TSM Groups button (right of the search box) opens TSM's Groups page,
+--   onOpenTSMGroups = fn() before the TSM settings button (right of the search box) opens TSM's Groups page,
 --   note = true: a one-line note under the search box (tree.note, dim; the caller sets its text), so the search
 --     row can sit right under a title strip and still line up with a toolbar row beside it,
 --   onDrop = fn(path, link): an item held on the cursor (picked up from a bag) was dropped on a group's row, by
@@ -103,7 +103,7 @@ function UI.PaintEye(icon, isOn)
 end
 local TREE_TOGGLE_SIZE = 16 -- the eye switch's click area (the icon itself is TSM's 14px one)
 UI.EYE_SIZE = TREE_TOGGLE_SIZE
-local TREE_TSM_GROUPS_WIDTH, TREE_BUTTON_GAP = 90, 4 -- the TSM Groups button right of the search box
+local TREE_BUTTON_GAP = 4 -- the search box to the TSM settings button on its right
 local TREE_TOGGLE_GAP = 4 -- the eye column to the tree right of it
 
 local TREE_INDENT, TREE_EXPANDER_WIDTH, TREE_MAX_ROWS = 13, 16, 14 -- TSM's GroupTree
@@ -169,15 +169,15 @@ function UI.GroupTree(parent, opts)
       tree:Refresh()
     end })
   tree.search = search
-  -- TSM Groups, right of the search box: TSM's own Groups page, where groups are made, renamed and moved
-  local tsmGroups = UI.Button(tree, TREE_TSM_GROUPS_WIDTH, rowHeight)
-  tsmGroups:SetText("TSM Groups")
+  -- The TSM settings button, right of the search box: TSM's own Groups page, where groups are made, renamed and moved
+  local tsmGroups = UI.SettingsButton(tree, "tsm", { height = rowHeight, module = module,
+    context = "opening TSM's Groups page",
+    tipText = "Opens TSM's Groups page: make, rename and move your groups there.",
+    onClick = function()
+      if opts.onOpenTSMGroups then opts.onOpenTSMGroups() end
+      UI.OpenTSMGroups()
+    end })
   tsmGroups:SetPoint("TOPRIGHT", tree, "TOPRIGHT", 0, 0)
-  tsmGroups:SetScript("OnClick", Core.Guard(module, "opening TSM's Groups page", function()
-    if opts.onOpenTSMGroups then opts.onOpenTSMGroups() end
-    UI.OpenTSMGroups()
-  end))
-  UI.AddTip(tsmGroups, "TSM Groups", "Opens TSM's Groups page: make, rename and move your groups there.", module)
   tree.tsmGroups = tsmGroups
   search:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, 0)
   search:SetPoint("TOPRIGHT", tsmGroups, "TOPLEFT", -TREE_BUTTON_GAP, 0)

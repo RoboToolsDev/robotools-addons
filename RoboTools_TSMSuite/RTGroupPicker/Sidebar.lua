@@ -254,7 +254,6 @@ end
 -- The section list: a heading, then one row per part of the bags that isn't a group (as UI.sectionList gives
 -- them), each with the group tree's eye and its name. A right-click on a row renames it.
 local LIST_SCROLLBAR_ROOM = 10 -- the list's right edge, for the thin scrollbar (like the group tree's)
-local LOGIC_BUTTON_WIDTH = 42 -- the Logic button on a flag's row
 local ROW_TIP_GAP = 4 -- between the sidebar's edge and a row's tooltip
 
 -- Where a row's tooltip goes: off the sidebar, on the side away from the bags, level with the row, so it never
@@ -300,22 +299,32 @@ local function CreateSectionList(body)
     row.toggle.row = row
     row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
     row.toggle.icon:SetPoint("CENTER")
-    -- A flag's row (AH, Disenchant, Vendor) also opens the logic behind it, where something offers that (the
-    -- Flag Editor, through the core)
-    row.logic = UI.Button(row, LOGIC_BUTTON_WIDTH, rowHeight - 4)
-    row.logic:SetText("Logic")
-    row.logic:SetPoint("RIGHT", row, "RIGHT", -2, 0)
-    row.logic.row = row
-    row.logic:SetScript("OnClick", Core.Guard(M, "opening a flag's logic", function(self)
+    -- A flag's row (AH, Disenchant, Vendor) also has a flag icon that opens the logic behind it, where something
+    -- offers that (the Flag Editor, through the core). A click opens the editor on this flag; a right-click
+    -- shows a menu with the same choice.
+    row.flagButton = UI.IconButton(row, rowHeight - 4, "flag")
+    row.flagButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    row.flagButton:SetPoint("RIGHT", row, "RIGHT", -2, 0)
+    row.flagButton.row = row
+    local function OpenFlagEditor(flagRow)
       local editor = UI.logicEditor
-      if not (editor and self.row.flagKey) then return end
-      Core.SafeCall(editor.module, "opening a flag's logic", editor.open, self.row.flagKey)
+      if not (editor and flagRow.flagKey) then return end
+      Core.SafeCall(editor.module, "opening a flag in the Flag Editor", editor.open, flagRow.flagKey)
+    end
+    row.flagButton:SetScript("OnClick", Core.Guard(M, "using a flag's icon", function(self, mouseButton)
+      if mouseButton == "RightButton" then
+        local flagRow = self.row
+        UI.OpenMenu(self, { { label = "Open in Flag Editor", onPick = function() OpenFlagEditor(flagRow) end } },
+          M, "opening a flag in the Flag Editor")
+      else
+        OpenFlagEditor(self.row)
+      end
     end))
-    UI.AddTip(row.logic, "Logic", "Opens the Flag Editor on this flag: what decides it, line by line, with " ..
-      "the values for the item you picked here.", M, nil, PlaceBesidePanel)
+    UI.AddTip(row.flagButton, "RT Item Flags", "Click: opens this flag in the Flag Editor, with the values for " ..
+      "the item you picked here.\nRight-click: more.", M, nil, PlaceBesidePanel)
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     row.text:SetPoint("LEFT", row.toggle, "RIGHT", 6, 0)
-    row.text:SetPoint("RIGHT", row.logic, "LEFT", -4, 0)
+    row.text:SetPoint("RIGHT", row.flagButton, "LEFT", -4, 0)
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(false)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
@@ -344,7 +353,7 @@ local function CreateSectionList(body)
       local row = RowButton(index)
       row.key, row.label, row.isOn = shown.key, shown.label, shown.isOn and true or false
       row.flagKey = shown.flagKey
-      row.logic:SetShown(shown.flagKey ~= nil and UI.logicEditor ~= nil)
+      row.flagButton:SetShown(shown.flagKey ~= nil and UI.logicEditor ~= nil)
       row.toggle:ClearAllPoints()
       row.toggle:SetPoint("LEFT", row, "LEFT", 4 + (shown.depth or 0) * LIST_INDENT, 0)
       UI.PaintEye(row.toggle.icon, row.isOn)

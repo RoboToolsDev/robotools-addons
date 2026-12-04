@@ -23,8 +23,3 @@ function M.CreateOptions()
 
   page:Register()
 end
-
--- Opens this page (the side window's gear)
-function M.OpenOptions()
-  if M.optionsPage then M.optionsPage:Open() end
-end

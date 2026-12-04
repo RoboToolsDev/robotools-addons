@@ -41,28 +41,19 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
 end
 
 -- A settings gear under a collapse toggle's < / >, in the same tab, so it's there open or collapsed (side
--- panels: it opens the module's options page). onClick() opens it; module = M, for error messages.
-local GEAR_SIZE, GEAR_ROOM = 16, 20 -- the gear's click area, and how much it makes the toggle's tab taller
+-- panels: it opens the module's options page). It's the core's bare settings button (UI.SettingsButton, no label:
+-- the tab doesn't change size). onClick() opens it; module = M, for error messages; page = its name in the tooltip
+-- ("RT Mail's page").
+local GEAR_ROOM = 20 -- how much the gear makes the toggle's tab taller
 ---@param toggle Button from UI.CollapseToggle
 ---@param onClick fun()
 ---@param module RoboTools.Module|nil
+---@param page string|nil
 ---@return Button gear
-function UI.AddOptionsGear(toggle, onClick, module)
-  local gear = CreateFrame("Button", nil, toggle)
-  gear:SetSize(GEAR_SIZE, GEAR_SIZE)
+function UI.AddOptionsGear(toggle, onClick, module, page)
+  local gear = UI.SettingsButton(toggle, "roboTools", { bare = true, onClick = onClick, module = module, page = page,
+    context = "opening its settings" })
   gear:SetPoint("CENTER", toggle, "TOP", 0, -(TOGGLE_HEIGHT + GEAR_ROOM / 2) + 2)
-  gear.icon = gear:CreateTexture(nil, "ARTWORK")
-  gear.icon:SetPoint("CENTER")
-  UI.SetIcon(gear.icon, "configure", "textDim")
-  gear:SetScript("OnClick", function() Core.SafeCall(module, "opening its settings", onClick) end)
-  gear:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Theme.Color("text"))
-    Tooltip.Show(self, function(tooltip) tooltip:AddLine("Settings", Theme.Color("accent")) end, { module = module })
-  end)
-  gear:SetScript("OnLeave", function(self)
-    UI.SetIcon(self.icon, "configure", "textDim")
-    Tooltip.Hide()
-  end)
   toggle.gear = gear
   return gear
 end
@@ -383,7 +374,9 @@ function UI.SidePanel(opts)
       if opts.onToggle then opts.onToggle() end
     end, opts.module)
   -- (opts.openOptions: a gear under the < / > opens the module's options page)
-  if opts.openOptions then panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module) end
+  if opts.openOptions then
+    panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module, opts.name .. "'s page")
+  end
 
   -- Hangs the panel on its target: following the target's height, or at its own least height on a target
   -- that's shorter than its content needs (opts.minHeight)

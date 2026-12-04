@@ -200,6 +200,8 @@ end
 ---@field spec table what Core:NewModule was given
 ---@field enabled boolean
 ---@field db RoboTools.DB its saved settings, from login on
+---@field optionsPage table|nil its settings page, once its Options file made it
+---@field OpenOptions fun() opens that page
 local Module = {}
 Module.__index = Module
 
@@ -216,6 +218,11 @@ Module.__index = Module
 ---@return RoboTools.Module
 function Core:NewModule(name, spec)
   local M = setmetatable({ name = name, spec = spec, title = spec.title or name, enabled = false }, Module)
+  -- Opens the module's settings page (M.optionsPage, which its Options file sets): its windows' gear buttons call
+  -- this. Nothing happens before the page exists.
+  function M.OpenOptions()
+    if M.optionsPage then M.optionsPage:Open() end
+  end
   self.modules[name] = M
   self.moduleOrder[#self.moduleOrder + 1] = M
   return M

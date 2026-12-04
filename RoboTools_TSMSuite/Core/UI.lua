@@ -453,48 +453,4 @@ UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 she
 }
 UI.ICON_SHEET_SIZE = 256 -- (UI.SetIcon, in UI/Controls.lua, counts in it)
 
--- A square box button with one of TSM's icons in the middle (like the X on TSM's windows). tip = its
--- tooltip title, tipText = a line under it. module = M, for error messages.
----@param parent Frame
----@param size number
----@param icon string a UI.ICONS name
----@param tip string|nil
----@param tipText string|nil
----@param module RoboTools.Module|nil
----@return Button
-function UI.IconButton(parent, size, icon, tip, tipText, module)
-  local button = UI.Button(parent, size, size)
-  button.icon = button:CreateTexture(nil, "ARTWORK")
-  button.icon:SetPoint("CENTER")
-  UI.SetIcon(button.icon, icon, "textDim")
-  button:HookScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Theme.Color("text"))
-    if tip then
-      Tooltip.Show(self, function(tooltip)
-        tooltip:AddLine(tip, Theme.Color("accent"))
-        if tipText then Tooltip.AddWrapped(tooltip, tipText) end
-      end, { module = module })
-    end
-  end)
-  button:HookScript("OnLeave", function(self)
-    self.icon:SetVertexColor(Theme.Color("textDim"))
-    if tip then Tooltip.Hide() end
-  end)
-  return button
-end
-
--- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
--- error capture; module = M and context = "closing your bags" name it in error messages). size defaults to
--- a button's height. The caller places it (a window's top-right corner).
----@param parent Frame
----@param onClose fun()
----@param module RoboTools.Module|nil
----@param context string|nil
----@param size number|nil
----@return Button
-function UI.CloseButton(parent, onClose, module, context, size)
-  local button = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
-  button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
-  return button
-end
-
+-- (the icon buttons, UI.SettingsButton and UI.CloseButton are in UI/Buttons.lua)

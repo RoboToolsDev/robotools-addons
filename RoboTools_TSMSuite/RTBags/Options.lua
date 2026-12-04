@@ -91,8 +91,3 @@ function M.CreateOptions()
   -- TSM group, and Suggest, Quest, Keys and Other under them, has an eye and a name.)
   page:Register()
 end
-
--- Opens this page (the windows' gear; in combat the page says it opens after)
-function M.OpenOptions()
-  if M.optionsPage then M.optionsPage:Open() end
-end
