@@ -38,7 +38,7 @@ function View:Header(index)
     header:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(clicked)
       if not clicked.unitKey then return end
       M.ToggleCollapsed(clicked.unitKey, view.key)
-      view:Refresh(false, true) -- the window grows / shrinks to fit (its top stays put)
+      view:Refresh(false, false) -- (the window's edges never move: the sections just take less or more room)
     end))
     header:SetScript("OnEnter", function(hovered)
       hovered.caret:SetVertexColor(Theme.Color("text"))

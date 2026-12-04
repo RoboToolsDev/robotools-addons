@@ -108,13 +108,21 @@ function View:Refresh(sort, fit)
   local maxHeight = screenHeight * MAX_SCREEN_SHARE
   if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
   local blocks = self:Blocks(order)
-  if fit and not savedSize then -- its width from its shape: worked out at each width it could have, then picked
+  -- Full Inventory alone sets the window's default size (Robot's call): the sections above it never widen,
+  -- narrow or lengthen the window, they wrap inside it and scroll. It's measured unfolded, whatever is folded.
+  local fullBlocks
+  for _, block in ipairs(blocks) do
+    if block.area == "all" then
+      fullBlocks = { { label = block.label, keys = self.allOrder, area = "all", unit = block.unit } }
+    end
+  end
+  if fit and not savedSize then -- its width from Full Inventory's shape: worked out at each width, then picked
     local view = self
     -- (worked out, not drawn: only the width picked is laid out on screen, below; 14 full layouts a time made
     -- opening the bags hitch for about 200 ms)
     self:SetWindowColumns(M.PickColumns(#scan.all, function(columns)
       view:SetColumns(columns)
-      return TOP_BAND + view:PlanLayout(blocks).height + BOTTOM_BAND
+      return TOP_BAND + view:PlanLayout(fullBlocks or blocks).height + BOTTOM_BAND
     end, maxHeight))
   end
   local contentHeight = self:Layout(scan, blocks)
@@ -124,8 +132,9 @@ function View:Refresh(sort, fit)
     local least = self:LeastHeight() -- (MIN_HEIGHT, or the open sidebar's own least)
     if savedSize then
       win:SetHeight(math.max(savedSize.height, least))
-    else -- as tall as what's shown, up to 80% of the screen
-      win:SetHeight(math.min(math.max(TOP_BAND + contentHeight + BOTTOM_BAND, least), math.max(maxHeight, least)))
+    else -- as tall as Full Inventory, up to 80% of the screen (the sections above it scroll inside)
+      local fullHeight = TOP_BAND + self:PlanLayout(fullBlocks or blocks).height + BOTTOM_BAND
+      win:SetHeight(math.min(math.max(fullHeight, least), math.max(maxHeight, least)))
     end
   end
   self:RefreshTopRow()
