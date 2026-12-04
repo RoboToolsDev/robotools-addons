@@ -959,6 +959,66 @@ end
 
 local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track or arrows; px per wheel notch
 local MIN_THUMB_HEIGHT = 20 -- however long the list, the thumb stays big enough to grab
+local SCROLLBAR_GRAB_MARGIN = 6 -- the mouse catches this far either side of the 4px thumb
+
+-- Where the cursor is below the top of `bar`, in the bar's own units; nil when it can't be told
+---@param bar Slider
+---@return number|nil
+local function CursorBelowBarTop(bar)
+  local top, scale = bar:GetTop(), bar:GetEffectiveScale()
+  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return nil end
+  local _, cursorY = GetCursorPosition()
+  if type(cursorY) ~= "number" then return nil end
+  return top - cursorY / scale
+end
+
+-- Puts the bar's value where the cursor says: the thumb keeps the spot on it that was grabbed (`grabOffset`
+-- down from its top), so a drag down is more value (later rows) and a drag up is less
+---@param bar Slider
+---@param grabOffset number
+local function FollowCursor(bar, grabOffset)
+  local below = CursorBelowBarTop(bar)
+  local _, range = bar:GetMinMaxValues()
+  local thumbHeight, barHeight = bar.thumb:GetHeight(), bar:GetHeight()
+  if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
+    return
+  end
+  local track = barHeight - thumbHeight -- how far the thumb's top can travel
+  if track <= 0 then return end
+  local share = math.min(math.max((below - grabOffset) / track, 0), 1)
+  bar:SetValue(share * range)
+end
+
+-- A press on a scrollbar's grab frame: on the thumb, it keeps the spot grabbed; on the empty bar, the thumb's
+-- middle jumps to the cursor. Follows the cursor until UI.StopScrollDrag.
+---@param grab Frame the frame over the bar that takes the mouse
+---@param bar Slider
+function UI.StartScrollDrag(grab, bar)
+  local below = CursorBelowBarTop(bar)
+  local _, range = bar:GetMinMaxValues()
+  local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
+  if not (below and type(range) == "number" and range > 0 and type(thumbHeight) == "number"
+    and type(barHeight) == "number" and type(value) == "number") then
+    return
+  end
+  local thumbTop = (barHeight - thumbHeight) * value / range
+  local grabOffset = below - thumbTop
+  if grabOffset < 0 or grabOffset > thumbHeight then grabOffset = thumbHeight / 2 end
+  grab.dragging = true
+  FollowCursor(bar, grabOffset)
+  grab:SetScript("OnUpdate", function() FollowCursor(bar, grabOffset) end) -- (only runs while it's set)
+end
+
+-- Lets go of the thumb
+---@param grab Frame
+---@param bar Slider
+---@param paint fun(hovered: boolean) the thumb's color, hovered or not
+function UI.StopScrollDrag(grab, bar, paint)
+  if not grab.dragging then return end
+  grab.dragging = nil
+  grab:SetScript("OnUpdate", nil)
+  paint(grab:IsMouseOver() and true or false)
+end
 
 -- Scrollbar only when the list (scroll.contentHeight) is taller than the space it has, with a thumb as long
 -- as the share of the list you can see. Checked on every list update and whenever the scroll area
@@ -1000,9 +1060,7 @@ function UI.ScrollList(parent, width)
   bar:SetWidth(SCROLLBAR_WIDTH)
   bar:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 4, 0)
   bar:SetPoint("BOTTOMLEFT", scroll, "BOTTOMRIGHT", 4, 0)
-  bar:SetHitRectInsets(-6, -6, 0, 0) -- easier to grab than 4px
   bar:SetValueStep(1)
-  if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
   local thumb = bar:CreateTexture(nil, "OVERLAY")
   thumb:SetSize(SCROLLBAR_WIDTH, MIN_THUMB_HEIGHT)
   bar:SetThumbTexture(thumb)
@@ -1010,13 +1068,29 @@ function UI.ScrollList(parent, width)
   local function Paint(hovered)
     thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
   end
-  bar:SetScript("OnEnter", function() Paint(true) end)
-  bar:SetScript("OnLeave", function() Paint(false) end)
   bar:SetScript("OnValueChanged", function(_, scrolled) scroll:SetVerticalScroll(scrolled) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   bar:Hide()
   scroll.ScrollBar = bar
+
+  -- The thumb is dragged by our own math, not the game's Slider drag (which moved the list backwards, bundle
+  -- 1f steps 16 and 19): the slider keeps the value (wheel, FitScrollBar, OnValueChanged), and this frame, laid
+  -- over it, takes the mouse. Dragging down always means later rows.
+  bar:EnableMouse(false)
+  local grab = CreateFrame("Frame", nil, bar)
+  grab:SetAllPoints(bar)
+  grab:SetHitRectInsets(-SCROLLBAR_GRAB_MARGIN, -SCROLLBAR_GRAB_MARGIN, 0, 0) -- easier to grab than 4px
+  grab:EnableMouse(true)
+  grab:SetScript("OnEnter", function() Paint(true) end)
+  grab:SetScript("OnLeave", function() if not grab.dragging then Paint(false) end end)
+  bar:SetScript("OnEnter", function() Paint(true) end) -- (kept for a bar nothing covers)
+  bar:SetScript("OnLeave", function() Paint(false) end)
+  grab:SetScript("OnMouseDown", function(_, mouseButton)
+    if mouseButton == "LeftButton" then UI.StartScrollDrag(grab, bar) end
+  end)
+  grab:SetScript("OnMouseUp", function() UI.StopScrollDrag(grab, bar, Paint) end)
+  grab:SetScript("OnHide", function() UI.StopScrollDrag(grab, bar, Paint) end)
 
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, wheelDirection) -- 1 = wheel up, -1 = wheel down
@@ -1573,7 +1647,8 @@ end
 -- onAccept(popup, data) runs through the error capture. opts = { accept = its button ("Accept"),
 -- cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
--- frame, or a function that gives one; see UI.PlaceOn) }.
+-- frame, or a function that gives one; see UI.PlaceOn), atTop = true (with no window, stay at the top of the
+-- screen where the game puts it, not mid-screen) }.
 -- It opens centered on the window it's asked from, so the eye is already there (the game puts its popups at the
 -- top of the screen, where they're easy to miss).
 -- ============================================================================
@@ -1591,13 +1666,17 @@ function UI.PopupOwner(window)
   return nil
 end
 
--- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none
+-- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none.
+-- atTop = true: with no window to belong to, it stays where the game puts a popup (top-middle) so it stands out.
 ---@param frame Frame
 ---@param window Frame|fun(): Frame|nil|nil
-function UI.PlaceOn(frame, window)
+---@param atTop boolean|nil
+function UI.PlaceOn(frame, window, atTop)
   if not (frame and frame.SetPoint) then return end
+  local owner = UI.PopupOwner(window)
+  if atTop and not owner then return end
   frame:ClearAllPoints()
-  frame:SetPoint("CENTER", UI.PopupOwner(window) or UIParent, "CENTER", 0, 0)
+  frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
 end
 
 ---@param name string the popup's key in StaticPopupDialogs
@@ -1612,7 +1691,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     timeout = 0, whileDead = true, hideOnEscape = true, hasEditBox = opts.editBox or nil,
     OnShow = function(popup)
-      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window)
+      Core.SafeCall(opts.module, "opening a popup on its window", UI.PlaceOn, popup, opts.window, opts.atTop)
     end,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
