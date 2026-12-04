@@ -299,12 +299,11 @@ Options.EnableRow = function(page)
   local M = page.M
   if not IsOptional(M) then return end
   local row = CreateFrame("Frame", nil, page.panel)
-  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_SIZE)
-  local checkbox = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
-  checkbox:SetSize(Options.CHECKBOX_SIZE, Options.CHECKBOX_SIZE)
-  checkbox:SetPoint("LEFT", row, "LEFT", -4, 0) -- (the box's art has a little room on its left)
-  local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  text:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
+  row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_ROW)
+  local checkbox = UI.Checkbox(row)
+  checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
+  local text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
   page.enableRow = row
   checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
@@ -344,7 +343,7 @@ local function CreateOptions()
       local button = Options.SmallButton(page.panel, step.label, 300)
       button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
       button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
-      local mark = page.panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight") -- "Done" / "To do"
+      local mark = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text") -- "Done" / "To do"
       mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
       stepRows[#stepRows + 1] = { step = step, button = button, mark = mark }
       anchor = button
@@ -391,7 +390,7 @@ local function CreateOptions()
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() OpenErrorLog() end))
-  local errorsText = page.panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
@@ -435,7 +434,7 @@ end
 local function CreateOffPage(M)
   local page = Options.NewPage(M, { parent = S.page })
   M.offPage = page
-  local note = page:Text(page.title, "", "GameFontNormal", -12)
+  local note = page:Text(page.title, "", "header", -12)
   page:EnableUnder(note)
   page:Loader(function() note:SetText(OffMessage(M) or "") end)
   page:Register()

@@ -823,19 +823,46 @@ Theme.OnRefresh(function()
   for texture, role in pairs(iconRoles) do texture:SetVertexColor(Theme.Color(role)) end
 end)
 
--- A TSM-style pick-one dropdown: a box showing the choice with TSM's caret; click opens a list under it
--- (TSM's checkmark on the choice). A pick, a click anywhere else, or hiding the box closes it.
--- opts = { width, items = { { key, label }, ... }, get = fn() -> key, set = fn(key), module, context }.
--- Returns the box; box:Refresh() redraws the shown choice, box.menu is the list, box:Pick(key) picks.
+-- A TSM-style dropdown: a box showing the choice with TSM's caret; click opens a list under it (TSM's checkmark
+-- on the choice). A pick, a click anywhere else, or hiding the box closes it. A list taller than
+-- DROPDOWN_MAX_HEIGHT scrolls (a TSM group list can be very long).
+-- opts = { width, items, get, set, placeholder, module, context }:
+--   items = { { key, label }, ... } or a function that gives it, read each time the list opens or refreshes (a
+--     plain name works as both its key and its label);
+--   get = fn() -> the picked key: a pick-one list, the box shows the choice and the list checks it. Left out,
+--     it's a pick-to-act menu: the box keeps `placeholder` and set(key) does the action;
+--   set = fn(key), placeholder = what the box says while nothing is picked.
+-- An empty list turns the box off. Returns the box; box:Refresh() redraws the shown choice (call it after the
+-- list or the choice changed some other way), box.menu is the list, box:Pick(key) picks.
 local DROPDOWN_WIDTH = 120 -- unless opts.width says otherwise
 local DROPDOWN_ROW_HEIGHT = SIZE.button
+local DROPDOWN_MAX_HEIGHT = 400
 local MENU_EDGE = 4 -- a dropdown menu's edge to its rows
+local MENU_SCROLL_ROOM = 10 -- a scrolling list's rows stop this far short of its right edge, for the thin bar
+
+-- opts.items as { { key, label }, ... }: a plain name is its own key
+---@param opts table a UI.Dropdown's opts
+---@return table[] entries
+local function DropdownEntries(opts)
+  local given = opts.items
+  if type(given) == "function" then given = Core.SafeCall(opts.module, "listing the choices", given) end
+  local entries = {}
+  for index, item in ipairs(given or {}) do
+    if type(item) == "table" then
+      entries[index] = { key = item.key, label = item.label }
+    else
+      entries[index] = { key = item, label = item }
+    end
+  end
+  return entries
+end
+
 ---@param parent Frame
 ---@param opts table
 ---@return Button
 function UI.Dropdown(parent, opts)
-  local dropdown = UI.Button(parent, opts.width or DROPDOWN_WIDTH)
-  dropdown.items = opts.items
+  local width = opts.width or DROPDOWN_WIDTH
+  local dropdown = UI.Button(parent, width)
   dropdown.label:ClearAllPoints()
   dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
   dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)
@@ -849,22 +876,27 @@ function UI.Dropdown(parent, opts)
   menu:SetFrameStrata("FULLSCREEN_DIALOG")
   menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -2)
   menu:SetPoint("TOPRIGHT", dropdown, "BOTTOMRIGHT", 0, -2)
-  menu:SetHeight(#opts.items * DROPDOWN_ROW_HEIGHT + 2 * MENU_EDGE)
   menu:EnableMouse(true)
   menu:Hide()
   UI.MenuBox(menu)
-  menu.rows = {}
-  for index, item in ipairs(opts.items) do
-    local row = CreateFrame("Button", nil, menu)
-    local rowTop = -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT
+  local scroll, content = UI.ScrollList(menu, width - 2 * MENU_EDGE)
+  menu.scroll, menu.content, menu.rows = scroll, content, {}
+
+  -- The index-th row of the list, made the first time it's needed and reused after
+  local function Row(index)
+    local row = menu.rows[index]
+    if row then return row end
+    row = CreateFrame("Button", nil, content)
+    local rowTop = -(index - 1) * DROPDOWN_ROW_HEIGHT
     row:SetHeight(DROPDOWN_ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, rowTop)
-    row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE, rowTop)
-    row.key = item.key
+    row:SetPoint("TOPLEFT", content, "TOPLEFT", 0, rowTop)
+    row:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, rowTop)
     UI.HoverFill(row)
-    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+    row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
     row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-    row.text:SetText(item.label)
+    row.text:SetPoint("RIGHT", row, "RIGHT", -24, 0) -- (stops short of the checkmark)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetWordWrap(false)
     row.check = row:CreateTexture(nil, "ARTWORK")
     row.check:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     UI.SetIcon(row.check, "check", "accent")
@@ -872,14 +904,50 @@ function UI.Dropdown(parent, opts)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
     row:SetScript("OnClick", function(self) dropdown:Pick(self.key) end)
     menu.rows[index] = row
+    return row
+  end
+
+  -- The picked key (nil for a pick-to-act menu)
+  local function Current()
+    if opts.get then return Core.SafeCall(opts.module, opts.context or "reading a list's choice", opts.get) end
+  end
+
+  -- Fills the list from the items as they are now, and sizes it: its own height up to the most it shows
+  local function Populate()
+    local entries, current = DropdownEntries(opts), Current()
+    local contentHeight = #entries * DROPDOWN_ROW_HEIGHT
+    local overflows = contentHeight > DROPDOWN_MAX_HEIGHT
+    local room = overflows and MENU_SCROLL_ROOM or 0
+    local viewHeight = math.min(contentHeight, DROPDOWN_MAX_HEIGHT)
+    scroll:ClearAllPoints()
+    scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, -MENU_EDGE)
+    scroll:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE - room, -MENU_EDGE)
+    scroll:SetHeight(math.max(viewHeight, 1))
+    menu:SetHeight(viewHeight + 2 * MENU_EDGE)
+    content:SetWidth(width - 2 * MENU_EDGE - room)
+    for index, entry in ipairs(entries) do
+      local row = Row(index)
+      row.key = entry.key
+      row.text:SetText(entry.label)
+      row.check:SetShown(opts.get ~= nil and entry.key == current)
+      row:Show()
+    end
+    for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
+    UI.SetListHeight(scroll, content, contentHeight)
+    scroll:SetVerticalScroll(0)
   end
 
   function dropdown:Refresh()
-    local current = opts.get()
-    for _, item in ipairs(opts.items) do
-      if item.key == current then self:SetText(item.label) end
+    local entries, current = DropdownEntries(opts), Current()
+    local shown = opts.placeholder or ""
+    if opts.get then
+      for _, entry in ipairs(entries) do
+        if entry.key == current then shown = entry.label end
+      end
     end
-    for _, row in ipairs(menu.rows) do row.check:SetShown(row.key == current) end
+    self:SetText(shown)
+    self:SetEnabled(#entries > 0)
+    if menu:IsShown() then Populate() end
   end
   function dropdown:Pick(key)
     menu:Hide()
@@ -889,11 +957,110 @@ function UI.Dropdown(parent, opts)
   local function Close() menu:Hide() end
   UI.HideOnClickAway(menu, dropdown, "closing a dropdown")
   dropdown:SetScript("OnClick", function()
-    if menu:IsShown() then Close() else dropdown:Refresh() menu:Show() end
+    if menu:IsShown() then
+      Close()
+    else
+      Populate()
+      menu:Show()
+    end
   end)
   dropdown:SetScript("OnHide", Close)
   dropdown:Refresh()
   return dropdown
+end
+
+-- ============================================================================
+-- Inputs for settings: a text box, a checkbox and a slider, flat in the theme's colors like the buttons
+-- ============================================================================
+
+-- A box to type in: the control color outlined, TSM's text font, the text 6px in from the edges. The caller
+-- anchors it and sets its scripts (OnEnterPressed, OnEscapePressed, ...). Typing only goes here after you click
+-- it, so movement keys keep working. height defaults to a button's.
+---@param parent Frame
+---@param width number|nil
+---@param height number|nil
+---@return EditBox
+function UI.TextBox(parent, width, height)
+  local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
+  if width then box:SetWidth(width) end
+  box:SetHeight(height or SIZE.button)
+  box:SetAutoFocus(false)
+  UI.InputBox(box)
+  local font = Theme.Font("text")
+  if font then box:SetFontObject(font) end
+  local function Paint() box:SetTextColor(Theme.Color("text")) end
+  Theme.OnRefresh(Paint)
+  Paint()
+  box:SetTextInsets(6, 6, 0, 0)
+  return box
+end
+
+UI.CHECKBOX_SIZE = SIZE.icon + 4 -- a checkbox's box; TSM's check mark sits in it
+
+-- A checkbox: a small outlined box with TSM's check mark when it's on (:SetChecked / :GetChecked work as
+-- usual, and a click toggles it before OnClick runs). Brighter while hovered. The caller anchors it.
+---@param parent Frame
+---@param size number|nil defaults to UI.CHECKBOX_SIZE
+---@return CheckButton
+function UI.Checkbox(parent, size)
+  local checkbox = CreateFrame("CheckButton", nil, parent, UI.BACKDROP_TEMPLATE)
+  checkbox:SetSize(size or UI.CHECKBOX_SIZE, size or UI.CHECKBOX_SIZE)
+  local mark = checkbox:CreateTexture(nil, "ARTWORK")
+  mark:SetPoint("CENTER")
+  UI.SetIcon(mark, "check", "accent")
+  checkbox:SetCheckedTexture(mark) -- (the game shows it only while the box is checked)
+  checkbox.mark = mark
+  local function Paint(hovered)
+    UI.Box(checkbox, 1, hovered and checkbox:IsEnabled() and "boxHigh" or "box", "border")
+  end
+  checkbox:SetScript("OnEnter", function() Paint(true) end)
+  checkbox:SetScript("OnLeave", function() Paint(false) end)
+  checkbox:SetScript("OnEnable", function() Paint(false) end)
+  checkbox:SetScript("OnDisable", function() Paint(false) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  return checkbox
+end
+
+local SLIDER_HEIGHT, SLIDER_TRACK_HEIGHT = 16, 4 -- the bar's click area; the line drawn in it
+local SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT = 8, 14
+
+-- A horizontal slider: a thin line in the theme's border color and a thumb in its outline color (the accent
+-- while hovered), like the scrollbar's. Values snap to `step` on drag and on the mouse wheel. The caller anchors
+-- it and sets OnValueChanged.
+---@param parent Frame
+---@param width number
+---@param minValue number
+---@param maxValue number
+---@param step number
+---@return Slider
+function UI.Slider(parent, width, minValue, maxValue, step)
+  local slider = CreateFrame("Slider", nil, parent)
+  slider:SetOrientation("HORIZONTAL")
+  slider:SetSize(width, SLIDER_HEIGHT)
+  local track = slider:CreateTexture(nil, "BACKGROUND")
+  track:SetPoint("LEFT", slider, "LEFT", 0, 0)
+  track:SetPoint("RIGHT", slider, "RIGHT", 0, 0)
+  track:SetHeight(SLIDER_TRACK_HEIGHT)
+  local thumb = slider:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT)
+  slider:SetThumbTexture(thumb)
+  local function Paint(hovered)
+    track:SetColorTexture(Theme.Color("border"))
+    thumb:SetColorTexture(Theme.Color(hovered and "accent" or "outline"))
+  end
+  slider:SetScript("OnEnter", function() Paint(true) end)
+  slider:SetScript("OnLeave", function() Paint(false) end)
+  Theme.OnRefresh(function() Paint(false) end)
+  Paint(false)
+  slider:SetMinMaxValues(minValue, maxValue)
+  slider:SetValueStep(step)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  slider:EnableMouseWheel(true)
+  slider:SetScript("OnMouseWheel", function(self, wheelDirection) -- 1 = wheel up, -1 = wheel down
+    self:SetValue(self:GetValue() + wheelDirection * step)
+  end)
+  return slider
 end
 
 -- A TSM-style search box: a rounded input with TSM's search icon, a dim hint while it's empty and an x that
@@ -907,15 +1074,7 @@ local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and end
 ---@return EditBox
 function UI.SearchBox(parent, opts)
   opts = opts or {}
-  local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
-  box:SetHeight(SIZE.tsmRow)
-  box:SetAutoFocus(false) -- typing only goes here after you click it, so movement keys keep working
-  UI.InputBox(box)
-  local font = Theme.Font("text")
-  if font then box:SetFontObject(font) end
-  local function Paint() box:SetTextColor(Theme.Color("text")) end
-  Theme.OnRefresh(Paint)
-  Paint()
+  local box = UI.TextBox(parent, nil, SIZE.tsmRow)
   box:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
   box.icon = box:CreateTexture(nil, "ARTWORK")
   box.icon:SetPoint("LEFT", box, "LEFT", 6, 0)
@@ -1069,6 +1228,10 @@ function UI.ScrollList(parent, width)
     thumb:SetColorTexture(Theme.Color(hovered and "textDim" or "outline"))
   end
   bar:SetScript("OnValueChanged", function(_, scrolled) scroll:SetVerticalScroll(scrolled) end)
+  -- (a list scrolled in code, like a page jumping to a section, moves the thumb too)
+  scroll:SetScript("OnVerticalScroll", function(_, offset)
+    if type(offset) == "number" and bar:GetValue() ~= offset then bar:SetValue(offset) end
+  end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
   bar:Hide()
