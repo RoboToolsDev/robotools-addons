@@ -52,6 +52,9 @@ ItemLogic\ItemLogic.lua
 ItemLogic\Window.lua
 ItemLogic\Options.lua
 RTBags\RTBags.lua
+RTBags\Sections.lua
+RTBags\Items.lua
+RTBags\SlotInfo.lua
 RTBags\Tidy.lua
 RTBags\Window.lua
 RTBags\Layout.lua
