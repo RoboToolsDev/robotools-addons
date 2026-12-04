@@ -1,6 +1,6 @@
 -- RT Tooltip: what you see. Adds the price block to item tooltips (laid out like a TSM tooltip section),
--- priced for the whole stack while Shift is held. The lines and their values come from RTTooltip.lua (the
--- module's logic); this file never touches TSM.
+-- priced for the whole stack while the stack total key (Shift unless changed) is held. The lines and their
+-- values come from RTTooltip.lua (the module's logic); this file never touches TSM.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -92,12 +92,26 @@ end
 -- The block on item tooltips
 -- ============================================================================
 
+-- Whether the block shows now (global.show). A Custom key with nothing bound yet shows it (it never vanishes
+-- silently: the options page says no key is bound), and so does a value this version doesn't know.
 local function ModifierHeld()
   local show = M.db.global.show
-  if show == "ctrl" then return IsControlKeyDown and IsControlKeyDown() end
-  if show == "alt" then return IsAltKeyDown and IsAltKeyDown() end
-  return true
+  if not M.SHOW[show] then return true end
+  if show == "custom" and not Core.Keybinds.KeyText(M.SHOW_ACTION) then return true end
+  return M.KeyHeld(show, M.SHOW_ACTION)
 end
+
+-- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
+local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
+
+-- Redraws the tooltip being shown (a show or stack key went down or up)
+local function RefreshTooltip()
+  if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData then GameTooltip:RefreshData() end
+end
+
+-- The two rows in the game's Keybindings (Bindings.xml); the key going down or up redraws the tooltip
+Core.Keybinds.Register(M, M.SHOW_ACTION, "RT Tooltip: show prices", RefreshTooltip)
+Core.Keybinds.Register(M, M.STACK_ACTION, "RT Tooltip: stack total", RefreshTooltip)
 
 local STACK_COUNT_RETURN = 4 -- the game's GetInboxItem / GetSendMailItem give the stack size as their 4th return
 
@@ -128,9 +142,10 @@ local function StackCount(tooltip, data)
 end
 M.StackCount = StackCount
 
--- The stack size to price while Shift is held (1 without Shift, for single items, or if it can't be read)
+-- The stack size to price while the stack total key is held (global.stackKey, Shift unless changed; 1 without
+-- the key, for single items, or if it can't be read)
 local function Quantity(tooltip, data)
-  if not (IsShiftKeyDown and IsShiftKeyDown()) then return 1 end
+  if not M.KeyHeld(M.db.global.stackKey, M.STACK_ACTION) then return 1 end
   -- (the extra parentheses keep it to one value: with no stack size to read there's nothing returned at all,
   -- and tonumber() with nothing is an error)
   local stackSize = tonumber((Core.SafeCall(M, "reading the stack size", StackCount, tooltip, data)))
@@ -201,10 +216,16 @@ function M.EnableHook()
       end
     end
   end
-  -- Redraw the tooltip when the show key or Shift (stack prices) goes down or up
+  -- Redraw the tooltip when the show key or the stack key goes down or up (a Custom key redraws through its
+  -- binding, above)
   M:RegisterEvent("MODIFIER_STATE_CHANGED", function(_, key)
-    local isShift = type(key) == "string" and key:find("SHIFT")
-    if (M.db.global.show == "always" and not isShift) or not (GameTooltip and GameTooltip:IsShown()) then return end
-    if GameTooltip.RefreshData then GameTooltip:RefreshData() end
+    if type(key) ~= "string" then return end
+    for _, choice in ipairs({ M.db.global.show, M.db.global.stackKey }) do
+      local token = MODIFIER_TOKENS[choice]
+      if token and key:find(token) then
+        RefreshTooltip()
+        return
+      end
+    end
   end, "redrawing the tooltip for the show key")
 end
