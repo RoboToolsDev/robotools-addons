@@ -112,6 +112,20 @@ end
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
   "current setup is backed up first.\n\nYour UI will reload."
+-- The end of what Apply asks about the Preferred settings: the lists other modules keep (RT Mail's Do Not Mail
+-- groups) that name a group the Preferred profile won't have, as they'll drop it ("\n\n" + one line each, or
+-- nothing). The real drop happens by itself after the reload, when TSM is on that profile (Core.GroupRefs).
+function M.DropText()
+  local setup = M.UpgradeSnapshot(ns.RTSetupData)
+  if not setup or not M.Check() then return "" end
+  local lines = {}
+  for _, entry in ipairs(Core.GroupRefs.Missing(M.GroupPathsAfter(setup, M.TargetProfile()))) do
+    lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label,
+      Names(entry.names))
+  end
+  return #lines > 0 and ("\n\n" .. table.concat(lines, "\n")) or ""
+end
+
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
 local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with the guide's groups and operations, and moves " ..
   "every character to it. The profile you're on now isn't changed: pick it again under TSM profile on this " ..
@@ -122,21 +136,22 @@ local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by ne
 local function CreatePopups()
   local Confirm = Core.UI.Confirm
   -- Runs apply(popup, data); reloads when it worked, else says why. The reload comes straight away with
-  -- nothing hidden first: this runs inside the game's popup (see UI.Reload).
+  -- nothing hidden first: this runs inside the confirm popup's Accept (see UI.Reload).
   local function ApplyThen(apply)
     return function(popup, data)
       local ok, why = apply(popup, data)
       if ok then Core.UI.Reload() else M:Print(why) end
     end
   end
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK,
+  -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK .. "%s",
     ApplyThen(function() return M.Apply() end),
     { module = M, context = "applying the RoboTools Preferred TSM Settings" })
   Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
-    end), { module = M, context = "applying an imported TSM setup" })
+    end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
   Confirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", "Add the item groups to TSM?\n\n%s\n\nYour current setup is backed up " ..
     "first: Restore under Backups undoes this.\n\nYour UI will reload.",
     ApplyThen(function()
@@ -212,7 +227,7 @@ function M.OpenImportWindow()
       win.apply:SetEnabled(M.HasChanges(imported)) -- ("Nothing to change" always means greyed out)
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
-      if M.imported then StaticPopup_Show("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label)) end
+      if M.imported then Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label)) end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
     M.importWin = win
@@ -239,7 +254,9 @@ local function AddPreferredSection(page, anchor)
   local preview = page:Text(info, "", nil, -6)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
-  applyButton:SetScript("OnClick", function() StaticPopup_Show("ROBOTOOLS_RTSETUP_APPLY") end)
+  applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText())
+  end))
   page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
     info:SetText(M.InfoText())
@@ -280,7 +297,7 @@ local function AddItemGroupsSection(page, anchor)
   local button = Options.SmallButton(page.panel, "Add item groups to TSM", 220)
   button:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -8)
   button:SetScript("OnClick", Core.Guard(M, "asking before adding the item groups", function()
-    StaticPopup_Show("ROBOTOOLS_RTSETUP_ITEMGROUPS", M.ItemGroupsText())
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", M.ItemGroupsText())
   end))
   page.itemGroupsInfo, page.itemGroupsButton = info, button
   page:Loader(function()
@@ -406,7 +423,7 @@ local function AddShareAndBackupSections(page, anchor)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
       local save = Saves()[pickedIndex]
-      if save then StaticPopup_Show(action.popup, tostring(save.label), nil, save) end
+      if save then Core.UI.ShowConfirm(action.popup, tostring(save.label), nil, save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end

@@ -290,16 +290,14 @@ end
 
 -- Do Not Mail group names TSM has no group for: { "Name", ... }
 function M.MissingDoNotMailGroups()
-  local knownNames = {} -- every group's and subgroup's own name
-  for _, path in ipairs(Core.TSM.GroupPaths()) do
-    for _, level in ipairs(Core.TSM.GroupLevels(path)) do knownNames[level] = true end
-  end
-  local missing = {}
-  for _, name in ipairs(M.db.profile.dnmGroups) do
-    if not knownNames[name] then missing[#missing + 1] = name end
-  end
-  return missing
+  return Core.GroupRefs.MissingNames(M.db.profile.dnmGroups, Core.TSM.GroupPaths())
 end
+
+-- The Do Not Mail list is one of the group-name lists the core knows about, so RT Setup's Apply can say which of
+-- its names would go (it never reads this module's settings itself)
+Core.GroupRefs.Register("Do Not Mail (RT Mail)", function()
+  return M.db and M.db.profile and M.db.profile.dnmGroups or {}
+end)
 
 -- Takes the names TSM has no group for out of the Do Not Mail list (a group that's gone, like the old
 -- RESTOCK CONSUMES after the Preferred groups went in): a missing group never holds anything back, so it only

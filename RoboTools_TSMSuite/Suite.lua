@@ -578,7 +578,7 @@ end
 -- (no popup in the middle of a fight).
 UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
   "quick questions, then you're done.", OpenOptions,
-  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true })
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false })
 
 -- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
 -- in combat)
@@ -596,5 +596,5 @@ function S.Welcome()
   end
   S:UnregisterEvent("PLAYER_REGEN_ENABLED")
   S.db.global.welcomed = true
-  StaticPopup_Show("ROBOTOOLS_WELCOME")
+  UI.ShowConfirm("ROBOTOOLS_WELCOME")
 end

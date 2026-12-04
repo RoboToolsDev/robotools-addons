@@ -260,6 +260,9 @@ Theme.SIZE = {
 -- TSM's use the player's Window background setting instead (UI.Opacity).
 Theme.POPUP_ALPHA = 0.97
 
+-- How dark the wash is over a window while a confirm popup asks about it (UI.ShowDim). Robot tunes it in game.
+Theme.DIM_ALPHA = 0.6
+
 -- TSM's media folder: its fonts and icon sheet are used from there, never copied
 Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
 

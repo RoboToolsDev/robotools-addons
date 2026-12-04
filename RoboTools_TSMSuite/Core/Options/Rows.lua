@@ -448,7 +448,7 @@ function Page:ProfileSection(anchor, intro)
   resetButton:SetPoint("TOPLEFT", currentText, "BOTTOMLEFT", 0, -8)
   resetButton:SetScript("OnClick", function()
     local name = db():GetProfileName()
-    StaticPopup_Show(prefix .. "_RESET_PROFILE", name, nil, name)
+    UI.ShowConfirm(prefix .. "_RESET_PROFILE", name, nil, name)
   end)
   Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
   page.profileText = currentText
@@ -488,7 +488,7 @@ function Page:ProfileSection(anchor, intro)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
   local copyDropdown, refreshCopy =Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
-    function(name) StaticPopup_Show(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
+    function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
   copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", dropdownOffset, -4)
 
   -- Delete a Profile
@@ -496,7 +496,7 @@ function Page:ProfileSection(anchor, intro)
   page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
   local deleteDropdown, refreshDelete =Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
-    function(name) StaticPopup_Show(prefix .. "_DELETE_PROFILE", name, nil, name) end)
+    function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
 
   local sectionEnd = self:Marker(deleteLabel, 0, -30) -- (under the last dropdown)

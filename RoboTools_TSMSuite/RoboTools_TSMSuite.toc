@@ -18,6 +18,7 @@ Core\TSM.lua
 Core\TSM\Groups.lua
 Core\TSM\Inventory.lua
 Core\Item.lua
+Core\GroupRefs.lua
 Core\Catalog.lua
 Core\Verdict.lua
 Core\Theme.lua
@@ -26,6 +27,7 @@ Core\UI\Grips.lua
 Core\UI\Controls.lua
 Core\UI\Buttons.lua
 Core\UI\Panels.lua
+Core\UI\Confirm.lua
 Core\UI\TextWindows.lua
 Core\UI\GroupTree.lua
 Core\UI\Tabs.lua

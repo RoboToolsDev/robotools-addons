@@ -27,7 +27,7 @@ function M.CreateOptions()
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
   turnOff:SetScript("OnClick", Core.Guard(M, "asking to turn off another bag addon", function()
     local other = M.otherAddon or M.OtherBagAddon()
-    if M.CanTurnOff(other) then StaticPopup_Show(TURN_OFF_POPUP, other, nil, other) end
+    if M.CanTurnOff(other) then Core.UI.ShowConfirm(TURN_OFF_POPUP, other, nil, other) end
   end))
   Options.AddTip(turnOff, "Turn it off", "Turns it off for every character on this account, then reloads so " ..
     "RT Bags takes over. You can turn it back on in the AddOns list.", M)

@@ -57,7 +57,7 @@ UI.Confirm("ROBOTOOLS_RTMAIL_NOT_YOURS", "The character you're attempting to sen
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
   end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours",
-    window = function() return win end })
+    window = function() return win end, dim = false })
 
 -- TSM's mail got stuck (TSMMailStuckLook above): a popup of its own says so and offers the reload (Accept
 -- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
@@ -67,7 +67,7 @@ UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window might be stuck (a TSM bug), so Bl
   "\n\nReload UI now to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's " ..
   "mail together. Close Options first to avoid it.)", function() UI.Reload() end,
   { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail",
-    window = function() return win end })
+    window = function() return win end, dim = false })
 
 -- The scan gives one entry per stack; the lists show one line per item:
 -- { item, link, count = every stack added up, why, group, kinds }, in bag order
@@ -370,7 +370,7 @@ local function CreateWindow()
       return
     end
     if M.ShouldConfirmRecipient(kind) then
-      StaticPopup_Show("ROBOTOOLS_RTMAIL_NOT_YOURS", M.GetAlt(kind), nil, kind)
+      UI.ShowConfirm("ROBOTOOLS_RTMAIL_NOT_YOURS", M.GetAlt(kind), nil, kind)
       return
     end
     M.SendBatch(kind)
@@ -430,14 +430,14 @@ local function WatchMailWindow()
     if not stuckAsked and Core.Now() - stuckSince >= TSM_STUCK_FOR_SECONDS then
       stuckAsked = "asked"
       M:Print("TSM's mail window might be stuck (a TSM bug). If the mailbox won't open, /reload fixes it.")
-      StaticPopup_Show(TSM_STUCK_POPUP)
+      UI.ShowConfirm(TSM_STUCK_POPUP)
     end
   else
     stuckSince = nil
     -- That stuck inbox was closed: from now on this mailbox opens nothing, so ask once more
     if stuckAsked == "asked" and not MailFrame:IsVisible() then
       stuckAsked = "askedAgain"
-      StaticPopup_Show(TSM_STUCK_POPUP)
+      UI.ShowConfirm(TSM_STUCK_POPUP)
     end
   end
 end
@@ -475,7 +475,7 @@ function M.EnablePanel()
 
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckAsked = false, false, nil, nil, nil
-    if StaticPopup_Hide then StaticPopup_Hide(TSM_STUCK_POPUP) end -- (walked away: the question goes too)
+    UI.HideConfirm(TSM_STUCK_POPUP) -- (walked away: the question goes too)
     M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
     if dockWatcher then dockWatcher:Hide() end
