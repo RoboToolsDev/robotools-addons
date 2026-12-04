@@ -1,11 +1,13 @@
 -- RoboToolsCore, front end: the Suite's own settings window.
 --
--- Every options page (Core/Options.lua) draws into its own frame; this window just hosts them: one tab per
--- page across the top, the page itself filling the rest. The game's Options > AddOns shows one small page of
--- ours instead, with a button that opens this window (Options.RegisterLink).
+-- Every options page (Core/Options.lua) draws into its own frame; this window just hosts them: one button per
+-- page in a list down the left, the page itself filling the rest. The game's Options > AddOns shows one small
+-- page of ours instead, with a button that opens this window (Options.RegisterLink).
 --
 -- Settings keep saving right away; closing the window doesn't undo or apply anything. The window's size is
--- kept like the other core windows' (UI.SavedSizes); which tab was open is not.
+-- kept like the other core windows' (UI.SavedSizes); which page was open is not. Dragging its corner grows or
+-- shrinks it around its center (it stays centered), never narrower than the side list plus a page's width,
+-- and never shorter than its default height.
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,11 +15,15 @@ local UI, Theme, Options = Core.UI, Core.Theme, Core.Options
 local SIZE = Theme.SIZE
 
 local WINDOW_NAME = "RoboToolsOptions"
-local WINDOW_WIDTH, WINDOW_HEIGHT = 930, 660
-local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 780, 420
 local EDGE = SIZE.pad -- the window's edge to what's in it
 local TITLE_HEIGHT = 30 -- the title row, where the close button sits
-local BODY_GAP = 8 -- between the tabs and the page
+local BODY_GAP = 8 -- between the page list and the page
+local PAGE_LIST_WIDTH = 150 -- the side list of page buttons
+-- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, beside the list: the window never goes narrower
+local WINDOW_MIN_WIDTH = EDGE + PAGE_LIST_WIDTH + BODY_GAP + Options.PAGE_WIDTH + SIZE.gutter + EDGE
+local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, 660 -- (it opens at its narrowest; wider is the player's call)
+local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
+local TITLE_SUFFIX = " - Settings Panel"
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
 local LINK_BUTTON_WIDTH = 220
 
@@ -49,7 +55,8 @@ local function ShowPage(page)
   win.tabBar:Select(TabIndex(page))
 end
 
--- One tab for every registered page, in the order they were registered (the Suite, Profiles, the modules a-z)
+-- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules a-z),
+-- in a list down the window's left
 local function BuildTabs()
   if win.tabBar then win.tabBar:Hide() end
   local tabs = {}
@@ -59,10 +66,16 @@ local function BuildTabs()
   win.tabBar = UI.TabBar(win, tabs, function(index)
     local page = Options.windowPages[index]
     if page then ShowPage(page) end
-  end)
+  end, nil, true)
   win.tabBar:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -TITLE_HEIGHT)
-  win.tabBar:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE, -TITLE_HEIGHT)
+  win.tabBar:SetWidth(PAGE_LIST_WIDTH)
   win.tabCount = #Options.windowPages
+end
+
+-- Sizes the window around its center, so it stays centered whatever its size (and wherever it was dragged to)
+local function SizeWindow(width, height)
+  UI.PinCenter(win)
+  win:SetSize(width, height)
 end
 
 -- ============================================================================
@@ -90,9 +103,8 @@ local function CreateWindow()
   win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
 
-  local bodyTop = TITLE_HEIGHT + SIZE.button + BODY_GAP
   win.content = CreateFrame("Frame", nil, win)
-  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -bodyTop)
+  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE + PAGE_LIST_WIDTH + BODY_GAP, -TITLE_HEIGHT)
   win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
 
   -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values)
@@ -100,7 +112,7 @@ local function CreateWindow()
     if self.page then self.page.outer:Hide() end
   end)
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
-    minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
+    minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT, fromCenter = true, apply = SizeWindow,
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
 end
 
@@ -108,8 +120,8 @@ local function OpenWindowNow(page)
   if not win then CreateWindow() end
   if win.tabCount ~= #Options.windowPages then BuildTabs() end
   local first = Options.windowPages[1]
-  win.title:SetText(first and first.outer.name or "")
-  win:SetSize(win.grip:SavedSize())
+  win.title:SetText(first and (first.outer.name .. TITLE_SUFFIX) or "")
+  SizeWindow(win.grip:SavedSize())
   win:Show()
   win:Raise()
   ShowPage(page or first)
