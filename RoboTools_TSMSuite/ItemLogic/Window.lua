@@ -535,6 +535,16 @@ function M.IsOpen()
   return win ~= nil and win:IsShown()
 end
 
+-- Through the core, so no other module calls this one: another module's button (the sidebar's Logic, on a flag's
+-- row) opens the window on that flag, and the item picked in the sidebar becomes the test item
+local offered = false
+function M.OfferToOthers()
+  UI.SetLogicEditor({ module = M, open = function(flagKey) M.Open(M.FlagSource(flagKey)) end })
+  if offered then return end -- (one listener a session)
+  offered = true
+  UI.OnPickedItem(Core.Guard(M, "following the item picked in the sidebar", function(link) M.SetTestItem(link) end))
+end
+
 -- Opens the window, on a source when name is one TSM has (or a new one of yours)
 function M.Open(name)
   if not win then CreateWindow() end

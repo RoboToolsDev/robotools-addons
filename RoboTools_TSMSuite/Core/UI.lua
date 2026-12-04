@@ -1967,13 +1967,37 @@ function UI.SetGroupPanel(groupPanel)
 end
 -- The parts of a window that aren't TSM groups, as rows one module offers for that sidebar (RoboTools Bags:
 -- Suggest and its flags, Quest, Keys, Other), each with the same eye as a group and a name the player can change.
--- UI.SetSectionList({ rows = fn() -> { { key, label, depth (0 or 1), isOn }, ... }, set = fn(key, on),
---   rename = fn(key, label) ("" = its own name back), title = the list's heading, module = M }).
+-- UI.SetSectionList({ rows = fn() -> { { key, label, depth (0 or 1), isOn, flagKey (a row that is one of the
+--   RoboTools flags: its key in Config.SOURCES) }, ... }, set = fn(key, on), rename = fn(key, label) ("" = its own
+--   name back), title = the list's heading, module = M }).
 -- One at a time; nil = none.
 UI.sectionList = nil
 ---@param sectionList table|nil
 function UI.SetSectionList(sectionList)
   UI.sectionList = sectionList
+end
+
+-- A window that shows the logic behind a RoboTools flag, as one module offers it (the Item Logic Editor), so
+-- another module can have a button for it without the two calling each other.
+-- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.
+UI.logicEditor = nil
+---@param logicEditor table|nil
+function UI.SetLogicEditor(logicEditor)
+  UI.logicEditor = logicEditor
+end
+
+-- The item a module is working on right now (Group Picker's sidebar: the item it's showing), for any other module
+-- that wants to follow along (the Item Logic Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
+-- hears it: fn(link) each time a new item is picked.
+local pickedItemListeners = {}
+---@param link string an item link
+function UI.SetPickedItem(link)
+  if type(link) ~= "string" then return end
+  for _, listener in ipairs(pickedItemListeners) do listener(link) end
+end
+---@param fn fun(link: string)
+function UI.OnPickedItem(fn)
+  pickedItemListeners[#pickedItemListeners + 1] = fn
 end
 
 local TREE_TOGGLE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet

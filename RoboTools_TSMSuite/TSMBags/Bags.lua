@@ -533,7 +533,8 @@ M.SECTION_LIST = {
   rows = function()
     local rows = {}
     for index, row in ipairs(SECTION_ROWS) do
-      rows[index] = { key = row.key, depth = row.depth, label = M.RowName(row.key), isOn = M.IsRowShown(row.key) }
+      rows[index] = { key = row.key, depth = row.depth, label = M.RowName(row.key), isOn = M.IsRowShown(row.key),
+        flagKey = Core.Config.SOURCES[row.key] and row.key or nil } -- (Suggest's three flag rows: their flag)
     end
     return rows
   end,
