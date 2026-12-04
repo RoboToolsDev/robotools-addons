@@ -15,13 +15,16 @@ local SIZE = Theme.SIZE
 -- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
 -- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
 -- vertical = true: a column instead (a side list): every tab as wide as the bar, one under the other, and the
--- bar is as tall as they are; anchor the bar's top-left and give it a width.
+-- bar is as tall as they are; anchor the bar's top-left and give it a width. A tab with `heading` (text) gets
+-- that label on its own line above it, to start a group of tabs.
 local TAB_GAP = 2 -- between two tabs
 -- a side list's buttons are roomier: 15% taller (and in the next font size up), with air between them
 local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
+local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: this far in from the button's edge
+local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 ---@param parent Frame
----@param tabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
+---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil, heading: string|nil }[]
 ---@param onSelect fun(key: string)
 ---@param module RoboTools.Module|nil
 ---@param vertical boolean|nil
@@ -36,8 +39,18 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
     button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
     button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
       vertical and "title" or "header")
-    button.text:SetPoint("CENTER", 0, 0)
+    if vertical then
+      button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
+      button.text:SetJustifyH("LEFT")
+    else
+      button.text:SetPoint("CENTER", 0, 0)
+    end
     button.text:SetText(tab.label)
+    if vertical and tab.heading then
+      button.heading = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+      button.heading:SetJustifyH("LEFT")
+      button.heading:SetText(tab.heading)
+    end
     button:SetScript("OnClick", function(self)
       Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
     end)
@@ -61,16 +74,25 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
     for _, button in ipairs(bar.buttons) do
       local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
       button:SetShown(isShown)
+      if button.heading and not isShown then button.heading:Hide() end
       if isShown then shownButtons[#shownButtons + 1] = button end
     end
     if vertical then
-      local rowHeight = LIST_TAB_HEIGHT + LIST_TAB_GAP
+      local y = 0 -- how far down the next thing goes
       for index, button in ipairs(shownButtons) do
+        if button.heading then
+          if index > 1 then y = y + LIST_HEADING_GAP end
+          button.heading:ClearAllPoints()
+          button.heading:SetPoint("TOPLEFT", bar, "TOPLEFT", LIST_TEXT_INSET, -y)
+          button.heading:Show()
+          y = y + LIST_HEADING_HEIGHT
+        end
         button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -(index - 1) * rowHeight)
-        button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(index - 1) * rowHeight)
+        button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -y)
+        button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -y)
+        y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
       end
-      local wanted = math.max(LIST_TAB_HEIGHT, #shownButtons * rowHeight - LIST_TAB_GAP)
+      local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
       if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
       return
     end

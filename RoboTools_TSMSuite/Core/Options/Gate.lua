@@ -24,7 +24,8 @@ end
 
 -- A setup step's layout: everything centered on the page, the title big, the two buttons the same size (as wide
 -- as the longer label needs, never narrower than GATE_BUTTON_MIN_WIDTH) side by side under a "pick one" line
-local GATE_TOP, GATE_TEXT_WIDTH = 30, 520
+local GATE_TEXT_WIDTH = 520
+local GATE_TITLE_GAP, GATE_PICK_ONE_GAP, GATE_BUTTONS_GAP = 18, 22, 14 -- title to text, text to "pick one", under it
 local GATE_BUTTON_MIN_WIDTH, GATE_BUTTON_HEIGHT, GATE_BUTTON_GAP = 140, 30, 16
 local GATE_LABEL_ROOM = 30 -- a button's label to its edges
 local GATE_PICK_ONE = "Pick one to go on."
@@ -42,8 +43,12 @@ local function GateFrame(page)
   local gateFrame = CreateFrame("Frame", nil, page.outer)
   gateFrame:SetPoint("TOPLEFT", page.outer, "TOPLEFT", 16, -16)
   gateFrame:SetPoint("BOTTOMRIGHT", page.outer, "BOTTOMRIGHT", -16, 40)
+  -- (everything below hangs off one block, sized to its content in ShowGate and centered up and down on the page)
+  gateFrame.block = CreateFrame("Frame", nil, gateFrame)
+  gateFrame.block:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.block:SetPoint("CENTER", gateFrame, "CENTER", 0, 0)
   gateFrame.title = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "headline")
-  gateFrame.title:SetPoint("TOP", gateFrame, "TOP", 0, -GATE_TOP)
+  gateFrame.title:SetPoint("TOP", gateFrame.block, "TOP", 0, 0)
   gateFrame.title:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.title:SetJustifyH("CENTER")
   -- (the text block is centered on the page; its lines stay left-aligned, so a list reads as a list)
@@ -111,6 +116,17 @@ local function ShowGate(page)
   -- (both glow the same: neither answer is pushed on the player)
   Options.Glow(gateFrame.yes, true)
   Options.Glow(gateFrame.no, hasNo)
+  -- The block is as tall as what's in it: title, text, the "pick one" line (when shown), the buttons
+  local function TextHeight(fontString)
+    return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0
+  end
+  local height = TextHeight(gateFrame.title) + GATE_TITLE_GAP + TextHeight(gateFrame.text) + GATE_BUTTON_HEIGHT
+  if hasNo then
+    height = height + GATE_PICK_ONE_GAP + TextHeight(gateFrame.pickOne) + GATE_BUTTONS_GAP
+  else
+    height = height + GATE_PICK_ONE_GAP -- (one button sits this far under the text)
+  end
+  gateFrame.block:SetHeight(math.max(1, height))
   page.scroll:Hide()
   gateFrame:Show()
   return true

@@ -20,8 +20,10 @@ function Page:Register()
 end
 
 -- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest a-z by name
+-- restHeading = a label the settings window's page list shows above the first of the rest ("Module Options")
 ---@param first (fun(page: RoboTools.Page): boolean)|nil
-function Options.RegisterChildren(first)
+---@param restHeading string|nil
+function Options.RegisterChildren(first, restHeading)
   local pages = Options.pendingChildren
   table.sort(pages, function(a, b)
     local aGoesFirst, bGoesFirst = first and first(a) or false, first and first(b) or false
@@ -31,6 +33,9 @@ function Options.RegisterChildren(first)
   Options.childrenRegistered = true
   Options.childOrder = {}
   for _, page in ipairs(pages) do
+    if restHeading and not (first and first(page)) then
+      page.listHeading, restHeading = restHeading, nil -- (only the first of the rest carries it)
+    end
     page:RegisterNow()
     Options.childOrder[#Options.childOrder + 1] = page.outer.name
   end

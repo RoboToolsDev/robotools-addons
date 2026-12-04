@@ -14,6 +14,10 @@ local WINDOW_WIDTH, WINDOW_HEIGHT = 900, 600
 local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 720, 480
 local EDGE = 12 -- the window's edge to what's in it
 local LIST_WIDTH = 200
+local BOX_PAD = 8 -- in from a box's outline to what's in it
+local BOX_GAP = 8 -- between the list's box and the pane's box
+local BODY_TOP = 36 -- the window's top edge to the boxes (under the title)
+local LIST_BOX_WIDTH = LIST_WIDTH + 2 * BOX_PAD
 local LIST_ROW_HEIGHT, CODE_ROW_HEIGHT, CODE_INDENT = 20, 17, 14
 local CELL_HEIGHT = 190
 local VALUE_WIDTH = 220 -- the room each line's value gets on the right
@@ -328,10 +332,22 @@ local function CreateWindow()
   win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
   win.title:SetText("Flag Editor")
 
+  -- Two boxes with the theme's outline hold the two halves, like the settings window's: the list down the left,
+  -- the picked source on the right. (Made before what goes in them, so they sit behind it.)
+  win.listBox = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  win.listBox:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -BODY_TOP)
+  win.listBox:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
+  win.listBox:SetWidth(LIST_BOX_WIDTH)
+  UI.SectionBox(win.listBox)
+  win.paneBox = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  win.paneBox:SetPoint("TOPLEFT", win.listBox, "TOPRIGHT", BOX_GAP, 0)
+  win.paneBox:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
+  UI.SectionBox(win.paneBox)
+
   -- Left: search, the list, + New
   win.search = UI.SearchBox(win, { hint = "Search sources", module = M, context = "searching sources",
     onChange = function() DrawList() end })
-  win.search:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -40)
+  win.search:SetPoint("TOPLEFT", win.listBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
   win.search:SetWidth(LIST_WIDTH)
   win.search:SetScript("OnEscapePressed", function(self)
     self:SetSearch("")
@@ -339,7 +355,7 @@ local function CreateWindow()
     DrawList()
   end)
   win.new = SmallButton(win, "+ New source", LIST_WIDTH)
-  win.new:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
+  win.new:SetPoint("BOTTOMLEFT", win.listBox, "BOTTOMLEFT", BOX_PAD, BOX_PAD)
   win.newPopup = UI.TextPopup("RoboToolsItemLogicNew", { module = M, context = "starting a new source",
     window = function() return win end })
   win.new:SetScript("OnClick", Core.Guard(M, "starting a new source", function()
@@ -357,14 +373,14 @@ local function CreateWindow()
   win.listScroll:SetPoint("BOTTOMRIGHT", win.new, "TOPRIGHT", -SIZE.gutter, 6)
 
   -- Right: nothing picked, or the notebook
-  local paneLeft = EDGE + LIST_WIDTH + EDGE
-  win.empty = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
-  win.empty:SetPoint("TOPLEFT", win, "TOPLEFT", paneLeft, -48)
+  local paneLeft = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- (where the pane starts, at the default width)
+  win.empty = Theme.Text(win.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
+  win.empty:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
   win.empty:SetText("Pick a source on the left.")
   local pane = CreateFrame("Frame", nil, win)
   win.pane = pane
-  pane:SetPoint("TOPLEFT", win, "TOPLEFT", paneLeft, -40)
-  pane:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
+  pane:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
+  pane:SetPoint("BOTTOMRIGHT", win.paneBox, "BOTTOMRIGHT", -BOX_PAD, BOX_PAD)
   win.sourceName = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "header")
   win.sourceName:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -4)
   win.copyTSM = SmallButton(pane, "Copy as TSM", 100)
@@ -417,7 +433,7 @@ local function CreateWindow()
   local function PaintCell() cell:SetTextColor(Theme.Color("text")) end
   Theme.OnRefresh(PaintCell)
   PaintCell()
-  cell:SetWidth(WINDOW_WIDTH - paneLeft - EDGE - SIZE.gutter - SIZE.pad)
+  cell:SetWidth(WINDOW_WIDTH - paneLeft - EDGE - BOX_PAD - SIZE.gutter - SIZE.pad)
   cellScroll:SetScrollChild(cell)
   cellScroll:HookScript("OnSizeChanged", function(_, width)
     if type(width) == "number" and width > 0 then cell:SetWidth(width) end
