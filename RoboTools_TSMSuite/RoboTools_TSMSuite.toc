@@ -21,6 +21,7 @@ Core\Theme.lua
 Core\UI.lua
 Core\UI\Grips.lua
 Core\UI\Controls.lua
+Core\UI\Buttons.lua
 Core\UI\Panels.lua
 Core\UI\TextWindows.lua
 Core\UI\GroupTree.lua

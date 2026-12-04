@@ -53,11 +53,6 @@ S.AddSetupGateStep(M, {
   page = function() return page end,
 })
 
--- Opens this page (the mailbox window's gear, and its "Set a Banker" button while none is set)
-function M.OpenOptions()
-  if page then page:Open() end
-end
-
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
   M.Refresh()

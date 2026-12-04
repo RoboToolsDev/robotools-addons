@@ -48,6 +48,13 @@ Config.EQUIPMENT_GROUP = "Equipment"
 -- here for every text that mentions them (RT Group Picker's own, and RT Bags' page pointing at it).
 Config.PICKER_KEYS = "Ctrl+Alt"
 
+-- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
+-- the gear, title = the tooltip's title.
+Config.SETTINGS_BUTTONS = {
+  roboTools = { label = "RT", title = "RoboTools settings" },
+  tsm = { label = "TSM", title = "TSM settings" },
+}
+
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 0.9
 

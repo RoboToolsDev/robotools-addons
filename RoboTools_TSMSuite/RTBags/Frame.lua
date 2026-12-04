@@ -290,9 +290,9 @@ function View:CreateTopRow()
   -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
   win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_HEIGHT) -- as tall as the row
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
-  win.settings = UI.IconButton(win, ROW_HEIGHT, "configure", "Settings", "Open RT Bags' settings.", M)
+  win.settings = UI.SettingsButton(win, "roboTools", { height = ROW_HEIGHT, module = M, page = "RT Bags' page",
+    context = "opening RT Bags' settings", onClick = function() M.OpenOptions() end })
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-  win.settings:SetScript("OnClick", Core.Guard(M, "opening RT Bags' settings", function() M.OpenOptions() end))
   -- Groups (the bags window only), at the left end of the row, on the side its sidebar opens: the sidebar
   -- another part of the Suite offers for your TSM groups (RT Group Picker's: move items between groups, pick what
   -- shows here). Not there while nothing offers one.

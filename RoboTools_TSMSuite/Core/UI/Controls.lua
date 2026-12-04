@@ -173,6 +173,70 @@ function UI.Dropdown(parent, opts)
   return dropdown
 end
 
+-- A small menu at the cursor (a right-click menu): one row per entry, in the dropdown's look. entries =
+-- { { label = "Open in Flag Editor", onPick = fn() }, ... }. owner = the frame it came from (a press on it doesn't
+-- close the menu, so its own click can open it again); module / context name it in error messages. A pick or a
+-- click anywhere else closes it.
+local menu -- the one menu every caller shares (made on first use)
+local MENU_ROW_WIDTH = 170
+
+local function MenuRow(index)
+  local row = menu.rows[index]
+  if row then return row end
+  row = CreateFrame("Button", nil, menu)
+  row:SetHeight(DROPDOWN_ROW_HEIGHT)
+  row:SetPoint("TOPLEFT", menu, "TOPLEFT", MENU_EDGE, -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT)
+  row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE, -MENU_EDGE - (index - 1) * DROPDOWN_ROW_HEIGHT)
+  UI.HoverFill(row)
+  row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+  row.text:SetJustifyH("LEFT")
+  row.text:SetWordWrap(false)
+  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
+  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+  row:SetScript("OnClick", function(self)
+    menu:Hide()
+    Core.SafeCall(menu.module, menu.context, self.onPick)
+  end)
+  menu.rows[index] = row
+  return row
+end
+
+---@param owner Frame
+---@param entries table[] { label = string, onPick = fun() }
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.OpenMenu(owner, entries, module, context)
+  if not menu then
+    menu = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    menu:Hide()
+    menu.rows = {}
+    UI.MenuBox(menu)
+    UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
+    UI.menu = menu -- (the shared menu frame, for tests)
+  end
+  menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
+  menu:SetSize(MENU_ROW_WIDTH + 2 * MENU_EDGE, #entries * DROPDOWN_ROW_HEIGHT + 2 * MENU_EDGE)
+  for index, entry in ipairs(entries) do
+    local row = MenuRow(index)
+    row.onPick = entry.onPick
+    row.text:SetText(entry.label)
+    row:Show()
+  end
+  for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
+  local cursorX, cursorY = 0, 0
+  if GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
+  local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  menu:ClearAllPoints()
+  menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
+  menu:Hide() -- (a menu already open elsewhere: shown again below, so its click-away check restarts)
+  menu:Show()
+end
+
 -- ============================================================================
 -- Inputs for settings: a text box, a checkbox and a slider, flat in the theme's colors like the buttons
 -- ============================================================================
@@ -479,31 +543,6 @@ function UI.SetListHeight(scroll, child, height)
   child:SetHeight(math.max(height, 1))
   scroll.contentHeight = height
   UI.FitScrollBar(scroll)
-end
-
--- Small bold text button (+, -) in TSM's gold and font, white while hovered. tipText(button) gives its
--- cursor tooltip. module = M, for error messages.
----@param parent Frame
----@param size number
----@param tipText (fun(button: Button): string)|nil
----@param module RoboTools.Module|nil
----@return Button
-function UI.GlyphButton(parent, size, tipText, module)
-  local button = CreateFrame("Button", nil, parent)
-  button:SetSize(size, size)
-  button.glyph = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
-  button.glyph:SetPoint("CENTER", 0, 1)
-  button:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("text"))
-    if tipText then
-      Tooltip.Show(self, function(tooltip) Tooltip.AddWrapped(tooltip, tipText(self)) end, { module = module })
-    end
-  end)
-  button:SetScript("OnLeave", function(self)
-    Theme.Text(self.glyph, "action")
-    Tooltip.Hide()
-  end)
-  return button
 end
 
 local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its + / - button
