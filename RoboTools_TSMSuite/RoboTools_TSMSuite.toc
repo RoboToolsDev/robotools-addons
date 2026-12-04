@@ -48,6 +48,8 @@ RTGroupPicker\Focus.lua
 RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
+RTSetup\Saves.lua
+RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua
 ItemLogic\ItemLogic.lua
