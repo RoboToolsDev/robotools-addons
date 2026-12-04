@@ -17,7 +17,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- once the bags' Groups button opens it (that button, or its own arrow, shuts it again).
 -- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
 -- their group here: drag one from the bags onto a group (or click the item, then the group), or
--- Alt+click it and click a group. Ungroup, under the tree, takes an item out of its group the same
+-- Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
 -- ways. The waiting moves sit in its foot.
 -- Under the groups: the parts of the bags that aren't groups (the RoboTools flags, then Equipment sets, Quest,
 -- Keys), as rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, a

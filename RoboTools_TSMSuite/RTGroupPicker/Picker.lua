@@ -1,4 +1,4 @@
--- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Alt+click
+-- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Alt+right-click
 -- an item), the sidebar docked beside RT Bags (your groups, drag an item onto one), and the small group
 -- box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
 -- RTGroupPicker.lua (the module's logic); these files never touch TSM.
