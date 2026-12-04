@@ -165,6 +165,9 @@ end
 local function PanelAssign(itemString, link, path)
   if not itemString then return end
   local isNewItem = itemString ~= panel.itemString
+  if path == nil and M.CurrentGroup(itemString) == nil then -- (Ungroup on an item in no group: say so)
+    M:Print(("%s is in no group already."):format(link or itemString))
+  end
   M.Assign(itemString, path, link)
   panel.itemString, panel.link = itemString, link
   UI.SetPickedItem(link) -- (anything that follows the picked item, like the Flag Editor's test item)
