@@ -348,6 +348,9 @@ function UI.FoldHeader(parent, opts)
   header:SetScript("OnEnter", function() header.caret:SetVertexColor(Theme.Color("text")) end)
   header:SetScript("OnLeave", function() header.caret:SetVertexColor(Theme.Color("textDim")) end)
   header:SetFolded(opts.folded)
+  UI.AddDevInfo(header, "fold header", opts.module, function()
+    return { { "Folded", tostring(header.isFolded) } }
+  end, opts.title)
   return header
 end
 

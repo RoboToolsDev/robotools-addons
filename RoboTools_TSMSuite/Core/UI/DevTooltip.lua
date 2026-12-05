@@ -44,15 +44,34 @@ function UI.SetDevTooltip(on)
 end
 
 -- Registers a frame for the dev tooltip. kind = what it is in words ("bag item", "button"); module = its owner
--- (M, for the owner line and error messages); fields = fn(frame) -> { { name, value }, ... } (optional).
+-- (M, for the owner line and error messages); fields = fn(frame) -> { { name, value }, ... } (optional); name = what to
+-- call it when the frame's own text doesn't say (a button whose label is a text of its own, a text box's row label).
 -- Registering again replaces the tag (a builder's default, then a module's richer one).
 ---@param frame Frame
 ---@param kind string
 ---@param module RoboTools.Module|nil
 ---@param fields (fun(frame: Frame): table)|nil
-function UI.AddDevInfo(frame, kind, module, fields)
+---@param name (string|fun(frame: Frame): string)|nil
+function UI.AddDevInfo(frame, kind, module, fields, name)
   if type(frame) ~= "table" then return end
-  tags[frame] = { kind = kind, module = module, fields = fields }
+  tags[frame] = { kind = kind, module = module, fields = fields, name = name }
+end
+
+-- Gives an already tagged frame a name for the box's title and a Name line (a caller that knows what the element is
+-- called, after a builder tagged it). Nothing happens for a frame that isn't tagged.
+---@param frame Frame
+---@param name string|fun(frame: Frame): string
+function UI.SetDevName(frame, name)
+  local tag = tags[frame]
+  if tag then tag.name = name end
+end
+
+-- Sets the owner of an already tagged frame (a builder that couldn't be told its module); nothing for an untagged one
+---@param frame Frame
+---@param module RoboTools.Module
+function UI.SetDevOwner(frame, module)
+  local tag = tags[frame]
+  if tag and module then tag.module = module end
 end
 
 -- The owner's name for the Owner line: its module's title, else the nearest named RoboTools frame above it
@@ -78,8 +97,14 @@ local function FieldsOf(frame, tag)
   local text = frame.GetText and frame:GetText()
   if type(text) ~= "string" or text == "" then text = nil end
   local kind = tag.kind or (frame.GetObjectType and frame:GetObjectType()) or "frame"
-  local title = ("%s: %s"):format(kind, text or name or "unnamed")
+  local tagName = tag.name -- (a string, or fn(frame) -> string for a name that changes, like a tooltip's title)
+  if type(tagName) == "function" then
+    tagName = Core.SafeCall(tag.module or "RT Dev Tooltip", "naming an element for the dev tooltip", tagName, frame)
+  end
+  if type(tagName) ~= "string" or tagName == "" then tagName = nil end
+  local title = ("%s: %s"):format(kind, text or tagName or name or "unnamed")
   Add("Owner", OwnerName(frame, tag))
+  if tagName and tagName ~= text then Add("Name", tagName) end
   if name then Add("Frame", name) end
   if text then Add("Text", text) end
   if frame.IsShown then Add("Shown", tostring(frame:IsShown() and true or false)) end

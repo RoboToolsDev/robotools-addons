@@ -260,7 +260,8 @@ local function LineRow(index)
   end))
   row.action = action
 
-  local label = UI.TextBox(row, 170, 20)
+  local label = UI.TextBox(row, 170, 20, M)
+  UI.SetDevName(label, "Line label")
   label:SetPoint("LEFT", action, "RIGHT", 10, 0)
   label:SetScript("OnTextChanged", Core.Guard(M, "renaming a tooltip line", function(box, typedByPlayer)
     if not typedByPlayer then return end
@@ -459,7 +460,8 @@ function M.CreateOptions()
 
   -- Heading: text + color (below the Show section's two rows)
   local headingLabel = page:Header(anchor, "Heading", -(showHeight + SHOW_SECTION_MARGIN))
-  local headingBox = UI.TextBox(panel, 200)
+  local headingBox = UI.TextBox(panel, 200, nil, M)
+  UI.SetDevName(headingBox, "Tooltip heading")
   headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
   headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
     if not typedByPlayer then return end

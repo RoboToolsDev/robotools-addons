@@ -314,6 +314,11 @@ function View:CreateTopRow()
   -- shows here). Not there while nothing offers one.
   if not self.spec.bank then
     win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
+    UI.AddDevInfo(win.groups, "button", M, function()
+      local groupPanel = UI.groupPanel
+      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
+      return { { "Sidebar open", tostring(isOpen and true or false) } }
+    end, "Groups")
     win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
     -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
     -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)

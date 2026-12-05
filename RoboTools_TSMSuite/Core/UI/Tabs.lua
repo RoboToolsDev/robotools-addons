@@ -66,6 +66,9 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
       bar:Select(bar.selected)
       Tooltip.Hide()
     end)
+    UI.AddDevInfo(button, "tab", module, function()
+      return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
+    end, tab.label)
     bar.buttons[index] = button
   end
   -- The shown tabs share the bar's width evenly, TAB_GAP apart (bar.shownTabs = their keys; nil = all)

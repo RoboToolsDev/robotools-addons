@@ -290,6 +290,7 @@ function Options.PickArrow(box, choices, onPick, module)
       Close()
       Core.SafeCall(module, "picking a name", onPick, self.choice)
     end)
+    UI.AddDevInfo(pickRow, "pick row", module, function(self) return { { "Choice", tostring(self.choice) } } end)
     menu.rows[index] = pickRow
     return pickRow
   end
@@ -312,6 +313,9 @@ function Options.PickArrow(box, choices, onPick, module)
   arrow:SetScript("OnLeave", function(self) UI.SetIcon(self.icon, "caretDown", "textDim") end)
   UI.HideOnClickAway(menu, arrow, "closing a pick list")
   arrow:SetScript("OnHide", Close)
+  UI.AddDevInfo(arrow, "pick arrow", module, function()
+    return { { "List open", tostring(menu:IsShown() and true or false) } }
+  end, "Pick arrow")
   return arrow
 end
 
