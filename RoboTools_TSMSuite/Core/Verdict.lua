@@ -64,11 +64,12 @@ function Verdict.For(item)
   local itemString, isBound = item.itemString, item.isBound and true or false
   local flags = FlagsFor(itemString, item.itemID, isBound, item.fresh)
   -- Keep has reasons, applied before any flag, in this order: the DNS flag, equipment (a set, or marked by hand),
-  -- a quest item, a key. The flags never change.
+  -- a key, a quest item (a key that the game also flags as a quest item says Key: UAT 1m, Gyromast's Key). The
+  -- flags never change.
   local isDNS = Core.DoNotSell.IsDNS(itemString)
   local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
   local keepWhy = (isDNS and Verdict.WHY_DNS) or (isEquipment and Verdict.WHY_EQUIPMENT)
-    or (item.isQuest and Verdict.WHY_QUEST) or (item.isKey and Verdict.WHY_KEY) or nil
+    or (item.isKey and Verdict.WHY_KEY) or (item.isQuest and Verdict.WHY_QUEST) or nil
   local isKept = keepWhy ~= nil
   local kind, why = nil, nil
   if isKept then
