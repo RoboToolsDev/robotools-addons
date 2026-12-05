@@ -78,9 +78,9 @@ Config.CHAT = {
 Config.LINE_COLORS = {
   vendorBuy = { 0, 0.957, 0.827 },     -- teal
   vendorSell = { 0.31, 0.969, 0.129 }, -- green
-  ah = { 0.969, 0.89, 0 },             -- yellow
-  de = { 0.886, 0, 0.969 },            -- magenta
-  vendor = { 0.969, 0.388, 0 },        -- orange
+  ah = { 0.969, 0.388, 0 },            -- orange (Suggest: Post Auction)
+  de = { 0.886, 0, 0.969 },            -- magenta (Suggest: Disenchant)
+  vendor = { 0.969, 0.89, 0 },         -- yellow (Suggest: Vendor Item)
 }
 
 -- Where bug reports go (the error report and the Suite page point here)
