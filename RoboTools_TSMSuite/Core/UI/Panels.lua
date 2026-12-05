@@ -270,13 +270,15 @@ local sidePanels = {} -- every side panel made, for UI.RelayoutPanels
 local DEFAULT_STRIP_WIDTH = 24 -- a collapsed side panel, unless opts.stripWidth says otherwise
 
 -- The frame under the mouse that gets the click (newer clients have several under it: the top one)
-local function MouseTopFrame()
+---@return Frame|nil
+function UI.MouseTopFrame()
   if GetMouseFoci then
     local frames = GetMouseFoci()
     return frames and frames[1]
   end
   return GetMouseFocus and GetMouseFocus()
 end
+local MouseTopFrame = UI.MouseTopFrame
 
 -- Whether `frame` is `ancestor` or sits somewhere inside it
 local function IsInside(frame, ancestor)

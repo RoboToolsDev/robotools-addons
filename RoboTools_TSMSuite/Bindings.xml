@@ -9,7 +9,4 @@
   <Binding name="ROBOTOOLS_RTTOOLTIP_STACK" runOnUp="true">
     if RoboToolsKeybinds then RoboToolsKeybinds.Press("ROBOTOOLS_RTTOOLTIP_STACK", keystate) end
   </Binding>
-  <Binding name="ROBOTOOLS_RTGROUPPICKER_FOCUS" runOnUp="true">
-    if RoboToolsKeybinds then RoboToolsKeybinds.Press("ROBOTOOLS_RTGROUPPICKER_FOCUS", keystate) end
-  </Binding>
 </Bindings>

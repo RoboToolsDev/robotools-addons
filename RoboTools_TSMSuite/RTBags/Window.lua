@@ -468,6 +468,8 @@ function View:Button(area, bag, slot)
     end)
     button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
   end
+  -- The dev tooltip (Ctrl+Alt over it, with debug mode and /rts dtt on): what the bags know about this slot
+  UI.AddDevInfo(button, "bag item", M, function(hovered) return M.ItemDevFields(view.scan, hovered) end)
   self.buttons[key] = button
   return button
 end

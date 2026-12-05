@@ -131,7 +131,7 @@ local function EachButton(bag, slot, fn)
 end
 
 -- Added at load time, so a turned-off module's command can still say it's off
-ns.Suite.AddDevCommand("bags", M,
+ns.Suite.AddDebugCommand("bags", M,
   "RT Bags: every bag as the game describes it, to copy into a bug report (reset = forget bags that " ..
   "refused an item)", function(rest)
     if strtrim(rest or ""):lower() == "reset" then

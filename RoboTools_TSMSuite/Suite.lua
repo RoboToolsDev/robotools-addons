@@ -59,6 +59,9 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     schema bump.
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
+--   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
+--     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
+--     New keys with defaults: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 5 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -99,7 +102,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {} },
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, debug = false, devTooltip = false },
     profile = {},
   },
 })
@@ -111,6 +114,8 @@ S.WELCOME_DELAY = WELCOME_DELAY
 Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
 -- ...and so is the list of items marked Equipment by hand (Core.EquipmentList)
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
+-- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
+Core.UseDebugStore(function() return S.db and S.db.global end)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
@@ -136,7 +141,7 @@ end
 -- turned-off module's command can still say it's off.
 -- ============================================================================
 
-S.commands, S.commandOrder, S.devCommands, S.devOrder = {}, {}, {}, {}
+S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
 -- name = "mail"; M = its module; help = one line for /rts; fn(rest); hidden = an old name, works but isn't listed
 function S.AddCommand(name, M, help, fn, hidden)
@@ -175,10 +180,11 @@ function S.SetMinimapAction(M, label, fn)
   S.minimapAction = { module = M, label = label, fn = fn }
 end
 
--- Troubleshooting commands: /robotools dev <name>, kept out of the normal help list
-function S.AddDevCommand(name, M, help, fn)
-  S.devCommands[name] = { module = M, help = help, fn = fn }
-  S.devOrder[#S.devOrder + 1] = name
+-- Troubleshooting tools: /rts debug <name> [rest], kept out of the normal help list and only run while debug mode is
+-- on (/rts debug on). They used to be /rts dev <name>.
+function S.AddDebugCommand(name, M, help, fn)
+  S.debugCommands[name] = { module = M, help = help, fn = fn }
+  S.debugOrder[#S.debugOrder + 1] = name
 end
 
 -- Why a module isn't running this session, or nil if it is
@@ -219,8 +225,77 @@ end
 S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
--- "/rts <name> <rest>" runs that command with `rest`; "/rts dev <name> <rest>" a troubleshooting one
--- (/robotools is the long name for /rts, and works the same)
+-- Debug mode: "/rts debug on|1" and "/rts debug off|0" turn it on or off (off also turns the dev tooltip
+-- off); with it on, "/rts debug <tool> [rest]" runs a troubleshooting tool (S.AddDebugCommand) and "/rts dtt
+-- on|1|off|0" the dev tooltip. Bare, they say where things stand. None of it is in the normal /rts help.
+local function SwitchWord(word)
+  word = (word or ""):lower()
+  if word == "on" or word == "1" then return true end
+  if word == "off" or word == "0" then return false end
+end
+
+local TURN_DEBUG_ON = "Turn debug mode on first: /rts debug on."
+
+local function SayDebugState()
+  S:Print(("Debug mode is %s; the dev tooltip is %s."):format(Core.IsDebugOn() and "on" or "off",
+    UI.IsDevTooltipOn() and "on" or "off"))
+end
+
+local function RunDevTooltipCommand(rest)
+  local on = SwitchWord(rest)
+  if on == nil then
+    SayDebugState()
+    return
+  end
+  if on and not Core.IsDebugOn() then
+    S:Print(TURN_DEBUG_ON)
+    return
+  end
+  UI.SetDevTooltip(on)
+  S:Print(on and "Dev tooltip on: hold Ctrl+Alt over any RoboTools element to see its fields." or "Dev tooltip off.")
+end
+
+local function RunDebugCommand(rest)
+  local word, more = strtrim(rest or ""):match("^(%S*)%s*(.-)$")
+  local on = SwitchWord(word)
+  if on ~= nil then
+    Core.SetDebug(on)
+    S:Print(on and "Debug mode on. /rts debug lists the tools; /rts dtt on turns on the dev tooltip."
+      or "Debug mode off (the dev tooltip is off too).")
+    return
+  end
+  local tool = S.debugCommands[(word or ""):lower()]
+  if not tool then
+    SayDebugState()
+    if Core.IsDebugOn() then
+      for _, listed in ipairs(S.debugOrder) do PrintHelpLine("debug " .. listed, S.debugCommands[listed].help) end
+    else
+      S:Print(TURN_DEBUG_ON)
+    end
+    return
+  end
+  if not Core.IsDebugOn() then
+    S:Print(TURN_DEBUG_ON)
+    return
+  end
+  local offMessage = OffMessage(tool.module)
+  if offMessage then
+    S:Print(offMessage)
+  else
+    Core.SafeCall(tool.module, "running /rts debug " .. word, tool.fn, more)
+  end
+end
+
+S.AddCommand("debug", S, "debug mode and its troubleshooting tools", RunDebugCommand, true)
+S.AddCommand("dtt", S, "the dev tooltip (needs debug mode)", RunDevTooltipCommand, true)
+S.AddDebugCommand("dtt", S, "the dev tooltip: hold Ctrl+Alt over any RoboTools element (on|1|off|0)",
+  RunDevTooltipCommand)
+-- (the old name of the troubleshooting tools)
+S.AddCommand("dev", S, "the old name of /rts debug", function()
+  S:Print("Troubleshooting tools are /rts debug now.")
+end, true)
+
+-- "/rts <name> <rest>" runs that command with `rest` (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
@@ -229,17 +304,6 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
     return
   end
   local command = S.commands[name]
-  if name == "dev" then
-    local devName
-    devName, rest = (rest or ""):match("^(%S*)%s*(.-)$")
-    command = S.devCommands[(devName or ""):lower()]
-    if not command then
-      S:Print("Troubleshooting commands:")
-      for _, listed in ipairs(S.devOrder) do PrintHelpLine("dev " .. listed, S.devCommands[listed].help) end
-      return
-    end
-    name = "dev " .. devName
-  end
   if not command then
     PrintHelp()
     return
@@ -513,6 +577,8 @@ function S:OnEnable()
   CreateProfilesPage()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
+  UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
+  if Core.IsDebugOn() then S:Print("Debug mode is on. /rts debug off turns it off.") end
 end
 
 -- (The first-run setup, /rts setup and the welcome are in Suite/Setup.lua.)

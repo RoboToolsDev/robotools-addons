@@ -82,6 +82,9 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
     self.icon:SetVertexColor(Theme.Color(restRole))
     if tip then Tooltip.Hide() end
   end)
+  UI.AddDevInfo(button, "icon button", module, function()
+    return { { "Icon", tostring(icon) }, { "Tip", tostring(tip or "") } }
+  end)
   return button
 end
 

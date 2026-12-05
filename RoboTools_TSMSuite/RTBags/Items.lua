@@ -77,6 +77,46 @@ function M.SectionOf(item)
   end
 end
 
+-- The fields the dev tooltip shows for a bag item button (the core's box asks, the UI file only registers this):
+-- { { name, value }, ... } for the item in that slot in `scan`, or just where an empty slot is. Reads the item the
+-- bags already scanned and what the core answers (group, catalog group, verdict, waiting move); decides nothing.
+---@param scan table|nil the window's last scan (M.Scan)
+---@param button table the item button (bag, slot, slotKey, area)
+---@return table fields
+function M.ItemDevFields(scan, button)
+  local fields = {}
+  local function Add(name, value) fields[#fields + 1] = { name, tostring(value) } end
+  Add("Bag / slot", ("%s / %s"):format(tostring(button.bag), tostring(button.slot)))
+  Add("Area", button.area)
+  local item = scan and scan.byKey and scan.byKey[button.slotKey]
+  if not item then
+    Add("Slot", "empty")
+    return fields
+  end
+  Add("Item ID", item.itemID)
+  Add("Item string", item.itemString or "none")
+  Add("Link", item.link)
+  Add("Count / quality", ("%s / %s"):format(tostring(item.count), tostring(item.quality)))
+  Add("Soulbound / quest / key / set",
+    ("%s / %s / %s / %s"):format(tostring(item.isBound), tostring(item.isQuest), tostring(item.isKey),
+      tostring(item.inSet and true or false)))
+  Add("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
+  local catalogPath = Core.Catalog.Path(item.itemString)
+  Add("RT group", catalogPath and Core.Catalog.Label(catalogPath) or "none")
+  Add("Section", M.SectionOf(item) or "none")
+  local verdict = VerdictOf(item)
+  Add("Verdict", ("%s (%s)"):format(tostring(verdict.kind or "nothing to suggest"), tostring(verdict.why or "-")))
+  local says = {}
+  for _, flagKey in ipairs({ "ah", "de", "vendor" }) do
+    if verdict.says[flagKey] then says[#says + 1] = flagKey end
+  end
+  Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
+  Add("DNS", verdict.isDNS)
+  local waiting = item.itemString and TSM.WaitingGroup(item.itemString)
+  Add("Waiting move", waiting ~= nil and (waiting and TSM.FormatGroup(waiting) or "out of its group") or "none")
+  return fields
+end
+
 -- The eye on each group in a group tree (RT Group Picker's): on = that group is a section in your bags. Off:
 -- its items fold into the nearest group above it that's on (the deepest one wins).
 M.GROUP_TOGGLE = {

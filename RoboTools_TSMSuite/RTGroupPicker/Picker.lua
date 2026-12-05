@@ -1,9 +1,9 @@
 -- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Alt+right-click
--- an item), the sidebar docked beside RT Bags (your groups, drag an item onto one), and the small group
--- box while Ctrl+Alt is held over a bag or bank item. Everything it shows and changes goes through
--- RTGroupPicker.lua (the module's logic); these files never touch TSM.
--- Files, in load order: Picker.lua (this: the waiting-moves bar, the picker popup), Sidebar.lua (the sidebar),
--- Focus.lua (the hover box, and the start-up).
+-- an item) and the sidebar docked beside RT Bags (your groups, drag an item onto one). Everything it shows and
+-- changes goes through RTGroupPicker.lua (the module's logic); these files never touch TSM.
+-- Files, in load order: Picker.lua (this: the waiting-moves bar, the picker popup), Sidebar.lua (the sidebar, and
+-- the start-up). (The hover box that showed an item's group over Ctrl+Alt was replaced by the core's RT Dev Tooltip,
+-- Core/UI/DevTooltip.lua.)
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -142,14 +142,8 @@ local function CreateBar()
   RefreshBar()
 end
 
--- The frame under the mouse (newer clients can have several: the top one)
-local function MouseFocus()
-  if GetMouseFoci then
-    local frames = GetMouseFoci()
-    return frames and frames[1]
-  end
-  return GetMouseFocus and GetMouseFocus()
-end
+-- The frame under the mouse (newer clients can have several: the top one): the core's, one answer for everyone
+local MouseFocus = UI.MouseTopFrame
 
 -- ============================================================================
 -- Placing our boxes by the item: pinned by the corner nearest the item and growing away from it, so they
@@ -299,7 +293,6 @@ local function CreatePicker()
     defaultWidth = PICKER_WIDTH, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
 
   picker:SetScript("OnHide", function()
-    M.pickerOpen = false
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
   end)
   -- The item it opened from went away (bags closed with B, the bank shut): the picker goes with it.
@@ -323,7 +316,6 @@ function M.OpenPicker(link, owner)
     return
   end
   if not picker then CreatePicker() end
-  M.HideFocus()
   Theme.Refresh() -- picks up a TSM theme switch
   picker.itemString, picker.link, picker.owner = itemString, link, owner
   picker.current = M.CurrentGroup(itemString)
@@ -338,7 +330,6 @@ function M.OpenPicker(link, owner)
     picker:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
   end
   picker:Show()
-  M.pickerOpen = true
   -- A click anywhere else closes it (the click that opened it was already down before it showed)
   M:RegisterEvent("GLOBAL_MOUSE_DOWN", function()
     if picker:IsShown() and not picker:IsMouseOver() then M.ClosePicker() end
@@ -373,7 +364,6 @@ end
 
 function M.ClosePicker()
   if picker then picker:Hide() end
-  M.pickerOpen = false
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
 
@@ -392,7 +382,7 @@ end
 ns.Suite.AddCommand("dns", M, "DNS flag: how many items are flagged (\"dns sync\" reads TSM's DNS group in)",
   DNSCommand)
 
--- What Sidebar.lua and Focus.lua take from this file (each lists what it uses at its top, under these names)
+-- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {
   AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshBar = RefreshBar,
   PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft, MouseFocus = MouseFocus, CreateBar = CreateBar,

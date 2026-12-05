@@ -422,6 +422,7 @@ function UI.Button(parent, width, height, template)
   button:SetScript("OnDisable", function() Paint(false) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
+  UI.AddDevInfo(button, "button", nil)
   return button
 end
 

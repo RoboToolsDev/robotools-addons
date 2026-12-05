@@ -171,6 +171,9 @@ function UI.Dropdown(parent, opts)
   end)
   dropdown:SetScript("OnHide", Close)
   dropdown:Refresh()
+  UI.AddDevInfo(dropdown, "dropdown", opts.module, function()
+    return { { "Picked", tostring(Current()) }, { "Entries", tostring(#DropdownEntries(opts)) } }
+  end)
   return dropdown
 end
 
@@ -226,6 +229,9 @@ function UI.Checkbox(parent, size)
   checkbox:SetScript("OnDisable", function() Paint(false) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
+  UI.AddDevInfo(checkbox, "checkbox", nil, function()
+    return { { "Checked", tostring(checkbox:GetChecked() and true or false) } }
+  end)
   return checkbox
 end
 
@@ -527,6 +533,9 @@ function UI.ListRow(parent, width, height, opts)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
+  UI.AddDevInfo(row, "list row", opts.module, function()
+    return { { "Text", row.text:GetText() or "" }, { "Count", row.count:GetText() or "" } }
+  end)
   return row
 end
 
