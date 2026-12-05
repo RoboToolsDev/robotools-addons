@@ -48,8 +48,8 @@ end
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
 --     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
---     A source name typed into the old flag boxes (the page no longer shows them) is ignored since #151: the
---     core's Verdict decides what an item is, and player-made flags are a 3.x feature.
+--     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
+--     Verdict decides what an item is, and player-made flags are a later feature.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
