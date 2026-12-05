@@ -263,6 +263,7 @@ local function CreatePicker()
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
     onOpenTSMGroups = function() M.ClosePicker() end, -- (TSM's window takes over; the picker would sit on it)
     onPick = function(path) M.PickGroup(path) end,
+    rowFields = M.GroupDevFields,
     onLayout = function(treeHeight)
       picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter
       picker.LayoutButtons(picker.shownWidth or PICKER_WIDTH)

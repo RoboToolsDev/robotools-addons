@@ -27,7 +27,8 @@ local SIZE = Theme.SIZE
 --   onMoveGroup = fn(from, toParent): a group's row was dragged onto another group's row (toParent = that group)
 --     or onto the "Top level" row that tops the list while it's dragged (toParent = "", the top level). Without
 --     it, rows can't be dragged.
---   canMoveGroup = fn(from, toParent) -> whether the group can go there (a place that can't isn't lit). }
+--   canMoveGroup = fn(from, toParent) -> whether the group can go there (a place that can't isn't lit),
+--   rowFields = fn(path) -> { { name, value }, ... }: the module's own lines for a group's row in the dev tooltip. }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
@@ -373,12 +374,17 @@ function UI.GroupTree(parent, opts)
     UI.AddDevInfo(row, "group row", module, function(self)
       local node = self.node
       if not node then return {} end
-      return {
+      local fields = {
         { "Group path", node.path ~= "" and node.path or "(top level)" },
         { "Subgroups", tostring(#node.children) },
         { "Open", tostring(not tree.collapsed[node.path]) },
         { "Marked as current", tostring(self.check:IsShown() and true or false) },
       }
+      local own = opts.rowFields and not node.isTopLevel and opts.rowFields(node.path)
+      if type(own) == "table" then
+        for _, field in ipairs(own) do fields[#fields + 1] = field end
+      end
+      return fields
     end, function(self) return self.node and self.node.name end)
     UI.AddDevInfo(row.expander, "group caret", module, function(self)
       local node = self.row.node

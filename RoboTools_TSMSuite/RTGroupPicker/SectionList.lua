@@ -102,10 +102,21 @@ local function CreateSectionList(body, opts)
     row:SetSize(width, rowHeight)
     row:RegisterForClicks("LeftButtonUp", "RightButtonUp") -- (left renames it, right opens its menu)
     UI.HoverFill(row)
+    UI.AddDevInfo(row, "section row", M, function(self)
+      return {
+        { "Section key", tostring(self.key) },
+        { "Shown in the bags (eye)", tostring(self.isOn) },
+        { "Flag", self.flagKey or "none" },
+        { "Hand-set flag", self.listFlag or "none" },
+      }
+    end, function(self) return self.label end)
     row.toggle = CreateFrame("Button", nil, row)
     row.toggle:SetSize(UI.EYE_SIZE, UI.EYE_SIZE)
     row.toggle:SetPoint("LEFT", row, "LEFT", 4, 0)
     row.toggle.row = row
+    UI.AddDevInfo(row.toggle, "section eye", M, function(self)
+      return { { "Section key", tostring(self.row.key) }, { "Eye on", tostring(self.row.isOn) } }
+    end, "Section eye")
     row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
     row.toggle.icon:SetPoint("CENTER")
     -- A flag's row (AH, Disenchant, Vendor) also has a flag icon that opens the logic behind it, where something

@@ -324,6 +324,7 @@ local function CreatePanel()
 
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
+    rowFields = M.GroupDevFields,
     -- A click on a group moves the item the sidebar is working on (a click on the group it's in takes it
     -- out of it). With no item, it picks the group + New group goes inside (gold; a second click lets go of it).
     onPick = function(path)
