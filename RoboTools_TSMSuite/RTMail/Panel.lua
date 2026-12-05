@@ -194,6 +194,18 @@ end
 local function CreateRow(rowType, child)
   local row = UI.ListRow(child, LIST_WIDTH, ROW_HEIGHT, { action = true, actionTip = ActionTip, module = M })
   row.action.glyph:SetText(rowType == "held" and "+" or "-")
+  UI.AddDevFields(row, function(self)
+    local line, section = self.data, self.section
+    if not line then return {} end
+    return {
+      { "List", section and section.list or rowType },
+      { "Section", section and section.key or "unknown" },
+      { "Item", tostring(line.link) },
+      { "Items / stacks", ("%s / %s"):format(tostring(line.count), tostring(line.stacks)) },
+      { "Mail to", table.concat(line.kinds or {}, " and ") },
+      { "Held back because", line.why and tostring(line.why) or "not held" },
+    }
+  end)
   row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
   row.onEnter, row.onLeave = RowTooltip, Tooltip.Hide
   return row

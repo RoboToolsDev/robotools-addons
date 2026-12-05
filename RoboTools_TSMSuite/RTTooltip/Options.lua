@@ -247,6 +247,17 @@ local function LineRow(index)
   if lineRows[index] then return lineRows[index] end
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(ROW_WIDTH, LINE_ROW_HEIGHT)
+  UI.AddDevInfo(row, "tooltip line row", M, function(self)
+    local line = self.line
+    if not line then return {} end
+    return {
+      { "Source", tostring(line.source) },
+      { "Label", line.label ~= "" and tostring(line.label) or "(none)" },
+      { "Format", tostring(line.format) },
+      { "On", tostring(line.on) },
+      { "Own color", tostring(line.color ~= nil) },
+    }
+  end, function(self) return self.line and (self.line.label ~= "" and self.line.label or self.line.source) end)
   AddGrip(row, function()
     StartDrag({ line = row.line }, row.line.label ~= "" and row.line.label or row.line.source)
   end)
@@ -335,6 +346,11 @@ local function SourceRow(index)
   if sourceRows[index] then return sourceRows[index] end
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(ROW_WIDTH, SOURCE_ROW_HEIGHT)
+  UI.AddDevInfo(row, "tooltip source row", M, function(self)
+    local source = self.source
+    if not source then return {} end
+    return { { "Source", tostring(source.key) }, { "TSM's description", tostring(source.description) } }
+  end, function(self) return self.source and self.source.key end)
   AddGrip(row, function() StartDrag({ source = row.source }, row.source.key) end)
   local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Add to the tooltip" end, M)
   action.glyph:SetText("+")

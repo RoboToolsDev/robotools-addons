@@ -355,6 +355,25 @@ function M.PendingCount()
   return count
 end
 
+-- What the dev tooltip lists for a group's row in the picker's or the sidebar's tree, on top of the tree's own lines:
+-- how many items are waiting to move into the group, and whether the group itself is a new one waiting
+---@param path string the group's path as shown now
+---@return table fields { { name, value }, ... }
+function M.GroupDevFields(path)
+  local global, waitingInto, isNew = M.db.global, 0, false
+  for _, move in pairs(global.pending) do
+    local landsIn = move.to and TSM.MovedPath(move.to, global.groupMoves, move.rev or 0)
+    if landsIn == path then waitingInto = waitingInto + 1 end
+  end
+  for newPath, rev in pairs(global.newGroups) do
+    if TSM.MovedPath(newPath, global.groupMoves, tonumber(rev) or 0) == path then isNew = true end
+  end
+  return {
+    { "Items waiting to move in", tostring(waitingInto) },
+    { "New group waiting for a reload", tostring(isNew) },
+  }
+end
+
 -- How many group moves are waiting for the reload
 function M.GroupMoveCount()
   return #M.db.global.groupMoves
