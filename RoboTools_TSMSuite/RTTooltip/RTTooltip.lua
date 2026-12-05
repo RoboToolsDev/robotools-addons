@@ -327,9 +327,11 @@ end
 -- soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound item never reads Post
 -- Auction. What the verdict takes away goes; what it adds shows in the spot of the first line it took away (your
 -- line for it, else the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
--- inSet = the copy is in an equipment set. Returns the lines and the verdict.
-function M.LinesForCopy(priced, itemString, isBound, inSet)
-  local verdict = Core.Verdict.For({ itemString = itemString, isBound = isBound, inSet = inSet })
+-- facts = what the game says about this copy: { inSet, isQuest, isKey }. Returns the lines and the verdict.
+function M.LinesForCopy(priced, itemString, isBound, facts)
+  facts = facts or {}
+  local verdict = Core.Verdict.For({ itemString = itemString, isBound = isBound, inSet = facts.inSet,
+    isQuest = facts.isQuest, isKey = facts.isKey })
   local says = verdict.isKept and {} or verdict.says
   local flagged = {}
   for _, entry in ipairs(priced) do

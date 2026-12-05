@@ -50,7 +50,15 @@ Config.DNS_TIP = "Do Not Sell"
 
 -- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
 Config.EQUIPMENT_NAME = "Equipment"
-Config.EQUIPMENT_TIP = "In an equipment set"
+Config.EQUIPMENT_TIP = "In an equipment set, or marked Equipment"
+
+-- What the tooltip says for each reason an item is kept (Core.Verdict's `why`): the line's name and its text
+Config.KEEP_REASON_TEXT = {
+  dns = { name = Config.DNS_NAME, text = Config.DNS_TIP },
+  equipment = { name = Config.EQUIPMENT_NAME, text = Config.EQUIPMENT_TIP },
+  quest = { name = "Quest item", text = "Kept: never sold or mailed" },
+  key = { name = "Key", text = "Kept: never sold or mailed" },
+}
 
 -- RT Group Picker's click, named once here for every text that mentions it: the click that opens its menu on a
 -- bag or bank item (Alt held; right mouse button). The hover key is a setting (Core.Keybinds key choices).

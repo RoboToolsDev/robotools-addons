@@ -302,9 +302,13 @@ end
 local SECTION_ROWS = { "dns", "vendor", "de", "ah", { heading = "Built-in" }, "gear", "quest", "keys" }
 -- A row that says what fills it, shown dim after its name: DNS is the one flag you fill yourself (from the Group
 -- Picker: its Add to DNS button, or an item dragged onto this row)
-local ROW_NOTES = { dns = "you pick the items" }
--- A row's own name where it isn't its section's: the Equipment section's row says where its items come from
-local ROW_LABELS = { gear = "Equipment sets" }
+local ROW_NOTES = { dns = "you pick the items", gear = "sets, or you pick the items" }
+-- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
+-- also filled by the character's equipment sets
+local LIST_FLAG_OF_ROW = { dns = "dns", gear = "equipment" }
+-- A row's own name where it isn't its section's (none now: the Equipment row says where its items come from in its
+-- note instead)
+local ROW_LABELS = {}
 
 -- Whether a row is shown in the bags
 function M.IsRowShown(key)
@@ -344,7 +348,7 @@ M.SECTION_LIST = {
         rows[index] = { heading = row.heading }
       else
         rows[index] = { key = row, label = M.RowName(row), isOn = M.IsRowShown(row), note = ROW_NOTES[row],
-          isDNS = row == "dns" or nil,
+          listFlag = LIST_FLAG_OF_ROW[row], -- (a hand-set flag's row takes dropped items, RT Group Picker)
           flagKey = Core.Config.SOURCES[row] and row or nil } -- (the three flag rows: their flag)
       end
     end

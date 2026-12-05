@@ -91,8 +91,8 @@ local function CountText(line)
   return "x" .. line.count
 end
 
-local SECTION_NAMES = { ungrouped = "Ungrouped", set = "Equipment sets", dnm = "Do Not Mail", vendor = "Vendor",
-  dns = "DNS" }
+local SECTION_NAMES = { ungrouped = "Ungrouped", set = "Equipment", keep = "Quest items and keys",
+  dnm = "Do Not Mail", vendor = "Vendor", dns = "DNS" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
@@ -106,7 +106,9 @@ local function ReasonText(line)
   elseif line.why == "ungrouped" then
     reason = "It's not in any TSM group and \"Skip ungrouped items\" is on."
   elseif line.why == "set" then
-    reason = "It's in one of your equipment sets, so it counts as Equipment and stays with you."
+    reason = "It's Equipment (in one of your equipment sets, or marked Equipment), so it stays with you."
+  elseif line.why == "keep" then
+    reason = "It's a quest item or a key, so it stays with you."
   else
     reason = "You held it back with -."
   end
@@ -321,7 +323,8 @@ function M.RefreshFromLastScan()
     Section("held", "dns", "DNS", ShownHeld(view.ignored.dns), "held"),
     Section("held", "grouped", "Grouped items ignored", ShownHeld(view.ignored.grouped), "held"),
     Section("held", "ungrouped", "Ungrouped", ShownHeld(view.ignored.ungrouped), "held"),
-    Section("held", "set", "Equipment sets", ShownHeld(view.ignored.set), "held"),
+    Section("held", "set", "Equipment", ShownHeld(view.ignored.set), "held"),
+    Section("held", "keep", "Quest items and keys", ShownHeld(view.ignored.keep), "held"),
     Section("held", "dnm", "Do Not Mail", ShownHeld(view.ignored.dnm), "held"),
     Section("held", "vendor", "Vendor", ShownHeld(view.ignored.vendor), "held"),
   }, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")

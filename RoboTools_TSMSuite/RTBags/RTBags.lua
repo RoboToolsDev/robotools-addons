@@ -227,4 +227,6 @@ function M:OnEnable()
   TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
   -- An item was flagged DNS or taken off: it moves to or from the DNS box right away
   Core.DoNotSell.OnChanged(function() M.RefreshAll(true) end)
+  -- ...and the same when an item is marked Equipment or taken off that list
+  Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
 end

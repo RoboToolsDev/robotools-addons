@@ -171,8 +171,11 @@ local function AddBlock(tooltip, data)
   local bag, slot = nil, nil
   if location and location.GetBagAndSlot then bag, slot = location:GetBagAndSlot() end
   local inSet = Core.Item.InEquipmentSet(bag, slot, tonumber(link:match("item:(%d+)")))
+  local classID = Core.Item.ClassID(link)
+  local facts = { inSet = inSet, isQuest = Core.Item.IsQuestItem(bag, slot, classID),
+    isKey = Core.Item.IsKey(bag, classID) }
   -- (each priced line: { line, source, value, reference })
-  local copyLines, verdict = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, inSet)
+  local copyLines, verdict = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, facts)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
@@ -196,11 +199,9 @@ local function AddBlock(tooltip, data)
   end
   -- Something you keep says why, in place of any suggestion (the DNS flag, or an equipment set: kept, whatever
   -- its other flags say)
-  if verdict.isDNS then
-    rows[#rows + 1] = { label = Core.Config.DNS_NAME, text = Core.Config.DNS_TIP, color = M.DefaultTextColor() }
-  elseif verdict.isKept then
-    rows[#rows + 1] = { label = Core.Config.EQUIPMENT_NAME, text = Core.Config.EQUIPMENT_TIP,
-      color = M.DefaultTextColor() }
+  local keepText = verdict.isKept and Core.Config.KEEP_REASON_TEXT[verdict.why]
+  if keepText then
+    rows[#rows + 1] = { label = keepText.name, text = keepText.text, color = M.DefaultTextColor() }
   end
   -- Last: where the item is. Group = its TSM group (Ungrouped when it has none), RT Group = its RT group (where the
   -- catalog files it). (The block only shows for an item that has something else to say.)
