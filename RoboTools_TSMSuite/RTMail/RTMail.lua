@@ -46,10 +46,10 @@ end
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
 -- migration 2 in Suite.lua moves it)
 --   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
---     flags[key] = nil means that kind's default source; flags.vendor = "" means the Vendor hold is off
+--     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
---     Another source name in flags[key] was typed into the old flag boxes (the page only shows flags now);
---     still honored. A flag's old name typed there ("zdenow") counts as that flag, whatever TSM calls it now.
+--     A source name typed into the old flag boxes (the page no longer shows them) is ignored since #151: the
+--     core's Verdict decides what an item is, and player-made flags are a 3.x feature.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
@@ -244,14 +244,12 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
--- The kind's TSM source; "" when it's turned off (Vendor only). Its own flag unless another source was typed
--- in. A RoboTools flag (by its new or old name) is read by the name TSM has for it (the core knows).
+-- The kind's TSM source, as the status rows show it; "" when it's turned off (Vendor only). Always the kind's
+-- own RoboTools flag, read by the name TSM has for it (the core knows): the Verdict decides what an item is, so a
+-- source typed into the old per-kind boxes (the page no longer shows them) is ignored.
 function M.GetFlag(kind)
-  local typed = M.db.profile.flags[kind.key]
-  if typed == "" then return "" end
-  local flagKey = kind.key -- (nothing typed: the kind's own flag)
-  if typed then flagKey = TSM.FlagKey(typed) end
-  return flagKey and TSM.FlagSource(flagKey) or typed
+  if M.db.profile.flags[kind.key] == "" then return "" end
+  return TSM.FlagSource(kind.key)
 end
 
 -- The source a kind uses or would use when on (for showing: never "")
@@ -265,7 +263,7 @@ function M.VendorHold()
   return M.GetFlag(VENDOR) ~= ""
 end
 
--- Turning it back on keeps a source typed into the old flag boxes, if there was one
+-- Turns the Vendor hold off ("" saved) or back on (the default flag again)
 function M.SetVendorHold(on)
   local flags = M.db.profile.flags
   if not on then
