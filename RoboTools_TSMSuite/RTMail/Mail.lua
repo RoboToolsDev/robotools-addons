@@ -73,8 +73,9 @@ end
 --     marks it), kinds = { "AH", ... } (their labels), why, group, boe }
 --   (boe = Bind on Equip, for the DE tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
---   flags), "set" (it's in one of your equipment sets), "dnm" (group = the Do Not Mail group it matched),
---   "ungrouped" or "dns" (it has the DNS flag: checked first, and it never moves with +).
+--   flags), "set" (equipment: in one of your equipment sets, or marked Equipment), "keep" (a quest item or a key),
+--   "dnm" (group = the Do Not Mail group it matched), "ungrouped" or "dns" (it has the DNS flag: checked first,
+--   and it never moves with +).
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, profile = {}, {}, M.db.profile
@@ -91,8 +92,10 @@ function M.Scan()
             -- The verdict decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
             -- core's rule turns a DE flag on something that can't be disenchanted into AH (the Banker's tab).
             -- Bound items never get here, so isBound is false. Asked fresh: a scan is a click's worth of work.
+            local classID = Item.ClassID(link)
             local verdict = Core.Verdict.For({ itemString = itemString, isBound = false, fresh = true,
-              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true })
+              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
+              isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) })
             local says = verdict.says
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
@@ -106,8 +109,10 @@ function M.Scan()
               local why, group
               if verdict.isDNS then
                 why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +
+              elseif verdict.why == Core.Verdict.WHY_EQUIPMENT then
+                why = "set" -- equipment (a set, or marked Equipment): kept like DNS (unless moved with +)
               elseif verdict.isKept then
-                why = "set" -- in one of your equipment sets: Equipment, kept like DNS (unless moved with +)
+                why = "keep" -- a quest item or a key: kept like DNS (unless moved with +)
               elseif toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
               else -- group rules only checked for flagged items
@@ -130,7 +135,8 @@ end
 --   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, set = {...}, dnm = {...},
 --   vendor = {...} }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, dnm = {}, vendor = {}, dns = {} } }
+  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, keep = {}, dnm = {}, vendor = {},
+    dns = {} } }
   for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]

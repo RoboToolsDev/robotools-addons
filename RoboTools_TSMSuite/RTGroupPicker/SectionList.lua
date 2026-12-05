@@ -34,7 +34,8 @@ end
 
 -- opts.width = the list's width, opts.titleHeight = its heading's height, opts.askName(key, label) = asks for a
 -- row's new name (the sidebar's popup), opts.pickedItem() = the item the sidebar is on (item string, link),
--- opts.onDNS(link, toggle) = flag the item DNS (toggle: add or remove, whichever it needs)
+-- opts.onListFlag(listFlag, link, toggle) = set the item's hand-set flag ("dns" or "equipment", M.LIST_FLAGS;
+-- toggle: add or remove, whichever it needs)
 ---@param body Frame the sidebar's body
 ---@param opts table
 local function CreateSectionList(body, opts)
@@ -65,27 +66,28 @@ local function CreateSectionList(body, opts)
       row.key, not row.isOn)
     list.Refresh()
   end
-  -- An item held on the cursor lands on the DNS row: it goes back to its bag slot and is flagged DNS.
-  -- Returns whether there was an item to drop.
-  local function DropOnDNS()
+  -- An item held on the cursor lands on a hand-set flag's row (DNS, Equipment): it goes back to its bag slot and
+  -- gets the flag. Returns whether there was an item to drop.
+  local function DropOnFlag(row)
     local link = Core.Item.CursorLink()
     if not link then return false end
     Core.Item.ClearCursor()
-    opts.onDNS(link)
+    opts.onListFlag(row.listFlag, link)
     return true
   end
-  -- A right-click on a row: its eye in words, its name, the Flag Editor on a flag's row, and on the DNS row
-  -- Add to DNS / Remove from DNS for the item the sidebar is on
+  -- A right-click on a row: its eye in words, its name, the Flag Editor on a flag's row, and on a hand-set flag's row
+  -- Add to / Remove from it for the item the sidebar is on
   local function OpenRowMenu(row)
     local entries = {
       { label = row.isOn and "Hide" or "Show", onPick = function() FlipRowEye(row) end },
       { label = "Rename", onPick = function() opts.askName(row.key, row.label) end },
     }
-    if row.isDNS then
+    local flag = row.listFlag and M.LIST_FLAGS[row.listFlag]
+    if flag then
       local itemString, link = opts.pickedItem()
       if itemString then
-        entries[#entries + 1] = { label = Core.DoNotSell.IsDNS(itemString) and "Remove from DNS" or "Add to DNS",
-          onPick = function() opts.onDNS(link, true) end }
+        entries[#entries + 1] = { label = (flag.has(itemString) and "Remove from " or "Add to ") .. flag.name,
+          onPick = function() opts.onListFlag(row.listFlag, link, true) end }
       end
     end
     if row.flagKey and UI.logicEditor then
@@ -129,17 +131,17 @@ local function CreateSectionList(body, opts)
     row.text:SetWordWrap(false)
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    row:SetScript("OnReceiveDrag", Core.Guard(M, "flagging a dropped item DNS", function(self)
-      if self.isDNS then DropOnDNS() end
+    row:SetScript("OnReceiveDrag", Core.Guard(M, "flagging a dropped item", function(self)
+      if self.listFlag then DropOnFlag(self) end
     end))
     row:SetScript("OnClick", Core.Guard(M, "using a section's row", function(self, mouseButton)
-      if self.isDNS and DropOnDNS() then return end -- (an item in hand is flagged, not a rename)
-      if self.isDNS and mouseButton ~= "RightButton" then
-        -- (an item picked in the sidebar: a click on the DNS row flags it, or takes the flag off; rename is for
-        -- when no item is picked)
+      if self.listFlag and DropOnFlag(self) then return end -- (an item in hand is flagged, not a rename)
+      if self.listFlag and mouseButton ~= "RightButton" then
+        -- (an item picked in the sidebar: a click on a hand-set flag's row sets the flag, or takes it off; rename
+        -- is for when no item is picked)
         local itemString, link = opts.pickedItem()
         if itemString then
-          opts.onDNS(link, true)
+          opts.onListFlag(self.listFlag, link, true)
           return
         end
       end
@@ -157,12 +159,14 @@ local function CreateSectionList(body, opts)
     list.rowPool[index] = row
     return row
   end
-  -- The DNS row's check mark: on while the item the sidebar is on is flagged DNS
+  -- A hand-set flag row's check mark: on while the item the sidebar is on has that flag
   function list.RefreshChecks()
     local itemString = opts.pickedItem()
-    local flagged = itemString ~= nil and Core.DoNotSell.IsDNS(itemString)
     for _, row in pairs(list.rowPool) do
-      if row.check then row.check:SetShown(row.isDNS == true and flagged and row:IsShown()) end
+      if row.check then
+        local flag = row.listFlag and M.LIST_FLAGS[row.listFlag]
+        row.check:SetShown(flag ~= nil and itemString ~= nil and flag.has(itemString) and row:IsShown())
+      end
     end
   end
   function list.Refresh()
@@ -187,7 +191,7 @@ local function CreateSectionList(body, opts)
         if heading then heading:Hide() end
         row = RowButton(index)
         row.key, row.label, row.isOn = shown.key, shown.label, shown.isOn and true or false
-        row.flagKey, row.isDNS = shown.flagKey, shown.isDNS and true or false
+        row.flagKey, row.listFlag = shown.flagKey, shown.listFlag
         row.flagButton:SetShown(shown.flagKey ~= nil and UI.logicEditor ~= nil)
         UI.PaintEye(row.toggle.icon, row.isOn)
         -- (a row that says what fills it: its note, dim, after its name)

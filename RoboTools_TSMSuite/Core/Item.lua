@@ -286,6 +286,39 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
+-- The game's item class of an item link or ID (nil while the client hasn't loaded it)
+local CLASS_QUEST, CLASS_KEY = 12, 13 -- Enum.ItemClass.Questitem, Enum.ItemClass.Key
+---@param item string|number a link or an item ID
+---@return number|nil
+function Item.ClassID(item)
+  if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
+  return (select(6, C_Item.GetItemInfoInstant(item))) -- (the 6th return is the item's class)
+end
+
+-- Whether an item is a quest item: class Quest, or the game's own container quest flag for that slot (some quest
+-- items sit in another class). classID = Item.ClassID(link), passed in so a scan asks the game once per item.
+---@param bag number
+---@param slot number
+---@param classID number|nil
+---@return boolean
+function Item.IsQuestItem(bag, slot, classID)
+  if classID == CLASS_QUEST then return true end
+  if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
+    local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+    return type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
+  end
+  return false
+end
+
+-- Whether an item is a key: class Key, or anything in the keyring
+---@param bag number
+---@param classID number|nil
+---@return boolean
+function Item.IsKey(bag, classID)
+  if classID == CLASS_KEY then return true end
+  return Enum ~= nil and Enum.BagIndex ~= nil and Enum.BagIndex.Keyring ~= nil and bag == Enum.BagIndex.Keyring
+end
+
 -- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
 -- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Verdict.
 ---@param bag number|nil

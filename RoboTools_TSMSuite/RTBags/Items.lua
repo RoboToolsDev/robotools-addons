@@ -50,7 +50,7 @@ M.couldDisenchant = true
 local function VerdictOf(item)
   if not item.verdict then
     item.verdict = Core.Verdict.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
-      inSet = item.inSet })
+      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey })
   end
   return item.verdict
 end
@@ -218,18 +218,14 @@ local function ItemFromSlot(bag, slot, info, order)
     classID, subclassID = itsClassID, itsSubclassID
   end
   local itemString = TSM.ItemString(link)
-  local isQuest = classID == CLASS_QUEST
-  if not isQuest and C_Container.GetContainerItemQuestInfo then
-    local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
-    isQuest = type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
-  end
+  local isQuest = Item.IsQuestItem(bag, slot, classID)
   return {
     bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemID = itemID, itemString = itemString,
     count = info.stackCount or 1, quality = info.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
     classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
     isBound = info.isBound and true or false, isQuest = isQuest,
-    isKey = classID == CLASS_KEY or M.IsKeyring(bag),
+    isKey = Item.IsKey(bag, classID),
     -- (its TSM group, a waiting RT Group Picker move counted already: the core knows)
     group = itemString and TSM.GroupPath(itemString) or nil,
     order = order,
@@ -334,7 +330,8 @@ function M.Scan(bank)
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
-        item.inSet = inSet[key] or false
+        -- (equipment: in one of the character's sets, or marked Equipment by hand: Core.EquipmentList)
+        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString)
         scan.items[#scan.items + 1] = item
         scan.byKey[key] = item
       elseif reagent then

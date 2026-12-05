@@ -18,9 +18,11 @@ Core.Verdict = Verdict
 -- order RT Bags and RT Mail have always used; the default logic flags one action by its gold value, so this
 -- only breaks a tie between custom formulas).
 Verdict.KEEP = "keep"
--- Why an item is kept (Verdict.For's `why`): the DNS flag, or an equipment set
+-- Why an item is kept (Verdict.For's `why`): the DNS flag, equipment (a set or marked by hand), a quest item, a key
 Verdict.WHY_DNS = "dns"
 Verdict.WHY_EQUIPMENT = "equipment"
+Verdict.WHY_QUEST = "quest"
+Verdict.WHY_KEY = "key"
 Verdict.FLAG_ORDER = { "vendor", "de", "ah" }
 
 -- What the flags say for an item, kept for the session: "<item string>|<bound or not>|<can this character
@@ -49,24 +51,28 @@ local function FlagsFor(itemString, itemID, isBound, fresh)
 end
 
 -- The verdict for one item. item = { itemString, itemID (optional), isBound, inSet = true when it's part of an
--- equipment set, fresh = true to ask TSM now instead of using what's kept (one item being looked at, where a
--- just-retuned source should show) }.
+-- equipment set, isQuest, isKey (read from the game: Core.Item.IsQuestItem / IsKey), fresh = true to ask TSM now
+-- instead of using what's kept (one item being looked at, where a just-retuned source should show) }.
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
--- Verdict.WHY_DNS or Verdict.WHY_EQUIPMENT for a keep, else the flag's key ("vendor" / "de" / "ah"), isKept,
--- isDNS (kept because it's on the DNS flag's list: the first reason), says = { ah, de, vendor } (what the flags say
--- after the core's rule, whether it's kept or not), flagged = what the flag sources themselves say }. The tables
--- are shared: read them, don't change them.
+-- Verdict.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, else the flag's key ("vendor" / "de" / "ah"),
+-- isKept, isDNS (kept because it's on the DNS flag's list: the first reason), says = { ah, de, vendor } (what the
+-- flags say after the core's rule, whether it's kept or not), flagged = what the flag sources themselves say }.
+-- The tables are shared: read them, don't change them.
 ---@param item table
 ---@return { kind: string|nil, why: string|nil, isKept: boolean, isDNS: boolean, says: table, flagged: table }
 function Verdict.For(item)
   local itemString, isBound = item.itemString, item.isBound and true or false
   local flags = FlagsFor(itemString, item.itemID, isBound, item.fresh)
-  -- Keep has reasons, applied before any flag: the DNS flag, then an equipment set. The flags never change.
+  -- Keep has reasons, applied before any flag, in this order: the DNS flag, equipment (a set, or marked by hand),
+  -- a quest item, a key. The flags never change.
   local isDNS = Core.DoNotSell.IsDNS(itemString)
-  local isKept = isDNS or (item.inSet and true or false)
+  local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
+  local keepWhy = (isDNS and Verdict.WHY_DNS) or (isEquipment and Verdict.WHY_EQUIPMENT)
+    or (item.isQuest and Verdict.WHY_QUEST) or (item.isKey and Verdict.WHY_KEY) or nil
+  local isKept = keepWhy ~= nil
   local kind, why = nil, nil
   if isKept then
-    kind, why = Verdict.KEEP, isDNS and Verdict.WHY_DNS or Verdict.WHY_EQUIPMENT
+    kind, why = Verdict.KEEP, keepWhy
   else
     for _, flagKey in ipairs(Verdict.FLAG_ORDER) do
       if flags.says[flagKey] then

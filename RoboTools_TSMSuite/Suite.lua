@@ -57,6 +57,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the DNS flag's list (Core.DoNotSell). A new key with a default needs no
 --     schema bump.
+--   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
+--     this list or an equipment set). Same: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 5 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -97,7 +99,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {} },
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {} },
     profile = {},
   },
 })
@@ -107,6 +109,8 @@ S.WELCOME_DELAY = WELCOME_DELAY
 
 -- The DNS flag's list (Core.DoNotSell) is saved here, account-wide
 Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
+-- ...and so is the list of items marked Equipment by hand (Core.EquipmentList)
+Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end

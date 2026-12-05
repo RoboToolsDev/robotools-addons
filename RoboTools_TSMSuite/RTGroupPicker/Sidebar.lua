@@ -180,12 +180,13 @@ local function PanelAssign(itemString, link, path)
   if isNewItem then FlashPanelItem() end
 end
 
--- Flags an item DNS from the sidebar (dropped on the DNS row; toggle = the row's menu: add or remove, whichever the
--- item needs), which then shows that item
-local function PanelDNS(link, toggle)
+-- Sets a hand-set flag ("dns" or "equipment", M.LIST_FLAGS) on an item from the sidebar (dropped on the flag's row;
+-- toggle = the row's menu or the button: add or remove, whichever the item needs), which then shows that item
+local function PanelListFlag(listFlag, link, toggle)
   local itemString = M.ItemString(link)
-  if not itemString then return end
-  if toggle then M.ToggleDNS(itemString, link) else M.AddToDNS(itemString, link) end
+  local flag = M.LIST_FLAGS[listFlag]
+  if not (itemString and flag) then return end
+  if toggle then flag.toggle(itemString, link) else flag.add(itemString, link) end
   local isNewItem = itemString ~= panel.itemString
   panel.itemString, panel.link = itemString, link
   UI.SetPickedItem(link)
@@ -304,7 +305,7 @@ local function CreatePanel()
   panel.flash.fill:Hide()
   panel.flash:Hide()
   panel.sectionList = M.sectionListParts.Create(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE,
-    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName, onDNS = PanelDNS,
+    titleHeight = LIST_TITLE_HEIGHT, askName = AskSectionName, onListFlag = PanelListFlag,
     pickedItem = function() return panel.itemString, panel.link end })
   panel.RefreshSectionList = panel.sectionList.Refresh
   -- The line between the groups and the rows under them: drag it to give one more room (the rows scroll when
@@ -374,9 +375,9 @@ local function CreatePanel()
     local link = Core.Item.CursorLink()
     if link then
       Core.Item.ClearCursor()
-      PanelDNS(link)
+      PanelListFlag("dns", link)
     elseif panel.itemString then
-      PanelDNS(panel.link, true)
+      PanelListFlag("dns", panel.link, true)
     end
   end
   panel.dns:SetScript("OnClick", Core.Guard(M, "flagging an item DNS", DNSButton))
