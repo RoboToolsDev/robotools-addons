@@ -77,10 +77,9 @@ end
 --   "ungrouped" or "dns" (it has the DNS flag: checked first, and it never moves with +).
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
-  local entries, seen, flags, profile = {}, {}, {}, M.db.profile
+  local entries, seen, profile = {}, {}, M.db.profile
   local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set still mails)
-  for _, kind in ipairs(M.KINDS) do flags[kind.key] = M.GetFlag(kind) end
-  local vendorFlag = M.GetFlag(M.VENDOR) -- "" = off
+  local vendorHold = M.VendorHold() -- (off: a vendor flag doesn't hold anything back)
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
     for slot = 1, (GetNumSlots(bag) or 0) do
       local link, locked, bound, count = SlotInfo(bag, slot)
@@ -89,11 +88,12 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- What the flags say, then the core's rule (Core.Item.Suggestions): a DE flag on something that
-            -- can't be disenchanted (an enchanting mat) means the AH tab, the Banker's
-            local raw = { vendor = vendorFlag ~= "" and TSM.IsFlagged(vendorFlag, itemString) }
-            for _, kind in ipairs(M.KINDS) do raw[kind.key] = TSM.IsFlagged(flags[kind.key], itemString) end
-            local says = Item.Suggestions(raw, itemString, false) -- (bound items never get here)
+            -- The verdict decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
+            -- core's rule turns a DE flag on something that can't be disenchanted into AH (the Banker's tab).
+            -- Bound items never get here, so isBound is false. Asked fresh: a scan is a click's worth of work.
+            local verdict = Core.Verdict.For({ itemString = itemString, isBound = false, fresh = true,
+              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true })
+            local says = verdict.says
             local flagged, kinds = {}, {}
             for _, kind in ipairs(M.KINDS) do
               if says[kind.key] then
@@ -101,15 +101,15 @@ function M.Scan()
                 kinds[#kinds + 1] = kind.label
               end
             end
-            local toVendor = says.vendor
+            local toVendor = vendorHold and says.vendor
             if toVendor or #kinds > 0 then
               local why, group
-              if Core.DoNotSell.IsDNS(itemString) then
+              if verdict.isDNS then
                 why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +
+              elseif verdict.isKept then
+                why = "set" -- in one of your equipment sets: Equipment, kept like DNS (unless moved with +)
               elseif toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
-              elseif setSlots[bag] and setSlots[bag][slot] then
-                why = "set" -- in one of your equipment sets: Equipment, kept like DNS (unless moved with +)
               else -- group rules only checked for flagged items
                 local passes, reason, matchedGroup = PassesGroupRules(itemString, profile)
                 if not passes then why, group = reason, matchedGroup end

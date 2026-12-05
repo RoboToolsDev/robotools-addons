@@ -166,8 +166,14 @@ local function AddBlock(tooltip, data)
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
   local isBound = Core.Item.TooltipIsBound(data) -- (a soulbound copy may get Vendor Item for Disenchant)
+  -- Is this copy in an equipment set? By its bag slot when the tooltip knows it, else by the item
+  local location = Core.Item.TooltipBagLocation(data)
+  local bag, slot = nil, nil
+  if location and location.GetBagAndSlot then bag, slot = location:GetBagAndSlot() end
+  local inSet = Core.Item.InEquipmentSet(bag, slot, tonumber(link:match("item:(%d+)")))
   -- (each priced line: { line, source, value, reference })
-  for _, priced in ipairs(M.LinesForCopy(M.BuildLines(itemString), itemString, isBound)) do
+  local copyLines, verdict = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, inSet)
+  for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = M.FormatValue(line, priced.value, quantity, priced.reference)
     if text then
@@ -184,13 +190,17 @@ local function AddBlock(tooltip, data)
   -- TSM priced the flag lines (Suggest: Post Auction / Disenchant / Vendor Item) and none said 1: say so, so an
   -- item with nothing to do (soulbound, no vendor value) reads as "nothing to do", not as missing lines. (No
   -- value at all, like TSM not having those sources: nothing is said.)
-  if flagsPriced and not suggested then
+  if flagsPriced and not suggested and not verdict.isKept then
     table.insert(rows, noSuggestionAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
-  -- A DNS item says so (the DNS flag: kept, whatever its other flags say)
-  if Core.DoNotSell.IsDNS(itemString) then
+  -- Something you keep says why, in place of any suggestion (the DNS flag, or an equipment set: kept, whatever
+  -- its other flags say)
+  if verdict.isDNS then
     rows[#rows + 1] = { label = Core.Config.DNS_NAME, text = Core.Config.DNS_TIP, color = M.DefaultTextColor() }
+  elseif verdict.isKept then
+    rows[#rows + 1] = { label = Core.Config.EQUIPMENT_NAME, text = Core.Config.EQUIPMENT_TIP,
+      color = M.DefaultTextColor() }
   end
   -- Last: where the item is. Group = its TSM group (Ungrouped when it has none), Category = its RT group (where the
   -- catalog files it). (The block only shows for an item that has something else to say.)

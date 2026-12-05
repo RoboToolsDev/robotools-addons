@@ -286,6 +286,20 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
+-- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
+-- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Verdict.
+---@param bag number|nil
+---@param slot number|nil
+---@param itemID number|nil
+---@return boolean
+function Item.InEquipmentSet(bag, slot, itemID)
+  if bag and slot then
+    local setSlots = Item.EquipmentSetSlots()
+    return setSlots[bag] ~= nil and setSlots[bag][slot] == true
+  end
+  return Item.IsInEquipmentSet(itemID)
+end
+
 -- (a set saved, changed or deleted: worked out again the next time it's asked)
 Core.RegisterEvent(Item, "EQUIPMENT_SETS_CHANGED", function() setItemIDs = nil end,
   "noting your equipment sets changed")

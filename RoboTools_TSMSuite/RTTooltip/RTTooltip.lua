@@ -263,6 +263,7 @@ local validity = {} -- source -> true once TSM said it's valid, until the settin
 function M.SettingsChanged()
   cache.item, cache.lines = nil, nil
   validity = {}
+  Core.Verdict.Clear() -- (the verdict is read again too: a source or a line may have changed)
 end
 
 -- Only a yes is remembered: a source TSM doesn't have yet is asked about again, so a custom source made in
@@ -320,25 +321,26 @@ local function SuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
--- The lines for the copy being hovered, after the core's rule (Core.Item.Suggestions, the one RT Bags
--- sorts by): a DE flag on something that can't be disenchanted (an enchanting mat) reads Post Auction, or
--- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound
--- item never reads Post Auction. What the rule takes away goes; what it adds shows in the spot of the first line
--- it took away (your line for it, else the default one). priced = M.BuildLines(...); it's cached, so a changed
--- list is a new one.
-function M.LinesForCopy(priced, itemString, isBound)
+-- The lines for the copy being hovered, after the core's verdict (Core.Verdict, the one RT Bags, RT Mail and
+-- RT Group Picker go by): something you keep (the DNS flag, an equipment set) shows no suggestion at all; a DE flag
+-- on something that can't be disenchanted (an enchanting mat) reads Post Auction, or Vendor Item when soulbound; a
+-- soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound item never reads Post
+-- Auction. What the verdict takes away goes; what it adds shows in the spot of the first line it took away (your
+-- line for it, else the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
+-- inSet = the copy is in an equipment set. Returns the lines and the verdict.
+function M.LinesForCopy(priced, itemString, isBound, inSet)
+  local verdict = Core.Verdict.For({ itemString = itemString, isBound = isBound, inSet = inSet })
+  local says = verdict.isKept and {} or verdict.says
   local flagged = {}
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
     if key and entry.value > 0 then flagged[key] = true end
   end
-  if not (flagged.de or (flagged.ah and isBound)) then return priced end -- (the only flags the rule changes)
-  local says = Core.Item.Suggestions(flagged, itemString, isBound)
   local takenAway = false
   for key in pairs(flagged) do
     if not says[key] then takenAway = true end
   end
-  if not takenAway then return priced end
+  if not takenAway then return priced, verdict end
   local forCopy, spot = {}, nil
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
@@ -354,7 +356,7 @@ function M.LinesForCopy(priced, itemString, isBound)
       spot = spot + 1
     end
   end
-  return forCopy
+  return forCopy, verdict
 end
 
 -- TSM's item string for a link (or nil)
