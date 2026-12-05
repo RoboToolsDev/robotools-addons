@@ -57,7 +57,7 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
     if draft then draft.showCategory = on end
     changed()
   end, function() end, "Adds an RT Group line (like Consumables > Potions) to the tooltip: where RoboTools files " ..
-    "the item, whatever TSM group it is in. The Group line above it is the item's TSM group.")
+    "the item, whatever TSM group it is in. The TSM Group line above it is the item's TSM group.")
   M.categoryRow = categoryRow
 
   local height = FIRST_ROW_GAP + Options.KeyRowHeight(false) + STACK_ROW_GAP + Options.KeyRowHeight(true)
