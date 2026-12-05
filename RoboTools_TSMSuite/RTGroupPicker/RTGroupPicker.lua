@@ -427,7 +427,8 @@ end
 -- Takes an item out of the group it's in (Ctrl+Alt+right-click): back to its catalog group when TSM has that
 -- group, else out of groups. It's the same waiting move as the sidebar's Ungroup (a reload writes it, Cancel and
 -- Undo work), so there's no chat line for the move itself; an item that's already there gets one line saying so.
--- Returns true when a move was made.
+-- An item on the DNS list is taken off it the way Remove from DNS does (that says what happened). Returns true
+-- when something was done.
 ---@param itemString string TSM's item string
 ---@param link string|nil the item's link, for the chat line and the after-reload message
 ---@return boolean
@@ -435,6 +436,12 @@ function M.TakeOut(itemString, link)
   if not M.ItemsTable() then
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
+  end
+  -- A DNS item: the same as Remove from DNS (off the list, and out of TSM's DNS group to its catalog group or
+  -- ungrouped), so the list and TSM's DNS group never drift apart. It says so in one line.
+  if Core.DoNotSell.IsDNS(itemString) then
+    M.RemoveFromDNS(itemString, link)
+    return true
   end
   local home = Core.Catalog.Path(itemString)
   if home and not TSM.GroupExists(home) then home = nil end
