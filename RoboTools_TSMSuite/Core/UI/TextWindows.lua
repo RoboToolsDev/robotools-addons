@@ -32,6 +32,9 @@ function UI.TextPopup(name, opts)
   dialog:Hide()
   UI.PopupBox(dialog)
   UI.CloseOnEscape(name)
+  UI.AddDevInfo(dialog, "text popup", opts.module, function(self)
+    return { { "Typed so far", self.box and self.box:GetText() or "" } }
+  end, function(self) return self.title and self.title:GetText() end)
   dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
   dialog.title:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
@@ -126,6 +129,14 @@ function UI.TextWindow(name, opts)
   win:SetScript("OnDragStop", win.StopMovingOrSizing)
   UI.PopupBox(win)
   UI.CloseOnEscape(name)
+  UI.AddDevInfo(win, "text window", opts.module, function(self)
+    local savedWidth, savedHeight
+    if self.grip then savedWidth, savedHeight = self.grip:SavedSize() end
+    return {
+      { "Read only", tostring(opts.readOnly and true or false) },
+      { "Size it opens at", savedWidth and ("%dx%d"):format(savedWidth + 0.5, savedHeight + 0.5) or "unknown" },
+    }
+  end, function(self) return self.title and self.title:GetText() end)
 
   win.close = UI.CloseButton(win, function() win:Hide() end, opts.module)
   win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)

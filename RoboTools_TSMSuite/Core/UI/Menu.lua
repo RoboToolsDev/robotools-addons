@@ -28,6 +28,7 @@ local function MenuRow(index)
   row:SetPoint("TOPLEFT", menu, "TOPLEFT", EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
   row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -EDGE, -EDGE - (index - 1) * ROW_HEIGHT)
   UI.HoverFill(row)
+  UI.AddDevInfo(row, "menu entry", nil, nil, function(self) return self.text and self.text:GetText() end)
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
   row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
@@ -67,14 +68,25 @@ function UI.OpenMenu(owner, entries, module, context)
     menu:Hide()
     menu.rows = {}
     UI.MenuBox(menu)
+    UI.AddDevInfo(menu, "menu", module, function(self)
+      local owner = self.owner
+      return {
+        { "Opened from", UI.FrameName(owner) or (owner and "an unnamed frame") or "nothing" },
+        { "Entries", tostring(self.entryCount or 0) },
+        { "What it does", tostring(self.context) },
+      }
+    end)
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
     UI.menu = menu -- (the shared menu frame, for tests)
   end
   menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
+  menu.entryCount = #entries
+  UI.SetDevOwner(menu, module) -- (the one shared menu belongs to whoever opened it last)
   CloseWithOwner(owner)
   menu:SetSize(MENU_ROW_WIDTH + 2 * EDGE, #entries * ROW_HEIGHT + 2 * EDGE)
   for index, entry in ipairs(entries) do
     local row = MenuRow(index)
+    UI.SetDevOwner(row, module)
     row.onPick = entry.onPick
     row.text:SetText(entry.label)
     row:Show()

@@ -1,4 +1,5 @@
--- RoboToolsCore, front end: the TSM group tree and the group popup (UI widgets, part of UI.lua).
+-- RoboToolsCore, front end: the TSM group tree (UI widget, part of UI.lua). The popup that holds one is
+-- UI/GroupPopup.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -151,6 +152,16 @@ function UI.GroupTree(parent, opts)
   local tree = CreateFrame("Frame", nil, parent)
   tree:SetWidth(opts.width)
   tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""
+  UI.AddDevInfo(tree, "group tree", module, function(self)
+    local closed = 0
+    for _ in pairs(self.collapsed) do closed = closed + 1 end
+    return {
+      { "Current group", self.current and self.current ~= "" and self.current or "none" },
+      { "Search", self.filter ~= "" and self.filter or "(empty)" },
+      { "Rows shown", tostring(#self.rows) },
+      { "Closed groups", tostring(closed) },
+    }
+  end, "Group tree")
 
   local function Pick(path)
     Core.SafeCall(module, opts.context or "picking a TSM group", opts.onPick, path)
@@ -359,6 +370,20 @@ function UI.GroupTree(parent, opts)
     row.expander = CreateFrame("Button", nil, row) -- the caret that opens / closes its subgroups
     row.expander:SetSize(TREE_EXPANDER_WIDTH, rowHeight)
     row.expander.row = row
+    UI.AddDevInfo(row, "group row", module, function(self)
+      local node = self.node
+      if not node then return {} end
+      return {
+        { "Group path", node.path ~= "" and node.path or "(top level)" },
+        { "Subgroups", tostring(#node.children) },
+        { "Open", tostring(not tree.collapsed[node.path]) },
+        { "Marked as current", tostring(self.check:IsShown() and true or false) },
+      }
+    end, function(self) return self.node and self.node.name end)
+    UI.AddDevInfo(row.expander, "group caret", module, function(self)
+      local node = self.row.node
+      return node and { { "Group path", node.path }, { "Open", tostring(not tree.collapsed[node.path]) } } or {}
+    end, "Open or close the subgroups")
     row.expander.texture = row.expander:CreateTexture(nil, "ARTWORK")
     row.expander.texture:SetPoint("CENTER")
     row.check = row:CreateTexture(nil, "ARTWORK")
@@ -398,6 +423,16 @@ function UI.GroupTree(parent, opts)
       row.toggle:SetSize(TREE_TOGGLE_SIZE, TREE_TOGGLE_SIZE)
       row.toggle:SetPoint("LEFT", row, "LEFT", TREE_EDGE, 0) -- (one column on the far left, at every depth)
       row.toggle.row = row
+      UI.AddDevInfo(row.toggle, "group eye", module, function(self)
+        local node = self.row.node
+        local toggle = UI.groupToggle
+        local owner = toggle and type(toggle.module) == "table" and toggle.module.title or "none offers one"
+        return {
+          { "Group path", node and node.path or "none" },
+          { "Eye on", node and tostring(GroupEyeOn(node.path)) or "unknown" },
+          { "Eye offered by", owner },
+        }
+      end, "Group eye")
       row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
       row.toggle.icon:SetPoint("CENTER")
       row.toggle:SetScript("OnClick", function(self)
@@ -511,70 +546,4 @@ end
 UI.GROUP_TREE_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MAX_ROWS * SIZE.tsmRow
 UI.GROUP_TREE_MIN_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MIN_ROWS * SIZE.tsmRow
 UI.GROUP_TREE_NOTE_ROOM = TREE_NOTE_ROOM -- what opts.note adds to those
-
--- A popup that asks for a TSM group: a title, the close X and the group tree. popup:OpenAt(anchor, current)
--- shows it under anchor (the button that asked). A pick, Esc, the X or a click anywhere else closes it.
--- opts = { title ("Pick a TSM group"), width (a side panel's), module = M, context = what picking does,
---   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree), sizes = fn() -> the module's table its size
---   is kept in (under name; default UI.SavedSizes()) }. popup.tree is the tree, popup.grip its resize grip
--- (width, and the most the list grows to).
-local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
----@param name string the popup's global name
----@param opts table
----@return Frame popup
-function UI.GroupPopup(name, opts)
-  local width = opts.width or SIZE.panel
-  local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  popup:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
-  popup:SetClampedToScreen(true)
-  popup:EnableMouse(true)
-  popup:SetWidth(width)
-  popup:Hide()
-  UI.PopupBox(popup)
-  popup.close = UI.CloseButton(popup, function() popup:Hide() end, opts.module, "closing the group list")
-  popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  popup.title:SetPoint("LEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
-  popup.title:SetPoint("RIGHT", popup.close, "LEFT", -SIZE.pad, 0)
-  popup.title:SetJustifyH("LEFT")
-  popup.title:SetWordWrap(false)
-  popup.title:SetText(opts.title or "Pick a TSM group")
-  local treeTop = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
-  popup.tree = UI.GroupTree(popup, {
-    width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,
-    onPick = function(path)
-      popup:Hide()
-      opts.onPick(path)
-    end,
-    onEscape = function() popup:Hide() end,
-    onOpenTSMGroups = function() popup:Hide() end, -- (TSM's window takes over)
-    onLayout = function(treeHeight) popup:SetHeight(treeTop + treeHeight + GROUP_POPUP_EDGE) end,
-  })
-  popup.tree:SetPoint("TOPLEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -treeTop)
-  -- The grip: a new width, and the most the list grows to (the popup stays as tall as what it shows)
-  local frameRoom = treeTop + GROUP_POPUP_EDGE -- the popup's height around its tree
-  local function ApplySize(newWidth, newHeight)
-    popup:SetWidth(newWidth)
-    popup.tree:Resize(newWidth - 2 * GROUP_POPUP_EDGE, newHeight - frameRoom)
-  end
-  popup.grip = UI.SavedSizeGrip(popup, name, { module = opts.module, context = "resizing the group list",
-    sizes = opts.sizes, apply = ApplySize, minWidth = SIZE.panel * 0.75,
-    minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
-    defaultWidth = width, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
-  -- (popup.anchor = the button that opened it: OpenAt sets it)
-  UI.HideOnClickAway(popup, function() return popup.anchor end, "closing the group list")
-  UI.CloseOnEscape(name)
-
-  function popup:OpenAt(anchor, current)
-    Theme.Refresh() -- picks up a TSM theme switch
-    self.anchor = anchor
-    ApplySize(self.grip:SavedSize())
-    self.tree:Open(current)
-    self:ClearAllPoints()
-    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
-    self:Show()
-    self:Raise()
-  end
-  return popup
-end
 

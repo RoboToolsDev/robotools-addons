@@ -43,6 +43,14 @@ function UI.SetDevTooltip(on)
   return Core.SetDebugSetting("devTooltip", on and true or false)
 end
 
+-- A frame's own name, or nil when it has none (an anonymous frame, or nothing at all)
+---@param frame Frame|nil
+---@return string|nil
+function UI.FrameName(frame)
+  local name = type(frame) == "table" and frame.GetName and frame:GetName()
+  if type(name) == "string" and name ~= "" then return name end
+end
+
 -- Registers a frame for the dev tooltip. kind = what it is in words ("bag item", "button"); module = its owner
 -- (M, for the owner line and error messages); fields = fn(frame) -> { { name, value }, ... } (optional); name = what to
 -- call it when the frame's own text doesn't say (a button whose label is a text of its own, a text box's row label).
@@ -64,6 +72,26 @@ end
 function UI.SetDevName(frame, name)
   local tag = tags[frame]
   if tag then tag.name = name end
+end
+
+-- Adds lines to an already tagged frame, after the ones its builder gave (a settings row adds the saved key and the
+-- value to the checkbox, text box or slider it made). moreFields = fn(frame) -> { { name, value }, ... }. Nothing
+-- happens for a frame that isn't tagged.
+---@param frame Frame
+---@param moreFields fun(frame: Frame): table
+function UI.AddDevFields(frame, moreFields)
+  local tag = tags[frame]
+  if not tag then return end
+  local before = tag.fields
+  tag.fields = function(self)
+    local own = before and before(self)
+    if type(own) ~= "table" then own = {} end
+    local more = moreFields(self)
+    if type(more) == "table" then
+      for _, field in ipairs(more) do own[#own + 1] = field end
+    end
+    return own
+  end
 end
 
 -- Sets the owner of an already tagged frame (a builder that couldn't be told its module); nothing for an untagged one
@@ -92,8 +120,7 @@ end
 local function FieldsOf(frame, tag)
   local fields = {}
   local function Add(name, value) fields[#fields + 1] = { name, value } end
-  local name = frame.GetName and frame:GetName()
-  if type(name) ~= "string" or name == "" then name = nil end
+  local name = UI.FrameName(frame)
   local text = frame.GetText and frame:GetText()
   if type(text) ~= "string" or text == "" then text = nil end
   local kind = tag.kind or (frame.GetObjectType and frame:GetObjectType()) or "frame"

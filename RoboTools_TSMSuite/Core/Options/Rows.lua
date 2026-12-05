@@ -23,6 +23,15 @@ function Options.AddTip(frame, title, text, M)
   UI.AddTip(frame, title, text, M, "showing a setting's tip")
 end
 
+-- The dev tooltip's lines for a settings row's control (checkbox, text box, slider): the setting's saved key and
+-- its value right now. savedKey = where it's kept, in words a dev can find ("profile.alts.banker"); nil says it
+-- isn't named.
+local function TagSetting(control, savedKey, getter)
+  UI.AddDevFields(control, function()
+    return { { "Saves to", savedKey or "(not named)" }, { "Value", tostring(getter()) } }
+  end)
+end
+
 -- A see-through frame over a font string, so hovering the text shows a tooltip
 ---@param fontString FontString
 ---@param title string
@@ -160,8 +169,9 @@ end
 ---@param check (fun(status: FontString))|nil
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
+---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return RoboTools.Anchor
-function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
+function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
@@ -171,6 +181,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices)
 
   local box = UI.TextBox(panel, CONTROL_WIDTH, nil, page.M)
   UI.SetDevName(box, label)
+  TagSetting(box, savedKey, getter)
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
 
   local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -272,8 +283,9 @@ Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module p
 ---@param setter fun(on: boolean)
 ---@param after (fun())|nil
 ---@param tip string|(fun(): string)|nil
+---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return Frame holder
-function Page:CheckRow(anchor, label, getter, setter, after, tip)
+function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   local panel = self.panel
   after = after or self.onChange
   local holder = CreateFrame("Frame", nil, panel)
@@ -281,6 +293,7 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
   local checkbox = UI.Checkbox(holder, nil, self.M)
   UI.SetDevName(checkbox, label)
+  TagSetting(checkbox, savedKey, getter)
   checkbox:SetPoint("LEFT", holder, "LEFT", 0, 0)
   holder.check = checkbox
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -314,8 +327,9 @@ end
 ---@param setter fun(value: number)
 ---@param after (fun())|nil
 ---@param tip string|nil
+---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return RoboTools.Anchor
-function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip)
+function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip, savedKey)
   local panel = self.panel
   after = after or self.onChange
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -327,6 +341,7 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
 
   local slider = UI.Slider(panel, CONTROL_WIDTH, minValue, maxValue, step, self.M)
   UI.SetDevName(slider, label)
+  TagSetting(slider, savedKey, getter)
   slider:SetPoint("LEFT", text, "RIGHT", 8, 0)
 
   local percentText = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")

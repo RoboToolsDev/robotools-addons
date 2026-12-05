@@ -485,7 +485,7 @@ local function CreateOptions()
         return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
       end
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
-        S.RefreshReloadNeeded, Tip)
+        S.RefreshReloadNeeded, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
 
@@ -494,10 +494,10 @@ local function CreateOptions()
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.")
+    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.", "global.opacity")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
-    SetMinimapHidden, function() end, "/rts opt still opens these settings.")
+    SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it at " ..

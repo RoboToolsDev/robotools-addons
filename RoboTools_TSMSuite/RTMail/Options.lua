@@ -154,23 +154,24 @@ function M.CreateOptions()
       function(status) CheckAlt(status, kind) end,
       ("The character who %s and gets your %s mail.\nAny character works: your main, an alt or another " ..
         "player. Pick one of yours from the arrow, or type a name."):format(kind.job, kind.label),
-      M.OwnCharacters)
+      M.OwnCharacters, "profile.alts." .. kind.key)
   end
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
     "Asks before a Send to someone who isn't one of your characters.\n" ..
     "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
-    "once you've logged it in.")
+    "once you've logged it in.", "global.trustAllRecipients (on = not asking)")
 
   -- What to skip
   anchor = page:Header(anchor, "Never mail")
   anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DoNotMailText, M.SetDoNotMail, CheckGroups,
-    "TSM group names, comma-separated. Subgroups count too. Default: DNS.")
+    "TSM group names, comma-separated. Subgroups count too. Default: DNS.", nil, "profile.dnmGroups")
   anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
     function() return M.db.profile.skipUngrouped end,
     function(skip) M.db.profile.skipUngrouped = skip end, nil,
-    "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.")
+    "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.",
+    "profile.skipUngrouped")
 
   -- The RoboTools flags, found on their own (RT Setup adds them for a new player)
   anchor = page:Header(anchor, "RoboTools flags")
@@ -187,7 +188,7 @@ function M.CreateOptions()
       page:Reload() -- the Vendor flag line shows Off / Found
     end, nil,
     "On: items your vendor flag marks stay in your bags (Do Not Send > Vendor), even when the AH or DE flag " ..
-    "marks them too.\nOff: they mail like anything else the AH or DE flag marks.")
+    "marks them too.\nOff: they mail like anything else the AH or DE flag marks.", "profile.flags.vendor (empty = off)")
 
   page:Register()
 end

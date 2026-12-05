@@ -74,7 +74,7 @@ function M.CreateOptions()
     nil,
     "On: every sort also tidies your real bags. Stacks combine, the reagent and special bags fill first, then " ..
     "one bag at a time. At the banker, your bank too.\n" ..
-    "Off: a sort only orders what the window shows.")
+    "Off: a sort only orders what the window shows.", "global.tidy (nothing saved = on)")
   page.tidyCheck = anchor.check
 
   -- Look (saves right away)
@@ -85,7 +85,7 @@ function M.CreateOptions()
       if on then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
     end,
     function() M.RefreshAll(false) end,
-    "New loot glows until you hover it or close your bags.")
+    "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
   -- (What the bags show isn't set here: the Groups button at the top of the bags opens the sidebar, where each
   -- TSM group, and Suggest, Quest, Keys and Other under them, has an eye and a name.)
