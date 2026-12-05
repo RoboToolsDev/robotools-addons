@@ -172,6 +172,16 @@ local function CreatePopup(name, definition)
   popup:EnableMouse(true)
   popup:Hide()
   UI.PopupBox(popup)
+  UI.AddDevInfo(popup, "confirm popup", definition.module, function(self)
+    local shown = self.definition or definition
+    local dimmed = self.dimmedWindow
+    return {
+      { "Question", self.body and self.body:GetText() or "" },
+      { "Buttons", ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
+      { "Dimming", dimmed and (UI.FrameName(dimmed) or "an unnamed window") or "nothing" },
+      { "Has a text box", tostring(shown.hasEditBox and true or false) },
+    }
+  end, function(self) return self.title and self.title:GetText() end)
   local inner = CONFIRM_WIDTH - 2 * CONFIRM_EDGE
   popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)

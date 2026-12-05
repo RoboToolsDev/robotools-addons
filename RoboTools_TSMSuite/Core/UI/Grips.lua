@@ -41,6 +41,13 @@ local function NewGrip(win, tipLines, module)
   grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", 0, 0)
   grip:SetFrameLevel(win:GetFrameLevel() + GRIP_LEVELS_ABOVE)
   grip:RegisterForClicks("RightButtonUp")
+  UI.AddDevInfo(grip, "resize grip", module, function()
+    local width, height = tonumber(win:GetWidth()) or 0, tonumber(win:GetHeight()) or 0
+    return {
+      { "Resizes", UI.FrameName(win) or "an unnamed window" },
+      { "Window size", ("%dx%d"):format(width + 0.5, height + 0.5) },
+    }
+  end, "Resize grip")
   grip.icon = grip:CreateTexture(nil, "OVERLAY")
   grip.icon:SetPoint("CENTER")
   UI.SetIcon(grip.icon, "resize", "textDim")
@@ -210,6 +217,10 @@ function UI.SplitHandle(parent, opts)
   handle:SetScript("OnShow", RaiseHandle)
   -- (a little past the strip, top and bottom, so it's easy to hit)
   handle:SetHitRectInsets(0, 0, -SPLIT_REACH, -SPLIT_REACH)
+  UI.AddDevInfo(handle, "split handle", module, function()
+    local share = opts.share and opts.share()
+    return { { "Upper box's share", share and ("%.2f"):format(share) or "even (nothing saved)" } }
+  end, "Split handle")
   handle.line = handle:CreateTexture(nil, "ARTWORK")
   handle.line:SetHeight(1)
   handle.line:SetPoint("LEFT", handle, "LEFT", 0, 0)
@@ -327,6 +338,10 @@ function UI.ForwardGrip(win, getTarget, opts)
   local grip = NewGrip(win, { "Drag to resize TSM's window",
     "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot." }, module)
   local context = opts.context or "resizing TSM's window"
+  UI.AddDevInfo(grip, "panel resize grip", module, function()
+    local target = getTarget()
+    return { { "Resizes TSM's window", target and (UI.FrameName(target) or "an unnamed window") or "none docked" } }
+  end, "Resize grip")
   -- The TSM window's own corner button, while it shows
   local function TSMCorner()
     local target = getTarget()

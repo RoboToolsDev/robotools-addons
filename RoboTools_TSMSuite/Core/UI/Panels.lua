@@ -303,6 +303,15 @@ function UI.SidePanel(opts)
   win:EnableMouse(true) -- don't click through to the world
   win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
   win:Hide()
+  UI.AddDevInfo(win, "side panel", opts.module, function()
+    local target = panel.target
+    return {
+      { "Docked on", target and (UI.FrameName(target) or "unnamed window") or "nothing" },
+      { "Side", panel.onLeft and "left" or "right" },
+      { "Collapsed", tostring(opts.collapsed and opts.collapsed() and true or false) },
+      { "Taller than its window", tostring(panel.isTaller and true or false) },
+    }
+  end, opts.name)
   win:HookScript("OnShow", function() UI.BringToFront(win) end)
   -- (SetToplevel only counts a click on the panel's own empty space, not on its buttons and lists, and never one
   -- on the window it's docked on: so while it shows, a click on any part of either brings both in front)
