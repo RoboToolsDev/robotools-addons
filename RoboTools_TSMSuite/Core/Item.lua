@@ -159,8 +159,9 @@ end
 
 -- What the guide's flags mean for one item: { ah, de, vendor } (true = do that) from what TSM's flag sources
 -- say. A DE flag on something that can't be disenchanted means post it (vendor it when it's soulbound, since a
--- soulbound item can't be posted); a soulbound DE item on a character without Enchanting means vendor it. The
--- one rule RT Bags, RT Mail, RT Tooltip and RT Group Picker all follow.
+-- soulbound item can't be posted); a soulbound DE item on a character without Enchanting means vendor it. A
+-- soulbound item never says post, whatever its AH flag says (it can't be posted). The one rule RT Bags, RT Mail,
+-- RT Tooltip and RT Group Picker all follow.
 ---@param flagged { ah: boolean, de: boolean, vendor: boolean } what the flag sources say
 ---@param item string|number
 ---@param isBound boolean
@@ -174,6 +175,7 @@ function Item.Suggestions(flagged, item, isBound)
   elseif disenchant and Item.VendorInsteadOfDisenchant(isBound) then
     disenchant, sell = false, true
   end
+  if isBound then post = false end -- (soulbound: can't be posted, so no AH whatever the flag says)
   return { ah = post, de = disenchant, vendor = sell }
 end
 
