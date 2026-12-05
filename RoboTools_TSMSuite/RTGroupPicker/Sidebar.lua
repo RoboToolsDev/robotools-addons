@@ -488,7 +488,6 @@ function M.ShowInPanel(link)
     M.Warn(why)
     return true
   end
-  M.HideFocus()
   M.db.global.panelCollapsed = false
   if not panel then CreatePanel() end
   local isNewItem = itemString ~= panel.itemString
@@ -499,10 +498,9 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The click keys (M.CLICK_KEYS_TEXT and M.REMOVE_KEYS_TEXT say them to players; the hover key is a setting,
--- FocusKeysHeld in Focus.lua): Alt held opens the menu on an item with the right mouse button, Ctrl+Alt takes the
--- item out of its group. Fixed, not settings. (Alt+left-click never reached us in game, and the right
--- button is the one wanted.) Shift never counts: Shift-click splits stacks.
+-- The click keys (M.CLICK_KEYS_TEXT and M.REMOVE_KEYS_TEXT say them to players): Alt held opens the menu on an
+-- item with the right mouse button, Ctrl+Alt takes the item out of its group. Fixed, not settings. (Alt+left-click
+-- never reached us in game, and the right button is the one wanted.) Shift never counts: Shift-click splits stacks.
 -- Returns "add", "remove" or nil.
 local function ClickKind()
   local keys = Core.Keybinds
@@ -526,8 +524,19 @@ local function OnModifiedClick(link)
 end
 M.OnModifiedClick = OnModifiedClick
 
--- What Focus.lua takes from this file (it lists what it uses at its top, under these names)
-M.sidebarParts = {
-  OnBagsWindow = OnBagsWindow, dockName = DOCK_NAME, panelMinHeight = PANEL_MIN_HEIGHT,
-}
+-- ============================================================================
+-- Start up (from M:OnEnable in RTGroupPicker.lua)
+-- ============================================================================
+
+function M.EnableUI()
+  Parts.CreateBar()
+  -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
+  -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
+  UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
+    isOnLeft = OpensOnLeft, minHeight = PANEL_MIN_HEIGHT, module = M })
+  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
+  if hooksecurefunc then
+    hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))
+  end
+end
 

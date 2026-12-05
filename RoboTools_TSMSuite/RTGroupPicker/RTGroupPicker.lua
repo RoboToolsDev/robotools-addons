@@ -1,7 +1,7 @@
 -- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+right-click an item (or drag
--- it onto the sidebar) and pick its TSM group from a menu of your group tree. While the hover key (Ctrl+Alt unless
--- changed) is held over a bag or bank item, its tooltip shows only the group (focus mode). (Alt+left-click never
--- reached the Suite in game, so Alt+right-click is the one key: Robot's call.)
+-- it onto the sidebar) and pick its TSM group from a menu of your group tree. (Alt+left-click never reached the Suite
+-- in game, so Alt+right-click is the one key: Robot's call.) The Ctrl+Alt hover box that used to show an item's group
+-- is the core's RT Dev Tooltip now (Core/UI/DevTooltip.lua).
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -13,8 +13,8 @@
 -- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
 -- Files: RTGroupPicker.lua (this: settings, TSM's groups, the moves; no frames), DoNotSell.lua (the DNS flag: add,
--- remove, the DNS mirror, the login sync; no frames), Picker.lua (the waiting moves, the picker, the sidebar, the
--- group box), Options.lua (its page).
+-- remove, the DNS mirror, the login sync; no frames), Picker.lua (the waiting moves, the picker), Sidebar.lua (the
+-- sidebar and the start-up), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -24,10 +24,9 @@ local TSM = Core.TSM
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTGroupPicker (account-wide: TSM groups are per TSM
 -- profile, not per realm, so no profiles here; the key was GroupPicker until the RT rename, the root migration 2 in
 -- Suite.lua moves it)
---   schema = 2 (1: first saved settings; 2: global.sizes key follows the picker's new frame name)
---   global.focusKey = the hover key's key choice (Core.Keybinds.CHOICES: "ctrlAlt" / "ctrl" / "alt" / "custom", the
---     key bound to "RT Group Picker: show item's group" in the game's Keybindings); a key the defaults fill in
---     ("ctrlAlt", what it always was), so no schema bump. A value this version doesn't offer counts as "ctrlAlt".
+--   schema = 3 (1: first saved settings; 2: global.sizes key follows the picker's new frame name;
+--     3: the hover box and its Hover key setting are gone (the core's RT Dev Tooltip replaced them): drops
+--     global.focusKey. Never reuse that key.)
 --   global.pending = { [item string as written to TSM] = { to = group path or false (ungrouped),
 --     from = group path or false, link = the item's link } }: moves TSM hasn't loaded yet. Checked and
 --     cleared at the next login.
@@ -51,9 +50,8 @@ local TSM = Core.TSM
 --   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here.)
 -- ============================================================================
 
--- The keys: the click that opens the menu on a bag or bank item (named once in Core/Config.lua for every text that
--- mentions it; Sidebar.lua checks it, ClickKeysHeld), and the hover key held over one to see its group (a setting:
--- Focus.lua checks it, FocusKeysHeld).
+-- The keys: the click that opens the menu on a bag or bank item, and the one that takes it out of its group (named
+-- once in Core/Config.lua for every text that mentions them; Sidebar.lua checks them, ClickKind).
 local CLICK_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS
 local REMOVE_KEYS_TEXT = Core.Config.PICKER_REMOVE_KEYS
 
@@ -64,7 +62,7 @@ local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
   description = CLICK_KEYS_TEXT .. " a bag item to put it in a TSM group, " .. REMOVE_KEYS_TEXT ..
     " to take it out.\nOff: those clicks do nothing on your items.",
-  schema = 2,
+  schema = 3,
   migrations = {
     -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size
     -- over (a size already saved under the new name wins; the old key is cleared either way)
@@ -74,39 +72,18 @@ local M = Core:NewModule("RTGroupPicker", {
       if sizes[NEW_PICKER_NAME] == nil then sizes[NEW_PICKER_NAME] = sizes[OLD_PICKER_NAME] end
       sizes[OLD_PICKER_NAME] = nil
     end,
+    -- 3: the Hover key setting is gone with the hover box: its saved key goes too
+    [3] = function(saved)
+      if type(saved.global) == "table" then saved.global.focusKey = nil end
+    end,
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
-  defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {},
-    focusKey = "ctrlAlt" }, profile = {} },
+  defaults = { global = { pending = {}, newGroups = {}, groupMoves = {}, lastMoves = {}, sizes = {} }, profile = {} },
 })
 ns.RTGroupPicker = M
 M.CLICK_KEYS_TEXT = CLICK_KEYS_TEXT
 M.REMOVE_KEYS_TEXT = REMOVE_KEYS_TEXT
-
--- The hover key (global.focusKey): the choices it offers (no Always: that would replace every tooltip; no Shift:
--- Shift is the stack total key and the compare tooltips' key), its Bindings.xml action, and what the core's
--- same-key note calls it
-M.FOCUS_OFFERS = { "ctrlAlt", "ctrl", "alt", "custom" }
-M.FOCUS_ACTION = "ROBOTOOLS_RTGROUPPICKER_FOCUS" -- the "RT Group Picker: show item's group" binding
-M.FOCUS_LABEL = "RT Group Picker: Hover key"
-Core.Keybinds.UseChoice(M, M.FOCUS_LABEL, function() return M.db and M.FocusChoice() end)
-
--- The hover key's key choice now: the saved one, or Ctrl+Alt for a value this version doesn't offer
----@return string
-function M.FocusChoice()
-  local choice = M.db.global.focusKey
-  for _, offered in ipairs(M.FOCUS_OFFERS) do
-    if choice == offered then return choice end
-  end
-  return "ctrlAlt"
-end
-
--- The hover key as help text ("Ctrl+Alt", or the key bound in Keybindings)
----@return string
-function M.FocusKeysText()
-  return Core.Keybinds.ChoiceText(M.FocusChoice(), M.FOCUS_ACTION)
-end
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
@@ -371,21 +348,6 @@ function M.GroupLine(itemString, path)
   return line
 end
 
--- What the guide's TSM sources suggest for an item, in words: "Post Auction", "Disenchant / Vendor Item"
--- (when more than one says 1), or "No Suggestion". Grouped or not, every item gets priced by them.
--- isBound = the hovered copy is soulbound. The core's rule (Core.Item.Suggestions, the one RT Bags
--- sorts by) turns a DE flag the item can't use into Post Auction or Vendor Item.
-function M.Suggestion(itemString, isBound)
-  local Config = Core.Config
-  -- (what the flags say, whatever group it's in: the box shows the group on its own line)
-  local says = Core.Verdict.For({ itemString = itemString, isBound = isBound, fresh = true }).says
-  local said = {}
-  for _, key in ipairs(Config.SUGGESTION_ORDER) do
-    if says[key] then said[#said + 1] = Config.SUGGESTIONS[key] end
-  end
-  return #said > 0 and table.concat(said, " / ") or Config.NO_SUGGESTION
-end
-
 -- Number of moves waiting for a reload
 function M.PendingCount()
   local count = 0
@@ -528,48 +490,6 @@ function M.CancelPending(keepDNS)
   M.db.global.groupMoves = {} -- (the same: TSM never heard of them)
   WaitingChanged()
   return undone
-end
-
--- ============================================================================
--- Which item a tooltip shows: is it in your bags or bank?
--- ============================================================================
-
-local function ItemID(link)
-  return type(link) == "string" and link:match("item:(%d+)") or nil
-end
-
--- The bag and slot a button stands for: Blizzard's bag buttons have GetBagID; Baganator's and older ones
--- sit in a frame whose ID is the bag
-local function ButtonBagSlot(owner)
-  if type(owner) ~= "table" or not owner.GetID then return end
-  local bag
-  if owner.GetBagID then bag = owner:GetBagID() end
-  if bag == nil and owner.GetParent then
-    local parent = owner:GetParent()
-    bag = type(parent) == "table" and parent.GetID and parent:GetID() or nil
-  end
-  local slot = owner:GetID()
-  if type(bag) == "number" and type(slot) == "number" then return bag, slot end
-end
-
--- Whether the tooltip shows an item in your bags or bank, and how we could tell (for /robotools dev group).
--- Clients differ in what they hand tooltips, so three ways: the item's GUID, the tooltip's getter, or the
--- button under it being a bag / bank slot that holds this very item.
-function M.BagItemCheck(tooltip, data, link)
-  if Core.Item.TooltipBagLocation(data) then return true, "item GUID is in a bag slot" end
-  local filledBy = Core.Item.TooltipSource(tooltip) -- (which game function filled the tooltip)
-  if filledBy and filledBy.getterName == "GetBagItem" then return true, "tooltip getter is GetBagItem" end
-  local owner = tooltip.GetOwner and tooltip:GetOwner()
-  local ok, bag, slot = pcall(ButtonBagSlot, owner)
-  if ok and bag and C_Container and C_Container.GetContainerItemLink then
-    local slotLink = C_Container.GetContainerItemLink(bag, slot)
-    if slotLink and ItemID(slotLink) == ItemID(link) then
-      return true, ("the button is bag %d slot %d"):format(bag, slot)
-    end
-    return false, ("the button is bag %d slot %d, which holds %s"):format(bag, slot, tostring(slotLink))
-  end
-  return false, ("not a bag item (getter %s, no GUID match, owner isn't a bag slot)"):format(
-    filledBy and tostring(filledBy.getterName) or "unknown")
 end
 
 -- ============================================================================

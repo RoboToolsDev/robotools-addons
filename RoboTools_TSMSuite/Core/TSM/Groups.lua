@@ -21,6 +21,14 @@ function TSM.SetWaitingGroups(moves)
   for _, listener in ipairs(groupListeners) do listener() end
 end
 
+-- The group move waiting for an item (RT Group Picker's, until TSM reloads): its path, false for "out of its
+-- group", or nil when none is waiting. A read only; the dev tooltip shows it for a bag item.
+---@param itemString string
+---@return string|false|nil
+function TSM.WaitingGroup(itemString)
+  return waitingGroups[itemString]
+end
+
 -- fn() runs whenever an item's group changed inside the Suite (a waiting move made or cancelled)
 ---@param fn fun()
 function TSM.OnItemGroupChanged(fn)

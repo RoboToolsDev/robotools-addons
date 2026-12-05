@@ -162,6 +162,65 @@ function Core.Guard(owner, context, fn)
 end
 
 -- ============================================================================
+-- Debug mode (Robot 2026-12-05): /rts debug on unlocks the troubleshooting tools (/rts debug <name>) and the
+-- dev tooltip (/rts dtt on). Two saved switches, account-wide, kept in the Suite's settings: the Suite hands the
+-- core where they live (Core.UseDebugStore), so this file never reaches into a module.
+-- ============================================================================
+
+local debugStore -- fn() -> the saved table that holds the switches (nil until the saved settings are ready)
+local debugListeners = {} -- fn(isOn) called after debug mode changed
+
+-- The Suite says where the switches are saved: read() returns that table (or nil before it's loaded)
+---@param read fun(): table|nil
+function Core.UseDebugStore(read)
+  debugStore = read
+end
+
+-- A switch: "debug" (the tools) or "devTooltip" (the box); false until it's turned on and saved
+---@param key string "debug" or "devTooltip"
+---@return boolean
+function Core.DebugSetting(key)
+  local saved = debugStore and debugStore()
+  return type(saved) == "table" and saved[key] == true
+end
+
+-- Debug mode is on (the switch "debug")
+---@return boolean
+function Core.IsDebugOn()
+  return Core.DebugSetting("debug")
+end
+
+-- Sets a switch and saves it. Turning "devTooltip" on needs debug mode; "debug" off clears "devTooltip" too.
+-- Returns false (nothing changed) when the saved settings aren't ready or debug mode is off for the box.
+---@param key string "debug" or "devTooltip"
+---@param on boolean
+---@return boolean changed
+function Core.SetDebugSetting(key, on)
+  local saved = debugStore and debugStore()
+  if type(saved) ~= "table" then return false end
+  if key == "devTooltip" and on and not Core.IsDebugOn() then return false end
+  saved[key] = on and true or false
+  if key == "debug" and not on then saved.devTooltip = false end
+  for _, listener in ipairs(debugListeners) do
+    Core.SafeCall("debug mode", "telling a listener debug mode changed", listener, key, on)
+  end
+  return true
+end
+
+-- Debug mode on or off (off turns the dev tooltip off too)
+---@param on boolean
+---@return boolean changed
+function Core.SetDebug(on)
+  return Core.SetDebugSetting("debug", on)
+end
+
+-- fn(key, isOn) runs after "debug" or "devTooltip" changed
+---@param fn fun(key: string, isOn: boolean)
+function Core.OnDebugChanged(fn)
+  debugListeners[#debugListeners + 1] = fn
+end
+
+-- ============================================================================
 -- Blocked actions: the game refusing something our code did ("Interface action failed because of an
 -- AddOn"). That's not a Lua error, so nothing above sees it, and the game's own message doesn't say what
 -- was blocked. The game does tell addons which function it was, so it goes in the log like an error, with

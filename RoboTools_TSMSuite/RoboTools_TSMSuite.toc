@@ -26,6 +26,7 @@ Core\EquipmentList.lua
 Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua
+Core\UI\DevTooltip.lua
 Core\UI\Grips.lua
 Core\UI\Controls.lua
 Core\UI\Menu.lua
@@ -61,7 +62,6 @@ RTGroupPicker\ListFlags.lua
 RTGroupPicker\Picker.lua
 RTGroupPicker\SectionList.lua
 RTGroupPicker\Sidebar.lua
-RTGroupPicker\Focus.lua
 RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
