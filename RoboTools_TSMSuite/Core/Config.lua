@@ -48,6 +48,10 @@ Config.DNS_FLAG = "rtdns"
 Config.DNS_NAME = "DNS"
 Config.DNS_TIP = "Do Not Sell"
 
+-- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
+Config.EQUIPMENT_NAME = "Equipment"
+Config.EQUIPMENT_TIP = "In an equipment set"
+
 -- RT Group Picker's click, named once here for every text that mentions it: the click that opens its menu on a
 -- bag or bank item (Alt held; right mouse button). The hover key is a setting (Core.Keybinds key choices).
 Config.PICKER_CLICK_KEYS = "Alt+right-click"
