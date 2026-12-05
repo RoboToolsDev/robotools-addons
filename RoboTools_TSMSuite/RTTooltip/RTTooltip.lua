@@ -322,31 +322,36 @@ end
 
 -- The lines for the copy being hovered, after the core's rule (Core.Item.Suggestions, the one RT Bags
 -- sorts by): a DE flag on something that can't be disenchanted (an enchanting mat) reads Post Auction, or
--- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item. What the
--- rule takes away goes; what it adds shows in the Disenchant line's spot (your line for it, else the default
--- one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
+-- Vendor Item when soulbound; a soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound
+-- item never reads Post Auction. What the rule takes away goes; what it adds shows in the spot of the first line
+-- it took away (your line for it, else the default one). priced = M.BuildLines(...); it's cached, so a changed
+-- list is a new one.
 function M.LinesForCopy(priced, itemString, isBound)
   local flagged = {}
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
     if key and entry.value > 0 then flagged[key] = true end
   end
-  if not flagged.de then return priced end -- (the rule only ever changes a DE flag)
+  if not (flagged.de or (flagged.ah and isBound)) then return priced end -- (the only flags the rule changes)
   local says = Core.Item.Suggestions(flagged, itemString, isBound)
-  if says.de then return priced end
-  local forCopy, deSpot = {}, nil
+  local takenAway = false
+  for key in pairs(flagged) do
+    if not says[key] then takenAway = true end
+  end
+  if not takenAway then return priced end
+  local forCopy, spot = {}, nil
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
-    if key == "de" and entry.value > 0 then
-      deSpot = #forCopy + 1
+    if key and entry.value > 0 and not says[key] then
+      spot = spot or (#forCopy + 1)
     else
       forCopy[#forCopy + 1] = entry
     end
   end
   for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
     if says[key] and not flagged[key] then
-      table.insert(forCopy, deSpot, { line = SuggestionLine(key), source = TSM.FlagSource(key), value = 1 })
-      deSpot = deSpot + 1
+      table.insert(forCopy, spot, { line = SuggestionLine(key), source = TSM.FlagSource(key), value = 1 })
+      spot = spot + 1
     end
   end
   return forCopy
