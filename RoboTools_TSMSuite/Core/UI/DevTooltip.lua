@@ -68,16 +68,20 @@ local function OwnerName(frame, tag)
   return "unknown"
 end
 
--- The lines every tagged frame gets, then its owner's
+-- The lines every tagged frame gets, then its owner's; and a title for the top of the box: what kind of element it
+-- is and what to call it (its text, else its frame name), the first thing a reader wants
 local function FieldsOf(frame, tag)
   local fields = {}
   local function Add(name, value) fields[#fields + 1] = { name, value } end
-  Add("Kind", tag.kind or (frame.GetObjectType and frame:GetObjectType()) or "frame")
-  Add("Owner", OwnerName(frame, tag))
   local name = frame.GetName and frame:GetName()
-  if type(name) == "string" and name ~= "" then Add("Frame", name) end
+  if type(name) ~= "string" or name == "" then name = nil end
   local text = frame.GetText and frame:GetText()
-  if type(text) == "string" and text ~= "" then Add("Text", text) end
+  if type(text) ~= "string" or text == "" then text = nil end
+  local kind = tag.kind or (frame.GetObjectType and frame:GetObjectType()) or "frame"
+  local title = ("%s: %s"):format(kind, text or name or "unnamed")
+  Add("Owner", OwnerName(frame, tag))
+  if name then Add("Frame", name) end
+  if text then Add("Text", text) end
   if frame.IsShown then Add("Shown", tostring(frame:IsShown() and true or false)) end
   if frame.IsEnabled then Add("Enabled", tostring(frame:IsEnabled() and true or false)) end
   local width, height = frame.GetWidth and tonumber(frame:GetWidth()), frame.GetHeight and tonumber(frame:GetHeight())
@@ -92,13 +96,15 @@ local function FieldsOf(frame, tag)
       Add("Fields", "failed, see /rts errors")
     end
   end
-  return fields
+  return fields, title
 end
 
--- The nearest tagged frame at or above the frame under the mouse
+-- The nearest tagged frame at or above the frame under the mouse. A forbidden frame (a protected game frame the
+-- game won't let our code ask about) ends the search: asking it for its parent is an error from tainted code.
 local function TaggedUnderMouse()
   local frame, steps = UI.MouseTopFrame(), 0
   while frame and steps <= MAX_PARENT_STEPS do
+    if frame.IsForbidden and frame:IsForbidden() == true then return end
     if tags[frame] then return frame, tags[frame] end
     frame = frame.GetParent and frame:GetParent() or nil
     steps = steps + 1
@@ -142,18 +148,21 @@ end
 
 -- Draws the box for a tagged frame, laying it out again only when its text changed
 local function ShowBox(frame, tag)
-  local fields = FieldsOf(frame, tag)
+  local fields, title = FieldsOf(frame, tag)
   local texts = {}
   for _, field in ipairs(fields) do
     texts[#texts + 1] = ("%s%s:|r %s"):format(Theme.Code(NAME_COLOR_ROLE), field[1], field[2])
   end
-  local text = table.concat(texts, "\n")
+  local text = title .. "\n" .. table.concat(texts, "\n")
   if box and box:IsShown() and shownFor == frame and shownText == text then return end
   if not box then CreateBox() end
   local isNew = not (box:IsShown() and shownFor == frame)
   shownFor, shownText = frame, text
-  header:SetText(("RT Dev Tooltip  v%s  %s"):format(Core.Version(), date and date("%H:%M:%S") or ""))
-  lines:SetText(text)
+  -- (the element's kind and name on top; the tool's own name, version and the time go last)
+  header:SetText(title)
+  texts[#texts + 1] = ("%sRT Dev Tooltip  v%s  %s|r"):format(Theme.Code(NAME_COLOR_ROLE), Core.Version(),
+    date and date("%H:%M:%S") or "")
+  lines:SetText(table.concat(texts, "\n"))
   local widest = math.max(tonumber(header:GetStringWidth()) or 0, tonumber(lines:GetStringWidth()) or 0)
   local textHeight = (tonumber(header:GetStringHeight()) or 0) + BOX_GAP + (tonumber(lines:GetStringHeight()) or 0)
   box:SetSize(math.max(BOX_MIN_WIDTH, widest + BOX_EDGE * 2), textHeight + BOX_EDGE * 2)
@@ -191,9 +200,9 @@ local function OnModifierChanged()
       elapsed = elapsed + (tonumber(seconds) or 0)
       if elapsed < DEV_TOOLTIP_INTERVAL then return end
       elapsed = 0
-      Look()
+      Core.SafeCall("RT Dev Tooltip", "looking at what is under the mouse", Look)
     end)
-    Look()
+    Core.SafeCall("RT Dev Tooltip", "looking at what is under the mouse", Look)
   else
     Look()
   end

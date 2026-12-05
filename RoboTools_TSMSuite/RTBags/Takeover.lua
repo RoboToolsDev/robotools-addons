@@ -132,8 +132,7 @@ end
 
 -- Added at load time, so a turned-off module's command can still say it's off
 ns.Suite.AddDebugCommand("bags", M,
-  "RT Bags: every bag as the game describes it, to copy into a bug report (reset = forget bags that " ..
-  "refused an item)", function(rest)
+  "bag report (reset: forget bags that refused an item)", function(rest)
     if strtrim(rest or ""):lower() == "reset" then
       M.ForgetRefusingBags()
       M:Print("Sort will use every bag again.")

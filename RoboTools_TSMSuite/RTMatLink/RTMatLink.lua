@@ -248,7 +248,7 @@ end
 -- /rts debug chat
 -- ============================================================================
 
-S.AddDebugCommand("chat", M, "RT Mat Link: print the chat box limits it splits messages by", function()
+S.AddDebugCommand("chat", M, "chat box limits", function()
   local editBox = (DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox) or ChatFrame1EditBox
   local function Ask(method) return editBox and editBox[method] and editBox[method](editBox) end
   local visible, raw = Item.ChatLimits()

@@ -280,10 +280,12 @@ function UI.MouseTopFrame()
 end
 local MouseTopFrame = UI.MouseTopFrame
 
--- Whether `frame` is `ancestor` or sits somewhere inside it
+-- Whether `frame` is `ancestor` or sits somewhere inside it. A forbidden frame (one of the game's protected frames,
+-- which our code may not ask for its parent: an error from tainted code) is nowhere inside ours.
 local function IsInside(frame, ancestor)
   while frame do
     if frame == ancestor then return true end
+    if frame.IsForbidden and frame:IsForbidden() == true then return false end
     frame = frame.GetParent and frame:GetParent() or nil
   end
   return false

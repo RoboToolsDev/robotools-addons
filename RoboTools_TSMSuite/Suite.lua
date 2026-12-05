@@ -234,10 +234,10 @@ local function SwitchWord(word)
   if word == "off" or word == "0" then return false end
 end
 
-local TURN_DEBUG_ON = "Turn debug mode on first: /rts debug on."
+local TURN_DEBUG_ON = "Debug is off. /rts debug on."
 
 local function SayDebugState()
-  S:Print(("Debug mode is %s; the dev tooltip is %s."):format(Core.IsDebugOn() and "on" or "off",
+  S:Print(("Debug %s, dev tooltip %s."):format(Core.IsDebugOn() and "on" or "off",
     UI.IsDevTooltipOn() and "on" or "off"))
 end
 
@@ -252,7 +252,7 @@ local function RunDevTooltipCommand(rest)
     return
   end
   UI.SetDevTooltip(on)
-  S:Print(on and "Dev tooltip on: hold Ctrl+Alt over any RoboTools element to see its fields." or "Dev tooltip off.")
+  S:Print(on and "Dev tooltip on." or "Dev tooltip off.")
 end
 
 local function RunDebugCommand(rest)
@@ -260,8 +260,7 @@ local function RunDebugCommand(rest)
   local on = SwitchWord(word)
   if on ~= nil then
     Core.SetDebug(on)
-    S:Print(on and "Debug mode on. /rts debug lists the tools; /rts dtt on turns on the dev tooltip."
-      or "Debug mode off (the dev tooltip is off too).")
+    S:Print(on and "Debug on." or "Debug off.")
     return
   end
   local tool = S.debugCommands[(word or ""):lower()]
@@ -288,11 +287,10 @@ end
 
 S.AddCommand("debug", S, "debug mode and its troubleshooting tools", RunDebugCommand, true)
 S.AddCommand("dtt", S, "the dev tooltip (needs debug mode)", RunDevTooltipCommand, true)
-S.AddDebugCommand("dtt", S, "the dev tooltip: hold Ctrl+Alt over any RoboTools element (on|1|off|0)",
-  RunDevTooltipCommand)
+S.AddDebugCommand("dtt", S, "dev tooltip (on|off)", RunDevTooltipCommand)
 -- (the old name of the troubleshooting tools)
 S.AddCommand("dev", S, "the old name of /rts debug", function()
-  S:Print("Troubleshooting tools are /rts debug now.")
+  S:Print("Use /rts debug.")
 end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest` (/robotools is the long name for /rts, and works the same)
@@ -578,7 +576,7 @@ function S:OnEnable()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
-  if Core.IsDebugOn() then S:Print("Debug mode is on. /rts debug off turns it off.") end
+  if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end
 end
 
 -- (The first-run setup, /rts setup and the welcome are in Suite/Setup.lua.)
