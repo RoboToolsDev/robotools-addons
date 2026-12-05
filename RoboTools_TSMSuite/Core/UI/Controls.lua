@@ -6,6 +6,7 @@ local Core = ns.Core
 local Theme = Core.Theme
 local UI, Tooltip = Core.UI, Core.Tooltip
 local SIZE = Theme.SIZE
+local DEV_TEXT_MAX = 60 -- how much of a box's typed text the dev tooltip shows
 
 -- One of TSM's icons on a texture, tinted in a theme role (default "text"), and re-tinted when the theme
 -- changes (Core.Theme.Refresh). texture.icon = the icon's name.
@@ -189,8 +190,9 @@ end
 ---@param parent Frame
 ---@param width number|nil
 ---@param height number|nil
+---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return EditBox
-function UI.TextBox(parent, width, height)
+function UI.TextBox(parent, width, height, module)
   local box = CreateFrame("EditBox", nil, parent, UI.BACKDROP_TEMPLATE)
   if width then box:SetWidth(width) end
   box:SetHeight(height or SIZE.button)
@@ -202,6 +204,10 @@ function UI.TextBox(parent, width, height)
   Theme.OnRefresh(Paint)
   Paint()
   box:SetTextInsets(6, 6, 0, 0)
+  UI.AddDevInfo(box, "text box", module, function()
+    local typed = tostring(box:GetText() or "")
+    return { { "Typed", typed:sub(1, DEV_TEXT_MAX) }, { "Has focus", tostring(box:HasFocus() and true or false) } }
+  end)
   return box
 end
 
@@ -211,8 +217,9 @@ UI.CHECKBOX_SIZE = SIZE.icon + 4 -- a checkbox's box; TSM's check mark sits in i
 -- usual, and a click toggles it before OnClick runs). Brighter while hovered. The caller anchors it.
 ---@param parent Frame
 ---@param size number|nil defaults to UI.CHECKBOX_SIZE
+---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return CheckButton
-function UI.Checkbox(parent, size)
+function UI.Checkbox(parent, size, module)
   local checkbox = CreateFrame("CheckButton", nil, parent, UI.BACKDROP_TEMPLATE)
   checkbox:SetSize(size or UI.CHECKBOX_SIZE, size or UI.CHECKBOX_SIZE)
   local mark = checkbox:CreateTexture(nil, "ARTWORK")
@@ -229,7 +236,7 @@ function UI.Checkbox(parent, size)
   checkbox:SetScript("OnDisable", function() Paint(false) end)
   Theme.OnRefresh(function() Paint(false) end)
   Paint(false)
-  UI.AddDevInfo(checkbox, "checkbox", nil, function()
+  UI.AddDevInfo(checkbox, "checkbox", module, function()
     return { { "Checked", tostring(checkbox:GetChecked() and true or false) } }
   end)
   return checkbox
@@ -246,8 +253,9 @@ local SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT = 8, 14
 ---@param minValue number
 ---@param maxValue number
 ---@param step number
+---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return Slider
-function UI.Slider(parent, width, minValue, maxValue, step)
+function UI.Slider(parent, width, minValue, maxValue, step, module)
   local slider = CreateFrame("Slider", nil, parent)
   slider:SetOrientation("HORIZONTAL")
   slider:SetSize(width, SLIDER_HEIGHT)
@@ -273,6 +281,10 @@ function UI.Slider(parent, width, minValue, maxValue, step)
   slider:SetScript("OnMouseWheel", function(self, wheelDirection) -- 1 = wheel up, -1 = wheel down
     self:SetValue(self:GetValue() + wheelDirection * step)
   end)
+  UI.AddDevInfo(slider, "slider", module, function()
+    return { { "Value", tostring(slider:GetValue()) },
+      { "Range", ("%s to %s, step %s"):format(minValue, maxValue, step) } }
+  end)
   return slider
 end
 
@@ -287,7 +299,7 @@ local SEARCH_INSET = SIZE.icon + 10 -- the text starts right of the icon and end
 ---@return EditBox
 function UI.SearchBox(parent, opts)
   opts = opts or {}
-  local box = UI.TextBox(parent, nil, SIZE.tsmRow)
+  local box = UI.TextBox(parent, nil, SIZE.tsmRow, opts.module)
   box:SetTextInsets(SEARCH_INSET, SEARCH_INSET, 0, 0)
   box.icon = box:CreateTexture(nil, "ARTWORK")
   box.icon:SetPoint("LEFT", box, "LEFT", 6, 0)
@@ -326,6 +338,10 @@ function UI.SearchBox(parent, opts)
     box:SetSearch("")
     Changed()
   end)
+  UI.AddDevInfo(box, "search box", opts.module, function()
+    return { { "Typed", tostring(box:GetText() or ""):sub(1, DEV_TEXT_MAX) }, { "Hint", tostring(box.hint:GetText()) } }
+  end, opts.hint or "Search")
+  UI.AddDevInfo(clear, "search clear button", opts.module, nil, "Clear search")
   return box
 end
 
@@ -420,8 +436,9 @@ end
 -- a thin thumb in the theme's outline color (lighter while hovered); the mouse wheel scrolls.
 ---@param parent Frame
 ---@param width number
+---@param module RoboTools.Module|nil its owner, for the dev tooltip
 ---@return ScrollFrame scroll, Frame child
-function UI.ScrollList(parent, width)
+function UI.ScrollList(parent, width, module)
   local scroll = CreateFrame("ScrollFrame", nil, parent)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(width, 1)
@@ -477,6 +494,11 @@ function UI.ScrollList(parent, width)
   end)
   scroll:HookScript("OnSizeChanged", UI.FitScrollBar)
   scroll:HookScript("OnShow", UI.FitScrollBar)
+  UI.AddDevInfo(scroll, "scroll list", module, function()
+    return { { "Scrolled", tostring(scroll:GetVerticalScroll()) }, { "Content height", tostring(scroll.contentHeight) },
+      { "Scrollbar shown", tostring(bar:IsShown() and true or false) } }
+  end)
+  UI.AddDevInfo(grab, "scrollbar", module, nil, "Scrollbar")
   return scroll, child
 end
 

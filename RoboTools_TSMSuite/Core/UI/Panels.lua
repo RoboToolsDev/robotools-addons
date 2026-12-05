@@ -37,6 +37,9 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
     Theme.Text(self.glyph, "glyph")
     Tooltip.Hide()
   end)
+  UI.AddDevInfo(toggle, "collapse toggle", module, function()
+    return { { "Glyph", tostring(toggle.glyph:GetText() or "") } }
+  end, function() return tipText() end)
   return toggle
 end
 

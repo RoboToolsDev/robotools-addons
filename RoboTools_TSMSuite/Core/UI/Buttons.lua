@@ -146,6 +146,9 @@ function UI.SettingsButton(parent, target, opts)
   button:SetScript("OnClick", Core.Guard(module, opts.context or "opening a settings page", opts.onClick))
   local tipText = opts.tipText or (opts.page and ("Opens " .. opts.page .. ".")) or nil
   UI.AddTip(button, entry.title, tipText, module, nil, opts.place)
+  UI.AddDevInfo(button, "settings button", module, function()
+    return { { "Opens", tostring(opts.page or entry.title) }, { "Target", target } }
+  end, entry.title)
   return button
 end
 
@@ -161,6 +164,7 @@ end
 function UI.CloseButton(parent, onClose, module, context, size)
   local button = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
   button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
+  UI.AddDevInfo(button, "close button", module, nil, "Close")
   return button
 end
 
@@ -186,5 +190,8 @@ function UI.GlyphButton(parent, size, tipText, module)
     Theme.Text(self.glyph, "action")
     Tooltip.Hide()
   end)
+  UI.AddDevInfo(button, "glyph button", module, function()
+    return { { "Glyph", tostring(button.glyph:GetText() or "") } }
+  end, function() return tipText and tipText(button) or button.glyph:GetText() end)
   return button
 end
