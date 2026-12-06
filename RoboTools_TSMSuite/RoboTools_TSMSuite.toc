@@ -17,6 +17,7 @@ Core\Keybinds.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
 Core\TSM\Moves.lua
+Core\TSM\MovesWrite.lua
 Core\TSM\Inventory.lua
 Core\Item.lua
 Core\GroupRefs.lua
