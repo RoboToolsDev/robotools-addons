@@ -11,9 +11,8 @@
 -- hears about every waiting move); after the reload one chat line confirms what TSM picked up.
 -- The waiting moves themselves live in the core (Core/TSM/Moves.lua: the store, the backup before the first
 -- move, the TSM profile each batch belongs to, writing, cancelling). This file is the module's thin callers over
--- it, plus the chat lines. A plain /reload (or logging out) without clicking Confirm & Reload is the same as
--- Confirm: the item moves are written already, the new groups and group moves are written as the UI reloads or
--- the game closes, and the next login says what TSM picked up.
+-- it, plus the chat lines. Only Confirm & Reload keeps the waiting moves (Robot 2026-12-06, ADR 0008): a plain
+-- /reload, a logout or a quit cancels them (the DNS mirror moves stay) and the next login says how many.
 -- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
 -- Files: RTGroupPicker.lua (this: settings, the callers into the core's moves; no frames), DoNotSell.lua (the DNS
@@ -162,6 +161,13 @@ local function WriteGroupChanges()
   for _, problem in ipairs(TSM.WriteGroupChanges()) do M:Print(problem) end
 end
 
+-- The reload or logout is under way. Only Confirm & Reload (M.isReloading) keeps the waiting changes: any other
+-- reload, /reload, logout or quit cancels them first (the DNS mirror moves stay), and the next login says how many.
+local function OnLogout()
+  if not M.isReloading then M.CancelOnExit() end
+  WriteGroupChanges()
+end
+
 -- ============================================================================
 -- TSM's group data (read through TSM_API where it can, the items table directly for the write)
 -- ============================================================================
@@ -233,18 +239,23 @@ M.PendingMove = TSM.WaitingMove
 -- The move
 -- ============================================================================
 
-local warned = false
+local lastWarning, lastWarningAt = nil, 0
+local WARN_REPEAT_SECONDS = 10
 
--- One chat line per session at most when the move can't be done
+-- A move that can't be done says why in chat. The same line isn't repeated within a few seconds (a second click
+-- on the same refusal), but a different reason always speaks: UAT 1p step 10b got no line because an earlier
+-- one had used up the session's only one.
 function M.Warn(message)
-  if warned then return end
-  warned = true
+  local now = GetTime and GetTime() or 0
+  if message == lastWarning and now - lastWarningAt < WARN_REPEAT_SECONDS then return end
+  lastWarning, lastWarningAt = message, now
   M:Print(message)
 end
 
 -- Puts the item (TSM item string) in `path`, or takes it out of its group when path is nil. Returns true
--- when it was written; when it can't be done (no items table, a deleted group, no backup) it says why, once per
--- session. link is kept for the after-reload message. The first move after a reload is backed up first.
+-- when it was written; when it can't be done (no items table, a deleted group, no backup, another profile's
+-- batch waiting) it says why in chat. link is kept for the after-reload message. The first move of a batch is
+-- backed up first.
 function M.Assign(itemString, path, link)
   local changed, why = TSM.AssignGroup(itemString, path, link)
   if why then M.Warn(why) end
@@ -281,6 +292,11 @@ end
 
 -- After the reload: one line saying what TSM picked up
 function M.Verify()
+  local cancelled = TSM.TakeCancelledOnExit()
+  if cancelled > 0 then
+    M:Print(("Your reload came without Confirm & Reload, so %d waiting group %s %s cancelled."):format(
+      cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were"))
+  end
   local kept, dropped = TSM.VerifyMoves()
   if not kept then return end
   if kept > 0 then
@@ -300,6 +316,12 @@ function M.CancelPending(keepDNS)
   return TSM.CancelWaiting(keepDNS and M.IsDNSMove or nil)
 end
 
+-- A reload or logout without Confirm & Reload: cancels every waiting change but the DNS mirror, and saves how many
+-- for the next login's line (M.Verify). Returns how many changes were cancelled.
+function M.CancelOnExit()
+  return TSM.CancelWaitingOnExit(M.IsDNSMove)
+end
+
 -- ============================================================================
 -- Start up
 -- ============================================================================
@@ -310,7 +332,7 @@ function M:OnEnable()
   TSM.OnWaitingChanged(function() M.PendingChanged() end)
   -- New groups from the last session were written to TSM as it ended, and TSM has loaded them by now. This
   -- session's are written the same way, as the UI reloads or the game closes.
-  M:RegisterEvent("PLAYER_LOGOUT", WriteGroupChanges, "making your new TSM groups and moving your groups")
+  M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
   -- The moves from before the reload / logout aren't waiting any more (TSM loads them as it starts), so the
   -- waiting-moves bar never comes back with them. TSM loads its groups during login; give it a moment, then say
   -- what it picked up.

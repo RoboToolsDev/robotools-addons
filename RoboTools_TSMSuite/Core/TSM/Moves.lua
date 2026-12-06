@@ -1,8 +1,8 @@
 -- RoboToolsCore, back end: the waiting group moves, the one path every change to TSM's groups goes through
 -- (RT Group Picker asks, RT Setup asks; nothing else writes into TSM's groups). TSM_API can read groups but not
 -- change them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads
--- it when it loads, so the change waits for a reload (Confirm & Reload, any reload, or logging out), and until
--- then the Suite shows it already (Core/TSM/Groups.lua's overlay).
+-- it when it loads, so the change waits for Confirm & Reload (a reload or logout without it cancels the changes,
+-- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's overlay).
 --
 -- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
 -- groups. Each batch belongs to ONE TSM profile (the one TSM was on when its first change was made). Its writes
@@ -19,6 +19,8 @@
 --   groupMoves   { { from = path, to = new path, undo = true when it undoes an earlier move }, ... } oldest first
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, kept so the sidebar can offer Undo
 --   lastProfile  the profile lastMoves were made in
+--   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
+--                    Reload), until the next login says so once (TSM.TakeCancelledOnExit)
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -32,6 +34,7 @@ local backupMaker -- fn() -> something true when the backup was made
 local changeListeners = {} -- called after the waiting changes changed
 local toVerify -- { moves = { [key] = move }, profile } from the last session, until VerifyMoves says what TSM kept
 local started = false -- StartMoves ran this session
+local cancelledLast = 0 -- from the last session: how many waiting changes its reload or logout cancelled
 
 -- The Suite offers where the batch is saved (called once when the Suite loads; Core.UseDebugStore's pattern)
 ---@param get fun(): table|nil
@@ -471,13 +474,37 @@ function TSM.StartMoves()
   local groupMoves = store.groupMoves
   local pending, profile = store.pending, store.profile
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
+  cancelledLast, store.cancelledOnExit = tonumber(store.cancelledOnExit) or 0, nil
   if next(pending) then
     -- (a group a group move renamed is in the group it was moved to now)
     for _, move in pairs(pending) do move.to = TSM.MovedPath(move.to, groupMoves, move.rev or 0) end
     toVerify = { moves = pending, profile = profile }
   end
   Changed()
-  return toVerify ~= nil
+  return toVerify ~= nil or cancelledLast > 0 -- (either one has a line to say after login)
+end
+
+-- The reload or logout is under way and Confirm & Reload wasn't clicked: every waiting change is cancelled (keep =
+-- TSM.CancelWaiting's, the DNS mirror stays) and the count is saved for the next login's one line. Call it from
+-- PLAYER_LOGOUT, before the changes are written. Returns how many changes were cancelled.
+---@param keep fun(key: string, move: table): boolean|nil
+---@return integer
+function TSM.CancelWaitingOnExit(keep)
+  local store = Store()
+  if not store then return 0 end
+  local before = WaitingTotal(store)
+  TSM.CancelWaiting(keep)
+  local cancelled = before - WaitingTotal(store)
+  if cancelled > 0 then store.cancelledOnExit = cancelled end
+  return cancelled
+end
+
+-- How many changes the last session's reload or logout cancelled (0 = none); said once, then forgotten
+---@return integer
+function TSM.TakeCancelledOnExit()
+  local count = cancelledLast
+  cancelledLast = 0
+  return count
 end
 
 -- After the reload: what TSM picked up of the last session's item moves. Returns how many it kept and the links
