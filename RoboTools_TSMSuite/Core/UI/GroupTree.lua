@@ -179,7 +179,8 @@ function UI.GroupTree(parent, opts)
     header.sync = header:CreateTexture(nil, "ARTWORK")
     UI.SetIcon(header.sync, "sync", "textDim")
     PlaceColumns(header, header.dns, header.count, header.sync)
-    UI.AddTip(header, "Your groups", "DNS: Do Not Sell, its own or from a group above it. Items: the items in the " ..
+    UI.AddTip(header, "Your groups", "DNS: Do Not Sell, a group's own or from a group above it. An item is DNS when " ..
+      "Blizzard says it can't be sold or moved, else when its group is. Items: the items in the " ..
       "group itself (not its subgroups). The circle arrow is green while TSM has the group as shown, gray while a " ..
       "change waits for Confirm & Reload.", module)
     tree.header = header

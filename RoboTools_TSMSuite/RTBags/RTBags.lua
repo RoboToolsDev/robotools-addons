@@ -225,8 +225,9 @@ function M:OnEnable()
   -- section right away. The sections are packed again, so no empty square is left where it was (the player
   -- moved it on purpose; nothing in the real bags moves).
   TSM.OnItemGroupChanged(Core.Guard(M, "showing an item in its new group", function() M.RefreshAll(true) end))
-  -- An item was flagged DNS or taken off: it moves to or from the DNS box right away
-  Core.DoNotSell.OnChanged(function() M.RefreshAll(true) end)
+  -- A group's Do Not Sell turned on or off (or anything else in the file system changed): its items move to or
+  -- from the DNS box right away
+  Core.FileSystem.OnChanged(function() M.RefreshAll(true) end)
   -- ...and the same when an item is marked Equipment or taken off that list
   Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
 end

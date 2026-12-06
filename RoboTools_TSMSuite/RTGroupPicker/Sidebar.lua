@@ -277,15 +277,14 @@ local function FolderMenu(path)
   }
 end
 
--- An item's right-click menu (its row in the tree): Do Not Sell and Equipment (the lists set by hand, M.LIST_FLAGS),
--- Take out of group, Properties
+-- An item's right-click menu (its row in the tree): Equipment (the list set by hand, M.LIST_FLAGS), Take out of
+-- group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
 local function FileMenu(node)
   local itemString, link = node.itemString, FileLink(node)
   local entries = {}
-  -- (Do Not Sell in words, like a group's entry; the Equipment list by its own name)
-  for _, key in ipairs({ "dns", "equipment" }) do
+  for _, key in ipairs({ "equipment" }) do
     local flag = M.LIST_FLAGS[key]
-    local name = key == "dns" and "Do Not Sell" or flag.name
+    local name = flag.name
     entries[#entries + 1] = { label = flag.has(itemString) and ("Remove " .. name) or name, onPick = function()
       flag.toggle(itemString, link)
       PickPanelItem(itemString, link)
@@ -395,8 +394,8 @@ local function CreatePanel()
       end
     end, { accept = "Delete", module = M, context = "deleting a group",
       window = function() return panel and panel.win end })
-  -- (the DNS list changes on its own too: the login sync, the bags' menu, the picker popup)
-  Core.DoNotSell.OnChanged(function()
+  -- (the file system changes from elsewhere too: the login upgrade, the picker popup)
+  Core.FileSystem.OnChanged(function()
     if panel and PanelIsOpen() then
       RefreshPanelItem()
       ReloadTree()
@@ -460,7 +459,7 @@ end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
 -- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
--- Except the DNS moves (a DNS item on its way into TSM's DNS group): those stay, with the waiting-moves bar up and
+-- Except the DNS moves (an item on its way into a Do Not Sell group): those stay, with the waiting-moves bar up and
 -- one line saying so, because cancelling them would leave TSM free to post a DNS item (the bags close when the
 -- auction house opens).
 local function OnBagsWindow(win)
@@ -475,9 +474,9 @@ local function OnBagsWindow(win)
     if M.WaitingCount() == 0 then
       M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
     elseif dnsWaiting > 0 then
-      M:Print(("Bags closed. %d %s item%s still waiting to reach TSM's %s group (kept, not cancelled): Confirm & " ..
+      M:Print(("Bags closed. %d %s item%s still waiting to reach %s group (kept, not cancelled): Confirm & " ..
         "Reload puts %s there."):format(dnsWaiting, Core.Config.DNS_NAME, dnsWaiting == 1 and "" or "s",
-        Core.Config.DNS_GROUP, dnsWaiting == 1 and "it" or "them"))
+        dnsWaiting == 1 and "its" or "their", dnsWaiting == 1 and "it" or "them"))
     end
   end
   M.PanelChanged()

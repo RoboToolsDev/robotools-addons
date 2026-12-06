@@ -261,8 +261,7 @@ end
 -- Takes an item out of the group it's in: back to its catalog group when TSM has that group, else out of groups.
 -- It's the same waiting move as the sidebar's Take out of group (a reload writes it, Cancel and Undo work), so
 -- there's no chat line for the move itself; an item that's already there gets one line saying so.
--- An item on the DNS list is taken off it the way Remove from DNS does (that says what happened). Returns true
--- when something was done.
+-- Returns true when something was done.
 ---@param itemString string TSM's item string
 ---@param link string|nil the item's link, for the chat line and the after-reload message
 ---@return boolean
@@ -270,12 +269,6 @@ function M.TakeOut(itemString, link)
   if not M.ItemsTable() then
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
-  end
-  -- A DNS item: the same as Remove from DNS (off the list, and out of TSM's DNS group to its catalog group or
-  -- ungrouped), so the list and TSM's DNS group never drift apart. It says so in one line.
-  if Core.DoNotSell.IsDNS(itemString) then
-    M.RemoveFromDNS(itemString, link)
-    return true
   end
   local home = Core.Catalog.Path(itemString)
   if home and not TSM.GroupExists(home) then home = nil end
@@ -296,10 +289,10 @@ function M.FileTree()
   return Core.FileSystem.Tree(true)
 end
 
--- Do Not Sell in words, for Properties: whose setting it is
+-- Do Not Sell in words, for Properties: whose setting it is (Blizzard's default, its own, or a group's above it)
 local function DNSWords(isDNS, from, ownPath)
   if not isDNS then return "No" end
-  if from == nil then return ("Yes (the %s list)"):format(Core.Config.DNS_NAME) end
+  if from == Core.FileSystem.DNS_BLIZZARD then return "Yes (Blizzard: it can't be sold or moved)" end
   return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
 end
 

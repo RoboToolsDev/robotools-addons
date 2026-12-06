@@ -70,6 +70,14 @@ function Item.Info(item)
   return next(info) and info or nil
 end
 
+-- Whether the game binds an item to you the moment you have it (Item.Info's bindType: 1 = bind on pickup, 4 = a
+-- quest item), so no copy of it can be mailed or posted
+---@param bindType number|nil
+---@return boolean
+function Item.BindsOnPickup(bindType)
+  return bindType == 1 or bindType == 4
+end
+
 -- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
 ---@param copper number
 ---@return string

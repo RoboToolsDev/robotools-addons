@@ -233,29 +233,17 @@ local function CreatePicker()
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)
 
-  -- The buttons' row: Ungroup and Add to DNS / Remove from DNS (the DNS flag), side by side
+  -- The buttons' row: Ungroup (Do Not Sell comes from Blizzard or the item's group, ADR 0014: no button for it)
   picker.ungroup = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
   picker.ungroup:SetText("Ungroup")
   picker.ungroup:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", PICKER_EDGE, PICKER_EDGE)
   picker.ungroup:SetScript("OnClick", Core.Guard(M, "taking an item out of its TSM group", function()
     M.PickGroup(nil)
   end))
-  picker.dns = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
-  picker.dns:SetPoint("BOTTOMRIGHT", picker, "BOTTOMRIGHT", -PICKER_EDGE, PICKER_EDGE)
-  picker.dns:SetScript("OnClick", Core.Guard(M, "flagging an item DNS", function() M.PickDNS() end))
-  UI.AddTip(picker.dns, ("DNS (%s)"):format(Core.Config.DNS_TIP), "A DNS item is kept: never mailed, never " ..
-    "suggested for the AH, the vendor or disenchanting, and shown in the DNS box of your bags. Click again to " ..
-    "take it off.", M)
-  -- Sizes the two buttons for the picker's width: side by side. Ungroup is always there: on an item in no group
-  -- it says so in chat (a missing button read like no way to take an item out)
+  -- Sizes the button for the picker's width. Ungroup is always there: on an item in no group it says so in chat
+  -- (a missing button read like no way to take an item out)
   function picker.LayoutButtons(width)
-    local half = (width - 2 * PICKER_EDGE - PICKER_EDGE) / 2
-    picker.ungroup:SetWidth(half)
-    picker.dns:SetWidth(half)
-  end
-  -- Add to DNS or Remove from DNS, for the item it's open on
-  function picker.RefreshDNS()
-    picker.dns:SetText(Core.DoNotSell.IsDNS(picker.itemString) and "Remove from DNS" or "Add to DNS")
+    picker.ungroup:SetWidth(width - 2 * PICKER_EDGE)
   end
 
   -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
@@ -324,7 +312,6 @@ function M.OpenPicker(link, owner)
   picker.icon:SetTexture(Core.Item.Icon(itemString))
   picker.title:SetText(link)
   picker.group:SetText(M.GroupLine(itemString, picker.current))
-  picker.RefreshDNS()
   picker.ApplySize(picker.grip:SavedSize()) -- (at the size it was left at)
   picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
   if not M.AnchorToItem(picker, owner) then
@@ -353,36 +340,10 @@ function M.PickGroup(path)
   picker.list:SetCurrent(picker.current) -- (its redraw shows or hides Ungroup and fits the height)
 end
 
--- Flags the open picker's item DNS, or takes the flag off. The picker stays open showing the new state (the mirror
--- is a waiting move, so its group line and the waiting-moves bar change too).
-function M.PickDNS()
-  if not (picker and picker:IsShown()) then return end
-  M.ToggleDNS(picker.itemString, picker.link)
-  picker.current = M.CurrentGroup(picker.itemString)
-  picker.group:SetText(M.GroupLine(picker.itemString, picker.current))
-  picker.RefreshDNS()
-  picker.list:SetCurrent(picker.current)
-end
-
 function M.ClosePicker()
   if picker then picker:Hide() end
   M:UnregisterEvent("GLOBAL_MOUSE_DOWN")
 end
-
--- /rts dns: how many items are flagged DNS; "dns sync" reads TSM's DNS group into the list now (it happens a few
--- seconds after login on its own)
-local function DNSCommand(rest)
-  if (rest or ""):match("^%s*sync") then
-    if M.SyncDNS() == 0 then M:Print(("Every item in TSM's %s group is on the %s list already."):format(
-      Core.Config.DNS_GROUP, Core.Config.DNS_NAME)) end
-    return
-  end
-  local count = Core.DoNotSell.Count()
-  M:Print(("%d item%s flagged %s. \"/rts dns sync\" reads TSM's %s group into the list."):format(
-    count, count == 1 and " is" or "s are", Core.Config.DNS_NAME, Core.Config.DNS_GROUP))
-end
-ns.Suite.AddCommand("dns", M, "DNS flag: how many items are flagged (\"dns sync\" reads TSM's DNS group in)",
-  DNSCommand)
 
 -- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {

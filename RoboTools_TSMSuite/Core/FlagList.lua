@@ -83,6 +83,15 @@ function FlagList.New(description)
     Changed()
   end
 
+  -- Every item on the list (its key), sorted
+  ---@return string[]
+  function list.Keys()
+    local keys = {}
+    for key in pairs(Store() or {}) do keys[#keys + 1] = key end
+    table.sort(keys)
+    return keys
+  end
+
   -- How many items are on the list
   ---@return integer
   function list.Count()

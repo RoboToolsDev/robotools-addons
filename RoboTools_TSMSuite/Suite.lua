@@ -55,8 +55,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.setupSkipped[step key] = true: that setup step was skipped
 --   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
---   global.dns[base item string] = true: the DNS flag's list (Core.DoNotSell). A new key with a default needs no
---     schema bump.
+--   global.dns[base item string] = true: the old hand-set DNS list (Core.DoNotSell), emptied into TSM's DNS group
+--     by Core.FileSystem.Upgrade (ADR 0014). A new key with a default needs no schema bump.
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
