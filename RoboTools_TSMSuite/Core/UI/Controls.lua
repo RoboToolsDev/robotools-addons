@@ -13,7 +13,7 @@ local DEV_TEXT_MAX = 60 -- how much of a box's typed text the dev tooltip shows
 local iconRoles = setmetatable({}, { __mode = "k" }) -- texture -> the role it's tinted in
 ---@param texture Texture
 ---@param name string a UI.ICONS name
----@param role RoboTools.ColorRole|nil
+---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"|nil
 function UI.SetIcon(texture, name, role)
   local left, right, top, bottom = unpack(UI.ICONS[name])
   local sheet = UI.ICON_SHEET_SIZE
@@ -22,10 +22,10 @@ function UI.SetIcon(texture, name, role)
   texture:SetSize(SIZE.icon, SIZE.icon)
   texture.icon = name
   iconRoles[texture] = role or "text"
-  texture:SetVertexColor(Theme.Color(iconRoles[texture]))
+  texture:SetVertexColor(Theme.RGB(iconRoles[texture]))
 end
 Theme.OnRefresh(function()
-  for texture, role in pairs(iconRoles) do texture:SetVertexColor(Theme.Color(role)) end
+  for texture, role in pairs(iconRoles) do texture:SetVertexColor(Theme.RGB(role)) end
 end)
 
 -- A TSM-style dropdown: a box showing the choice with TSM's caret; click opens a list under it (TSM's checkmark

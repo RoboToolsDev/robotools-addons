@@ -37,6 +37,8 @@ Core\UI\Buttons.lua
 Core\UI\Panels.lua
 Core\UI\Confirm.lua
 Core\UI\TextWindows.lua
+Core\UI\Offers.lua
+Core\UI\GroupTreeDrag.lua
 Core\UI\GroupTree.lua
 Core\UI\GroupPopup.lua
 Core\UI\Tabs.lua
@@ -64,7 +66,6 @@ RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\DoNotSell.lua
 RTGroupPicker\ListFlags.lua
 RTGroupPicker\Picker.lua
-RTGroupPicker\SectionList.lua
 RTGroupPicker\Sidebar.lua
 RTGroupPicker\Options.lua
 RTSetup\Data.lua

@@ -14,10 +14,24 @@ local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 -- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
 local menu -- the one menu every caller shares (made on first use)
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
+
+-- Its caller's onClose, once (whichever way it shuts: Shut, or its OnHide for a click elsewhere)
+local function RunOnClose()
+  local closed = menu.onClose
+  menu.onClose = nil
+  if closed then Core.SafeCall(menu.module, "closing a menu", closed) end
+end
+
+-- Shuts the menu
+local function Shut()
+  menu:Hide()
+  RunOnClose()
+end
+
 local function CloseWithOwner(owner) -- (hooked once per owner)
   if owner.menuCloseHooked or not owner.HookScript then return end
   owner.menuCloseHooked = true
-  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then menu:Hide() end end)
+  owner:HookScript("OnHide", function(self) if menu and menu.owner == self then Shut() end end)
 end
 
 local function MenuRow(index)
@@ -37,18 +51,21 @@ local function MenuRow(index)
   row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
   row:SetScript("OnClick", function(self)
-    menu:Hide()
+    Shut()
     Core.SafeCall(menu.module, menu.context, self.onPick)
   end)
   menu.rows[index] = row
   return row
 end
 
+-- onClose = fn() once the menu shuts, however it does (a row keeps its lit look while its menu is open).
 ---@param owner Frame
 ---@param entries table[] { label = string, onPick = fun() }
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
-function UI.OpenMenu(owner, entries, module, context)
+---@param onClose fun()|nil
+function UI.OpenMenu(owner, entries, module, context, onClose)
+  if menu then Shut() end -- (a menu already open elsewhere shuts first: its onClose runs, its click-away restarts)
   if not menu then
     menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
     -- Esc closes the menu and nothing else (the game's own Esc list closes every window in it at once, so the
@@ -57,7 +74,7 @@ function UI.OpenMenu(owner, entries, module, context)
     menu:SetScript("OnKeyDown", function(self, key)
       if key == "ESCAPE" then
         self:SetPropagateKeyboardInput(false)
-        self:Hide()
+        Shut()
       else
         self:SetPropagateKeyboardInput(true)
       end
@@ -77,9 +94,10 @@ function UI.OpenMenu(owner, entries, module, context)
       }
     end)
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
+    menu:HookScript("OnHide", RunOnClose)
     UI.menu = menu -- (the shared menu frame, for tests)
   end
-  menu.owner, menu.module, menu.context = owner, module, context or "using a menu"
+  menu.owner, menu.module, menu.context, menu.onClose = owner, module, context or "using a menu", onClose
   menu.entryCount = #entries
   UI.SetDevOwner(menu, module) -- (the one shared menu belongs to whoever opened it last)
   CloseWithOwner(owner)
@@ -97,6 +115,5 @@ function UI.OpenMenu(owner, entries, module, context)
   local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
   menu:ClearAllPoints()
   menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
-  menu:Hide() -- (a menu already open elsewhere: shown again below, so its click-away check restarts)
   menu:Show()
 end

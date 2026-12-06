@@ -44,7 +44,7 @@ function Item.Key(item)
 end
 
 -- What the game says about an item (its Blizzard attributes, the file system's hidden layer, ADR 0012): { name,
--- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
+-- link, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
 -- bindType, expansionID }, or nil when it isn't an item or the game hasn't loaded it yet (the name and the rest come
 -- once it has; the class and where it's worn come at once).
 ---@param item string|nil an item string or a link
@@ -55,9 +55,9 @@ function Item.Info(item)
   if not itemID then return nil end
   local info = {}
   if GetItemInfo then
-    local name, _, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, _, sellPrice,
+    local name, link, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, _, sellPrice,
       classID, subclassID, bindType, expansionID = GetItemInfo(itemID)
-    info = { name = name, quality = quality, itemLevel = itemLevel, requiredLevel = requiredLevel,
+    info = { name = name, link = link, quality = quality, itemLevel = itemLevel, requiredLevel = requiredLevel,
       itemType = itemType, itemSubType = itemSubType, stackSize = stackSize, equipLoc = equipLoc,
       sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType,
       expansionID = expansionID }

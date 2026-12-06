@@ -1,0 +1,73 @@
+-- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
+-- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the groups sidebar, the bags'
+-- sections, the Flag Editor, the picked item. Also the eye those switches are drawn with.
+
+local _, ns = ...
+local Core = ns.Core
+local UI = Core.UI
+
+-- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
+-- group as a section in your bags), so another module's tree can show it without the two calling each other.
+-- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
+-- does, module = M }). One at a time; nil = none.
+UI.groupToggle = nil
+---@param toggle table|nil
+function UI.SetGroupToggle(toggle)
+  UI.groupToggle = toggle
+end
+-- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
+-- window can have a button for it without the two calling each other.
+-- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,
+-- isOnLeft = fn() -> whether it opens on the window's left, minHeight = the least height it needs (the window
+-- is at least that tall while it's open, so the two bottom edges line up), module = M }). One at a time; nil = none.
+UI.groupPanel = nil
+---@param groupPanel table|nil
+function UI.SetGroupPanel(groupPanel)
+  UI.groupPanel = groupPanel
+end
+-- The parts of a window that aren't TSM groups, as rows one module offers (RT Bags: the RoboTools flags, then
+-- Equipment sets, Quest, Keys), each with a switch and a name the player can change.
+-- UI.SetSectionList({ rows = fn() -> { { key, label, isOn, flagKey (a row that is one of the RoboTools flags:
+--   its key in Config.SOURCES) } or { heading = text } (a label that starts the next list), ... },
+--   set = fn(key, on), rename = fn(key, label) ("" = its own name back), title = the list's heading,
+--   module = M }).
+-- One at a time; nil = none.
+UI.sectionList = nil
+---@param sectionList table|nil
+function UI.SetSectionList(sectionList)
+  UI.sectionList = sectionList
+end
+
+-- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so
+-- another module can have a button for it without the two calling each other.
+-- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.
+UI.logicEditor = nil
+---@param logicEditor table|nil
+function UI.SetLogicEditor(logicEditor)
+  UI.logicEditor = logicEditor
+end
+
+-- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
+-- that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
+-- hears it: fn(link) each time a new item is picked.
+local pickedItemListeners = {}
+---@param link string an item link
+function UI.SetPickedItem(link)
+  if type(link) ~= "string" then return end
+  for _, listener in ipairs(pickedItemListeners) do listener(link) end
+end
+---@param fn fun(link: string)
+function UI.OnPickedItem(fn)
+  pickedItemListeners[#pickedItemListeners + 1] = fn
+end
+
+local EYE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet
+
+-- Paints an eye switch's icon: lit (the accent color) while what it stands for is shown, dim while it isn't
+---@param icon Texture
+---@param isOn boolean
+function UI.PaintEye(icon, isOn)
+  UI.SetIcon(icon, "visible", isOn and "accent" or "textDim")
+  icon:SetAlpha(isOn and 1 or EYE_OFF_ALPHA)
+end
+UI.EYE_SIZE = 16 -- an eye switch's click area (the icon itself is TSM's 14px one)

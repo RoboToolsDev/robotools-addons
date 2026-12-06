@@ -150,7 +150,7 @@ function TSM.GroupPath(itemString)
   return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
 end
 
--- Groups the Suite will make in TSM at the next reload (RT Group Picker's "+ New group"): TSM doesn't have them
+-- Groups the Suite will make in TSM at the next reload (RT Group Picker's New group): TSM doesn't have them
 -- yet, but inside the Suite they count as groups right away, like a waiting move.
 local waitingPaths = {}
 
@@ -550,7 +550,8 @@ function TSM.GroupRows(tree, collapsed, filter)
     for _, node in ipairs(nodes) do
       if filter ~= "" then
         if node.name:lower():find(filter, 1, true) then
-          rows[#rows + 1] = { node = node, depth = 0, label = TSM.FormatGroup(node.path) }
+          -- (a file node, an item in a group: its own name)
+          rows[#rows + 1] = { node = node, depth = 0, label = node.isFile and node.name or TSM.FormatGroup(node.path) }
         end
         Walk(node.children, depth + 1)
       else

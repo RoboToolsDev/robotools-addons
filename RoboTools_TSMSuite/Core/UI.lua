@@ -457,6 +457,7 @@ UI.ICONS = { -- name = { left, right, top, bottom } in pixels on the 256x256 she
   configure = { 56, 70, 160, 174 },
   resize = { 188, 202, 60, 74 }, -- the corner grip on TSM's windows
   visible = { 204, 218, 76, 90 }, -- TSM's eye ("14x14/Visible"): a group tree's show-it switch
+  sync = { 172, 186, 60, 74 }, -- TSM's circle arrow ("14x14/Reset"): a group tree's synced-with-TSM mark
 }
 UI.ICON_SHEET_SIZE = 256 -- (UI.SetIcon, in UI/Controls.lua, counts in it)
 
