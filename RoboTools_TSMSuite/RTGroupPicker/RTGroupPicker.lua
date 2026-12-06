@@ -199,7 +199,7 @@ end
 
 -- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an item
 -- in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS" for a
--- Do Not Sell one (on the DNS list, or in a Do Not Sell group)
+-- Do Not Sell one (Blizzard's default, or in a Do Not Sell group: ADR 0014)
 function M.GroupLine(itemString, path)
   local line = "TSM group: " .. M.FormatPath(path)
   local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
