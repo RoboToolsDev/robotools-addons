@@ -37,9 +37,8 @@ local TSM = Core.TSM
 --   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
 --     shows in the middle of the screen, or in the sidebar's foot while that's open.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
---   global.panelSplit = the group tree's share (0 to 1) of the room it shares with the rows under it, where the
---     player dragged the line between them (missing = the rows get all the room they need). Added without a
---     schema bump: nothing old to change, and an older version just ignores it.
+--   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
+--     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
 --   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups, group
 --   moves and the Undo offer are the Suite's too: Core/TSM/Moves.lua.)
 -- ============================================================================
@@ -85,9 +84,9 @@ M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TS
 function M.PendingChanged() end
 
 -- ============================================================================
--- New groups and group moves: "+ New group" in the sidebar makes a group inside the group picked in the tree, or
--- at the top level when none is (nothing picked, or an item that's in no group, means the top level, not a hidden
--- default inside DNS; the popup always says where it goes). TSM can't take a new group mid-session, so it waits
+-- New groups and group moves: the sidebar's menus make a group inside the group right-clicked (New subgroup), or
+-- at the top level (the empty room's New group; never a hidden default inside DNS: the popup always says where it
+-- goes). TSM can't take a new group mid-session, so it waits
 -- like a move does: the Suite shows it right away, and it's written to TSM's saved groups as the UI reloads or the
 -- game closes (PLAYER_LOGOUT), starting with its parent group's operations, like a group made on TSM's own Groups
 -- page. All of it is the core's (Core/TSM/Moves.lua); these are the module's names for it.
@@ -259,9 +258,9 @@ function M.Assign(itemString, path, link)
   return changed
 end
 
--- Takes an item out of the group it's in: back to its catalog group when TSM has that
--- group, else out of groups. It's the same waiting move as the sidebar's Ungroup (a reload writes it, Cancel and
--- Undo work), so there's no chat line for the move itself; an item that's already there gets one line saying so.
+-- Takes an item out of the group it's in: back to its catalog group when TSM has that group, else out of groups.
+-- It's the same waiting move as the sidebar's Take out of group (a reload writes it, Cancel and Undo work), so
+-- there's no chat line for the move itself; an item that's already there gets one line saying so.
 -- An item on the DNS list is taken off it the way Remove from DNS does (that says what happened). Returns true
 -- when something was done.
 ---@param itemString string TSM's item string
@@ -292,8 +291,57 @@ end
 -- for Confirm & Reload, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The group tree the sidebar shows
-M.FolderTree = Core.FileSystem.Tree
+-- The tree the sidebar shows: your groups with their columns, and in each the items you own (Core.FileSystem.Tree)
+function M.FileTree()
+  return Core.FileSystem.Tree(true)
+end
+
+-- Do Not Sell in words, for Properties: whose setting it is
+local function DNSWords(isDNS, from, ownPath)
+  if not isDNS then return "No" end
+  if from == nil then return ("Yes (the %s list)"):format(Core.Config.DNS_NAME) end
+  return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
+end
+
+-- A group's Properties, one "Name: value" line each. inBags = the bags' switch in words (the sidebar reads it).
+---@param path string
+---@param inBags string|nil
+---@return string
+function M.GroupProperties(path, inBags)
+  local FileSystem = Core.FileSystem
+  local dns, from = FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR)
+  local lines = {
+    "Name: " .. FileSystem.Name(path),
+    "Path: " .. M.FormatPath(path),
+    "Do Not Sell: " .. DNSWords(dns ~= nil, from, path),
+    "In bags: " .. (inBags or "RT Bags is off"),
+    ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
+    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Confirm & Reload"),
+  }
+  return table.concat(lines, "\n")
+end
+
+-- An item's Properties: its RoboTools record (Core.FileSystem.Stat), one "Name: value" line each
+---@param itemString string
+---@return string
+function M.ItemProperties(itemString)
+  local record = Core.FileSystem.Stat(itemString)
+  local verdict = record.verdict or {}
+  local why = ({ dns = Core.Config.DNS_NAME, equipment = Core.Config.EQUIPMENT_NAME, quest = "Quest",
+    key = "Key" })[verdict.why or ""]
+  local suggest = verdict.kind == "keep" and ("Keep" .. (why and (" (" .. why .. ")") or ""))
+    or Core.Config.SUGGESTIONS[verdict.kind or ""] or Core.Config.NO_SUGGESTION
+  local lines = {
+    "Name: " .. (record.info.name or itemString),
+    "Item: " .. tostring(record.key or itemString),
+    "TSM group: " .. M.FormatPath(record.folder),
+    "Do Not Sell: " .. DNSWords(record.isDNS, record.dnsFrom, nil),
+    "Equipment: " .. (record.isEquipment and "Yes" or "No"),
+    "Suggest: " .. suggest,
+    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Confirm & Reload" or "Yes"),
+  }
+  return table.concat(lines, "\n")
+end
 
 -- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.
 function M.NewFolder(name, parent)

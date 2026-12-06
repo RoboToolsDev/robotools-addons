@@ -1,7 +1,6 @@
 -- RT Group Picker: the flags the player sets by hand, one item at a time (the logic, RTGroupPicker.lua is the
 -- module). DNS (DoNotSell.lua, with its TSM mirror) and Equipment (this file: the list alone, nothing is written to
--- TSM and the item keeps its TSM group). The sidebar's flag rows, their menus and the button beside Ungroup all ask
--- M.LIST_FLAGS, so a row is the same for both.
+-- TSM and the item keeps its TSM group). The sidebar's item menu asks M.LIST_FLAGS, so both work the same way.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker

@@ -121,10 +121,47 @@ function FileSystem.Exists(path, anyCase)
   return type(path) == "string" and path ~= "" and TSM.GroupExists(path, anyCase)
 end
 
--- The group tree: { name, path, children } nodes, a-z at every level (UI.GroupTree draws it)
+-- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes, a-z at every level,
+-- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
+-- it waits for Confirm & Reload) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
+-- children end with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item:
+-- { isFile = true, itemString, path = its group, name, link, isDNS, synced, children = {} }.
+---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
-function FileSystem.Tree()
-  return TSM.GroupTree()
+function FileSystem.Tree(withFiles)
+  local tree, counts = TSM.GroupTree(), TSM.GroupItemCounts()
+  local files = {} -- [group path] = its file nodes
+  if withFiles then
+    local items = TSM.OwnedItems()
+    for itemString in pairs(TSM.WaitingMoves()) do items[itemString] = true end
+    for itemString in pairs(items) do
+      local folder = FileSystem.FolderOf(itemString)
+      if folder then
+        local info = Item.Info(itemString) or {}
+        local list = files[folder] or {}
+        files[folder] = list
+        list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
+          name = info.name or itemString, link = info.link, isDNS = FileSystem.IsDNS(itemString),
+          synced = TSM.WaitingMove(itemString) == nil }
+      end
+    end
+  end
+  local function Decorate(nodes)
+    for _, node in ipairs(nodes) do
+      Decorate(node.children)
+      node.ownDNS = FileSystem.FolderAttr(node.path, FileSystem.DNS_ATTR) ~= nil
+      node.isDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) ~= nil
+      node.synced = FileSystem.IsSynced(node.path)
+      node.itemCount = counts[node.path] or 0
+      local list = files[node.path]
+      if list then
+        table.sort(list, function(a, b) return a.name:lower() < b.name:lower() end)
+        for _, file in ipairs(list) do node.children[#node.children + 1] = file end
+      end
+    end
+  end
+  Decorate(tree)
+  return tree
 end
 
 -- Whether TSM has everything the Suite shows for this group (nothing about it waits for Confirm & Reload)

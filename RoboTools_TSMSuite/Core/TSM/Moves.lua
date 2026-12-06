@@ -255,6 +255,19 @@ function TSM.CurrentGroup(itemString)
   return key and ShownPath(key, items[key]) or nil
 end
 
+-- How many items each group holds as shown now, its own and not its subgroups': { [group path] = count }. Read from
+-- TSM's items table (the waiting moves are in it), under the names the waiting group moves give.
+---@return table<string, number>
+function TSM.GroupItemCounts()
+  local counts, items = {}, TSM.ProfileTable("groupItems")
+  if type(items) ~= "table" then return counts end
+  for key, saved in pairs(items) do
+    local path = type(saved) == "string" and saved ~= "" and ShownPath(key, saved) or nil
+    if path then counts[path] = (counts[path] or 0) + 1 end
+  end
+  return counts
+end
+
 -- ============================================================================
 -- Starting a batch: the backup comes first
 -- ============================================================================
