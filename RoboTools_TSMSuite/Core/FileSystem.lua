@@ -9,8 +9,9 @@
 -- folders any more; the ones an earlier build saved become waiting new groups (FileSystem.Upgrade).
 -- Files. An item is in at most one group (TSM's own rule); moving it replaces its group.
 -- Attributes. A group's attribute covers every file and group under it. Do Not Sell (`dns`) on any group, at any
--- level, makes everything under it DNS (the Verdict keeps it), and at Confirm & Reload that group and the ones in it
--- lose every TSM operation, so TSM does nothing with their items either (ADR 0013). The hand-set file attributes
+-- level, makes everything under it DNS (the Verdict keeps it). Our groups and TSM's are 1:1, so every Confirm &
+-- Reload makes TSM's operations match: a DNS group and the ones in it have none (TSM does nothing with their
+-- items), and a group that stops being DNS gets back what it had (ADR 0013). The hand-set file attributes
 -- are the DNS and Equipment lists (Core.DoNotSell, Core.EquipmentList); the game's own facts about an item
 -- (Core.Item.Info) are its hidden Blizzard layer.
 --
@@ -211,9 +212,9 @@ function FileSystem.FolderAttr(path, name)
   return attrs and attrs[name] or nil
 end
 
--- Sets (or clears, value nil / false) a group's attribute. Do Not Sell also turns the group's TSM operations off
--- at Confirm & Reload (a waiting change, backup first; turning it off takes back an off still waiting). Returns
--- true, or false + why not.
+-- Sets (or clears, value nil / false) a group's attribute. A Do Not Sell change is also a waiting change (backup
+-- first): at Confirm & Reload TSM's operations come off the group and the groups in it, or come back when it's
+-- turned off (TSM.SyncGroupOperations). Returns true, or false + why not.
 ---@param path string
 ---@param name string
 ---@param value any
@@ -223,8 +224,8 @@ function FileSystem.SetFolderAttr(path, name, value)
   if not store then return false, NOT_LOADED end
   if not FileSystem.Exists(path) then return false, GONE end
   if value == false then value = nil end
-  if name == FileSystem.DNS_ATTR then
-    local _, why = TSM.SetGroupOperationsOff(path, value ~= nil)
+  if name == FileSystem.DNS_ATTR and (FileSystem.FolderAttr(path, name) ~= nil) ~= (value ~= nil) then
+    local _, why = TSM.MarkDNSChanged(path)
     if why then return false, why end
   end
   local attrs = store.attrs[path] or {}
@@ -278,6 +279,11 @@ function FileSystem.Move(itemString, path, link)
   if changed then Changed() end
   return changed
 end
+
+-- Every write into TSM makes its operations match Do Not Sell, group by group: this is the answer it reads
+TSM.SetDNSCheck(function(path)
+  return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil
+end)
 
 -- Whether an item is Do Not Sell: on the DNS list, or in a group (or under one) with Do Not Sell on
 ---@param itemString string|nil

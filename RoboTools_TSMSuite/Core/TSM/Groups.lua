@@ -298,6 +298,28 @@ function TSM.NewItemKey(itemString)
   return itemString
 end
 
+-- A group that doesn't set its own operations of a kind takes its parent's, from the top of `paths` down (TSM does
+-- the same: it re-inherits, then every group below follows)
+local function Reinherit(groups, paths)
+  table.sort(paths, function(a, b)
+    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
+    if depthA ~= depthB then return depthA < depthB end
+    return a < b
+  end)
+  for _, path in ipairs(paths) do
+    local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
+    for typeName, names in pairs(type(operations) == "table" and operations or {}) do
+      if type(names) == "table" and not names.override then
+        for index = #names, 1, -1 do names[index] = nil end
+        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
+        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
+          names[#names + 1] = operationName
+        end
+      end
+    end
+  end
+end
+
 -- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
 -- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
 -- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless
@@ -348,25 +370,7 @@ function TSM.MoveGroup(from, to, keepItems, profile)
       if newPath ~= path then items[key] = newPath end
     end
   end
-  -- A group that doesn't set its own operations of a kind takes its parent's, from the top of the moved groups
-  -- down (TSM does the same: it re-inherits, then every group below follows)
-  table.sort(newPaths, function(a, b)
-    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
-    if depthA ~= depthB then return depthA < depthB end
-    return a < b
-  end)
-  for _, path in ipairs(newPaths) do
-    local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
-    for typeName, names in pairs(operations) do
-      if type(names) == "table" and not names.override then
-        for index = #names, 1, -1 do names[index] = nil end
-        local inherited = type(parentOperations) == "table" and parentOperations[typeName]
-        for _, operationName in ipairs(type(inherited) == "table" and inherited or {}) do
-          names[#names + 1] = operationName
-        end
-      end
-    end
-  end
+  Reinherit(groups, newPaths)
   return true
 end
 
@@ -400,24 +404,38 @@ end
 -- The kinds of TSM operations a group can have (TSM's modules that take operations)
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
 
--- Takes every operation off a TSM group and every group under it: each kind is set for the group itself with no
--- operations (override), so TSM does nothing with their items (no posting, crafting, mailing...; a Do Not Sell
--- group, ADR 0013). TSM shows it after a reload. true, or false + why (in plain words)
----@param path string
+-- Makes TSM's operations match Do Not Sell for every group of a profile (ADR 0013, Robot 2026-12-06: our groups and
+-- TSM's are 1:1, so every write leaves them in step). isOff(path) = true for a Do Not Sell group (or one under
+-- one): every kind is set for it with no operations (override), so TSM does nothing with its items, and what it
+-- had is kept in `stash` first. A group that isn't Do Not Sell any more gets its kept operations back, then the
+-- kinds it doesn't set itself take its parent's again. stash = { [group path] = its operations as they were }, the
+-- caller's to save; entries for groups TSM doesn't have any more go. TSM shows it after a reload. true, or false +
+-- why (in plain words)
 ---@param profile string|nil the TSM profile (the active one when left out)
+---@param isOff fun(path: string): boolean
+---@param stash table<string, table>
 ---@return boolean ok, string|nil why
-function TSM.ClearGroupOperations(path, profile)
+function TSM.SyncGroupOperations(profile, isOff, stash)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
-  if type(path) ~= "string" or path == "" or type(groups[path]) ~= "table" then
-    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(path)))
-  end
-  for groupPath, operations in pairs(groups) do
-    if IsUnder(groupPath, path) and type(operations) == "table" then
-      for typeName in pairs(operations) do operations[typeName] = { override = true } end
-      for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
+  local restored = {}
+  for path, operations in pairs(groups) do
+    if type(path) == "string" and path ~= "" and type(operations) == "table" then
+      if isOff(path) then
+        if stash[path] == nil then stash[path] = Core.Copy(operations) end
+        for typeName in pairs(operations) do operations[typeName] = { override = true } end
+        for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
+      elseif stash[path] ~= nil then
+        groups[path] = Core.Copy(stash[path])
+        stash[path] = nil
+        restored[#restored + 1] = path
+      end
     end
   end
+  for path in pairs(stash) do
+    if type(groups[path]) ~= "table" then stash[path] = nil end
+  end
+  Reinherit(groups, restored)
   return true
 end
 
