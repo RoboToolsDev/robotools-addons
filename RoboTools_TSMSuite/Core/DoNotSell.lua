@@ -1,17 +1,10 @@
--- RoboToolsCore, back end: the DNS flag (Do Not Sell). The list of items the player keeps: a DNS item is kept,
--- whatever any flag or group says. The Verdict applies it first (DNS -> Keep), RT Bags shows the items in the DNS
--- box, RT Mail never mails them, RT Tooltip says "DNS". The list is the truth; the TSM group DNS only mirrors it so
--- TSM skips these items too (RT Group Picker writes that mirror as a waiting move, and reads the group back into
--- the list at login). DNS is the one name an RT flag shares with a TSM group.
--- The list is a Core.FlagList, saved account-wide in the Suite's settings (not per TSM profile, so it survives a
--- profile switch and a Quick Setup restore): the Suite offers it here with DoNotSell.UseStore, and nothing in the
--- core reads a module.
+-- RoboToolsCore, back end: the old hand-set DNS list (Do Not Sell set on an item by hand). Gone as a source since
+-- ADR 0014 (Robot 2026-12-06): an item is DNS by Blizzard's default or by its group (Core.FileSystem.DNSFrom). Only
+-- Core.FileSystem.Upgrade reads it, moving its items into TSM's DNS group and taking each off once TSM has it there.
+-- Saved account-wide in the Suite's settings (global.dns); the Suite offers it with DoNotSell.UseStore.
 
 local _, ns = ...
 local Core = ns.Core
 
-local DoNotSell = Core.FlagList.New("DNS list")
+local DoNotSell = Core.FlagList.New("old DNS list")
 Core.DoNotSell = DoNotSell
-
--- (the flag's own name for "is this item on it")
-DoNotSell.IsDNS = DoNotSell.Has

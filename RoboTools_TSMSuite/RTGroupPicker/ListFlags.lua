@@ -1,6 +1,7 @@
 -- RT Group Picker: the flags the player sets by hand, one item at a time (the logic, RTGroupPicker.lua is the
--- module). DNS (DoNotSell.lua, with its TSM mirror) and Equipment (this file: the list alone, nothing is written to
--- TSM and the item keeps its TSM group). The sidebar's item menu asks M.LIST_FLAGS, so both work the same way.
+-- module): Equipment (the list alone, nothing is written to TSM and the item keeps its TSM group). Do Not Sell
+-- isn't one any more: it comes from Blizzard or the item's group (ADR 0014). The sidebar's item menu asks
+-- M.LIST_FLAGS.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -55,8 +56,6 @@ end
 -- The flags the sidebar's rows and buttons work on, by the key a row carries (`listFlag`): the name the player
 -- reads, whether an item is on it, and how to add it or toggle it.
 M.LIST_FLAGS = {
-  dns = { name = Config.DNS_NAME, has = Core.DoNotSell.Has, add = function(...) return M.AddToDNS(...) end,
-    toggle = function(...) return M.ToggleDNS(...) end },
   equipment = { name = Config.EQUIPMENT_NAME, has = EquipmentList.Has,
     add = function(...) return M.AddToEquipment(...) end, toggle = function(...) return M.ToggleEquipment(...) end },
 }

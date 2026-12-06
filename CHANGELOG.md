@@ -4,10 +4,11 @@
 
 **RT Group Picker**
 - The panel works like a file browser for your TSM groups: right-click a group for New subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties, or the empty space below for a new top-level group. Drag items and groups around. Every change waits for Confirm & Reload. Alt+right-click and Ctrl+Alt+right-click on bag items no longer do anything, so a right-click always just uses the item.
-- The items you own show inside their groups, one row each. Right-click one for Do Not Sell, Equipment, Take out of group and Properties, or drag it to another group.
+- The items you own show inside their groups, one row each, right under the group and above its subgroups. Right-click one for Equipment, Take out of group and Properties, or drag it to another group.
 - New columns: DNS, Items (that group's own) and a sync mark that turns gray while a change is waiting.
 - The buttons under the groups (+ New group, Ungroup, Add to DNS) and the RT Flags list are gone; the menus do all of that now.
 - Do Not Sell works on any group, at any level. Everything inside is kept, and Confirm & Reload takes TSM's operations off that group so TSM won't post, craft or mail those items either. Turn it off and they come back.
+- DNS now follows the game: an item you can't sell or move (soulbound with no vendor price) is always DNS, and anything else is DNS when its group is. Do Not Sell is set on groups now, not on single items: the item menu's Do Not Sell, the picker's Add to DNS button and `/rts dns` are gone. Items you'd marked DNS by hand move into TSM's `DNS` group on their own, so nothing loses its DNS.
 
 ## 2026-12-03
 

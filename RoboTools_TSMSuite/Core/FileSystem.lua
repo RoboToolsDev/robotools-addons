@@ -11,11 +11,14 @@
 -- Attributes. A group's attribute covers every file and group under it. Do Not Sell (`dns`) on any group, at any
 -- level, makes everything under it DNS (the Verdict keeps it). Our groups and TSM's are 1:1, so every Confirm &
 -- Reload makes TSM's operations match: a DNS group and the ones in it have none (TSM does nothing with their
--- items), and a group that stops being DNS gets back what it had (ADR 0013). The hand-set file attributes
--- are the DNS and Equipment lists (Core.DoNotSell, Core.EquipmentList); the game's own facts about an item
--- (Core.Item.Info) are its hidden Blizzard layer.
+-- items), and a group that stops being DNS gets back what it had (ADR 0013).
+-- Do Not Sell on an item (ADR 0014, Robot 2026-12-06): Blizzard first. An item Blizzard leaves no way out for (it
+-- can't be sold and can't be moved: soulbound, no vendor price) is always DNS (FileSystem.DefaultDNS); any other
+-- item is DNS only when its group is. There's no DNS set by hand on an item: the old DNS list (Core.DoNotSell) is
+-- read only by FileSystem.Upgrade, which moves its items into TSM's DNS group. The hand-set file attribute is the
+-- Equipment list (Core.EquipmentList); the game's own facts about an item (Core.Item.Info) are its Blizzard layer.
 --
--- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide like the DNS list):
+-- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
 --   attrs   = { [group path] = { dns = true } }  group attributes, under the path as shown (a waiting rename takes
 --             them along at once; a Cancel brings them back, TSM.OnWaitingCancelled)
 --   folders = { [path] = true }, files = { [item key] = path }  an earlier build's RoboTools-only folders, read only
@@ -33,6 +36,7 @@ Core.FileSystem = FileSystem
 local NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 local GONE = "That group isn't there any more."
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
+FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
 FileSystem.SEPARATOR = TSM.GROUP_SEPARATOR
 
 local getStore -- fn() -> the saved table above, or nil
@@ -126,7 +130,8 @@ end
 -- it waits for Confirm & Reload) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
--- { isFile = true, itemString, path = its group, name, link, isDNS, synced, children = {} }.
+-- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
+-- children = {} }.
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
@@ -143,6 +148,7 @@ function FileSystem.Tree(withFiles)
         files[folder] = list
         list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
           name = info.name or itemString, link = info.link, isDNS = FileSystem.IsDNS(itemString),
+          dnsFrom = select(2, FileSystem.DNSFrom(itemString)),
           synced = TSM.WaitingMove(itemString) == nil }
       end
     end
@@ -325,14 +331,39 @@ TSM.SetDNSCheck(function(path)
   return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil
 end)
 
--- Whether an item is Do Not Sell: on the DNS list, or in a group (or under one) with Do Not Sell on
+-- An item's default Do Not Sell, Blizzard's answer before any group (ADR 0014): true when the game leaves it no
+-- way out, it can't be sold (no vendor price) and can't be moved (soulbound: bound when picked up or a quest item,
+-- or isBound = this bag slot's copy is bound). Anything Blizzard lets you vendor, mail or post is false. An item the
+-- game hasn't loaded yet is false until it has.
 ---@param itemString string|nil
+---@param isBound boolean|nil
 ---@return boolean
-function FileSystem.IsDNS(itemString)
-  if Core.DoNotSell.IsDNS(itemString) then return true end
+function FileSystem.DefaultDNS(itemString, isBound)
+  if type(itemString) ~= "string" then return false end
+  local info = Item.Info(itemString)
+  if not info or info.sellPrice ~= 0 then return false end
+  return isBound == true or Item.BindsOnPickup(info.bindType)
+end
+
+-- Whether an item is Do Not Sell and why: its Blizzard default first, else its group's (its own or one above it).
+-- Returns isDNS, from = FileSystem.DNS_BLIZZARD, the group path that makes it DNS, or nil.
+---@param itemString string|nil
+---@param isBound boolean|nil
+---@return boolean isDNS, string|nil from
+function FileSystem.DNSFrom(itemString, isBound)
+  if FileSystem.DefaultDNS(itemString, isBound) then return true, FileSystem.DNS_BLIZZARD end
   local store = Store()
   if not store or not next(store.attrs) then return false end
-  return FileSystem.InheritedAttr(FileSystem.FolderOf(itemString), FileSystem.DNS_ATTR) and true or false
+  local _, from = FileSystem.InheritedAttr(FileSystem.FolderOf(itemString), FileSystem.DNS_ATTR)
+  return from ~= nil, from
+end
+
+-- Whether an item is Do Not Sell (FileSystem.DNSFrom without the why)
+---@param itemString string|nil
+---@param isBound boolean|nil
+---@return boolean
+function FileSystem.IsDNS(itemString, isBound)
+  return (FileSystem.DNSFrom(itemString, isBound))
 end
 
 -- ============================================================================
@@ -341,7 +372,7 @@ end
 
 -- Everything the Suite knows about an item, in one record. facts = what only the bag slot knows ({ isBound, inSet,
 -- isQuest, isKey, itemID }), when the caller has a slot; left out, they're false. Returns
--- { key, itemString, folder, grouped, isDNS, dnsFrom (the group that made it DNS, nil = the list or none),
+-- { key, itemString, folder, grouped, isDNS, dnsFrom (FileSystem.DNS_BLIZZARD, the group that made it DNS, or nil),
 -- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info; hidden, readable), verdict }.
 ---@param itemString string
 ---@param facts table|nil
@@ -349,11 +380,10 @@ end
 function FileSystem.Stat(itemString, facts)
   facts = facts or {}
   local folder = FileSystem.FolderOf(itemString)
-  local onList = Core.DoNotSell.IsDNS(itemString)
-  local _, dnsFrom = FileSystem.InheritedAttr(folder, FileSystem.DNS_ATTR)
+  local isDNS, dnsFrom = FileSystem.DNSFrom(itemString, facts.isBound)
   local record = {
     key = Item.Key(itemString), itemString = itemString, folder = folder, grouped = folder ~= nil,
-    isDNS = onList or dnsFrom ~= nil, dnsFrom = not onList and dnsFrom or nil,
+    isDNS = isDNS, dnsFrom = dnsFrom,
     isEquipment = Core.EquipmentList.Has(itemString) or facts.inSet and true or false,
     isBound = facts.isBound and true or false, inSet = facts.inSet and true or false,
     isQuest = facts.isQuest and true or false, isKey = facts.isKey and true or false,
@@ -399,10 +429,34 @@ end
 -- ============================================================================
 
 -- Turns an earlier build's RoboTools-only folders into waiting new groups and their items into waiting moves
--- (Robot 2026-12-06: one kind of group), and gives TSM's top-level DNS group the Do Not Sell attribute once. A
+-- (Robot 2026-12-06: one kind of group), gives TSM's top-level DNS group the Do Not Sell attribute once, and moves
+-- every item on the old hand-set DNS list (Core.DoNotSell, ADR 0014) into that group (made, waiting, when TSM has
+-- none) unless it's DNS already; an item TSM has in a DNS group comes off the old list for good. A
 -- folder TSM has as a group by now (a Confirm & Reload wrote it) is forgotten, and so is an item already in it;
 -- the rest waits again at every login until then (a reload without Confirm & Reload cancels them). Returns how many
 -- groups and item moves wait because of it.
+-- (Upgrade's DNS part) Each item on the old DNS list: off the list once TSM has it in a DNS group, else a waiting
+-- move into TSM's top-level DNS group. Returns how many changes wait because of it.
+local function UpgradeDNSList(store, dnsGroup)
+  local old, queued = Core.DoNotSell, 0
+  if old.Count() == 0 then return 0 end
+  if not TSM.GroupExists(dnsGroup) then
+    if not TSM.AddWaitingGroup(dnsGroup, "") then return 0 end
+    queued = queued + 1
+    store.attrs[dnsGroup] = store.attrs[dnsGroup] or {}
+    store.attrs[dnsGroup][FileSystem.DNS_ATTR] = true
+  end
+  for _, key in ipairs(old.Keys()) do
+    local saved = TSM.CurrentGroup(key)
+    if saved and FileSystem.InheritedAttr(saved, FileSystem.DNS_ATTR) ~= nil then
+      old.Remove(key)
+    elseif TSM.AssignGroup(key, dnsGroup) then
+      queued = queued + 1
+    end
+  end
+  return queued
+end
+
 ---@return integer
 function FileSystem.Upgrade()
   local store = Store()
@@ -436,6 +490,7 @@ function FileSystem.Upgrade()
   end
   store.folders = next(folders) and folders or nil
   store.files = next(files) and files or nil
+  queued = queued + UpgradeDNSList(store, dnsGroup)
   if queued > 0 then Changed() end
   return queued
 end

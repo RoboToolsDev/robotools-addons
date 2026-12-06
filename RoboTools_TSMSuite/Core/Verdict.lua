@@ -55,8 +55,8 @@ end
 -- instead of using what's kept (one item being looked at, where a just-retuned source should show) }.
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
 -- Verdict.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, else the flag's key ("vendor" / "de" / "ah"),
--- isKept, isDNS (kept because it's on the DNS flag's list: the first reason), says = { ah, de, vendor } (what the
--- flags say after the core's rule, whether it's kept or not), flagged = what the flag sources themselves say }.
+-- isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason), says = { ah, de, vendor }
+-- (what the flags say after the core's rule, whether it's kept or not), flagged = what the flag sources say }.
 -- The tables are shared: read them, don't change them.
 ---@param item table
 ---@return { kind: string|nil, why: string|nil, isKept: boolean, isDNS: boolean, says: table, flagged: table }
@@ -66,7 +66,7 @@ function Verdict.For(item)
   -- Keep has reasons, applied before any flag, in this order: the DNS flag, equipment (a set, or marked by hand),
   -- a key, a quest item (a key that the game also flags as a quest item says Key: UAT 1m, Gyromast's Key). The
   -- flags never change.
-  local isDNS = Core.FileSystem.IsDNS(itemString) -- (on the DNS list, or in a folder with Do Not Sell on)
+  local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (Blizzard's default, else its group's: ADR 0014)
   local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
   local keepWhy = (isDNS and Verdict.WHY_DNS) or (isEquipment and Verdict.WHY_EQUIPMENT)
     or (item.isKey and Verdict.WHY_KEY) or (item.isQuest and Verdict.WHY_QUEST) or nil
