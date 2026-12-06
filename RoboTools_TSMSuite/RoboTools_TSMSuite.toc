@@ -24,6 +24,7 @@ Core\Catalog.lua
 Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
+Core\FileSystem.lua
 Core\Verdict.lua
 Core\Theme.lua
 Core\UI.lua

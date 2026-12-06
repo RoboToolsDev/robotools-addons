@@ -373,12 +373,15 @@ function TSM.FormatGroup(path)
   return table.concat(TSM.GroupLevels(path), " > ")
 end
 
--- { name, path, children = { ... } } nodes for every group, a-z at every level
+-- { name, path, children = { ... } } nodes for every group, a-z at every level. paths = the paths to build it
+-- from (the Suite's folders, Core.FS.FolderPaths); left out, TSM's groups.
+---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
-function TSM.GroupTree()
+function TSM.GroupTree(paths)
   local root, byPath = { children = {} }, {}
-  local paths = {}
-  for _, path in ipairs(TSM.GroupPaths()) do
+  local given = paths or TSM.GroupPaths()
+  paths = {}
+  for _, path in ipairs(given) do
     if type(path) == "string" and not byPath[path] then
       paths[#paths + 1] = path
       byPath[path] = false

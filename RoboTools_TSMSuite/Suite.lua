@@ -62,6 +62,9 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
+--   global.fileSystem = the Suite's file system (Core/FileSystem.lua says what it holds: the RT folders, the items
+--     in them, the folders' attributes). The core makes its tables as it needs them. A new key with a default: no
+--     schema bump.
 --   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
@@ -105,7 +108,8 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, debug = false, devTooltip = false },
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {},
+      debug = false, devTooltip = false },
     profile = {},
   },
 })
@@ -119,6 +123,8 @@ Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
 -- ...and the waiting group moves (Core/TSM/Moves.lua), tied to the TSM profile they were made in
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
+-- ...and the Suite's file system (Core/FileSystem.lua): the RT folders, the items in them, the folders' attributes
+Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 

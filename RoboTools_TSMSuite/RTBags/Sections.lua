@@ -249,13 +249,13 @@ end
 -- its groups then). Returns whether anything changed.
 function M.GroupsChanged()
   local paths = {}
-  for _, path in ipairs(TSM.GroupPaths()) do
+  for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- (every folder: TSM groups and RT folders)
     if type(path) == "string" then paths[#paths + 1] = path end
   end
   table.sort(paths)
   local signature = table.concat(paths, "\n")
   if signature == groupsSignature then return false end
-  groupsSignature, groupTree = signature, TSM.GroupTree()
+  groupsSignature, groupTree = signature, Core.FileSystem.Tree()
   M.Rebuild()
   return true
 end
@@ -282,7 +282,7 @@ function M.SetGroupBranchShown(path, on)
   on = on and true or false
   SaveGroupShown(path, on)
   local parent = { path = path }
-  for _, other in ipairs(TSM.GroupPaths()) do
+  for _, other in ipairs(Core.FileSystem.FolderPaths()) do
     if type(other) == "string" and other ~= path and TSM.GroupContains(parent, other) then
       SaveGroupShown(other, on)
     end

@@ -372,11 +372,12 @@ function M.CategoryShown()
   return M.db.global.showCategory ~= false
 end
 
--- The Group line's text: the item's TSM group ("Sell > Mats", the DNS group too), or "Ungrouped" when it's in none
+-- The Group line's text: the item's folder ("Sell > Mats": a TSM group, the DNS group too, or an RT folder), or
+-- "Ungrouped" when it's in none
 ---@param itemString string
 ---@return string
 function M.GroupText(itemString)
-  local path = TSM.GroupPath(itemString)
+  local path = Core.FileSystem.FolderOf(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 

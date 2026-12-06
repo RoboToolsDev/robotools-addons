@@ -30,7 +30,7 @@ end
 -- False, "dnm", group if the item is in a Do Not Mail group (or a subgroup of one);
 -- false, "ungrouped" if it's in no group while "Skip ungrouped items" is on.
 local function PassesGroupRules(itemString, profile)
-  local path = TSM.GroupPath(itemString)
+  local path = Core.FileSystem.FolderOf(itemString) -- (an RT folder or a TSM group)
   if not path then
     if profile.skipUngrouped then return false, "ungrouped" end
     return true
