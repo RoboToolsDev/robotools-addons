@@ -11,7 +11,7 @@
 -- hears about every waiting move); after the reload one chat line confirms what TSM picked up.
 -- The waiting moves themselves live in the core (Core/TSM/Moves.lua: the store, the backup before the first
 -- move, the TSM profile each batch belongs to, writing, cancelling). This file is the module's thin callers over
--- it, plus the chat lines. Only Confirm & Reload keeps the waiting moves (Robot 2026-12-06, ADR 0008): a plain
+-- it, plus the chat lines. Only Confirm & Reload keeps the waiting moves (Robot 2026-12-06, ADR 0011): a plain
 -- /reload, a logout or a quit cancels them (the DNS mirror moves stay) and the next login says how many.
 -- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
