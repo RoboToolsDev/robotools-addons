@@ -51,27 +51,38 @@ function TSM.OnItemGroupChanged(fn)
   groupListeners[#groupListeners + 1] = fn
 end
 
--- Group moves TSM hasn't loaded yet (a group dragged into another in the RT Group Picker's sidebar), oldest first:
--- { { from = "Sell", to = "DNS`Sell" }, ... }. TSM still has the old paths until it reloads; inside the Suite
--- every path TSM gives is shown under its new name right away (TSM.GroupPath, TSM.GroupPaths).
+-- Group moves TSM hasn't loaded yet (a group dragged into another in the RT Group Picker's sidebar, renamed or
+-- deleted), oldest first: { { from = "Sell", to = "DNS`Sell" }, { from = "Old", to = false }, ... } (to = false: the
+-- group is deleted). TSM still has the old paths until it reloads; inside the Suite every path TSM gives is shown
+-- under its new name right away (TSM.GroupPath, TSM.GroupPaths), and a deleted group is gone.
 local waitingMoves = {}
 
--- Where a group's path goes when the group `from` is moved to `to`: the group itself, and every group under it,
--- take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). Any other path is as it was.
----@param path string|nil
----@param from string
----@param to string
----@return string|nil
-function TSM.MovePath(path, from, to)
-  if type(path) ~= "string" or from == "" then return path end
-  if path == from or path:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return to .. path:sub(#from + 1) end
-  return path
+-- Whether `path` is the group `group` or one inside it
+local function IsUnder(path, group)
+  return type(path) == "string" and (path == group or path:sub(1, #group + 1) == group .. TSM.GROUP_SEPARATOR)
 end
 
--- A path after the moves in a list, from the one after `after` on (0 = all of them): what a path made before
--- those moves is called now
+-- Where an ITEM's group path goes when the group `from` is moved to `to`: the group itself, and every group under
+-- it, take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). to = false: `from` is
+-- deleted, and an item in it or in a group under it goes up to the group above `from` (nil: out of every group),
+-- the way TSM's own Groups page deletes a group. Any other path is as it was.
 ---@param path string|nil
----@param moves { from: string, to: string }[]
+---@param from string
+---@param to string|false
+---@return string|nil
+function TSM.MovePath(path, from, to)
+  if type(path) ~= "string" or from == "" or not IsUnder(path, from) then return path end
+  if to == false then
+    local parent = TSM.ParentGroup(from)
+    return parent ~= "" and parent or nil
+  end
+  return to .. path:sub(#from + 1)
+end
+
+-- An item's group path after the moves in a list, from the one after `after` on (0 = all of them): what a path
+-- made before those moves is called now
+---@param path string|nil
+---@param moves { from: string, to: string|false }[]
 ---@param after number|nil
 ---@return string|nil
 function TSM.MovedPath(path, moves, after)
@@ -79,9 +90,38 @@ function TSM.MovedPath(path, moves, after)
   return path
 end
 
+-- A GROUP's path after the moves in a list (from the one after `after` on): like TSM.MovedPath, but a group that a
+-- delete covers is gone (nil), not moved up
+---@param path string|nil
+---@param moves { from: string, to: string|false }[]
+---@param after number|nil
+---@return string|nil
+function TSM.MovedGroupPath(path, moves, after)
+  for index = (after or 0) + 1, #moves do
+    local move = moves[index]
+    if move.to == false and IsUnder(path, move.from) then return nil end
+    path = TSM.MovePath(path, move.from, move.to)
+  end
+  return path
+end
+
+-- A group's path as it was before the moves in a list (the first `upTo` of them; all when left out), last move
+-- first: the moves taken back (a Cancel). A delete takes nothing back: the group kept its path.
+---@param path string|nil
+---@param moves { from: string, to: string|false }[]
+---@param upTo number|nil
+---@return string|nil
+function TSM.UnmovedPath(path, moves, upTo)
+  for index = math.min(upTo or #moves, #moves), 1, -1 do
+    local move = moves[index]
+    if move.to and IsUnder(path, move.to) then path = move.from .. path:sub(#move.to + 1) end
+  end
+  return path
+end
+
 -- Hands over the waiting group moves (all of them, each time they change), then tells whoever asked to hear
 -- about group changes
----@param moves { from: string, to: string }[]
+---@param moves { from: string, to: string|false }[]
 function TSM.SetWaitingGroupMoves(moves)
   waitingMoves = {}
   for index, move in ipairs(moves) do waitingMoves[index] = { from = move.from, to = move.to } end
@@ -123,8 +163,8 @@ function TSM.SetWaitingGroupPaths(paths)
   for _, listener in ipairs(groupListeners) do listener() end
 end
 
--- Every TSM group's path, the ones waiting to be made included, and the ones a waiting move moved under their new
--- paths
+-- Every TSM group's path, the ones waiting to be made included, the ones a waiting move moved under their new
+-- paths, and none a waiting delete took away
 ---@return string[]
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
@@ -132,7 +172,7 @@ function TSM.GroupPaths()
   if #waitingMoves == 0 and #waitingPaths == 0 or not OverlayOn() then return paths end
   if #waitingMoves > 0 then
     local moved = {}
-    for index, path in ipairs(paths) do moved[index] = TSM.MovedPath(path, waitingMoves) end
+    for _, path in ipairs(paths) do moved[#moved + 1] = TSM.MovedGroupPath(path, waitingMoves) end
     paths = moved
   end
   if #waitingPaths == 0 then return paths end
@@ -325,6 +365,57 @@ function TSM.MoveGroup(from, to, keepItems, profile)
           names[#names + 1] = operationName
         end
       end
+    end
+  end
+  return true
+end
+
+-- Deletes a TSM group and every group under it the way TSM's own Groups page does: their items go up to the group
+-- above it (out of every group for a top-level one), their operations go with them. TSM shows it after a reload.
+-- keepItems = { [item key] = true }: items put somewhere after the delete was asked for, left as they are.
+-- profile = the TSM profile (the active one when left out). true, or false + why (in plain words)
+---@param path string
+---@param keepItems table<string, boolean>|nil
+---@param profile string|nil
+---@return boolean ok, string|nil why
+function TSM.DeleteGroup(path, keepItems, profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return false, why end
+  local items, whyItems = TSM.ProfileTable("groupItems", profile)
+  if not items then return false, whyItems end
+  if type(path) ~= "string" or path == "" or type(groups[path]) ~= "table" then
+    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(path)))
+  end
+  for groupPath in pairs(groups) do
+    if IsUnder(groupPath, path) then groups[groupPath] = nil end
+  end
+  for key, itemPath in pairs(items) do
+    if IsUnder(itemPath, path) and not (keepItems and keepItems[key]) then
+      items[key] = TSM.MovePath(itemPath, path, false)
+    end
+  end
+  return true
+end
+
+-- The kinds of TSM operations a group can have (TSM's modules that take operations)
+TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
+
+-- Takes every operation off a TSM group and every group under it: each kind is set for the group itself with no
+-- operations (override), so TSM does nothing with their items (no posting, crafting, mailing...; a Do Not Sell
+-- group, ADR 0013). TSM shows it after a reload. true, or false + why (in plain words)
+---@param path string
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return boolean ok, string|nil why
+function TSM.ClearGroupOperations(path, profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return false, why end
+  if type(path) ~= "string" or path == "" or type(groups[path]) ~= "table" then
+    return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(path)))
+  end
+  for groupPath, operations in pairs(groups) do
+    if IsUnder(groupPath, path) and type(operations) == "table" then
+      for typeName in pairs(operations) do operations[typeName] = { override = true } end
+      for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
     end
   end
   return true

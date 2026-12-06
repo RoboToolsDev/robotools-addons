@@ -43,6 +43,33 @@ function Item.Key(item)
   return petID and ("p:" .. petID) or nil
 end
 
+-- What the game says about an item (its Blizzard attributes, the file system's hidden layer, ADR 0012): { name,
+-- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
+-- bindType, expansionID }, or nil when it isn't an item or the game hasn't loaded it yet (the name and the rest come
+-- once it has; the class and where it's worn come at once).
+---@param item string|nil an item string or a link
+---@return table|nil
+function Item.Info(item)
+  local key = Item.Key(item)
+  local itemID = key and tonumber(key:match("^i:(%d+)"))
+  if not itemID then return nil end
+  local info = {}
+  if GetItemInfo then
+    local name, _, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, _, sellPrice,
+      classID, subclassID, bindType, expansionID = GetItemInfo(itemID)
+    info = { name = name, quality = quality, itemLevel = itemLevel, requiredLevel = requiredLevel,
+      itemType = itemType, itemSubType = itemSubType, stackSize = stackSize, equipLoc = equipLoc,
+      sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType,
+      expansionID = expansionID }
+  end
+  if info.classID == nil and C_Item and C_Item.GetItemInfoInstant then
+    -- (the 4th return is where it's worn, the 6th and 7th its class and subclass)
+    local _, _, _, equipLoc, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
+    info.equipLoc, info.classID, info.subclassID = equipLoc, classID, subclassID
+  end
+  return next(info) and info or nil
+end
+
 -- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
 ---@param copper number
 ---@return string

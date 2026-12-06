@@ -1,8 +1,9 @@
--- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your folders beside RT Bags, like a
--- file browser (Robot 2026-12-06): drag an item from the bags onto a folder to move it, drag a folder onto another,
--- right-click a folder for New folder / Rename / Delete / Do Not Sell. The folders are the core's file system
--- (Core/FileSystem.lua: RT folders and TSM groups). No click on a bag item does anything of ours any more (the
--- Alt+right-click and Ctrl+Alt+right-click hooks are gone): a right-click in the bags only uses the item.
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your groups beside RT Bags, like a
+-- file browser (Robot 2026-12-06): drag an item from the bags onto a group to move it, drag a group onto another,
+-- right-click a group for New group / Rename / Delete / Do Not Sell. The groups are the core's file system
+-- (Core/FileSystem.lua: TSM's groups, every change waiting for Confirm & Reload). No click on a bag item does
+-- anything of ours any more (the Alt+right-click and Ctrl+Alt+right-click hooks are gone): a right-click in the
+-- bags only uses the item.
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -186,10 +187,9 @@ M.StoredKey = TSM.StoredItemKey
 -- The key a new (ungrouped) item gets, the way TSM's Groups page adds items (the core knows the rule)
 M.NewKey = TSM.NewItemKey
 
--- The item's folder right now: its RT folder, else its TSM group (moves TSM hasn't loaded yet count: they're in
--- the same table)
+-- The item's group right now (moves TSM hasn't loaded yet count: they're in the same table)
 function M.CurrentGroup(itemString)
-  return Core.FileSystem.RTFolderOf(itemString) or TSM.CurrentGroup(itemString)
+  return TSM.CurrentGroup(itemString)
 end
 
 -- "Sell > Mats" from "Sell`Mats"
@@ -198,12 +198,11 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
--- The line under an item that says where it is: "TSM group: Sell > Mats" (or "Folder: Herbs" for an RT folder),
--- plus "in an equipment set" for an item in one of your equipment sets (it counts as Equipment everywhere in the
--- Suite, grouped or not) and "DNS" for a Do Not Sell one (on the DNS list, or in a Do Not Sell folder)
+-- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an item
+-- in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS" for a
+-- Do Not Sell one (on the DNS list, or in a Do Not Sell group)
 function M.GroupLine(itemString, path)
-  local isRT = path ~= nil and Core.FileSystem.IsRTFolder(path) and not Core.FileSystem.IsTSMFolder(path)
-  local line = (isRT and "Folder: " or "TSM group: ") .. M.FormatPath(path)
+  local line = "TSM group: " .. M.FormatPath(path)
   local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
   if itemID and Core.Item.IsInEquipmentSet(tonumber(itemID)) then line = line .. ", in an equipment set" end
   if Core.FileSystem.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
@@ -289,17 +288,16 @@ function M.TakeOut(itemString, link)
 end
 
 -- ============================================================================
--- Folders (the core's file system, Core/FileSystem.lua): the sidebar's right-click menu and its drags. Each says
--- why in chat when it can't, and returns what the core returned.
+-- Groups (the core's file system, Core/FileSystem.lua): the sidebar's right-click menu and its drags. Each waits
+-- for Confirm & Reload, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The folder tree the sidebar shows: RT folders and TSM groups together
+-- The group tree the sidebar shows
 M.FolderTree = Core.FileSystem.Tree
 
--- Makes a folder inside `parent` ("" = the top level): an RT folder, or a TSM group when inTSM (it waits for the
--- reload). Returns its path, or nil.
-function M.NewFolder(name, parent, inTSM)
-  local path, why = Core.FileSystem.NewFolder(name, parent, inTSM)
+-- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.
+function M.NewFolder(name, parent)
+  local path, why = Core.FileSystem.NewFolder(name, parent)
   if not path then M:Print(why) end
   return path
 end
@@ -323,27 +321,29 @@ function M.CheckMoveFolder(path, toParent)
   return (Core.FileSystem.CheckMoveFolder(path, toParent))
 end
 
--- Deletes an RT folder (its items go up). Returns true when it did.
+-- Deletes a group and the groups in it (their items go up a level), waiting for the reload. Returns true when it did.
 function M.DeleteFolder(path)
   local deleted, why = Core.FileSystem.DeleteFolder(path)
   if not deleted then M:Print(why) end
   return deleted
 end
 
--- Whether a folder is Do Not Sell (its own setting: a folder inside one is covered too, FileSystem.InheritedAttr)
+-- Whether a group is Do Not Sell (its own setting: a group inside one is covered too, FileSystem.InheritedAttr)
 function M.IsFolderDNS(path)
-  return Core.FileSystem.FolderAttr(path, "dns") == true
+  return Core.FileSystem.FolderAttr(path, Core.FileSystem.DNS_ATTR) == true
 end
 
--- Turns Do Not Sell on or off for a folder: everything in it (and in the folders under it) is kept. Says so.
+-- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
+-- operations come off it at Confirm & Reload. Says so.
 function M.SetFolderDNS(path, on)
-  local done, why = Core.FileSystem.SetFolderAttr(path, "dns", on and true or nil)
+  local done, why = Core.FileSystem.SetFolderAttr(path, Core.FileSystem.DNS_ATTR, on and true or nil)
   if not done then
     M:Print(why)
     return false
   end
   M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
-    on and "everything in it is kept (never sold, mailed or disenchanted)" or "its items follow their own flags again"))
+    on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
+      or "its items follow their own flags again (operations TSM already took off stay off: add them in TSM)"))
   return true
 end
 
@@ -395,6 +395,12 @@ function M:OnEnable()
   -- what it picked up.
   if TSM.StartMoves() then
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
+  end
+  -- An earlier build's RoboTools-only folders become waiting new groups (one kind of group, Robot 2026-12-06)
+  local upgraded = Core.FileSystem.Upgrade()
+  if upgraded > 0 then
+    M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Confirm & Reload writes them into TSM."):format(
+      upgraded, upgraded == 1 and "change is" or "changes are"))
   end
   M.EnableDNS()
   M.EnableUI()

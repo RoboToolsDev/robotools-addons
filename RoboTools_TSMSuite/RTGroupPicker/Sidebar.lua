@@ -84,28 +84,20 @@ local function NewGroupParent()
   return (picked and Core.FileSystem.Exists(picked)) and picked or ""
 end
 
--- Asks for a new folder's name and makes it inside `parent` ("" = the top level): an RT folder, or a TSM group when
--- inTSM. Says where it goes.
-local function AskNewFolder(parent, inTSM)
-  local kind = inTSM and "TSM group" or "folder"
-  local title = parent == "" and ("New %s at the top level"):format(kind)
-    or ("New %s inside %s"):format(kind, M.FormatPath(parent))
-  AskText(title, "", function(name) M.CreateNewGroup(name, parent, inTSM) end)
+-- Asks for a new group's name and makes it inside `parent` ("" = the top level). Says where it goes.
+local function AskNewFolder(parent)
+  local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
+  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
 end
 
--- The "new" entries for a place ("" = the top level): a folder always, a TSM group where one can go (the top
--- level, or inside a TSM group)
+-- The "new" entry for a place ("" = the top level)
 local function NewEntries(parent)
-  local entries = { { label = "New folder", onPick = function() AskNewFolder(parent, false) end } }
-  if parent == "" or Core.FileSystem.IsTSMFolder(parent) then
-    entries[#entries + 1] = { label = "New TSM group", onPick = function() AskNewFolder(parent, true) end }
-  end
-  return entries
+  return { { label = "New group", onPick = function() AskNewFolder(parent) end } }
 end
 
--- "+ New folder": the same choice as the right-click menu, for the folder picked (or the item's)
+-- "+ New group": asks for the name of a group inside the one picked (or the item's)
 local function AskNewGroupName()
-  UI.OpenMenu(panel.newGroup, NewEntries(NewGroupParent()), M, "making a new folder")
+  AskNewFolder(NewGroupParent())
 end
 
 -- The title strip (the item it's working on, with its icon, or the sidebar's name) and the note under the search
@@ -266,8 +258,8 @@ end
 -- "+ New group": makes a group inside `parent` (the top level when left out; it waits for the reload, like a move) and,
 -- when the sidebar is on an item, puts that item in it. Its eye is on, so it shows in the bags wherever it is.
 -- Says why in chat when the name won't do. Returns the new group's path, or nil.
-function M.CreateNewGroup(name, parent, inTSM)
-  local path = M.NewFolder(name, parent, inTSM) -- (says why in chat when it can't)
+function M.CreateNewGroup(name, parent)
+  local path = M.NewFolder(name, parent) -- (says why in chat when it can't)
   if not path then return nil end
   local toggle = UI.groupToggle
   if toggle then
@@ -314,20 +306,17 @@ local function AskRename(path)
   end)
 end
 
--- A folder's right-click menu: new folders inside it, Rename, Delete (an RT folder), Do Not Sell on or off (the
--- tree adds Show / Hide in bags and Open in TSM Groups)
+-- A group's right-click menu: a new group inside it, Rename, Delete, Do Not Sell on or off (the tree adds Show /
+-- Hide in bags and Open in TSM Groups)
 local function FolderMenu(path)
   local entries = {}
   for _, entry in ipairs(NewEntries(path)) do
     entries[#entries + 1] = { label = entry.label .. " inside", onPick = entry.onPick }
   end
   entries[#entries + 1] = { label = "Rename", onPick = function() AskRename(path) end }
-  local isRTOnly = Core.FileSystem.IsRTFolder(path) and not Core.FileSystem.IsTSMFolder(path)
-  if isRTOnly then
-    entries[#entries + 1] = { label = "Delete", onPick = function()
-      UI.ShowConfirm(DELETE_CONFIRM_NAME, M.FormatPath(path), nil, path)
-    end }
-  end
+  entries[#entries + 1] = { label = "Delete", onPick = function()
+    UI.ShowConfirm(DELETE_CONFIRM_NAME, M.FormatPath(path), nil, path)
+  end }
   local isDNS = M.IsFolderDNS(path)
   entries[#entries + 1] = { label = isDNS and "Remove Do Not Sell" or "Do Not Sell", onPick = function()
     if M.SetFolderDNS(path, not isDNS) then
@@ -416,14 +405,14 @@ local function CreatePanel()
   -- Under the tree: + New group on a row of its own, then Ungroup and Add to DNS / Remove from DNS side by side
   local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2
   panel.newGroup = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
-  panel.newGroup:SetText("+ New folder")
-  panel.newGroup:SetScript("OnClick", Core.Guard(M, "choosing a new folder", AskNewGroupName))
-  UI.AddTip(panel.newGroup, "+ New folder", "Makes a folder inside the one you clicked in the list (or the item's " ..
-    "own), else at the top level: an RT folder (RoboTools only, saved at once) or a TSM group (TSM gets it at the " ..
-    "next Confirm & Reload). Type Food > Fish for a folder inside a folder. With an item picked, it goes in. " ..
-    "Right-click a folder, or the empty room under them, for the same.", M)
-  -- (asked before an RT folder is deleted from its menu: its items go up a level)
-  UI.Confirm(DELETE_CONFIRM_NAME, "Delete the folder %s? The folders in it go too; their items move up a level.",
+  panel.newGroup:SetText("+ New group")
+  panel.newGroup:SetScript("OnClick", Core.Guard(M, "making a new group", AskNewGroupName))
+  UI.AddTip(panel.newGroup, "+ New group", "Makes a group inside the one you clicked in the list (or the item's " ..
+    "own), else at the top level. TSM gets it at the next Confirm & Reload. Type Food > Fish for a group inside a " ..
+    "group. With an item picked, it goes in. Right-click a group, or the empty room under them, for the same.", M)
+  -- (asked before a group is deleted from its menu: its items go up a level)
+  UI.Confirm(DELETE_CONFIRM_NAME, "Delete the group %s? The groups in it go too; their items move up a level. " ..
+    "TSM gets it at Confirm & Reload.",
     function(_, path)
       if M.DeleteFolder(path) then
         if panel.selected and Core.FileSystem.IsUnder(panel.selected, path) then panel.selected = nil end

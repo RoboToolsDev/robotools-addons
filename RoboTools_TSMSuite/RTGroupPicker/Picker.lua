@@ -28,9 +28,10 @@ local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap bet
 -- how long one fade takes
 local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
--- "2 TSM group moves waiting" ("changes" once a new group, or a group move, is among them)
+-- "2 TSM group moves waiting" ("changes" once anything but item moves is among them: a new group, a group move,
+-- rename or delete, a Do Not Sell group's operations)
 local function WaitingText(count)
-  local what = (M.NewGroupCount() > 0 or M.GroupMoveCount() > 0) and "change" or "move"
+  local what = M.PendingCount() < count and "change" or "move"
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 

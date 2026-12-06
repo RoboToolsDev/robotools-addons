@@ -1,0 +1,212 @@
+-- RoboToolsCore, back end: the waiting group moves, second part (Core/TSM/Moves.lua is the first: the batch, its
+-- reads and the changes). This part writes the batch into TSM, takes it back (Cancel, and the reload or logout that
+-- came without Confirm & Reload) and picks up at login what the last session left. Nothing in here prints: a call
+-- that can't do it returns why (the module that asked says it in chat).
+
+local _, ns = ...
+local Core = ns.Core
+local TSM = Core.TSM
+local Store, Changed, WaitingTotal = TSM.parts.Moves.Store, TSM.parts.Moves.Changed, TSM.parts.Moves.WaitingTotal
+
+local cancelListeners = {} -- called with the cancelled group moves' path mapper (TSM.OnWaitingCancelled)
+local toVerify -- { moves = { [key] = move }, profile } from the last session, until VerifyMoves says what TSM kept
+local started = false -- StartMoves ran this session
+local cancelledLast = 0 -- from the last session: how many waiting changes its reload or logout cancelled
+
+-- fn(unmove) runs when waiting group moves are cancelled: unmove(path) gives the path a group shown now had before
+-- them (the core's file system takes its group attributes back with it)
+---@param fn fun(unmove: fun(path: string): string)
+function TSM.OnWaitingCancelled(fn)
+  cancelListeners[#cancelListeners + 1] = fn
+end
+
+-- ============================================================================
+-- Writing the waiting changes, and taking them back
+-- ============================================================================
+
+-- Writes what's waiting into TSM's saved groups of the batch's profile (the reload or logout is under way: TSM
+-- loads them next), in the order it happened: the groups made when there were no moves yet, the first move (or
+-- delete), the groups made after it, the next move... An item put in a group after a move already has its new path,
+-- so that move leaves it. Last, the Do Not Sell groups lose their operations. A change that doesn't fit is skipped
+-- and returned as a plain-words line; the rest goes on. The moves written are kept for Undo. (Items were written
+-- the moment they were moved: nothing to do for them.)
+---@return string[] problems
+function TSM.WriteGroupChanges()
+  local store = Store()
+  local problems = {}
+  if not store then return problems end
+  local profile = store.profile or TSM.Profile()
+  local moves, written, wroteUndo, wroteDelete = store.groupMoves, {}, false, false
+  local function WriteNewGroupsMadeAt(rev)
+    local paths = {}
+    for path, madeAt in pairs(store.newGroups) do
+      if (tonumber(madeAt) or 0) == rev then paths[#paths + 1] = path end
+    end
+    table.sort(paths)
+    for _, path in ipairs(paths) do
+      local ok, why = TSM.CreateGroup(path, { profile = profile })
+      if not ok then
+        problems[#problems + 1] = ("Couldn't make the group %s: %s"):format(TSM.FormatGroup(path), tostring(why))
+      end
+    end
+  end
+  WriteNewGroupsMadeAt(0)
+  for index, move in ipairs(moves) do
+    local newerThanMove = {}
+    for key, itemMove in pairs(store.pending) do
+      if (itemMove.rev or 0) >= index then newerThanMove[key] = true end
+    end
+    if move.to == false then
+      local ok, why = TSM.DeleteGroup(move.from, newerThanMove, profile)
+      if ok then
+        wroteDelete = true
+      else
+        problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(TSM.FormatGroup(move.from),
+          tostring(why))
+      end
+    else
+      local ok, why = TSM.MoveGroup(move.from, move.to, newerThanMove, profile)
+      if ok then
+        if move.undo then wroteUndo = true else written[#written + 1] = { from = move.from, to = move.to } end
+      else
+        problems[#problems + 1] = ("Couldn't move the group %s: %s"):format(TSM.FormatGroup(move.from),
+          tostring(why))
+      end
+    end
+    WriteNewGroupsMadeAt(index)
+  end
+  if #moves > 0 then
+    -- (moves can't be undone past a delete: the backup has the deleted groups)
+    store.lastMoves = (wroteUndo or wroteDelete) and {} or written
+    store.lastProfile = profile
+  end
+  -- Last, the groups whose operations go, under the paths every move gave them (one deleted since is skipped)
+  local groups = TSM.ProfileTable("groups", profile)
+  for path, rev in pairs(store.noOperations) do
+    local finalPath = TSM.MovedGroupPath(path, moves, tonumber(rev) or 0)
+    if finalPath and groups and groups[finalPath] then
+      local ok, why = TSM.ClearGroupOperations(finalPath, profile)
+      if not ok then
+        problems[#problems + 1] = ("Couldn't take the operations off %s: %s"):format(TSM.FormatGroup(finalPath),
+          tostring(why))
+      end
+    end
+  end
+  return problems
+end
+
+-- Undoes every waiting change: each item goes back to the group it was in before (or out of groups if it wasn't
+-- in one), in the profile the batch was made in, whichever profile TSM is on now. TSM hasn't loaded them yet, so
+-- no reload is needed. An item moved again inside /tsm since is left as /tsm has it. keep = fn(key, move) that
+-- says an item move stays waiting (the DNS mirror: cancelling would leave TSM free to post a DNS item); with keep
+-- given, the groups whose operations wait to go (Do Not Sell groups) stay waiting too, for the same reason. Returns
+-- how many item moves were undone.
+---@param keep fun(key: string, move: table): boolean|nil
+---@return integer
+function TSM.CancelWaiting(keep)
+  local store = Store()
+  if not store then return 0 end
+  local items = TSM.ProfileTable("groupItems", store.profile)
+  local undone, kept = 0, {}
+  for key, move in pairs(items and store.pending or {}) do
+    if keep and keep(key, move) then
+      move.rev = 0 -- (the group moves are cleared below, so it names its group as TSM has it)
+      kept[key] = move
+    elseif (items[key] or false) == move.to then
+      items[key] = move.from or nil
+      undone = undone + 1
+    end
+  end
+  store.pending = kept
+  -- (kept operations-off name their group as TSM has it; one on a new group that's gone now goes too)
+  local moves, keptOff = store.groupMoves, {}
+  local groups = keep and TSM.ProfileTable("groups", store.profile)
+  for path, rev in pairs(groups and store.noOperations or {}) do
+    local tsmPath = TSM.UnmovedPath(path, moves, tonumber(rev) or 0)
+    if groups[tsmPath] then keptOff[tsmPath] = 0 end
+  end
+  store.noOperations = keptOff
+  store.newGroups = {} -- (never written to TSM yet: they're just gone)
+  store.groupMoves = {} -- (the same: TSM never heard of them)
+  Changed()
+  if #moves > 0 then
+    local function Unmove(path) return TSM.UnmovedPath(path, moves) end
+    for _, listener in ipairs(cancelListeners) do
+      Core.SafeCall("TSM groups", "taking your groups back with the cancelled moves", listener, Unmove)
+    end
+  end
+  return undone
+end
+
+-- ============================================================================
+-- Login: what the last session left
+-- ============================================================================
+
+-- At login the moves of the last session are TSM's (it loads them as it starts): nothing waits any more, and
+-- the item moves are kept to be checked once, VerifyMoves. The new groups, group moves, deletes and operations-off
+-- are gone (written as the last session ended; the Undo offer stays). Safe to call more than once: only the first
+-- call does it. Returns whether item moves are waiting to be checked.
+---@return boolean
+function TSM.StartMoves()
+  if started then return toVerify ~= nil end
+  started = true
+  local store = Store()
+  if not store then return false end
+  local groupMoves = store.groupMoves
+  local pending, profile = store.pending, store.profile
+  store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
+  store.noOperations = {} -- (written as the last session ended, like the group moves)
+  cancelledLast, store.cancelledOnExit = tonumber(store.cancelledOnExit) or 0, nil
+  if next(pending) then
+    -- (a group a group move renamed is in the group it was moved to now)
+    for _, move in pairs(pending) do move.to = TSM.MovedPath(move.to, groupMoves, move.rev or 0) end
+    toVerify = { moves = pending, profile = profile }
+  end
+  Changed()
+  return toVerify ~= nil or cancelledLast > 0 -- (either one has a line to say after login)
+end
+
+-- The reload or logout is under way and Confirm & Reload wasn't clicked: every waiting change is cancelled (keep =
+-- TSM.CancelWaiting's, the DNS mirror stays) and the count is saved for the next login's one line. Call it from
+-- PLAYER_LOGOUT, before the changes are written. Returns how many changes were cancelled.
+---@param keep fun(key: string, move: table): boolean|nil
+---@return integer
+function TSM.CancelWaitingOnExit(keep)
+  local store = Store()
+  if not store then return 0 end
+  local before = WaitingTotal(store)
+  TSM.CancelWaiting(keep)
+  local cancelled = before - WaitingTotal(store)
+  if cancelled > 0 then store.cancelledOnExit = cancelled end
+  return cancelled
+end
+
+-- How many changes the last session's reload or logout cancelled (0 = none); said once, then forgotten
+---@return integer
+function TSM.TakeCancelledOnExit()
+  local count = cancelledLast
+  cancelledLast = 0
+  return count
+end
+
+-- After the reload: what TSM picked up of the last session's item moves. Returns how many it kept and the links
+-- (or item strings) of the ones it didn't, or nothing when there was nothing to check (or TSM is on another profile
+-- than the one the moves were made in, where its groups can't say).
+---@return integer|nil kept, string[]|nil dropped
+function TSM.VerifyMoves()
+  local check = toVerify
+  toVerify = nil
+  if not check or not next(check.moves) then return nil end
+  if check.profile and check.profile ~= TSM.Profile() then return nil end
+  local kept, dropped = 0, {}
+  for key, move in pairs(check.moves) do
+    local groupNow = TSM.GroupPath(key)
+    if (groupNow or false) == move.to then
+      kept = kept + 1
+    else
+      dropped[#dropped + 1] = move.link or key
+    end
+  end
+  table.sort(dropped)
+  return kept, dropped
+end
