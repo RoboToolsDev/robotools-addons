@@ -1,6 +1,6 @@
--- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker (Alt+right-click
--- an item) and the sidebar docked beside RT Bags (your groups, drag an item onto one). Everything it shows and
--- changes goes through RTGroupPicker.lua (the module's logic); these files never touch TSM.
+-- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker popup (M.OpenPicker:
+-- no bag click opens it any more) and the sidebar docked beside RT Bags (your folders, drag an item onto one).
+-- Everything it shows and changes goes through RTGroupPicker.lua (the module's logic); these files never touch TSM.
 -- Files, in load order: Picker.lua (this: the waiting-moves bar, the picker popup), Sidebar.lua (the sidebar, and
 -- the start-up). (The hover box that showed an item's group over Ctrl+Alt was replaced by the core's RT Dev Tooltip,
 -- Core/UI/DevTooltip.lua.)

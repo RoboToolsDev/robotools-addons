@@ -60,12 +60,6 @@ Config.KEEP_REASON_TEXT = {
   key = { name = "Key", text = "Kept: never sold or mailed" },
 }
 
--- RT Group Picker's click, named once here for every text that mentions it: the click that opens its menu on a
--- bag or bank item (Alt held; right mouse button). The hover key is a setting (Core.Keybinds key choices).
-Config.PICKER_CLICK_KEYS = "Alt+right-click"
--- ...and the heavier click that takes the item out again: back to its catalog group, else out of its group
-Config.PICKER_REMOVE_KEYS = "Ctrl+Alt+right-click"
-
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
 -- the gear, title = the tooltip's title.
 Config.SETTINGS_BUTTONS = {

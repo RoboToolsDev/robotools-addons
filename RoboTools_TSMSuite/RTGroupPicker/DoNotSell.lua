@@ -68,7 +68,7 @@ function M.AddToDNS(itemString, link)
 end
 
 -- Takes an item off the DNS list. If it sits in TSM's DNS group (or inside it), it leaves that too, as a waiting
--- move: back to its catalog group when TSM has it, else out of groups (the same home as Ctrl+Alt+right-click),
+-- move: back to its catalog group when TSM has it, else out of groups (the same home as M.TakeOut),
 -- or it would be read back into the list at the next login. An item somewhere else just leaves the list.
 -- Returns true when it was on the list.
 ---@param itemString string TSM's item string

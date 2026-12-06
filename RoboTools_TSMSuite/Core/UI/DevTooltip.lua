@@ -10,8 +10,8 @@
 --
 -- Cost while it's off: none (no event, no update). While both switches are on: one event (a modifier key changed);
 -- only while Ctrl+Alt (Shift up) is held, an update every DEV_TOOLTIP_INTERVAL walks up from the frame under the mouse
--- to the nearest tagged one. GameTooltip is never touched, and the box ignores the mouse, so Alt+right-click and
--- Ctrl+Alt+right-click keep working under it.
+-- to the nearest tagged one. GameTooltip is never touched, and the box ignores the mouse, so the clicks under it
+-- keep working.
 
 local _, ns = ...
 local Core = ns.Core
@@ -167,7 +167,7 @@ local function CreateBox()
   box = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   box:SetFrameStrata("TOOLTIP")
   box:SetClampedToScreen(true)
-  box:EnableMouse(false) -- (so the clicks under it, Alt+right-click and Ctrl+Alt+right-click, still reach the item)
+  box:EnableMouse(false) -- (so the clicks under it still reach the item)
   box:Hide()
   UI.PopupBox(box)
   header = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
