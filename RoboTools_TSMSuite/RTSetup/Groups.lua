@@ -64,6 +64,10 @@ end
 -- true + the plan, or false + why. Nothing is written unless the check passes.
 ---@return table|boolean result, string|nil why
 function M.AddCatalogGroups()
+  local ok, whyCheck = M.Check()
+  if not ok then return false, whyCheck end
+  -- (waiting group moves are cancelled first, so the plan below sees TSM's groups as they are)
+  if TSM.WaitingCount() > 0 then TSM.CancelWaiting() end
   local plan, why = M.CatalogPlan()
   if not plan then return false, why end
   M.Save(true)
@@ -71,8 +75,10 @@ function M.AddCatalogGroups()
     local made, whyNot = TSM.CreateGroup(path)
     if not made then return false, whyNot end
   end
-  local items = TSM.ProfileTable("groupItems")
-  for _, move in ipairs(plan.moves) do items[move.key] = move.path end
+  local sorted = {}
+  for _, move in ipairs(plan.moves) do sorted[move.key] = move.path end
+  local written, whyWrite = TSM.WriteGroupData(nil, "groupItems", sorted, true)
+  if not written then return false, whyWrite end
   M.db.global.catalogApplied = { version = Catalog.VERSION, at = time and time() or 0 }
   M.db.global.report = { what = "applied", label = ("the item groups (%d items sorted)"):format(plan.toMove),
     skipped = {} }

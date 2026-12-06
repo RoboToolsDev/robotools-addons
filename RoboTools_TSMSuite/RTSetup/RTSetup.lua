@@ -20,7 +20,9 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
 --   schema = 1 (1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
---     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from)
+--     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
+--     kind ("moves" = made before the first group move of a batch, Core/TSM/Moves.lua; only one is kept and it
+--     doesn't count toward MAX_SAVES. A new key with no default: no schema bump.)
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
@@ -57,6 +59,8 @@ ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
 M.MAX_SAVES = 5
+M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
+M.MOVES_LABEL = "Before group moves"
 M.REPORT_DELAY = 5 -- seconds after login before the "applied / restored" line (TSM's own login lines come first)
 M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
@@ -447,6 +451,8 @@ M.setupParts = { MergedGroup = MergedGroup, PreparePreferredProfile = PreparePre
 -- is the Suite's first-run setup again, which asks for it)
 
 function M:OnEnable()
+  -- Last session's group moves are TSM's now, whether or not RT Group Picker is on (it's safe to ask twice)
+  TSM.StartMoves()
   M.AdoptAccountProfile()
   -- (next frame: TSM finishes its own login first, then it's switched before you open anything)
   if M.AccountProfile() then

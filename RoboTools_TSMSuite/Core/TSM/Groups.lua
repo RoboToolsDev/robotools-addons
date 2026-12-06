@@ -13,6 +13,21 @@ local Call = TSM.parts.Call
 local waitingGroups = {}
 local groupListeners = {} -- called after the waiting moves change
 
+-- The TSM profile the waiting changes were made in (Core/TSM/Moves.lua hands it over; nil = none waiting). They
+-- are shown only while TSM is on that profile: another profile's groups are not the ones that were changed.
+local waitingProfile
+
+-- Hands over the profile the waiting changes belong to (nil when none wait)
+---@param profile string|nil
+function TSM.SetWaitingProfile(profile)
+  waitingProfile = profile
+end
+
+-- Whether the waiting changes apply right now (none waiting, or TSM is on the profile they were made in)
+local function OverlayOn()
+  return waitingProfile == nil or waitingProfile == TSM.Profile()
+end
+
 -- Hands over the waiting moves (all of them, each time they change), then tells whoever asked to hear
 ---@param moves table<string, string|false>
 function TSM.SetWaitingGroups(moves)
@@ -26,6 +41,7 @@ end
 ---@param itemString string
 ---@return string|false|nil
 function TSM.WaitingGroup(itemString)
+  if not OverlayOn() then return nil end
   return waitingGroups[itemString]
 end
 
@@ -76,10 +92,14 @@ end
 ---@param itemString string
 ---@return string|nil
 function TSM.GroupPath(itemString)
-  local waiting = waitingGroups[itemString]
-  if waiting ~= nil then return waiting or nil end
+  local overlay = OverlayOn()
+  if overlay then
+    local waiting = waitingGroups[itemString]
+    if waiting ~= nil then return waiting or nil end
+  end
   local ok, path = Call("GetGroupPathByItem", itemString)
   path = ok and path or nil
+  if not overlay then return path end
   -- A move of the base item moves every variant that follows it (TSM groups a variant with its base item
   -- unless the variant has a group of its own)
   local base = next(waitingGroups) and TSM.BaseItemString(itemString)
@@ -109,6 +129,7 @@ end
 function TSM.GroupPaths()
   local ok, paths = Call("GetGroupPaths", {})
   paths = ok and type(paths) == "table" and paths or {}
+  if #waitingMoves == 0 and #waitingPaths == 0 or not OverlayOn() then return paths end
   if #waitingMoves > 0 then
     local moved = {}
     for index, path in ipairs(paths) do moved[index] = TSM.MovedPath(path, waitingMoves) end
@@ -155,14 +176,15 @@ end
 -- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.
 -- ============================================================================
 
--- The active TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"), or nil + why not (said
--- in plain words)
+-- A TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"; the active profile's unless
+-- `profile` names another), or nil + why not (said in plain words)
 ---@param name string
+---@param profile string|nil
 ---@return table|nil saved, string|nil why
-function TSM.ProfileTable(name)
+function TSM.ProfileTable(name, profile)
   local db = TSM.DB()
   if not db then return nil, "TradeSkillMaster isn't loaded." end
-  local key = TSM.ProfileKey(TSM.KEYS[name])
+  local key = TSM.ProfileKey(TSM.KEYS[name], profile)
   if not key then return nil, "TSM didn't say which profile is active." end
   local saved = db[key]
   if type(saved) ~= "table" then
@@ -182,12 +204,17 @@ end
 
 -- Makes a TSM group, and any missing group above it, the way TSM's own Groups page does: a new group starts
 -- with its parent's operations, not overriding them (TSM fills in the rest when it loads). TSM shows it after
--- a reload. true (also when it's there already), or false + why
+-- a reload. true (also when it's there already), or false + why.
+-- opts.profile = the TSM profile it is made in (the active one when left out); opts.blockOperations = operation
+-- kinds ("Auctioning", ...) the new group sets for itself with no operations (override), instead of taking its
+-- parent's, so TSM does nothing of that kind with its items (a DNS group must never be posted).
 ---@param path string
+---@param opts { profile: string|nil, blockOperations: string[]|nil }|nil
 ---@return boolean ok, string|nil why
-function TSM.CreateGroup(path)
+function TSM.CreateGroup(path, opts)
   if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, "A group needs a name." end
-  local groups, why = TSM.ProfileTable("groups")
+  opts = opts or {}
+  local groups, why = TSM.ProfileTable("groups", opts.profile)
   if not groups then return false, why end
   local levels = TSM.GroupLevels(path)
   for depth = 1, #levels do
@@ -202,6 +229,7 @@ function TSM.CreateGroup(path)
           operations[typeName] = inherited
         end
       end
+      for _, typeName in ipairs(opts.blockOperations or {}) do operations[typeName] = { override = true } end
       groups[levelPath] = operations
     end
   end
@@ -235,15 +263,17 @@ end
 -- set its own operations of a kind takes its new parent's. TSM shows it after a reload. Nothing is written unless
 -- the whole move fits: TSM has the group, the group it goes into, and no group at any new path.
 -- keepItems = { [item key] = true }: items that already have their new path (put in a group after the move was
--- asked for), left as they are. true, or false + why (in plain words)
+-- asked for), left as they are. profile = the TSM profile it is moved in (the active one when left out).
+-- true, or false + why (in plain words)
 ---@param from string
 ---@param to string
 ---@param keepItems table<string, boolean>|nil
+---@param profile string|nil
 ---@return boolean ok, string|nil why
-function TSM.MoveGroup(from, to, keepItems)
-  local groups, why = TSM.ProfileTable("groups")
+function TSM.MoveGroup(from, to, keepItems, profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
-  local items, whyItems = TSM.ProfileTable("groupItems")
+  local items, whyItems = TSM.ProfileTable("groupItems", profile)
   if not items then return false, whyItems end
   if type(from) ~= "string" or from == "" or type(groups[from]) ~= "table" then
     return false, ("TSM doesn't have the group %s."):format(TSM.FormatGroup(tostring(from)))
@@ -297,6 +327,38 @@ function TSM.MoveGroup(from, to, keepItems)
       end
     end
   end
+  return true
+end
+
+-- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply, Restore and Add item
+-- groups; the one write path besides the waiting moves, Core/TSM/Moves.lua). part = "groups" or "groupItems".
+-- merge = true adds and replaces the entries in `value`, never removing yours; merge = false makes the part exactly
+-- `value`. The part has to be there already and be the same kind of value. true, or false + why (plain words,
+-- the way RT Setup's report says what it skipped).
+---@param profile string|nil the TSM profile (the active one when left out)
+---@param part string "groups" or "groupItems"
+---@param value table
+---@param merge boolean
+---@return boolean ok, string|nil why
+function TSM.WriteGroupData(profile, part, value, merge)
+  if (part ~= "groups" and part ~= "groupItems") or type(value) ~= "table" then
+    return false, "that isn't groups or group items"
+  end
+  local db = TSM.DB()
+  if not db then return false, "TradeSkillMaster isn't loaded." end
+  local key = TSM.ProfileKey(TSM.KEYS[part], profile)
+  if not key then return false, "TSM didn't say which profile is active." end
+  local current = db[key]
+  if merge then
+    if type(current) ~= "table" then return false, "this TSM keeps it differently" end
+    for entryKey, entry in pairs(value) do
+      current[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
+    end
+    return true
+  end
+  if current == nil then return false, "this TSM doesn't have it" end
+  if type(current) ~= "table" then return false, "this TSM keeps it differently" end
+  db[key] = Core.Copy(value)
   return true
 end
 

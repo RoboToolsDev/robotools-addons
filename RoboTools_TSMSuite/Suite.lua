@@ -59,6 +59,9 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     schema bump.
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
+--   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
+--     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
+--     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
 --   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
@@ -102,7 +105,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, debug = false, devTooltip = false },
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, debug = false, devTooltip = false },
     profile = {},
   },
 })
@@ -114,6 +117,8 @@ S.WELCOME_DELAY = WELCOME_DELAY
 Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
 -- ...and so is the list of items marked Equipment by hand (Core.EquipmentList)
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
+-- ...and the waiting group moves (Core/TSM/Moves.lua), tied to the TSM profile they were made in
+Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 

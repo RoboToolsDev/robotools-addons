@@ -144,22 +144,22 @@ local function CreatePopups()
     end
   end
   -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK .. "%s",
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK .. "%s%s",
     ApplyThen(function() return M.Apply() end),
     { module = M, context = "applying the RoboTools Preferred TSM Settings" })
-  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE,
+  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s",
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
   Confirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", "Add the item groups to TSM?\n\n%s\n\nYour current setup is backed up " ..
-    "first: Restore under Backups undoes this.\n\nYour UI will reload.",
+    "first: Restore under Backups undoes this.%s\n\nYour UI will reload.",
     ApplyThen(function()
       local added, why = M.AddCatalogGroups()
       return added and true or false, why
     end), { module = M, context = "adding the item groups to TSM" })
   Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
-    .. "current setup is backed up first.\n\nYour UI will reload.",
+    .. "current setup is backed up first.%s\n\nYour UI will reload.",
     ApplyThen(function(_, save)
       local index = M.SaveIndex(save)
       if not index then return false, GONE end
@@ -227,7 +227,9 @@ function M.OpenImportWindow()
       win.apply:SetEnabled(M.HasChanges(imported)) -- ("Nothing to change" always means greyed out)
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
-      if M.imported then Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label)) end
+      if M.imported then
+        Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label), M.WaitingNote())
+      end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
     M.importWin = win
@@ -255,7 +257,7 @@ local function AddPreferredSection(page, anchor)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText())
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
   end))
   page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
@@ -297,7 +299,7 @@ local function AddItemGroupsSection(page, anchor)
   local button = Options.SmallButton(page.panel, "Add item groups to TSM", 220)
   button:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -8)
   button:SetScript("OnClick", Core.Guard(M, "asking before adding the item groups", function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", M.ItemGroupsText())
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", M.ItemGroupsText(), M.WaitingNote())
   end))
   page.itemGroupsInfo, page.itemGroupsButton = info, button
   page:Loader(function()
@@ -423,7 +425,7 @@ local function AddShareAndBackupSections(page, anchor)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
       local save = Saves()[pickedIndex]
-      if save then Core.UI.ShowConfirm(action.popup, tostring(save.label), nil, save) end
+      if save then Core.UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
@@ -491,6 +493,6 @@ S.AddSetupGateStep(M, {
       "under Backups."
   end,
   onYes = function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText())
+    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
   end,
 })
