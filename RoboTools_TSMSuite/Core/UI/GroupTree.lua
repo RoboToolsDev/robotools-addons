@@ -28,7 +28,12 @@ local SIZE = Theme.SIZE
 --     or onto the "Top level" row that tops the list while it's dragged (toParent = "", the top level). Without
 --     it, rows can't be dragged.
 --   canMoveGroup = fn(from, toParent) -> whether the group can go there (a place that can't isn't lit),
---   rowFields = fn(path) -> { { name, value }, ... }: the module's own lines for a group's row in the dev tooltip. }
+--   rowFields = fn(path) -> { { name, value }, ... }: the module's own lines for a group's row in the dev tooltip,
+--   nodes = fn() -> the tree to show, in TSM.GroupTree's shape (the Suite's folders: Core.FileSystem.Tree); left out,
+--     TSM's groups. A node with isTSM is a TSM group (it gets a small TSM tag when some nodes aren't),
+--   rowMenu = fn(path) -> { { label, onPick }, ... }: the module's own entries on a row's right-click menu, on top of
+--     the eye's Hide / Show and Open in TSM Groups,
+--   emptyMenu = fn() -> entries: a right-click on the list's empty room opens these (New folder, ...). }
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open);
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
@@ -141,6 +146,7 @@ local TREE_GHOST_MARGIN = 40 -- how much narrower the dragged group's ghost is t
 local TREE_GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
 local TREE_DROP_ALPHA = 0.3 -- the group a dragged group would land in, lit
 local TREE_DROP_LEVELS_ABOVE = 5 -- frame levels above the tree's list, so the lit target is over the rows
+local TREE_TSM_TAG = "TSM" -- the tag on a TSM group's row in a tree that also shows RT folders
 local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- (see StartGroupDrag)
 
 ---@param parent Frame
@@ -228,6 +234,13 @@ function UI.GroupTree(parent, opts)
   tree.scroll, tree.child = UI.ScrollList(tree, listWidth)
   tree.scroll:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -(TREE_GAP + noteRoom))
   tree.scroll:SetWidth(listWidth)
+  -- (a right-click below the rows: the list's own menu, opts.emptyMenu)
+  if opts.emptyMenu then
+    tree.child:EnableMouse(true)
+    tree.child:SetScript("OnMouseUp", Core.Guard(module, "opening the folder list's menu", function(self, mouseButton)
+      if mouseButton == "RightButton" and tree.OpenEmptyMenu then tree.OpenEmptyMenu(self) end
+    end))
+  end
   tree.empty = Theme.Text(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)
   tree.empty:SetWidth(listWidth - 10)
@@ -348,17 +361,35 @@ function UI.GroupTree(parent, opts)
     tree:Refresh()
   end
 
-  -- A right-click on a group's row: its eye in words (Hide / Show), and TSM's Groups page
+  -- A right-click on a group's row: the module's own entries (opts.rowMenu), its eye in words (Hide / Show), and
+  -- TSM's Groups page (for a TSM group)
   local function OpenRowMenu(row)
     local path = row.node.path
     local entries = {}
+    if opts.rowMenu then
+      local own = Core.SafeCall(module, "building a folder's menu", opts.rowMenu, path)
+      for _, entry in ipairs(type(own) == "table" and own or {}) do entries[#entries + 1] = entry end
+    end
     local isOn = GroupEyeOn(path)
     if isOn ~= nil then
-      entries[#entries + 1] = { label = isOn and "Hide" or "Show", onPick = function() FlipGroupEye(path) end }
+      entries[#entries + 1] = { label = isOn and "Hide in bags" or "Show in bags",
+        onPick = function() FlipGroupEye(path) end }
     end
-    entries[#entries + 1] = { label = "Open in TSM Groups", onPick = function() UI.OpenTSMGroups() end }
+    if row.node.isTSM ~= false then
+      entries[#entries + 1] = { label = "Open in TSM Groups", onPick = function() UI.OpenTSMGroups() end }
+    end
     UI.OpenMenu(row, entries, module, "using a group's menu")
   end
+
+  -- A right-click on the list's empty room: opts.emptyMenu's entries (New folder at the top level, ...)
+  local function OpenEmptyMenu(anchor)
+    if not opts.emptyMenu then return end
+    local entries = Core.SafeCall(module, "building the folder list's menu", opts.emptyMenu)
+    if type(entries) == "table" and #entries > 0 then
+      UI.OpenMenu(anchor, entries, module, "using the folder list's menu")
+    end
+  end
+  tree.OpenEmptyMenu = OpenEmptyMenu -- (the list's own right-click, made above, reaches it here)
 
   -- The index-th row button, made the first time it's needed and reused after
   local function RowButton(index)
@@ -395,6 +426,10 @@ function UI.GroupTree(parent, opts)
     row.check = row:CreateTexture(nil, "ARTWORK")
     row.check:SetPoint("RIGHT", row, "RIGHT", -6, 0)
     UI.SetIcon(row.check, "check", "accent")
+    -- (a dim "TSM" on a TSM group's row, when RT folders are shown too)
+    row.tag = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+    row.tag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
+    row.tag:SetText(TREE_TSM_TAG)
     row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     row.text:SetJustifyH("LEFT")
     row.text:SetWordWrap(false)
@@ -490,9 +525,11 @@ function UI.GroupTree(parent, opts)
           UI.PaintEye(row.toggle.icon, isOn and true or false)
         end
       end
+      local tagged = self.mixed and node.isTSM and not isTopLevelRow -- (RT folders shown too: TSM ones tagged)
+      row.tag:SetShown(tagged and true or false)
       row.text:ClearAllPoints()
       row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-      row.text:SetPoint("RIGHT", row.check, "LEFT", -4, 0)
+      row.text:SetPoint("RIGHT", tagged and row.tag or row.check, "LEFT", -4, 0)
       row.text:SetText(shown.label)
       -- The current group and the groups above it in gold (TSM's accent), the rest in its text color
       Theme.Text(row.text, isTopLevelRow and "dim"
@@ -520,7 +557,14 @@ function UI.GroupTree(parent, opts)
 
   function tree:Open(current)
     self.current = current
-    self.nodes = TSM.GroupTree()
+    self.nodes = opts.nodes and Core.SafeCall(module, "reading your folders", opts.nodes) or TSM.GroupTree()
+    local function AnyRT(list) -- (whether any shown node isn't a TSM group: then the TSM ones get their tag)
+      for _, node in ipairs(list) do
+        if node.isTSM == false or AnyRT(node.children) then return true end
+      end
+      return false
+    end
+    self.mixed = AnyRT(self.nodes)
     self.collapsed = TSM.CollapsedGroups(self.nodes, current, opts.openLevels)
     self.filter = ""
     search:SetSearch("")

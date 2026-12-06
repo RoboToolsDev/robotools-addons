@@ -1,7 +1,8 @@
--- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): Alt+right-click an item (or drag
--- it onto the sidebar) and pick its TSM group from a menu of your group tree. (Alt+left-click never reached the Suite
--- in game, so Alt+right-click is the one key: Robot's call.) The Ctrl+Alt hover box that used to show an item's group
--- is the core's RT Dev Tooltip now (Core/UI/DevTooltip.lua).
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your folders beside RT Bags, like a
+-- file browser (Robot 2026-12-06): drag an item from the bags onto a folder to move it, drag a folder onto another,
+-- right-click a folder for New folder / Rename / Delete / Do Not Sell. The folders are the core's file system
+-- (Core/FileSystem.lua: RT folders and TSM groups). No click on a bag item does anything of ours any more (the
+-- Alt+right-click and Ctrl+Alt+right-click hooks are gone): a right-click in the bags only uses the item.
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
@@ -42,18 +43,13 @@ local TSM = Core.TSM
 --   moves and the Undo offer are the Suite's too: Core/TSM/Moves.lua.)
 -- ============================================================================
 
--- The keys: the click that opens the menu on a bag or bank item, and the one that takes it out of its group (named
--- once in Core/Config.lua for every text that mentions them; Sidebar.lua checks them, ClickKind).
-local CLICK_KEYS_TEXT = Core.Config.PICKER_CLICK_KEYS
-local REMOVE_KEYS_TEXT = Core.Config.PICKER_REMOVE_KEYS
-
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
-  description = CLICK_KEYS_TEXT .. " a bag item to put it in a TSM group, " .. REMOVE_KEYS_TEXT ..
-    " to take it out.\nOff: those clicks do nothing on your items.",
+  description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
+    "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",
   schema = 4,
   migrations = {
     -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size
@@ -81,8 +77,6 @@ local M = Core:NewModule("RTGroupPicker", {
   defaults = { global = { sizes = {} }, profile = {} },
 })
 ns.RTGroupPicker = M
-M.CLICK_KEYS_TEXT = CLICK_KEYS_TEXT
-M.REMOVE_KEYS_TEXT = REMOVE_KEYS_TEXT
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
@@ -135,12 +129,12 @@ function M.GroupsAbove(path)
   return above
 end
 
--- The group at `path` and every group under it, as shown now
+-- The folder at `path` and every folder under it (RT folders and TSM groups), as shown now
 ---@param path string
 ---@return string[]
 function M.GroupsUnder(path)
   local found = {}
-  for _, groupPath in ipairs(TSM.GroupPaths()) do
+  for _, groupPath in ipairs(Core.FileSystem.FolderPaths()) do
     if type(groupPath) == "string" and M.MovedGroupPath(groupPath, path, "") ~= groupPath then
       found[#found + 1] = groupPath
     end
@@ -192,8 +186,11 @@ M.StoredKey = TSM.StoredItemKey
 -- The key a new (ungrouped) item gets, the way TSM's Groups page adds items (the core knows the rule)
 M.NewKey = TSM.NewItemKey
 
--- The item's group right now, including moves TSM hasn't loaded yet (they're in the same table)
-M.CurrentGroup = TSM.CurrentGroup
+-- The item's folder right now: its RT folder, else its TSM group (moves TSM hasn't loaded yet count: they're in
+-- the same table)
+function M.CurrentGroup(itemString)
+  return Core.FileSystem.RTFolderOf(itemString) or TSM.CurrentGroup(itemString)
+end
 
 -- "Sell > Mats" from "Sell`Mats"
 function M.FormatPath(path)
@@ -201,14 +198,15 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
--- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an
--- item in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS"
--- for one on the DNS flag's list
+-- The line under an item that says where it is: "TSM group: Sell > Mats" (or "Folder: Herbs" for an RT folder),
+-- plus "in an equipment set" for an item in one of your equipment sets (it counts as Equipment everywhere in the
+-- Suite, grouped or not) and "DNS" for a Do Not Sell one (on the DNS list, or in a Do Not Sell folder)
 function M.GroupLine(itemString, path)
-  local line = "TSM group: " .. M.FormatPath(path)
+  local isRT = path ~= nil and Core.FileSystem.IsRTFolder(path) and not Core.FileSystem.IsTSMFolder(path)
+  local line = (isRT and "Folder: " or "TSM group: ") .. M.FormatPath(path)
   local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
   if itemID and Core.Item.IsInEquipmentSet(tonumber(itemID)) then line = line .. ", in an equipment set" end
-  if Core.DoNotSell.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
+  if Core.FileSystem.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
   return line
 end
 
@@ -252,17 +250,17 @@ function M.Warn(message)
   M:Print(message)
 end
 
--- Puts the item (TSM item string) in `path`, or takes it out of its group when path is nil. Returns true
--- when it was written; when it can't be done (no items table, a deleted group, no backup, another profile's
--- batch waiting) it says why in chat. link is kept for the after-reload message. The first move of a batch is
--- backed up first.
+-- Puts the item (TSM item string) in the folder at `path` (an RT folder or a TSM group), or takes it out of every
+-- folder when path is nil: the core's file system does it (Core.FileSystem.Move). Returns true when it changed;
+-- when it can't be done (no items table, a deleted folder, no backup, another profile's batch waiting) it says why
+-- in chat. link is kept for the after-reload message. A TSM change is a waiting move, backed up first.
 function M.Assign(itemString, path, link)
-  local changed, why = TSM.AssignGroup(itemString, path, link)
+  local changed, why = Core.FileSystem.Move(itemString, path, link)
   if why then M.Warn(why) end
   return changed
 end
 
--- Takes an item out of the group it's in (Ctrl+Alt+right-click): back to its catalog group when TSM has that
+-- Takes an item out of the group it's in: back to its catalog group when TSM has that
 -- group, else out of groups. It's the same waiting move as the sidebar's Ungroup (a reload writes it, Cancel and
 -- Undo work), so there's no chat line for the move itself; an item that's already there gets one line saying so.
 -- An item on the DNS list is taken off it the way Remove from DNS does (that says what happened). Returns true
@@ -288,6 +286,65 @@ function M.TakeOut(itemString, link)
     return false
   end
   return M.Assign(itemString, home, link)
+end
+
+-- ============================================================================
+-- Folders (the core's file system, Core/FileSystem.lua): the sidebar's right-click menu and its drags. Each says
+-- why in chat when it can't, and returns what the core returned.
+-- ============================================================================
+
+-- The folder tree the sidebar shows: RT folders and TSM groups together
+M.FolderTree = Core.FileSystem.Tree
+
+-- Makes a folder inside `parent` ("" = the top level): an RT folder, or a TSM group when inTSM (it waits for the
+-- reload). Returns its path, or nil.
+function M.NewFolder(name, parent, inTSM)
+  local path, why = Core.FileSystem.NewFolder(name, parent, inTSM)
+  if not path then M:Print(why) end
+  return path
+end
+
+-- Renames a folder. Returns its new path, or nil.
+function M.RenameFolder(path, name)
+  local newPath, why = Core.FileSystem.RenameFolder(path, name)
+  if not newPath then M:Print(why) end
+  return newPath
+end
+
+-- Moves a folder inside another ("" = the top level). Returns its new path, or nil.
+function M.MoveFolder(path, toParent)
+  local newPath, why = Core.FileSystem.MoveFolder(path, toParent)
+  if not newPath then M:Print(why) end
+  return newPath
+end
+
+-- Whether a folder could go inside another (the sidebar lights the places it can). Returns the new path, or nil.
+function M.CheckMoveFolder(path, toParent)
+  return (Core.FileSystem.CheckMoveFolder(path, toParent))
+end
+
+-- Deletes an RT folder (its items go up). Returns true when it did.
+function M.DeleteFolder(path)
+  local deleted, why = Core.FileSystem.DeleteFolder(path)
+  if not deleted then M:Print(why) end
+  return deleted
+end
+
+-- Whether a folder is Do Not Sell (its own setting: a folder inside one is covered too, FileSystem.InheritedAttr)
+function M.IsFolderDNS(path)
+  return Core.FileSystem.FolderAttr(path, "dns") == true
+end
+
+-- Turns Do Not Sell on or off for a folder: everything in it (and in the folders under it) is kept. Says so.
+function M.SetFolderDNS(path, on)
+  local done, why = Core.FileSystem.SetFolderAttr(path, "dns", on and true or nil)
+  if not done then
+    M:Print(why)
+    return false
+  end
+  M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
+    on and "everything in it is kept (never sold, mailed or disenchanted)" or "its items follow their own flags again"))
+  return true
 end
 
 -- After the reload: one line saying what TSM picked up

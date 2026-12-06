@@ -6,7 +6,7 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
 local AddWaitingControls, WaitingText, RefreshBar = Parts.AddWaitingControls, Parts.WaitingText, Parts.RefreshBar
-local PanelIsOpen, OpensOnLeft, MouseFocus = Parts.PanelIsOpen, Parts.OpensOnLeft, Parts.MouseFocus
+local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
 local BAR_HEIGHT, OPEN_LEVELS = Parts.barHeight, Parts.openLevels
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
 
@@ -15,10 +15,12 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- docked on RT Bags' window while that's open. The bags offer their window through the core
 -- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
 -- once the bags' Groups button opens it (that button, or its own arrow, shuts it again).
--- Open: the core's group tree with each group's eye (which groups show as sections in the bags). Items get
--- their group here: drag one from the bags onto a group (or click the item, then the group), or
--- Alt+right-click it and click a group. Ungroup, under the tree, takes an item out of its group the same
--- ways. The waiting moves sit in its foot.
+-- Open: your folders like a file browser (the core's file system: RT folders and TSM groups in one tree), each with
+-- its eye (which folders show as sections in the bags). Drag an item from the bags onto a folder to move it there
+-- (or drop it on the item line, then click a folder); drag a folder onto another to move it inside; right-click a
+-- folder for New folder, Rename, Delete and Do Not Sell, or the empty room under the folders for a new one at the
+-- top. A right-click in the bags only ever uses the item: nothing of ours is on it. Ungroup, under the tree, takes
+-- an item out of its folder. TSM changes wait in its foot for Confirm & Reload.
 -- Under the groups: the parts of the bags that aren't groups (the RoboTools flags, then Equipment sets, Quest,
 -- Keys), as rows another module offers through the core (UI.sectionList: RT Bags'). Each has the same eye, a
 -- click on its name renames it, and a right-click opens its menu (Hide / Show, Rename, Open in Flag Editor), so
@@ -44,6 +46,7 @@ local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the 
 local LIST_TITLE_HEIGHT, LIST_GAP = 18, 10 -- the section list's heading, and the room above it (the draggable strip)
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
+local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER" -- the popup that asks before a folder is deleted
 -- The least height the sidebar needs: its title strip, a few groups, the section list, the buttons and the
 -- waiting moves. On bags shorter than that (a new character's) it keeps this height instead of the bags'.
 local PANEL_MIN_HEIGHT = 502
@@ -78,14 +81,31 @@ end
 -- set only, has no group to go inside)
 local function NewGroupParent()
   local picked = panel and ((panel.itemString and panel.current) or panel.selected)
-  return M.NewGroupParent(picked)
+  return (picked and Core.FileSystem.Exists(picked)) and picked or ""
 end
 
--- "+ New group": asks for its name the same way, saying where it goes
+-- Asks for a new folder's name and makes it inside `parent` ("" = the top level): an RT folder, or a TSM group when
+-- inTSM. Says where it goes.
+local function AskNewFolder(parent, inTSM)
+  local kind = inTSM and "TSM group" or "folder"
+  local title = parent == "" and ("New %s at the top level"):format(kind)
+    or ("New %s inside %s"):format(kind, M.FormatPath(parent))
+  AskText(title, "", function(name) M.CreateNewGroup(name, parent, inTSM) end)
+end
+
+-- The "new" entries for a place ("" = the top level): a folder always, a TSM group where one can go (the top
+-- level, or inside a TSM group)
+local function NewEntries(parent)
+  local entries = { { label = "New folder", onPick = function() AskNewFolder(parent, false) end } }
+  if parent == "" or Core.FileSystem.IsTSMFolder(parent) then
+    entries[#entries + 1] = { label = "New TSM group", onPick = function() AskNewFolder(parent, true) end }
+  end
+  return entries
+end
+
+-- "+ New folder": the same choice as the right-click menu, for the folder picked (or the item's)
 local function AskNewGroupName()
-  local parent = NewGroupParent()
-  local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
-  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
+  UI.OpenMenu(panel.newGroup, NewEntries(NewGroupParent()), M, "making a new folder")
 end
 
 -- The title strip (the item it's working on, with its icon, or the sidebar's name) and the note under the search
@@ -210,11 +230,8 @@ local function PanelMoveGroup(from, toParent)
   -- Which groups the tree has shut: the same ones are shut after it (the moved branch's keep theirs)
   local shut = {}
   for path, isShut in pairs(panel.tree.collapsed) do shut[path] = isShut end
-  local newPath, why = M.MoveGroup(from, toParent)
-  if not newPath then
-    M:Print(why)
-    return
-  end
+  local newPath = M.MoveFolder(from, toParent) -- (says why in chat when it can't)
+  if not newPath then return end
   for path, wasOn in pairs(eyes) do
     local movedPath = M.MovedGroupPath(path, from, newPath)
     Core.SafeCall(toggle.module, "keeping a moved group's switch", function()
@@ -249,12 +266,9 @@ end
 -- "+ New group": makes a group inside `parent` (the top level when left out; it waits for the reload, like a move) and,
 -- when the sidebar is on an item, puts that item in it. Its eye is on, so it shows in the bags wherever it is.
 -- Says why in chat when the name won't do. Returns the new group's path, or nil.
-function M.CreateNewGroup(name, parent)
-  local path, why = M.NewGroup(name, parent)
-  if not path then
-    M:Print(why)
-    return nil
-  end
+function M.CreateNewGroup(name, parent, inTSM)
+  local path = M.NewFolder(name, parent, inTSM) -- (says why in chat when it can't)
+  if not path then return nil end
   local toggle = UI.groupToggle
   if toggle then
     Core.SafeCall(toggle.module, "showing a new group in your bags", function()
@@ -271,6 +285,57 @@ function M.CreateNewGroup(name, parent)
     LayoutPanel()
   end
   return path
+end
+
+-- Shows the folders again after a change, keeping the ones the player opened or shut as they were (a renamed or
+-- moved folder's under its new path), with `focus`'s branch open
+local function ReopenTree(focus, from, to)
+  local shut = {}
+  for path, isShut in pairs(panel.tree.collapsed) do
+    shut[(from and to) and M.MovedGroupPath(path, from, to) or path] = isShut
+  end
+  panel.tree:Open(focus)
+  for path, isShut in pairs(shut) do panel.tree.collapsed[path] = isShut end
+  if focus then
+    for _, parent in ipairs(M.GroupsAbove(focus)) do panel.tree.collapsed[parent] = nil end
+  end
+  panel.tree:SetCurrent(panel.current or panel.selected)
+  LayoutPanel()
+end
+
+-- Renames a folder from its menu (the sidebar keeps the item's and the picked folder's place in it)
+local function AskRename(path)
+  AskText(("Rename %s"):format(M.FormatPath(path)), Core.FileSystem.Name(path), function(name)
+    local newPath = M.RenameFolder(path, name)
+    if not newPath then return end
+    if panel.selected then panel.selected = M.MovedGroupPath(panel.selected, path, newPath) end
+    RefreshPanelItem()
+    ReopenTree(newPath, path, newPath)
+  end)
+end
+
+-- A folder's right-click menu: new folders inside it, Rename, Delete (an RT folder), Do Not Sell on or off (the
+-- tree adds Show / Hide in bags and Open in TSM Groups)
+local function FolderMenu(path)
+  local entries = {}
+  for _, entry in ipairs(NewEntries(path)) do
+    entries[#entries + 1] = { label = entry.label .. " inside", onPick = entry.onPick }
+  end
+  entries[#entries + 1] = { label = "Rename", onPick = function() AskRename(path) end }
+  local isRTOnly = Core.FileSystem.IsRTFolder(path) and not Core.FileSystem.IsTSMFolder(path)
+  if isRTOnly then
+    entries[#entries + 1] = { label = "Delete", onPick = function()
+      UI.ShowConfirm(DELETE_CONFIRM_NAME, M.FormatPath(path), nil, path)
+    end }
+  end
+  local isDNS = M.IsFolderDNS(path)
+  entries[#entries + 1] = { label = isDNS and "Remove Do Not Sell" or "Do Not Sell", onPick = function()
+    if M.SetFolderDNS(path, not isDNS) then
+      RefreshPanelItem()
+      panel.tree:Refresh()
+    end
+  end }
+  return entries
 end
 
 local function CreatePanel()
@@ -323,8 +388,11 @@ local function CreatePanel()
   panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
 
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
-    context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
+    context = "moving an item to a folder", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
     rowFields = M.GroupDevFields,
+    nodes = M.FolderTree, -- (RT folders and TSM groups together: the core's file system)
+    rowMenu = FolderMenu,
+    emptyMenu = function() return NewEntries("") end,
     -- A click on a group moves the item the sidebar is working on (a click on the group it's in takes it
     -- out of it). With no item, it picks the group + New group goes inside (gold; a second click lets go of it).
     onPick = function(path)
@@ -340,7 +408,7 @@ local function CreatePanel()
     isChecked = function(path) return panel.current ~= nil and path == panel.current end,
     -- A group dragged onto another (or onto the search box: the top level) goes inside it, and waits for the reload
     onMoveGroup = PanelMoveGroup,
-    canMoveGroup = function(from, toParent) return M.CheckGroupMove(from, toParent) ~= nil end,
+    canMoveGroup = function(from, toParent) return M.CheckMoveFolder(from, toParent) ~= nil end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
   panel.note = panel.tree.note -- (the item's group, or the hint: under the search box, out of the title strip)
@@ -348,11 +416,22 @@ local function CreatePanel()
   -- Under the tree: + New group on a row of its own, then Ungroup and Add to DNS / Remove from DNS side by side
   local halfWidth = (PANEL_WIDTH - 3 * PANEL_EDGE) / 2
   panel.newGroup = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
-  panel.newGroup:SetText("+ New group")
-  panel.newGroup:SetScript("OnClick", Core.Guard(M, "asking for a new group's name", AskNewGroupName))
-  UI.AddTip(panel.newGroup, "+ New group", ("Makes a new TSM group inside the one you clicked in the list (or the " ..
-    "item's own group), else inside %s. Type Food > Fish for a group inside a group. With an item picked, the " ..
-    "item goes into it. TSM gets the group at the next reload, like a move."):format(Core.Config.DNS_GROUP), M)
+  panel.newGroup:SetText("+ New folder")
+  panel.newGroup:SetScript("OnClick", Core.Guard(M, "choosing a new folder", AskNewGroupName))
+  UI.AddTip(panel.newGroup, "+ New folder", "Makes a folder inside the one you clicked in the list (or the item's " ..
+    "own), else at the top level: an RT folder (RoboTools only, saved at once) or a TSM group (TSM gets it at the " ..
+    "next Confirm & Reload). Type Food > Fish for a folder inside a folder. With an item picked, it goes in. " ..
+    "Right-click a folder, or the empty room under them, for the same.", M)
+  -- (asked before an RT folder is deleted from its menu: its items go up a level)
+  UI.Confirm(DELETE_CONFIRM_NAME, "Delete the folder %s? The folders in it go too; their items move up a level.",
+    function(_, path)
+      if M.DeleteFolder(path) then
+        if panel.selected and Core.FileSystem.IsUnder(panel.selected, path) then panel.selected = nil end
+        RefreshPanelItem()
+        ReopenTree(Core.FileSystem.Parent(path) ~= "" and Core.FileSystem.Parent(path) or nil)
+      end
+    end, { accept = "Delete", module = M, context = "deleting a folder",
+      window = function() return panel and panel.win end })
   -- Ungroup: takes the item in hand (dropped or clicked onto it) out of its group, else the item it's working on
   panel.ungroup = UI.Button(body, halfWidth)
   panel.ungroup:SetText("Ungroup")
@@ -478,8 +557,8 @@ function M.TogglePanel()
   M.PanelChanged()
 end
 
--- The click keys + a click on an item while the bags are open: the sidebar opens on that item. Returns false
--- where there's no bags window for it (the picker opens then).
+-- Opens the sidebar on an item while the bags are open (the picker popup and /rts commands use it). Returns false
+-- where there's no bags window for it.
 function M.ShowInPanel(link)
   if not M.dockTarget then return false end
   local itemString = M.ItemString(link)
@@ -499,32 +578,6 @@ function M.ShowInPanel(link)
   return true
 end
 
--- The click keys (M.CLICK_KEYS_TEXT and M.REMOVE_KEYS_TEXT say them to players): Alt held opens the menu on an
--- item with the right mouse button, Ctrl+Alt takes the item out of its group. Fixed, not settings. (Alt+left-click
--- never reached us in game, and the right button is the one wanted.) Shift never counts: Shift-click splits stacks.
--- Returns "add", "remove" or nil.
-local function ClickKind()
-  local keys = Core.Keybinds
-  if not keys.ModifierHeld("alt") or keys.ModifierHeld("shift") then return nil end
-  return keys.ModifierHeld("ctrl") and "remove" or "add"
-end
-
--- The click keys + a right click only; plain clicks and other modifiers are left alone
-local function OnModifiedClick(link)
-  if type(link) ~= "string" or not link:match("item:%d+") then return end
-  local kind = ClickKind()
-  if not kind then return end
-  local mouseButton = GetMouseButtonClicked and GetMouseButtonClicked()
-  if mouseButton ~= "RightButton" then return end
-  if kind == "add" then
-    M.OpenPicker(link, MouseFocus())
-    return
-  end
-  local itemString = M.ItemString(link)
-  if itemString then M.TakeOut(itemString, link) end
-end
-M.OnModifiedClick = OnModifiedClick
-
 -- ============================================================================
 -- Start up (from M:OnEnable in RTGroupPicker.lua)
 -- ============================================================================
@@ -536,8 +589,7 @@ function M.EnableUI()
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
     isOnLeft = OpensOnLeft, minHeight = PANEL_MIN_HEIGHT, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
-  if hooksecurefunc then
-    hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "opening the group menu", OnModifiedClick))
-  end
+  -- (no click hook on bag items: a right-click in the bags only ever uses the item, Robot 2026-12-06; items come in
+  -- by dragging them onto a folder)
 end
 

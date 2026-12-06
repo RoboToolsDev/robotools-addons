@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**RT Group Picker**
+- The panel works like a file browser: right-click a folder for New folder, Rename, Delete and Do Not Sell, and drag items and folders around. Folders can be RoboTools-only or TSM groups. Alt+right-click and Ctrl+Alt+right-click on bag items no longer do anything, so a right-click always just uses the item.
+
 ## 2026-12-03
 
 **RoboTools TSM Suite 1.6.8**

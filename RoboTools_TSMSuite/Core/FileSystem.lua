@@ -421,9 +421,7 @@ end
 function FileSystem.Move(itemString, path, link)
   local store, key = Store(), Item.Key(itemString)
   if not store or not key then return false, "The Suite's settings aren't loaded. Nothing was changed." end
-  if path ~= nil and not FileSystem.Exists(path) then
-    return false, ("There's no folder %s any more. Nothing was changed."):format(TSM.FormatGroup(path))
-  end
+  -- (a path that's no RT folder goes to TSM, which says why when it has no such group either)
   local hadRT = FileSystem.IsRTFolder(store.files[key])
   if path ~= nil and FileSystem.IsRTFolder(path) and not FileSystem.IsTSMFolder(path) then
     if store.files[key] == path then return false end
