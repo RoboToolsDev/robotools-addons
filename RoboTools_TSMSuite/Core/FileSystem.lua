@@ -124,7 +124,8 @@ end
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes, a-z at every level,
 -- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
 -- it waits for Confirm & Reload) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
--- children end with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item:
+-- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
+-- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, synced, children = {} }.
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
@@ -155,8 +156,10 @@ function FileSystem.Tree(withFiles)
       node.itemCount = counts[node.path] or 0
       local list = files[node.path]
       if list then
+        -- (a group's own items first, then its subgroups, like Explorer: UAT 1r N6)
         table.sort(list, function(a, b) return a.name:lower() < b.name:lower() end)
-        for _, file in ipairs(list) do node.children[#node.children + 1] = file end
+        for _, group in ipairs(node.children) do list[#list + 1] = group end
+        node.children = list
       end
     end
   end
