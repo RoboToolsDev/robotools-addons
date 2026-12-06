@@ -51,6 +51,7 @@ Core\Options\Register.lua
 Core\OptionsWindow.lua
 Suite.lua
 Suite\Setup.lua
+Suite\Debug.lua
 RTMail\RTMail.lua
 RTMail\Mail.lua
 RTMail\Panel.lua

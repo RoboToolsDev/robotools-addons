@@ -208,6 +208,7 @@ S.OffMessage = OffMessage
 
 -- One help line under the header (the Suite's name is on the header only, so the list stays short)
 local function PrintHelpLine(name, help) print(("  %s/rts %s|r - %s"):format(Options.Code("key"), name, help)) end
+S.PrintHelpLine = PrintHelpLine -- (Suite/Debug.lua lists the debug tools with it)
 
 -- The modules' commands in the order they load, then the Suite's own (errors, setup) at the bottom
 local function PrintHelp()
@@ -236,74 +237,6 @@ local function OpenErrorLog(rest)
 end
 S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
-
--- Debug mode: "/rts debug on|1" and "/rts debug off|0" turn it on or off (off also turns the dev tooltip
--- off); with it on, "/rts debug <tool> [rest]" runs a troubleshooting tool (S.AddDebugCommand) and "/rts dtt
--- on|1|off|0" the dev tooltip. Bare, they say where things stand. None of it is in the normal /rts help.
-local function SwitchWord(word)
-  word = (word or ""):lower()
-  if word == "on" or word == "1" then return true end
-  if word == "off" or word == "0" then return false end
-end
-
-local TURN_DEBUG_ON = "Debug is off. /rts debug on."
-
-local function SayDebugState()
-  S:Print(("Debug %s, dev tooltip %s."):format(Core.IsDebugOn() and "on" or "off",
-    UI.IsDevTooltipOn() and "on" or "off"))
-end
-
-local function RunDevTooltipCommand(rest)
-  local on = SwitchWord(rest)
-  if on == nil then
-    SayDebugState()
-    return
-  end
-  if on and not Core.IsDebugOn() then
-    S:Print(TURN_DEBUG_ON)
-    return
-  end
-  UI.SetDevTooltip(on)
-  S:Print(on and "Dev tooltip on." or "Dev tooltip off.")
-end
-
-local function RunDebugCommand(rest)
-  local word, more = strtrim(rest or ""):match("^(%S*)%s*(.-)$")
-  local on = SwitchWord(word)
-  if on ~= nil then
-    Core.SetDebug(on)
-    S:Print(on and "Debug on." or "Debug off.")
-    return
-  end
-  local tool = S.debugCommands[(word or ""):lower()]
-  if not tool then
-    SayDebugState()
-    if Core.IsDebugOn() then
-      for _, listed in ipairs(S.debugOrder) do PrintHelpLine("debug " .. listed, S.debugCommands[listed].help) end
-    else
-      S:Print(TURN_DEBUG_ON)
-    end
-    return
-  end
-  if not Core.IsDebugOn() then
-    S:Print(TURN_DEBUG_ON)
-    return
-  end
-  local offMessage = OffMessage(tool.module)
-  if offMessage then
-    S:Print(offMessage)
-  else
-    Core.SafeCall(tool.module, "running /rts debug " .. word, tool.fn, more)
-  end
-end
-
-S.AddCommand("debug", S, "debug mode and its troubleshooting tools", RunDebugCommand, true)
-S.AddCommand("dtt", S, "the dev tooltip (needs debug mode)", RunDevTooltipCommand, true)
-S.AddDebugCommand("dtt", S, "dev tooltip (on|off)", RunDevTooltipCommand)
--- (the old name of the troubleshooting tools)
-S.AddCommand("dev", S, "the old name of /rts debug", function()
-  S:Print("Use /rts debug.")
-end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest` (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
