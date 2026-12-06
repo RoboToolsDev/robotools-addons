@@ -38,7 +38,7 @@ Everything is in the RoboTools settings window: type `/robotools opt`, click the
 
 **RT Bags:** press B. Turn off Baganator or any other bag addon first. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 
-Type `/rts` (or `/robotools`) for all commands. Each module has its own: `/rts mail`, `/rts matlink`, `/rts bags`, `/rts setup`. For a bug report, `/rts debug on` then `/rts dtt on` turns on a dev tooltip: hold Ctrl+Alt over any RoboTools element and it lists what that element is using, so a screenshot shows it. `/rts debug off` turns it all off.
+Type `/rts` (or `/robotools`) for all commands. Each module has its own: `/rts mail`, `/rts matlink`, `/rts bags`, `/rts setup`. For a bug report, `/rts debug on` then `/rts dtt on` turns on a dev tooltip: hold Ctrl+Alt over any RoboTools element and it lists what that element is using, so a screenshot shows it. `/rts dev on` does both in one go, empties the error log and reloads, so the log only holds what happens next. `/rts debug off` (or `/rts dev off`) turns it all off.
 
 ## Notes
 
