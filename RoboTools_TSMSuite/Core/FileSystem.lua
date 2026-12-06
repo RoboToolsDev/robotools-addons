@@ -457,7 +457,8 @@ local function UpgradeDNSList(store, dnsGroup)
   return queued
 end
 
----@return integer
+---@return integer folders the old folders' waiting groups and moves
+---@return integer dns the old DNS list's waiting changes
 function FileSystem.Upgrade()
   local store = Store()
   if not store then return 0 end
@@ -490,7 +491,7 @@ function FileSystem.Upgrade()
   end
   store.folders = next(folders) and folders or nil
   store.files = next(files) and files or nil
-  queued = queued + UpgradeDNSList(store, dnsGroup)
-  if queued > 0 then Changed() end
-  return queued
+  local dnsQueued = UpgradeDNSList(store, dnsGroup)
+  if queued + dnsQueued > 0 then Changed() end
+  return queued, dnsQueued
 end
