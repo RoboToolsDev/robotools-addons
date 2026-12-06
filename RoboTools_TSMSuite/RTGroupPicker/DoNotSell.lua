@@ -141,7 +141,7 @@ end
 ---@return integer
 function M.DNSWaiting()
   local count = 0
-  for key, move in pairs(M.db.global.pending) do
+  for key, move in pairs(TSM.WaitingMoves()) do
     if M.IsDNSMove(key, move) then count = count + 1 end
   end
   return count

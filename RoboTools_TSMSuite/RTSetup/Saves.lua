@@ -35,29 +35,50 @@ function M.Capture()
 end
 
 -- Too many saves: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
--- the one just made, and an Apply / Restore counts on it being there.
+-- the one just made, and an Apply / Restore counts on it being there. A save of a kind (the one made before
+-- group moves) doesn't count: there is only ever one of it, so it never pushes an Apply or Restore backup out.
 local function Trim(saves)
-  while #saves > M.MAX_SAVES do
-    local oldestAutomatic
-    for index = #saves, 2, -1 do
-      if saves[index].auto then oldestAutomatic = index break end
+  local function Counted()
+    local count = 0
+    for _, save in ipairs(saves) do
+      if not save.kind then count = count + 1 end
     end
-    table.remove(saves, oldestAutomatic or #saves)
+    return count
+  end
+  while Counted() > M.MAX_SAVES do
+    local oldestAutomatic, oldest
+    for index = #saves, 1, -1 do
+      local save = saves[index]
+      if not save.kind then
+        oldest = oldest or index
+        if index >= 2 and save.auto and not oldestAutomatic then oldestAutomatic = index end
+      end
+    end
+    table.remove(saves, oldestAutomatic or oldest)
   end
 end
 
 -- Saves the current TSM setup, named for when it was made (UTC, to the second; Rename changes it).
 -- auto = made before an Apply / Restore (those go first when there are too many).
-function M.Save(auto)
+-- kind = "moves": the backup before the first group move of a batch (Core/TSM/Moves.lua). It's named for that,
+-- and the older one of its kind goes (one is kept).
+function M.Save(auto, kind)
   local save = M.Capture()
-  save.label = save.date
+  save.label = kind == M.MOVES_KIND and M.MOVES_LABEL or save.date
   save.auto = auto and true or nil
+  save.kind = kind
   save.profile = M.Profile()
   local saves = M.db.global.saves
+  for index = #saves, 1, -1 do
+    if kind and saves[index].kind == kind then table.remove(saves, index) end
+  end
   table.insert(saves, 1, save)
   Trim(saves)
   return save
 end
+
+-- Group moves back up the setup first, through the core's one offer (RT Group Picker asks the core, the core asks this)
+TSM.SetBackupMaker(function() return M.Save(true, M.MOVES_KIND) end)
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
 -- deleted, so anything that asks first (a popup) holds on to the save itself and looks its spot up after.
@@ -121,6 +142,16 @@ local function Write(snapshot, merge, report, profile)
       -- not in this snapshot: nothing to do
     elseif not key then
       Skip(report, name, why)
+    elseif field == "groups" or field == "items" then
+      -- (the groups and their items are the core's to write: Core/TSM/Groups.lua)
+      local part = field == "items" and "groupItems" or "groups"
+      if merge and field == "groups" and type(db[key]) == "table" then
+        local myGroups, shippedOperations, merged = db[key], theirs.operations or {}, {}
+        for path, group in pairs(value) do merged[path] = MergedGroup(group, myGroups[path], shippedOperations) end
+        value = merged
+      end
+      local written, whyNot = TSM.WriteGroupData(profile, part, value, merge)
+      if not written then Skip(report, name, whyNot) end
     elseif not merge or field == "gatheringSources" then
       Put(db, key, value, name, report)
     elseif type(db[key]) ~= "table" then
@@ -136,9 +167,6 @@ local function Write(snapshot, merge, report, profile)
           end
         end
       end
-    elseif field == "groups" then
-      local myGroups, shippedOperations = db[key], theirs.operations or {}
-      for path, group in pairs(value) do myGroups[path] = MergedGroup(group, myGroups[path], shippedOperations) end
     else
       local mine = db[key]
       for entryKey, entry in pairs(value) do
@@ -151,6 +179,21 @@ local function Write(snapshot, merge, report, profile)
     local key = M.SETTING_NAMES[setting] and M.Key(setting)
     if key then Put(db, key, value, M.SettingName(setting), report) end
   end
+end
+
+-- Group moves still waiting for a reload (RT Group Picker's) would be written around what Apply, Restore and Add
+-- item groups write, and the backup would copy moves nobody confirmed: they're cancelled first. The popup says so
+-- before anything happens (M.WaitingNote: "" when nothing waits).
+local function CancelWaitingMoves()
+  if TSM.WaitingCount() > 0 then TSM.CancelWaiting() end
+end
+
+---@return string
+function M.WaitingNote()
+  local count = TSM.WaitingCount()
+  if count == 0 then return "" end
+  return ("\n\nYour %d waiting group move%s %s cancelled first."):format(count, count == 1 and "" or "s",
+    count == 1 and "is" or "are")
 end
 
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
@@ -167,6 +210,7 @@ function M.Apply(snapshot)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
+  CancelWaitingMoves()
   M.Save(true)
   if isPreferred then
     local prepared, whyNot = PreparePreferredProfile()
@@ -188,6 +232,7 @@ function M.Restore(index)
   local ok, why = M.Check()
   if not ok then return false, why end
   local label = save.label
+  CancelWaitingMoves()
   M.Save(true)
   local report = { what = "restored", label = label, skipped = {} }
   Write(snapshot, false, report)
