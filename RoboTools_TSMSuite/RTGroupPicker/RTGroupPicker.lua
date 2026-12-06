@@ -334,7 +334,7 @@ function M.IsFolderDNS(path)
 end
 
 -- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
--- operations come off it at Confirm & Reload. Says so.
+-- operations come off it at Confirm & Reload (off: they come back). Says so.
 function M.SetFolderDNS(path, on)
   local done, why = Core.FileSystem.SetFolderAttr(path, Core.FileSystem.DNS_ATTR, on and true or nil)
   if not done then
@@ -343,7 +343,7 @@ function M.SetFolderDNS(path, on)
   end
   M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
     on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
-      or "its items follow their own flags again (operations TSM already took off stay off: add them in TSM)"))
+      or "its items follow their own flags again, and Confirm & Reload gives its TSM operations back"))
   return true
 end
 

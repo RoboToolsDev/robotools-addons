@@ -19,8 +19,11 @@
 --   newGroups    { [group path] = rev }: groups made but not in TSM yet (written as the UI reloads or the game closes)
 --   groupMoves   { { from = path, to = new path, undo = true when it undoes an earlier move }, ... } oldest first;
 --                to = false deletes the group (and the groups in it; their items go up a level)
---   noOperations { [group path] = rev }: groups whose operations all go at the write (a Do Not Sell group: TSM
---                  does nothing with its items), written last, under the path the moves give it by then
+--   dnsChanges   { [group path] = rev }: groups whose Do Not Sell changed since TSM last heard (on or off); every
+--                  write makes TSM's operations match Do Not Sell for every group (ADR 0013), these just say a
+--                  change is waiting
+--   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
+--                  across sessions, so turning Do Not Sell off gives them back
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, kept so the sidebar can offer Undo
 --   lastProfile  the profile lastMoves were made in
 --   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
@@ -36,6 +39,7 @@ local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > F
 local getStore -- fn() -> the saved table above, or nil
 local backupMaker -- fn() -> something true when the backup was made
 local changeListeners = {} -- called after the waiting changes changed
+local dnsCheck -- fn(path) -> whether a group is Do Not Sell (the core's file system offers it)
 
 -- The Suite offers where the batch is saved (called once when the Suite loads; Core.UseDebugStore's pattern)
 ---@param get fun(): table|nil
@@ -56,11 +60,18 @@ function TSM.OnWaitingChanged(fn)
   changeListeners[#changeListeners + 1] = fn
 end
 
+-- The core's file system offers whether a group is Do Not Sell (its own setting or one above it); every write
+-- makes TSM's operations match it
+---@param fn fun(path: string): boolean
+function TSM.SetDNSCheck(fn)
+  dnsCheck = fn
+end
+
 -- The saved batch (its tables made when missing), or nil when the Suite hasn't offered one
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then return nil end
-  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "noOperations" }) do
+  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash" }) do
     if type(saved[name]) ~= "table" then saved[name] = {} end
   end
   return saved
@@ -73,7 +84,7 @@ local function Count(entries)
 end
 
 local function WaitingTotal(store)
-  return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(store.noOperations)
+  return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(store.dnsChanges)
 end
 
 -- The saved batch while it applies to the profile TSM is on now (the Suite shows its changes), else nil
@@ -108,7 +119,8 @@ local function Changed()
 end
 
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
-TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal }
+TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal,
+  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end }
 
 -- ============================================================================
 -- Counts and reads
@@ -185,15 +197,19 @@ function TSM.IsGroupWaiting(path)
   return false
 end
 
--- Whether the group at `path` (as shown now) loses its operations at the next write (Do Not Sell turned on)
+-- The saved path of a waiting Do Not Sell change for the group at `path` (as shown now), or nil
+local function DNSChangeOf(store, path)
+  for changedPath, rev in pairs(store and store.dnsChanges or {}) do
+    if TSM.MovedGroupPath(changedPath, store.groupMoves, tonumber(rev) or 0) == path then return changedPath end
+  end
+end
+
+-- Whether the group at `path` (as shown now) has a Do Not Sell change TSM hasn't heard yet (its operations go, or
+-- come back, at the next write)
 ---@param path string
 ---@return boolean
-function TSM.IsOperationsOffWaiting(path)
-  local store = ShownStore()
-  for offPath, rev in pairs(store and store.noOperations or {}) do
-    if TSM.MovedGroupPath(offPath, store.groupMoves, tonumber(rev) or 0) == path then return true end
-  end
-  return false
+function TSM.IsDNSChangeWaiting(path)
+  return DNSChangeOf(ShownStore(), path) ~= nil
 end
 
 -- Whether the group at `path` (as shown now) has a change TSM doesn't have yet: it's new, it was moved or renamed
@@ -203,7 +219,7 @@ end
 function TSM.GroupHasWaiting(path)
   local store = ShownStore()
   if not store or type(path) ~= "string" then return false end
-  if TSM.IsGroupWaiting(path) or TSM.IsOperationsOffWaiting(path) then return true end
+  if TSM.IsGroupWaiting(path) or TSM.IsDNSChangeWaiting(path) then return true end
   for index, move in ipairs(store.groupMoves) do
     if move.to and TSM.MovedGroupPath(move.to, store.groupMoves, index) == path then return true end
   end
@@ -433,32 +449,26 @@ function TSM.DeleteWaitingGroup(path)
   return true
 end
 
--- Turns a group's operations off (on = true: every operation of every kind goes from it and the groups in it at
--- the write, so TSM does nothing with their items; a Do Not Sell group, ADR 0013), waiting for the reload. on =
--- false takes back an off that is still waiting (operations already gone stay gone: they're in the backup, and the
--- player adds them again in TSM). Returns true when something changed, false when nothing had to, or false + why.
+-- A group's Do Not Sell was turned on or off (ADR 0013): a waiting change, so the next write makes TSM's
+-- operations match (on: they come off it and the groups in it, kept to give back; off: what was kept comes back).
+-- Turned back before the write, nothing waits any more. Returns true, or false + why not (backup, another
+-- profile's batch).
 ---@param path string the group's path as shown now
----@param on boolean
 ---@return boolean changed, string|nil why
-function TSM.SetGroupOperationsOff(path, on)
+function TSM.MarkDNSChanged(path)
   if type(path) ~= "string" or path == "" or not TSM.GroupExists(path) then
     return false, "That group isn't there any more."
   end
-  if not on then
-    local store = ShownStore()
-    for offPath, rev in pairs(store and store.noOperations or {}) do
-      if TSM.MovedGroupPath(offPath, store.groupMoves, tonumber(rev) or 0) == path then
-        store.noOperations[offPath] = nil
-        Changed()
-        return true
-      end
-    end
-    return false
+  local shown = ShownStore()
+  local waiting = DNSChangeOf(shown, path)
+  if waiting then
+    shown.dnsChanges[waiting] = nil -- (turned back: TSM already matches)
+    Changed()
+    return true
   end
-  if TSM.IsOperationsOffWaiting(path) then return false end
   local store, whyNot = OpenBatch()
   if not store then return false, whyNot end
-  store.noOperations[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
+  store.dnsChanges[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
   Changed()
   return true
 end

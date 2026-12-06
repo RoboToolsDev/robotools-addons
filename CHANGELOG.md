@@ -4,7 +4,7 @@
 
 **RT Group Picker**
 - The panel works like a file browser for your TSM groups: right-click a group for New group, Rename, Delete and Do Not Sell, and drag items and groups around. Every change waits for Confirm & Reload. Alt+right-click and Ctrl+Alt+right-click on bag items no longer do anything, so a right-click always just uses the item.
-- Do Not Sell works on any group, at any level. Everything inside is kept, and Confirm & Reload takes TSM's operations off that group so TSM won't post, craft or mail those items either.
+- Do Not Sell works on any group, at any level. Everything inside is kept, and Confirm & Reload takes TSM's operations off that group so TSM won't post, craft or mail those items either. Turn it off and they come back.
 
 ## 2026-12-03
 
