@@ -66,7 +66,7 @@ function Verdict.For(item)
   -- Keep has reasons, applied before any flag, in this order: the DNS flag, equipment (a set, or marked by hand),
   -- a key, a quest item (a key that the game also flags as a quest item says Key: UAT 1m, Gyromast's Key). The
   -- flags never change.
-  local isDNS = Core.DoNotSell.IsDNS(itemString)
+  local isDNS = Core.FileSystem.IsDNS(itemString) -- (on the DNS list, or in a folder with Do Not Sell on)
   local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
   local keepWhy = (isDNS and Verdict.WHY_DNS) or (isEquipment and Verdict.WHY_EQUIPMENT)
     or (item.isKey and Verdict.WHY_KEY) or (item.isQuest and Verdict.WHY_QUEST) or nil

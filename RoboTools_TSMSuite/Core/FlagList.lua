@@ -44,7 +44,7 @@ function FlagList.New(description)
   ---@return string|nil
   function list.Key(itemString)
     if type(itemString) ~= "string" then return nil end
-    return TSM.BaseItemString(itemString) or itemString
+    return Core.Item.Key(itemString) or itemString -- (the item's one key, ADR 0012)
   end
 
   ---@param itemString string|nil

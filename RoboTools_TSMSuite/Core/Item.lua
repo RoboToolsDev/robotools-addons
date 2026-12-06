@@ -28,6 +28,21 @@ function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
 end
 
+-- An item's key: the one key the Suite files an item under (ADR 0012), its base item string: "i:9292" for the item
+-- string "i:9292::1:12750" or a link to it, "p:123" for a pet. Every variant of an item is the same file. nil when it
+-- isn't an item.
+---@param item string|nil an item string or a link
+---@return string|nil
+function Item.Key(item)
+  if type(item) ~= "string" then return nil end
+  local base = item:match("^([ip]:%d+)")
+  if base then return base end
+  local itemID = item:match("|Hitem:(%d+)") or item:match("^item:(%d+)")
+  if itemID then return "i:" .. itemID end
+  local petID = item:match("|Hbattlepet:(%d+)")
+  return petID and ("p:" .. petID) or nil
+end
+
 -- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
 ---@param copper number
 ---@return string

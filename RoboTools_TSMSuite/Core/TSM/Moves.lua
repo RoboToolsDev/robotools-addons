@@ -353,6 +353,33 @@ function TSM.MoveWaitingGroup(from, toParent)
   return path
 end
 
+-- Renames a group (it keeps its place; every group and item in it follows), waiting for the reload like a move:
+-- it is one, to a new name in the same group. Returns the group's new path, or nil + why not.
+---@param from string the group's path as shown now
+---@param name string its new name
+---@return string|nil path, string|nil why
+function TSM.RenameWaitingGroup(from, name)
+  if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
+    return nil, "That group isn't there any more."
+  end
+  name = strtrim(type(name) == "string" and name or "")
+  if name == "" then return nil, "A group needs a name." end
+  if name:find(TSM.GROUP_SEPARATOR, 1, true) or name:find(NAME_SEPARATOR, 1, true) then
+    return nil, "A group's name can't have a ` or a > in it."
+  end
+  local parent = TSM.ParentGroup(from)
+  local path = parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
+  if path == from then return nil, "It already has that name." end
+  if TSM.GroupExists(path, true) and path:lower() ~= from:lower() then
+    return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
+  end
+  local store, whyNot = OpenBatch()
+  if not store then return nil, whyNot end
+  store.groupMoves[#store.groupMoves + 1] = { from = from, to = path }
+  Changed()
+  return path
+end
+
 -- Whether there are group moves to offer to undo (made in the profile TSM is on now)
 ---@return boolean
 function TSM.CanUndoMoves()

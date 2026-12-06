@@ -56,7 +56,7 @@ local function VerdictOf(item)
 end
 
 local function Matches(section, item)
-  if section.dnsFlag then return Core.DoNotSell.IsDNS(item.itemString) end
+  if section.dnsFlag then return Core.FileSystem.IsDNS(item.itemString) end
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end
@@ -266,8 +266,8 @@ local function ItemFromSlot(bag, slot, info, order)
     classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
     isBound = info.isBound and true or false, isQuest = isQuest,
     isKey = Item.IsKey(bag, classID),
-    -- (its TSM group, a waiting RT Group Picker move counted already: the core knows)
-    group = itemString and TSM.GroupPath(itemString) or nil,
+    -- (its folder: an RT folder or its TSM group, a waiting move counted already; the core's file system knows)
+    group = itemString and Core.FileSystem.FolderOf(itemString) or nil,
     order = order,
   }
 end
