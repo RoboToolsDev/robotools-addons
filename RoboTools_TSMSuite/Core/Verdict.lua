@@ -29,8 +29,10 @@ Verdict.WHY_JUNK = "junk"
 Verdict.FLAG_ORDER = { "vendor", "de", "ah" }
 
 -- The flags the game's own facts give (rules.md section 2, ADR 0005): never hand marked or edited, only turned on
--- or off (all on by default). Off = the verdict ignores that flag. In the order the settings page lists them.
-Verdict.INFERRED = { "rtjunk", "rtquestitem", "rtkeys" }
+-- or off (all on by default). Off = the verdict ignores that flag. In the order the settings page lists them. Saved
+-- under these plain keys (not the flags' rt names), so renaming a flag later needs no migration: junk = rtjunk,
+-- questItem = rtquestitem, keys = rtkeys.
+Verdict.INFERRED = { "junk", "questItem", "keys" }
 
 local getStore -- fn() -> the saved switches { [flag name] = false when off }, or nil until the settings are ready
 local listeners = {}
@@ -47,7 +49,7 @@ function Verdict.OnChanged(fn)
   listeners[#listeners + 1] = fn
 end
 
--- Whether an inferred flag is on ("rtjunk", "rtquestitem", "rtkeys"). Nothing saved = on.
+-- Whether an inferred flag is on (one of Verdict.INFERRED). Nothing saved = on.
 ---@param name string
 ---@return boolean
 function Verdict.IsOn(name)
@@ -113,13 +115,13 @@ function Verdict.For(item)
   -- flags never change. A key or a quest item counts only while that flag is on.
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (Blizzard's default, else its group's: ADR 0014)
   local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
-  local isKey = item.isKey and Verdict.IsOn("rtkeys")
-  local isQuest = item.isQuest and Verdict.IsOn("rtquestitem")
+  local isKey = item.isKey and Verdict.IsOn("keys")
+  local isQuest = item.isQuest and Verdict.IsOn("questItem")
   local keepWhy = (isDNS and Verdict.WHY_DNS) or (isEquipment and Verdict.WHY_EQUIPMENT)
     or (isKey and Verdict.WHY_KEY) or (isQuest and Verdict.WHY_QUEST) or nil
   local isKept = keepWhy ~= nil
   -- Then junk (rtjunk, ADR 0005): a grey item says Vendor, as if rtvendor were 1, without waiting on price data
-  local isJunk = not isKept and Verdict.IsOn("rtjunk") and Item.IsJunk(itemString, item.quality) or false
+  local isJunk = not isKept and Verdict.IsOn("junk") and Item.IsJunk(itemString, item.quality) or false
   local says = isJunk and JUNK_SAYS or flags.says
   local kind, why = nil, nil
   if isKept then

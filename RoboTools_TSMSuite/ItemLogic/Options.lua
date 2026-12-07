@@ -6,12 +6,12 @@ local Options = Core.Options
 
 -- The rows for the inferred flags (Core.Verdict.INFERRED): label and hover help, by flag name
 local INFERRED_ROWS = {
-  rtjunk = { label = "Junk: grey items say Vendor (rtjunk)",
+  junk = { label = "Junk: grey items say Vendor (rtjunk)",
     tip = "On: every grey (Poor quality) item says Vendor in the tooltip, RT Bags and RT Mail, whatever its " ..
       "price. Do Not Sell and Equipment still keep it.\nOff: the RoboTools flags decide, like any other item." },
-  rtquestitem = { label = "Quest items are kept (rtquestitem)",
+  questItem = { label = "Quest items are kept (rtquestitem)",
     tip = "On: a quest item is kept, whatever the flags say.\nOff: the flags decide." },
-  rtkeys = { label = "Keys are kept (rtkeys)",
+  keys = { label = "Keys are kept (rtkeys)",
     tip = "On: a key (or anything in the keyring) is kept, whatever the flags say.\nOff: the flags decide." },
 }
 
