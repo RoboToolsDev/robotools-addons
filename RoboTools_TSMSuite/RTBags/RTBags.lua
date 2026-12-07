@@ -52,8 +52,8 @@ local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, key
 -- What a new player starts with folded: the sections you look in now and then, so the window opens on what
 -- you act on (your DNS groups, the flag sections and All items). Saved as true = folded, false = opened by
 -- the player.
-local FOLDED = { quest = true, keys = true }
-local BANK_FOLDED = { quest = true }
+local FOLDED = {} -- (nothing starts folded: Quest and Keys are parts of DNS's box now, ADR 0017)
+local BANK_FOLDED = {}
 
 -- What migration 6 renames (frozen: migrations never change): the windows' old frame names, which keyed global.sizes
 local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }

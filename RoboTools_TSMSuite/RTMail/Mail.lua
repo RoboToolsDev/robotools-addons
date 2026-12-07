@@ -111,7 +111,8 @@ function M.Scan()
               end
             end
             local toVendor = vendorHold and says.vendor
-            if toVendor or #kinds > 0 then
+            -- (grey items are a Blizzard attribute, not mail: they never show here, Do Not Send included)
+            if (toVendor or #kinds > 0) and not suggest.isJunk then
               local why, group
               if suggest.isDNS then
                 why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +

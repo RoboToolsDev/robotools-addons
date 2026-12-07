@@ -157,7 +157,8 @@ function FileSystem.Tree(withFiles)
     for itemString in pairs(TSM.WaitingMoves()) do items[itemString] = true end
     for itemString in pairs(items) do
       local folder = FileSystem.FolderOf(itemString)
-      if folder then
+      -- (a grey item is a Blizzard attribute, never a row here: Robot 2026-12-07)
+      if folder and not Item.IsJunk(itemString) then
         local info = Item.Info(itemString) or {}
         local list = files[folder] or {}
         files[folder] = list
