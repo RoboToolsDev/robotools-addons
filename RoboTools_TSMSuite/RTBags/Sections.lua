@@ -291,6 +291,30 @@ function M.GroupsChanged()
   return true
 end
 
+-- The settings page's group rows (Robot 2026-12-07): one per top-level TSM group, in TSM's order, except Equipment,
+-- Quest and Keys (their rows are the built-in ones). Each holds its path, its name and every group under it (path,
+-- label under the top-level group) for the subgroup dropdown. The tree is read again first.
+---@return table[] rows { path, label, subs = { { path, label }, ... } }
+function M.GroupRows()
+  M.GroupsChanged()
+  local rows = {}
+  local function Collect(node, subs)
+    for _, child in ipairs(node.children or {}) do
+      local levels = TSM.GroupLevels(child.path)
+      subs[#subs + 1] = { path = child.path, label = table.concat(levels, " > ", 2) }
+      Collect(child, subs)
+    end
+  end
+  for _, node in ipairs(groupTree) do
+    if not RoleSection(node.path) then
+      local row = { path = node.path, label = TSM.GroupLevels(node.path)[1] or node.path, subs = {} }
+      Collect(node, row.subs)
+      rows[#rows + 1] = row
+    end
+  end
+  return rows
+end
+
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
 -- default (on for a kept group, off elsewhere).
 local function SaveGroupShown(path, on)
@@ -449,7 +473,10 @@ local function CollapsedTable(viewKey)
 end
 
 function M.IsCollapsed(unitKey, viewKey)
-  return CollapsedTable(viewKey)[unitKey] == true
+  local saved = CollapsedTable(viewKey)[unitKey]
+  if saved ~= nil then return saved == true end
+  -- (a new install: everything folded but Suggest, which is the one you act on; Robot, UAT 1zb r3)
+  return M.db.global.foldNew == true and unitKey ~= SUGGEST.key
 end
 
 -- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections

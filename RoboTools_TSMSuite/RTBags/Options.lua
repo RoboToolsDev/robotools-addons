@@ -7,7 +7,9 @@ local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
-local SECTION_INDENT = 18 -- how far a section's checkbox sits in under its parent (DNS, Suggest)
+local SECTION_INDENT = 18 -- how far a section's checkbox sits in under its parent (Suggest)
+local GROUP_ROWS = 60 -- the most top-level groups the page lists (the Group Picker has the rest)
+local SUBGROUP_WIDTH, SUBGROUP_LEFT = 180, 230 -- a group's subgroup list: its width, and its spot from the row's left
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
@@ -162,6 +164,52 @@ function M.CreateOptions()
       anchor = holder
       page.sectionChecks[key] = anchor.check
     end
+  end
+  -- Groups: one checkbox per top-level TSM group (the category groups the first-time offer makes and your own), the
+  -- same eye the Group Picker has; a group with subgroups also has a list to tick them one by one (Robot 2026-12-07).
+  -- The rows are made once and refilled whenever the page loads, so a group made or deleted in TSM shows up.
+  anchor = page:Header(anchor, "Groups")
+  page.groupChecks, page.groupLists = {}, {}
+  local groupRows = {}
+  for slot = 1, GROUP_ROWS do
+    local holder = page:CheckRow(anchor, "", function()
+      return groupRows[slot] ~= nil and M.IsGroupShown(groupRows[slot].path)
+    end, function(on)
+      if groupRows[slot] then M.SetGroupBranchShown(groupRows[slot].path, on) end
+      M.SectionsChanged()
+    end, function() page:Reload() end,
+      "A TSM group: its box in your bags, and its eye in the Group Picker. The groups under it are in the list.",
+      "global.shown (per group)")
+    local rowHeight = holder:GetHeight()
+    local subs = Core.UI.Dropdown(page.panel, { width = SUBGROUP_WIDTH, module = M, multi = true,
+      placeholder = "Subgroups", context = "picking which subgroups show in the bags",
+      items = function()
+        local items = {}
+        for _, sub in ipairs(groupRows[slot] and groupRows[slot].subs or {}) do
+          items[#items + 1] = { key = sub.path, label = sub.label }
+        end
+        return items
+      end,
+      isOn = function(key) return M.IsGroupShown(key) end,
+      set = function(key, on)
+        M.SetGroupShown(key, on)
+        M.SectionsChanged()
+      end })
+    subs:SetPoint("LEFT", holder, "LEFT", SUBGROUP_LEFT, 0)
+    subs:SetHeight(rowHeight - 2)
+    page.groupChecks[slot], page.groupLists[slot] = holder.check, subs
+    -- (an unused row folds away to nothing, so the page ends right after the last group)
+    page:Loader(function()
+      if slot == 1 then groupRows = M.GroupRows() end
+      local row = groupRows[slot]
+      holder:SetShown(row ~= nil)
+      holder:SetHeight(row and rowHeight or 1)
+      holder.label:SetShown(row ~= nil)
+      holder.label:SetText(row and row.label or "")
+      subs:SetShown(row ~= nil and #row.subs > 0)
+      subs:Refresh()
+    end)
+    anchor = holder
   end
   -- (an eye changed in a group tree: the checkboxes above follow it now, not at the next open)
   Core.UI.OnGroupToggleChanged(function() page:Reload() end)
