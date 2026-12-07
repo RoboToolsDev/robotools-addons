@@ -467,9 +467,19 @@ end
 -- frame (optional) = one of OUR OWN frames to hide after that (the bar or window whose button was clicked), so
 -- it isn't left on screen while the game reloads. Never the confirm popup: from a UI.Confirm accept, call
 -- UI.Reload() with nothing (the popup hides after the accept has run, so the reload is already asked for).
+-- After the reload is asked for, whoever wanted to know runs (the Suite: which settings page to open again).
 ---@param frame Frame|nil
 function UI.Reload(frame)
   ReloadUI()
+  for _, fn in ipairs(UI.reloadListeners) do Core.SafeCall(nil, "getting ready for the reload", fn) end
   if frame and frame.Hide then frame:Hide() end
+end
+
+-- Whoever needs to save something just before one of our reloads (runs after the reload is asked for, so the
+-- click still counts; saved settings are written when the reload happens)
+UI.reloadListeners = {}
+---@param fn fun()
+function UI.OnReload(fn)
+  UI.reloadListeners[#UI.reloadListeners + 1] = fn
 end
 

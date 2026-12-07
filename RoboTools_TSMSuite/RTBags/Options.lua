@@ -16,6 +16,51 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
+-- The same question at login and in the first-run setup (Robot 2026-12-07: warn, and offer to turn it off)
+local function AskText(name)
+  return ("%s is on, so RT Bags stays out of the way.\n\nTurn %s off for all your characters and reload? RT Bags " ..
+    "takes over your bags. You can turn it back on in the AddOns list."):format(name, name)
+end
+
+-- Keep it: never asked again about that addon (the page's Turn off button still can)
+local function KeepOtherBagAddon(name)
+  M.db.global.keptBagAddons[name] = true
+  M:Print(("%s stays on, and RT Bags stays out of the way. To turn it off later: /rts opt, RT Bags."):format(name))
+end
+
+local function TurnOffAndReload(name)
+  if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
+end
+
+-- At login, once the welcome and the setup are behind the player (the setup asks it as a step instead)
+local AT_LOGIN_POPUP = "ROBOTOOLS_RTBAGS_OTHER_AT_LOGIN"
+Core.UI.Confirm(AT_LOGIN_POPUP, "%s", function(_, name) TurnOffAndReload(name) end,
+  { accept = "Turn off and reload", cancel = "Keep it", module = M, context = "turning off another bag addon",
+    atTop = true, dim = false, onCancel = function(_, name) KeepOtherBagAddon(name) end })
+
+-- Asks about another bag addon at login (a few seconds in, like the welcome). Returns whether it will ask.
+---@param name string
+---@return boolean
+function M.AskAboutOtherBagAddon(name)
+  if not (M.ShouldAskToTurnOff(name) and S.IsSetupOver()) then return false end
+  C_Timer.After(S.WELCOME_DELAY, Core.Guard(M, "asking about another bag addon", function()
+    Core.UI.ShowConfirm(AT_LOGIN_POPUP, AskText(name), nil, name)
+  end))
+  return true
+end
+
+-- First-run setup: the same question as a step, right after "Which parts do you want on?" (a Yes reloads; the
+-- setup opens again on the next step)
+S.AddSetupGateStep(M, {
+  key = "otherbags", order = 0.75, reloads = true,
+  title = "Another bag addon is on",
+  yes = "Turn it off and reload", no = "Keep it",
+  isOpen = function() return M.ShouldAskToTurnOff(M.otherAddon or M.OtherBagAddon()) end,
+  text = function() return AskText(tostring(M.otherAddon or M.OtherBagAddon())) end,
+  onYes = function() TurnOffAndReload(M.otherAddon or M.OtherBagAddon()) end,
+  onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
+})
+
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page

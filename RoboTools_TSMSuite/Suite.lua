@@ -54,6 +54,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     new install still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
 --   global.setupSkipped[step key] = true: that setup step was skipped
 --   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
+--   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
+--     after the next login (once; the setup's own reopen wins)
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the old hand-set DNS list (Core.DoNotSell), emptied into TSM's DNS group
 --     by Core.FileSystem.Upgrade (ADR 0014). A new key with a default needs no schema bump.
@@ -178,6 +180,7 @@ end
 --     no (false = no second button), onYes = fn() (inside the click),
 --     endsSetup = true: its No ends the whole setup (everything shows as it always did),
 --     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
+--     onNo = fn() (optional: what its No also does, after the skip is saved),
 --     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
 -- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
 S.setupGateSteps = {}
@@ -530,7 +533,10 @@ local function AfterModules()
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
   elseif S.db.global.setupReopen then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "going on with the setup", S.ResumeSetup))
+  elseif S.db.global.reopenPage then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
+  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
 end
 
 function S:OnEnable()

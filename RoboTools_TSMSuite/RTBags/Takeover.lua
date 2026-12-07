@@ -143,8 +143,11 @@ ns.Suite.AddDebugCommand("bags", M,
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: say so once, so B doing nothing makes sense
-    M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+  if M.otherAddon then -- another bag addon owns the bags and the bank: ask to turn it off (Options.lua), or say so
+    -- once, so B doing nothing makes sense
+    if not M.AskAboutOtherBagAddon(M.otherAddon) then
+      M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+    end
     return
   end
   -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up
