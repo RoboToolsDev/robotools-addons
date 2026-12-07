@@ -203,16 +203,18 @@ local function RebuildUnits()
     end
     return boxByTopGroup[boxKey]
   end
-  -- DNS's box first: the DNS flag's items, then Equipment (equipment sets), then (below) the groups inside DNS
-  for _, builtIn in ipairs({ "dns", "gear" }) do
-    if sectionByKey[builtIn] then table.insert(BoxFor(DNS).parts, builtIn) end
-  end
+  -- DNS's box first: the DNS flag's items, then (below) the groups inside DNS. Equipment (equipment sets) has a box
+  -- of its own right after it (UAT 1t, Robot): it isn't part of Do Not Sell.
+  if sectionByKey.dns then table.insert(BoxFor(DNS).parts, "dns") end
   for _, section in ipairs(sections) do
     if section.path then table.insert(BoxFor(section.topGroup).parts, section.key) end
   end
   -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
   local dnsBox = boxByTopGroup[BOX_PREFIX .. DNS:lower()]
   if dnsBox then Add(dnsBox) end
+  if sectionByKey.gear then
+    Add({ key = "gear", label = sectionByKey.gear.label, parts = { "gear" } })
+  end
   for _, box in ipairs(boxes) do Add(box) end
   local suggestParts = {}
   for _, sectionKey in ipairs(SUGGEST.parts) do
