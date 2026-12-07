@@ -203,13 +203,6 @@ local function AddBlock(tooltip, data)
   if keepText then
     rows[#rows + 1] = { label = keepText.name, text = keepText.text, color = M.DefaultTextColor() }
   end
-  -- Last: where the item is. Group = its TSM group (Ungrouped when it has none), RT Group = its RT group (where the
-  -- catalog files it). (The block only shows for an item that has something else to say.)
-  local category = M.CategoryText(itemString)
-  if #rows > 0 or category then
-    rows[#rows + 1] = { label = "TSM Group", text = M.GroupText(itemString), color = M.DefaultTextColor() }
-  end
-  if category then rows[#rows + 1] = { label = "RT Group", text = category, color = M.DefaultTextColor() } end
   if #rows == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
   tooltip:AddLine(" ")

@@ -9,7 +9,6 @@ local Options = Core.Options
 
 local FIRST_ROW_GAP = 8 -- the "Show" header to its dropdown
 local STACK_ROW_GAP = 14 -- the Show row to the Stack total row
-local CATEGORY_ROW_GAP = 4 -- the Stack total row to the Category checkbox (CheckRow's own gap)
 
 -- Builds the section's two rows under `anchor` (the "Show" header). draftOf() gives the editor's working copy
 -- (nil until the page opens), changed() saves it. Returns refresh(): redraws both rows from the working copy,
@@ -46,26 +45,9 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
   M.showDropdown, M.PickShow = showRow.dropdown, showRow.Pick
   M.stackDropdown, M.PickStack = stackRow.dropdown, stackRow.Pick
 
-  -- The Category line's checkbox (the working copy holds it like the two keys above)
-  local function CategoryOn()
-    local draft = draftOf()
-    if draft then return draft.showCategory ~= false end
-    return M.CategoryShown()
-  end
-  local categoryRow = page:CheckRow(stackRow, "Show the item's RT group", CategoryOn, function(on)
-    local draft = draftOf()
-    if draft then draft.showCategory = on end
-    changed()
-  end, function() end, "Adds an RT Group line (like Consumables > Potions) to the tooltip: where RoboTools files " ..
-    "the item, whatever TSM group it is in. The TSM Group line above it is the item's TSM group.",
-    "global.showCategory (nothing saved = on)")
-  M.categoryRow = categoryRow
-
   local height = FIRST_ROW_GAP + Options.KeyRowHeight(false) + STACK_ROW_GAP + Options.KeyRowHeight(true)
-    + Options.CHECKBOX_ROW + CATEGORY_ROW_GAP
   return function()
     showRow.Refresh()
     stackRow.Refresh()
-    categoryRow.check:SetChecked(CategoryOn())
   end, height
 end
