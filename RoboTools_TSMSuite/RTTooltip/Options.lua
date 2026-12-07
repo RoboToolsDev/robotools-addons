@@ -12,7 +12,8 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
 local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
-local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag" }
+local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
+  text = "Text" }
 local ROW_WIDTH = 560 -- a row in either list
 local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
 local LINES_TOP = 24 -- first line row, below "Your lines"
@@ -303,6 +304,9 @@ local function LineRow(index)
     local line = row.line
     local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
     local entries = {}
+    if line and M.INFO_SOURCES[(line.source or ""):lower()] then
+      return { { text = FORMAT_NAMES.text, value = "text" } }
+    end
     for _, format in ipairs(M.FORMATS) do
       if format ~= "trend" or canTrend then
         entries[#entries + 1] = { text = FORMAT_NAMES[format], value = format }

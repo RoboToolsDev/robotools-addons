@@ -13,7 +13,7 @@
 - The first-run setup starts with "Which parts do you want on?": a checkbox for each part, then the Preferred settings, then who gets your mail.
 
 **RT Tooltip**
-- The item tooltip no longer shows the TSM Group and RT Group lines (the dev tooltip still has them), and the "Show the item's RT group" checkbox is gone.
+- The item tooltip no longer shows the TSM Group and RT Group lines (the dev tooltip still has them), and the "Show the item's RT group" checkbox is gone. With debug mode on (`/rts dev on`), Add sources lists "Debug - TSM Group" and "Debug - RT Group": add them as lines and rename, color or reorder them like any other. They're off until you add them.
 
 **RT Bags**
 - Equipment is a box of its own right after DNS, not part of it.

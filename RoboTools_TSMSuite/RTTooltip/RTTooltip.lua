@@ -160,6 +160,10 @@ end
 
 M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
 
+-- Info lines: text about the item itself, not a TSM price. Offered under Add sources only while debug mode is on
+-- (a player adds one, it's off until then); a line already added keeps showing. key -> { label, text(itemString) }.
+M.INFO_SOURCES = {}
+
 -- Sources TSM shows a trend for, and what it compares them to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
 local TREND_REFERENCE = {
   dbmarket = "dbhistorical",
@@ -232,6 +236,16 @@ function M.AllSources()
   table.sort(sources, byKey)
   table.sort(builtIn, byKey)
   for _, source in ipairs(builtIn) do sources[#sources + 1] = source end
+  if Core.IsDebugOn() then
+    for key, info in pairs(M.INFO_SOURCES) do
+      sources[#sources + 1] = { key = key, label = "Debug - " .. info.label, custom = false, format = "text",
+        info = true }
+    end
+    table.sort(sources, function(a, b)
+      if a.info ~= b.info then return b.info == true end
+      return a.key < b.key
+    end)
+  end
   return sources
 end
 
@@ -249,6 +263,9 @@ function M.Trend(value, reference)
   if type(value) ~= "number" or type(reference) ~= "number" or reference == 0 then return nil end
   return math.floor((value - reference) * 100 / reference + 0.5)
 end
+
+M.INFO_SOURCES["rt:tsmgroup"] = { label = "TSM Group", text = function(item) return M.GroupText(item) end }
+M.INFO_SOURCES["rt:rtgroup"] = { label = "RT Group", text = function(item) return M.CategoryText(item) end }
 
 -- ============================================================================
 -- Values for one item (cached for a second: tooltips refresh often while shown)
@@ -273,6 +290,7 @@ end
 
 -- Whether TSM has this source right now (the options page marks lines whose source is gone)
 function M.SourceExists(source)
+  if M.INFO_SOURCES[strtrim(source or ""):lower()] then return true end
   local flagKey = TSM.FlagKey(source) -- (a RoboTools flag counts under whichever name TSM has for it)
   if flagKey then source = TSM.FlagSource(flagKey) end
   return TSM.IsPriceValid(source) and true or false
@@ -287,10 +305,15 @@ function M.BuildLines(itemString)
   local priced = {}
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
+    local info = M.INFO_SOURCES[source:lower()]
+    if info and line.on then
+      local text = info.text(itemString)
+      if text then priced[#priced + 1] = { line = line, source = source, text = text } end
+    end
     -- (a RoboTools flag's line, saved under its new or its old name, reads the name TSM has for that flag)
     local flagKey = TSM.FlagKey(source)
     if flagKey then source = TSM.FlagSource(flagKey) end
-    if line.on and source ~= "" and IsValid(source) then
+    if line.on and not info and source ~= "" and IsValid(source) then
       local value, reference = TSM.PriceValue(source, itemString), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then
