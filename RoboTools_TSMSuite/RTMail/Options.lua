@@ -5,7 +5,8 @@ local Core, M, S = ns.Core, ns.RTMail, ns.Suite
 local Options = Core.Options
 local MAX_ATTACH = M.MAX_ATTACH
 local MAX_TARGET_ROWS = 6 -- how many characters the page has room for (one tab each)
-local GETS_WIDTH = 270 -- the width of a row's picks list
+local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character box
+local TARGET_LABEL_WIDTH = 80 -- the "Character" label (narrow: the picks list shares the line)
 
 local page
 
@@ -60,6 +61,10 @@ S.AddSetupGateStep(M, {
   end,
   page = function() return page end,
 })
+
+-- Running the setup again clears this profile's mail characters (asked about up front, a copy kept)
+S.AddSetupReset(M, "RT Mail's characters (this profile only) are cleared so you can set them again. A copy is kept.",
+  function() M.ClearTargetNames() end)
 
 -- Whether the setup is on this step right now (the page then offers a Done button)
 local function OnMailStep()
@@ -155,7 +160,7 @@ function M.CreateOptions()
       function(status) CheckAlt(status, RowAt()) end,
       "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
         "yours from the arrow, or type a name. Each line is a tab at the mailbox.",
-      M.OwnCharacters, "profile.targets[" .. slot .. "].name")
+      M.OwnCharacters, "profile.targets[" .. slot .. "].name", { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true })
     local characterRow = page.rows[#page.rows]
     local label = anchor
     -- what that character gets: RT flags and your groups, any number of them
@@ -203,11 +208,11 @@ function M.CreateOptions()
         for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
         return table.concat(names, ", ")
       end })
-    gets:SetPoint("TOPLEFT", characterRow.box, "BOTTOMLEFT", 0, -6) -- (under the character's box, lined up with it)
+    gets:SetPoint("LEFT", characterRow.box, "RIGHT", 8, 0) -- (one line: the character's box, then its picks)
     Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
       "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
       "won't let you mail never show up.", M)
-    anchor = page:Marker(characterRow.box, 0, -(6 + Options.BUTTON_HEIGHT + 8)) -- (under the picks list)
+    anchor = page:Marker(characterRow.box, 0, -(Options.BUTTON_HEIGHT + 16)) -- (under the row and its red note)
     page:Loader(function()
       -- One empty line to add another character, only after the last one is set (UAT 1v): nothing shows past the
       -- first line that has no character yet

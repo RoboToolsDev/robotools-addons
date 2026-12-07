@@ -400,6 +400,24 @@ function M.SetDoNotMail(text)
   M.db.profile.dnmGroups = groups
 end
 
+-- Running the setup again starts the mail characters over (Robot, UAT 1w): this profile's character names are
+-- cleared (their picks stay) and the old ones are kept as a copy in global.clearedTargets, so nothing is lost for good.
+-- Other profiles are never touched.
+function M.ClearTargetNames()
+  local rows, kept = Core.MailTargets.Rows(), {}
+  for _, row in ipairs(rows) do
+    if row.name and row.name ~= "" then
+      kept[#kept + 1] = { key = row.key, name = row.name }
+      row.name = ""
+    end
+  end
+  if #kept == 0 then return end
+  M.db.global.clearedTargets = { profile = M.db:GetProfileName(), at = date("%Y-%m-%d %H:%M"), rows = kept }
+  M.NormalizeTargets()
+  M.Refresh()
+  M:Print("The setup cleared your mail characters (a copy is kept in your saved settings). Set them again below.")
+end
+
 -- Mailbox side panel settings, shared by every profile
 function M.Panel()
   return M.db.global.panel
