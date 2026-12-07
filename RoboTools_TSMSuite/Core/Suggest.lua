@@ -41,13 +41,36 @@ end
 
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
 
+-- The three flags worked out in Lua from TSM's net values: the shipped rtauction, rtdisenchant and rtvendor formulas
+-- (RT Setup's data), the first step of the Engine (rules.md section 2). The disenchant value only counts when the item
+-- can really be disenchanted: TSM's destroy value also counts transforming, milling and prospecting, which would
+-- hand an essence, an herb or an ore a disenchant flag it can't use (Robot 2026-12-07). 1 = 1 copper.
+---@param inputs { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }
+---@param canBeDisenchanted boolean
+---@param isBound boolean|nil
+---@return { ah: boolean, de: boolean, vendor: boolean }
+function Suggest.FlagsFromInputs(inputs, canBeDisenchanted, isBound)
+  local deNet = canBeDisenchanted and inputs.deNet or 0
+  local bar = math.max(inputs.vendorFloor, deNet) -- (what the AH has to beat: the vendor bar or the disenchant net)
+  local postToAH = inputs.ahNet > 1 and inputs.ahNet >= bar
+  local disenchant = deNet > inputs.vendorNet and bar > inputs.ahNet
+  local sellToVendor = inputs.vendorSell >= 1 and inputs.vendorNet >= deNet
+    and (inputs.vendorFloor > inputs.ahNet or inputs.ahNet <= 1)
+  -- (a soulbound item that can't be disenchanted and would have gone to the AH can't be posted: it's vendored, if it
+  -- has a vendor price)
+  if isBound and not canBeDisenchanted and postToAH and inputs.vendorSell >= 1 then sellToVendor = true end
+  return { ah = postToAH, de = disenchant, vendor = sellToVendor }
+end
+
 -- The flags for an item, from the cache or from TSM (fresh = from TSM now, whatever the cache holds)
 local function FlagsFor(itemString, itemID, isBound, fresh)
   if not itemString then return NO_FLAGS end
   local key = itemString .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = not fresh and cache[key] or nil
   if not flags then
-    local flagged = TSM.Flags(itemString)
+    local inputs = TSM.FlagInputs(itemString)
+    local flagged = inputs and Suggest.FlagsFromInputs(inputs, Item.CanBeDisenchanted(itemID or itemString), isBound)
+      or TSM.Flags(itemString)
     flags = { flagged = flagged, says = Item.Suggestions(flagged, itemID or itemString, isBound) }
     cache[key] = flags
   end
