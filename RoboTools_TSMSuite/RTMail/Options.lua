@@ -6,8 +6,11 @@ local Options = Core.Options
 local MAX_ATTACH = M.MAX_ATTACH
 local MAX_TARGET_ROWS = 6 -- how many characters the page has room for (one tab each)
 local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character box
-local TARGET_ROW_ROOM = 20 -- from a line's label down to where the next line starts (its box, and the red note)
-local TARGET_LABEL_WIDTH = 80 -- the "Character" label (narrow: the picks list shares the line)
+local TARGET_RULE_GAP = 18 -- the box to the thin line under its line (room for the red note)
+local TARGET_ROW_ROOM = 22 -- from a line's label down to where the next line starts (its box, and the red note)
+local TARGET_LABEL_WIDTH = 1 -- (no label on a line: the columns have a heading row)
+local TARGET_COLUMN_GAP = 8 -- between the character box and its picks list
+local TARGET_CHARACTER_WIDTH = 180 -- the character box (Core.Options.Rows' control width)
 
 local page
 
@@ -101,17 +104,8 @@ function M.CreateOptions()
   })
   M.optionsPage = page
 
-  -- Which profile these settings belong to (picked on the Profiles page, shared by every module)
-  local profileLine = page:Text(page.title, "", "header", -8)
-  page:Loader(function()
-    M.DropMissingDoNotMail() -- (before the Do Not Mail box fills in below)
-    profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
-  end)
-  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
-    "on the Profiles page.")
-
-  local description = page:Text(profileLine, "A mailbox window with a tab for your Banker and one for your " ..
-    "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.")
+  local description = page:Text(page.title, "A mailbox window with a tab for your Banker and one for your " ..
+    "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.", nil, -8)
   page:TipOver(description, "RT Mail", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
     "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
@@ -140,6 +134,17 @@ function M.CreateOptions()
   -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
   -- is a tab on the mail window. A new blank line shows up once the last one is filled in.
   local anchor = page:Header(setupBanner, "Who gets the mail")
+  -- Which profile these lines belong to (picked on the Profiles page, shared by every module): in this section, as
+  -- they're the settings that follow it (Robot, UAT 1x)
+  local profileLine = page:Text(anchor, "", "header", -8)
+  page:Loader(function()
+    M.DropMissingDoNotMail() -- (before the Do Not Mail box fills in)
+    profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
+  end)
+  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
+    "on the Profiles page.")
+  page.profileLine, page.whoHeader = profileLine, anchor
+  anchor = profileLine
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
@@ -147,6 +152,13 @@ function M.CreateOptions()
     "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
     "once you've logged it in.", "global.trustAllRecipients (on = not asking)")
   M.NormalizeTargets()
+  -- A table: a heading row, then one line per character, the character box and its picks list in their own columns
+  local headLeft = page:Text(anchor, "Character", "header", -12)
+  local headRight = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
+  headRight:SetPoint("TOPLEFT", headLeft, "TOPLEFT",
+    TARGET_LABEL_WIDTH + 8 + TARGET_CHARACTER_WIDTH + TARGET_COLUMN_GAP, 0)
+  headRight:SetText("Gets mail from which source?")
+  anchor = headLeft
   page.targetRows = {}
   for slot = 1, MAX_TARGET_ROWS do
     local function RowAt() return Core.MailTargets.Rows()[slot] end
@@ -162,7 +174,8 @@ function M.CreateOptions()
       function(status) CheckAlt(status, RowAt()) end,
       "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
         "yours from the arrow, or type a name. Each line is a tab at the mailbox.",
-      M.OwnCharacters, "profile.targets[" .. slot .. "].name", { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true })
+      M.OwnCharacters, "profile.targets[" .. slot .. "].name",
+      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true })
     local characterRow = page.rows[#page.rows]
     local label = anchor
     -- what that character gets: RT flags and your groups, any number of them
@@ -210,7 +223,14 @@ function M.CreateOptions()
         for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
         return table.concat(names, ", ")
       end })
-    gets:SetPoint("LEFT", characterRow.box, "RIGHT", 8, 0) -- (one line: the character's box, then its picks)
+    -- (one line: the character's box, then its picks)
+    gets:SetPoint("LEFT", characterRow.box, "RIGHT", TARGET_COLUMN_GAP, 0)
+    -- a thin line between lines, like the table's cell edges
+    local rule = page.panel:CreateTexture(nil, "ARTWORK")
+    rule:SetColorTexture(Core.Theme.Color("border"))
+    rule:SetHeight(1)
+    rule:SetPoint("TOPLEFT", characterRow.box, "BOTTOMLEFT", -8, -TARGET_RULE_GAP)
+    rule:SetWidth(TARGET_CHARACTER_WIDTH + TARGET_COLUMN_GAP + GETS_WIDTH + 16)
     Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
       "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
       "won't let you mail never show up.", M)
@@ -226,6 +246,7 @@ function M.CreateOptions()
       end
       characterRow.SetShown(shown)
       gets:SetShown(shown)
+      rule:SetShown(shown)
       if shown then gets:Refresh() end
     end)
     page.targetRows[slot] = { character = characterRow, gets = gets, label = label, spacer = anchor }
