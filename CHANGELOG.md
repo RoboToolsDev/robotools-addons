@@ -4,33 +4,35 @@
 
 ## 2026-12-07
 
-**RoboTools: TSM Enhancement Suite 2.0**
-
-The addon got a core logic overhaul, and the bags and group picker are easier to use than ever. There's also a new standalone settings panel (`/rts opt`).
+**RoboTools TSM Suite 2.0**
 
 **Suite**
-- Every item gets one answer (Keep, Vendor, Disenchant or Post Auction), and the tooltip, bags and mailbox all follow it.
-- New settings panel with its own window. Open it with `/rts opt`.
-- Modules are now named RT Bags, RT Mail, RT Mat Link, RT Tooltip, RT Group Picker and RT Setup. Your settings carry over.
-- First-run setup is simpler: pick the parts you want, apply the Preferred settings, then set who gets your mail.
-
-**RT Bags**
-- Sections follow your TSM groups. Turn each one on or off in the RT Bags settings.
-- Resize the window as big as you want. Opening your bags no longer hitches.
-
-**RT Group Picker**
-- Works like a file browser: right-click to add, rename, delete or hide groups, and drag items and groups around. Nothing changes in TSM until you press Confirm & Reload.
-- Do Not Sell works on any group.
+- A **Debug** page in the settings list, only while debug mode is on (`/rts dev on`): the dev tooltip switch, the error log (show, clear), the debug tools and a button to turn debug mode off.
+- The settings page now goes in the order you set things up: the Preferred settings, Getting started, Look, then your TSM profile and sharing, then the modules on and off, then Help. Backups are part of Share now, the Item groups button is gone, Reset Profile is the last thing on the Profiles page, and dragging the window's corner keeps the opposite corner in place, like RT Bags.
 
 **RT Mail**
-- Mail more than one character: each gets a list of what they should receive.
+- Mail more than one character: the "Who gets the mail" box is a list of lines, a character and a list of what they get (RT flags and your groups). A new blank line appears when you fill one in, and each line is a tab at the mailbox, named for the character and its first pick. An item goes to one character only: the most specific pick wins (a subgroup over a group over a flag). Your Banker and Disenchanter are the first two lines.
+- The page is just who gets the mail now: the Never mail and RoboTools flags sections are gone (your saved settings keep working).
 
-**RT Item Flags** (new)
-- The Flag Editor shows how each RT flag is worked out.
+**Setup**
+- The first-run setup starts with "Which parts do you want on?": a checkbox for each part, then the Preferred settings, then who gets your mail.
 
-**Bug Fixes**
-- **RT Bags:** special bags no longer spam "I can't put that there" when you sort.
-- **RT Group Picker:** the waiting-changes bar no longer comes back after Confirm & Reload.
+**RT Tooltip**
+- The item tooltip no longer shows the TSM Group and RT Group lines (the dev tooltip still has them), and the "Show the item's RT group" checkbox is gone. With debug mode on (`/rts dev on`), Add sources lists "Debug - TSM Group" and "Debug - RT Group": add them as lines and rename, color or reorder them like any other. They're off until you add them.
+
+**RT Bags**
+- Equipment is a box of its own right after DNS, not part of it.
+- Folding or opening a section resizes the bag window to fit what's showing, about 4:3, instead of leaving empty space. A size you dragged it to is left alone.
+- A new Sections box on the RT Bags page turns each RoboTools section (DNS, Vendor, Disenchant, AH, Equipment, Quest, Keys) on or off, saved right away. The Group Picker's old list for this is gone, so this is where they live now.
+
+**RT Group Picker**
+- Its page now explains what the picker does today.
+- The panel works like a file browser for your TSM groups: right-click a group for New subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties, or the empty space below for a new top-level group. Drag items and groups around. Every change waits for Confirm & Reload. Alt+right-click and Ctrl+Alt+right-click on bag items no longer do anything, so a right-click always just uses the item.
+- The items you own show inside their groups, one row each, right under the group and above its subgroups. Right-click one for Equipment, Take out of group and Properties, or drag it to another group.
+- New columns: DNS, Items (that group's own) and a sync mark that turns gray while a change is waiting.
+- The buttons under the groups (+ New group, Ungroup, Add to DNS) and the RT Flags list are gone; the menus do all of that now.
+- Do Not Sell works on any group, at any level. Everything inside is kept, and Confirm & Reload takes TSM's operations off that group so TSM won't post, craft or mail those items either. Turn it off and they come back.
+- DNS now follows the game: an item you can't sell or move (soulbound with no vendor price) is always DNS, and anything else is DNS when its group is. Do Not Sell is set on groups now, not on single items: the item menu's Do Not Sell, the picker's Add to DNS button and `/rts dns` are gone. Items you'd marked DNS by hand move into TSM's `DNS` group on their own, so nothing loses its DNS.
 
 ## 2026-12-03
 
