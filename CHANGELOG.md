@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Grey (junk) items now always say Vendor in the tooltip, your bags and RT Mail, even without price data. Do Not Sell and Equipment still keep them. Junk, quest items and keys each have an on/off switch on the RT Item Flags page.
+
 ## 2026-12-07
 
 **RoboTools TSM Suite 2.0**

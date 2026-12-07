@@ -346,8 +346,9 @@ end
 -- RT Group Picker go by): something you keep (the DNS flag, an equipment set) shows no suggestion at all; a DE flag
 -- on something that can't be disenchanted (an enchanting mat) reads Post Auction, or Vendor Item when soulbound; a
 -- soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound item never reads Post
--- Auction. What the verdict takes away goes; what it adds shows in the spot of the first line it took away (your
--- line for it, else the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
+-- Auction; a grey item reads Vendor Item (rtjunk). What the verdict takes away goes; what it adds shows in the spot
+-- of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
+-- the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
 -- facts = what the game says about this copy: { inSet, isQuest, isKey }. Returns the lines and the verdict.
 function M.LinesForCopy(priced, itemString, isBound, facts)
   facts = facts or {}
@@ -359,20 +360,25 @@ function M.LinesForCopy(priced, itemString, isBound, facts)
     local key = FlagKey(entry)
     if key and entry.value > 0 then flagged[key] = true end
   end
-  local takenAway = false
+  -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the verdict's
+  -- other flags are the session's kept ones and could be older than these lines)
+  local changed = verdict.isJunk and not flagged.vendor
   for key in pairs(flagged) do
-    if not says[key] then takenAway = true end
+    if not says[key] then changed = true end
   end
-  if not takenAway then return priced, verdict end
-  local forCopy, spot = {}, nil
+  if not changed then return priced, verdict end
+  local forCopy, spot, ownSpot = {}, nil, nil
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
     if key and entry.value > 0 and not says[key] then
       spot = spot or (#forCopy + 1)
     else
+      -- (your own line for a flag the verdict adds, unlit: the added line goes there when nothing was taken away)
+      if key and says[key] and not flagged[key] then ownSpot = ownSpot or (#forCopy + 1) end
       forCopy[#forCopy + 1] = entry
     end
   end
+  spot = spot or ownSpot or (#forCopy + 1)
   for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
     if says[key] and not flagged[key] then
       table.insert(forCopy, spot, { line = SuggestionLine(key), source = TSM.FlagSource(key), value = 1 })

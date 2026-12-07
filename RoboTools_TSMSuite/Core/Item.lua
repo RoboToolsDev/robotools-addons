@@ -369,6 +369,22 @@ function Item.IsKey(bag, classID)
   return Enum ~= nil and Enum.BagIndex ~= nil and Enum.BagIndex.Keyring ~= nil and bag == Enum.BagIndex.Keyring
 end
 
+local QUALITY_POOR = 0 -- Enum.ItemQuality.Poor: a grey item
+
+-- Whether an item is junk (rtjunk, ADR 0005): quality Poor (grey) only. quality = what the bag slot already says,
+-- when the caller has it (a scan; -1 or nil = not known); else the game's item info (nil while the game hasn't
+-- loaded it: not junk yet).
+---@param itemString string|nil
+---@param quality number|nil
+---@return boolean
+function Item.IsJunk(itemString, quality)
+  if quality == nil or quality < 0 then
+    local info = Item.Info(itemString)
+    quality = info and info.quality
+  end
+  return quality == QUALITY_POOR
+end
+
 -- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
 -- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Verdict.
 ---@param bag number|nil
