@@ -87,7 +87,20 @@ function M.CreateOptions()
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
-  -- (What the bags show isn't set here: the Groups button at the top of the bags opens the sidebar, where each
-  -- TSM group, and Suggest, Quest, Keys and Other under them, has an eye and a name.)
+  -- Sections: which of the RoboTools sections the bags show (each saves right away). Your TSM groups have their
+  -- own eyes in the Groups sidebar.
+  anchor = page:Header(anchor, "Sections")
+  page.sectionChecks = {}
+  for _, row in ipairs(M.SECTION_LIST.rows()) do
+    if row.key then
+      local key = row.key
+      anchor = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
+        function(on)
+          M.SECTION_LIST.set(key, on)
+        end,
+        nil, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
+      page.sectionChecks[key] = anchor.check
+    end
+  end
   page:Register()
 end

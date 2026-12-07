@@ -315,6 +315,23 @@ function M.IsRowShown(key)
   return not Hidden()[key]
 end
 
+-- What a section holds, for its checkbox's hover tip on the RT Bags page
+local SECTION_TIPS = {
+  dns = "Items that are Do Not Sell: the game won't let you sell or move them, or their group is Do Not Sell. " ..
+    "They stay in your bags.",
+  vendor = "Items your vendor flag says to sell to a vendor.",
+  de = "Items your disenchant flag says to disenchant.",
+  ah = "Items your auction flag says to post on the auction house.",
+  gear = "Items in your equipment sets, and any you mark as Equipment.",
+  quest = "Quest items.",
+  keys = "Keys.",
+}
+---@param key string a section row's key
+---@return string
+function M.SectionTip(key)
+  return (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn; its items show in All items."
+end
+
 -- Turns a row on or off
 function M.SetRowShown(key, on)
   Hidden()[key] = not on or nil
