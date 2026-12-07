@@ -385,15 +385,16 @@ local function CreateOptions()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
 
-  -- Your TSM setup (everything here changes TSM itself): the Preferred TSM Settings, Share, Backups (RT Setup)
+  -- The page, top to bottom, is the order a new player goes in (Robot, UAT 1t): the Preferred TSM Settings, then the
+  -- setup steps (Banker and Disenchanter), then Look, then the rest of your TSM setup (profile, share and backups),
+  -- then the modules on and off, then Help.
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
   anchor = AddModuleSections(page, "start", anchor)
-  anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
-  -- RoboTools: TSM Enhancement Suite (this addon's own settings): one row per module setup step (modules that are on),
-  -- Done / To do; then Modules, Look, Help
+  -- Getting started: one row per module setup step (modules that are on), Done / To do; then Look (shared by every
+  -- module)
   anchor = page:Group(anchor, TITLE)
   anchor = page:Header(anchor, "Getting started")
   local stepRows = {}
@@ -419,6 +420,23 @@ local function CreateOptions()
     end
   end)
 
+  -- Shared by every module
+  anchor = page:Header(anchor, "Look (all modules)")
+  anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
+    function() return S.db.global.opacity end,
+    function(opacity) S.db.global.opacity = opacity end,
+    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.", "global.opacity")
+  anchor = page:CheckRow(anchor, "Hide minimap button",
+    function() return S.db.global.minimap.hide end,
+    SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
+
+  anchor = page:EndGroup(anchor)
+
+  -- The rest of your TSM setup (everything here changes TSM itself): the TSM profile, share and backups (RT Setup)
+  anchor = page:Group(anchor, "Your TSM profile and backups")
+  anchor = AddModuleSections(page, "main", anchor)
+  anchor = page:EndGroup(anchor)
+
   -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(Core.moduleOrder) do
@@ -433,16 +451,6 @@ local function CreateOptions()
         S.RefreshReloadNeeded, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
-
-  -- Shared by every module
-  anchor = page:Header(anchor, "Look (all modules)")
-  anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
-    function() return S.db.global.opacity end,
-    function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.", "global.opacity")
-  anchor = page:CheckRow(anchor, "Hide minimap button",
-    function() return S.db.global.minimap.hide end,
-    SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
 
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it at " ..
