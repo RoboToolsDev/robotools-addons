@@ -13,6 +13,7 @@ local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 -- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
 -- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
 local menu -- the one menu every caller shares (made on first use)
+local escButton -- the hidden button Esc is bound to while the menu shows (made on first use)
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
 
 -- Its caller's onClose, once (whichever way it shuts: Shut, or its OnHide for a click elsewhere)
@@ -22,10 +23,48 @@ local function RunOnClose()
   if closed then Core.SafeCall(menu.module, "closing a menu", closed) end
 end
 
+local ReleaseEsc -- (below)
+
 -- Shuts the menu
 local function Shut()
   menu:Hide()
+  ReleaseEsc()
   RunOnClose()
+end
+
+-- Esc while the menu shows: the menu's own key handler alone didn't hold in the game (Esc closed the bags under it
+-- too), so while it shows Esc is also bound to a hidden button that shuts only the menu. A binding
+-- can't change in combat: then the key handler is all there is, and a binding left behind is let go of after combat.
+local ESC_BUTTON = "RoboTools_MenuEscape"
+
+function ReleaseEsc()
+  if not (menu and menu.escBound) then return end
+  if InCombatLockdown and InCombatLockdown() then
+    menu.escRelease = true
+    return
+  end
+  if ClearOverrideBindings then ClearOverrideBindings(menu) end
+  menu.escBound, menu.escRelease = false, false
+end
+
+local function BindEsc()
+  if menu.escBound or not (SetOverrideBindingClick and CreateFrame) then return end
+  if InCombatLockdown and InCombatLockdown() then return end
+  if not escButton then
+    escButton = CreateFrame("Button", ESC_BUTTON, UIParent)
+    escButton:SetScript("OnClick", Core.Guard(menu.module, "closing a menu", function()
+      if menu and menu:IsShown() then
+        Shut()
+        return
+      end
+      -- (a binding left behind in combat, and no menu: Esc does what it always does)
+      ReleaseEsc()
+      if CloseSpecialWindows and CloseSpecialWindows() then return end
+      if ToggleGameMenu then ToggleGameMenu() end
+    end))
+  end
+  SetOverrideBindingClick(menu, true, "ESCAPE", ESC_BUTTON)
+  menu.escBound = true
 end
 
 local function CloseWithOwner(owner) -- (hooked once per owner)
@@ -95,6 +134,12 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
     end)
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
     menu:HookScript("OnHide", RunOnClose)
+    menu:HookScript("OnShow", BindEsc)
+    menu:HookScript("OnHide", ReleaseEsc)
+    -- (a binding left behind by a menu that shut in combat goes once combat ends)
+    Core.RegisterEvent(menu, "PLAYER_REGEN_ENABLED", function()
+      if menu.escRelease then ReleaseEsc() end
+    end, "letting go of the Esc key after combat")
     UI.menu = menu -- (the shared menu frame, for tests)
   end
   menu.owner, menu.module, menu.context, menu.onClose = owner, module, context or "using a menu", onClose
