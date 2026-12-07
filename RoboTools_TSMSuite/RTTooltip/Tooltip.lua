@@ -178,7 +178,7 @@ local function AddBlock(tooltip, data)
   local copyLines, verdict = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, facts)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
-    local text = M.FormatValue(line, priced.value, quantity, priced.reference)
+    local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
     if text then
       local label = line.label ~= "" and line.label or priced.source
       local isGold = line.format == "gold" or line.format == "trend"
