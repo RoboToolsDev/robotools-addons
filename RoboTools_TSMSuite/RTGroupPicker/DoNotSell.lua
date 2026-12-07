@@ -60,19 +60,31 @@ function M.DeclineDNSGroup()
     Core.Config.DNS_NAME))
 end
 
+-- Seconds after the auction house opens that the offer looks again for TSM's own window (TSM puts it up a moment
+-- after the game's event)
+local OFFER_RETRY_SECONDS = { 1, 3 }
+
 -- The first time the auction house opens with TSM's window up (before anything is posted): offers the DNS tree once,
--- when it's due. Said on an event, answered by the player's own click.
-function M.OfferDNSGroup()
+-- when it's due. Said on an event, answered by the player's own click. attempt = which look this is (1 = right away).
+---@param attempt integer|nil
+function M.OfferDNSGroup(attempt)
+  attempt = attempt or 1
   if not Core.DNSGroup.ShouldOffer() then return end
-  if not TSM.IsUIVisible("AUCTION") then return end
-  M.ShowDNSOffer(Core.DNSGroup.Candidates().counts)
+  if TSM.IsUIVisible("AUCTION") then
+    M.ShowDNSOffer(Core.DNSGroup.Candidates().counts)
+    return
+  end
+  local wait = OFFER_RETRY_SECONDS[attempt]
+  if wait then
+    C_Timer.After(wait, Core.Guard(M, "offering the DNS group", function() M.OfferDNSGroup(attempt + 1) end))
+  end
 end
 
 -- Start up (from M:OnEnable): the auction house warning, and the first-post offer
 function M.EnableDNS()
   M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
     M.WarnDNSWaiting()
-    -- (a moment later: TSM puts its own window up as the auction house opens)
-    C_Timer.After(0, Core.Guard(M, "offering the DNS group", M.OfferDNSGroup))
+    -- (next frame, then again a little later if TSM's window isn't up yet)
+    C_Timer.After(0, Core.Guard(M, "offering the DNS group", function() M.OfferDNSGroup(1) end))
   end, "checking for DNS items TSM could still post")
 end
