@@ -28,6 +28,23 @@ function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
 end
 
+-- Every item in your bags (the reagent bag included), one entry per slot: { bag, slot, link, isBound }. Empty slots
+-- are left out.
+---@return table[]
+function Item.BagSlots()
+  local slots = {}
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return slots end
+  for bag = 0, Item.LastBag() do
+    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.hyperlink then
+        slots[#slots + 1] = { bag = bag, slot = slot, link = info.hyperlink, isBound = info.isBound and true or false }
+      end
+    end
+  end
+  return slots
+end
+
 -- An item's key: the one key the Suite files an item under (ADR 0012), its base item string: "i:9292" for the item
 -- string "i:9292::1:12750" or a link to it, "p:123" for a pet. Every variant of an item is the same file. nil when it
 -- isn't an item.

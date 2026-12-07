@@ -37,7 +37,42 @@ function M.WarnDNSWaiting()
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end
 
--- Start up (from M:OnEnable): the auction house warning
+-- The player said Yes to the DNS tree (FirstPost.lua): queues it (Core.DNSGroup.Build: backup first, everything
+-- waits for Confirm & Reload) and says what it moved. Returns true when the tree is queued, false when it wasn't
+-- (and says why).
+---@return boolean
+function M.BuildDNSGroup()
+  local counts, why = Core.DNSGroup.Build()
+  if not counts then
+    M:Print(why or "The DNS group couldn't be made. Nothing else was changed.")
+    return false
+  end
+  M:Print(("The %s group is queued: %d item%s and %d of your group%s go inside it. Reloading so TSM gets it."):format(
+    Core.Config.DNS_NAME, counts["items"], counts["items"] == 1 and "" or "s", counts.groups,
+    counts.groups == 1 and "" or "s"))
+  return true
+end
+
+-- The player said No to the DNS tree: never asked again
+function M.DeclineDNSGroup()
+  Core.DNSGroup.Decline()
+  M:Print(("No %s group made. Base Group's operations apply as before, and you won't be asked again."):format(
+    Core.Config.DNS_NAME))
+end
+
+-- The first time the auction house opens with TSM's window up (before anything is posted): offers the DNS tree once,
+-- when it's due. Said on an event, answered by the player's own click.
+function M.OfferDNSGroup()
+  if not Core.DNSGroup.ShouldOffer() then return end
+  if not TSM.IsUIVisible("AUCTION") then return end
+  M.ShowDNSOffer(Core.DNSGroup.Candidates().counts)
+end
+
+-- Start up (from M:OnEnable): the auction house warning, and the first-post offer
 function M.EnableDNS()
-  M:RegisterEvent("AUCTION_HOUSE_SHOW", M.WarnDNSWaiting, "checking for DNS items TSM could still post")
+  M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
+    M.WarnDNSWaiting()
+    -- (a moment later: TSM puts its own window up as the auction house opens)
+    C_Timer.After(0, Core.Guard(M, "offering the DNS group", M.OfferDNSGroup))
+  end, "checking for DNS items TSM could still post")
 end

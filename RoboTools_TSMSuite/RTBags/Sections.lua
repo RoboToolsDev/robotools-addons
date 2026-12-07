@@ -43,6 +43,14 @@ local function InsideDNS(path)
   end
   return false
 end
+-- The built-in section a group with a job in the DNS tree stands for (Core.DNSGroup, ADR 0017): its eye and that
+-- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box
+local ROLE_SECTION = { root = "dns", equipment = "gear", quest = "quest", key = "keys" }
+local function RoleSection(path)
+  local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  return role and ROLE_SECTION[role] or nil
+end
+
 M.SECTIONS = {
   { key = "dns", label = Core.Config.DNS_NAME, dnsFlag = true, check = CHECK.dns },
   { key = "gear", label = "Equipment", sets = true, check = CHECK.gear },
@@ -114,6 +122,8 @@ end
 -- their own); a group inside a DNS group starts on, any other starts off.
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
+  local roleKey = RoleSection(path)
+  if roleKey then return not Hidden()[roleKey] end
   local flipped = Shown()[path:lower()]
   if flipped ~= nil then return flipped end
   return InsideDNS(path)
@@ -143,7 +153,7 @@ local function RebuildSections()
   -- The group sections, in TSM's tree order (a group right before its subgroups)
   local function AddShownGroups(nodes)
     for _, node in ipairs(nodes) do
-      if M.IsGroupShown(node.path) then
+      if not RoleSection(node.path) and M.IsGroupShown(node.path) then
         local levels = TSM.GroupLevels(node.path)
         Add({ key = GROUP_PREFIX .. node.path:lower(), label = GroupLabel(levels), path = node.path,
           topGroup = levels[1], check = InsideDNS(node.path) and CHECK.groupsInDNS or CHECK.groups,
@@ -265,6 +275,11 @@ end
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
 -- default (on inside DNS, off elsewhere).
 local function SaveGroupShown(path, on)
+  local roleKey = RoleSection(path)
+  if roleKey then
+    Hidden()[roleKey] = (not on) or nil
+    return
+  end
   if on == InsideDNS(path) then
     Shown()[path:lower()] = nil
   else
