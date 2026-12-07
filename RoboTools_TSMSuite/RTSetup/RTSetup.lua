@@ -407,6 +407,13 @@ end
 -- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
 -- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
 -- (M.Check).
+-- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
+-- could be replaced, so the Preferred settings screen skips the counts (Robot, UAT 1y).
+---@return boolean
+function M.IsCleanTSM()
+  return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
+end
+
 function M.HasChanges(snapshot)
   local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot)).total > 0) and true or false

@@ -50,6 +50,10 @@ function M.PreviewText(snapshot)
     end
     return GOOD .. "Already applied. Nothing to change.|r"
   end
+  -- A brand-new TSM has nothing of the player's to replace: no counts, just what it does and that it's backed up
+  if isPreferred and M.IsCleanTSM() then
+    return "This sets up TSM the way the guide does: its custom sources, groups, operations and settings."
+  end
   local lines = { GOLD .. "Will change:|r" }
   -- "- 3 groups (detail)", left out when the count is 0
   local function AddLine(count, what, detail)
