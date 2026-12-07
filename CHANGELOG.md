@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- If Baganator or another bag addon is on, RoboTools now asks whether to turn it off for you (in the first-time setup, or at login), or keep it. A reload started from the settings opens them again on the page you were on.
 - Enchanting essences, herbs and ore no longer get a Disenchant suggestion they can't use: the Suggest works out Post Auction or Vendor Item from the real AH and vendor prices. (TSM's own Auctioning can still say "Posting disabled" for them until the posting gate moves out of TSM.)
 - RT Bags boxes now follow your group tree: DNS holds Equipment, Quest and Keys inside it, Suggest holds Vendor, Disenchant and AH, grey items get a Junk box (untick Show Junk to hide them from the bags), and the settings list nests the same way. Turning a part off hides its items instead of dropping them into another box. Grey items never show in RT Mail or the Group Picker.
 - A group of yours with no TSM operations now counts as Do Not Sell until you give it one (nothing is changed in TSM). The Preferred settings no longer make a DNS group; the DNS offer below makes it.

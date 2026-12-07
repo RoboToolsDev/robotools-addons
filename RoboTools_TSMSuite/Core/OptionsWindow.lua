@@ -164,6 +164,22 @@ function Options.OpenWindow(page)
   for _, fn in ipairs(openedListeners) do Core.SafeCall(nil, "telling who wanted to know the window opened", fn) end
 end
 
+-- The name of the page the settings window shows (its name in the page list), or nil when the window is closed
+---@return string|nil
+function Options.ShownPageName()
+  if not (win and win:IsShown() and win.page) then return nil end
+  return win.page.outer.name
+end
+
+-- The page with that name in the page list, or nil
+---@param name string
+---@return RoboTools.Page|nil
+function Options.PageNamed(name)
+  for _, page in ipairs(Options.windowPages) do
+    if page.outer.name == name then return page end
+  end
+end
+
 -- Puts the settings window away (a page that sends the player to a game window, like Keybindings, calls this)
 function Options.CloseWindow()
   if win then win:Hide() end
