@@ -63,39 +63,6 @@ end
 -- Options page
 -- ============================================================================
 
--- A flag's line: its source name, then Found, or a red Missing that says how to get it (Off for Vendor when
--- its hold is turned off)
-local function ShowFlag(kind, value, status)
-  value:SetText(M.FlagName(kind))
-  if kind == M.VENDOR and not M.VendorHold() then
-    value:SetTextColor(Options.RGB("dim"))
-    status:SetText("Off")
-    status:SetTextColor(Options.RGB("dim"))
-    return
-  end
-  value:SetTextColor(Options.RGB("value"))
-  if M.CheckFlag(M.GetFlag(kind)) then
-    Options.SetCheckStatus(status, true, "Found")
-  else
-    Options.SetCheckStatus(status, false, "Missing: run RT Setup or add it in TSM")
-  end
-end
-
--- Hover help for a flag's line: what it's for ("mail to your AH alt"), plus TSM's own reason when it's missing
-local function FlagTip(kind, purpose)
-  return function()
-    local flag = M.GetFlag(kind)
-    local found, err = M.CheckFlag(flag)
-    local tip = ("A TSM custom source that gives 1 for items to %s. Found in your TSM custom sources on its own, " ..
-      "nothing to set up."):format(purpose)
-    if flag ~= "" and not found then
-      tip = tip .. ("\n\nMissing: %s. RT Setup on the RoboTools: TSM Enhancement Suite page adds it, or make " ..
-        "a custom source named %s in TSM."):format(err, flag)
-    end
-    return tip
-  end
-end
-
 -- Next to an alt's box: red when it isn't one of your characters (a typo, or someone else), else nothing
 local function CheckAlt(status, kind)
   local alt = M.GetAlt(kind)
@@ -103,16 +70,6 @@ local function CheckAlt(status, kind)
     Options.SetCheckStatus(status, false, "Not one of your characters")
   else
     Options.SetCheckStatus(status, true, "")
-  end
-end
-
--- Next to the Do Not Mail box: OK, or red with the names TSM has no group for
-local function CheckGroups(status)
-  local missing = M.MissingDoNotMailGroups()
-  if #missing == 0 then
-    Options.SetCheckStatus(status, true, #M.db.profile.dnmGroups > 0 and "OK" or "")
-  else
-    Options.SetCheckStatus(status, false, "No TSM group named: " .. table.concat(missing, ", "))
   end
 end
 
@@ -163,32 +120,7 @@ function M.CreateOptions()
     "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
     "once you've logged it in.", "global.trustAllRecipients (on = not asking)")
 
-  -- What to skip
-  anchor = page:Header(anchor, "Never mail")
-  anchor = page:EditRow(anchor, "Do Not Mail group(s)", M.DoNotMailText, M.SetDoNotMail, CheckGroups,
-    "TSM group names, comma-separated. Subgroups count too. Default: DNS.", nil, "profile.dnmGroups")
-  anchor = page:CheckRow(anchor, "Skip ungrouped items (not in any TSM group)",
-    function() return M.db.profile.skipUngrouped end,
-    function(skip) M.db.profile.skipUngrouped = skip end, nil,
-    "On: items in no TSM group stay in your bags (Do Not Send > Ungrouped).\nOff: they mail like grouped ones.",
-    "profile.skipUngrouped")
-
-  -- The RoboTools flags, found on their own (RT Setup adds them for a new player)
-  anchor = page:Header(anchor, "RoboTools flags")
-  for _, kind in ipairs(KINDS) do
-    anchor = page:InfoRow(anchor, kind.label .. " flag", function(value, status) ShowFlag(kind, value, status) end,
-      FlagTip(kind, "mail to your " .. kind.role))
-  end
-  local vendor = M.VENDOR
-  anchor = page:InfoRow(anchor, "Vendor flag", function(value, status) ShowFlag(vendor, value, status) end,
-    FlagTip(vendor, "vendor"))
-  anchor = page:CheckRow(anchor, "Keep items to vendor in your bags", M.VendorHold,
-    function(on)
-      M.SetVendorHold(on)
-      page:Reload() -- the Vendor flag line shows Off / Found
-    end, nil,
-    "On: items your vendor flag marks stay in your bags (Do Not Send > Vendor), even when the AH or DE flag " ..
-    "marks them too.\nOff: they mail like anything else the AH or DE flag marks.", "profile.flags.vendor (empty = off)")
-
+  -- (Never mail and the RoboTools flags sections are gone: UAT 1t. Do Not Mail groups, Skip ungrouped and Keep items
+  -- to vendor keep their saved values and defaults; Do Not Sell groups already hold items back.)
   page:Register()
 end
