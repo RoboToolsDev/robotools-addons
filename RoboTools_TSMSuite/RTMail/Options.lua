@@ -176,8 +176,8 @@ function M.CreateOptions()
       end,
       function(status) CheckAlt(status, RowAt()) end,
       "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
-        "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to add it), or " ..
-        "type a name. Each line is a tab at the mailbox.",
+        "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
+        "add it), or type a name. Each line is a tab at the mailbox.",
       M.OwnCharacters, "profile.targets[" .. slot .. "].name",
       { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true })
     local characterRow = page.rows[#page.rows]
