@@ -37,27 +37,26 @@ function M.WarnDNSWaiting()
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end
 
--- The player said Yes to the DNS tree (FirstPost.lua): queues it (Core.DNSGroup.Build: backup first, everything
--- waits for Confirm & Reload) and says what it moved. Returns true when the tree is queued, false when it wasn't
--- (and says why).
+-- The player said Yes to the kept-item groups (FirstPost.lua): queues them (Core.DNSGroup.Build: backup first,
+-- everything waits for Confirm & Reload) and says what it moved. Returns true when they're queued, false when they
+-- weren't (and says why).
 ---@return boolean
 function M.BuildDNSGroup()
   local counts, why = Core.DNSGroup.Build()
   if not counts then
-    M:Print(why or "The DNS group couldn't be made. Nothing else was changed.")
+    M:Print(why or "The groups couldn't be made. Nothing else was changed.")
     return false
   end
-  M:Print(("The %s group is queued: %d item%s and %d of your group%s go inside it. Reloading so TSM gets it."):format(
-    Core.Config.DNS_NAME, counts["items"], counts["items"] == 1 and "" or "s", counts.groups,
-    counts.groups == 1 and "" or "s"))
+  M:Print(("%d group%s queued (Equipment, Quest, Keys and one per kind of item), %d item%s go inside. Reloading so " ..
+    "TSM gets them."):format(counts.groups, counts.groups == 1 and " is" or "s are", counts["items"],
+    counts["items"] == 1 and "" or "s"))
   return true
 end
 
--- The player said No to the DNS tree: never asked again
+-- The player said No to the kept-item groups: never asked again
 function M.DeclineDNSGroup()
   Core.DNSGroup.Decline()
-  M:Print(("No %s group made. Base Group's operations apply as before, and you won't be asked again."):format(
-    Core.Config.DNS_NAME))
+  M:Print("No groups made. Base Group's operations apply as before, and you won't be asked again.")
 end
 
 -- Seconds after the auction house opens that the offer looks again for TSM's own window (TSM puts it up a moment

@@ -137,8 +137,8 @@ M.GROUP_TOGGLE = {
   end,
 }
 
--- After the sections changed somewhere other than the settings page: redraw what shows them (Window.lua sets
--- this)
+-- After the sections changed (a group tree's eye, a checkbox on the settings page): redraw what shows them, the page's
+-- checkboxes and every tree's eyes included, which are one setting (Takeover.lua sets this)
 function M.SectionsChanged() end
 
 -- The flag sources a section needs that TSM doesn't have: { "rtauction", ... }

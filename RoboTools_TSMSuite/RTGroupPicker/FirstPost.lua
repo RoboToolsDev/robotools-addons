@@ -1,7 +1,8 @@
 -- RT Group Picker: the first-post popup (ADR 0017), the UI half of Core.DNSGroup. The first time the auction house
--- opens with TSM's window up, it offers to build the DNS group (DNS > Equipment, Quest, Keys) and to move into it the
--- items RoboTools keeps and your own groups with no operation. Yes queues it and does Confirm & Reload in the same
--- click (TSM can only be given new groups by a reload); No is remembered. The logic is in DoNotSell.lua.
+-- opens with TSM's window up, it offers to build the kept-item groups (Equipment, Quest, Keys and one per kind of
+-- item, like Consumable) and to move into them the items RoboTools keeps that sit in no group. Your own groups stay
+-- where they are. Yes queues it and does Confirm & Reload in the same click (TSM can only be given new groups by a
+-- reload); No is remembered. The logic is in DoNotSell.lua.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -15,10 +16,10 @@ local OFFER_NAME = "ROBOTOOLS_RTGROUPPICKER_DNS_OFFER"
 local function OfferText(counts)
   local groups = counts.groups == 1 and "1 group" or ("%d groups"):format(counts.groups)
   local items = counts.items == 1 and "1 item" or ("%d items"):format(counts.items)
-  return ("RoboTools will set up a %s group (with Equipment, Quest and Keys inside it) and move %s and %s of yours " ..
-    "that have no operations into it. TSM won't post anything in the %s group. After this, your groups here and in " ..
-    "TSM stay in sync. A backup is taken first, then your UI reloads."):format(
-    Core.Config.DNS_GROUP, items, groups, Core.Config.DNS_GROUP)
+  return ("RoboTools will set up %s for the items it keeps, sorted the way the game sorts them: Equipment, Quest, " ..
+    "Keys, and one for each other kind (like Consumable). It moves %s from Base Group into them.\n\n" ..
+    "TSM won't post anything in these groups. Your own groups stay where they are, and your groups here and in " ..
+    "TSM stay in sync.\n\nA backup is taken first, then your UI reloads."):format(groups, items)
 end
 
 -- Shows the offer
@@ -33,5 +34,5 @@ UI.Confirm(OFFER_NAME, "%s", function()
     M.isReloading = true
     UI.Reload()
   end
-end, { accept = "Set it up and reload", cancel = "No thanks", module = M, context = "building the DNS group",
+end, { accept = "Set it up and reload", cancel = "No thanks", module = M, context = "building the kept-item groups",
   onCancel = function() M.DeclineDNSGroup() end, dim = false })

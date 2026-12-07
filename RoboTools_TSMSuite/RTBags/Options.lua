@@ -17,9 +17,11 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
 -- The same question at login and in the first-run setup (Robot 2026-12-07: warn, and offer to turn it off)
+local ASK_TITLE = "Another bag add-on is on."
 local function AskText(name)
-  return ("%s is on, so RT Bags stays out of the way.\n\nTurn %s off for all your characters and reload? RT Bags " ..
-    "takes over your bags. You can turn it back on in the AddOns list."):format(name, name)
+  -- (the add-on's name in yellow: Robot, UAT 1zb r2 N1)
+  return ("%s%s|r is on. You can't use RT Bags with it, so we suggest turning it off.\n\nTurn it off for all your " ..
+    "characters and reload? You can turn it back on in the AddOns list."):format(Options.Code("key"), name)
 end
 
 -- Keep it: never asked again about that addon (the page's Turn off button still can)
@@ -36,7 +38,7 @@ end
 local AT_LOGIN_POPUP = "ROBOTOOLS_RTBAGS_OTHER_AT_LOGIN"
 Core.UI.Confirm(AT_LOGIN_POPUP, "%s", function(_, name) TurnOffAndReload(name) end,
   { accept = "Turn off and reload", cancel = "Keep it", module = M, context = "turning off another bag addon",
-    atTop = true, dim = false, onCancel = function(_, name) KeepOtherBagAddon(name) end })
+    title = ASK_TITLE, atTop = true, dim = false, onCancel = function(_, name) KeepOtherBagAddon(name) end })
 
 -- Asks about another bag addon at login (a few seconds in, like the welcome). Returns whether it will ask.
 ---@param name string
@@ -53,7 +55,7 @@ end
 -- setup opens again on the next step)
 S.AddSetupGateStep(M, {
   key = "otherbags", order = 0.75, reloads = true,
-  title = "Another bag addon is on",
+  title = ASK_TITLE,
   yes = "Turn it off and reload", no = "Keep it",
   isOpen = function() return M.ShouldAskToTurnOff(M.otherAddon or M.OtherBagAddon()) end,
   text = function() return AskText(tostring(M.otherAddon or M.OtherBagAddon())) end,
@@ -161,5 +163,7 @@ function M.CreateOptions()
       page.sectionChecks[key] = anchor.check
     end
   end
+  -- (an eye changed in a group tree: the checkboxes above follow it now, not at the next open)
+  Core.UI.OnGroupToggleChanged(function() page:Reload() end)
   page:Register()
 end

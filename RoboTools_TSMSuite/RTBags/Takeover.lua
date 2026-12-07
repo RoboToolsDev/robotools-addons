@@ -150,9 +150,11 @@ function M.EnableBags()
     end
     return
   end
-  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up
+  -- The sections changed (a group tree's eye, a checkbox on the settings page): the open windows catch up, and so
+  -- does everything that shows the setting (the page's checkboxes, every tree's eyes)
   function M.SectionsChanged()
     M.RefreshAll(true)
+    UI.GroupToggleChanged()
   end
   -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
