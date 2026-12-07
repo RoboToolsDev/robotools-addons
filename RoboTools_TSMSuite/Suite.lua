@@ -187,6 +187,14 @@ function S.AddSetupGateStep(M, step)
   table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
 end
 
+-- What running the setup again clears (Robot, UAT 1w): a module says, at load time, what it wipes (text = a line the
+-- "Run the setup again?" question shows, so nothing is cleared unannounced) and how (fn, run when the player
+-- answers Run it again; it keeps a copy of what it clears). The first setup never clears anything.
+S.setupResets = {}
+function S.AddSetupReset(M, text, fn)
+  S.setupResets[#S.setupResets + 1] = { module = M, text = text, fn = fn }
+end
+
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
 -- "RT Mail status"; fn does it), so the Suite's code never calls into a module.
 function S.SetMinimapAction(M, label, fn)

@@ -170,12 +170,12 @@ end
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@return RoboTools.Anchor
-function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey)
+---@param layout { labelWidth: number|nil, statusBelow: boolean|nil }|nil a narrower label; status under the box
+function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
-  text:SetWidth(LABEL_WIDTH)
+  text:SetWidth(layout and layout.labelWidth or LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
 
@@ -185,8 +185,13 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
 
   local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
-  status:SetPoint("LEFT", box, "RIGHT", 10, 0)
-  status:SetWidth(STATUS_WIDTH)
+  if layout and layout.statusBelow then
+    status:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
+    status:SetWidth(CONTROL_WIDTH + STATUS_WIDTH / 2)
+  else
+    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+    status:SetWidth(STATUS_WIDTH)
+  end
   status:SetJustifyH("LEFT")
 
   -- (refreshPickArrow: the arrow only shows while there's a choice)

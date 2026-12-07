@@ -33,6 +33,9 @@ S.AddSetupGateStep(S, {
       if IsOptional(M) then
         entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
           set = function(on)
+            -- (what it was when the setup first touched it: the end of the setup asks to reload if any part differs)
+            S.setupWas = S.setupWas or {}
+            if S.setupWas[M.name] == nil then S.setupWas[M.name] = IsOn(M) end
             S.SetOn(M, on)
             S.RefreshReloadNeeded()
           end }
@@ -70,7 +73,21 @@ S.AddSetupGateStep(S, {
     -- (asked fresh, not from the flag the pages last drew, and a frame later so the pages have redrawn first)
     local function AskToReload()
       S.RefreshReloadNeeded()
-      if Options.reloadNeeded then UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end
+      local changedInSetup = false
+      for _, M in ipairs(Core.moduleOrder) do
+        if IsOptional(M) and S.setupWas and S.setupWas[M.name] ~= nil and S.setupWas[M.name] ~= IsOn(M) then
+          changedInSetup = true
+        end
+      end
+      S.setupWas = nil
+      if Core.IsDebugOn() then
+        S:Print(("Setup is ending: a part was changed in it = %s, the reload flag = %s."):format(
+          tostring(changedInSetup), tostring(Options.reloadNeeded)))
+      end
+      if changedInSetup or Options.reloadNeeded then
+        Options.SetReloadNeeded(true) -- (the button at the bottom of every page shows too)
+        UI.ShowConfirm("ROBOTOOLS_RELOAD_UI")
+      end
     end
     if C_Timer and C_Timer.After then C_Timer.After(0, Core.Guard(S, "asking to reload after the setup", AskToReload))
     else AskToReload() end
@@ -85,11 +102,17 @@ S.AddSetupGateStep(S, {
   yes = "Run it again", no = "Cancel",
   isOpen = function() return S.askToRerun == true end,
   text = function()
-    return "You've been through the setup already. Running it again asks the same questions: the Preferred " ..
-      "TSM Settings (if there's anything left to apply), then the steps from each part of the Suite.\n\n" ..
-      "Nothing changes until you answer them."
+    local text = "You've been through the setup already. Running it again asks the same questions: which parts " ..
+      "to turn on, the Preferred TSM Settings (if there's anything left to apply), then the steps from each part " ..
+      "of the Suite."
+    for _, reset in ipairs(S.setupResets) do text = text .. "\n\n" .. reset.text end
+    return text .. "\n\nNothing else changes until you answer them."
   end,
-  onYes = function() S.askToRerun = nil end,
+  onYes = function()
+    S.askToRerun = nil
+    -- (clearing happens now, on the answer, not when the command is typed)
+    for _, reset in ipairs(S.setupResets) do Core.SafeCall(reset.module, "clearing for the setup", reset.fn) end
+  end,
 })
 
 -- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
