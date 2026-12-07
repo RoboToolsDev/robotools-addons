@@ -525,6 +525,7 @@ local function AfterModules()
   end
   -- Every page is made: under RoboTools: TSM Enhancement Suite, Profiles first, then the modules a-z
   Options.RegisterChildren(function(page) return page == S.profilesPage end, "Module Options")
+  S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
   elseif S.db.global.setupReopen then

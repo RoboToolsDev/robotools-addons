@@ -4,6 +4,7 @@
 local _, ns = ...
 local Core = ns.Core
 local UI = Core.UI
+local Options = Core.Options
 local S = ns.Suite
 local PrintHelpLine, OffMessage = S.PrintHelpLine, S.OffMessage
 
@@ -95,3 +96,65 @@ local function RunDevCommand(rest)
   UI.Reload()
 end
 S.AddCommand("dev", S, "test-run start-up: debug, dev tooltip, empty error log, reload", RunDevCommand, true)
+
+-- ============================================================================
+-- The Debug page: in the settings window's list only while debug mode is on (made once, listed and unlisted as the
+-- switch changes; the window rebuilds its list when it next opens)
+-- ============================================================================
+
+local DEBUG_BUTTON_WIDTH = 160
+local DEBUG_PAGE_TIP = "Troubleshooting tools. This page shows only while debug mode is on (/rts dev on); " ..
+  "/rts dev off hides it."
+
+local function CreateDebugPage()
+  local page = Options.NewPage(S, { title = "Debug", parent = S.page, noEnable = true })
+  S.debugPage = page
+  local anchor = page:Text(page.title, DEBUG_PAGE_TIP, nil, -8)
+  anchor = page:Header(anchor, "Dev tooltip")
+  anchor = page:CheckRow(anchor, "Dev tooltip (hold Ctrl + Alt over anything)", UI.IsDevTooltipOn,
+    function(on) UI.SetDevTooltip(on) end, function() end,
+    "Hold Ctrl and Alt over an item or a RoboTools window and a box lists what RoboTools knows about it.",
+    "debug.devTooltip")
+  anchor = page:Header(anchor, "Error log")
+  local showButton = Options.SmallButton(page.panel, "Show error log", DEBUG_BUTTON_WIDTH)
+  showButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  showButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function()
+    UI.OpenCopyWindow(Core.Config.TITLE .. ": error log", Core.Errors.Report())
+  end))
+  local status = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
+  local clearButton = Options.SmallButton(page.panel, "Clear error log", DEBUG_BUTTON_WIDTH)
+  clearButton:SetPoint("LEFT", showButton, "RIGHT", 10, 0)
+  status:SetPoint("LEFT", clearButton, "RIGHT", 10, 0)
+  local function ShowCounts()
+    local thisSession, earlier = Core.Errors.Split()
+    status:SetText(("%d this session, %d earlier"):format(#thisSession, #earlier))
+  end
+  clearButton:SetScript("OnClick", Core.Guard(S, "clearing the error log", function()
+    Core.Errors.Clear()
+    ShowCounts()
+  end))
+  anchor = page:Header(showButton, "Troubleshooting tools")
+  local tools = { "Run these in chat as /rts debug <tool>:" }
+  for _, listed in ipairs(S.debugOrder) do
+    tools[#tools + 1] = ("  /rts debug %s: %s"):format(listed, S.debugCommands[listed].help)
+  end
+  anchor = page:Text(anchor, table.concat(tools, "\n"))
+  anchor = page:Header(anchor, "Debug mode")
+  local offButton = Options.SmallButton(page.panel, "Turn debug mode off", DEBUG_BUTTON_WIDTH)
+  offButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+  offButton:SetScript("OnClick", Core.Guard(S, "turning debug mode off", function()
+    Core.SetDebug(false)
+    S.page:Open()
+  end))
+  page:Loader(ShowCounts)
+  return page
+end
+
+-- Called once every page is registered (Suite.lua): makes the page and lists it if debug is already on
+function S.SetupDebugPage()
+  local page = CreateDebugPage()
+  Options.SetPageListed(page, Core.IsDebugOn())
+  Core.OnDebugChanged(function(key)
+    if key == "debug" then Options.SetPageListed(page, Core.IsDebugOn()) end
+  end)
+end

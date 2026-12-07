@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Suite**
+- A **Debug** page in the settings list, only while debug mode is on (`/rts dev on`): the dev tooltip switch, the error log (show, clear), the debug tools and a button to turn debug mode off.
 - The settings page now goes in the order you set things up: the Preferred settings, Getting started, Look, then your TSM profile and sharing, then the modules on and off, then Help. Backups are part of Share now, the Item groups button is gone, Reset Profile is the last thing on the Profiles page, and dragging the window's corner keeps the opposite corner in place, like RT Bags.
 
 **RT Mail**

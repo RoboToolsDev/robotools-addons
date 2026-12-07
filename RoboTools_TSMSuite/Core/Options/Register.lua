@@ -42,6 +42,20 @@ function Options.RegisterChildren(first, restHeading)
   Options.pendingChildren = {}
 end
 
+-- Lists a page in the settings window's tabs (at the end) or takes it off the list. For a page that only shows for a
+-- while (the Debug page): made once, never Registered. The window rebuilds its list the next time it opens.
+---@param page RoboTools.Page
+---@param on boolean
+function Options.SetPageListed(page, on)
+  for index, other in ipairs(Options.windowPages) do
+    if other == page then
+      if not on then table.remove(Options.windowPages, index) end
+      return
+    end
+  end
+  if on then Options.windowPages[#Options.windowPages + 1] = page end
+end
+
 -- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
 Options.windowPages = {}
 
