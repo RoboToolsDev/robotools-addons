@@ -203,8 +203,14 @@ function UI.Dropdown(parent, opts)
   dropdown:SetScript("OnHide", Close)
   dropdown:Refresh()
   UI.AddDevInfo(dropdown, "dropdown", opts.module, function()
-    local picked = opts.multi and Core.SafeCall(opts.module, "reading a list's choices", opts.summary) or Current()
-    return { { "Picked", tostring(picked) }, { "Entries", tostring(#DropdownEntries(opts)) } }
+    local entries, ticked = DropdownEntries(opts), 0
+    -- (a list may have no summary: the ticked entries are counted then; UAT 1zb r4, the subgroup lists)
+    local picked = opts.multi and opts.summary and Core.SafeCall(opts.module, "reading a list's choices", opts.summary)
+    for _, entry in ipairs(opts.multi and entries or {}) do
+      if not entry.heading and opts.isOn(entry.key) then ticked = ticked + 1 end
+    end
+    if opts.multi then picked = picked or ("%d ticked"):format(ticked) else picked = Current() end
+    return { { "Picked", tostring(picked) }, { "Entries", tostring(#entries) } }
   end)
   return dropdown
 end
