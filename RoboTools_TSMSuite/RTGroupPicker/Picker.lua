@@ -117,7 +117,8 @@ local function RefreshBar()
   if M.panel then M.panel.RefreshFoot(count) end
   if not bar then return end
   bar.label:SetText(WaitingText(count))
-  local shouldShow = count > 0 and not PanelIsOpen()
+  if PanelIsOpen() then M.quietUpgrade = nil end -- (the player has seen the Groups window: the bar may come up)
+  local shouldShow = count > 0 and not PanelIsOpen() and not M.quietUpgrade
   if shouldShow and not bar:IsShown() then -- (in the middle of the screen each time it comes up)
     bar:ClearAllPoints()
     bar:SetPoint("CENTER", UIParent, "CENTER", 0, 0)

@@ -440,14 +440,17 @@ function M:OnEnable()
   -- An earlier build's RoboTools-only folders become waiting new groups (one kind of group, Robot 2026-12-06)
   -- ...and the old hand-set DNS list's items go into TSM's DNS group (ADR 0014)
   local upgraded, dnsMoved = Core.FileSystem.Upgrade()
+  M.quietUpgrade = (upgraded > 0 or dnsMoved > 0) or nil -- (an upgrade's moves wait without the floating bar)
   if upgraded > 0 then
-    M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Confirm & Reload writes them into TSM."):format(
+    M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
+      "Confirm & Reload, to write them into TSM."):format(
       upgraded, upgraded == 1 and "change is" or "changes are"))
   end
   if dnsMoved > 0 then
     M:Print(("Do Not Sell is set on groups now: %d item%s you marked DNS by hand %s moving into TSM's %s group, so " ..
-      "%s stay%s DNS. Confirm & Reload writes it into TSM."):format(dnsMoved, dnsMoved == 1 and "" or "s",
-      dnsMoved == 1 and "is" or "are", Core.Config.DNS_GROUP, dnsMoved == 1 and "it" or "they",
+      "%s stay%s DNS. Open Groups on your bags, then Confirm & Reload, to write it into TSM."):format(dnsMoved,
+      dnsMoved == 1 and "" or "s", dnsMoved == 1 and "is" or "are",
+      Core.Config.DNS_GROUP, dnsMoved == 1 and "it" or "they",
       dnsMoved == 1 and "s" or ""))
   end
   M.EnableDNS()
