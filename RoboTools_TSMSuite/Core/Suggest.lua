@@ -28,45 +28,6 @@ Suggest.WHY_KEY = "key"
 Suggest.WHY_JUNK = "junk"
 Suggest.FLAG_ORDER = { "vendor", "de", "ah" }
 
--- The flags the game's own facts give (rules.md section 2, ADR 0005): never hand marked or edited, only turned on
--- or off (all on by default). Off = the Suggest ignores that flag. In the order the settings page lists them. Saved
--- under these plain keys (not the flags' rt names), so renaming a flag later needs no migration: junk = rtjunk,
--- questItem = rtquestitem, keys = rtkeys.
-Suggest.INFERRED = { "junk", "questItem", "keys" }
-
-local getStore -- fn() -> the saved switches { [flag name] = false when off }, or nil until the settings are ready
-local listeners = {}
-
--- The Suite says where the switches are saved (called once, when it loads)
----@param get fun(): table|nil
-function Suggest.UseStore(get)
-  getStore = get
-end
-
--- Whoever shows Suggests asks to hear when a switch changes (RT Bags redraws; the tooltip asks each time)
----@param fn fun()
-function Suggest.OnChanged(fn)
-  listeners[#listeners + 1] = fn
-end
-
--- Whether an inferred flag is on (one of Suggest.INFERRED). Nothing saved = on.
----@param name string
----@return boolean
-function Suggest.IsOn(name)
-  local saved = getStore and getStore()
-  return not (type(saved) == "table" and saved[name] == false)
-end
-
--- Turn an inferred flag on or off (on = nothing saved), then tell whoever listens
----@param name string
----@param on boolean
-function Suggest.SetOn(name, on)
-  local saved = getStore and getStore()
-  if type(saved) ~= "table" then return end
-  if on then saved[name] = nil else saved[name] = false end
-  for _, fn in ipairs(listeners) do Core.SafeCall(Suggest, "redrawing after a flag was turned on or off", fn) end
-end
-
 -- What the flags say for an item, kept for the session: "<item string>|<bound or not>|<can this character
 -- disenchant>" -> { flagged = what TSM's flag sources say, says = that after the core's rule }. Asking TSM is
 -- the slow part (three sources per item, each a tree of others); Suggest.Clear() empties it, so a source the
@@ -126,13 +87,13 @@ function Suggest.For(item)
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (Blizzard's default, else its group's: ADR 0014)
   local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in DNS > Equipment / Quest / Keys: ADR 0017)
   local isEquipment = item.inSet or Core.EquipmentList.Has(itemString) or role == "equipment"
-  local isKey = item.isKey and Suggest.IsOn("keys")
-  local isQuest = item.isQuest and Suggest.IsOn("questItem")
+  local isKey = item.isKey
+  local isQuest = item.isQuest
   local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
     or (isKey and Suggest.WHY_KEY) or (isQuest and Suggest.WHY_QUEST) or nil
   local isKept = keepWhy ~= nil
   -- Then junk (rtjunk, ADR 0005): a grey item says Vendor, as if rtvendor were 1, without waiting on price data
-  local isJunk = not isKept and Suggest.IsOn("junk") and Item.IsJunk(itemString, item.quality) or false
+  local isJunk = not isKept and Item.IsJunk(itemString, item.quality)
   local says = isJunk and JUNK_SAYS or flags.says
   local kind, why = nil, nil
   if isKept then
