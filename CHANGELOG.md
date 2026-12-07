@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-07
+
+**RoboTools TSM Suite 2.0**
 
 **Suite**
 - A **Debug** page in the settings list, only while debug mode is on (`/rts dev on`): the dev tooltip switch, the error log (show, clear), the debug tools and a button to turn debug mode off.
