@@ -153,6 +153,10 @@ function UI.Confirm(name, text, onAccept, opts)
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
+    -- opts.onCancel: runs when the popup is answered no, or closed with Esc
+    OnCancel = opts.onCancel and function(popup, data)
+      Core.SafeCall(opts.module, opts.context or "answering a popup", opts.onCancel, popup, data)
+    end or nil,
   }
   return confirms[name]
 end
@@ -161,6 +165,7 @@ end
 local function Answer(popup, accepted)
   local definition, data = popup.definition, popup.data
   if accepted and definition and definition.OnAccept then definition.OnAccept(popup, data) end
+  if not accepted and definition and definition.OnCancel then definition.OnCancel(popup, data) end
   popup:Hide()
   Release(popup)
 end
