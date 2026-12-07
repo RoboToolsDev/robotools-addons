@@ -6,6 +6,7 @@ local Options = Core.Options
 local MAX_ATTACH = M.MAX_ATTACH
 local MAX_TARGET_ROWS = 6 -- how many characters the page has room for (one tab each)
 local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character box
+local TARGET_ROW_ROOM = 20 -- from a line's label down to where the next line starts (its box, and the red note)
 local TARGET_LABEL_WIDTH = 80 -- the "Character" label (narrow: the picks list shares the line)
 
 local page
@@ -212,7 +213,8 @@ function M.CreateOptions()
     Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
       "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
       "won't let you mail never show up.", M)
-    anchor = page:Marker(characterRow.box, 0, -(Options.BUTTON_HEIGHT + 16)) -- (under the row and its red note)
+    -- (the next line starts under this one's label: every line keeps the same left edge, with room for the note)
+    anchor = page:Marker(label, 0, -TARGET_ROW_ROOM)
     page:Loader(function()
       -- One empty line to add another character, only after the last one is set (UAT 1v): nothing shows past the
       -- first line that has no character yet
@@ -225,7 +227,7 @@ function M.CreateOptions()
       gets:SetShown(shown)
       if shown then gets:Refresh() end
     end)
-    page.targetRows[slot] = { character = characterRow, gets = gets }
+    page.targetRows[slot] = { character = characterRow, gets = gets, label = label, spacer = anchor }
   end
 
   -- (Never mail and the RoboTools flags sections are gone: UAT 1t. Do Not Mail groups, Skip ungrouped and Keep items
