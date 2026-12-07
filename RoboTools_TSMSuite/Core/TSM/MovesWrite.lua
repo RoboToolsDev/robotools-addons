@@ -107,11 +107,18 @@ function TSM.CancelWaiting(keep)
   local store = Store()
   if not store then return 0 end
   local items = TSM.ProfileTable("groupItems", store.profile)
-  local undone, kept = 0, {}
+  local undone, kept, keptGroups = 0, {}, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
       move.rev = 0 -- (the group moves are cleared below, so it names its group as TSM has it)
       kept[key] = move
+      -- (a kept move into a group that's still new keeps that group, and the new groups above it: TSM would
+      -- otherwise be handed an item in a group that doesn't exist)
+      local path = move.to
+      while type(path) == "string" and path ~= "" do
+        if store.newGroups[path] ~= nil then keptGroups[path] = 0 end
+        path = path:match("^(.*)`[^`]*$")
+      end
     elseif (items[key] or false) == move.to then
       items[key] = move.from or nil
       undone = undone + 1
@@ -126,7 +133,7 @@ function TSM.CancelWaiting(keep)
     if groups[tsmPath] then keptDNS[tsmPath] = 0 end
   end
   store.dnsChanges = keptDNS
-  store.newGroups = {} -- (never written to TSM yet: they're just gone)
+  store.newGroups = keptGroups -- (the others were never written to TSM: they're just gone)
   store.groupMoves = {} -- (the same: TSM never heard of them)
   Changed()
   if #moves > 0 then
