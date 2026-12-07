@@ -231,5 +231,5 @@ function M:OnEnable()
   -- ...and the same when an item is marked Equipment or taken off that list
   Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
   -- ...and when an inferred flag (junk, quest item, key) is turned on or off on RT Item Flags' page
-  Core.Verdict.OnChanged(function() M.RefreshAll(true) end)
+  Core.Suggest.OnChanged(function() M.RefreshAll(true) end)
 end

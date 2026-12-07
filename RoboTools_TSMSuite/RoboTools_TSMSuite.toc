@@ -26,7 +26,7 @@ Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
-Core\Verdict.lua
+Core\Suggest.lua
 Core\MailTargets.lua
 Core\Theme.lua
 Core\UI.lua

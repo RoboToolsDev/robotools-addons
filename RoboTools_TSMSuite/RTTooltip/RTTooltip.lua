@@ -278,7 +278,7 @@ local validity = {} -- source -> true once TSM said it's valid, until the settin
 function M.SettingsChanged()
   cache.item, cache.lines = nil, nil
   validity = {}
-  Core.Verdict.Clear() -- (the verdict is read again too: a source or a line may have changed)
+  Core.Suggest.Clear() -- (the Suggest is read again too: a source or a line may have changed)
 end
 
 -- Only a yes is remembered: a source TSM doesn't have yet is asked about again, so a custom source made in
@@ -342,38 +342,38 @@ local function SuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
--- The lines for the copy being hovered, after the core's verdict (Core.Verdict, the one RT Bags, RT Mail and
+-- The lines for the copy being hovered, after the core's Suggest (Core.Suggest, the one RT Bags, RT Mail and
 -- RT Group Picker go by): something you keep (the DNS flag, an equipment set) shows no suggestion at all; a DE flag
 -- on something that can't be disenchanted (an enchanting mat) reads Post Auction, or Vendor Item when soulbound; a
 -- soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound item never reads Post
--- Auction; a grey item reads Vendor Item (rtjunk). What the verdict takes away goes; what it adds shows in the spot
+-- Auction; a grey item reads Vendor Item (rtjunk). What the Suggest takes away goes; what it adds shows in the spot
 -- of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
 -- the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
--- facts = what the game says about this copy: { inSet, isQuest, isKey }. Returns the lines and the verdict.
+-- facts = what the game says about this copy: { inSet, isQuest, isKey }. Returns the lines and the Suggest.
 function M.LinesForCopy(priced, itemString, isBound, facts)
   facts = facts or {}
-  local verdict = Core.Verdict.For({ itemString = itemString, isBound = isBound, inSet = facts.inSet,
+  local suggest = Core.Suggest.For({ itemString = itemString, isBound = isBound, inSet = facts.inSet,
     isQuest = facts.isQuest, isKey = facts.isKey })
-  local says = verdict.isKept and {} or verdict.says
+  local says = suggest.isKept and {} or suggest.says
   local flagged = {}
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
     if key and entry.value > 0 then flagged[key] = true end
   end
-  -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the verdict's
+  -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the Suggest's
   -- other flags are the session's kept ones and could be older than these lines)
-  local changed = verdict.isJunk and not flagged.vendor
+  local changed = suggest.isJunk and not flagged.vendor
   for key in pairs(flagged) do
     if not says[key] then changed = true end
   end
-  if not changed then return priced, verdict end
+  if not changed then return priced, suggest end
   local forCopy, spot, ownSpot = {}, nil, nil
   for _, entry in ipairs(priced) do
     local key = FlagKey(entry)
     if key and entry.value > 0 and not says[key] then
       spot = spot or (#forCopy + 1)
     else
-      -- (your own line for a flag the verdict adds, unlit: the added line goes there when nothing was taken away)
+      -- (your own line for a flag the Suggest adds, unlit: the added line goes there when nothing was taken away)
       if key and says[key] and not flagged[key] then ownSpot = ownSpot or (#forCopy + 1) end
       forCopy[#forCopy + 1] = entry
     end
@@ -385,7 +385,7 @@ function M.LinesForCopy(priced, itemString, isBound, facts)
       spot = spot + 1
     end
   end
-  return forCopy, verdict
+  return forCopy, suggest
 end
 
 -- TSM's item string for a link (or nil)

@@ -9,7 +9,7 @@
 -- folders any more; the ones an earlier build saved become waiting new groups (FileSystem.Upgrade).
 -- Files. An item is in at most one group (TSM's own rule); moving it replaces its group.
 -- Attributes. A group's attribute covers every file and group under it. Do Not Sell (`dns`) on any group, at any
--- level, makes everything under it DNS (the Verdict keeps it). Our groups and TSM's are 1:1, so every Confirm &
+-- level, makes everything under it DNS (the Suggest keeps it). Our groups and TSM's are 1:1, so every Confirm &
 -- Reload makes TSM's operations match: a DNS group and the ones in it have none (TSM does nothing with their
 -- items), and a group that stops being DNS gets back what it had (ADR 0013).
 -- Do Not Sell on an item (ADR 0014, Robot 2026-12-06): Blizzard first. An item Blizzard leaves no way out for (it
@@ -373,7 +373,7 @@ end
 -- Everything the Suite knows about an item, in one record. facts = what only the bag slot knows ({ isBound, inSet,
 -- isQuest, isKey, itemID }), when the caller has a slot; left out, they're false. Returns
 -- { key, itemString, folder, grouped, isDNS, dnsFrom (FileSystem.DNS_BLIZZARD, the group that made it DNS, or nil),
--- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info; hidden, readable), verdict }.
+-- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info; hidden, readable), Suggest }.
 ---@param itemString string
 ---@param facts table|nil
 ---@return table
@@ -389,7 +389,7 @@ function FileSystem.Stat(itemString, facts)
     isQuest = facts.isQuest and true or false, isKey = facts.isKey and true or false,
     info = Item.Info(itemString) or {},
   }
-  record.verdict = Core.Verdict.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
+  record.suggest = Core.Suggest.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
     inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, fresh = facts.fresh })
   return record
 end
@@ -406,7 +406,8 @@ local INFO_NAMES = { name = "name", quality = "quality", itemlevel = "itemLevel"
 FileSystem.INFO_NAMES = INFO_NAMES
 
 -- One value for an item, by name: a record field ("folder", "dns", "equipment", "bound", "quest", "key", ...), one
--- of the game's facts ("quality", "itemlevel", "sellprice", ...), the verdict ("verdict" = its kind), or any TSM
+-- of the game's facts ("quality", "itemlevel", "sellprice", ...), the Suggest ("suggest" = its kind; "verdict" is
+-- its old name), or any TSM
 -- source ("dbmarket", "rtauction": its value, nil when TSM has none). The variable read the Flag Editor builds on.
 ---@param itemString string
 ---@param name string
@@ -415,7 +416,7 @@ FileSystem.INFO_NAMES = INFO_NAMES
 function FileSystem.Get(itemString, name, facts)
   if type(name) ~= "string" or name == "" then return nil end
   local lower = name:lower()
-  if lower == "verdict" then return FileSystem.Stat(itemString, facts).verdict.kind end
+  if lower == "suggest" or lower == "verdict" then return FileSystem.Stat(itemString, facts).suggest.kind end
   if RECORD_NAMES[lower] then return FileSystem.Stat(itemString, facts)[RECORD_NAMES[lower]] end
   if INFO_NAMES[lower] then
     local info = Item.Info(itemString)

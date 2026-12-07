@@ -319,11 +319,11 @@ end
 ---@return string
 function M.ItemProperties(itemString)
   local record = Core.FileSystem.Stat(itemString)
-  local verdict = record.verdict or {}
+  local answer = record.suggest or {}
   local why = ({ dns = Core.Config.DNS_NAME, equipment = Core.Config.EQUIPMENT_NAME, quest = "Quest",
-    key = "Key" })[verdict.why or ""]
-  local suggest = verdict.kind == "keep" and ("Keep" .. (why and (" (" .. why .. ")") or ""))
-    or Core.Config.SUGGESTIONS[verdict.kind or ""] or Core.Config.NO_SUGGESTION
+    key = "Key" })[answer.why or ""]
+  local suggest = answer.kind == "keep" and ("Keep" .. (why and (" (" .. why .. ")") or ""))
+    or Core.Config.SUGGESTIONS[answer.kind or ""] or Core.Config.NO_SUGGESTION
   local lines = {
     "Name: " .. (record.info.name or itemString),
     "Item: " .. tostring(record.key or itemString),
