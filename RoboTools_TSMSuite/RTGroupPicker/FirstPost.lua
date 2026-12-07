@@ -17,9 +17,9 @@ local function OfferText(counts)
   local groups = counts.groups == 1 and "1 group" or ("%d groups"):format(counts.groups)
   local items = counts.items == 1 and "1 item" or ("%d items"):format(counts.items)
   return ("RoboTools will set up %s for the items it keeps, sorted the way the game sorts them: Equipment, Quest, " ..
-    "Keys, and one for each other kind (like Consumable). It moves %s from Base Group into them.\n\n" ..
-    "TSM won't post anything in these groups. Your own groups stay where they are, and your groups here and in " ..
-    "TSM stay in sync.\n\nA backup is taken first, then your UI reloads."):format(groups, items)
+    "Keys, and one for each other kind (like Consumable). It moves %s currently in your bags from Base Group into " ..
+    "them.\n\nTSM won't post anything in these groups. Your own groups stay where they are, and your groups here " ..
+    "and in TSM stay in sync.\n\nA backup is taken first, then your UI reloads."):format(groups, items)
 end
 
 -- Shows the offer

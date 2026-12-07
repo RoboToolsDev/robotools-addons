@@ -42,6 +42,8 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
 --     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
 --     Tidy.lua). /robotools dev bags reset empties it.
+--   global.foldNew = true on a new install: a box nothing is saved for starts folded, except Suggest (false for anyone
+--     who had the bags before; a box the player folded or opened is saved, so it wins). Sections.lua.
 --   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, at login
 --     or in the setup); RT Bags never asks about it again (its page's Turn off button still can). Options.lua.
 -- ============================================================================
@@ -63,7 +65,7 @@ local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTS
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 6,
+  schema = 7,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -135,11 +137,18 @@ local M = Core:NewModule("RTBags", {
         end
       end
     end,
+    -- 7: a new install starts with every box folded except Suggest (Robot, UAT 1zb r3). Anyone whose settings were
+    -- already here keeps their bags as they are (foldNew off).
+    [7] = function(saved, startedAt)
+      if (startedAt or 0) == 0 then return end
+      saved.global = saved.global or {}
+      saved.global.foldNew = false
+    end,
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
   defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {},
-    keptBagAddons = {} },
+    keptBagAddons = {}, foldNew = true },
     profile = {} },
 })
 ns.RTBags = M
