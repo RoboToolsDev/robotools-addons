@@ -6,8 +6,9 @@ local TSM = Core.TSM
 
 -- ============================================================================
 -- Sections: the rules an item is matched against, in one written order (M.PRIORITY, the first that matches wins):
--- keys and quest items always win, then your groups inside DNS, equipment, the DNS flag, junk (grey items), your
--- other groups, then the flags (Vendor beats DE and AH, like RT Mail). Being soulbound gear doesn't put an item in
+-- keys and quest items always win, then your kept groups (Do Not Sell, inferred or set, and the category groups the
+-- first-post build makes), equipment, Other (kept items no group claims), junk (grey items), your other groups, then
+-- the flags (Vendor beats DE and AH, like RT Mail). Being soulbound gear doesn't put an item in
 -- Equipment: it follows its flags like anything else.
 -- The flag sections follow the core's rule (Core.Item.Suggestions): a DE flag on something that can't be
 -- disenchanted (an enchanting mat) goes to AH, or Vendor when soulbound; on a character without Enchanting,
@@ -21,44 +22,41 @@ local TSM = Core.TSM
 -- M.SECTIONS are the built-in ones; any of them can be turned off (global.hidden) and put back later.
 -- The group sections aren't saved: there's one for every TSM group whose eye is on (M.IsGroupShown), worked
 -- out from TSM's group tree, so a group made, renamed or moved in TSM just shows up. The deeper group wins
--- when two of them hold an item (DNS > Food beats DNS), so a group with its eye off hands its items to the
--- next section that matches: the DNS flag's own, for a group inside DNS.
+-- when two of them hold an item (Food > Fruit beats Food), so a group with its eye off hands its items to the
+-- next section that matches: Other (the DNS flag's own), for a kept group.
 -- ============================================================================
 
-local DNS = Core.Config.DNS_GROUP
--- The order an item is matched in, first to last. "groupsInDNS" and "groups" stand for the group sections: a
--- group inside a DNS group is more specific than the DNS flag and goes before it, or its section would always
--- stay empty. Written once; the sections' `check` is their place in it.
-M.PRIORITY = { "keys", "quest", "groupsInDNS", "gear", "dns", "junk", "groups", "vendor", "de", "ah", "other" }
+-- The order an item is matched in, first to last. "keptGroups" and "groups" stand for the group sections: a kept
+-- group is more specific than the Other section (the DNS flag's items) and goes before it, or its section would
+-- always stay empty. Written once; the sections' `check` is their place in it.
+M.PRIORITY = { "keys", "quest", "keptGroups", "gear", "dns", "junk", "groups", "vendor", "de", "ah", "other" }
 local CHECK = {}
 for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
--- Whether a group sits inside a DNS group (a DNS level above its own, at any depth)
-local function InsideDNS(path)
-  local levels = TSM.GroupLevels(path)
-  for index = 1, #levels - 1 do
-    if levels[index]:lower() == DNS:lower() then return true end
-  end
-  return false
+-- Whether a group's items are kept (DNS = 1: Do Not Sell on it or above it, or no TSM operation anywhere in it): such a
+-- group starts shown, as a box of its own. The category groups the first-post build makes are Do Not Sell.
+local function GroupIsKept(path)
+  local FileSystem = Core.FileSystem
+  return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil or FileSystem.InferredDNS(path) == true
 end
--- The built-in section a group with a job in the DNS tree stands for (Core.DNSGroup, ADR 0017): its eye and that
--- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box
-local ROLE_SECTION = { root = "dns", equipment = "gear", quest = "quest", key = "keys" }
+-- The built-in section a group with a job (Core.DNSGroup, ADR 0017) stands for: its eye and that section's checkbox on
+-- the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box
+local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys" }
 local function RoleSection(path)
   local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
   return role and ROLE_SECTION[role] or nil
 end
 
 M.SECTIONS = {
-  { key = "dns", label = Core.Config.DNS_NAME, dnsFlag = true, check = CHECK.dns },
+  { key = "dns", label = "Other", dnsFlag = true, check = CHECK.dns },
   { key = "gear", label = "Equipment", sets = true, check = CHECK.gear },
   { key = "ah", label = "AH", flag = "ah", check = CHECK.ah },
   { key = "de", label = "Disenchant", flag = "de", check = CHECK.de },
   { key = "vendor", label = "Vendor", flag = "vendor", check = CHECK.vendor },
   { key = "junk", label = "Junk", junk = true, check = CHECK.junk },
-  { key = "other", label = "Other", grouped = true, check = CHECK.other },
+  { key = "other", label = "No Suggestion", grouped = true, check = CHECK.other },
   { key = "quest", label = "Quest", quest = true, check = CHECK.quest },
   { key = "keys", label = "Keys", keyItems = true, check = CHECK.keys, small = true },
 }
@@ -67,7 +65,7 @@ M.SECTIONS = {
 local DEFAULT_LABELS = {}
 for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
 
--- What the Suggest box shows, in order: the three flag sections, then Other (grouped, no flag: nothing to act
+-- What the Suggest box shows, in order: the three flag sections, then No Suggestion (grouped, no flag: nothing to act
 -- on, but it's the same "what's left to deal with" question; Robot 2026-12-03). Junk (grey items) has a box of its
 -- own: it's a Blizzard attribute, not something to act on (Robot 2026-12-07)
 local SUGGEST_SECTIONS = { "vendor", "de", "ah", "other" }
@@ -119,16 +117,16 @@ function M.CheckOrder()
   return checkOrder
 end
 
--- Whether a TSM group shows as a section in the bags (its eye). Every TSM group is an ordinary group here, the one
--- named DNS and one named Equipment too (their built-in sections are the DNS flag and equipment sets, with rows of
--- their own); a group inside a DNS group starts on, any other starts off.
+-- Whether a TSM group shows as a section in the bags (its eye). Every TSM group is an ordinary group here, except
+-- Equipment, Quest and Keys (their eye is their built-in section's checkbox: one setting); a kept group (Do Not Sell,
+-- inferred or set) starts on, any other starts off.
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
   local roleKey = RoleSection(path)
   if roleKey then return not Hidden()[roleKey] end
   local flipped = Shown()[path:lower()]
   if flipped ~= nil then return flipped end
-  return InsideDNS(path)
+  return GroupIsKept(path)
 end
 
 -- A group section's name in its box: the group's path under its top-level group ("Food", "Restock > Food"),
@@ -161,7 +159,7 @@ local function RebuildSections()
       if not RoleSection(node.path) and M.IsGroupShown(node.path) then
         local levels = TSM.GroupLevels(node.path)
         Add({ key = GROUP_PREFIX .. node.path:lower(), label = GroupLabel(levels), path = node.path,
-          topGroup = levels[1], check = InsideDNS(node.path) and CHECK.groupsInDNS or CHECK.groups,
+          topGroup = levels[1], check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups,
           depth = #levels })
       end
       AddShownGroups(node.children)
@@ -177,11 +175,14 @@ local function RebuildSections()
 end
 
 -- ============================================================================
--- Units: what's shown, top to bottom, always in this order:
---   * a box for every top-level TSM group with something shown, its sections side by side under one header
---     that folds them all. DNS's comes first and also holds Equipment; the others follow in TSM's order.
---   * Suggest: the Vendor / Disenchant / AH flag sections and Other in one box.
---   * Quest, All items (every slot in its bag spot) and Keys.
+-- Units: what's shown, top to bottom, always in this order (Robot 2026-12-07; the same sections the group tree has):
+--   * Equipment, then Suggest (the Vendor / Disenchant / AH flag sections and No Suggestion in one box: a view, it
+--     makes no TSM group), then Other (kept items no group claims);
+--   * a box for every top-level TSM group with something shown (the category groups the first-post build makes and
+--     your own), its sections side by side under one header that folds them all, in TSM's order;
+--   * Quest, Junk, Full Inventory and Keys.
+-- Equipment, Quest and Keys are TSM groups once the first-post build made them; a group the player dragged inside
+-- another top-level group is a part of that group's box instead.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
 -- with a header of its own }; All items is { key, label, all = true }.
 -- ============================================================================
@@ -192,10 +193,8 @@ local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
     "shown in an open section above are dimmed here." }
 -- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays)
 local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
--- The sections that live in DNS's box, and which job in the DNS tree (Core.DNSGroup) each one stands for
-local DNS_PARTS = { "dns", "gear", "quest", "keys" }
+-- The built-in sections that stand for a group with a job in Core.DNSGroup, and which job each one is
 local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
-local LAST_UNITS = { "junk", "all" }
 
 local units, unitByKey, unitOfSection = {}, {}, {}
 M.unitOfSection = unitOfSection
@@ -225,42 +224,42 @@ local function RebuildUnits()
     end
     return boxByTopGroup[boxKey]
   end
-  -- DNS's box first, like the group tree: its own items, then Equipment, Quest and Keys (the subgroups of DNS: ADR
-  -- 0017), then the groups inside DNS. A subgroup the player dragged out of DNS is a part of its own top-level group's
-  -- box instead.
-  local rootPath = Core.DNSGroup.PathOf("root")
-  local dnsBox = BoxFor(DNS)
-  for _, key in ipairs(DNS_PARTS) do
+  -- Equipment, Quest and Keys: their own unit, unless the player dragged their group inside another top-level group
+  -- (then they're a part of that group's box)
+  local standalone = {}
+  for _, key in ipairs({ "gear", "quest", "keys" }) do
     if On(key) then
-      local path = key ~= "dns" and Core.DNSGroup.PathOf(ROLE_OF_SECTION[key]) or nil
-      if path and rootPath and Core.FileSystem.Parent(path) ~= rootPath then
-        table.insert(BoxFor(TSM.GroupLevels(path)[1] or DNS).parts, key)
+      local path = Core.DNSGroup.PathOf(ROLE_OF_SECTION[key])
+      if path and Core.FileSystem.Parent(path) ~= "" then
+        table.insert(BoxFor(TSM.GroupLevels(path)[1]).parts, key)
       else
-        table.insert(dnsBox.parts, key)
+        standalone[key] = true
       end
     end
   end
   for _, section in ipairs(sections) do
     if section.path then table.insert(BoxFor(section.topGroup).parts, section.key) end
   end
-  -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
-  Add(dnsBox)
-  for _, box in ipairs(boxes) do Add(box) end
+  local function AddSection(key)
+    local section = sectionByKey[key]
+    if key == ALL_ITEMS.key then
+      Add(ALL_ITEMS)
+    elseif section and (standalone[key] or (not ROLE_OF_SECTION[key] and On(key))) then
+      Add({ key = section.key, label = section.label, parts = { section.key } })
+    end
+  end
   local suggestParts = {}
   for _, sectionKey in ipairs(SUGGEST.parts) do
     if On(sectionKey) then suggestParts[#suggestParts + 1] = sectionKey end
   end
   local suggestName = Names()[SUGGEST.key]
+  AddSection("gear")
   Add({ key = SUGGEST.key, label = type(suggestName) == "string" and suggestName or SUGGEST.label,
     parts = suggestParts, container = true })
-  for _, key in ipairs(LAST_UNITS) do
-    local section = sectionByKey[key]
-    if key == ALL_ITEMS.key then
-      Add(ALL_ITEMS)
-    elseif section and On(key) then
-      Add({ key = section.key, label = section.label, parts = { section.key } })
-    end
-  end
+  AddSection("dns")
+  -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
+  for _, box in ipairs(boxes) do Add(box) end
+  for _, key in ipairs({ "quest", "junk", "all", "keys" }) do AddSection(key) end
 end
 
 -- Works the sections and units out again from the saved settings and TSM's groups as they were last read: at
@@ -293,14 +292,14 @@ function M.GroupsChanged()
 end
 
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
--- default (on inside DNS, off elsewhere).
+-- default (on for a kept group, off elsewhere).
 local function SaveGroupShown(path, on)
   local roleKey = RoleSection(path)
   if roleKey then
     Hidden()[roleKey] = (not on) or nil
     return
   end
-  if on == InsideDNS(path) then
+  if on == GroupIsKept(path) then
     Shown()[path:lower()] = nil
   else
     Shown()[path:lower()] = on
@@ -328,27 +327,23 @@ function M.SetGroupBranchShown(path, on)
 end
 
 -- ============================================================================
--- The parts of the window that aren't TSM groups, each a row with an eye and a name of its own in the groups
--- sidebar, right under the groups (M.SECTION_LIST, offered through the core), so everything the bags show is
--- managed in one place. Two flat lists, no parent row: the RoboTools flags (DNS, Vendor, Disenchant, AH), then the
--- built-in ones (Equipment sets, Quest, Keys). Other has no row: it's always on, in the Suggest box.
+-- The parts of the window that aren't plain TSM groups, each a row with a checkbox and a name of its own on the RT Bags
+-- page (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one place. Equipment,
+-- Quest and Keys are also TSM groups once the first-post build made them; their eye in the Group Picker and their
+-- checkbox here are one setting.
 -- ============================================================================
 
--- The rows, top to bottom: a section's key, or { heading = text } for the label that starts the second list.
--- Equipment sets: the Equipment section, filled by your equipment sets, shown in DNS's box.
--- The settings list mirrors the boxes (Robot 2026-12-07): DNS with Equipment, Quest and Keys inside it, Suggest with
--- Vendor, Disenchant and AH inside it, and Junk (Show Junk). A parent row turns its children on or off too.
--- "suggest" is only a parent: it has no section of its own.
-local SECTION_ROWS = { "dns", { key = "gear", indent = true }, { key = "quest", indent = true },
-  { key = "keys", indent = true }, "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
-  { key = "ah", indent = true }, "junk" }
-local CHILDREN = { dns = { "gear", "quest", "keys" }, suggest = { "vendor", "de", "ah" } }
--- A row that says what fills it, shown dim after its name: DNS is the one flag you fill yourself (from the Group
--- Picker: its Add to DNS button, or an item dragged onto this row)
-local ROW_NOTES = { dns = "you pick the items", gear = "sets, or you pick the items" }
+-- The rows, top to bottom: a section's key. The list mirrors the units (Robot 2026-12-07): Equipment, Suggest with
+-- Vendor, Disenchant and AH inside it, Other, Quest, Junk (Show Junk) and Keys. A parent row turns its children on or
+-- off too. "suggest" is only a parent: it has no section of its own.
+local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
+  { key = "ah", indent = true }, "dns", "quest", "junk", "keys" }
+local CHILDREN = { suggest = { "vendor", "de", "ah" } }
+-- A row that says what fills it, shown dim after its name
+local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick the items" }
 -- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
 -- also filled by the character's equipment sets
-local LIST_FLAG_OF_ROW = { dns = "dns", gear = "equipment" }
+local LIST_FLAG_OF_ROW = { gear = "equipment" }
 -- A row's own name where it isn't its section's (none now: the Equipment row says where its items come from in its
 -- note instead)
 local ROW_LABELS = { suggest = "Suggest", junk = "Show Junk" }
@@ -364,17 +359,20 @@ function M.IsRowShown(key)
   return not Hidden()[key]
 end
 
+-- The rows that are the Suggest's views (no TSM group behind them)
+local SUGGEST_ROW = { suggest = true, vendor = true, de = true, ah = true }
+
 -- What a section holds, for its checkbox's hover tip on the RT Bags page
 local SECTION_TIPS = {
-  dns = "Items that are Do Not Sell: the game won't let you sell or move them, or their group is Do Not Sell. " ..
-    "They stay in your bags.",
+  dns = "Items RoboTools keeps (the game won't let you sell or move them, or their group is Do Not Sell) that sit " ..
+    "in no group of yours. They stay in your bags.",
   vendor = "Items your vendor flag says to sell to a vendor.",
   de = "Items your disenchant flag says to disenchant.",
   ah = "Items your auction flag says to post on the auction house.",
   gear = "Items in your equipment sets, and any you mark as Equipment.",
   quest = "Quest items.",
   keys = "Keys.",
-  suggest = "The Suggest box: Vendor, Disenchant and AH.",
+  suggest = "The Suggest box: Vendor, Disenchant and AH. It's a view of your bags only.",
   junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in " ..
     "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. They never show in " ..
     "RT Mail or the Group Picker either way.",
@@ -383,7 +381,11 @@ local SECTION_TIPS = {
 ---@return string
 function M.SectionTip(key)
   if key == "junk" then return SECTION_TIPS.junk end
-  return (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
+  local tip = (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
+  if SUGGEST_ROW[key] then -- (Robot 2026-12-07: say it makes no TSM group)
+    tip = tip .. "\nIt's a view only: choosing it doesn't make a TSM group."
+  end
+  return tip
 end
 
 -- Turns a row on or off

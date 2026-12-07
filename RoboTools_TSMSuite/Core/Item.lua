@@ -28,13 +28,17 @@ function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
 end
 
--- Every item in your bags (the reagent bag included), one entry per slot: { bag, slot, link, isBound }. Empty slots
--- are left out.
+-- Every item in your bags (the reagent bag and the keyring included), one entry per slot: { bag, slot, link, isBound }.
+-- Empty slots are left out.
 ---@return table[]
 function Item.BagSlots()
   local slots = {}
   if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return slots end
-  for bag = 0, Item.LastBag() do
+  local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+  local bags = {}
+  for bag = 0, Item.LastBag() do bags[#bags + 1] = bag end
+  if keyring then bags[#bags + 1] = keyring end -- (UAT 1zb r2 8a: keys sit there, and the keys group was empty)
+  for _, bag in ipairs(bags) do
     for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then

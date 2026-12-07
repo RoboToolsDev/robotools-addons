@@ -1,5 +1,5 @@
 -- RT Group Picker: the flags the player sets by hand, one item at a time (the logic, RTGroupPicker.lua is the
--- module): Equipment (the list, and once the DNS tree is built a move into DNS > Equipment). Do Not Sell
+-- module): Equipment (the list, and once the kept-item groups are built a move into the Equipment group). Do Not Sell
 -- isn't one any more: it comes from Blizzard or the item's group (ADR 0014). The sidebar's item menu asks
 -- M.LIST_FLAGS.
 
@@ -7,7 +7,7 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local EquipmentList, Config = Core.EquipmentList, Core.Config
 
--- Whether an item counts as marked Equipment by hand: on the list, or in the DNS > Equipment group (ADR 0017)
+-- Whether an item counts as marked Equipment by hand: on the list, or in the Equipment group (ADR 0017)
 ---@param itemString string
 ---@return boolean
 local function IsMarked(itemString)
@@ -16,7 +16,7 @@ end
 
 -- Marks an item Equipment (rtequipment): it counts as equipment, is kept, and never mailed or suggested for the AH.
 -- Only an item you can wear (it has an equip slot) can be: anything else gets a line pointing to Do Not Sell. With
--- the DNS tree built (Core.DNSGroup), the item moves into DNS > Equipment (a waiting move, kept by Confirm &
+-- the groups built (Core.DNSGroup), the item moves into the Equipment group (a waiting move, kept by Confirm &
 -- Reload); with no tree it goes on the Equipment list and keeps its TSM group. Returns true when it's marked now.
 ---@param itemString string TSM's item string
 ---@param link string|nil
@@ -46,7 +46,7 @@ function M.AddToEquipment(itemString, link)
   return true
 end
 
--- Takes an item off the Equipment list, or out of the DNS > Equipment group (an item in one of your equipment sets
+-- Takes an item off the Equipment list, or out of the Equipment group (an item in one of your equipment sets
 -- still counts as equipment). Returns true when it was marked.
 ---@param itemString string TSM's item string
 ---@param link string|nil

@@ -462,6 +462,13 @@ function UI.GroupTree(parent, opts)
     row.check:SetShown(checked and not isTopLevelRow)
   end
 
+  -- (an eye changed somewhere else, like a checkbox on the RT Bags page: this tree shows it too)
+  if opts.groupToggle then
+    UI.OnGroupToggleChanged(function()
+      if tree:IsShown() and tree.nodes then tree:Refresh() end
+    end)
+  end
+
   -- Redraws the tree for the current search and open / closed groups
   function tree:Refresh()
     local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
