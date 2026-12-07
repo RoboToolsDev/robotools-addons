@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Group Picker opens with every group folded, so you see just the top-level groups (the one holding the item you're on stays open).
 - If Baganator or another bag addon is on, RoboTools now asks whether to turn it off for you (in the first-time setup, or at login), or keep it. A reload started from the settings opens them again on the page you were on.
 - Enchanting essences, herbs and ore no longer get a Disenchant suggestion they can't use: the Suggest works out Post Auction or Vendor Item from the real AH and vendor prices. (TSM's own Auctioning can still say "Posting disabled" for them until the posting gate moves out of TSM.)
 - RT Bags boxes now follow your groups: Equipment, Suggest (Vendor, Disenchant, AH, No Suggestion: a view, it makes no TSM group), Other (kept items no group claims), your groups and the category groups, Quest, Junk (untick Show Junk to hide grey items), Full Inventory and Keys. The settings list follows the same order. Turning a part off hides its items instead of dropping them into another box, and a group's eye and its checkbox on the RT Bags page are one setting, updated live. Grey items never show in RT Mail or the Group Picker.

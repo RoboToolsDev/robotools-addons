@@ -194,7 +194,7 @@ local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
 local UNGROUP_ROOM = 32 -- the buttons' row under the tree: Ungroup and the DNS button
-local OPEN_LEVELS = 2 -- it opens with the top-level groups and their subgroups open (deeper ones shut)
+local OPEN_LEVELS = 0 -- it opens with every group shut: only the top-level groups show (Robot, UAT 1zb r3)
 local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
 
 -- The picker frame. While it's open it also carries the item it's for: picker.itemString, picker.link,
