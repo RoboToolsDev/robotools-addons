@@ -40,20 +40,32 @@ S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetU
   function() if page then page:Open() end end, 2)
 
 -- First-run setup, step 2: who gets the mail. The button opens this page, the one page that shows its
--- settings during this step; the step is done once a Banker or Disenchanter is set.
+-- settings during this step; the step stays up until its "Done" button is pressed there (UAT 1v: it used to end at
+-- the first character, so a second line couldn't be set from the setup).
+local MAIL_STEP_TITLE = "Who gets your mail?"
+local mailStepOpened = false
 S.AddSetupGateStep(M, {
   key = "mail", order = 2,
-  title = "Who gets your mail?",
+  title = MAIL_STEP_TITLE,
   yes = "Open RT Mail settings", no = "Skip",
-  isOpen = function() return not M.IsSetUp(M.db.profile) end,
+  isOpen = function() return mailStepOpened or not M.IsSetUp(M.db.profile) end,
   text = function()
     return "RT Mail mails your flagged items in one click: auction items to your Banker, gear to " ..
       "disenchant to your Disenchanter.\n\nSet them on RT Mail's page: pick one of your characters or " ..
       "type a name. Any character works, even your main."
   end,
-  onYes = function() if page then page:Open() end end,
+  onYes = function()
+    mailStepOpened = true
+    if page then page:Open() end
+  end,
   page = function() return page end,
 })
+
+-- Whether the setup is on this step right now (the page then offers a Done button)
+local function OnMailStep()
+  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
+  return type(step) == "table" and step.title == MAIL_STEP_TITLE
+end
 
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
@@ -99,14 +111,28 @@ function M.CreateOptions()
 
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(description, "", "header", -8)
+  -- ...and, while the setup is on this step, a button to go on once every line is set
+  local doneButton = Options.SmallButton(page.panel, "Done, go on with the setup", 240)
+  doneButton:SetPoint("TOPLEFT", setupBanner, "BOTTOMLEFT", 0, -6)
+  doneButton:SetScript("OnClick", Core.Guard(M, "going on with the setup", function()
+    mailStepOpened = false
+    S.db.global.setupSkipped.mail = true
+    Options.ReloadOpenPages()
+  end))
+  Options.AddTip(doneButton, "Done", "Set as many lines as you like first, then click this to go on.", M)
+  page.doneButton = doneButton
   page:Loader(function()
-    setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
-      ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
+    local settingUp = OnMailStep()
+    setupBanner:SetText(settingUp and ("Set who gets your mail for %s below, then click Done."):format(
+      Core.RealmFaction()) or (M.IsSetUp(M.db.profile) and "" or
+      ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction())))
+    doneButton:SetShown(settingUp)
+    doneButton:SetHeight(settingUp and Options.BUTTON_HEIGHT or 1) -- (folded away, what's under it moves up)
   end)
 
   -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
   -- is a tab on the mail window. A new blank line shows up once the last one is filled in.
-  local anchor = page:Header(setupBanner, "Who gets the mail")
+  local anchor = page:Header(doneButton, "Who gets the mail")
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
@@ -177,13 +203,19 @@ function M.CreateOptions()
         for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
         return table.concat(names, ", ")
       end })
-    gets:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
+    gets:SetPoint("TOPLEFT", characterRow.box, "BOTTOMLEFT", 0, -6) -- (under the character's box, lined up with it)
     Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
       "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
       "won't let you mail never show up.", M)
-    anchor = page:Marker(label, 0, -34) -- (under the picks list)
+    anchor = page:Marker(characterRow.box, 0, -(6 + Options.BUTTON_HEIGHT + 8)) -- (under the picks list)
     page:Loader(function()
+      -- One empty line to add another character, only after the last one is set (UAT 1v): nothing shows past the
+      -- first line that has no character yet
       local shown = RowAt() ~= nil
+      for earlier = 1, slot - 1 do
+        local before = Core.MailTargets.Rows()[earlier]
+        if before and (before.name or "") == "" then shown = false end
+      end
       characterRow.SetShown(shown)
       gets:SetShown(shown)
       if shown then gets:Refresh() end

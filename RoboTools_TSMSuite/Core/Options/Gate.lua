@@ -38,6 +38,7 @@ local function ReloadOpenPages()
     if page.outer:IsShown() then page:Reload() end
   end
 end
+Options.ReloadOpenPages = ReloadOpenPages -- (a page's own "Done" button for a setup step calls it)
 
 -- The question on one page, made the first time it's needed
 local function GateFrame(page)
