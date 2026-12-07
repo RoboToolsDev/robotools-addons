@@ -61,7 +61,7 @@ end
 --     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
---     Verdict decides what an item is, and player-made flags are a later feature.
+--     Suggest decides what an item is, and player-made flags are a later feature.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
@@ -311,7 +311,7 @@ function M.ShouldConfirmRecipient(kind)
 end
 
 -- The kind's TSM source, as the status rows show it; "" when it's turned off (Vendor only). Always the kind's
--- own RoboTools flag, read by the name TSM has for it (the core knows): the Verdict decides what an item is, so a
+-- own RoboTools flag, read by the name TSM has for it (the core knows): the Suggest decides what an item is, so a
 -- source typed into the old per-kind boxes (the page no longer shows them) is ignored.
 function M.GetFlag(kind)
   if M.db.profile.flags[kind.key] == "" then return "" end

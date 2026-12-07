@@ -12,7 +12,7 @@ local TSM, Item = Core.TSM, Core.Item
 -- Each time the bags are sorted the flags are read from TSM again (the core keeps them in between), so a
 -- source the player retuned in TSM shows at the next sort
 function M.ClearCache()
-  Core.Verdict.Clear()
+  Core.Suggest.Clear()
 end
 
 -- Whether any level of a group path is one of these group names (any letter case)
@@ -42,17 +42,17 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subcl
 M.CanDisenchant = Core.Item.CanDisenchant
 M.couldDisenchant = true
 
--- The core's verdict for an item (Core.Verdict), asked once per item per arrange (item.verdict): what the flags
+-- The core's Suggest for an item (Core.Suggest), asked once per item per arrange (item.Suggest): what the flags
 -- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
 -- soulbound; a soulbound DE item on a character without Enchanting to Vendor; a grey item to Vendor), and whether
 -- it's something you keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its
 -- own section is turned off.
-local function VerdictOf(item)
-  if not item.verdict then
-    item.verdict = Core.Verdict.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
+local function SuggestOf(item)
+  if not item.suggest then
+    item.suggest = Core.Suggest.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
       inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey, quality = item.quality })
   end
-  return item.verdict
+  return item.suggest
 end
 
 local function Matches(section, item)
@@ -64,8 +64,8 @@ local function Matches(section, item)
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.flag then
-    local verdict = VerdictOf(item)
-    return not verdict.isKept and verdict.says[section.flag] == true
+    local suggest = SuggestOf(item)
+    return not suggest.isKept and suggest.says[section.flag] == true
   end
   return false
 end
@@ -79,7 +79,7 @@ end
 
 -- The fields the dev tooltip shows for a bag item button (the core's box asks, the UI file only registers this):
 -- { { name, value }, ... } for the item in that slot in `scan`, or just where an empty slot is. Reads the item the
--- bags already scanned and what the core answers (group, catalog group, verdict, waiting move); decides nothing.
+-- bags already scanned and what the core answers (group, catalog group, Suggest, waiting move); decides nothing.
 ---@param scan table|nil the window's last scan (M.Scan)
 ---@param button table the item button (bag, slot, slotKey, area)
 ---@return table fields
@@ -104,14 +104,14 @@ function M.ItemDevFields(scan, button)
   local catalogPath = Core.Catalog.Path(item.itemString)
   Add("RT group", catalogPath and Core.Catalog.Label(catalogPath) or "none")
   Add("Section", M.SectionOf(item) or "none")
-  local verdict = VerdictOf(item)
-  Add("Verdict", ("%s (%s)"):format(tostring(verdict.kind or "nothing to suggest"), tostring(verdict.why or "-")))
+  local suggest = SuggestOf(item)
+  Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))
   local says = {}
   for _, flagKey in ipairs({ "ah", "de", "vendor" }) do
-    if verdict.says[flagKey] then says[#says + 1] = flagKey end
+    if suggest.says[flagKey] then says[#says + 1] = flagKey end
   end
   Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
-  Add("DNS", verdict.isDNS)
+  Add("DNS", suggest.isDNS)
   local waiting = item.itemString and TSM.WaitingGroup(item.itemString)
   Add("Waiting move", waiting ~= nil and (waiting and TSM.FormatGroup(waiting) or "out of its group") or "none")
   return fields

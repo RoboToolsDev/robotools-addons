@@ -4,7 +4,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.ItemLogic, ns.Suite
 local Options = Core.Options
 
--- The rows for the inferred flags (Core.Verdict.INFERRED): label and hover help, by flag name
+-- The rows for the inferred flags (Core.Suggest.INFERRED): label and hover help, by flag name
 local INFERRED_ROWS = {
   junk = { label = "Junk: grey items say Vendor (rtjunk)",
     tip = "On: every grey (Poor quality) item says Vendor in the tooltip, RT Bags and RT Mail, whatever its " ..
@@ -34,16 +34,16 @@ function M.CreateOptions()
     "- " .. GOLD .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then " .. GOLD ..
     "Run|r.\n" ..
     "- Or type " .. GOLD .. "/rts flags|r.")
-  page:TipOver(howTo, "Flag Editor", "Defaults never change, so every item gets the same verdict " ..
+  page:TipOver(howTo, "Flag Editor", "Defaults never change, so every item gets the same suggest " ..
     "everywhere. Your own sources are yours to tune.")
 
-  -- The flags the game's own facts give (Core.Verdict.INFERRED): only on or off, never edited (ADR 0005)
+  -- The flags the game's own facts give (Core.Suggest.INFERRED): only on or off, never edited (ADR 0005)
   anchor = page:Header(howTo, "Flags from the game")
-  for _, name in ipairs(Core.Verdict.INFERRED) do
+  for _, name in ipairs(Core.Suggest.INFERRED) do
     local row = INFERRED_ROWS[name]
     anchor = page:CheckRow(anchor, row.label,
-      function() return Core.Verdict.IsOn(name) end,
-      function(on) Core.Verdict.SetOn(name, on) end,
+      function() return Core.Suggest.IsOn(name) end,
+      function(on) Core.Suggest.SetOn(name, on) end,
       nil, row.tip, "Suite global.inferredFlags." .. name .. " (nothing saved = on)")
   end
 

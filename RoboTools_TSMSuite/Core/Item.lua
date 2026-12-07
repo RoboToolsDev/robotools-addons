@@ -276,7 +276,7 @@ end
 
 -- ============================================================================
 -- Equipment sets (the character panel's Equipment Manager): an item in one counts as Equipment everywhere in
--- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the verdict).
+-- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the Suggest).
 -- ============================================================================
 
 -- What a set's item locations hold besides real places (-1 = an empty slot, 0 = a slot the set ignores, 1 =
@@ -386,7 +386,7 @@ function Item.IsJunk(itemString, quality)
 end
 
 -- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
--- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Verdict.
+-- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Suggest.
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param itemID number|nil

@@ -60,7 +60,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
 --   global.inferredFlags[junk / questItem / keys] = false: an inferred flag turned off (rtjunk, rtquestitem, rtkeys;
---     Core.Verdict, ADR 0005; plain keys so a flag rename needs no migration). Nothing saved = on. A new key
+--     Core.Suggest, ADR 0005; plain keys so a flag rename needs no migration). Nothing saved = on. A new key
 --     with a default: no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
@@ -125,8 +125,8 @@ S.WELCOME_DELAY = WELCOME_DELAY
 Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
 -- ...and so is the list of items marked Equipment by hand (Core.EquipmentList)
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
--- ...and which inferred flags are on (Core.Verdict: rtjunk, rtquestitem, rtkeys)
-Core.Verdict.UseStore(function() return S.db and S.db.global.inferredFlags end)
+-- ...and which inferred flags are on (Core.Suggest: rtjunk, rtquestitem, rtkeys)
+Core.Suggest.UseStore(function() return S.db and S.db.global.inferredFlags end)
 -- ...and the waiting group moves (Core/TSM/Moves.lua), tied to the TSM profile they were made in
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the Suite's file system (Core/FileSystem.lua): the groups' attributes

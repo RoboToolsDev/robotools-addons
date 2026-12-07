@@ -52,7 +52,7 @@ Config.DNS_TIP = "Do Not Sell"
 Config.EQUIPMENT_NAME = "Equipment"
 Config.EQUIPMENT_TIP = "In an equipment set, or marked Equipment"
 
--- What the tooltip says for each reason an item is kept (Core.Verdict's `why`): the line's name and its text
+-- What the tooltip says for each reason an item is kept (Core.Suggest's `why`): the line's name and its text
 Config.KEEP_REASON_TEXT = {
   dns = { name = Config.DNS_NAME, text = Config.DNS_TIP },
   equipment = { name = Config.EQUIPMENT_NAME, text = Config.EQUIPMENT_TIP },

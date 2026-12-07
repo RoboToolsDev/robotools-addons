@@ -2,7 +2,7 @@
 -- Materials > Herbs, Gear > Plate ...), worked out from what the game itself says about the item (its class and
 -- subclass, where it's worn) plus a few rules of our own for the ones those don't settle. There's no item list
 -- here: a new item in the game sorts itself, and only a rule ever needs changing (then VERSION moves).
--- The catalog is a bucket, never a verdict: what to do with an item still comes only from Core.Verdict.
+-- The catalog is a bucket, never a Suggest: what to do with an item still comes only from Core.Suggest.
 -- It fills in where TSM has nothing: an item the player put in a TSM group is shown in that group, and the
 -- catalog is asked only for items in no group (or in Base Group).
 -- Everything that sorts or labels items by category (RT Tooltip, RT Bags, RT Setup's "Add item groups to TSM")
