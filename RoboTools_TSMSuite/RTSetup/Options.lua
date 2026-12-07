@@ -153,12 +153,6 @@ local function CreatePopups()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
-  Confirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", "Add the item groups to TSM?\n\n%s\n\nYour current setup is backed up " ..
-    "first: Restore under Share and backups undoes this.%s\n\nYour UI will reload.",
-    ApplyThen(function()
-      local added, why = M.AddCatalogGroups()
-      return added and true or false, why
-    end), { module = M, context = "adding the item groups to TSM" })
   Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
     .. "current setup is backed up first.%s\n\nYour UI will reload.",
     ApplyThen(function(_, save)
@@ -270,55 +264,6 @@ local function AddPreferredSection(page, anchor)
     Options.Glow(applyButton, hasChanges)
   end)
   return applyButton
-end
-
--- What adding the item groups would do, as short lines (the page and the popup show it)
-function M.ItemGroupsText()
-  local plan, why = M.CatalogPlan()
-  if not plan then return ERROR_RED .. tostring(why) .. "|r" end
-  local lines = {}
-  if plan.newGroups == 0 and plan.toMove == 0 then
-    lines[1] = GOOD .. "Already added. Nothing to change.|r"
-  else
-    lines[1] = GOLD .. "Will change:|r"
-    if plan.newGroups > 0 then lines[#lines + 1] = "- " .. Plural(plan.newGroups, "new group") end
-    if plan.toMove > 0 then lines[#lines + 1] = "- " .. Plural(plan.toMove, "item") .. " sorted into them" end
-  end
-  if plan.kept > 0 then
-    lines[#lines + 1] = DIM .. Plural(plan.kept, "item") .. " in your own groups stay put.|r"
-  end
-  return table.concat(lines, "\n")
-end
-
--- Item groups: the catalog's groups in your TSM, opt-in (Groups.lua). The page shows what it would do.
-local function AddItemGroupsSection(page, anchor)
-  anchor = page:Header(anchor, "Item groups")
-  local info = page:Text(anchor, "", nil, -6)
-  page:TipOver(info, "Item groups", "Puts every item you own in a TSM group by what it is (Consumables > Potions, " ..
-    "Materials > Herbs, Gear > Plate ...), under Base Group, so they post the way Base Group does.\nItems in your " ..
-    "own groups and DNS are never moved. Run it again later to sort new items.")
-  local button = Options.SmallButton(page.panel, "Add item groups to TSM", 220)
-  button:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -8)
-  button:SetScript("OnClick", Core.Guard(M, "asking before adding the item groups", function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", M.ItemGroupsText(), M.WaitingNote())
-  end))
-  page.itemGroupsInfo, page.itemGroupsButton = info, button
-  page:Loader(function()
-    local added, current = M.CatalogAppliedVersion(), Core.Catalog.VERSION
-    local version = "Groups version " .. current
-    if added == current then
-      version = version .. GOOD .. " - added|r"
-    elseif added then
-      version = version .. DIM .. (" (you added %s)|r"):format(added)
-    end
-    info:SetText(version .. "\n" .. M.ItemGroupsText())
-    -- (nothing left to add: the button goes, and what's under it moves up)
-    local hasChanges = M.CatalogHasChanges()
-    button:SetEnabled(hasChanges)
-    button:SetShown(hasChanges)
-    button:SetHeight(hasChanges and Options.BUTTON_HEIGHT or 1)
-  end)
-  return button
 end
 
 -- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
@@ -475,7 +420,6 @@ local function AddShareAndBackupSections(page, anchor)
 end
 
 S.AddPageSection("start", M, AddPreferredSection)
-S.AddPageSection("main", M, AddItemGroupsSection)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
 -- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes opens the same dimmed
