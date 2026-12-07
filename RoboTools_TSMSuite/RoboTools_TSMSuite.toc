@@ -27,6 +27,7 @@ Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
 Core\Verdict.lua
+Core\MailTargets.lua
 Core\Theme.lua
 Core\UI.lua
 Core\UI\DevTooltip.lua
