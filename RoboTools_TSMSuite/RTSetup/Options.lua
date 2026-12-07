@@ -11,6 +11,7 @@ local Options, Theme = Core.Options, Core.Theme
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
 -- warn = check this, error = a problem
 local GOLD, DIM, WARN, ERROR_RED = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
+local GOOD = Options.Code("good") -- (green: nothing left to do)
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 local BACKUP_LIST_WIDTH = 250 -- the backups dropdown (after its "Saved backups" label)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
@@ -44,10 +45,10 @@ function M.PreviewText(snapshot)
     -- (the Preferred settings sit in a profile of their own: with the account on another one, Apply is grey
     -- because that profile is already full, not because nothing's wrong, so say where to switch to it)
     if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
-      return ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below."):format(
-        M.PREFERRED_PROFILE)
+      return GOOD .. ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below.|r")
+        :format(M.PREFERRED_PROFILE)
     end
-    return "Already applied. Nothing to change."
+    return GOOD .. "Already applied. Nothing to change.|r"
   end
   local lines = { GOLD .. "Will change:|r" }
   -- "- 3 groups (detail)", left out when the count is 0
@@ -88,7 +89,7 @@ function M.InfoText()
     if applied.date ~= preferred.date then
       text = text .. "\n" .. GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
     else
-      text = text .. DIM .. " - applied|r"
+      text = text .. GOOD .. " - applied|r"
     end
   end
   local installedDBVersion = M.DBVersion()
@@ -277,7 +278,7 @@ function M.ItemGroupsText()
   if not plan then return ERROR_RED .. tostring(why) .. "|r" end
   local lines = {}
   if plan.newGroups == 0 and plan.toMove == 0 then
-    lines[1] = "Already added. Nothing to change."
+    lines[1] = GOOD .. "Already added. Nothing to change.|r"
   else
     lines[1] = GOLD .. "Will change:|r"
     if plan.newGroups > 0 then lines[#lines + 1] = "- " .. Plural(plan.newGroups, "new group") end
@@ -306,12 +307,16 @@ local function AddItemGroupsSection(page, anchor)
     local added, current = M.CatalogAppliedVersion(), Core.Catalog.VERSION
     local version = "Groups version " .. current
     if added == current then
-      version = version .. DIM .. " - added|r"
+      version = version .. GOOD .. " - added|r"
     elseif added then
       version = version .. DIM .. (" (you added %s)|r"):format(added)
     end
     info:SetText(version .. "\n" .. M.ItemGroupsText())
-    button:SetEnabled(M.CatalogHasChanges())
+    -- (nothing left to add: the button goes, and what's under it moves up)
+    local hasChanges = M.CatalogHasChanges()
+    button:SetEnabled(hasChanges)
+    button:SetShown(hasChanges)
+    button:SetHeight(hasChanges and Options.BUTTON_HEIGHT or 1)
   end)
   return button
 end
