@@ -20,8 +20,6 @@ local TSM = Core.TSM
 --     migration below only ever moved a saved "shift" from before 1.1.0)
 --   global.stackKey = the same choices, for pricing the whole stack (default "shift", as it always was); a key
 --     the defaults fill in, so no schema bump
---   global.showCategory = false when the Category line (the item's place in the catalog, for an item in no TSM
---     group) is turned off; a value the defaults fill in (true), so no schema bump
 --   global.heading = the block's heading text; nil = M.HEADING
 --   global.headingColor = { r, g, b }; nil = TSM's accent gold
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
@@ -88,7 +86,7 @@ local M = Core:NewModule("RTTooltip", {
     end,
   },
   profiles = false,
-  defaults = { global = { show = "always", stackKey = "shift", showCategory = true }, profile = {} },
+  defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
 })
 ns.RTTooltip = M
 M.DEFAULT_LINES = DEFAULT_LINES
@@ -366,12 +364,6 @@ function M.ItemString(link)
   return TSM.ItemString(link)
 end
 
--- Whether the Category line shows (global.showCategory; on until the player turns it off)
----@return boolean
-function M.CategoryShown()
-  return M.db.global.showCategory ~= false
-end
-
 -- The Group line's text: the item's folder ("Sell > Mats": a TSM group, the DNS group too, or an RT folder), or
 -- "Ungrouped" when it's in none
 ---@param itemString string
@@ -381,12 +373,11 @@ function M.GroupText(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
 end
 
--- The Category line's text for an item ("Consumables > Potions"): its RT group, the catalog's place for it, whatever
--- TSM group it's in. nil when the line is off or the catalog has no place for it.
+-- An item's RT group ("Consumables > Potions"): the catalog's place for it, whatever TSM group it's in. nil when the
+-- catalog has no place for it.
 ---@param itemString string
 ---@return string|nil
 function M.CategoryText(itemString)
-  if not M.CategoryShown() then return nil end
   local path = Core.Catalog.Path(itemString)
   return path and Core.Catalog.Label(path) or nil
 end

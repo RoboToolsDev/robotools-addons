@@ -548,8 +548,7 @@ function M.CreateOptions()
     Load = function()
       EndDrag()
       draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
-        lines = M.CopyLines(M.Lines()), show = M.db.global.show, stackKey = M.db.global.stackKey,
-        showCategory = M.CategoryShown() }
+        lines = M.CopyLines(M.Lines()), show = M.db.global.show, stackKey = M.db.global.stackKey }
       linesAtOpen = M.CopyLines(M.Lines())
       refreshShowKeys()
       sources, sourceExists = M.AllSources(), {}
@@ -563,7 +562,6 @@ function M.CreateOptions()
       return (draft.heading ~= "" and draft.heading or M.HEADING) ~= M.Heading()
         or draft.show ~= M.db.global.show
         or draft.stackKey ~= M.db.global.stackKey
-        or (draft.showCategory ~= false) ~= M.CategoryShown()
         or not M.SameColor(draft.headingColor, M.db.global.headingColor)
         or not M.SameLines(draft.lines, M.Lines())
     end,
@@ -573,7 +571,6 @@ function M.CreateOptions()
       saved.headingColor = M.CopyColor(draft.headingColor)
       if M.KEY_OFFERED[draft.show] then saved.show = draft.show end
       if M.KEY_OFFERED[draft.stackKey] then saved.stackKey = draft.stackKey end
-      saved.showCategory = draft.showCategory ~= false
       M.SaveLines(draft.lines)
     end,
   }

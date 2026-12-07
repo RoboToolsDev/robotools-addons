@@ -12,6 +12,9 @@
 **Setup**
 - The first-run setup starts with "Which parts do you want on?": a checkbox for each part, then the Preferred settings, then who gets your mail.
 
+**RT Tooltip**
+- The item tooltip no longer shows the TSM Group and RT Group lines (the dev tooltip still has them), and the "Show the item's RT group" checkbox is gone.
+
 **RT Bags**
 - Equipment is a box of its own right after DNS, not part of it.
 - A new Sections box on the RT Bags page turns each RoboTools section (DNS, Vendor, Disenchant, AH, Equipment, Quest, Keys) on or off, saved right away. The Group Picker's old list for this is gone, so this is where they live now.
