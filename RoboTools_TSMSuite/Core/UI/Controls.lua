@@ -203,7 +203,8 @@ function UI.Dropdown(parent, opts)
   dropdown:SetScript("OnHide", Close)
   dropdown:Refresh()
   UI.AddDevInfo(dropdown, "dropdown", opts.module, function()
-    return { { "Picked", tostring(Current()) }, { "Entries", tostring(#DropdownEntries(opts)) } }
+    local picked = opts.multi and Core.SafeCall(opts.module, "reading a list's choices", opts.summary) or Current()
+    return { { "Picked", tostring(picked) }, { "Entries", tostring(#DropdownEntries(opts)) } }
   end)
   return dropdown
 end

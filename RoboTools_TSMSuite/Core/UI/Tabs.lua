@@ -18,6 +18,7 @@ local SIZE = Theme.SIZE
 -- bar is as tall as they are; anchor the bar's top-left and give it a width. A tab with `heading` (text) gets
 -- that label on its own line above it, to start a group of tabs.
 local TAB_GAP = 2 -- between two tabs
+local TAB_TEXT_INSET = 4 -- a tab's name stays this far in from each edge
 -- a side list's buttons are roomier: 15% taller (and in the next font size up), with air between them
 local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
 local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: this far in from the button's edge
@@ -110,6 +111,10 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
       button:ClearAllPoints()
       button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
       button:SetWidth(tabWidth)
+      -- A long name ("Charactername: Auction") ends in ... inside its own tab instead of running over the next one
+      -- (its tooltip says the rest)
+      button.text:SetWidth(math.max(tabWidth - 2 * TAB_TEXT_INSET, 1))
+      button.text:SetWordWrap(false)
     end
   end
   bar:SetScript("OnSizeChanged", PlaceTabs)

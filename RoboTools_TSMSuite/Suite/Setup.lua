@@ -67,7 +67,13 @@ S.AddSetupGateStep(S, {
     S.db.global.setupDone = true
     -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
     -- button at the bottom of the page: UAT 1u)
-    if Options.reloadNeeded then UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end
+    -- (asked fresh, not from the flag the pages last drew, and a frame later so the pages have redrawn first)
+    local function AskToReload()
+      S.RefreshReloadNeeded()
+      if Options.reloadNeeded then UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0, Core.Guard(S, "asking to reload after the setup", AskToReload))
+    else AskToReload() end
   end,
 })
 

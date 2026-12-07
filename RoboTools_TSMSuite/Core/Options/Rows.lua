@@ -204,6 +204,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     end
   end
 
+  row.box = box -- (a page that puts something under the row anchors it to the box, which is taller than the label)
   -- Shows or hides the whole row (a page with a list of rows shows only as many as it needs)
   function row.SetShown(shown)
     text:SetShown(shown)
