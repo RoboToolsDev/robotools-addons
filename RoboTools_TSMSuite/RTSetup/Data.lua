@@ -41,11 +41,6 @@ ns.RTSetupData = {
           ["override"] = true,
         },
       },
-      ["DNS"] = {
-        ["Auctioning"] = {
-          ["override"] = true,
-        },
-      },
     },
     ["items"] = {},
     ["operations"] = {
