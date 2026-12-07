@@ -59,8 +59,9 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     by Core.FileSystem.Upgrade (ADR 0014). A new key with a default needs no schema bump.
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
---   global.inferredFlags[flag name] = false: an inferred flag turned off (rtjunk, rtquestitem, rtkeys; Core.Verdict,
---     ADR 0005). Nothing saved = on. A new key with a default: no schema bump.
+--   global.inferredFlags[junk / questItem / keys] = false: an inferred flag turned off (rtjunk, rtquestitem, rtkeys;
+--     Core.Verdict, ADR 0005; plain keys so a flag rename needs no migration). Nothing saved = on. A new key
+--     with a default: no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
