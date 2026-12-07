@@ -19,6 +19,7 @@ Core\TSM\Groups.lua
 Core\TSM\Moves.lua
 Core\TSM\MovesWrite.lua
 Core\TSM\Inventory.lua
+Core\TSM\Operations.lua
 Core\Item.lua
 Core\GroupRefs.lua
 Core\Catalog.lua
@@ -26,6 +27,7 @@ Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
+Core\DNSGroup.lua
 Core\Suggest.lua
 Core\MailTargets.lua
 Core\Theme.lua
@@ -66,6 +68,7 @@ RTTooltip\ShowKeys.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\DoNotSell.lua
+RTGroupPicker\FirstPost.lua
 RTGroupPicker\ListFlags.lua
 RTGroupPicker\Picker.lua
 RTGroupPicker\Sidebar.lua

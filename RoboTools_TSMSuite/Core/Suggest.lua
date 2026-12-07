@@ -123,7 +123,8 @@ function Suggest.For(item)
   -- a key, a quest item (a key that the game also flags as a quest item says Key: UAT 1m, Gyromast's Key). The
   -- flags never change. A key or a quest item counts only while that flag is on.
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (Blizzard's default, else its group's: ADR 0014)
-  local isEquipment = item.inSet or Core.EquipmentList.Has(itemString)
+  local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in DNS > Equipment / Quest / Keys: ADR 0017)
+  local isEquipment = item.inSet or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey = item.isKey and Suggest.IsOn("keys")
   local isQuest = item.isQuest and Suggest.IsOn("questItem")
   local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
@@ -146,7 +147,8 @@ function Suggest.For(item)
     end
   end
   -- A kept item is DNS = 1 and names its subtype, in the order Equipment, Keys, Quest (ADR 0016); none = plain DNS
-  local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")) or nil
+  local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
+    or (role == "key" and "key") or (role == "quest" and "quest")) or nil
   return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, sub = sub, says = says,
     flagged = flags.flagged }
 end

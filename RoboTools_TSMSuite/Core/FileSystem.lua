@@ -36,6 +36,7 @@ Core.FileSystem = FileSystem
 local NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 local GONE = "That group isn't there any more."
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
+FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
 FileSystem.SEPARATOR = TSM.GROUP_SEPARATOR
 
@@ -63,6 +64,17 @@ local function Store()
   if type(saved) ~= "table" then return nil end
   if type(saved.attrs) ~= "table" then saved.attrs = {} end
   return saved
+end
+
+-- A small table the file system keeps beside its attributes for a core piece of its own (Core.DNSGroup keeps what it
+-- has offered and built here), made when first asked. nil until the Suite's settings are ready.
+---@param name string
+---@return table|nil
+function FileSystem.Section(name)
+  local store = Store()
+  if not store then return nil end
+  if type(store[name]) ~= "table" then store[name] = {} end
+  return store[name]
 end
 
 -- ============================================================================
@@ -384,7 +396,8 @@ function FileSystem.Stat(itemString, facts)
   local record = {
     key = Item.Key(itemString), itemString = itemString, folder = folder, grouped = folder ~= nil,
     isDNS = isDNS, dnsFrom = dnsFrom,
-    isEquipment = Core.EquipmentList.Has(itemString) or facts.inSet and true or false,
+    isEquipment = Core.EquipmentList.Has(itemString) or facts.inSet and true
+      or Core.DNSGroup.ItemRole(itemString) == "equipment" or false,
     isBound = facts.isBound and true or false, inSet = facts.inSet and true or false,
     isQuest = facts.isQuest and true or false, isKey = facts.isKey and true or false,
     info = Item.Info(itemString) or {},

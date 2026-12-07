@@ -435,6 +435,8 @@ function M:OnEnable()
   if TSM.StartMoves() then
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
+  -- A DNS tree that was waiting is built now (the reload was Confirm & Reload) or forgotten (it was cancelled)
+  Core.DNSGroup.Reconcile()
   -- An earlier build's RoboTools-only folders become waiting new groups (one kind of group, Robot 2026-12-06)
   -- ...and the old hand-set DNS list's items go into TSM's DNS group (ADR 0014)
   local upgraded, dnsMoved = Core.FileSystem.Upgrade()

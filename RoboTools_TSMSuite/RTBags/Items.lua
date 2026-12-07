@@ -371,7 +371,11 @@ function M.Scan(bank)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
         -- (equipment: in one of the character's sets, or marked Equipment by hand: Core.EquipmentList)
-        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString)
+        -- (...or sitting in DNS > Equipment, and a quest item or key that sits in DNS > Quest / Keys: ADR 0017)
+        local role = Core.DNSGroup.ItemRole(item.itemString)
+        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString) or role == "equipment"
+        item.isQuest = item.isQuest or role == "quest"
+        item.isKey = item.isKey or role == "key"
         scan.items[#scan.items + 1] = item
         scan.byKey[key] = item
       elseif reagent then
