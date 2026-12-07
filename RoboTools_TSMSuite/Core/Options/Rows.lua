@@ -170,14 +170,14 @@ end
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout { labelWidth: number|nil, statusBelow: boolean|nil }|nil a narrower label; status under the box
+---@param layout { labelWidth: number|nil, statusBelow: boolean|nil, hideLabel: boolean|nil }|nil label and status look
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(layout and layout.labelWidth or LABEL_WIDTH)
   text:SetJustifyH("LEFT")
-  text:SetText(label)
+  text:SetText(layout and layout.hideLabel and "" or label) -- (hideLabel: a list whose columns have a heading row)
 
   local box = UI.TextBox(panel, CONTROL_WIDTH, nil, page.M)
   UI.SetDevName(box, label)

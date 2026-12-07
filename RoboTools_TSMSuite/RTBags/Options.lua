@@ -21,7 +21,10 @@ function M.CreateOptions()
 
   -- Another bag addon on: why nothing happens, and one button that turns it off for every character (asks, then
   -- reloads). Folded to nothing when there's none, so the page starts right under it.
-  local status = page:Text(page.title, "", "header", -8)
+  -- (what the module is, like every other page: a short line under the title)
+  local description = page:Text(page.title, "Your bags and bank in sections by what to do with each item, with " ..
+    "every slot in its place below.", nil, -8)
+  local status = page:Text(description, "", "header", -8)
   page.status = status
   local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
