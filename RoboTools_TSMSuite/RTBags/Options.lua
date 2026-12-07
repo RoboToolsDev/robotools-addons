@@ -7,7 +7,6 @@ local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
-local SECTION_INDENT = 18 -- how far a section's checkbox sits in under its parent (Suggest)
 local GROUP_ROWS = 60 -- the most top-level groups the page lists (the Group Picker has the rest)
 local SUBGROUP_WIDTH, SUBGROUP_LEFT = 180, 230 -- a group's subgroup list: its width, and its spot from the row's left
 
@@ -64,6 +63,34 @@ S.AddSetupGateStep(M, {
   onYes = function() TurnOffAndReload(M.otherAddon or M.OtherBagAddon()) end,
   onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
 })
+
+-- A list of ticks that sits next to a checkbox on the page (a group's subgroups, Suggest's parts). It's on every row:
+-- a row with nothing to pick says so and greys out (Robot 2026-12-07, UAT 1zb r4). items() -> { { path, label } },
+-- isOn(key), set(key, on).
+local function SubList(page, holder, rowHeight, context, items, isOn, set)
+  local function Summary()
+    local list = items()
+    if #list == 0 then return "No subgroups" end
+    local ticked = 0
+    for _, item in ipairs(list) do
+      if isOn(item.path) then ticked = ticked + 1 end
+    end
+    if ticked == #list then return "All" end
+    if ticked == 0 then return "None" end
+    return ("%d of %d"):format(ticked, #list)
+  end
+  local subs = Core.UI.Dropdown(page.panel, { width = SUBGROUP_WIDTH, module = M, multi = true,
+    placeholder = "No subgroups", context = context, summary = Summary,
+    items = function()
+      local entries = {}
+      for _, item in ipairs(items()) do entries[#entries + 1] = { key = item.path, label = item.label } end
+      return entries
+    end,
+    isOn = isOn, set = set })
+  subs:SetPoint("LEFT", holder, "LEFT", SUBGROUP_LEFT, 0)
+  subs:SetHeight(rowHeight - 2)
+  return subs
+end
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -141,32 +168,51 @@ function M.CreateOptions()
     "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
   -- Sections: which of the RoboTools sections the bags show (each saves right away). Your TSM groups have their
-  -- own eyes in the Groups sidebar.
+  -- own eyes in the Groups sidebar. Suggest's parts (Vendor, Disenchant, AH) are the ticks of a list next to its
+  -- checkbox; Equipment, Quest and Keys have a list for the groups under theirs (Robot 2026-12-07, UAT 1zb r4).
   anchor = page:Header(anchor, "Sections")
-  page.sectionChecks = {}
-  -- The list nests like the boxes (DNS: Equipment, Quest, Keys; Suggest: Vendor, Disenchant, AH): a child row is
-  -- indented, and a parent turns its children on or off with it, so every box is redrawn after a click
-  local indent = 0
-  for _, row in ipairs(M.SECTION_LIST.rows()) do
-    if row.key then
+  page.sectionChecks, page.sectionLists = {}, {}
+  local sectionRows = M.SECTION_LIST.rows()
+  local partsOf = {} -- a parent row's key -> its parts, { { path = key, label }, ... }
+  for _, row in ipairs(sectionRows) do
+    if row.parent then
+      partsOf[row.parent] = partsOf[row.parent] or {}
+      table.insert(partsOf[row.parent], { path = row.key, label = row.label })
+    end
+  end
+  for _, row in ipairs(sectionRows) do
+    if row.key and not row.parent then
       local key = row.key
-      local rowIndent = row.indent and SECTION_INDENT or 0
       local holder = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
         function(on)
           M.SECTION_LIST.set(key, on)
         end,
         function() page:Reload() end, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
-      if rowIndent ~= indent then
-        holder:ClearAllPoints()
-        holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", rowIndent - indent, -4)
-        indent = rowIndent
-      end
       anchor = holder
       page.sectionChecks[key] = anchor.check
+      local items
+      if partsOf[key] then
+        items = function() return partsOf[key] end
+      elseif M.ROLE_SECTIONS[key] then
+        items = function() return M.RoleGroupSubs(key) end
+      end
+      if items then
+        local isParts = partsOf[key] ~= nil
+        local subs = SubList(page, holder, holder:GetHeight(),
+          "picking which parts or subgroups show in the bags", items,
+          function(path) if isParts then return M.IsRowShown(path) end return M.IsGroupShown(path) end,
+          function(path, on)
+            if isParts then M.SECTION_LIST.set(path, on) else M.SetGroupShown(path, on) end
+            M.SectionsChanged()
+            page:Reload()
+          end)
+        page.sectionLists[key] = subs
+        page:Loader(function() subs:Refresh() end)
+      end
     end
   end
   -- Groups: one checkbox per top-level TSM group (the category groups the first-time offer makes and your own), the
-  -- same eye the Group Picker has; a group with subgroups also has a list to tick them one by one (Robot 2026-12-07).
+  -- same eye the Group Picker has; every row has a list to tick its subgroups one by one (Robot 2026-12-07).
   -- The rows are made once and refilled whenever the page loads, so a group made or deleted in TSM shows up.
   anchor = page:Header(anchor, "Groups")
   page.groupChecks, page.groupLists = {}, {}
@@ -181,22 +227,13 @@ function M.CreateOptions()
       "A TSM group: its box in your bags, and its eye in the Group Picker. The groups under it are in the list.",
       "global.shown (per group)")
     local rowHeight = holder:GetHeight()
-    local subs = Core.UI.Dropdown(page.panel, { width = SUBGROUP_WIDTH, module = M, multi = true,
-      placeholder = "Subgroups", context = "picking which subgroups show in the bags",
-      items = function()
-        local items = {}
-        for _, sub in ipairs(groupRows[slot] and groupRows[slot].subs or {}) do
-          items[#items + 1] = { key = sub.path, label = sub.label }
-        end
-        return items
-      end,
-      isOn = function(key) return M.IsGroupShown(key) end,
-      set = function(key, on)
-        M.SetGroupShown(key, on)
+    local subs = SubList(page, holder, rowHeight, "picking which subgroups show in the bags",
+      function() return groupRows[slot] and groupRows[slot].subs or {} end,
+      function(path) return M.IsGroupShown(path) end,
+      function(path, on)
+        M.SetGroupShown(path, on)
         M.SectionsChanged()
-      end })
-    subs:SetPoint("LEFT", holder, "LEFT", SUBGROUP_LEFT, 0)
-    subs:SetHeight(rowHeight - 2)
+      end)
     page.groupChecks[slot], page.groupLists[slot] = holder.check, subs
     -- (an unused row folds away to nothing, so the page ends right after the last group)
     page:Loader(function()
@@ -206,7 +243,7 @@ function M.CreateOptions()
       holder:SetHeight(row and rowHeight or 1)
       holder.label:SetShown(row ~= nil)
       holder.label:SetText(row and row.label or "")
-      subs:SetShown(row ~= nil and #row.subs > 0)
+      subs:SetShown(row ~= nil)
       subs:Refresh()
     end)
     anchor = holder

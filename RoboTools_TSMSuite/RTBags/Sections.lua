@@ -195,6 +195,7 @@ local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
 local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
 -- The built-in sections that stand for a group with a job in Core.DNSGroup, and which job each one is
 local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
+M.ROLE_SECTIONS = ROLE_OF_SECTION -- (the sections that have a TSM group behind them)
 
 local units, unitByKey, unitOfSection = {}, {}, {}
 M.unitOfSection = unitOfSection
@@ -298,21 +299,45 @@ end
 function M.GroupRows()
   M.GroupsChanged()
   local rows = {}
-  local function Collect(node, subs)
-    for _, child in ipairs(node.children or {}) do
-      local levels = TSM.GroupLevels(child.path)
-      subs[#subs + 1] = { path = child.path, label = table.concat(levels, " > ", 2) }
-      Collect(child, subs)
-    end
-  end
   for _, node in ipairs(groupTree) do
     if not RoleSection(node.path) then
       local row = { path = node.path, label = TSM.GroupLevels(node.path)[1] or node.path, subs = {} }
-      Collect(node, row.subs)
+      M.CollectSubgroups(node, row.subs, 1)
       rows[#rows + 1] = row
     end
   end
   return rows
+end
+
+-- Every group under `node`, folded away or not, as { path, label } with the label from the level under `depth`
+-- (the node's own depth: 1 for a top-level group)
+function M.CollectSubgroups(node, subs, depth)
+  for _, child in ipairs(node.children or {}) do
+    subs[#subs + 1] = { path = child.path, label = table.concat(TSM.GroupLevels(child.path), " > ", depth + 1) }
+    M.CollectSubgroups(child, subs, depth)
+  end
+end
+
+-- The groups under a built-in section's own TSM group (Equipment, Quest, Keys: ADR 0017), for the list next to its
+-- checkbox on the settings page. Empty when the section has no group (yet) or nothing under it.
+---@param key string a section row's key ("gear", "quest", "keys")
+---@return table[] subs { path, label }
+function M.RoleGroupSubs(key)
+  local subs = {}
+  local role = ROLE_OF_SECTION[key]
+  local path = role and Core.DNSGroup.PathOf(role)
+  if not path then return subs end
+  M.GroupsChanged()
+  local function Find(nodes)
+    for _, node in ipairs(nodes) do
+      if node.path == path then return node end
+      local found = Find(node.children or {})
+      if found then return found end
+    end
+  end
+  local node = Find(groupTree)
+  if node then M.CollectSubgroups(node, subs, #TSM.GroupLevels(path)) end
+  return subs
 end
 
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
@@ -363,6 +388,7 @@ end
 local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
   { key = "ah", indent = true }, "dns", "quest", "junk", "keys" }
 local CHILDREN = { suggest = { "vendor", "de", "ah" } }
+local CHILD_OF = { vendor = "suggest", de = "suggest", ah = "suggest" }
 -- A row that says what fills it, shown dim after its name
 local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick the items" }
 -- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
@@ -445,6 +471,7 @@ M.SECTION_LIST = {
       local key = type(row) == "table" and row.key or row
       rows[index] = { key = key, label = M.RowName(key), isOn = M.IsRowShown(key), note = ROW_NOTES[key],
         indent = type(row) == "table" and row.indent or nil,
+        parent = CHILD_OF[key], -- (Vendor, Disenchant and AH: choices in Suggest's list on the settings page)
         listFlag = LIST_FLAG_OF_ROW[key], -- (a hand-set flag's row takes dropped items, RT Group Picker)
         flagKey = Core.Config.SOURCES[key] and key or nil } -- (the three flag rows: their flag)
     end

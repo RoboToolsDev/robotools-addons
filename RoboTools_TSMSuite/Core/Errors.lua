@@ -137,7 +137,11 @@ end
 ---@return any ... fn's results (nothing if it failed)
 function Core.SafeCall(owner, context, fn, ...)
   local argCount, args = select("#", ...), { ... } -- (counted, so a nil argument isn't dropped)
-  local results = { xpcall(function() return fn(unpack(args, 1, argCount)) end, function(err)
+  local results = { xpcall(function()
+    -- (a caller that passed nothing gets a plain message, not "attempt to call a nil value")
+    if fn == nil then error("no function to call (got nil)", 0) end
+    return fn(unpack(args, 1, argCount))
+  end, function(err)
     local count = Errors.Record(owner, context, err, Stack())
     if count <= MAX_FORWARD and geterrorhandler then
       local handler = geterrorhandler()
