@@ -17,7 +17,7 @@ local SIZE = Theme.SIZE
 --     apply = fn(width, height): sizes the window and lays it out again (default: win:SetSize),
 --     save = fn(width, height) when a drag ends, reset = fn() on a right-click,
 --     canResize = fn() -> false while it can't (combat), tip = the tooltip's first line ("Drag to resize"),
---     fromCenter = true: the window's center stays put and it grows on every side (the settings window) }
+--     fromCenter = true: the window's center stays put and it grows on every side (no window uses it now) }
 --   UI.ForwardGrip(win, getTarget, opts): a grip on a panel docked to a TSM window that resizes the TSM window
 --     instead, by handing the drag to that window's own corner (so TSM sizes and saves it its usual way).
 -- Sizes are saved by the window's own module; UI.SavedSizes() is the table the core's own windows use, and

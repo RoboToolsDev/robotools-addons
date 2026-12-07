@@ -79,7 +79,8 @@ local function BuildTabs()
   win.tabCount = #Options.windowPages
 end
 
--- Sizes the window around its center, so it stays centered whatever its size (and wherever it was dragged to)
+-- Sizes the window around its center when it opens, so it starts centered whatever its saved size. The corner grip
+-- doesn't use it: a drag keeps the top-left corner fixed and the opposite corner follows the cursor, like RT Bags.
 local function SizeWindow(width, height)
   UI.PinCenter(win)
   win:SetSize(width, height)
@@ -132,7 +133,7 @@ local function CreateWindow()
     if self.page then self.page.outer:Hide() end
   end)
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
-    minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT, fromCenter = true, apply = SizeWindow,
+    minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
 end
 
