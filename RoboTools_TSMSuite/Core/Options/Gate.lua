@@ -13,7 +13,8 @@ local Page, Safe = Options.Page, Options.Safe
 --   Options.SetGate(currentStep): currentStep() -> nil when there's nothing to ask, else { title,
 --     text = fn() -> the step's words, yes = its button, no = the other (false = none), onYes / onNo =
 --     fn() (inside the click, so onYes may reload), page = a page that shows its settings anyway (the one
---     the step sends you to), module }
+--     the step sends you to), module, checks = fn() -> { { label, isOn, set = fn(on), tip }, ... } (a list of
+--     checkboxes drawn between the text and the buttons, each saving as it's clicked) }
 -- ============================================================================
 
 Options.gate = nil
@@ -29,6 +30,7 @@ local GATE_TITLE_GAP, GATE_PICK_ONE_GAP, GATE_BUTTONS_GAP = 18, 22, 14 -- title 
 local GATE_BUTTON_MIN_WIDTH, GATE_BUTTON_HEIGHT, GATE_BUTTON_GAP = 140, 30, 16
 local GATE_LABEL_ROOM = 30 -- a button's label to its edges
 local GATE_PICK_ONE = "Pick one to go on."
+local GATE_CHECK_ROW, GATE_CHECK_GAP, GATE_CHECK_WIDTH = 24, 16, 220 -- a step's checkbox rows: height, gap above, width
 
 -- After an answer: every page that's open shows what it should now (the question or its settings)
 local function ReloadOpenPages()
@@ -74,8 +76,30 @@ local function GateFrame(page)
     if step and step.onNo then Core.SafeCall(step.module, "skipping a setup step", step.onNo) end
     ReloadOpenPages()
   end)
+  gateFrame.checkRows = {}
   page.gateFrame = gateFrame
   return gateFrame
+end
+
+-- A step's checkbox row (made the first time it's needed): the box, then its label
+local function CheckRow(gateFrame, index)
+  local row = gateFrame.checkRows[index]
+  if row then return row end
+  row = CreateFrame("Frame", nil, gateFrame)
+  row:SetSize(GATE_CHECK_WIDTH, GATE_CHECK_ROW)
+  row.box = Core.UI.Checkbox(row, nil, nil)
+  row.box:SetPoint("LEFT", row, "LEFT", 0, 0)
+  row.label = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  row.label:SetPoint("LEFT", row.box, "RIGHT", 8, 0)
+  row.box:SetScript("OnClick", function(box)
+    local entry = row.entry
+    if entry and entry.set then
+      Core.SafeCall(gateFrame.step and gateFrame.step.module, "changing a setup choice", entry.set,
+        box:GetChecked() and true or false)
+    end
+  end)
+  gateFrame.checkRows[index] = row
+  return row
 end
 
 -- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
@@ -104,7 +128,25 @@ local function ShowGate(page)
     hasNo and (LabelWidth(gateFrame.no) + GATE_LABEL_ROOM) or 0)
   gateFrame.yes:SetWidth(width)
   gateFrame.no:SetWidth(width)
-  local below = hasNo and gateFrame.pickOne or gateFrame.text
+  -- The step's checkboxes (if it has some) sit between its text and the buttons
+  local entries = step.checks and Core.SafeCall(step.module, "showing a setup step's choices", step.checks) or {}
+  local checksHeight, above = 0, gateFrame.text
+  for index, entry in ipairs(entries) do
+    local row = CheckRow(gateFrame, index)
+    row.entry = nil
+    row:ClearAllPoints()
+    row:SetPoint("TOP", above, "BOTTOM", 0, index == 1 and -GATE_CHECK_GAP or 0)
+    row.label:SetText(entry.label or "")
+    row.box:SetChecked(entry.isOn and true or false)
+    row.entry = entry
+    row:Show()
+    above = row
+    checksHeight = checksHeight + GATE_CHECK_ROW + (index == 1 and GATE_CHECK_GAP or 0)
+  end
+  for index = #entries + 1, #gateFrame.checkRows do gateFrame.checkRows[index]:Hide() end
+  gateFrame.pickOne:ClearAllPoints()
+  gateFrame.pickOne:SetPoint("TOP", above, "BOTTOM", 0, -22)
+  local below = hasNo and gateFrame.pickOne or above
   gateFrame.yes:ClearAllPoints()
   gateFrame.no:ClearAllPoints()
   if hasNo then
@@ -120,7 +162,8 @@ local function ShowGate(page)
   local function TextHeight(fontString)
     return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0
   end
-  local height = TextHeight(gateFrame.title) + GATE_TITLE_GAP + TextHeight(gateFrame.text) + GATE_BUTTON_HEIGHT
+  local height = TextHeight(gateFrame.title) + GATE_TITLE_GAP + TextHeight(gateFrame.text) + checksHeight
+    + GATE_BUTTON_HEIGHT
   if hasNo then
     height = height + GATE_PICK_ONE_GAP + TextHeight(gateFrame.pickOne) + GATE_BUTTONS_GAP
   else

@@ -16,6 +16,33 @@ local TITLE = Core.Config.TITLE
 
 local TOUR_ORDER = 1000 -- the tour comes after every module's step
 
+-- Step 1 (Robot, UAT 1t): which parts of the Suite to turn on. One checkbox per optional module, all on to start;
+-- Next goes on to the Preferred TSM Settings, then each module's own step (a module turned off here has none).
+-- A change takes effect at the next reload (the Preferred step reloads; otherwise the Reload UI button shows).
+S.AddSetupGateStep(S, {
+  key = "modules", order = 0.5, yes = "Next", no = false,
+  title = "Which parts do you want on?",
+  isOpen = function() return true end,
+  text = function()
+    return "Each part of the Suite can be turned on or off. Everything starts on, and you can change any of " ..
+      "it later on the " .. TITLE .. " page, under Modules."
+  end,
+  checks = function()
+    local entries = {}
+    for _, M in ipairs(Core.moduleOrder) do
+      if IsOptional(M) then
+        entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
+          set = function(on)
+            S.SetOn(M, on)
+            S.RefreshReloadNeeded()
+          end }
+      end
+    end
+    return entries
+  end,
+  onYes = function() S.db.global.setupSkipped.modules = true end,
+})
+
 -- The tour: one line per module that's on (its own description), where its page is, and Got it
 S.AddSetupGateStep(S, {
   key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
@@ -63,7 +90,7 @@ local function CurrentSetupStep()
     if isOn and not saved.setupSkipped[step.key]
       and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) then
       return {
-        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module,
+        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module, checks = step.checks,
         page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
         onYes = function()
           -- (a Yes that reloads: the settings open again after it, on the next step)

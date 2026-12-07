@@ -5,6 +5,12 @@
 **Suite**
 - The settings page now goes in the order you set things up: the Preferred settings, Getting started, Look, then your TSM profile and sharing, then the modules on and off, then Help. Backups are part of Share now, the Item groups button is gone, Reset Profile is the last thing on the Profiles page, and dragging the window's corner keeps the opposite corner in place, like RT Bags.
 
+**RT Mail**
+- The page is just who gets the mail now: the Never mail and RoboTools flags sections are gone (your saved settings keep working).
+
+**Setup**
+- The first-run setup starts with "Which parts do you want on?": a checkbox for each part, then the Preferred settings, then who gets your mail.
+
 **RT Bags**
 - Equipment is a box of its own right after DNS, not part of it.
 - A new Sections box on the RT Bags page turns each RoboTools section (DNS, Vendor, Disenchant, AH, Equipment, Quest, Keys) on or off, saved right away. The Group Picker's old list for this is gone, so this is where they live now.

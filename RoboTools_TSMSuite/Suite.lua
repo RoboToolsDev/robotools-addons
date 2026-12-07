@@ -147,6 +147,7 @@ S.IsOptional, S.IsOn = IsOptional, IsOn -- (Suite/Setup.lua's tour lists the mod
 local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
   if on then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
 end
+S.SetOn = SetOn -- (the first-run setup's "which parts do you want on?" step)
 
 -- ============================================================================
 -- Commands: /rts (long name /robotools). Modules add theirs with S.AddCommand at load time, so a
