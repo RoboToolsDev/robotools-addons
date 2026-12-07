@@ -86,11 +86,12 @@ end
 -- Options page
 -- ============================================================================
 
--- Next to a character's box: red when it isn't one of your characters (a typo, or someone else), else nothing
+-- Next to a character's box: red when TSM hasn't seen that character log in (a typo, someone else, or one of yours that
+-- hasn't played since TSM started), else nothing
 local function CheckAlt(status, row)
   local alt = row and row.name
   if alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
-    Options.SetCheckStatus(status, false, "Not one of your characters")
+    Options.SetCheckStatus(status, false, "TSM hasn't seen this character log in")
   else
     Options.SetCheckStatus(status, true, "")
   end
@@ -175,7 +176,8 @@ function M.CreateOptions()
       end,
       function(status) CheckAlt(status, RowAt()) end,
       "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
-        "yours from the arrow, or type a name. Each line is a tab at the mailbox.",
+        "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to add it), or " ..
+        "type a name. Each line is a tab at the mailbox.",
       M.OwnCharacters, "profile.targets[" .. slot .. "].name",
       { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true })
     local characterRow = page.rows[#page.rows]
