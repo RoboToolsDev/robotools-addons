@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Enchanting essences, herbs and ore no longer get a Disenchant suggestion they can't use: the Suggest works out Post Auction or Vendor Item from the real AH and vendor prices. (TSM's own Auctioning can still say "Posting disabled" for them until the posting gate moves out of TSM.)
 - RT Bags boxes now follow your group tree: DNS holds Equipment, Quest and Keys inside it, Suggest holds Vendor, Disenchant and AH, grey items get a Junk box (untick Show Junk to hide them from the bags), and the settings list nests the same way. Turning a part off hides its items instead of dropping them into another box. Grey items never show in RT Mail or the Group Picker.
 - A group of yours with no TSM operations now counts as Do Not Sell until you give it one (nothing is changed in TSM). The Preferred settings no longer make a DNS group; the DNS offer below makes it.
 - The first time you open the auction house with TSM's window, RoboTools offers to build a DNS group (DNS > Equipment, Quest, Keys) with no TSM operations, and moves your kept items and your groups with no operations into it, so TSM can't post them. Marking an item Equipment then moves it into DNS > Equipment, and only items you can wear can be marked.

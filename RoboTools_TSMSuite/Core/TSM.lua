@@ -145,6 +145,22 @@ function TSM.Flags(itemString)
   return flagged
 end
 
+-- The numbers the three flags are worked out from, as TSM has them for an item (the shipped sources: Core/Config.lua,
+-- RT Setup's data): the net from selling on the AH, from disenchanting (TSM's destroy value counts transforming,
+-- milling and prospecting too), from vendoring, the bar the AH has to clear over the vendor price, and the vendor
+-- price. nil when TSM doesn't have them as the shipped sources give them (missing, or under 1 copper: the shipped
+-- AH and disenchant nets never are): the caller then asks the flag sources themselves (TSM.Flags).
+---@param itemString string
+---@return { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }|nil
+function TSM.FlagInputs(itemString)
+  local ahNet, deNet = TSM.PriceValue("ahnet", itemString), TSM.PriceValue("denet", itemString)
+  local vendorNet, vendorFloor = TSM.PriceValue("vendornet", itemString), TSM.PriceValue("vendorfloor", itemString)
+  if ahNet == nil or deNet == nil or vendorNet == nil or vendorFloor == nil then return nil end
+  if ahNet < 1 or deNet < 1 then return nil end
+  return { ahNet = ahNet, deNet = deNet, vendorNet = vendorNet, vendorFloor = vendorFloor,
+    vendorSell = TSM.PriceValue("vendorsell", itemString) or 0 }
+end
+
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
 ---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()
