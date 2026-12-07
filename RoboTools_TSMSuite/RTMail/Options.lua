@@ -118,8 +118,9 @@ function M.CreateOptions()
   -- First-time setup line, right under the description so a new user sees it first
   local setupBanner = page:Text(description, "", "header", -8)
   -- ...and, while the setup is on this step, a button to go on once every line is set
+  -- (it sits under the last line, placed again every time the page loads, and flashes like the other buttons that
+  -- ask to be clicked)
   local doneButton = Options.SmallButton(page.panel, "Done, go on with the setup", 240)
-  doneButton:SetPoint("TOPLEFT", setupBanner, "BOTTOMLEFT", 0, -6)
   doneButton:SetScript("OnClick", Core.Guard(M, "going on with the setup", function()
     mailStepOpened = false
     S.db.global.setupSkipped.mail = true
@@ -133,12 +134,12 @@ function M.CreateOptions()
       Core.RealmFaction()) or (M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction())))
     doneButton:SetShown(settingUp)
-    doneButton:SetHeight(settingUp and Options.BUTTON_HEIGHT or 1) -- (folded away, what's under it moves up)
+    Options.Glow(doneButton, settingUp)
   end)
 
   -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
   -- is a tab on the mail window. A new blank line shows up once the last one is filled in.
-  local anchor = page:Header(doneButton, "Who gets the mail")
+  local anchor = page:Header(setupBanner, "Who gets the mail")
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
@@ -229,6 +230,16 @@ function M.CreateOptions()
     end)
     page.targetRows[slot] = { character = characterRow, gets = gets, label = label, spacer = anchor }
   end
+
+  -- The Done button goes under the last line that shows (placed after the lines' own loaders have run)
+  page:Loader(function()
+    local last = 1
+    for slot = 1, MAX_TARGET_ROWS do
+      if page.targetRows[slot].gets:IsShown() then last = slot end
+    end
+    doneButton:ClearAllPoints()
+    doneButton:SetPoint("TOPLEFT", page.targetRows[last].spacer, "BOTTOMLEFT", 0, -6)
+  end)
 
   -- (Never mail and the RoboTools flags sections are gone: UAT 1t. Do Not Mail groups, Skip ungrouped and Keep items
   -- to vendor keep their saved values and defaults; Do Not Sell groups already hold items back.)
