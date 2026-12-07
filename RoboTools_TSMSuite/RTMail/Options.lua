@@ -127,8 +127,10 @@ function M.CreateOptions()
     setupBanner:SetText(settingUp and ("Set who gets your mail for %s below, then click Done."):format(
       Core.RealmFaction()) or (M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction())))
-    doneButton:SetShown(settingUp)
-    Options.Glow(doneButton, settingUp)
+    -- (only once a first character is picked: before that there's nothing to be done with)
+    local showDone = settingUp and M.IsSetUp(M.db.profile)
+    doneButton:SetShown(showDone)
+    Options.Glow(doneButton, showDone)
   end)
 
   -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
