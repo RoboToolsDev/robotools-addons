@@ -28,16 +28,27 @@ local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migra
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
 -- ("dnm" is short for Do Not Mail throughout this module: the saved setting is dnmGroups, so the short form
 -- stays wherever it's a key that goes with it)
-local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { Core.Config.DNS_GROUP }, skipUngrouped = false }
+-- The mail targets (ADR 0015): rows of a character and what it gets. A new profile starts with a Banker row (the
+-- Auction flag), a Disenchanter row (the Disenchant flag) and one blank row after them. A row keeps its key for good
+-- ("ah" and "de" for those two, "t3", "t4"... for the rest), so a tab and a held-back move stay with their row.
+local function DefaultTargets()
+  return {
+    { key = "ah", name = "", picks = { { flag = "ah" } } },
+    { key = "de", name = "", picks = { { flag = "de" } } },
+    { name = "", picks = {} },
+  }
+end
+local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { Core.Config.DNS_GROUP }, skipUngrouped = false,
+  targets = DefaultTargets() }
 
 local function FillProfile(profile)
   return Core.Fill(profile, DEFAULT_PROFILE)
 end
 
--- Set up = at least one alt filled in
+-- Set up = at least one target has a character
 local function IsSetUp(profile)
-  for _, kind in ipairs(KINDS) do
-    if profile.alts[kind.key] and profile.alts[kind.key] ~= "" then return true end
+  for _, row in ipairs(profile.targets or {}) do
+    if type(row.name) == "string" and row.name ~= "" then return true end
   end
   return false
 end
@@ -45,7 +56,8 @@ end
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
 -- migration 2 in Suite.lua moves it)
---   profiles[name] = { alts = {ah, de}, flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped }
+--   profiles[name] = { targets = { { key, name, picks = { { flag = "ah" } or { group = "Sell`Mats" }, ... } }, ... },
+--     flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped; alts = {ah, de} is the old shape, left as it was }
 --     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
@@ -55,7 +67,8 @@ end
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
---   schema = 7 (2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
+--   schema = 8 (8: mail targets as rows, ADR 0015; 2: v1.7 profiles follow realm + faction; 3: v1.8.2;
+--     4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
 -- ============================================================================
@@ -184,12 +197,26 @@ local migrations = {
     if global.panel then global.panel.opacity = nil end
     saved.fromOldAddon = nil
   end,
+  -- Mail targets as rows (ADR 0015): every profile's Banker and Disenchanter become the first two rows (their
+  -- characters kept, the Auction and Disenchant flags picked), with a blank row after them. alts stays as it was.
+  [8] = function(saved)
+    for _, profile in pairs(saved.profiles or {}) do
+      if type(profile) == "table" and profile.targets == nil then
+        local alts = type(profile.alts) == "table" and profile.alts or {}
+        profile.targets = {
+          { key = "ah", name = type(alts.ah) == "string" and alts.ah or "", picks = { { flag = "ah" } } },
+          { key = "de", name = type(alts.de) == "string" and alts.de or "", picks = { { flag = "de" } } },
+          { name = "", picks = {} },
+        }
+      end
+    end
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   description = "Mails flagged bag items to your Banker and Disenchanter, one click per mail.",
-  schema = 7,
+  schema = 8,
   migrations = migrations,
   defaults = {
     global = { panel = { collapsed = false, tab = "ah" } },
@@ -207,14 +234,53 @@ M.IsSetUp = IsSetUp
 -- Getters + setters (active profile)
 -- ============================================================================
 
+-- The mail targets live in the Core (Core.MailTargets, ADR 0015); the rows are saved in this module's profile
+Core.MailTargets.UseStore(function() return M.db and M.db.profile and M.db.profile.targets end)
+
+-- A row's key for good: "t3", "t4"... the next free one
+local function NextRowKey(rows)
+  local highest = 2
+  for _, row in ipairs(rows) do
+    local number = type(row.key) == "string" and tonumber(row.key:match("^t(%d+)$"))
+    if number and number > highest then highest = number end
+  end
+  return "t" .. (highest + 1)
+end
+
+-- Keeps one blank row at the end, none elsewhere, and gives every filled row its key. Returns the rows.
+function M.NormalizeTargets()
+  local rows = Core.MailTargets.Normalize()
+  for _, row in ipairs(rows) do
+    if (row.key == nil or row.key == "") and not Core.MailTargets.IsBlank(row) then row.key = NextRowKey(rows) end
+  end
+  return rows
+end
+
+-- The row a kind is for (kinds carry their row's key)
+function M.RowOf(kind)
+  for _, row in ipairs(Core.MailTargets.Rows()) do
+    if row.key == kind.key then return row end
+  end
+end
+
 function M.GetAlt(kind)
-  local alt = M.db.profile.alts[kind.key]
+  local row = M.RowOf(kind)
+  local alt = row and row.name
   if alt and alt ~= "" then return alt end
 end
 
 function M.SetAlt(kind, name)
   name = strtrim(name or "")
-  M.db.profile.alts[kind.key] = name ~= "" and name or nil
+  local row = M.RowOf(kind)
+  if not row then
+    -- (the legacy Banker or Disenchanter row was removed: a character put on it brings it back with its flag)
+    local rows = Core.MailTargets.Rows()
+    row = { key = kind.key, name = "", picks = kind.key == "ah" and { { flag = "ah" } }
+      or kind.key == "de" and { { flag = "de" } } or {} }
+    table.insert(rows, math.max(#rows, 1), row)
+  end
+  row.name = name
+  M.NormalizeTargets()
 end
 
 -- Whether TSM is loaded (so the mailbox should be TSM's mail window, or Blizzard's with TSM's switch button)
@@ -339,14 +405,55 @@ function M.Panel()
   return M.db.global.panel
 end
 
+-- The groups a row can pick from: { { path, label }, ... } in name order (the page's picks list asks, so its UI
+-- file never calls TSM)
+function M.GroupChoices()
+  local paths = Core.TSM.GroupPaths()
+  table.sort(paths)
+  local choices = {}
+  for _, path in ipairs(paths) do choices[#choices + 1] = { path = path, label = Core.TSM.FormatGroup(path) } end
+  return choices
+end
+
+-- A kind is what the scan, the tabs and Send work on: one per row. The first two keep the Banker and Disenchanter
+-- words ("AH", "DE"); the others are named for their character.
+local LEGACY_KIND = { ah = KINDS[1], de = KINDS[2] }
+
+local function KindOf(row)
+  local legacy = LEGACY_KIND[row.key]
+  local onlyDisenchant = #(row.picks or {}) > 0
+  for _, pick in ipairs(row.picks or {}) do
+    if pick.flag ~= "de" then onlyDisenchant = false end
+  end
+  return { key = row.key, label = legacy and legacy.label or row.name,
+    role = legacy and legacy.role or "mail target", job = legacy and legacy.job or "gets your mail",
+    heldBoEOnly = onlyDisenchant }
+end
+
+-- Every row's kind, top to bottom (the blank row at the end has no key yet, so it isn't one)
+function M.Kinds()
+  local kinds = {}
+  for _, row in ipairs(Core.MailTargets.Rows()) do
+    if type(row.key) == "string" and row.key ~= "" then kinds[#kinds + 1] = KindOf(row) end
+  end
+  return kinds
+end
+
+-- A tab's text: the character and its first pick ("Bankalt: Potions"); "Mail to Banker" while nobody is set
+function M.TabLabel(kind)
+  local row = M.RowOf(kind)
+  if row and row.name ~= "" then return Core.MailTargets.TabLabel(row) end
+  return "Mail to " .. kind.role
+end
+
 -- The kinds that get a tab at the mailbox: the ones with someone set (no empty Disenchanter tab beside a
 -- Banker). With nobody set, every kind: each tab offers to set one.
 function M.ShownKinds()
-  local shown = {}
-  for _, kind in ipairs(KINDS) do
+  local shown, kinds = {}, M.Kinds()
+  for _, kind in ipairs(kinds) do
     if M.GetAlt(kind) then shown[#shown + 1] = kind end
   end
-  if #shown == 0 then return KINDS end
+  if #shown == 0 then return kinds end
   return shown
 end
 

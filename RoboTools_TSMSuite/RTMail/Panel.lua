@@ -8,7 +8,6 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail
 local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
-local KINDS = M.KINDS
 
 local SIZE = Theme.SIZE
 local PANEL_WIDTH, ROW_HEIGHT = SIZE.panel, SIZE.row
@@ -288,6 +287,23 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
+-- The mailbox tabs: one per row that has someone set (M.ShownKinds), named for the character and its first pick
+-- ("Bankalt: Potions"), or "Mail to Banker" until one is set. Its tooltip lists everything the row gets.
+local function TabList()
+  local list = {}
+  for _, kind in ipairs(M.ShownKinds()) do
+    list[#list + 1] = { key = kind.key, label = M.TabLabel(kind),
+      tip = function()
+        local row = M.RowOf(kind)
+        local picks = {}
+        for _, pick in ipairs(row and row.picks or {}) do picks[#picks + 1] = Core.MailTargets.PickLabel(pick) end
+        return ("Items for %s (%s).%s"):format(M.GetAlt(kind) or "nobody yet", kind.role,
+          #picks > 0 and ("\nGets: " .. table.concat(picks, ", ") .. ".") or "")
+      end }
+  end
+  return list
+end
+
 -- Shows the last bag scan again, without rescanning (after + / -, a tab switch, collapsing)
 function M.RefreshFromLastScan()
   if not mailOpen or not panel then return end
@@ -295,10 +311,8 @@ function M.RefreshFromLastScan()
   local kind = M.OpenKind()
   local tab = view.send[kind.key]
   local alt = M.GetAlt(kind)
-  -- (a tab only for someone who gets mail: M.ShownKinds)
-  local shownTabs = {}
-  for _, shownKind in ipairs(M.ShownKinds()) do shownTabs[shownKind.key] = true end
-  tabs:SetShownTabs(shownTabs)
+  -- (one tab per row of someone who gets mail, named for the character and its first pick: M.ShownKinds)
+  tabs:SetTabs(TabList())
   tabs:Select(kind.key)
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local missingFlag = M.MissingFlag(kind)
@@ -361,14 +375,7 @@ local function CreateWindow()
   })
   win, body = panel.win, panel.body
 
-  local tabList = {}
-  for _, kind in ipairs(KINDS) do
-    tabList[#tabList + 1] = { key = kind.key, label = "Mail to " .. kind.role,
-      tip = function()
-        return ("Items for your %s, who %s (%s)"):format(kind.role, kind.job, M.GetAlt(kind) or "not set yet")
-      end }
-  end
-  tabs = UI.TabBar(body, tabList, function(key)
+  tabs = UI.TabBar(body, TabList(), function(key)
     M.Panel().tab = key
     M.RefreshFromLastScan()
   end, M)

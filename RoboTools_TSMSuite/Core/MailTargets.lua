@@ -5,8 +5,10 @@
 --
 -- The rules, in order:
 --   1. Blizzard first. An item the game says can't be mailed or moved (bound: ADR 0014) is never a target, and neither
---      is one the Verdict keeps (Do Not Sell, equipment, a quest item, a key).
---   2. A row with no character name asks nothing.
+--      is one the Verdict keeps (Do Not Sell, equipment, a quest item, a key), unless the caller asks to include those
+--      (RT Mail does, to show them in a tab's Do Not Send).
+--   2. A row with no picks asks nothing. (One with picks but no character yet still collects its items, so its tab
+--      shows what would go once a character is set.)
 --   3. One item, one target: of every row's picks that match the item, the most specific wins (a subgroup beats a
 --      group, a group beats a flag); equally specific picks go to the row higher in the list.
 -- Nothing prints.
@@ -100,18 +102,18 @@ end
 -- Core.FileSystem.Stat ({ isBound, inSet, isQuest, isKey, itemID }).
 ---@param itemString string
 ---@param facts table|nil
+---@param includeKept boolean|nil also answer for a kept item (a held-back item still belongs to a tab's Do Not Send)
 ---@return integer|nil index, table|nil pick, table|nil record
-function MailTargets.For(itemString, facts)
+function MailTargets.For(itemString, facts, includeKept)
   local record = Core.FileSystem.Stat(itemString, facts)
-  if record.isBound or record.isDNS or record.verdict.isKept then return nil end
+  if record.isBound then return nil end
+  if (record.isDNS or record.verdict.isKept) and not includeKept then return nil end
   local bestIndex, bestPick, bestRank
   for index, row in ipairs(MailTargets.Rows()) do
-    if type(row.name) == "string" and row.name ~= "" then
-      for _, pick in ipairs(row.picks or {}) do
-        if PickMatches(pick, record) then
-          local rank = MailTargets.Specificity(pick)
-          if not bestRank or rank > bestRank then bestIndex, bestPick, bestRank = index, pick, rank end
-        end
+    for _, pick in ipairs(row.picks or {}) do
+      if PickMatches(pick, record) then
+        local rank = MailTargets.Specificity(pick)
+        if not bestRank or rank > bestRank then bestIndex, bestPick, bestRank = index, pick, rank end
       end
     end
   end

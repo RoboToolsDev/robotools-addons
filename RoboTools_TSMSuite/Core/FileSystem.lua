@@ -390,7 +390,7 @@ function FileSystem.Stat(itemString, facts)
     info = Item.Info(itemString) or {},
   }
   record.verdict = Core.Verdict.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
-    inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey })
+    inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, fresh = facts.fresh })
   return record
 end
 

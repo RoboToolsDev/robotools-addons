@@ -6,6 +6,7 @@
 - The settings page now goes in the order you set things up: the Preferred settings, Getting started, Look, then your TSM profile and sharing, then the modules on and off, then Help. Backups are part of Share now, the Item groups button is gone, Reset Profile is the last thing on the Profiles page, and dragging the window's corner keeps the opposite corner in place, like RT Bags.
 
 **RT Mail**
+- Mail more than one character: the "Who gets the mail" box is a list of lines, a character and a list of what they get (RT flags and your groups). A new blank line appears when you fill one in, and each line is a tab at the mailbox, named for the character and its first pick. An item goes to one character only: the most specific pick wins (a subgroup over a group over a flag). Your Banker and Disenchanter are the first two lines.
 - The page is just who gets the mail now: the Never mail and RoboTools flags sections are gone (your saved settings keep working).
 
 **Setup**
