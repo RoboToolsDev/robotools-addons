@@ -63,7 +63,12 @@ S.AddSetupGateStep(S, {
     lines[#lines + 1] = "Every command: /rts" --(its own line, so the command never wraps in two)
     return table.concat(lines, "\n")
   end,
-  onYes = function() S.db.global.setupDone = true end,
+  onYes = function()
+    S.db.global.setupDone = true
+    -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
+    -- button at the bottom of the page: UAT 1u)
+    if Options.reloadNeeded then UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end
+  end,
 })
 
 -- /rts setup on a setup that's already finished asks first, so a stray command doesn't walk anyone through it
