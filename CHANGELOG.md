@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A group of yours with no TSM operations now counts as Do Not Sell until you give it one (nothing is changed in TSM). The Preferred settings no longer make a DNS group; the DNS offer below makes it.
 - The first time you open the auction house with TSM's window, RoboTools offers to build a DNS group (DNS > Equipment, Quest, Keys) with no TSM operations, and moves your kept items and your groups with no operations into it, so TSM can't post them. Marking an item Equipment then moves it into DNS > Equipment, and only items you can wear can be marked.
 - The tooltip's Suggest line now covers every item you keep: `Suggest: DNS`, or `Suggest: DNS > Equipment`, `> Keys` or `> Quest` when that's the reason. The old `DNS = Do Not Sell`, `Equipment = ...`, `Quest item = ...` and `Key = ...` lines are gone, and so is Keep in an item's Properties.
 - Grey (junk) items now always say Vendor in the tooltip, your bags and RT Mail, even without price data. Do Not Sell and Equipment still keep them. Junk, quest items and keys each have an on/off switch on the RT Item Flags page.

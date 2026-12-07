@@ -75,6 +75,7 @@ local cache = {}
 
 function Suggest.Clear()
   cache = {}
+  Core.FileSystem.ClearInferred() -- (TSM's operations may have been changed too)
 end
 
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
