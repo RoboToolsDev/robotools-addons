@@ -189,12 +189,14 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
-  local row, refreshPickArrow = {}, nil -- (refreshPickArrow: the arrow only shows while there's a choice)
+  -- (refreshPickArrow: the arrow only shows while there's a choice)
+  local row, refreshPickArrow, pickArrow = {}, nil, nil
   if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
     local arrow = PickArrow(box, choices, function(choice)
       box:SetText(choice)
       row.Commit()
     end, page.M)
+    pickArrow = arrow
     box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
     if tip then Options.AddTip(arrow, label, tip, page.M) end
     refreshPickArrow = function()
@@ -202,6 +204,15 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     end
   end
 
+  -- Shows or hides the whole row (a page with a list of rows shows only as many as it needs)
+  function row.SetShown(shown)
+    text:SetShown(shown)
+    box:SetShown(shown)
+    status:SetShown(shown)
+    if pickArrow then
+      if shown and refreshPickArrow then refreshPickArrow() else pickArrow:SetShown(false) end
+    end
+  end
   function row.Load()
     box:SetText(getter() or "")
     box:SetCursorPosition(0)

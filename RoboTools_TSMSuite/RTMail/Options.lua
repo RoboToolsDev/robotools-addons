@@ -3,7 +3,9 @@
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
 local Options = Core.Options
-local KINDS, MAX_ATTACH = M.KINDS, M.MAX_ATTACH
+local MAX_ATTACH = M.MAX_ATTACH
+local MAX_TARGET_ROWS = 6 -- how many characters the page has room for (one tab each)
+local GETS_WIDTH = 270 -- the width of a row's picks list
 
 local page
 
@@ -21,7 +23,7 @@ end
 local function PrintStatus()
   M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
     Core.PlayerFullName(), Core.RealmFaction()))
-  for _, kind in ipairs(KINDS) do
+  for _, kind in ipairs(M.Kinds()) do
     M:Print(("  %s (%s): %s -> %s"):format(kind.role, kind.label, FlagText(kind), M.GetAlt(kind) or "not set"))
   end
   M:Print("  Vendor (kept in bags): " .. (M.VendorHold() and FlagText(M.VENDOR) or "off"))
@@ -63,10 +65,10 @@ end
 -- Options page
 -- ============================================================================
 
--- Next to an alt's box: red when it isn't one of your characters (a typo, or someone else), else nothing
-local function CheckAlt(status, kind)
-  local alt = M.GetAlt(kind)
-  if alt and M.IsOwnCharacter(alt) == false then
+-- Next to a character's box: red when it isn't one of your characters (a typo, or someone else), else nothing
+local function CheckAlt(status, row)
+  local alt = row and row.name
+  if alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
     Options.SetCheckStatus(status, false, "Not one of your characters")
   else
     Options.SetCheckStatus(status, true, "")
@@ -102,23 +104,92 @@ function M.CreateOptions()
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
   end)
 
-  -- Who gets the mail (saved under alts: the saved name stays)
+  -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
+  -- is a tab on the mail window. A new blank line shows up once the last one is filled in.
   local anchor = page:Header(setupBanner, "Who gets the mail")
-  for _, kind in ipairs(KINDS) do
-    anchor = page:EditRow(anchor, kind.role,
-      function() return M.db.profile.alts[kind.key] end,
-      function(name) M.SetAlt(kind, name) end,
-      function(status) CheckAlt(status, kind) end,
-      ("The character who %s and gets your %s mail.\nAny character works: your main, an alt or another " ..
-        "player. Pick one of yours from the arrow, or type a name."):format(kind.job, kind.label),
-      M.OwnCharacters, "profile.alts." .. kind.key)
-  end
   anchor = page:CheckRow(anchor, "Ask before mailing a character that isn't yours",
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
     "Asks before a Send to someone who isn't one of your characters.\n" ..
     "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
     "once you've logged it in.", "global.trustAllRecipients (on = not asking)")
+  M.NormalizeTargets()
+  page.targetRows = {}
+  for slot = 1, MAX_TARGET_ROWS do
+    local function RowAt() return Core.MailTargets.Rows()[slot] end
+    -- the character: pick one of yours from the arrow, or type a name (red if it isn't one of yours)
+    anchor = page:EditRow(anchor, "Character",
+      function() local row = RowAt() return row and row.name or "" end,
+      function(name)
+        local row = RowAt()
+        if row then row.name = strtrim(name or "") end
+        M.NormalizeTargets()
+        page:Reload()
+      end,
+      function(status) CheckAlt(status, RowAt()) end,
+      "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
+        "yours from the arrow, or type a name. Each line is a tab at the mailbox.",
+      M.OwnCharacters, "profile.targets[" .. slot .. "].name")
+    local characterRow = page.rows[#page.rows]
+    local label = anchor
+    -- what that character gets: RT flags and your groups, any number of them
+    local gets = Core.UI.Dropdown(page.panel, { width = GETS_WIDTH, module = M, multi = true,
+      placeholder = "Pick what they get", context = "picking what a character gets",
+      items = function()
+        local items = { { heading = "RT flags" } }
+        for _, flag in ipairs(Core.MailTargets.FLAGS) do
+          items[#items + 1] = { key = "flag:" .. flag, label = Core.MailTargets.FLAG_LABELS[flag] }
+        end
+        items[#items + 1] = { heading = "Groups" }
+        for _, choice in ipairs(M.GroupChoices()) do
+          items[#items + 1] = { key = "group:" .. choice.path, label = choice.label }
+        end
+        return items
+      end,
+      isOn = function(key)
+        local row = RowAt()
+        for _, pick in ipairs(row and row.picks or {}) do
+          if key == (pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))) then return true end
+        end
+        return false
+      end,
+      set = function(key, on)
+        local row = RowAt()
+        if not row then return end
+        row.picks = row.picks or {}
+        for index = #row.picks, 1, -1 do
+          local pick = row.picks[index]
+          if key == (pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))) then
+            table.remove(row.picks, index)
+          end
+        end
+        if on then
+          local kind, value = key:match("^(%a+):(.+)$")
+          row.picks[#row.picks + 1] = kind == "flag" and { flag = value } or { group = value }
+        end
+        M.NormalizeTargets()
+        M.Refresh()
+        page:Reload()
+      end,
+      summary = function()
+        local row = RowAt()
+        local names = {}
+        for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
+        return table.concat(names, ", ")
+      end })
+    gets:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
+    Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
+      "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
+      "won't let you mail never show up.", M)
+    anchor = page:Marker(label, 0, -34) -- (under the picks list)
+    page:Loader(function()
+      local shown = RowAt() ~= nil
+      characterRow.SetShown(shown)
+      gets:SetShown(shown)
+      if shown then gets:Refresh() end
+    end)
+    page.targetRows[slot] = { character = characterRow, gets = gets }
+  end
 
   -- (Never mail and the RoboTools flags sections are gone: UAT 1t. Do Not Mail groups, Skip ungrouped and Keep items
   -- to vendor keep their saved values and defaults; Do Not Sell groups already hold items back.)

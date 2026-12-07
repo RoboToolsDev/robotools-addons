@@ -33,8 +33,10 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
   bar.buttons = {}
-  for index, tab in ipairs(tabs) do
+  -- One tab's button (created again for a new list: bar:SetTabs reuses the buttons it has and creates more as needed)
+  local function CreateButton(index, tab)
     local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+    button.tab = tab
     button.key = tab.key
     button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
     button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
@@ -52,13 +54,14 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
       button.heading:SetText(tab.heading)
     end
     button:SetScript("OnClick", function(self)
-      Core.SafeCall(module, "switching to the " .. tostring(tab.label) .. " tab", onSelect, self.key)
+      Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", onSelect, self.key)
     end)
     button:SetScript("OnEnter", function(self)
       if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
-      if tab.tip then
+      local tip = self.tab.tip
+      if tip then
         Tooltip.Show(self, function(tooltip)
-          Tooltip.AddWrapped(tooltip, type(tab.tip) == "function" and tab.tip() or tab.tip)
+          Tooltip.AddWrapped(tooltip, type(tip) == "function" and tip() or tip)
         end, { module = module })
       end
     end)
@@ -71,6 +74,7 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
     end, tab.label)
     bar.buttons[index] = button
   end
+  for index, tab in ipairs(tabs) do CreateButton(index, tab) end
   -- The shown tabs share the bar's width evenly, TAB_GAP apart (bar.shownTabs = their keys; nil = all)
   local function PlaceTabs()
     local shownButtons = {}
@@ -109,6 +113,30 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
     end
   end
   bar:SetScript("OnSizeChanged", PlaceTabs)
+
+  -- A new list of tabs (same shape as the one the bar was made with): the buttons are reused, new ones created, and
+  -- the ones left over hide. Call bar:Select afterwards.
+  ---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
+  function bar:SetTabs(newTabs)
+    for index, tab in ipairs(newTabs) do
+      local button = self.buttons[index]
+      if button then
+        button.tab, button.key = tab, tab.key
+        button.text:SetText(tab.label)
+      else
+        CreateButton(index, tab)
+      end
+    end
+    for index = #newTabs + 1, #self.buttons do
+      self.buttons[index].key = nil
+      self.buttons[index].tab = { label = "" }
+    end
+    self.shownTabs = nil
+    local keys = {}
+    for _, tab in ipairs(newTabs) do keys[tab.key] = true end
+    self.shownTabs = keys
+    PlaceTabs()
+  end
 
   ---@param shownKeys table<string, boolean>|nil
   function bar:SetShownTabs(shownKeys)

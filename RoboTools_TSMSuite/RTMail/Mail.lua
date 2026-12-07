@@ -97,11 +97,17 @@ function M.Scan()
               inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
               isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) })
             local says = verdict.says
+            -- Which row gets it (Core.MailTargets, ADR 0015): the more specific pick wins, one row per item. Asked
+            -- even for a held-back item, so it still shows in that tab's Do Not Send.
             local flagged, kinds = {}, {}
-            for _, kind in ipairs(M.KINDS) do
-              if says[kind.key] then
-                flagged[kind.key] = true
-                kinds[#kinds + 1] = kind.label
+            local rowIndex = Core.MailTargets.For(itemString, { isBound = false, fresh = true,
+              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
+              isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) }, true)
+            local row = rowIndex and Core.MailTargets.Rows()[rowIndex]
+            if row and row.key then
+              flagged[row.key] = true
+              for _, kind in ipairs(M.Kinds()) do
+                if kind.key == row.key then kinds[#kinds + 1] = kind.label end
               end
             end
             local toVendor = vendorHold and says.vendor
@@ -137,7 +143,7 @@ end
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, keep = {}, dnm = {}, vendor = {},
     dns = {} } }
-  for _, kind in ipairs(M.KINDS) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
+  for _, kind in ipairs(M.Kinds()) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
     if entry.why then -- held back by the rules, unless moved into a tab with + (a DNS item never moves)
