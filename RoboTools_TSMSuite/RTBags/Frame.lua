@@ -84,6 +84,16 @@ function View:SetWindowColumns(columns)
   self.win.child:SetWidth(self.contentWidth)
 end
 
+-- Sets the window's height to what's showing (the blocks as folded or open now): as tall as the content, at least
+-- the least height, at most 80% of the screen (past that the sections scroll). Width and the top edge stay put.
+function View:FitHeight(blocks)
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  local maxHeight = type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  local least = self:LeastHeight()
+  local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + BOTTOM_BAND
+  self.win:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
+end
+
 -- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window (only
 -- when it opens, so it never jumps while open): the size it was left at with its grip, or else to its slots
 -- and content (about 4:3, as tall as what's showing).
@@ -131,8 +141,7 @@ function View:Refresh(sort, fit)
     if savedSize then
       win:SetHeight(math.max(savedSize.height, least))
     else -- as tall as what's showing, up to 80% of the screen (past that the sections scroll)
-      local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + BOTTOM_BAND
-      win:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
+      self:FitHeight(blocks)
     end
   end
   self:RefreshTopRow()

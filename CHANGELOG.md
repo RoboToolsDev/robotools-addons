@@ -18,6 +18,7 @@
 
 **RT Bags**
 - Equipment is a box of its own right after DNS, not part of it.
+- Folding or opening a section resizes the bag window to fit what's showing, about 4:3, instead of leaving empty space. A size you dragged it to is left alone.
 - A new Sections box on the RT Bags page turns each RoboTools section (DNS, Vendor, Disenchant, AH, Equipment, Quest, Keys) on or off, saved right away. The Group Picker's old list for this is gone, so this is where they live now.
 
 **RT Group Picker**
