@@ -55,7 +55,10 @@ function FileSystem.OnChanged(fn)
   listeners[#listeners + 1] = fn
 end
 
+local inferred = {} -- group path -> whether it has no TSM operation (InferredDNS); emptied when anything changes
+
 local function Changed()
+  inferred = {}
   for _, fn in ipairs(listeners) do Core.SafeCall(FileSystem, "redrawing after your groups changed", fn) end
 end
 
@@ -169,7 +172,9 @@ function FileSystem.Tree(withFiles)
     for _, node in ipairs(nodes) do
       Decorate(node.children)
       node.ownDNS = FileSystem.FolderAttr(node.path, FileSystem.DNS_ATTR) ~= nil
-      node.isDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) ~= nil
+      node.inferredDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) == nil
+        and FileSystem.InferredDNS(node.path)
+      node.isDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) ~= nil or node.inferredDNS
       node.synced = FileSystem.IsSynced(node.path)
       node.itemCount = counts[node.path] or 0
       local list = files[node.path]
@@ -310,6 +315,27 @@ function FileSystem.InheritedAttr(path, name)
   return nil
 end
 
+-- Whether TSM has no operation on a group below Base Group, at any kind (ADR 0017): the state Do Not Sell leaves a
+-- group in, so RoboTools treats it as DNS = 1 (Do Not Sell inferred from the operations the player applied). Nothing
+-- is written to TSM. Base Group, ungrouped items, and a group TSM doesn't have yet (a new one waiting for the reload)
+-- are never inferred. The answer is kept until something changes (FileSystem.ClearInferred).
+---@param path string|nil
+---@return boolean
+function FileSystem.InferredDNS(path)
+  if type(path) ~= "string" or path == "" then return false end
+  local answer = inferred[path]
+  if answer == nil then
+    answer = TSM.GroupHasOperations(path) == false
+    inferred[path] = answer
+  end
+  return answer
+end
+
+-- Forgets what InferredDNS kept (TSM's operations may have changed)
+function FileSystem.ClearInferred()
+  inferred = {}
+end
+
 -- ============================================================================
 -- Files
 -- ============================================================================
@@ -364,9 +390,9 @@ end
 ---@return boolean isDNS, string|nil from
 function FileSystem.DNSFrom(itemString, isBound)
   if FileSystem.DefaultDNS(itemString, isBound) then return true, FileSystem.DNS_BLIZZARD end
-  local store = Store()
-  if not store or not next(store.attrs) then return false end
-  local _, from = FileSystem.InheritedAttr(FileSystem.FolderOf(itemString), FileSystem.DNS_ATTR)
+  local folder = FileSystem.FolderOf(itemString)
+  local _, from = FileSystem.InheritedAttr(folder, FileSystem.DNS_ATTR)
+  if from == nil and FileSystem.InferredDNS(folder) then return true, folder end -- (no operation on its group)
   return from ~= nil, from
 end
 

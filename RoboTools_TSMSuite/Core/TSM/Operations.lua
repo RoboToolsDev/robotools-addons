@@ -7,7 +7,8 @@ local Core = ns.Core
 local TSM = Core.TSM
 
 -- Whether a group has any operation of any kind (its own or the ones it takes from above). Base Group ("") counts
--- too. false when it has none; nil + why when TSM's data isn't there.
+-- too. false when it has none; nil when TSM doesn't have the group (a new one still waiting for the reload) or its
+-- data isn't there (+ why).
 ---@param path string
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return boolean|nil hasOperations, string|nil why
@@ -15,7 +16,7 @@ function TSM.GroupHasOperations(path, profile)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return nil, why end
   local operations = groups[path]
-  if type(operations) ~= "table" then return false end
+  if type(operations) ~= "table" then return nil, "TSM doesn't have that group yet" end
   for _, kind in ipairs(TSM.OPERATION_KINDS) do
     local names = operations[kind]
     if type(names) == "table" and #names > 0 then return true end
@@ -24,13 +25,15 @@ function TSM.GroupHasOperations(path, profile)
 end
 
 -- Whether a group, or any group inside it, has an operation. false = nothing in that whole branch has any (the state
--- Do Not Sell leaves a group in, ADR 0013), so it can sit inside a DNS group without losing anything.
+-- Do Not Sell leaves a group in, ADR 0013), so it can sit inside a DNS group without losing anything. nil when TSM
+-- doesn't have the group.
 ---@param path string
 ---@param profile string|nil
 ---@return boolean|nil hasOperations, string|nil why
 function TSM.BranchHasOperations(path, profile)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return nil, why end
+  if type(groups[path]) ~= "table" then return nil, "TSM doesn't have that group yet" end
   for groupPath in pairs(groups) do
     if type(groupPath) == "string" and (groupPath == path or groupPath:sub(1, #path + 1) == path .. TSM.GROUP_SEPARATOR)
       and TSM.GroupHasOperations(groupPath, profile) then
