@@ -4,10 +4,10 @@
 -- look). Then the sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items
 -- (every slot, sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. It sizes itself: as wide as Full Inventory's squares want (M.PickColumns), as tall as every
--- section opened, up to the screen's limit. Its corner grip makes it wider in whole columns and taller or
--- shorter; once dragged, it keeps that size (a right-click on the grip goes back to sizing itself, and wider
--- if it would be taller than wide: M.WidenColumns).
+-- sections scroll. It sizes itself: about 4:3, as wide as Full Inventory's squares want (the fewest blank filler
+-- squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or folded now), up to the
+-- screen's limit. Its corner grip makes it wider in whole columns and taller or shorter; once dragged, it keeps
+-- that size (a right-click on the grip goes back to sizing itself).
 -- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
 -- banker's window. Neither does anything while another bag addon is on.
 
@@ -61,7 +61,7 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
-local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.0, 1.4, 1.15
+local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.2, 1.5, 4 / 3 -- (Robot, UAT 1x: about 4:3)
 -- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
 -- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
@@ -112,23 +112,6 @@ function M.PickColumns(slotCount, heightFor, maxHeight)
     if better then best = candidate end
   end
   return best.columns
-end
-
--- The column count after a right-click on the corner grip (back to sizing itself): the one PickColumns gave, or
--- the fewest more that make the window a rectangle only a little wider than tall (ASPECT_MIN), since with every
--- section open the window is tall. heightFor(columns) = how tall it is at that width, everything open; maxHeight
--- = the most the screen allows.
----@param columns number
----@param heightFor fun(columns: number): number
----@param maxHeight number
----@return number columns
-function M.WidenColumns(columns, heightFor, maxHeight)
-  while columns < AUTO_MAX_COLUMNS do
-    local shownHeight = math.min(heightFor(columns), maxHeight)
-    if (WIDTH_BASE + columns * CELL) / shownHeight >= ASPECT_MIN then break end
-    columns = columns + 1
-  end
-  return columns
 end
 
 -- Blizzard's item buttons differ between clients: these call a method / a global function only where the

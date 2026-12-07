@@ -86,8 +86,8 @@ end
 
 -- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window (only
 -- when it opens, so it never jumps while open): the size it was left at with its grip, or else to its slots
--- and content. widen = the grip's right-click reset: also as wide as the window's shape wants (M.WidenColumns).
-function View:Refresh(sort, fit, widen)
+-- and content (about 4:3, as tall as what's showing).
+function View:Refresh(sort, fit)
   local win = self.win
   if not (win and win:IsShown()) then
     self.dirty = true
@@ -108,16 +108,10 @@ function View:Refresh(sort, fit, widen)
   local maxHeight = screenHeight * MAX_SCREEN_SHARE
   if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
   local blocks = self:Blocks(order)
-  -- Default size (Robot's call): the width comes from Full Inventory's squares alone, the sections above it
-  -- wrap inside it; the height is every container opened (whatever is folded), up to the screen's limit.
-  local fullBlocks, openBlocks
+  -- Default size (Robot, UAT 1x): about 4:3. The width is picked for Full Inventory's squares first (the fewest
+  -- blank filler squares in its last row, in a shape near 4:3), then the height is what is showing: every section as
+  -- it is folded or open right now, up to the screen's limit. Nothing is left empty under the last row.
   if fit and not savedSize then
-    openBlocks = self:Blocks(order, true)
-    for _, block in ipairs(blocks) do
-      if block.area == "all" then
-        fullBlocks = { { label = block.label, keys = self.allOrder, area = "all", unit = block.unit } }
-      end
-    end
     local view = self
     -- (worked out, not drawn: only the width picked is laid out on screen, below; 14 full layouts a time made
     -- opening the bags hitch for about 200 ms)
@@ -127,10 +121,7 @@ function View:Refresh(sort, fit, widen)
         return TOP_BAND + view:PlanLayout(planned).height + BOTTOM_BAND
       end
     end
-    local columns = M.PickColumns(#scan.all, HeightOf(fullBlocks or blocks), maxHeight)
-    -- (the reset: with everything open the window is tall, so it gets as wide as the shape wants)
-    if widen then columns = M.WidenColumns(columns, HeightOf(openBlocks), maxHeight) end
-    self:SetWindowColumns(columns)
+    self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), maxHeight))
   end
   local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
@@ -139,9 +130,9 @@ function View:Refresh(sort, fit, widen)
     local least = self:LeastHeight() -- (MIN_HEIGHT, or the open sidebar's own least)
     if savedSize then
       win:SetHeight(math.max(savedSize.height, least))
-    else -- as tall as everything opened, up to 80% of the screen (past that the sections scroll)
-      local openHeight = TOP_BAND + self:PlanLayout(openBlocks).height + BOTTOM_BAND
-      win:SetHeight(math.min(math.max(openHeight, least), math.max(maxHeight, least)))
+    else -- as tall as what's showing, up to 80% of the screen (past that the sections scroll)
+      local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + BOTTOM_BAND
+      win:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
     end
   end
   self:RefreshTopRow()
@@ -428,7 +419,7 @@ function View:CreateWindow()
     end,
     reset = function()
       M.db.global.sizes[name] = nil
-      view:Refresh(false, true, true)
+      view:Refresh(false, true)
     end,
   })
 
