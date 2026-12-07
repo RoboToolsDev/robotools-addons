@@ -456,23 +456,17 @@ function Page:ProfileSection(anchor, intro)
     return label
   end
 
-  -- The current profile (hover: how profiles work), then Reset Profile. Help lives in tooltips.
+  -- The current profile (hover: how profiles work), then New, Set active, Copy From, Delete, and Reset Profile last
+  -- (UAT 1t). Help lives in tooltips.
   local currentText = self:Text(profileHeader, "", nil, -10)
   self:TipOver(currentText, "Profiles", function()
     return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
       format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
   end)
-  local resetButton = Options.SmallButton(panel, "Reset Profile", 200)
-  resetButton:SetPoint("TOPLEFT", currentText, "BOTTOMLEFT", 0, -8)
-  resetButton:SetScript("OnClick", function()
-    local name = db():GetProfileName()
-    UI.ShowConfirm(prefix .. "_RESET_PROFILE", name, nil, name)
-  end)
-  Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
   page.profileText = currentText
 
   -- New, or pick an existing profile
-  local newLabel = Label(resetButton, "New", -12)
+  local newLabel = Label(currentText, "New", -12)
   page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
   local newBox = UI.TextBox(panel, CONTROLS_WIDTH, nil, M)
   UI.SetDevName(newBox, "New profile")
@@ -518,7 +512,15 @@ function Page:ProfileSection(anchor, intro)
     function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
 
-  local sectionEnd = self:Marker(deleteLabel, 0, -30) -- (under the last dropdown)
+  -- Reset Profile, last: it's the one that undoes a profile's settings, so it sits away from the everyday controls
+  local resetButton = Options.SmallButton(panel, "Reset Profile", 200)
+  resetButton:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -42)
+  resetButton:SetScript("OnClick", function()
+    local name = db():GetProfileName()
+    UI.ShowConfirm(prefix .. "_RESET_PROFILE", name, nil, name)
+  end)
+  Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
+  local sectionEnd = self:Marker(resetButton, 0, -8) -- (under the last control)
 
   -- Copy From / Delete labels go grey when there's nothing to pick, like Ace3
   local function SetLabelEnabled(label, enabled)

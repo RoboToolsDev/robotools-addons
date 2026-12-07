@@ -154,7 +154,7 @@ local function CreatePopups()
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
   Confirm("ROBOTOOLS_RTSETUP_ITEMGROUPS", "Add the item groups to TSM?\n\n%s\n\nYour current setup is backed up " ..
-    "first: Restore under Backups undoes this.%s\n\nYour UI will reload.",
+    "first: Restore under Share and backups undoes this.%s\n\nYour UI will reload.",
     ApplyThen(function()
       local added, why = M.AddCatalogGroups()
       return added and true or false, why
@@ -322,7 +322,7 @@ local function AddItemGroupsSection(page, anchor)
 end
 
 -- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
--- its own window), Backups
+-- its own window, and the backups under them)
 local function AddShareAndBackupSections(page, anchor)
   -- TSM profile: the one every character on the account uses (Apply sets it; picking one switches you now)
   anchor = page:Header(anchor, "TSM profile")
@@ -357,7 +357,8 @@ local function AddShareAndBackupSections(page, anchor)
   page:Loader(refreshProfile)
 
   -- Share
-  anchor = page:Header(profileLabel, "Share", -24) -- (room for the dropdown, which is taller than its label)
+  -- (-24: room for the dropdown, which is taller than its label)
+  anchor = page:Header(profileLabel, "Share and backups", -24)
   local exportButton = Options.SmallButton(page.panel, "Export my setup", 160)
   exportButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   Options.AddTip(exportButton, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)
@@ -377,9 +378,8 @@ local function AddShareAndBackupSections(page, anchor)
   page.exportButton, page.importButton = exportButton, importButton
   -- (export and import each open their own window; nothing about them stays on the page)
 
-  -- Backups
-  anchor = page:Header(exportButton, "Backups")
-  local backupsNote = page:Text(anchor, "", nil, -6)
+  -- Backups (part of the Share section: UAT 1t, Robot)
+  local backupsNote = page:Text(exportButton, "", nil, -14)
   page.savesNote = backupsNote
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
   backupButton:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
@@ -495,7 +495,7 @@ S.AddSetupGateStep(M, {
       "is.\n\n"):format(M.PREFERRED_PROFILE) .. M.PreviewText() ..
       "\n\n" .. GOLD .. "The TSM profile you're on now isn't changed, and your setup is backed up first.|r Go " ..
       "back anytime on the " .. Core.Config.TITLE .. " page: your old profile under TSM profile, the backup " ..
-      "under Backups."
+      "under Share and backups."
   end,
   onYes = function()
     Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
