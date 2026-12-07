@@ -97,6 +97,18 @@ local function RunDevCommand(rest)
 end
 S.AddCommand("dev", S, "test-run start-up: debug, dev tooltip, empty error log, reload", RunDevCommand, true)
 
+-- A dev build's start-up (Robot 2026-12-07): a file only the dev copy's TOC loads sets ns.devStart, and then every
+-- launch starts in dev mode: debug and the dev tooltip on and, after a fresh launch (not a /reload), only this
+-- session's errors in the log. No /rts dev on, no reload. Alpha and release builds on CurseForge never have that
+-- file, so players turn dev mode on by hand (/rts dev on). Registered in S:OnEnable (PLAYER_ENTERING_WORLD).
+---@param isInitialLogin boolean|nil a fresh launch, not a /reload
+function S.DevStart(_, isInitialLogin)
+  if not ns.devStart then return end
+  if not (Core.SetDebug(true) and UI.SetDevTooltip(true)) then return end
+  if isInitialLogin then Core.Errors.ClearEarlier() end
+  S:Print("Dev build: debug and dev tooltip on" .. (isInitialLogin and ", earlier errors cleared." or "."))
+end
+
 -- ============================================================================
 -- The Debug page: in the settings window's list only while debug mode is on (made once, listed and unlisted as the
 -- switch changes; the window rebuilds its list when it next opens)

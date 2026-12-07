@@ -379,6 +379,16 @@ function Errors.Split()
   return thisSession, earlier
 end
 
+-- Empties the log of every error from before this session and keeps this session's (a dev build's start-up: a
+-- fresh launch shows only what it hit, load-time errors included)
+function Errors.ClearEarlier()
+  local log = Log()
+  if not log then return end
+  for index = #log, 1, -1 do
+    if not seen[log[index].key] then table.remove(log, index) end
+  end
+end
+
 function Errors.Clear()
   local log = Log()
   if log then for index = #log, 1, -1 do log[index] = nil end end

@@ -539,6 +539,7 @@ function S:OnEnable()
   CreateProfilesPage()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
+  S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...) S.DevStart(...) end, "starting a dev build in dev mode")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
   if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end
 end
