@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The tooltip's Suggest line now covers every item you keep: `Suggest: DNS`, or `Suggest: DNS > Equipment`, `> Keys` or `> Quest` when that's the reason. The old `DNS = Do Not Sell`, `Equipment = ...`, `Quest item = ...` and `Key = ...` lines are gone, and so is Keep in an item's Properties.
 - Grey (junk) items now always say Vendor in the tooltip, your bags and RT Mail, even without price data. Do Not Sell and Equipment still keep them. Junk, quest items and keys each have an on/off switch on the RT Item Flags page.
 
 ## 2026-12-07

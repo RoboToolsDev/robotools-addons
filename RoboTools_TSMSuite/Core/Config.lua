@@ -50,15 +50,9 @@ Config.DNS_TIP = "Do Not Sell"
 
 -- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
 Config.EQUIPMENT_NAME = "Equipment"
-Config.EQUIPMENT_TIP = "In an equipment set, or marked Equipment"
 
--- What the tooltip says for each reason an item is kept (Core.Suggest's `why`): the line's name and its text
-Config.KEEP_REASON_TEXT = {
-  dns = { name = Config.DNS_NAME, text = Config.DNS_TIP },
-  equipment = { name = Config.EQUIPMENT_NAME, text = Config.EQUIPMENT_TIP },
-  quest = { name = "Quest item", text = "Kept: never sold or mailed" },
-  key = { name = "Key", text = "Kept: never sold or mailed" },
-}
+-- A kept item is DNS = 1 and says its subtype (Core.Suggest's `sub`, ADR 0016): "Suggest: DNS > Equipment" ...
+Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
 
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
 -- the gear, title = the tooltip's title.

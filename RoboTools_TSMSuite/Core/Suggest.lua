@@ -95,6 +95,14 @@ end
 -- What a junk item's flags say: Vendor and nothing else (so RT Mail never sends a grey item to an AH or DE alt)
 local JUNK_SAYS = { vendor = true }
 
+-- What a kept item's Suggest says after "Suggest: " (ADR 0016): DNS, then its subtype if it has one
+---@param sub string|nil Suggest.For's `sub`
+---@return string
+function Suggest.KeptText(sub)
+  local name = Core.Config.DNS_SUBTYPES[sub or ""]
+  return Core.Config.DNS_NAME .. (name and (" > " .. name) or "")
+end
+
 -- The Suggest for one item. item = { itemString, itemID (optional), isBound, inSet = true when it's part of an
 -- equipment set, isQuest, isKey (read from the game: Core.Item.IsQuestItem / IsKey), quality (optional: the bag
 -- slot's, else the game's item info is asked), fresh = true to ask TSM now instead of using what's kept (one item
@@ -102,11 +110,12 @@ local JUNK_SAYS = { vendor = true }
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
 -- Suggest.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, WHY_JUNK for a grey item, else the flag's key
 -- ("vendor" / "de" / "ah"), isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason),
--- isJunk, says = { ah, de, vendor } (what the flags say after the core's rule, whether it's kept or not; a junk
--- item that isn't kept says Vendor only), flagged = what the flag sources say }.
+-- isJunk, sub (a kept item's DNS subtype, ADR 0016: "equipment", else "key", else "quest", or nil for plain DNS;
+-- nil when it isn't kept), says = { ah, de, vendor } (what the flags say after the core's rule, whether it's kept or
+-- not; a junk item that isn't kept says Vendor only), flagged = what the flag sources say }.
 -- The tables are shared: read them, don't change them.
 ---@param item table
----@return {kind: string?, why: string?, isKept: boolean, isDNS: boolean, isJunk: boolean, says: table, flagged: table}
+---@return table the fields are listed above
 function Suggest.For(item)
   local itemString, isBound = item.itemString, item.isBound and true or false
   local flags = FlagsFor(itemString, item.itemID, isBound, item.fresh)
@@ -136,6 +145,8 @@ function Suggest.For(item)
       end
     end
   end
-  return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, says = says,
+  -- A kept item is DNS = 1 and names its subtype, in the order Equipment, Keys, Quest (ADR 0016); none = plain DNS
+  local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")) or nil
+  return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, sub = sub, says = says,
     flagged = flags.flagged }
 end

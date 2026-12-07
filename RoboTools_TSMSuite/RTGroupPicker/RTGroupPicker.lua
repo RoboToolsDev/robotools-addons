@@ -320,9 +320,7 @@ end
 function M.ItemProperties(itemString)
   local record = Core.FileSystem.Stat(itemString)
   local answer = record.suggest or {}
-  local why = ({ dns = Core.Config.DNS_NAME, equipment = Core.Config.EQUIPMENT_NAME, quest = "Quest",
-    key = "Key" })[answer.why or ""]
-  local suggest = answer.kind == "keep" and ("Keep" .. (why and (" (" .. why .. ")") or ""))
+  local suggest = answer.isKept and Core.Suggest.KeptText(answer.sub)
     or Core.Config.SUGGESTIONS[answer.kind or ""] or Core.Config.NO_SUGGESTION
   local lines = {
     "Name: " .. (record.info.name or itemString),
