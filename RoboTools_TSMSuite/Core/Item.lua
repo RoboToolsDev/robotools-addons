@@ -387,6 +387,18 @@ function Item.IsKey(bag, classID)
 end
 
 local QUALITY_POOR = 0 -- Enum.ItemQuality.Poor: a grey item
+-- The equip slots that mean "can't be worn": the game gives "" or this one for a potion or an herb
+local NO_EQUIP_SLOT = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true }
+
+-- Whether an item can be worn: it has an equip slot (weapon, armor, ring, trinket, a bag...). An item the game hasn't
+-- described yet counts as wearable (no refusing on a guess).
+---@param itemString string|nil
+---@return boolean
+function Item.IsWearable(itemString)
+  local info = Item.Info(itemString)
+  if not info or info.equipLoc == nil then return true end
+  return not NO_EQUIP_SLOT[info.equipLoc]
+end
 
 -- Whether an item is junk (rtjunk, ADR 0005): quality Poor (grey) only. quality = what the bag slot already says,
 -- when the caller has it (a scan; -1 or nil = not known); else the game's item info (nil while the game hasn't

@@ -185,6 +185,16 @@ function S.ResumeSetup()
   if S.db.global.setupDone == false then OpenOptions() end
 end
 
+-- The settings window is open, whichever way it got there (/rts opt, the minimap button, the welcome's Set up): the
+-- welcome has done its job (it's only the door in), so it's answered and never comes back at login or after a reload
+function S.WelcomeAnswered()
+  local saved = S.db and S.db.global
+  if not saved or saved.welcomed then return end
+  saved.welcomed = true
+  UI.HideConfirm("ROBOTOOLS_WELCOME")
+end
+Options.OnWindowOpened(S.WelcomeAnswered)
+
 function S.Welcome()
   if S.db.global.welcomed then return end
   if InCombatLockdown() then

@@ -125,17 +125,25 @@ function M.DropText()
   if not setup or not M.Check() then return "" end
   local lines = {}
   for _, entry in ipairs(Core.GroupRefs.Missing(M.GroupPathsAfter(setup, M.TargetProfile()))) do
-    lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label,
-      Names(entry.names))
+    -- (the DNS group isn't made by Apply: RoboTools offers it at the first auction post, ADR 0017, so it isn't "lost")
+    local names = {}
+    for _, name in ipairs(entry.names) do
+      if name:lower() ~= Core.Config.DNS_GROUP:lower() then names[#names + 1] = name end
+    end
+    if #names > 0 then
+      lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label, Names(names))
+    end
   end
   return #lines > 0 and ("\n\n" .. table.concat(lines, "\n")) or ""
 end
 
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
-local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with the guide's groups and operations, and moves " ..
-  "every character to it. The profile you're on now isn't changed: pick it again under TSM profile on this " ..
-  "page to go back.\n\nCustom sources and TSM settings are shared by every profile: the matching ones are " ..
-  "overwritten, after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
+local PREFERRED_ASK = ("This makes a new TSM profile named \"%s\" with RoboTools' pricing and posting rules, " ..
+  "and switches every character to it. It starts with no groups: RoboTools offers to set up your DNS group the " ..
+  "first time you open the auction house. The profile you're on now stays as it is: pick it again under TSM " ..
+  "profile on this page to go back.\n\nCustom sources and TSM settings with the same names are replaced (every " ..
+  "profile shares them), after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
+
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
 local function CreatePopups()

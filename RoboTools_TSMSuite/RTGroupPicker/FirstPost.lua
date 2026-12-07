@@ -13,12 +13,12 @@ local OFFER_NAME = "ROBOTOOLS_RTGROUPPICKER_DNS_OFFER"
 ---@param counts table Core.DNSGroup.Candidates().counts
 ---@return string
 local function OfferText(counts)
-  local groups = counts.groups == 1 and "1 of your groups" or ("%d of your groups"):format(counts.groups)
+  local groups = counts.groups == 1 and "1 group" or ("%d groups"):format(counts.groups)
   local items = counts.items == 1 and "1 item" or ("%d items"):format(counts.items)
-  return ("Before you post: RoboTools can keep what it says not to sell out of TSM's reach. It makes a %s group " ..
-    "(with Equipment, Quest and Keys inside) that has no TSM operations, and moves %s and %s that have no operation " ..
-    "into it. Groups with operations stay where they are. A backup is taken first, then your UI reloads."):format(
-    Core.Config.DNS_GROUP, items, groups)
+  return ("RoboTools will set up a %s group (with Equipment, Quest and Keys inside it) and move %s and %s of yours " ..
+    "that have no operations into it. TSM won't post anything in the %s group. After this, your groups here and in " ..
+    "TSM stay in sync. A backup is taken first, then your UI reloads."):format(
+    Core.Config.DNS_GROUP, items, groups, Core.Config.DNS_GROUP)
 end
 
 -- Shows the offer
@@ -33,5 +33,5 @@ UI.Confirm(OFFER_NAME, "%s", function()
     M.isReloading = true
     UI.Reload()
   end
-end, { accept = "Build it and reload", cancel = "No thanks", module = M, context = "building the DNS group",
+end, { accept = "Set it up and reload", cancel = "No thanks", module = M, context = "building the DNS group",
   onCancel = function() M.DeclineDNSGroup() end, dim = false })

@@ -28,8 +28,7 @@ function M.AddToEquipment(itemString, link)
     M:Print(("%s is on the %s list already."):format(name, Config.EQUIPMENT_NAME))
     return false
   end
-  local info = Core.Item.Info(itemString)
-  if info and info.equipLoc == "" then
+  if not Core.Item.IsWearable(itemString) then
     M:Print(("%s can't be worn, so it isn't %s. To keep it, put it in a Do Not Sell group."):format(
       name, Config.EQUIPMENT_NAME))
     return false
