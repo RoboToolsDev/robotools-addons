@@ -9,14 +9,20 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, "Your folders beside your bags, like a file browser.", nil, -8)
+  local anchor = page:Text(page.title, "Your TSM groups beside your bags, like a file browser.", nil, -8)
   anchor = page:Header(anchor, "How to use it")
   local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
-  local howToUse = page:Text(anchor, "- " .. GOLD .. "Drag|r an item from your bags onto a folder to move it.\n" ..
-    "- " .. GOLD .. "Drag|r a folder onto another to move it inside.\n" ..
-    "- " .. GOLD .. "Right-click|r a folder: New folder, Rename, Delete, Do Not Sell. Right-click the empty " ..
-    "room under the folders for a new one at the top.\n" ..
-    "- A folder is an RT folder (RoboTools only) or a TSM group (marked TSM: its changes wait for Confirm & Reload).")
+  local howToUse = page:Text(anchor,
+    "- Click " .. GOLD .. "Groups|r on your bags to open it. The items you own show inside their groups.\n" ..
+    "- " .. GOLD .. "Drag|r an item from your bags onto a group, or an item or group onto another group, " ..
+    "to move it.\n" ..
+    "- " .. GOLD .. "Right-click|r a group: New subgroup, Rename, Delete, Do Not Sell, Show or Hide in bags, " ..
+    "Properties. Right-click an item: Equipment, Take out of group, Properties. Right-click the empty room " ..
+    "for a new group.\n" ..
+    "- Every change waits for " .. GOLD .. "Confirm & Reload|r. The small arrow is gray while a change " ..
+    "waits. Closing your bags cancels what is waiting.\n" ..
+    "- " .. GOLD .. "Do Not Sell|r on a group keeps everything in it. An item you can't sell or move is " ..
+    "always Do Not Sell.")
   anchor = page:Text(howToUse, "Reload before renaming or deleting groups in /tsm.", "header", -10)
   page:Register()
 end
