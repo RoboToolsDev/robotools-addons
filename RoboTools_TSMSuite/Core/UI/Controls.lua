@@ -46,7 +46,8 @@ local MENU_EDGE = 4 -- a dropdown menu's edge to its rows
 UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- (the right-click menu, UI/Menu.lua, uses both)
 local MENU_SCROLL_ROOM = 10 -- a scrolling list's rows stop this far short of its right edge, for the thin bar
 
--- opts.items as { { key, label }, ... }: a plain name is its own key
+-- opts.items as { { key, label }, ... }: a plain name is its own key; { heading = "text" } is a label row that
+-- can't be picked (multi-select lists use it to group their choices)
 ---@param opts table a UI.Dropdown's opts
 ---@return table[] entries
 local function DropdownEntries(opts)
@@ -55,7 +56,7 @@ local function DropdownEntries(opts)
   local entries = {}
   for index, item in ipairs(given or {}) do
     if type(item) == "table" then
-      entries[index] = { key = item.key, label = item.label }
+      entries[index] = { key = item.key, label = item.label, heading = item.heading }
     else
       entries[index] = { key = item, label = item }
     end
@@ -108,7 +109,10 @@ function UI.Dropdown(parent, opts)
     UI.SetIcon(row.check, "check", "accent")
     row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
     row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-    row:SetScript("OnClick", function(self) dropdown:Pick(self.key) end)
+    row:SetScript("OnClick", function(self)
+      if self.isHeading then return end
+      dropdown:Pick(self.key)
+    end)
     menu.rows[index] = row
     return row
   end
@@ -133,9 +137,20 @@ function UI.Dropdown(parent, opts)
     content:SetWidth(width - 2 * MENU_EDGE - room)
     for index, entry in ipairs(entries) do
       local row = Row(index)
-      row.key = entry.key
-      row.text:SetText(entry.label)
-      row.check:SetShown(opts.get ~= nil and entry.key == current)
+      row.key, row.isHeading = entry.key, entry.heading ~= nil
+      row.text:SetText(entry.heading or entry.label)
+      if row.isHeading then
+        Theme.Text(row.text, "header") -- (a heading: gold, not a choice)
+        row.check:Hide()
+      else
+        Theme.Text(row.text, "text")
+        if opts.multi then
+          row.check:SetShown(Core.SafeCall(opts.module, opts.context or "reading a list's choices", opts.isOn,
+            entry.key) and true or false)
+        else
+          row.check:SetShown(opts.get ~= nil and entry.key == current)
+        end
+      end
       row:Show()
     end
     for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
@@ -146,7 +161,12 @@ function UI.Dropdown(parent, opts)
   function dropdown:Refresh()
     local entries, current = DropdownEntries(opts), Current()
     local shown = opts.placeholder or ""
-    if opts.get then
+    if opts.multi then
+      -- (a multi-select box says what's picked: opts.summary() -> text, else the placeholder)
+      local summary = opts.summary and Core.SafeCall(opts.module, opts.context or "reading a list's choices",
+        opts.summary)
+      if type(summary) == "string" and summary ~= "" then shown = summary end
+    elseif opts.get then
       for _, entry in ipairs(entries) do
         if entry.key == current then shown = entry.label end
       end
@@ -156,6 +176,16 @@ function UI.Dropdown(parent, opts)
     if menu:IsShown() then Populate() end
   end
   function dropdown:Pick(key)
+    if opts.multi then
+      -- (opts.multi: each pick is ticked or unticked, opts.isOn(key) says which and opts.set(key, on) saves it; the
+      -- list stays open so several can be picked in a row)
+      local context = opts.context or "reading a list's choices"
+      local on = Core.SafeCall(opts.module, context, opts.isOn, key) and true or false
+      Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key, not on)
+      self:Refresh()
+      if menu:IsShown() then Populate() end
+      return
+    end
     menu:Hide()
     Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key)
     self:Refresh()
