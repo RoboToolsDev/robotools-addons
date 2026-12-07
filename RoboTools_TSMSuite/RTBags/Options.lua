@@ -7,6 +7,7 @@ local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
+local SECTION_INDENT = 18 -- how far a section's checkbox sits in under its parent (DNS, Suggest)
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
@@ -94,14 +95,24 @@ function M.CreateOptions()
   -- own eyes in the Groups sidebar.
   anchor = page:Header(anchor, "Sections")
   page.sectionChecks = {}
+  -- The list nests like the boxes (DNS: Equipment, Quest, Keys; Suggest: Vendor, Disenchant, AH): a child row is
+  -- indented, and a parent turns its children on or off with it, so every box is redrawn after a click
+  local indent = 0
   for _, row in ipairs(M.SECTION_LIST.rows()) do
     if row.key then
       local key = row.key
-      anchor = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
+      local rowIndent = row.indent and SECTION_INDENT or 0
+      local holder = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
         function(on)
           M.SECTION_LIST.set(key, on)
         end,
-        nil, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
+        function() page:Reload() end, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
+      if rowIndent ~= indent then
+        holder:ClearAllPoints()
+        holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", rowIndent - indent, -4)
+        indent = rowIndent
+      end
+      anchor = holder
       page.sectionChecks[key] = anchor.check
     end
   end

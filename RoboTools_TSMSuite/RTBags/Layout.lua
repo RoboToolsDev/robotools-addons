@@ -94,12 +94,24 @@ end
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
 -- Folded, either one is just a header with its item count. openAll = every one drawn open, whatever is folded
 -- (how tall the window would be with everything showing: View:Refresh sizes the window with it).
+-- The squares of Full Inventory: every slot, except the grey items while Show Junk is off (they show nowhere)
+function View:AllKeys()
+  local junk = M.sectionByKey.junk
+  if not (junk and junk.off) then return self.allOrder end
+  local keys = {}
+  for _, key in ipairs(self.allOrder) do
+    local item = self.scan.byKey[key]
+    if not (item and item.section == "junk") then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
 function View:Blocks(order, openAll)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
     local folded = not openAll and M.IsCollapsed(unit.key, self.key)
     if unit.all then
-      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self.allOrder, area = "all", unit = unit,
+      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
         folded = folded }
     else
       local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)

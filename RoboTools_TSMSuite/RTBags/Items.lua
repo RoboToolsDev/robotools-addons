@@ -57,6 +57,7 @@ end
 
 local function Matches(section, item)
   if section.dnsFlag then return Core.FileSystem.IsDNS(item.itemString, item.isBound) end
+  if section.junk then return SuggestOf(item).isJunk == true end
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end
@@ -143,8 +144,8 @@ function M.SectionsChanged() end
 -- The flag sources a section needs that TSM doesn't have: { "rtauction", ... }
 function M.MissingSources()
   local missing = {}
-  for _, section in ipairs(M.AllSections()) do -- (not the ones turned off)
-    if section.flag then
+  for _, section in ipairs(M.AllSections()) do
+    if section.flag and not section.off then -- (a section turned off needs no source)
       local source = TSM.FlagSource(section.flag)
       if not TSM.IsPriceValid(source) then missing[#missing + 1] = source end
     end

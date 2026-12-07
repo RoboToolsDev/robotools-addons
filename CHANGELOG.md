@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- RT Bags boxes now follow your group tree: DNS holds Equipment, Quest and Keys inside it, Suggest holds Vendor, Disenchant and AH, grey items get a Junk box (untick Show Junk to hide them from the bags), and the settings list nests the same way. Turning a part off hides its items instead of dropping them into another box. Grey items never show in RT Mail or the Group Picker.
 - A group of yours with no TSM operations now counts as Do Not Sell until you give it one (nothing is changed in TSM). The Preferred settings no longer make a DNS group; the DNS offer below makes it.
 - The first time you open the auction house with TSM's window, RoboTools offers to build a DNS group (DNS > Equipment, Quest, Keys) with no TSM operations, and moves your kept items and your groups with no operations into it, so TSM can't post them. Marking an item Equipment then moves it into DNS > Equipment, and only items you can wear can be marked.
 - The tooltip's Suggest line now covers every item you keep: `Suggest: DNS`, or `Suggest: DNS > Equipment`, `> Keys` or `> Quest` when that's the reason. The old `DNS = Do Not Sell`, `Equipment = ...`, `Quest item = ...` and `Key = ...` lines are gone, and so is Keep in an item's Properties.
