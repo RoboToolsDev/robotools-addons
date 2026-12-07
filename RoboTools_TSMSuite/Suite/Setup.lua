@@ -143,11 +143,17 @@ Options.SetGate(CurrentSetupStep)
 -- /rts setup (the old "runsetup" still works): go through the setup again; anyone can, it's how a player gets
 -- back to it. Until the next reload, steps are asked with replay = true (step 1 shows even when it was applied,
 -- as long as there is something left to apply). A finished setup asks first (the "rerun" step above).
+-- A setup that isn't finished (a new install that never answered, or one left half way) starts at the Welcome page
+-- again, like a first login (Robot, UAT 1x); Set up goes on to the steps.
 local function RunSetupAgain()
   local saved = S.db.global
   S.askToRerun = saved.setupDone == true
   saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
-  OpenOptions()
+  if S.askToRerun then
+    OpenOptions()
+  else
+    UI.ShowConfirm("ROBOTOOLS_WELCOME")
+  end
 end
 S.AddCommand("setup", S, "run the first-run setup again (its first step can re-apply the Preferred settings, " ..
   "backup first)", RunSetupAgain)
@@ -159,12 +165,17 @@ function S.MarkSetup()
   if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
 end
 
--- A new install's first login: one popup offering to set things up (never again, whatever they pick); Set up
--- opens our own settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end
--- (no popup in the middle of a fight).
+-- A new install's first login: one popup offering to set things up. It comes back at every login (a /reload from
+-- /rts dev on, a crash) until it's answered, Set up or Later, and then never at login again. Set up opens our own
+-- settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (no popup in the
+-- middle of a fight).
 UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
-  "quick questions, then you're done.", OpenOptions,
-  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false })
+  "quick questions, then you're done.", function()
+    S.db.global.welcomed = true
+    OpenOptions()
+  end,
+  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false,
+    onCancel = function() S.db.global.welcomed = true end })
 
 -- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
 -- in combat)
@@ -181,6 +192,5 @@ function S.Welcome()
     return
   end
   S:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  S.db.global.welcomed = true
-  UI.ShowConfirm("ROBOTOOLS_WELCOME")
+  UI.ShowConfirm("ROBOTOOLS_WELCOME") -- ("welcomed" is saved when it's answered, not when it shows)
 end
