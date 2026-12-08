@@ -92,7 +92,9 @@ end
 -- Whether one pick claims an item, from the item's record (Core.FileSystem.Stat)
 local function PickMatches(pick, record)
   if type(pick.group) == "string" then
-    return record.folder ~= nil and Core.FileSystem.IsUnder(record.folder:lower(), pick.group:lower())
+    -- (by plain path: a group numbered in TSM, ADR 0020, is still the group the player picked)
+    return record.folder ~= nil
+      and Core.FileSystem.IsUnder(Core.Order.PlainPath(record.folder):lower(), Core.Order.PlainPath(pick.group):lower())
   end
   return pick.flag ~= nil and record.suggest.says[pick.flag] == true
 end
