@@ -218,6 +218,7 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     hasEditBox = opts.editBox or nil, window = opts.window, atTop = opts.atTop, dim = opts.dim,
     title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
+    clickOnly = opts.clickOnly, -- (Esc doesn't answer it: a no that undoes and reloads takes a click, ADR 0023)
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -299,7 +300,7 @@ local function CreatePopup(name, definition)
   popup:SetScript("OnKeyDown", function(self, key)
     if key == "ESCAPE" then
       self:SetPropagateKeyboardInput(false)
-      Answer(self, false)
+      if not (self.definition and self.definition.clickOnly) then Answer(self, false) end
     else
       self:SetPropagateKeyboardInput(true)
     end
@@ -324,6 +325,8 @@ local function Show(name, textArg1, textArg2, data)
   Theme.Refresh() -- picks up a theme switched in TSM since the last time
   Release(popup) -- (shown again while it was up: the dim is taken again below)
   popup.definition, popup.data = definition, data
+  popup.accept:SetText(definition.button1)
+  popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
   if popup.editBox then popup.editBox:SetText("") end
   Fit(popup, definition)
@@ -348,6 +351,17 @@ end
 function UI.ShowConfirm(name, textArg1, textArg2, data)
   local definition = confirms[name]
   Core.SafeCall(definition and definition.module, "opening a popup on its window", Show, name, textArg1, textArg2, data)
+end
+
+-- Changes a confirm popup's button labels for its next showing (a no that means something else this time)
+---@param name string
+---@param accept string|nil
+---@param cancel string|nil
+function UI.SetConfirmLabels(name, accept, cancel)
+  local definition = confirms[name]
+  if not definition then return end
+  definition.button1 = accept or definition.button1
+  definition.button2 = cancel or definition.button2
 end
 
 -- Takes a confirm popup down (its question no longer applies), if it's up

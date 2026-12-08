@@ -57,6 +57,16 @@ function TSM.SetBackupMaker(fn)
   backupMaker = fn
 end
 
+-- Backs up the player's TSM setup now, with the same maker (Cancel and Undo, ADR 0023): true, or false + why not
+---@return boolean made, string|nil why
+function TSM.BackUp()
+  if not backupMaker then return false, "RoboTools can't back up your TSM setup right now." end
+  if not Core.SafeCall("TSM groups", "backing up your TSM setup", backupMaker) then
+    return false, "Couldn't back up your TSM setup."
+  end
+  return true
+end
+
 -- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
 ---@param fn fun()
 function TSM.OnWaitingChanged(fn)
