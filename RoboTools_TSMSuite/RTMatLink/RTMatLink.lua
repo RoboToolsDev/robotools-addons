@@ -76,10 +76,16 @@ function M.CraftIcon(craft)
   if spellID and GetSpellTexture then return GetSpellTexture(spellID) end
 end
 
--- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false)
+-- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false). TSM takes one
+-- callback per name, so every watcher shares the one.
+local craftingWatchers = {}
 function M.WatchCraftingWindow(fn)
+  craftingWatchers[#craftingWatchers + 1] = fn
+  if #craftingWatchers > 1 then return end
   local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:RTMatLink",
-    Core.Guard(M, "opening or closing with TSM's Crafting window", fn))
+    Core.Guard(M, "opening or closing with TSM's Crafting window", function(shown, frame)
+      for _, watcher in ipairs(craftingWatchers) do watcher(shown, frame) end
+    end))
   if not ok then M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
 end
 
@@ -213,22 +219,16 @@ function M.ResetPending()
   pendingParts, pendingKey, pendingIndex = nil, nil, 0
 end
 
--- The next part of a craft's message goes into the chat box. Queued amount and 1x (single) keep separate
--- parts, so they never mix. Returns the window's status line, and true when it's a problem.
-function M.LinkFor(recipe, single)
-  local craft = FindQueued(recipe)
-  if not craft then
-    M.ResetPending()
-    return "That's no longer in the queue.", true
-  end
-
-  local key = recipe .. (single and ":1x" or ":queued")
+-- The next part of a craft's message goes into the chat box. key keeps each craft and mode's parts apart (queued
+-- amount and 1x never mix); again = what to do for the next part ("Click", "Shift-click"). Returns the status
+-- line, true when it's a problem, and how many parts the message has.
+local function NextPart(craft, single, key, again)
   if pendingKey ~= key or not pendingParts or pendingIndex >= #pendingParts then
     local parts, why = M.BuildMessage(craft, single)
     if not parts then
       M.ResetPending()
-      return why == "loading" and "Loading item info from the server. Click again in a second."
-        or "No materials found."
+      return why == "loading" and ("Loading item info from the server. " .. again .. " again in a second.")
+        or "No materials found.", true, 0
     end
     pendingParts, pendingKey, pendingIndex = parts, key, 0
   end
@@ -237,11 +237,78 @@ function M.LinkFor(recipe, single)
   PutInChatBox(pendingParts[pendingIndex])
   local total, amount = #pendingParts, single and "1x" or ("x" .. craft.quantity)
   local done = "In the chat box (" .. amount .. ")"
-  if total == 1 then return done .. "." end
+  if total == 1 then return done .. ".", false, total end
   if pendingIndex < total then
-    return ("Part %d of %d: %s. Click again for part %d."):format(pendingIndex, total, done, pendingIndex + 1)
+    return ("Part %d of %d: %s. %s again for part %d."):format(pendingIndex, total, done, again, pendingIndex + 1),
+      false, total
   end
-  return ("Last part (%d of %d): %s."):format(pendingIndex, total, done)
+  return ("Last part (%d of %d): %s."):format(pendingIndex, total, done), false, total
+end
+
+-- The side window's click: the next part of a queued craft's message (single = 1x). Returns the window's status
+-- line, and true when it's a problem.
+function M.LinkFor(recipe, single)
+  local craft = FindQueued(recipe)
+  if not craft then
+    M.ResetPending()
+    return "That's no longer in the queue.", true
+  end
+  local status, isProblem = NextPart(craft, single, recipe .. (single and ":1x" or ":queued"), "Click")
+  return status, isProblem
+end
+
+-- ============================================================================
+-- Shift-click on a craft line (Click.lua): the chat box is the preview, so only a problem or a split message
+-- gets a chat line
+-- ============================================================================
+
+-- Whether Shift-click on a recipe links its mats (on unless turned off) instead of the recipe itself
+function M.LinkMatsOn()
+  return M.db.global.linkMats ~= false
+end
+
+-- The queued craft for a recipe's spell ID (TSM's recipe string can carry more after the ID), or nil
+local function FindQueuedSpell(spellID)
+  for _, craft in ipairs(TSM.Queue()) do
+    if RecipeSpellID(craft.recipe) == spellID then return craft end
+  end
+end
+
+-- The item a recipe makes, as an item string, or nil (enchants make none)
+local function RecipeItem(spellID)
+  local GetOutput = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
+  local output = GetOutput and GetOutput(spellID)
+  local itemID = type(output) == "table" and output.itemID
+  return itemID and ("i:" .. itemID) or nil
+end
+
+local function SayPart(status, isProblem, total)
+  if isProblem or total > 1 then M:Print(status) end
+end
+
+-- Shift-click on a queue line: the next part of the mats for the queued amount
+function M.LinkQueued(recipe)
+  local craft = FindQueued(recipe)
+  if not craft then
+    M.ResetPending()
+    M:Print("That's no longer in the queue.")
+    return
+  end
+  SayPart(NextPart(craft, false, recipe .. ":queued", "Shift-click"))
+end
+
+-- Shift-click on a recipe line (TSM's Crafting window or the game's profession window): the next part of the
+-- mats for one craft
+function M.LinkRecipe(spellID)
+  local queued = FindQueuedSpell(spellID)
+  local craft = queued or { recipe = "r:" .. spellID, item = RecipeItem(spellID), quantity = 1 }
+  SayPart(NextPart(craft, true, craft.recipe .. ":1x", "Shift-click"))
+end
+
+-- The line of TSM's crafting queue under the mouse and its queued craft, or nil (Core.TSM.QueueRowAt; describe =
+-- also what it looked at, for the probe)
+function M.QueueRowAt(describe)
+  return TSM.QueueRowAt(describe)
 end
 
 -- ============================================================================
@@ -261,8 +328,9 @@ end)
 -- Start up
 -- ============================================================================
 
--- Its page (Options.lua) and the side window (Window.lua)
+-- Its page (Options.lua), the side window (Window.lua) and Shift-click on craft lines (Click.lua)
 function M:OnEnable()
   M.CreateOptions()
   M.EnableWindow()
+  M.EnableClicks()
 end

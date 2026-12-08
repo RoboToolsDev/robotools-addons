@@ -21,5 +21,19 @@ function M.CreateOptions()
   page:TipOver(howTo, "RT Mat Link", "Hover a craft to preview. Long lists split into parts: click again for each. " ..
     "Nothing is sent until you press Enter.")
 
+  anchor = page:Header(howTo, "Shift-click")
+  anchor = page:Text(anchor,
+    "- " .. GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.\n" ..
+    "- " .. GOLD .. "Shift-click|r a recipe, in TSM's Crafting window or the game's: mats for one craft.")
+  anchor = page:CheckRow(anchor, "Shift-click links mats instead of the recipe",
+    function() return M.LinkMatsOn() end,
+    function(on) -- on = nothing saved
+      if on then M.db.global.linkMats = nil else M.db.global.linkMats = false end
+    end,
+    function() end,
+    "Off: Shift-click on a recipe links the recipe, like the game does. A queue line always links its mats.",
+    "global.linkMats (nothing saved = on)")
+  page.linkMatsCheck = anchor.check
+
   page:Register()
 end

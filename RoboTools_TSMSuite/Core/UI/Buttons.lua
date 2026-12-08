@@ -1,5 +1,6 @@
 -- RoboToolsCore, front end: the button widgets built on UI.Button: the icon button (TSM's icons and drawn ones),
--- the settings buttons, the close X and the small + / - glyph button (UI widgets, part of UI.lua).
+-- the settings buttons, the close X, the small + / - glyph button and the see-through click catcher (UI widgets,
+-- part of UI.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -194,4 +195,38 @@ function UI.GlyphButton(parent, size, tipText, module)
     return { { "Glyph", tostring(button.glyph:GetText() or "") } }
   end, function() return tipText and tipText(button) or button.glyph:GetText() end)
   return button
+end
+
+-- A see-through button that takes a click meant for someone else's frame (RT Mat Link: a TSM queue line, whose
+-- own click would start the craft). Nothing shows: it only takes the mouse. catcher:Cover(frame) puts it on top of
+-- that frame, catcher:Hide() takes it away. catcher:Watch(true) runs place(catcher) every frame until
+-- catcher:Watch(false), so place can follow the mouse; onClick(catcher, mouseButton) runs on a click. Both go
+-- through the error capture (module = M, context = what a click does).
+---@param module RoboTools.Module
+---@param context string
+---@param onClick fun(catcher: Button, mouseButton: string)
+---@param place fun(catcher: Button)
+---@return Button
+function UI.ClickCatcher(module, context, onClick, place)
+  local catcher = CreateFrame("Button", nil, UIParent)
+  catcher:Hide()
+  catcher:SetFrameStrata("FULLSCREEN_DIALOG")
+  catcher:EnableMouse(true)
+  catcher:RegisterForClicks("AnyUp")
+  catcher:SetScript("OnClick", Core.Guard(module, context, onClick))
+  local driver = CreateFrame("Frame", nil, UIParent) -- shown = watching
+  catcher.driver = driver
+  driver:Hide()
+  UI.Throttle(driver, 0, function() place(catcher) end, module, "following the mouse for " .. context)
+  function catcher:Cover(frame)
+    self:ClearAllPoints()
+    self:SetAllPoints(frame)
+    self:Show()
+  end
+  function catcher:Watch(on)
+    driver:SetShown(on)
+    if not on then self:Hide() end
+  end
+  UI.AddDevInfo(catcher, "click catcher", module, nil, "Shift-click catcher")
+  return catcher
 end

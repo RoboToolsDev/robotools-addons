@@ -22,6 +22,7 @@ Core\TSM\Moves.lua
 Core\TSM\MovesWrite.lua
 Core\TSM\Inventory.lua
 Core\TSM\Operations.lua
+Core\TSM\CraftingWindow.lua
 Core\Item.lua
 Core\GroupRefs.lua
 Core\FlagList.lua
@@ -67,6 +68,7 @@ RTMail\Panel.lua
 RTMail\Options.lua
 RTMatLink\RTMatLink.lua
 RTMatLink\Window.lua
+RTMatLink\Click.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
 RTTooltip\Tooltip.lua
