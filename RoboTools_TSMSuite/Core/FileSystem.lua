@@ -56,9 +56,10 @@ function FileSystem.OnChanged(fn)
 end
 
 local inferred = {} -- group path -> whether it has no TSM operation (InferredDNS); emptied when anything changes
+local dnsAnswers = {} -- group path -> the answer of FileSystem.IsDNSGroup; emptied with `inferred`
 
 local function Changed()
-  inferred = {}
+  inferred, dnsAnswers = {}, {}
   for _, fn in ipairs(listeners) do Core.SafeCall(FileSystem, "redrawing after your groups changed", fn) end
 end
 
@@ -173,9 +174,9 @@ function FileSystem.Tree(withFiles)
     for _, node in ipairs(nodes) do
       Decorate(node.children)
       node.ownDNS = FileSystem.FolderAttr(node.path, FileSystem.DNS_ATTR) ~= nil
-      node.inferredDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) == nil
-        and FileSystem.InferredDNS(node.path)
-      node.isDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) ~= nil or node.inferredDNS
+      local isDNS, _, inferredOnly = FileSystem.IsDNSGroup(node.path)
+      node.inferredDNS = isDNS and inferredOnly
+      node.isDNS = isDNS
       node.synced = FileSystem.IsSynced(node.path)
       node.itemCount = counts[node.path] or 0
       local list = files[node.path]
@@ -334,7 +335,54 @@ end
 
 -- Forgets what InferredDNS kept (TSM's operations may have changed)
 function FileSystem.ClearInferred()
-  inferred = {}
+  inferred, dnsAnswers = {}, {}
+end
+
+-- Whether a group has the Do Not Sell setting, its own or from a group above it, with TSM winning (ADR 0018):
+-- walking up from the group, the first group that sets operations of its own in TSM ends the walk with "no" (the
+-- player applied them there, for it and what's under it), the first group with the setting says yes. This is the
+-- answer every write into TSM reads (the groups whose operations come off). Returns isSet, from = the group that
+-- has the setting.
+---@param path string|nil
+---@return boolean isSet, string|nil from
+function FileSystem.DNSSetting(path)
+  if type(path) ~= "string" or path == "" then return false, nil end
+  local answer = dnsAnswers[path]
+  if not answer then
+    answer = { false, nil }
+    local store, walk = Store(), path
+    while walk ~= "" do
+      if TSM.GroupHasOwnOperations(walk) == true then break end
+      local attrs = store and store.attrs[walk]
+      if attrs and attrs[FileSystem.DNS_ATTR] ~= nil then
+        answer = { true, walk }
+        break
+      end
+      walk = FileSystem.Parent(walk)
+    end
+    dnsAnswers[path] = answer
+  end
+  return answer[1], answer[2]
+end
+
+-- Whether a group is Do Not Sell, and why: the setting (FileSystem.DNSSetting), else having no operation at all
+-- (inferred, ADR 0017; nothing is written to TSM for it). A group TSM gave operations of its own, or sits under one
+-- that has them, isn't inferred. Returns isDNS, from = the group that makes it DNS (itself when inferred),
+-- inferredOnly = true when no setting was involved.
+---@param path string|nil
+---@return boolean isDNS, string|nil from, boolean inferredOnly
+function FileSystem.IsDNSGroup(path)
+  local isSet, from = FileSystem.DNSSetting(path)
+  if isSet then return true, from, false end
+  if type(path) == "string" and path ~= "" and FileSystem.InferredDNS(path) then
+    local walk = path
+    while walk ~= "" do
+      if TSM.GroupHasOwnOperations(walk) == true then return false, nil, false end
+      walk = FileSystem.Parent(walk)
+    end
+    return true, path, true
+  end
+  return false, nil, false
 end
 
 -- ============================================================================
@@ -367,7 +415,7 @@ end
 
 -- Every write into TSM makes its operations match Do Not Sell, group by group: this is the answer it reads
 TSM.SetDNSCheck(function(path)
-  return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil
+  return (FileSystem.DNSSetting(path))
 end)
 
 -- An item's default Do Not Sell, Blizzard's answer before any group (ADR 0014): true when the game leaves it no
@@ -391,10 +439,8 @@ end
 ---@return boolean isDNS, string|nil from
 function FileSystem.DNSFrom(itemString, isBound)
   if FileSystem.DefaultDNS(itemString, isBound) then return true, FileSystem.DNS_BLIZZARD end
-  local folder = FileSystem.FolderOf(itemString)
-  local _, from = FileSystem.InheritedAttr(folder, FileSystem.DNS_ATTR)
-  if from == nil and FileSystem.InferredDNS(folder) then return true, folder end -- (no operation on its group)
-  return from ~= nil, from
+  local isDNS, from = FileSystem.IsDNSGroup(FileSystem.FolderOf(itemString))
+  return isDNS, from
 end
 
 -- Whether an item is Do Not Sell (FileSystem.DNSFrom without the why)

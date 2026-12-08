@@ -39,7 +39,7 @@ local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 -- group starts shown, as a box of its own. The category groups the first-post build makes are Do Not Sell.
 local function GroupIsKept(path)
   local FileSystem = Core.FileSystem
-  return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil or FileSystem.InferredDNS(path) == true
+  return (FileSystem.IsDNSGroup(path))
 end
 -- The built-in section a group with a job (Core.DNSGroup, ADR 0017) stands for: its eye and that section's checkbox on
 -- the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box

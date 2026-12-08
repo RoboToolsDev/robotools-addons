@@ -302,11 +302,11 @@ end
 ---@return string
 function M.GroupProperties(path, inBags)
   local FileSystem = Core.FileSystem
-  local dns, from = FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR)
+  local dns, from = FileSystem.DNSSetting(path)
   local lines = {
     "Name: " .. FileSystem.Name(path),
     "Path: " .. M.FormatPath(path),
-    "Do Not Sell: " .. DNSWords(dns ~= nil, from, path),
+    "Do Not Sell: " .. DNSWords(dns, from, path),
     "In bags: " .. (inBags or "RT Bags is off"),
     ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
     "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Confirm & Reload"),

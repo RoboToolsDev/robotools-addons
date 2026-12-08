@@ -13,7 +13,7 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean
 function M.IsDNSMove(key, move)
-  return type(move.to) == "string" and FileSystem.InheritedAttr(move.to, FileSystem.DNS_ATTR) ~= nil
+  return type(move.to) == "string" and FileSystem.DNSSetting(move.to)
 end
 
 -- Items whose move into a DNS group is still waiting for the reload: until then TSM still has them in their old

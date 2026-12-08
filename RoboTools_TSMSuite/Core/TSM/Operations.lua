@@ -24,6 +24,25 @@ function TSM.GroupHasOperations(path, profile)
   return false
 end
 
+-- Whether a group sets operations of its own, not the ones it takes from the group above (ADR 0018): some kind has
+-- override on and at least one operation. This is what a player applies in TSM, so it tells those apart from what
+-- Do Not Sell leaves behind (every kind override on, no operation). false when it has none; nil when TSM doesn't have
+-- the group yet or its data isn't there.
+---@param path string
+---@param profile string|nil
+---@return boolean|nil hasOwnOperations, string|nil why
+function TSM.GroupHasOwnOperations(path, profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return nil, why end
+  local operations = groups[path]
+  if type(operations) ~= "table" then return nil, "TSM doesn't have that group yet" end
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    local names = operations[kind]
+    if type(names) == "table" and names.override == true and #names > 0 then return true end
+  end
+  return false
+end
+
 -- Whether a group, or any group inside it, has an operation. false = nothing in that whole branch has any (the state
 -- Do Not Sell leaves a group in, ADR 0013), so it can sit inside a DNS group without losing anything. nil when TSM
 -- doesn't have the group.

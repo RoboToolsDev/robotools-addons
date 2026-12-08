@@ -446,14 +446,26 @@ function TSM.SyncGroupOperations(profile, isOff, stash)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
   local restored = {}
+  -- (ADR 0018: what the player applied in TSM wins. A kind with operations of its own is never taken off, and never
+  -- written over by what was kept before)
+  local function OwnKind(operations, kind)
+    local names = operations[kind]
+    return type(names) == "table" and names.override == true and #names > 0
+  end
   for path, operations in pairs(groups) do
     if type(path) == "string" and path ~= "" and type(operations) == "table" then
-      if isOff(path) then
+      local ownKind = false
+      for _, kind in ipairs(TSM.OPERATION_KINDS) do ownKind = ownKind or OwnKind(operations, kind) end
+      if isOff(path) and not ownKind then
         if stash[path] == nil then stash[path] = Core.Copy(operations) end
         for typeName in pairs(operations) do operations[typeName] = { override = true } end
         for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
       elseif stash[path] ~= nil then
-        groups[path] = Core.Copy(stash[path])
+        local kept = Core.Copy(stash[path])
+        for _, kind in ipairs(TSM.OPERATION_KINDS) do
+          if OwnKind(operations, kind) then kept[kind] = operations[kind] end
+        end
+        groups[path] = kept
         stash[path] = nil
         restored[#restored + 1] = path
       end
