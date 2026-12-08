@@ -541,6 +541,13 @@ local function AfterModules()
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
   S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
+  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the welcome and the TSM groups are behind. Only for
+  -- a profile RoboTools built its groups in: a player who never did has nothing of ours to put in order.
+  if Core.DNSGroup.State() ~= nil then
+    C_Timer.After(S.WELCOME_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
+      Core.Sync.Check("login")
+    end))
+  end
 end
 
 function S:OnEnable()
