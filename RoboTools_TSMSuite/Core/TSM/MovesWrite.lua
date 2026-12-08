@@ -7,7 +7,7 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Store, Changed, WaitingTotal = TSM.parts.Moves.Store, TSM.parts.Moves.Changed, TSM.parts.Moves.WaitingTotal
-local IsDNS = TSM.parts.Moves.IsDNS
+local IsDNS, WantsOperations = TSM.parts.Moves.IsDNS, TSM.parts.Moves.WantsOperations
 
 local cancelListeners = {} -- called with the cancelled group moves' path mapper (TSM.OnWaitingCancelled)
 local toVerify -- { moves = { [key] = move }, profile } from the last session, until VerifyMoves says what TSM kept
@@ -40,6 +40,7 @@ function TSM.WriteGroupChanges()
   local profile = store.profile or TSM.Profile()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
   local stash = store.dnsStash[profile]
+  store.dnsGiven[profile] = type(store.dnsGiven[profile]) == "table" and store.dnsGiven[profile] or {}
   local moves, written, wroteUndo, wroteDelete = store.groupMoves, {}, false, false
   local function WriteNewGroupsMadeAt(rev)
     local paths = {}
@@ -75,6 +76,9 @@ function TSM.WriteGroupChanges()
         local moved = {} -- (kept operations follow their group)
         for path, operations in pairs(stash) do moved[TSM.MovePath(path, move.from, move.to)] = operations end
         store.dnsStash[profile], stash = moved, moved
+        local givenMoved = {}
+        for path in pairs(store.dnsGiven[profile]) do givenMoved[TSM.MovePath(path, move.from, move.to)] = true end
+        store.dnsGiven[profile] = givenMoved
       else
         problems[#problems + 1] = ("Couldn't move the group %s: %s"):format(TSM.FormatGroup(move.from),
           tostring(why))
@@ -88,7 +92,7 @@ function TSM.WriteGroupChanges()
     store.lastProfile = profile
   end
   -- Last, every group's operations match Do Not Sell (the paths are final now, the ones Do Not Sell is saved under)
-  local ok, why = TSM.SyncGroupOperations(profile, IsDNS, stash)
+  local ok, why = TSM.SyncGroupOperations(profile, IsDNS, stash, WantsOperations, store.dnsGiven[profile])
   if not ok then
     problems[#problems + 1] = ("Couldn't match TSM's operations to Do Not Sell: %s"):format(tostring(why))
   end

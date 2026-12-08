@@ -288,7 +288,11 @@ function M.FileTree()
 end
 
 -- Do Not Sell in words, for Properties: whose setting it is (Blizzard's default, its own, or a group's above it)
-local function DNSWords(isDNS, from, ownPath)
+local function DNSWords(isDNS, from, ownPath, offFrom)
+  if offFrom then
+    return offFrom == ownPath and "No (its own: sells inside a Do Not Sell group)"
+      or ("No (from %s)"):format(M.FormatPath(offFrom))
+  end
   if not isDNS then return "No" end
   if from == Core.FileSystem.DNS_BLIZZARD then return "Yes (Blizzard: it can't be sold or moved)" end
   return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
@@ -300,11 +304,11 @@ end
 ---@return string
 function M.GroupProperties(path, inBags)
   local FileSystem = Core.FileSystem
-  local dns, from = FileSystem.DNSSetting(path)
+  local dns, from, offFrom = FileSystem.DNSSetting(path)
   local lines = {
     "Name: " .. FileSystem.Name(path),
     "Path: " .. M.FormatPath(path),
-    "Do Not Sell: " .. DNSWords(dns, from, path),
+    "Do Not Sell: " .. DNSWords(dns, from, path, offFrom),
     "In bags: " .. (inBags or "RT Bags is off"),
     ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
     "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Confirm & Reload"),
@@ -378,22 +382,31 @@ function M.DeleteFolder(path)
   return deleted
 end
 
--- Whether a group is Do Not Sell (its own setting: a group inside one is covered too, FileSystem.InheritedAttr)
+-- Whether a group is Do Not Sell by its setting, its own or a group's above it (the deepest one that answers wins,
+-- FileSystem.DNSSetting)
 function M.IsFolderDNS(path)
-  return Core.FileSystem.FolderAttr(path, Core.FileSystem.DNS_ATTR) == true
+  return (Core.FileSystem.DNSSetting(path))
 end
 
 -- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
--- operations come off it at Confirm & Reload (off: they come back). Says so.
+-- operations come off it at Confirm & Reload (off: they come back). The same answer as the group above saves no
+-- setting of its own; off inside a Do Not Sell group is saved as off and gets TSM operations of its own (ADR 0021).
+-- Says so.
 function M.SetFolderDNS(path, on)
-  local done, why = Core.FileSystem.SetFolderAttr(path, Core.FileSystem.DNS_ATTR, on and true or nil)
+  local FileSystem = Core.FileSystem
+  local above = FileSystem.DNSSetting(FileSystem.Parent(path)) and true or false
+  local value = on and true or false
+  if value == above then value = nil end
+  local done, why = FileSystem.SetFolderAttr(path, FileSystem.DNS_ATTR, value)
   if not done then
     M:Print(why)
     return false
   end
-  M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
-    on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
-      or "its items follow their own flags again, and Confirm & Reload gives its TSM operations back"))
+  local how = on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
+    or value == false and ("its items follow their own flags again, and Confirm & Reload gives it TSM operations"
+      .. " of its own (the ones it had, or the nearest group above that isn't Do Not Sell)")
+    or "its items follow their own flags again, and Confirm & Reload gives its TSM operations back"
+  M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell", how))
   return true
 end
 
