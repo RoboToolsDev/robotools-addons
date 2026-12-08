@@ -105,9 +105,12 @@ local Release -- (below: lets go of a popup's dim)
 -- The popups that are up over a window go when the window hides (no popup asking about a window that's gone)
 local function CloseAskingAbout(window)
   for _, popup in pairs(popups) do
-    if popup.dimmedWindow == window then
-      popup:Hide()
-      Release(popup) -- (its OnHide does this too; once is enough, the second finds nothing to let go)
+    for _, dimmed in ipairs(popup.dimmedWindows or {}) do
+      if dimmed == window then
+        popup:Hide()
+        Release(popup) -- (its OnHide does this too; once is enough, the second finds nothing to let go)
+        break
+      end
     end
   end
 end
@@ -160,10 +163,19 @@ end
 
 ---@param popup Frame
 function Release(popup)
-  local window = popup.dimmedWindow
-  if not window then return end
-  popup.dimmedWindow = nil
-  UI.HideDim(window)
+  local windows = popup.dimmedWindows
+  if not windows then return end
+  popup.dimmedWindows = nil
+  for _, window in ipairs(windows) do UI.HideDim(window) end
+end
+
+-- The windows a popup darkens: every shown one of a list (the sync popup locks RT Bags and the Group Picker
+-- together), else the one it belongs to (UI.PopupOwner)
+local function WindowsToDim(window)
+  local shown = IsWindowList(window) and ShownWindows(window) or {}
+  if shown[1] then return shown end
+  local owner = UI.PopupOwner(window)
+  return owner and { owner } or {}
 end
 
 -- ============================================================================
@@ -176,7 +188,7 @@ end
 -- window it's about isn't darkened), atTop = true (with no window, stay at the top of the screen, not
 -- mid-screen), title = the line on top ("RoboTools"), devFields = fn(popup) -> { { name, value }, ... } (more lines
 -- for the dev tooltip: the detail a player doesn't need in the text) }. window may also be a list of windows: the
--- popup centers over the shown ones together.
+-- popup centers over the shown ones together and darkens every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
@@ -232,11 +244,14 @@ local function CreatePopup(name, definition)
   UI.PopupBox(popup)
   UI.AddDevInfo(popup, "confirm popup", definition.module, function(self)
     local shown = self.definition or definition
-    local dimmed = self.dimmedWindow
+    local dimmed = {}
+    for _, window in ipairs(self.dimmedWindows or {}) do
+      dimmed[#dimmed + 1] = UI.FrameName(window) or "an unnamed window"
+    end
     local fields = {
       { "Question", self.body and self.body:GetText() or "" },
       { "Buttons", ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
-      { "Dimming", dimmed and (UI.FrameName(dimmed) or "an unnamed window") or "nothing" },
+      { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
       { "Has a text box", tostring(shown.hasEditBox and true or false) },
     }
     if type(shown.devFields) == "function" then
@@ -312,10 +327,10 @@ local function Show(name, textArg1, textArg2, data)
   popup:ClearAllPoints()
   popup:SetPoint("TOP", UIParent, "TOP", 0, -CONFIRM_AT_TOP)
   UI.PlaceOn(popup, definition.window, definition.atTop)
-  local owner = UI.PopupOwner(definition.window)
-  if owner and definition.dim ~= false then
-    UI.ShowDim(owner)
-    popup.dimmedWindow = owner
+  if definition.dim ~= false then
+    local windows = WindowsToDim(definition.window)
+    for _, window in ipairs(windows) do UI.ShowDim(window) end
+    popup.dimmedWindows = windows[1] and windows or nil
   end
   popup:Show()
   popup:Raise() -- (over the wash, which can sit in the same strata)

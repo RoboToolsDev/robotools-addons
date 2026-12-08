@@ -37,11 +37,14 @@ local CLASS_PREFIX = "class:"
 -- (the game's item classes: Quest and Key have groups of their own)
 local CLASS_QUEST, CLASS_KEY, CLASS_MISC = 12, 13, 15
 
--- What's been offered and built: { declined = true (the player said No: never again, every profile),
--- profiles = { [TSM profile] = "waiting" (queued, not written yet) or "built" } }
+-- What's been offered and built: { profiles = { [TSM profile] = "waiting" (queued, not written yet) or "built" },
+-- declined = { [TSM profile] = true } (the player said Not now to the shape on that profile) }
 local function Section()
   local section = FileSystem.Section("dnsGroup")
   if section and type(section.profiles) ~= "table" then section.profiles = {} end
+  if section and type(section.declined) ~= "table" then section.declined = {} end
+  -- (a dev build saved one "Not now" for every profile; ADR 0018 amended keeps it per TSM profile, so it's dropped)
+  if section then section.shapeDeclined = nil end
   return section
 end
 
@@ -52,17 +55,20 @@ function DNSGroup.State()
   return section and section.profiles[TSM.Profile() or ""] or nil
 end
 
--- Whether the player said "Not now" to the shape in the resync popup (asked once, every profile)
+-- Whether the player said "Not now" to the shape in the resync popup, on the TSM profile in use (asked once per
+-- profile)
 ---@return boolean
 function DNSGroup.IsDeclined()
   local section = Section()
-  return section ~= nil and section.shapeDeclined == true
+  return section ~= nil and section.declined[TSM.Profile() or ""] == true
 end
 
--- The player said "Not now" to the shape: it isn't offered again (the Group Picker shows view rows for what's missing)
-function DNSGroup.Decline()
+-- The player said "Not now" to the shape on this profile: the popup doesn't offer it again (the Group Picker shows
+-- what's missing as grayed rows, and its footer offers the resync). declined = false takes that back (a resync).
+---@param declined boolean|nil
+function DNSGroup.Decline(declined)
   local section = Section()
-  if section then section.shapeDeclined = true end
+  if section then section.declined[TSM.Profile() or ""] = declined ~= false or nil end
 end
 
 -- How many of the shape's groups the resync popup would add on this profile: 0 when it has them all, when the player
@@ -266,6 +272,38 @@ function DNSGroup.Strays()
   end
   table.sort(strays, function(a, b) return a.itemString < b.itemString end)
   return strays
+end
+
+-- Equipment and Keys take only what fits them (rules.md 69 and 84, UAT 1zb r7 N10): real gear in Equipment (or a group
+-- inside it), a key in Keys. Returns why not in plain words (pointing to Do Not Sell), or nil when it fits or the game
+-- hasn't described the item yet (no refusing on a guess). Quest isn't checked: a quest item can sit in another class,
+-- and only its bag slot says so. name = the item's link or name for the line.
+---@param itemString string
+---@param path string|nil
+---@param name string|nil
+---@return string|nil
+function DNSGroup.RefuseItem(itemString, path, name)
+  if not (itemString and path) then return nil end
+  name = name or itemString
+  local role
+  local folder = path
+  while folder and folder ~= "" and not role do
+    local attr = FileSystem.FolderAttr(folder, FileSystem.ROLE_ATTR)
+    if attr == "equipment" or attr == "key" then role = attr end
+    folder = FileSystem.Parent(folder)
+  end
+  if role == "equipment" and not Item.IsWearable(itemString) then
+    return ("%s can't be worn, so it isn't %s. To keep it, put it in a Do Not Sell group."):format(
+      name, Config.EQUIPMENT_NAME)
+  end
+  if role == "key" then
+    local classID = Item.ClassID(tonumber(tostring(itemString):match("^i:(%d+)")) or itemString)
+    if classID ~= nil and not Item.IsKey(nil, classID) then
+      return ("%s isn't a key, so it can't go in %s. To keep it, put it in a Do Not Sell group."):format(
+        name, Config.DNS_SUBTYPES.key)
+    end
+  end
+  return nil
 end
 
 -- A blank shape group never takes an item (ADR 0022): the file system asks this before every move. Returns why, in
