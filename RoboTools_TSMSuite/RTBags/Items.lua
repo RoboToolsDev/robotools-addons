@@ -80,7 +80,7 @@ end
 
 -- The fields the dev tooltip shows for a bag item button (the core's box asks, the UI file only registers this):
 -- { { name, value }, ... } for the item in that slot in `scan`, or just where an empty slot is. Reads the item the
--- bags already scanned and what the core answers (group, catalog group, Suggest, waiting move); decides nothing.
+-- bags already scanned and what the core answers (group, Suggest, waiting move); decides nothing.
 ---@param scan table|nil the window's last scan (M.Scan)
 ---@param button table the item button (bag, slot, slotKey, area)
 ---@return table fields
@@ -102,8 +102,6 @@ function M.ItemDevFields(scan, button)
     ("%s / %s / %s / %s"):format(tostring(item.isBound), tostring(item.isQuest), tostring(item.isKey),
       tostring(item.inSet and true or false)))
   Add("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
-  local catalogPath = Core.Catalog.Path(item.itemString)
-  Add("RT group", catalogPath and Core.Catalog.Label(catalogPath) or "none")
   Add("Section", M.SectionOf(item) or "none")
   local suggest = SuggestOf(item)
   Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))

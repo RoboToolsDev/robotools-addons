@@ -24,7 +24,6 @@ Core\TSM\Inventory.lua
 Core\TSM\Operations.lua
 Core\Item.lua
 Core\GroupRefs.lua
-Core\Catalog.lua
 Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
@@ -81,7 +80,6 @@ RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
 RTSetup\Saves.lua
-RTSetup\Groups.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua

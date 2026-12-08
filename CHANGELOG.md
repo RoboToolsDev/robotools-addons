@@ -10,6 +10,7 @@
 - A group of yours with no TSM operations now counts as Do Not Sell until you give it one (nothing is changed in TSM). The Preferred settings no longer make a DNS group; the first-time offer below makes the groups.
 - The first time you open the auction house with TSM's window, RoboTools offers to build groups for the items it keeps, sorted the way the game sorts them: Equipment, Quest, Keys, and one per kind of item (like Consumable), all with no TSM operations so TSM can't post them. Your own groups stay where they are. Marking an item Equipment then moves it into the Equipment group, and only items you can wear can be marked.
 - The tooltip's Suggest line now covers every item you keep: `Suggest: DNS`, or `Suggest: DNS > Equipment`, `> Keys` or `> Quest` when that's the reason. The old `DNS = Do Not Sell`, `Equipment = ...`, `Quest item = ...` and `Key = ...` lines are gone, and so is Keep in an item's Properties.
+- The item catalog is gone: no RT Group tooltip line (debug mode) and no "Add item groups to TSM". Taking an item out of its group in the Group Picker now always leaves it ungrouped. Groups you already added stay yours.
 - Grey (junk) items now always say Vendor in the tooltip, your bags and RT Mail, even without price data. Do Not Sell and Equipment still keep them.
 
 ## 2026-12-07
