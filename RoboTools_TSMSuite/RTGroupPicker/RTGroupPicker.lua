@@ -360,6 +360,19 @@ function M.CheckMoveFolder(path, toParent)
   return (Core.FileSystem.CheckMoveFolder(path, toParent))
 end
 
+-- Moves a group next to one beside it (below = right after it): its new place is its number in TSM (ADR 0020), and it
+-- waits for the reload like any move. Says why in chat when it can't. Returns the renames it queued ({ from, to }).
+function M.PlaceFolder(path, beside, below)
+  local queued, why, renames = Core.Order.Move(path, beside, below)
+  if why then M:Print(why) end
+  return queued > 0 and renames or {}
+end
+
+-- Whether a group could go next to `beside` (the sidebar draws the line only where it can)
+function M.CanPlaceFolder(path, beside, below)
+  return (Core.Order.CanMove(path, beside, below))
+end
+
 -- Deletes a group and the groups in it (their items go up a level), waiting for the reload. Returns true when it did.
 function M.DeleteFolder(path)
   local deleted, why = Core.FileSystem.DeleteFolder(path)

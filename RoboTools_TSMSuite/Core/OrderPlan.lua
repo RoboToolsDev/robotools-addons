@@ -130,6 +130,118 @@ function Order.Plan(opts)
   return plan
 end
 
+-- ============================================================================
+-- Moving one group among its siblings (a drag in the Group Picker or on the RT Bags page): the moved
+-- group takes a number in the gap at its new place, so one drag is one rename while there's room. With no gap the
+-- level is numbered again up to the moved group; siblings after it that have no number (the player said No to
+-- numbering theirs) stay as they are, since they sort after every numbered one anyway. At the top level Equipment,
+-- Quest and Keys keep their places and no other group crosses them, so TSM, the picker and the bags keep one order
+-- (ADR 0020).
+-- ============================================================================
+
+local KEEP_PLACES = "Equipment, Quest and Keys keep their places; your groups move among themselves."
+
+-- Whether a top-level group is one with a fixed place: Equipment, Quest or Keys (an item class group an earlier build
+-- made moves like the player's own, ADR 0021)
+local function HasJob(path)
+  local rank = TopRank(path)
+  return rank == 1 or rank == 3 or rank == 5
+end
+
+-- The group's siblings (itself included) in the order they're shown, and where it is among them
+local function SiblingsOf(path)
+  local parent = FileSystem.Parent(path)
+  local siblings = {}
+  for _, other in ipairs(FileSystem.FolderPaths()) do
+    if type(other) == "string" and FileSystem.Parent(other) == parent then siblings[#siblings + 1] = other end
+  end
+  table.sort(siblings, function(a, b) return Order.Compare(LastLevel(a), LastLevel(b)) end)
+  local place
+  for index, other in ipairs(siblings) do
+    if other == path then place = index end
+  end
+  return siblings, place, parent
+end
+
+-- The siblings in the order they'd have with `path` moved next to `beside` (below = after it), or nil + why not
+local function Reordered(path, beside, below)
+  if type(path) ~= "string" or type(beside) ~= "string" then return nil, "Nothing to move." end
+  local siblings, place, parent = SiblingsOf(path)
+  if not place then return nil, "That group isn't there any more." end
+  if beside == path then return nil end
+  if FileSystem.Parent(beside) ~= parent then return nil, "A group only moves among the groups beside it." end
+  local order = {}
+  for _, other in ipairs(siblings) do
+    if other ~= path then order[#order + 1] = other end
+  end
+  local target
+  for index, other in ipairs(order) do
+    if other == beside then target = below and index + 1 or index end
+  end
+  if not target then return nil, "That group isn't there any more." end
+  table.insert(order, target, path)
+  if target == place then return nil end -- (where it already is)
+  if parent == "" then -- (Equipment, Quest and Keys keep their places at the top level, and nothing crosses them)
+    if HasJob(path) then return nil, KEEP_PLACES end
+    local function JobsAbove(list, index)
+      local jobs = 0
+      for above = 1, index - 1 do
+        if HasJob(list[above]) then jobs = jobs + 1 end
+      end
+      return jobs
+    end
+    if JobsAbove(siblings, place) ~= JobsAbove(order, target) then return nil, KEEP_PLACES end
+  end
+  return order, target
+end
+
+-- Whether `path` can be moved next to `beside` (below = right after it, else right before it). Nothing changes.
+---@param path string
+---@param beside string a group with the same parent
+---@param below boolean|nil
+---@return boolean can, string|nil why (nil when it's already there)
+function Order.CanMove(path, beside, below)
+  local order, why = Reordered(path, beside, below)
+  return order ~= nil, why
+end
+
+-- Moves `path` next to `beside` (below = right after it) by renaming the groups that need a new number, as waiting
+-- changes (backup first, kept only by Resync and reload). Returns how many were queued, why it stopped (nil when all
+-- were, or when it was already there), and the renames { { from, to } ... } so the caller can carry what it keys by
+-- path (open groups) over to the new names.
+---@param path string
+---@param beside string
+---@param below boolean|nil
+---@return integer queued, string|nil why, table renames
+function Order.Move(path, beside, below)
+  local order, target = Reordered(path, beside, below)
+  if not order then return 0, target, {} end
+  -- Up to the moved group, plus the numbered siblings after it (the unnumbered ones after it stay unnumbered)
+  local levels, count = {}, #order
+  for index = target + 1, #order do
+    if not Order.NumberOf(LastLevel(order[index])) then count = index - 1 break end
+  end
+  for index = 1, count do
+    local level = LastLevel(order[index])
+    levels[index] = index == target and Order.PlainName(level) or level -- (its old number is no hint)
+  end
+  local numbers = AssignNumbers(levels)
+  local plan = { renames = {} }
+  local separator, parent = TSM.GROUP_SEPARATOR, FileSystem.Parent(path)
+  for index = 1, count do
+    local level = LastLevel(order[index])
+    local wanted = numbers[index] and Order.WithNumber(level, numbers[index]) or level
+    if wanted ~= level then
+      plan.renames[#plan.renames + 1] = { from = order[index],
+        to = parent == "" and wanted or (parent .. separator .. wanted) }
+    end
+  end
+  local queued, why = Order.Apply(plan)
+  local done = {}
+  for index = 1, queued do done[index] = plan.renames[index] end
+  return queued, why, done
+end
+
 -- Queues the plan's renames as waiting changes, in order (a backup is made first, by the first one). Stops at the
 -- first one that can't be queued: what was queued before waits like any change, and Cancel takes it back. Never
 -- deletes anything. Returns how many were queued, and why it stopped (nil when all were).
