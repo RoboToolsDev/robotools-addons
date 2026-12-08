@@ -148,3 +148,10 @@ function S.CheckSync(reason)
 end
 
 Core.Sync.OnCheck(S.CheckSync)
+
+-- A reload that keeps waiting group changes (the bar's Resync and reload, the first-post build) writes them to TSM: the
+-- next login takes TSM's groups as the new baseline instead of reading that as a change made in TSM
+UI.OnReload(function()
+  local picker = ns.RTGroupPicker
+  if picker and picker.isReloading and TSM.WaitingCount() > 0 then Core.Sync.MarkSyncing(ProfileName()) end
+end)
