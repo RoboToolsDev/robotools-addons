@@ -49,4 +49,4 @@ Type `/rts` (or `/robotools`) for all commands. Each module has its own: `/rts m
 
 [Report it here](https://github.com/RoboToolsDev/robotools-addons/issues/new/choose) (free GitHub account needed). Type `/rts errors` in game and paste what it shows; a screenshot helps a lot too.
 
-Made by Robot, with coding assistance from Tobor. MIT licensed (see LICENSE). The theme's color math is ported from TradeSkillMaster's LibTSMUtil (MIT), so the Suite's colors match TSM's exactly.
+Made by RoboToolsDev. MIT licensed (see LICENSE). The theme's color math is ported from TradeSkillMaster's LibTSMUtil (MIT), so the Suite's colors match TSM's exactly.

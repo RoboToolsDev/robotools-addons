@@ -1,7 +1,7 @@
 ## Interface: 120105, 50504, 20506, 16001, 11509
 ## Title: RoboTools: TSM Enhancement Suite
 ## Notes: QOL fixes for TradeSkillMaster: RT Mail, RT Mat Link, RT Tooltip, RT Group Picker, RT Setup, RT Bags. /rts opt for options.
-## Author: MrSKROBOT
+## Author: RoboToolsDev
 ## Version: 2.0.0
 ## RequiredDeps: TradeSkillMaster
 ## OptionalDeps: TradeSkillMaster_AppHelper
