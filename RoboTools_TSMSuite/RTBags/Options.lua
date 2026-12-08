@@ -63,8 +63,8 @@ S.AddSetupReloadPart(M, {
   note = function()
     local name = OtherAddonToTurnOff()
     if not name then return nil end
-    return ("%s%s|r is on. This reload turns it off so RT Bags can take your bags (untick RT Bags to keep it)."):format(
-      Options.Code("key"), name)
+    return ("%s is on. This reload turns it off so RT Bags can take your bags (untick RT Bags to keep it)."):format(
+      name)
   end,
   apply = function()
     local name = OtherAddonToTurnOff()

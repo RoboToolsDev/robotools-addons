@@ -476,7 +476,7 @@ S.AddSetupGateStep(M, {
   end,
   checksTitle = function() return S.SetupReloadNotes() end,
   footer = function()
-    return GOLD .. "Your setup is backed up first, and the profile you're on now isn't changed.|r\nGo back " ..
+    return "Your setup is backed up first, and the profile you're on now isn't changed.\nGo back " ..
       "anytime on the " .. Core.Config.TITLE .. " page."
   end,
   onYes = function()

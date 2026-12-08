@@ -1,6 +1,7 @@
 -- RT Mat Link (RoboTools: TSM Enhancement Suite module; was Craft Links): Shift-click a craft line and its mats go
--- into the chat box as links with counts. A line in TSM's crafting queue: the queued amount. A recipe, in TSM's
--- Crafting window or the game's profession window: one craft. Nothing is sent for you: you press Enter.
+-- into the chat box as links with counts, after the recipe's own link. A line in TSM's crafting queue: the queued
+-- amount. A recipe in TSM's Crafting window: one craft (the game's profession window keeps its own Shift-click).
+-- Nothing is sent for you: you press Enter.
 -- Long lists are split into 255-character parts; Shift-click again for each part.
 -- Was the standalone TSM Craft Links addon (1.x - 2.1.0).
 -- Files: RTMatLink.lua (this: settings, the queue, building the chat messages; no frames), Click.lua (the
@@ -103,16 +104,36 @@ end
 -- The chat message
 -- ============================================================================
 
--- "Mats for [Item]x3: " (the craft count only when it's more than 1).
--- Enchants have no item, so they use the recipe name. Second return: item info still loading.
+-- The recipes' own chat links, as the game or TSM put them in chat on a Shift-click: [spellID] = link
+local seenRecipeLinks = {}
+
+-- A recipe's clickable chat link ("[Tailoring: Brightcloth Cloak]"), so whoever reads the line can open the recipe
+-- and see you really craft it; nil when the game can't make one
+local function RecipeChatLink(recipe)
+  local spellID = RecipeSpellID(recipe)
+  if not spellID then return end
+  if seenRecipeLinks[spellID] then return seenRecipeLinks[spellID] end
+  local link = C_TradeSkillUI and C_TradeSkillUI.GetRecipeLink and C_TradeSkillUI.GetRecipeLink(spellID)
+  if type(link) ~= "string" or link == "" then
+    link = (C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(spellID))
+      or (GetSpellLink and GetSpellLink(spellID))
+  end
+  return type(link) == "string" and link ~= "" and link or nil
+end
+
+-- "[Tailoring: Brightcloth Cloak]x3: " leading with the recipe's link (the craft count only when it's more than 1).
+-- No recipe link: "Mats for [Item]x3: " (an enchant, which has no item, uses the recipe name). Second return: item
+-- info still loading.
 local function MessagePrefix(craft, crafts)
+  local timesText = crafts > 1 and ("x" .. crafts) or ""
+  local recipeLink = RecipeChatLink(craft.recipe)
+  if recipeLink then return recipeLink .. timesText .. ": ", false end
   local label, loading
   if craft.item then
     local link, name, isLoading = Item.ChatLink(craft.item)
     label, loading = link or name, isLoading
   end
   label = label or RecipeName(craft.recipe) or "this craft"
-  local timesText = crafts > 1 and ("x" .. crafts) or ""
   return "Mats for " .. label .. timesText .. ": ", loading
 end
 
@@ -242,9 +263,10 @@ function M.LinkQueued(recipe)
   NextPart(craft, false, recipe .. ":queued:" .. craft.quantity) -- (a new amount starts over)
 end
 
--- Shift-click on a recipe line (TSM's Crafting window or the game's profession window): the next part of the
--- mats for one craft
-function M.LinkRecipe(spellID)
+-- Shift-click on a recipe line in TSM's Crafting window: the next part of the mats for one craft. link = the
+-- recipe's own chat link, which leads the line (and later lines for that recipe's queue line)
+function M.LinkRecipe(spellID, link)
+  if type(link) == "string" and link ~= "" then seenRecipeLinks[spellID] = link end
   local queued = FindQueuedSpell(spellID)
   local craft = queued or { recipe = "r:" .. spellID, item = RecipeItem(spellID), quantity = 1 }
   NextPart(craft, true, craft.recipe .. ":1x")

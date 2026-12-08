@@ -13,12 +13,13 @@ function M.CreateOptions()
   anchor = page:Header(anchor, "How to use it")
   local GOLD = Options.Code("key") -- (a color code: the key words in the lines below show in gold)
   local howTo = page:Text(anchor,
-    "- Open a profession, in " .. GOLD .. "TSM's Crafting window|r or the game's own.\n" ..
+    "- Open a profession in " .. GOLD .. "TSM's Crafting window|r.\n" ..
     "- " .. GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.\n" ..
     "- " .. GOLD .. "Shift-click|r a recipe: mats for one craft.\n" ..
     "- Check the chat box, then press " .. GOLD .. "Enter|r.")
-  page:TipOver(howTo, "RT Mat Link", "The mats go in as item links with counts, on the channel your chat box is " ..
-    "set to. Long lists split into parts: Shift-click again for each. Nothing is sent until you press Enter.")
+  page:TipOver(howTo, "RT Mat Link", "The recipe's link goes first, so others can see you craft it. Then the " ..
+    "mats, as item links with counts, on the channel your chat box is set to. Long lists split into parts: " ..
+    "Shift-click again for each. Nothing is sent until you press Enter.")
 
   anchor = page:CheckRow(howTo, "Shift-click links mats instead of the recipe",
     function() return M.LinkMatsOn() end,

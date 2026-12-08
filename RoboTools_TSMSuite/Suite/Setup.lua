@@ -139,6 +139,8 @@ S.AddSetupGateStep(S, {
   end,
   onYes = function()
     S.db.global.setupDone = true
+    -- (Got it lands on the Suite's own page, the top of the settings list: Robot, UAT 1zb r10 N4)
+    S.OpenOptions()
     -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
     -- button at the bottom of the page: UAT 1u)
     -- (asked fresh, not from the flag the pages last drew, and a frame later so the pages have redrawn first)

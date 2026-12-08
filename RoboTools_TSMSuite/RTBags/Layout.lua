@@ -11,6 +11,7 @@ local HEADER_HEIGHT, SECTION_GAP, UNIT_PAD, UNIT_GAP =
   Parts.headerHeight, Parts.sectionGap, Parts.unitPad, Parts.unitGap
 local HEADER_INDENT, HEADING_GAP, STRIP_PAD = Parts.headerIndent, Parts.headingGap, Parts.stripPad
 local DARK_ALPHA, BAG_SLOT_AREA = Parts.darkAlpha, Parts.bagSlotArea
+local HEADER_TYPE_ICON = 12 -- a heading's group type icon (the Group Picker's, a little smaller)
 local BagAndSlot = M.BagAndSlot
 
 -- ============================================================================
@@ -29,9 +30,20 @@ function View:Header(index)
     header:SetHeight(HEADER_HEIGHT - 2)
     header.caret = header:CreateTexture(nil, "ARTWORK") -- (the fold arrow)
     header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
+    -- (its group's type icon at the right end, gray, with the Group Picker's hover: Robot, UAT 1zb r10 6a; clicks and
+    -- the header's own hover go on to the header)
+    header.kind = CreateFrame("Frame", nil, header)
+    header.kind:SetSize(HEADER_TYPE_ICON, HEADER_TYPE_ICON)
+    header.kind:SetPoint("RIGHT", header, "RIGHT", -2, 0)
+    header.kind:EnableMouse(true)
+    if header.kind.SetPropagateMouseClicks then header.kind:SetPropagateMouseClicks(true) end
+    if header.kind.SetPropagateMouseMotion then header.kind:SetPropagateMouseMotion(true) end
+    header.kind.icon = header.kind:CreateTexture(nil, "ARTWORK")
+    header.kind.icon:SetAllPoints()
+    UI.AddGroupTypeTip(header.kind, M)
     header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
-    header.text:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+    header.text:SetPoint("RIGHT", header.kind, "LEFT", -2, 0)
     header.text:SetJustifyH("LEFT")
     header.text:SetWordWrap(false)
     local view = self
@@ -137,7 +149,7 @@ function View:Blocks(order, openAll)
           end
           for _, section in ipairs(shownSections) do
             blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
-              small = section.small, plain = asBox }
+              small = section.small, plain = asBox, sectionKey = section.key }
           end
         end
       end
@@ -263,6 +275,9 @@ function View:Layout(scan, blocks)
     local header = self:Header(blockIndex)
     header.text:SetText(block.label)
     header.tip, header.tipTitle = block.unit.tip, block.unit.label
+    local groupType = M.GroupTypeOfKey(block.sectionKey or block.unit.key)
+    header.kind.groupType, header.kind.isDNS = groupType, M.IsDNSKey(block.sectionKey or block.unit.key)
+    header.kind:SetShown(UI.SetGroupTypeIcon(header.kind.icon, groupType))
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
     header.unitKey = not block.plain and block.unit.key or nil
     header:EnableMouse(not block.plain)

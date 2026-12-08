@@ -151,7 +151,8 @@ end
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
--- children = {} }. Every node has kind too: equipment, quest, key or nil (FileSystem.KindOf, Core/DNSGroup.lua).
+-- children = {} }. Every node has kind too: equipment, quest, key or nil (FileSystem.KindOf, Core/DNSGroup.lua), and
+-- groupType: its group's type, Config.GROUP_TYPES' key (FileSystem.GroupTypeOf, Core/DNSGroup.lua).
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
@@ -170,7 +171,8 @@ function FileSystem.Tree(withFiles)
         list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
           name = info.name or itemString, link = info.link, isDNS = FileSystem.IsDNS(itemString),
           dnsFrom = select(2, FileSystem.DNSFrom(itemString)),
-          synced = TSM.WaitingMove(itemString) == nil, kind = FileSystem.KindOf and FileSystem.KindOf(folder) }
+          synced = TSM.WaitingMove(itemString) == nil, kind = FileSystem.KindOf and FileSystem.KindOf(folder),
+          groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(folder) }
       end
     end
   end
@@ -183,6 +185,7 @@ function FileSystem.Tree(withFiles)
       node.isDNS = isDNS
       node.synced = FileSystem.IsSynced(node.path)
       node.itemCount, node.kind = counts[node.path] or 0, FileSystem.KindOf and FileSystem.KindOf(node.path)
+      node.groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(node.path)
       local list = files[node.path]
       if list then
         -- (a group's own items first, then its subgroups, like Explorer: UAT 1r N6)

@@ -517,9 +517,17 @@ function View:CreateSyncNow()
   button:SetText("Sync Now")
   button:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
   button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function() Core.Sync.Resync() end))
+  -- (its hover like every RT hover, UAT 1zb r10 N10/N11: the title, what it does, then the waiting changes as plain
+  -- lines; the footer line's own "out of sync!" heading and indent stay in the footer)
   UI.AddTip(button, "Sync Now", function()
-    return tostring(Core.Sync.FooterLine() or "") .. "\n\nMakes TSM and RoboTools match again, then reloads your " ..
-      "UI. What it writes in TSM is backed up first."
+    local lines = { "Makes TSM and RoboTools match again, then reloads your UI." }
+    local footer = tostring(Core.Sync.FooterLine() or "")
+    local first = true
+    for line in footer:gmatch("[^\n]+") do
+      if not first then lines[#lines + 1] = (line:gsub("^%s+", "")) end
+      first = false
+    end
+    return table.concat(lines, "\n")
   end, M)
   win.syncNow = button
   local function Refresh()
