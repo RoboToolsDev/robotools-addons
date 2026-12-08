@@ -417,6 +417,8 @@ end
 ---@param link string|nil kept for the after-reload message
 ---@return boolean changed, string|nil why
 function FileSystem.Move(itemString, path, link)
+  local refused = path and FileSystem.RefuseItems and FileSystem.RefuseItems(path) -- (a blank shape group: DNSGroup)
+  if refused then return false, refused end
   local changed, why = TSM.AssignGroup(itemString, path, link)
   if why then return false, why end
   if changed then Changed() end

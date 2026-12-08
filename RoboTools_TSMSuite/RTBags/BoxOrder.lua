@@ -14,8 +14,6 @@ local Core, M = ns.Core, ns.RTBags
 -- Keys", so Junk and Full Inventory sit right above Keys, below the player's groups.
 local GROUPS = "*groups*"
 local DEFAULT_ORDER = { "gear", "actions", "dns", "quest", GROUPS, "junk", "all", "keys" }
--- The boxes that are never a TSM group
-M.BOX_VIEWS = { "actions", "dns", "junk", "all" }
 
 -- The order the page last saved (a list of keys), or nil
 local function SavedOrder()
@@ -165,23 +163,22 @@ function M.PlaceBox(key, beside, below)
   return true
 end
 
--- The boxes that are no TSM group, offered through the core (UI.SetViewRows) as views among a group tree's top-level
--- groups (RT Group Picker's), in the bags' order, with the same names and the same switch as their checkbox on the
--- RT Bags page (ADR 0020, amended 2026-12-08). A view dragged there moves here too (M.PlaceBox).
-local VIEW_ROW_KEY = { actions = "suggest" } -- (a view's checkbox row, where its key isn't its row's)
-local isView = {}
-for _, key in ipairs(M.BOX_VIEWS) do isView[key] = true end
+-- The boxes that have no TSM group behind them (the shape not built yet, ADR 0022, or a group of it deleted), offered
+-- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
+-- order, with the same names and the same switch as their checkbox on the RT Bags page (ADR 0020 option A), so the
+-- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
+local rowKeyOf = { actions = "suggest" } -- a view's checkbox row (read again with every list of views)
 M.VIEW_ROWS = {
   module = M,
   rows = function()
     local rows, waiting = {}, {}
     for _, box in ipairs(M.PageBoxes()) do
-      if isView[box.key] then
-        local rowKey = VIEW_ROW_KEY[box.key] or box.key
-        local view = { key = box.key, label = box.label, fixed = box.key == "all" or nil }
-        view.tip = view.fixed and "Every slot, each in its real bag spot. Always shown." or M.SectionTip(rowKey)
+      if not box.group then
+        rowKeyOf[box.key] = box.rowKey or box.key
+        local view = { key = box.key, label = box.label, fixed = box.rowKey == nil or nil }
+        view.tip = view.fixed and "Every slot, each in its real bag spot. Always shown." or M.SectionTip(box.rowKey)
         rows[#rows + 1], waiting[#waiting + 1] = view, view
-      elseif box.group then -- (the views waiting for a group to sit above: this one)
+      else -- (the views waiting for a group to sit above: this one)
         for _, view in ipairs(waiting) do view.before = box.path end
         waiting = {}
       end
@@ -190,11 +187,11 @@ M.VIEW_ROWS = {
   end,
   isOn = function(key)
     if key == "all" then return true end
-    return M.IsRowShown(VIEW_ROW_KEY[key] or key)
+    return M.IsRowShown(rowKeyOf[key] or key)
   end,
   set = function(key, on)
     if key == "all" then return end
-    M.SetRowShown(VIEW_ROW_KEY[key] or key, on)
+    M.SetRowShown(rowKeyOf[key] or key, on)
     M.SectionsChanged()
   end,
   place = function(key, beside, below)

@@ -282,9 +282,21 @@ end
 -- for Confirm & Reload, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The tree the sidebar shows: your groups with their columns, and in each the items you own (Core.FileSystem.Tree)
+-- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for Resync
+-- and reload (Robot 2026-12-08: the rows are there to confirm moves before the sync; once TSM has them they go,
+-- and the Items column still counts what a group holds). Core.FileSystem.Tree's shape.
 function M.FileTree()
-  return Core.FileSystem.Tree(true)
+  local function Waiting(nodes)
+    local kept = {}
+    for _, node in ipairs(nodes) do
+      if not node.isFile or node.synced == false then
+        if not node.isFile then node.children = Waiting(node.children or {}) end
+        kept[#kept + 1] = node
+      end
+    end
+    return kept
+  end
+  return Waiting(Core.FileSystem.Tree(true))
 end
 
 -- Do Not Sell in words, for Properties: whose setting it is (Blizzard's default, its own, or a group's above it)

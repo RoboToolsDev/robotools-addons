@@ -20,7 +20,8 @@ local TSM, Item = Core.TSM, Core.Item
 -- migration 2 in Suite.lua moves it)
 --   schema = 6 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
---     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names)
+--     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names;
+--     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once: ADR 0022)
 --   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
 --     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
 --     on for a group inside DNS, off for any other.
@@ -65,7 +66,7 @@ local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTS
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 7,
+  schema = 8,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -143,6 +144,13 @@ local M = Core:NewModule("RTBags", {
       if (startedAt or 0) == 0 then return end
       saved.global = saved.global or {}
       saved.global.foldNew = false
+    end,
+    -- 8: Junk starts off (Robot 2026-12-08, ADR 0022), for a new install and once for everyone who had it on. It can
+    -- be turned back on on the RT Bags page or with Junk's eye in the Group Picker.
+    [8] = function(saved)
+      saved.global = saved.global or {}
+      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      saved.global.hidden.junk = true
     end,
   },
   profiles = false,

@@ -37,53 +37,10 @@ function M.WarnDNSWaiting()
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end
 
--- The player said Yes to the kept-item groups (FirstPost.lua): queues them (Core.DNSGroup.Build: backup first,
--- everything waits for Confirm & Reload) and says what it moved. Returns true when they're queued, false when they
--- weren't (and says why).
----@return boolean
-function M.BuildDNSGroup()
-  local counts, why = Core.DNSGroup.Build()
-  if not counts then
-    M:Print(why or "The groups couldn't be made. Nothing else was changed.")
-    return false
-  end
-  M:Print(("%d group%s queued (Equipment, Quest, Keys and one per kind of item), %d item%s go inside. Reloading so " ..
-    "TSM gets them."):format(counts.groups, counts.groups == 1 and " is" or "s are", counts["items"],
-    counts["items"] == 1 and "" or "s"))
-  return true
-end
-
--- The player said No to the kept-item groups: never asked again
-function M.DeclineDNSGroup()
-  Core.DNSGroup.Decline()
-  M:Print("No groups made. Base Group's operations apply as before, and you won't be asked again.")
-end
-
--- Seconds after the auction house opens that the offer looks again for TSM's own window (TSM puts it up a moment
--- after the game's event)
-local OFFER_RETRY_SECONDS = { 1, 3 }
-
--- The first time the auction house opens with TSM's window up (before anything is posted): offers the DNS tree once,
--- when it's due. Said on an event, answered by the player's own click. attempt = which look this is (1 = right away).
----@param attempt integer|nil
-function M.OfferDNSGroup(attempt)
-  attempt = attempt or 1
-  if not Core.DNSGroup.ShouldOffer() then return end
-  if TSM.IsUIVisible("AUCTION") then
-    M.ShowDNSOffer(Core.DNSGroup.Candidates().counts)
-    return
-  end
-  local wait = OFFER_RETRY_SECONDS[attempt]
-  if wait then
-    C_Timer.After(wait, Core.Guard(M, "offering the DNS group", function() M.OfferDNSGroup(attempt + 1) end))
-  end
-end
-
--- Start up (from M:OnEnable): the auction house warning, and the first-post offer
+-- Start up (from M:OnEnable): the auction house warning. (The groups are built at /rts setup or offered in the resync
+-- popup now, ADR 0022: no offer at the auction house.)
 function M.EnableDNS()
   M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
     M.WarnDNSWaiting()
-    -- (next frame, then again a little later if TSM's window isn't up yet)
-    C_Timer.After(0, Core.Guard(M, "offering the DNS group", function() M.OfferDNSGroup(1) end))
   end, "checking for DNS items TSM could still post")
 end

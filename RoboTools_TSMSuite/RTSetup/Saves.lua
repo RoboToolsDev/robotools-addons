@@ -218,7 +218,12 @@ function M.Apply(snapshot)
   end
   local report = { what = "applied", label = label, skipped = {} }
   Write(snapshot, true, report, profile)
-  if isPreferred then M.db.global.applied = { date = snapshot.date, at = time and time() or 0 } end
+  if isPreferred then
+    -- (the shape, 1:1 with RT Bags' boxes, goes into the Preferred profile in the same reload: ADR 0022)
+    local shaped, whyNot = Core.DNSGroup.BuildInto(profile or M.Profile())
+    if not shaped then Skip(report, "RoboTools' groups", whyNot) end
+    M.db.global.applied = { date = snapshot.date, at = time and time() or 0 }
+  end
   M.SetAccountProfile(profile or M.Profile()) -- every character on the account moves to this profile, once
   M.db.global.report = report
   return true
