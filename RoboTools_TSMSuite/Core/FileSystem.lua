@@ -217,11 +217,12 @@ end
 -- Renames a group (everything in it keeps its place in it), waiting like a move. Returns the new path, or nil + why.
 ---@param path string
 ---@param name string the new name
+---@param exact boolean|nil the name is the whole level, number included (the order's numbering, Core/OrderPlan.lua)
 ---@return string|nil path, string|nil why
-function FileSystem.RenameFolder(path, name)
+function FileSystem.RenameFolder(path, name, exact)
   local store = Store()
   if not store then return nil, NOT_LOADED end
-  local newPath, why = TSM.RenameWaitingGroup(path, name)
+  local newPath, why = TSM.RenameWaitingGroup(path, name, exact)
   if not newPath then return nil, why end
   RepathAttrs(store, path, newPath)
   Changed()

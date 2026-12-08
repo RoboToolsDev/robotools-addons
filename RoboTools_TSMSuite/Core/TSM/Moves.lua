@@ -437,8 +437,9 @@ end
 -- it is one, to a new name in the same group. Returns the group's new path, or nil + why not.
 ---@param from string the group's path as shown now
 ---@param name string its new name
+---@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
 ---@return string|nil path, string|nil why
-function TSM.RenameWaitingGroup(from, name)
+function TSM.RenameWaitingGroup(from, name, exact)
   if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
     return nil, "That group isn't there any more."
   end
@@ -451,7 +452,7 @@ function TSM.RenameWaitingGroup(from, name)
   -- (a numbered group keeps its number: the player renames the plain name, ADR 0020)
   local levels = TSM.GroupLevels(from)
   local number = Core.Order.NumberOf(levels[#levels])
-  if number then name = Core.Order.WithNumber(name, number) end
+  if number and not exact then name = Core.Order.WithNumber(name, number) end
   local path = parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
   if path == from then return nil, "It already has that name." end
   if (TSM.GroupExists(path, true) and path:lower() ~= from:lower()) or TSM.PlainPathExists(path, from) then

@@ -92,7 +92,13 @@ local function Hidden()
   return saved.hidden
 end
 
--- The eyes the player flipped: { [lowercase group path] = true / false } (saved)
+-- What a group's eye is saved under: its path without the order numbers, lowercase, so numbering a group in TSM
+-- (ADR 0020) never loses its eye and never changes its box's key
+local function ShownKey(path)
+  return Core.Order.PlainPath(path):lower()
+end
+
+-- The eyes the player flipped: { [ShownKey of the group] = true / false } (saved)
 local function Shown()
   local saved = Saved()
   if not saved then return {} end
@@ -124,7 +130,7 @@ function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
   local roleKey = RoleSection(path)
   if roleKey then return not Hidden()[roleKey] end
-  local flipped = Shown()[path:lower()]
+  local flipped = Shown()[ShownKey(path)]
   if flipped ~= nil then return flipped end
   return GroupIsKept(path)
 end
@@ -158,7 +164,7 @@ local function RebuildSections()
     for _, node in ipairs(nodes) do
       if not RoleSection(node.path) and M.IsGroupShown(node.path) then
         local levels = TSM.PlainLevels(node.path)
-        Add({ key = GROUP_PREFIX .. node.path:lower(), label = GroupLabel(levels), path = node.path,
+        Add({ key = GROUP_PREFIX .. ShownKey(node.path), label = GroupLabel(levels), path = node.path,
           topGroup = levels[1], check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups,
           depth = #levels })
       end
@@ -349,9 +355,9 @@ local function SaveGroupShown(path, on)
     return
   end
   if on == GroupIsKept(path) then
-    Shown()[path:lower()] = nil
+    Shown()[ShownKey(path)] = nil
   else
-    Shown()[path:lower()] = on
+    Shown()[ShownKey(path)] = on
   end
 end
 

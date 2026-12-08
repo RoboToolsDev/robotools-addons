@@ -526,6 +526,6 @@ end
 function M.MatchesSearch(item, text)
   if not text or text == "" then return true end
   if item.name:find(text, 1, true) then return true end
-  return item.group ~= nil and item.group:lower():gsub(TSM.GROUP_SEPARATOR, " > "):find(text, 1, true) ~= nil
+  return item.group ~= nil and TSM.FormatGroup(item.group):lower():find(text, 1, true) ~= nil
 end
 
