@@ -24,6 +24,9 @@
 --                  change is waiting
 --   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
 --                  across sessions, so turning Do Not Sell off gives them back
+--   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
+--                  that RoboTools gave operations of their own (ADR 0021); they aren't the player's own, so Do Not
+--                  Sell can take them away again (a new key with no default: no schema bump)
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, kept so the sidebar can offer Undo
 --   lastProfile  the profile lastMoves were made in
 --   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
@@ -60,9 +63,10 @@ function TSM.OnWaitingChanged(fn)
   changeListeners[#changeListeners + 1] = fn
 end
 
--- The core's file system offers whether a group is Do Not Sell (its own setting or one above it); every write
--- makes TSM's operations match it
----@param fn fun(path: string): boolean
+-- The core's file system offers whether a group is Do Not Sell (its own setting or one above it), and whether its
+-- answer is an "off" set inside a Do Not Sell group (it gets operations, ADR 0021); every write makes TSM's
+-- operations match it
+---@param fn fun(path: string): boolean, boolean
 function TSM.SetDNSCheck(fn)
   dnsCheck = fn
 end
@@ -71,7 +75,7 @@ end
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then return nil end
-  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash" }) do
+  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash", "dnsGiven" }) do
     if type(saved[name]) ~= "table" then saved[name] = {} end
   end
   return saved
@@ -120,7 +124,19 @@ end
 
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
 TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal,
-  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end }
+  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end,
+  WantsOperations = function(path) return dnsCheck ~= nil and select(2, dnsCheck(path)) and true or false end }
+
+-- Whether the operations a group sets of its own are ones RoboTools gave it (ADR 0021: set to not Do Not Sell
+-- inside a Do Not Sell group), not the player's: Do Not Sell can still take those away
+---@param path string
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return boolean
+function TSM.IsGivenOperations(path, profile)
+  local store = Store()
+  local given = store and store.dnsGiven[profile or TSM.Profile()]
+  return type(given) == "table" and given[path] == true
+end
 
 -- ============================================================================
 -- Counts and reads
