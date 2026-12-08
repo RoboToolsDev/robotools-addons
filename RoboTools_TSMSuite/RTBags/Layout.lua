@@ -94,7 +94,7 @@ end
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
 -- Folded, either one is just a header with its item count. openAll = every one drawn open, whatever is folded
 -- (how tall the window would be with everything showing: View:Refresh sizes the window with it).
--- The squares of Full Inventory: every slot, except the grey items while Show Junk is off (they show nowhere)
+-- The squares of Full Inventory: every slot, except the grey items while Junk is off (they show nowhere)
 function View:AllKeys()
   local junk = M.sectionByKey.junk
   if not (junk and junk.off) then return self.allOrder end

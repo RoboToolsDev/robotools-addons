@@ -160,6 +160,8 @@ function M.EnableBags()
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
   UI.SetSectionList(M.SECTION_LIST)
+  -- ...and the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order
+  UI.SetViewRows(M.VIEW_ROWS)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

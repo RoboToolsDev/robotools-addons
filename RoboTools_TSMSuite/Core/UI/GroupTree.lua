@@ -36,7 +36,9 @@ local SIZE = Theme.SIZE
 --   columns = true: a heading line over the list, and on each row (from its node) DNS Yes / No (isDNS), Items
 --     (itemCount, a group's own) and the sync mark (green while synced, gray while a change waits),
 --   onPickFile = fn(node) a click on a file's row, fileMenu = fn(node) -> entries its right-click menu,
---   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on). }
+--   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on),
+--   viewRows = true: the views a module offers (UI.SetViewRows) sit among the top-level groups
+--     (UI/GroupTreeViews.lua). }
 -- A row keeps its lit look while its menu is open.
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open); tree:Reload() reads them again and keeps the search and the open groups;
@@ -273,6 +275,7 @@ function UI.GroupTree(parent, opts)
   local function RowFields(row)
     local node = row.node
     if not node then return {} end
+    if node.isView then return UI.ViewRowFields(node) end
     if node.isFile then
       return { { "Item", node.itemString }, { "In group", node.path }, { "Synced", tostring(node.synced) } }
     end
@@ -313,10 +316,12 @@ function UI.GroupTree(parent, opts)
     row.toggle.icon = row.toggle:CreateTexture(nil, "ARTWORK")
     row.toggle.icon:SetPoint("CENTER")
     row.toggle:SetScript("OnClick", function(self)
-      FlipGroupEye(self.row.node.path)
+      local node = self.row.node
+      if node.isView then UI.FlipViewRow(node) tree:Refresh() else FlipGroupEye(node.path) end
     end)
     row.toggle:SetScript("OnEnter", function(self)
       local toggle = UI.groupToggle
+      if self.row.node.isView then return UI.ShowViewTip(self, self.row.node) end
       if not toggle then return end
       Tooltip.Show(self, function(tooltip)
         tooltip:AddLine(toggle.title or "", Theme.Color("accent"))
@@ -368,7 +373,7 @@ function UI.GroupTree(parent, opts)
     -- right-click opens its menu)
     row:SetScript("OnClick", Core.Guard(module, "clicking a group", function(self, mouseButton)
       local node = self.node
-      if node.isTopLevel then return end -- (the drag's "Top level" row isn't a group)
+      if node.isTopLevel or node.isView then return end -- (the drag's "Top level" row and a view aren't groups)
       if mouseButton == "RightButton" then
         if node.isFile then OpenFileMenu(self) else OpenRowMenu(self) end
       elseif not Drop(node.path) then
@@ -380,7 +385,7 @@ function UI.GroupTree(parent, opts)
       end
     end))
     row:SetScript("OnReceiveDrag", function(self)
-      if not self.node.isTopLevel then Drop(self.node.path) end
+      if not (self.node.isTopLevel or self.node.isView) then Drop(self.node.path) end
     end)
     if tree.StartRowDrag then -- (a drag from the row itself moves the group or the file)
       row:RegisterForDrag("LeftButton")
@@ -399,7 +404,7 @@ function UI.GroupTree(parent, opts)
 
   -- A row's columns (opts.columns): DNS, Items (a group's own) and the sync mark; none on the "Top level" row
   local function PaintColumns(row, node)
-    local shown = not node.isTopLevel
+    local shown = not (node.isTopLevel or node.isView)
     row.dns:SetShown(shown)
     row.count:SetShown(shown and not node.isFile)
     row.sync:SetShown(shown)
@@ -434,14 +439,18 @@ function UI.GroupTree(parent, opts)
     if row.toggle then
       local hasEye = toggle ~= nil and not isTopLevelRow and not isFile
       row.toggle:SetShown(hasEye)
-      if hasEye then
+      if hasEye and node.isView then
+        UI.PaintEye(row.toggle.icon, UI.ViewRowOn(node))
+      elseif hasEye then
         local isOn = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, node.path)
         UI.PaintEye(row.toggle.icon, isOn and true or false)
       end
     end
     if row.dns then PaintColumns(row, node) end
-    local tagged = tree.mixed and node.isTSM and not isTopLevelRow -- (other folders shown too: TSM ones tagged)
+    -- (a view: tagged "view"; with other folders shown too, a TSM group: tagged "TSM")
+    local tagged = node.isView or tree.mixed and node.isTSM and not isTopLevelRow
     row.tag:SetShown(tagged and true or false)
+    row.tag:SetText(node.isView and UI.VIEW_ROW_TAG or TREE_TSM_TAG)
     row.text:ClearAllPoints()
     row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
     row.text:SetPoint("RIGHT", tagged and row.tag or row.check, "LEFT", -4, 0)
@@ -449,7 +458,7 @@ function UI.GroupTree(parent, opts)
     -- The current group and the groups above it in gold (TSM's accent), the rest in its text color; a file in
     -- gold while it's the one picked
     local role = "text"
-    if isTopLevelRow then
+    if isTopLevelRow or node.isView then
       role = "dim"
     elseif isFile then
       role = opts.isPickedFile and opts.isPickedFile(node) and "header" or "text"
@@ -457,7 +466,7 @@ function UI.GroupTree(parent, opts)
       role = "header"
     end
     Theme.Text(row.text, role)
-    local checked = not isFile and node.path == tree.current
+    local checked = not isFile and not node.isView and node.path == tree.current
     if opts.isChecked and not isFile then checked = opts.isChecked(node.path) and true or false end
     row.check:SetShown(checked and not isTopLevelRow)
   end
@@ -472,12 +481,13 @@ function UI.GroupTree(parent, opts)
   -- Redraws the tree for the current search and open / closed groups
   function tree:Refresh()
     local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+    local searching = strtrim(self.filter or "") ~= ""
+    if opts.viewRows and not searching then UI.AddViewRows(rows) end -- (while searching: groups only)
     -- (while a row is dragged, "Top level" tops the list: the place to drop it to take it out)
     if self.showTopLevelRow then
       table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
     end
     self.rows = rows
-    local searching = strtrim(self.filter or "") ~= ""
     if self.header then
       local eyeRoom = (opts.groupToggle and UI.groupToggle) and (TREE_TOGGLE_SIZE + TREE_TOGGLE_GAP) or 0
       self.header.name:ClearAllPoints()

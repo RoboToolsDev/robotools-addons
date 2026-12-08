@@ -49,6 +49,18 @@ function UI.SetSectionList(sectionList)
   UI.sectionList = sectionList
 end
 
+-- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group
+-- tree can list them among the groups in the same order, as views (ADR 0020, amended 2026-12-08: one order in RT Bags,
+-- its settings page and the Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
+-- group's path it sits right above (nil = below the last), fixed = true when it's always shown, tip } },
+-- isOn = fn(key), set = fn(key, on), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
+-- group's path }), module = M }). One at a time; nil = none. The tree side: UI/GroupTreeViews.lua.
+UI.viewRows = nil
+---@param viewRows table|nil
+function UI.SetViewRows(viewRows)
+  UI.viewRows = viewRows
+end
+
 -- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so
 -- another module can have a button for it without the two calling each other.
 -- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.

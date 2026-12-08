@@ -45,6 +45,8 @@ local PLACE_LINE = 2 -- the line that shows a group would land right above or be
 -- parent) goes right above it (below = false) or right below it, and a line shows where; opts.canPlaceGroup(from,
 -- beside, below) says whether that will do. The middle of a row is still "inside it". Below a row whose subgroups are
 -- open there's no "right below" (the line would sit over its first subgroup): that edge means inside.
+-- A view row (UI/GroupTreeViews.lua) drags too, only among the top-level rows: it goes right above or below the row
+-- it's dropped on (the nearer edge), and nothing drops into it.
 ---@param tree Frame
 ---@param opts table the tree's own
 function UI.AddGroupTreeDrag(tree, opts)
@@ -85,9 +87,8 @@ function UI.AddGroupTreeDrag(tree, opts)
     return Core.SafeCall(module, "checking where a group can go", opts.canMoveGroup, from, target) and true or false
   end
 
-  -- The place under the cursor a row can be dropped: a group's path over its row (and which row, and how far down it
-  -- the cursor is, 0 to 1), "" over the "Top level" row, nil anywhere else (a file's row included)
-  local function DropTargetAtCursor()
+  -- The row under the cursor: its place in tree.rows and how far down it the cursor is (0 to 1), or nil
+  local function RowAtCursor()
     local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
     if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then
       return nil
@@ -96,9 +97,32 @@ function UI.AddGroupTreeDrag(tree, opts)
     if type(cursorY) ~= "number" or not tree.scroll:IsMouseOver() then return nil end
     local rowsDown = (top - cursorY / scale) / rowHeight
     local index = math.floor(rowsDown) + 1
-    local shown = tree.rows[index]
-    if not shown or shown.node.isFile then return nil end
-    return shown.node.path, index, rowsDown - (index - 1)
+    if not tree.rows[index] then return nil end
+    return index, rowsDown - (index - 1)
+  end
+
+  -- The place under the cursor a row can be dropped: a group's path over its row (and which row, and how far down it
+  -- the cursor is, 0 to 1), "" over the "Top level" row, nil anywhere else (a file's or a view's row included)
+  local function DropTargetAtCursor()
+    local index, along = RowAtCursor()
+    local shown = index and tree.rows[index]
+    if not shown or shown.node.isFile or shown.node.isView then return nil end
+    return shown.node.path, index, along
+  end
+
+  -- Where a dragged view row would go: the top-level row under the cursor (beside = { view = key } or { path }) and
+  -- below (its nearer edge), and that row's place in tree.rows; nil off the top-level rows, and below a group whose
+  -- subgroups are open (the line would sit over its first subgroup)
+  local function ViewPlaceAt(node)
+    local index, along = RowAtCursor()
+    local shown = index and tree.rows[index]
+    if not shown or shown.depth ~= 0 or shown.node == node then return nil end
+    if shown.node.isFile or shown.node.isTopLevel then return nil end
+    local below = along >= 0.5
+    local nextRow = tree.rows[index + 1]
+    if below and nextRow and nextRow.depth > 0 then return nil end
+    local beside = shown.node.isView and { view = shown.node.viewKey } or { path = shown.node.path }
+    return beside, below, index
   end
 
   -- Whether a dragged group dropped at this spot of a row goes beside it: the row's path and below (true = right below
@@ -134,6 +158,18 @@ function UI.AddGroupTreeDrag(tree, opts)
     local scale = UIParent:GetEffectiveScale()
     ghost:ClearAllPoints()
     ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + GHOST_CURSOR_GAP, cursorY / scale)
+    if dragged.isView then -- (a view: only a line, above or below a top-level row)
+      local beside, viewBelow, viewIndex = ViewPlaceAt(dragged)
+      local row = beside and tree.rowPool[viewIndex]
+      highlight:Hide()
+      placeLine:SetShown(row and true or false)
+      if row then
+        placeLine:ClearAllPoints()
+        placeLine:SetPoint("LEFT", row, viewBelow and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+        placeLine:SetPoint("RIGHT", row, viewBelow and "BOTTOMRIGHT" or "TOPRIGHT", 0, 0)
+      end
+      return
+    end
     local target, index, along = DropTargetAtCursor()
     local beside, below = PlaceAt(dragged, target, index, along)
     if beside and tree.rowPool[index] then
@@ -170,6 +206,14 @@ function UI.AddGroupTreeDrag(tree, opts)
     local node = row.node
     -- (the "Top level" row is no group, and an item in hand is dropped, not dragged)
     if dragged or not node or node.isTopLevel or Core.Item.CursorLink() then return end
+    if node.isView then -- (a view moves through the module that offers it)
+      if not (UI.viewRows and UI.viewRows.place) then return end
+      dragged = node
+      ghost.text:SetText(node.name)
+      ghost:Show()
+      updater:Show()
+      return
+    end
     if not (node.isFile and opts.onMoveFile or not node.isFile and opts.onMoveGroup) then return end
     dragged = node
     ghost.text:SetText(node.isFile and node.name or TSM.FormatGroup(node.path))
@@ -184,6 +228,12 @@ function UI.AddGroupTreeDrag(tree, opts)
 
   function tree.FinishRowDrag()
     local node = dragged
+    if node and node.isView then
+      local beside, below = ViewPlaceAt(node)
+      EndDrag()
+      if beside then UI.PlaceViewRow(node, beside, below) end
+      return
+    end
     local target, index, along
     if node then target, index, along = DropTargetAtCursor() end
     local beside, below = PlaceAt(node or {}, target, index, along)

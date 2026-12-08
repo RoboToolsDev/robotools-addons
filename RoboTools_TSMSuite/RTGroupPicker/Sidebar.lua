@@ -347,6 +347,7 @@ local function CreateTree(body)
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
     columns = true, fill = true, tsmEntry = false,
+    viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order: ADR 0020)
     rowFields = M.GroupDevFields,
     nodes = M.FileTree,
     rowMenu = FolderMenu,
