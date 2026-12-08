@@ -1,6 +1,7 @@
 -- RT Mat Link: Shift-click on a craft line puts its mats in the chat box (you press Enter).
--- A recipe line (TSM's Crafting window or the game's profession window) links the recipe into chat as always;
--- right after, this swaps that link for the recipe's mats (one craft). A queue line in TSM's Crafting window would
+-- A recipe line in TSM's Crafting window links the recipe into chat as always; right after, this swaps that link for
+-- the recipe's link plus its mats (one craft). The game's own profession window is left alone: its Shift-click links
+-- the recipe, like always (Robot, UAT 1zb r10). A queue line in TSM's Crafting window would
 -- start the craft, so while Shift is held a see-through button sits on the queue line under the mouse and takes the
 -- click instead (the queued amount). What goes in the chat box comes from RTMatLink.lua.
 
@@ -17,10 +18,9 @@ local function Probe(text)
   if probing then M:Print("[probe] " .. text:gsub("|", "||")) end
 end
 
--- TSM's Crafting window or the game's own profession window is open
+-- TSM's Crafting window is open (the game's own profession window doesn't count: it keeps its own Shift-click)
 local function ProfessionWindowOpen()
-  local function Shown(frame) return type(frame) == "table" and frame.IsShown and frame:IsShown() end
-  return tsmCraftingShown or Shown(ProfessionsFrame) or Shown(TradeSkillFrame) or false
+  return tsmCraftingShown
 end
 
 -- The spell ID in a recipe's chat link, or nil when the link isn't a recipe's
@@ -29,12 +29,12 @@ local function RecipeLinkSpellID(link)
   return tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
 end
 
--- Something was linked into chat. A recipe, Shift-clicked in a profession window: its mats take the link's place.
+-- Something was linked into chat. A recipe, Shift-clicked in TSM's Crafting window: its link and mats take its place.
 local function OnLinkInserted(link)
   local spellID = RecipeLinkSpellID(link)
-  Probe(("linked %s (recipe %s, Shift %s, profession window %s)"):format(tostring(link), tostring(spellID),
+  Probe(("linked %s (recipe %s, Shift %s, TSM Crafting window %s)"):format(tostring(link), tostring(spellID),
     tostring(IsShiftKeyDown()), tostring(ProfessionWindowOpen())))
-  if spellID and IsShiftKeyDown() and ProfessionWindowOpen() and M.LinkMatsOn() then M.LinkRecipe(spellID) end
+  if spellID and IsShiftKeyDown() and ProfessionWindowOpen() and M.LinkMatsOn() then M.LinkRecipe(spellID, link) end
 end
 
 -- Every frame while TSM's Crafting window shows: while Shift is held, the catcher sits on the queue line under

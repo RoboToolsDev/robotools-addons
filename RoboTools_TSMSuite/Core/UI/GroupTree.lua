@@ -54,7 +54,8 @@ local SIZE = Theme.SIZE
 -- (search box included; a resize grip's drag).
 -- Its parts: tree.search, tree.header, tree.scroll, tree.child, tree.empty. tree.rows = what's
 -- shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check, row.expander, row.icon,
--- row.dns, row.count, row.sync), tree.collapsed = { [path] = true }, tree.filter = the search text.
+-- row.kind (the Group Type icon), row.count, row.sync), tree.collapsed = { [path] = true }, tree.filter = the search
+-- text.
 -- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
 -- ============================================================================
 

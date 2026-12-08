@@ -416,7 +416,8 @@ local function CreateTree(body)
   panel.noteHit:SetAllPoints(panel.note)
   panel.noteHit:RegisterForClicks("RightButtonUp")
   panel.noteHit:SetScript("OnClick", Core.Guard(M, "letting go of the picked item", function() ClearPanelItem() end))
-  UI.AddTip(panel.noteHit, "Picked item", "Right-click to let go of it.", M)
+  UI.AddTip(panel.noteHit, "Picked item", "Right-click to put it down. It stays in its group: to take it out, " ..
+    "right-click its row and pick Take out of group.", M)
   panel.noteHit:Hide()
 end
 
@@ -468,8 +469,7 @@ local function CreatePanel()
   panel.resync.button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function()
     Core.Sync.Resync()
   end))
-  UI.AddTip(panel.resync.button, "Sync Now", "Makes TSM and RoboTools match again, then reloads your UI. " ..
-    "What it writes in TSM is backed up first.", M)
+  UI.AddTip(panel.resync.button, "Sync Now", "Makes TSM and RoboTools match again, then reloads your UI.", M)
   panel.resync:Hide()
   local function RefreshResync()
     local line = Core.Sync.FooterLine()

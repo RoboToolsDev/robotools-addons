@@ -57,6 +57,27 @@ Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest =
 -- r8 N7: "that same equipment icon that we're already using in RT Bags")
 Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
   key = "Interface\\Icons\\INV_Misc_Key_03" }
+-- Every group's type (Robot, UAT 1zb r10 6a): the icon in the RT Group Picker's Group Type column and on an RT Bags
+-- box's heading, and the name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = a group
+-- RoboTools has no job for (Other, and the player's own groups); an X = a group of theirs set to Do Not Sell. atlas:
+-- used when the game has it (the bags' junk coin), else icon.
+local COIN, QUESTION = "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_QuestionMark"
+Config.GROUP_TYPES = {
+  equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
+  quest = { name = "Quest", icon = Config.KIND_ICONS.quest },
+  key = { name = "Keys", icon = Config.KIND_ICONS.key },
+  suggest = { name = "Suggest", icon = COIN },
+  vendor = { name = "Vendor", icon = COIN },
+  de = { name = "Disenchant", icon = COIN },
+  ah = { name = "AH", icon = COIN },
+  junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
+  inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
+  other = { name = "Other", icon = QUESTION },
+  own = { name = "Your own group", icon = QUESTION },
+  dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+}
+-- The type icons are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through
+Config.GROUP_TYPE_ALPHA = 0.65
 
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
 -- the gear, title = the tooltip's title.

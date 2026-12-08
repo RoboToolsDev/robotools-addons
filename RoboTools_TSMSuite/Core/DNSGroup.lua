@@ -322,6 +322,20 @@ function FileSystem.KindOf(path)
   return IS_ROLE[role] and role or nil
 end
 
+-- A group's type (Config.GROUP_TYPES' key; Robot, UAT 1zb r10 6a), or nil for no group: its own job or the job of a
+-- group above it (the shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns"
+-- when Do Not Sell is set on it or above it (a waiting change counts at once), else "own" (a group of the player's
+-- RoboTools has no job for). Only a setting makes the X: a group that's Do Not Sell for having no operation stays a ?.
+---@param path string|nil
+---@return string|nil
+function FileSystem.GroupTypeOf(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
+  if type(role) == "string" and Config.GROUP_TYPES[role] and role ~= "dns" and role ~= "own" then return role end
+  if FileSystem.DNSSetting(path) then return "dns" end
+  return "own"
+end
+
 -- A blank shape group never takes an item (ADR 0022): the file system asks this before every move. Returns why, in
 -- plain words, or nil when the group can take it.
 ---@param path string
