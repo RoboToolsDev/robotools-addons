@@ -170,6 +170,22 @@ function Sync.Resync()
   if resyncAction then Core.SafeCall("Sync", "resyncing TSM and RoboTools", resyncAction) end
 end
 
+-- What a "Sync Now" footer shows (the Picker's, or the bags' bottom row while the Picker is shut; Robot after UAT 1zb
+-- r9): the resync line, or nil while nothing turned down is out of sync or while group moves wait (their own Resync
+-- and reload does it then)
+---@return string|nil
+function Sync.FooterLine()
+  if TSM.WaitingCount() > 0 then return nil end
+  return Sync.ResyncLine()
+end
+
+-- Runs fn whenever the footer's line may have changed: a "Not now" saved or cleared, a move made or cancelled
+---@param fn fun()
+function Sync.OnFooterChanged(fn)
+  Sync.OnDeclinedChanged(fn)
+  TSM.OnWaitingChanged(fn)
+end
+
 -- A resync said yes and is reloading: at the next login TSM has what we asked for, so that is the new "last sync" and
 -- nothing is asked again. MarkSyncing is called before the reload, TakeSyncing at login (true once).
 ---@param profile string|nil

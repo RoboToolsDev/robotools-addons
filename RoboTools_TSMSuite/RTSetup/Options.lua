@@ -454,6 +454,8 @@ S.AddPageSection("main", M, AddShareAndBackupSections)
 -- Picker, the Suite's checkboxes) and what rides the reload (another bag add-on turned off, RT Bags' part), and both
 -- buttons do it: Use preferred settings applies and reloads; Skip reloads too when a bag choice or a module turned on
 -- or off needs it.
+-- Its order, top to bottom (Robot after UAT 1zb r9): the title, what the settings do, the heading over the bag choice
+-- (another bag add-on goes off in the reload), the two boxes, the buttons, then the backup line under them.
 -- Not asked when TSM isn't there to apply them to, or there is nothing left to apply (TSM already holds them).
 S.AddSetupGateStep(M, {
   key = "preferred", order = 1, endsSetup = true, reloads = true,
@@ -470,8 +472,11 @@ S.AddSetupGateStep(M, {
       "sources, operations and the groups your bags show, with the items RoboTools keeps in Equipment, Quest and " ..
       "Keys. Every character goes on it.\nSkip keeps your TSM as it is.\nEither way, your UI reloads once with " ..
       "your bag choice below."):format(M.PREFERRED_PROFILE) .. changes ..
-      M.DropText() .. M.WaitingNote() .. S.SetupReloadNotes() ..
-      "\n\n" .. GOLD .. "Your setup is backed up first, and the profile you're on now isn't changed.|r Go back " ..
+      M.DropText() .. M.WaitingNote()
+  end,
+  checksTitle = function() return S.SetupReloadNotes() end,
+  footer = function()
+    return GOLD .. "Your setup is backed up first, and the profile you're on now isn't changed.|r\nGo back " ..
       "anytime on the " .. Core.Config.TITLE .. " page."
   end,
   onYes = function()

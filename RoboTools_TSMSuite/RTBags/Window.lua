@@ -39,6 +39,7 @@ local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
+local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync Now (while the Group Picker is shut and TSM is out of sync)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
@@ -505,6 +506,37 @@ function View:Look(button, item)
   button.rtMatch = isLit
   button.rtInSet = item ~= nil and item.inSet or false
   ShowMarks(button)
+end
+
+-- Out of sync after a "Not now" (ADR 0018): the Group Picker's footer has "Sync Now"; while the Picker is shut, the
+-- same button sits in the middle of the bags' bottom row, and goes back to the Picker when it opens (Robot after UAT
+-- 1zb r9). Its hover has the popup's title and count list. The note (a missing TSM source) moves left of it.
+function View:CreateSyncNow()
+  local win = self.win
+  local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
+  button:SetText("Sync Now")
+  button:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
+  button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function() Core.Sync.Resync() end))
+  UI.AddTip(button, "Sync Now", function()
+    return tostring(Core.Sync.FooterLine() or "") .. "\n\nMakes TSM and RoboTools match again, then reloads your " ..
+      "UI. What it writes in TSM is backed up first."
+  end, M)
+  win.syncNow = button
+  local function Refresh()
+    local groupPanel = UI.groupPanel
+    local pickerOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+    local shown = not pickerOpen and Core.Sync.FooterLine() ~= nil
+    button:SetShown(shown)
+    win.note:ClearAllPoints()
+    if shown then
+      win.note:SetPoint("RIGHT", button, "LEFT", -8, 0)
+    else
+      win.note:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
+    end
+  end
+  Core.Sync.OnFooterChanged(Refresh)
+  UI.OnGroupPanelChanged(Refresh)
+  Refresh()
 end
 
 -- What the other window files (Layout.lua, Frame.lua, Takeover.lua) share with this one: the view class, the

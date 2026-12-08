@@ -31,7 +31,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
-local PANEL_ICON_SIZE = 14 -- the picked item's icon, in its line under the search box
+local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: icon, room (UAT 1zb r9 N10)
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
 local PANEL_RESYNC_ROOM = 64 -- the out-of-sync row under the tree (after a "Not now"), while it shows
@@ -91,6 +91,7 @@ local function RefreshPanelItem()
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
   if hasItem then panel.selected = nil end -- (an item picked: its own group is what's marked)
   panel.title:SetText(PANEL_TITLE)
+  Theme.Text(panel.note, hasItem and "title" or "dim") -- (the item a size up; the hint stays small)
   if hasItem then
     local icon = Core.Item.Icon(panel.itemString)
     local iconText = icon and ("|T%s:%d|t "):format(tostring(icon), PANEL_ICON_SIZE) or ""
@@ -160,7 +161,12 @@ local function PanelAssign(itemString, link, path)
   if path == nil and M.CurrentGroup(itemString) == nil then -- (out of a group it isn't in: say so)
     M:Print(("%s is in no group already."):format(link or itemString))
   end
-  M.Assign(itemString, path, link)
+  local _, refused = M.Assign(itemString, path, link)
+  if refused then
+    -- (refused: not shown under that group, and its line goes if the sidebar is on it. Robot, UAT 1zb r9 N8)
+    if panel.itemString == itemString then ClearPanelItem() end
+    return
+  end
   PickPanelItem(itemString, link)
   ReloadTree(panel.current)
 end
@@ -311,19 +317,21 @@ local function FolderMenu(path)
   }
 end
 
--- An item's right-click menu (its row in the tree): Equipment (the list set by hand, M.LIST_FLAGS), Take out of
--- group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
+-- An item's right-click menu: Equipment (M.LIST_FLAGS; not while it's in Equipment already, UAT 1zb r9 N9), Take out
+-- of group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
 local function FileMenu(node)
   local itemString, link = node.itemString, FileLink(node)
   local entries = {}
   for _, key in ipairs({ "equipment" }) do
     local flag = M.LIST_FLAGS[key]
     local name = flag.name
-    entries[#entries + 1] = { label = flag.has(itemString) and ("Remove " .. name) or name, onPick = function()
-      flag.toggle(itemString, link)
-      PickPanelItem(itemString, link)
-      ReloadTree(panel.current)
-    end }
+    if not (flag.inGroup and flag.inGroup(itemString)) then
+      entries[#entries + 1] = { label = flag.has(itemString) and ("Remove " .. name) or name, onPick = function()
+        flag.toggle(itemString, link)
+        PickPanelItem(itemString, link)
+        ReloadTree(panel.current)
+      end }
+    end
   end
   entries[#entries + 1] = { label = "Take out of group", onPick = function() PanelAssign(itemString, link, nil) end }
   entries[#entries + 1] = { label = "Properties", onPick = function()
@@ -361,6 +369,7 @@ end
 local function CreateTree(body)
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
+    noteRoom = PANEL_NOTE_ROOM,
     columns = true, fill = true, tsmEntry = false,
     viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order: ADR 0020)
     rowFields = M.GroupDevFields,
@@ -444,10 +453,8 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- Out of sync (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): after "Not now" in the sync popup, the
-  -- resync waits here until the sides match: the popup's title and count list and its "Sync Now". Hidden while moves
-  -- wait (the foot's own Resync and reload does it then). It took the place of "Undo last group moves" (Robot: drag
-  -- and drop and the right-click menus cover it; a reload's TSM backup stays under Saved backups on the Suite page).
+  -- Out of sync after a "Not now" (ADR 0018 amended): the popup's title, count list and "Sync Now" wait here until the
+  -- sides match (Core.Sync.FooterLine; shut, the bags' bottom row has it). Replaced Undo last group moves.
   local resyncWidth = PANEL_WIDTH - 2 * PANEL_EDGE
   panel.resync = CreateFrame("Frame", nil, body)
   panel.resync:SetSize(resyncWidth, PANEL_RESYNC_ROOM - PANEL_EDGE)
@@ -465,7 +472,7 @@ local function CreatePanel()
     "What it writes in TSM is backed up first.", M)
   panel.resync:Hide()
   local function RefreshResync()
-    local line = M.WaitingCount() == 0 and Core.Sync.ResyncLine() or nil
+    local line = Core.Sync.FooterLine()
     if line then
       panel.resync.label:SetText(line) -- (the popup's title and count list, Core.Sync.ResyncLine)
       local labelHeight = tonumber(panel.resync.label:GetStringHeight()) or 0
@@ -516,6 +523,7 @@ function M.PanelChanged()
     panel:Dock(nil)
   end
   RefreshBar() -- (the waiting moves change places with it)
+  UI.GroupPanelChanged() -- (and the out-of-sync row: shut, the bags show its Sync Now)
 end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
