@@ -465,6 +465,7 @@ function View:CreateWindow()
   win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
   win.note = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.note:SetPoint("CENTER", foot, "CENTER", 0, 0)
+  if not self.spec.bank then self:CreateSyncNow() end
   local goldArea = CreateFrame("Frame", nil, foot)
   goldArea:SetSize(GOLD_WIDTH, ROW_HEIGHT)
   goldArea:SetPoint("RIGHT", foot, "RIGHT", 0, 0)

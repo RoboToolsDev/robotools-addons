@@ -254,13 +254,15 @@ end
 -- folder when path is nil: the core's file system does it (Core.FileSystem.Move). Returns true when it changed;
 -- when it can't be done (no items table, a deleted folder, no backup, another profile's batch waiting) it says why
 -- in chat. link is kept for the after-reload message. A TSM change is a waiting move, backed up first.
+-- A second return, true: the group refused the item (Equipment, Keys: Core.DNSGroup.RefuseItem), so the sidebar
+-- doesn't show it there.
 function M.Assign(itemString, path, link)
   -- (Equipment takes only gear and Keys only keys, whichever way the item came: a drop, a click with it in hand, a
   -- drag of its row, the picker popup; RoboTools' own moves, like the shape's build, go straight to the file system)
   local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
   if refused then
     M:Print(refused)
-    return false
+    return false, true
   end
   local changed, why = Core.FileSystem.Move(itemString, path, link)
   if why then M.Warn(why) end

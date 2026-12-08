@@ -32,7 +32,8 @@ end
 
 -- A setup step's module checkboxes (Options.SetGate's checks): every optional module, or only the ones that have parts
 -- and their parts (withPartsOnly: RT Bags and RT Group Picker, the bag choice on the Preferred step). A part sits
--- under its module, indented, and can't be ticked while that one is off.
+-- right under its module, in the same column (no indent, Robot after UAT 1zb r9), and can't be ticked while that one
+-- is off.
 ---@param withPartsOnly boolean|nil
 ---@return table[]
 function S.ModuleChecks(withPartsOnly)
@@ -40,7 +41,7 @@ function S.ModuleChecks(withPartsOnly)
   for _, M in ipairs(S.ModuleList()) do
     local host = HostOf(M)
     if not withPartsOnly or host or #PartsOf(M) > 0 then
-      entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M), indent = host ~= nil,
+      entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
         enabled = host == nil or IsOn(host),
         set = function(on)
           -- (what it was when the setup first touched it: the end of the setup asks to reload if any part differs)
@@ -70,7 +71,8 @@ function S.AddSetupReloadPart(M, part)
   S.setupReloadParts[#S.setupReloadParts + 1] = part
 end
 
--- The parts' lines for the step's text ("" when none has one)
+-- The parts' lines, one under the other ("" when none has one): the Preferred step's heading over its bag choice
+-- (Robot after UAT 1zb r9: "Baganator is on..." sits right over the RT Bags and RT Group Picker boxes)
 ---@return string
 function S.SetupReloadNotes()
   local lines = {}
@@ -79,7 +81,7 @@ function S.SetupReloadNotes()
       and Core.SafeCall(part.module, "saying what the setup's reload does", part.note)
     if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
   end
-  return #lines > 0 and ("\n\n" .. table.concat(lines, "\n")) or ""
+  return table.concat(lines, "\n")
 end
 
 -- Runs every part (inside the click); returns whether the setup needs its reload, for them or for a module turned on
@@ -212,6 +214,7 @@ local function CurrentSetupStep()
     if IsAsked(step, saved) then
       return {
         title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module, checks = step.checks,
+        checksTitle = step.checksTitle, footer = step.footer,
         page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
         onYes = function()
           -- (a Yes that reloads: the settings open again after it, on the next step)

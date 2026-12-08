@@ -77,9 +77,21 @@ function M.ToggleEquipment(itemString, link)
   return M.AddToEquipment(itemString, link)
 end
 
+-- Whether an item is in the Equipment group already: moved there, or in one of Blizzard's equipment sets (which puts
+-- it in Equipment by default, Core.DNSGroup.RefuseItem). A menu doesn't offer a group the item is in (Robot, UAT 1zb
+-- r9 N9); Take out of group takes it out.
+---@param itemString string
+---@return boolean
+local function IsInGroup(itemString)
+  if Core.DNSGroup.ItemRole(itemString) == "equipment" then return true end
+  local itemID = tonumber(tostring(itemString):match("^i:(%d+)"))
+  return itemID ~= nil and Core.Item.IsInEquipmentSet(itemID) and true or false
+end
+
 -- The flags the sidebar's rows and buttons work on, by the key a row carries (`listFlag`): the name the player
--- reads, whether an item is on it, and how to add it or toggle it.
+-- reads, whether an item is on it, whether it's in that flag's group already (inGroup: no menu entry for it), and
+-- how to add it or toggle it.
 M.LIST_FLAGS = {
-  equipment = { name = Config.EQUIPMENT_NAME, has = IsMarked,
+  equipment = { name = Config.EQUIPMENT_NAME, has = IsMarked, inGroup = IsInGroup,
     add = function(...) return M.AddToEquipment(...) end, toggle = function(...) return M.ToggleEquipment(...) end },
 }

@@ -37,6 +37,16 @@ UI.groupPanel = nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
+-- Whoever offers the sidebar calls UI.GroupPanelChanged() each time it opens or shuts; a window that shows something
+-- in its place while it's shut (the bags' Sync Now) hears it with UI.OnGroupPanelChanged(fn)
+local groupPanelListeners = {}
+---@param fn fun()
+function UI.OnGroupPanelChanged(fn)
+  groupPanelListeners[#groupPanelListeners + 1] = fn
+end
+function UI.GroupPanelChanged()
+  for _, fn in ipairs(groupPanelListeners) do Core.SafeCall(nil, "following the groups sidebar", fn) end
+end
 -- The parts of a window that aren't TSM groups, as rows one module offers (RT Bags: the RoboTools flags, then
 -- Equipment sets, Quest, Keys), each with a switch and a name the player can change.
 -- UI.SetSectionList({ rows = fn() -> { { key, label, isOn, flagKey (a row that is one of the RoboTools flags:

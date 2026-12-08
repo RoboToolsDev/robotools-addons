@@ -13,10 +13,11 @@ local Page, Safe = Options.Page, Options.Safe
 --   Options.SetGate(currentStep): currentStep() -> nil when there's nothing to ask, else { title,
 --     text = fn() -> the step's words, yes = its button, no = the other (false = none), onYes / onNo =
 --     fn() (inside the click, so onYes may reload), page = a page that shows its settings anyway (the one
---     the step sends you to), module, checks = fn() -> { { label, isOn, set = fn(on), indent = true (a part of
---     the row above), enabled = false (grayed, can't be clicked) }, ... } (a list of checkboxes drawn between the
---     text and the buttons, each saving as it's clicked; the step is drawn again after a click, so one box can
---     change another and the text) }
+--     the step sends you to), module, checks = fn() -> { { label, isOn, set = fn(on), enabled = false (grayed,
+--     can't be clicked) }, ... } (a list of checkboxes drawn between the text and the buttons, each saving as it's
+--     clicked, all in one column: no indent, Robot after UAT 1zb r9; the step is drawn again after a click, so one
+--     box can change another and the text), checksTitle = fn() -> a heading over the checkboxes or nil,
+--     footer = fn() -> a line under the buttons or nil }
 -- ============================================================================
 
 Options.gate = nil
@@ -33,7 +34,8 @@ local GATE_BUTTON_MIN_WIDTH, GATE_BUTTON_HEIGHT, GATE_BUTTON_GAP = 140, 30, 16
 local GATE_LABEL_ROOM = 30 -- a button's label to its edges
 local GATE_PICK_ONE = "Pick one to go on."
 local GATE_CHECK_ROW, GATE_CHECK_GAP, GATE_CHECK_WIDTH = 24, 16, 220 -- a step's checkbox rows: height, gap above, width
-local GATE_CHECK_INDENT = 24 -- a part's row (RT Group Picker under RT Bags), right of the row above
+local GATE_CHECKS_TITLE_GAP = 6 -- the heading over the checkboxes to the first row
+local GATE_FOOTER_GAP = 16 -- the buttons to the line under them
 local GATE_CHECK_OFF_ALPHA = 0.4 -- a row that can't be ticked now
 
 -- After an answer: every page that's open shows what it should now (the question or its settings)
@@ -67,6 +69,15 @@ local function GateFrame(page)
   gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "header")
   gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
   gateFrame.pickOne:SetText(GATE_PICK_ONE)
+  -- (the heading over the checkboxes, and the line under the buttons: placed in ShowGate, when the step has them)
+  gateFrame.checksTitle = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "header")
+  gateFrame.checksTitle:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.checksTitle:SetJustifyH("LEFT")
+  gateFrame.checksTitle:SetSpacing(3)
+  gateFrame.footer = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "text")
+  gateFrame.footer:SetWidth(GATE_TEXT_WIDTH)
+  gateFrame.footer:SetJustifyH("CENTER")
+  gateFrame.footer:SetSpacing(3)
   gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
   gateFrame.no = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
   for _, button in ipairs({ gateFrame.yes, gateFrame.no }) do button:SetHeight(GATE_BUTTON_HEIGHT) end
@@ -134,18 +145,27 @@ local function ShowGate(page)
     hasNo and (LabelWidth(gateFrame.no) + GATE_LABEL_ROOM) or 0)
   gateFrame.yes:SetWidth(width)
   gateFrame.no:SetWidth(width)
-  -- The step's checkboxes (if it has some) sit between its text and the buttons
+  -- The step's checkboxes (if it has some) sit between its text and the buttons, one column (Robot after UAT 1zb r9:
+  -- no indent), under their heading when the step has one (the Preferred step: another bag add-on goes off)
   local entries = step.checks and Core.SafeCall(step.module, "showing a setup step's choices", step.checks) or {}
+  local checksTitle = #entries > 0 and step.checksTitle
+    and Core.SafeCall(step.module, "showing a setup step's choices", step.checksTitle) or nil
+  if checksTitle == "" then checksTitle = nil end
   local checksHeight, above = 0, gateFrame.text
+  gateFrame.checksTitle:ClearAllPoints()
+  if checksTitle then
+    gateFrame.checksTitle:SetText(checksTitle)
+    gateFrame.checksTitle:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -GATE_CHECK_GAP)
+    above = gateFrame.checksTitle
+    checksHeight = GATE_CHECK_GAP + (tonumber(gateFrame.checksTitle:GetStringHeight()) or 0)
+  end
+  gateFrame.checksTitle:SetShown(checksTitle ~= nil)
   for index, entry in ipairs(entries) do
     local row = CheckRow(gateFrame, index)
     row.entry = nil
     row:ClearAllPoints()
-    row:SetPoint("TOP", above, "BOTTOM", entry.indent and GATE_CHECK_INDENT or 0, index == 1 and -GATE_CHECK_GAP or 0)
-    if index > 1 and entries[index - 1].indent then -- (the row above was pushed right: line back up with the rest)
-      row:ClearAllPoints()
-      row:SetPoint("TOP", above, "BOTTOM", entry.indent and 0 or -GATE_CHECK_INDENT, 0)
-    end
+    local gap = index > 1 and 0 or (checksTitle and GATE_CHECKS_TITLE_GAP or GATE_CHECK_GAP)
+    row:SetPoint("TOP", above, "BOTTOM", 0, -gap)
     row.label:SetText(entry.label or "")
     row.box:SetChecked(entry.isOn and true or false)
     local enabled = entry.enabled ~= false
@@ -154,7 +174,7 @@ local function ShowGate(page)
     row.entry = entry
     row:Show()
     above = row
-    checksHeight = checksHeight + GATE_CHECK_ROW + (index == 1 and GATE_CHECK_GAP or 0)
+    checksHeight = checksHeight + GATE_CHECK_ROW + gap
   end
   for index = #entries + 1, #gateFrame.checkRows do gateFrame.checkRows[index]:Hide() end
   gateFrame.pickOne:ClearAllPoints()
@@ -168,6 +188,20 @@ local function ShowGate(page)
   else
     gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -22)
   end
+  -- The line under the buttons (the Preferred step: your setup is backed up first)
+  local footer = step.footer and Core.SafeCall(step.module, "showing a setup step", step.footer) or nil
+  if footer == "" then footer = nil end
+  gateFrame.footer:ClearAllPoints()
+  if footer then
+    gateFrame.footer:SetText(footer)
+    -- (centered under the pair: the middle of the gap right of Yes, or under Yes alone)
+    if hasNo then
+      gateFrame.footer:SetPoint("TOP", gateFrame.yes, "BOTTOMRIGHT", GATE_BUTTON_GAP / 2, -GATE_FOOTER_GAP)
+    else
+      gateFrame.footer:SetPoint("TOP", gateFrame.yes, "BOTTOM", 0, -GATE_FOOTER_GAP)
+    end
+  end
+  gateFrame.footer:SetShown(footer ~= nil)
   -- (both glow the same: neither answer is pushed on the player)
   Options.Glow(gateFrame.yes, true)
   Options.Glow(gateFrame.no, hasNo)
@@ -182,6 +216,7 @@ local function ShowGate(page)
   else
     height = height + GATE_PICK_ONE_GAP -- (one button sits this far under the text)
   end
+  if footer then height = height + GATE_FOOTER_GAP + TextHeight(gateFrame.footer) end
   gateFrame.block:SetHeight(math.max(1, height))
   page.scroll:Hide()
   gateFrame:Show()

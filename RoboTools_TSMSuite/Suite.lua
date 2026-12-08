@@ -212,6 +212,8 @@ end
 --     endsSetup = true: its No ends the whole setup (everything shows as it always did),
 --     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
 --     onNo = fn() (optional: what its No also does, after the skip is saved),
+--     checks = fn() -> checkboxes, checksTitle = fn() -> their heading, footer = fn() -> a line under the buttons
+--     (Options.SetGate has the shapes),
 --     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
 -- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
 S.setupGateSteps = {}

@@ -20,7 +20,8 @@ local SIZE = Theme.SIZE
 --   groupToggle = true: each row gets the eye switch a module offers through UI.SetGroupToggle, when one does,
 --   onOpenTSMGroups = fn() before the TSM settings button (right of the search box) opens TSM's Groups page,
 --   note = true: a one-line note under the search box (tree.note, dim; the caller sets its text), so the search
---     row can sit right under a title strip and still line up with a toolbar row beside it,
+--     row can sit right under a title strip and still line up with a toolbar row beside it; noteRoom = its height
+--     when the caller draws it bigger (the Picker's picked item, UAT 1zb r9 N10; default TREE_NOTE_ROOM),
 --   onDrop = fn(path, link): an item held on the cursor (picked up from a bag) was dropped on a group's row, by
 --     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
 --     rows take no drops.
@@ -161,7 +162,7 @@ function UI.GroupTree(parent, opts)
     end
   end)
 
-  local noteRoom = opts.note and TREE_NOTE_ROOM or 0
+  local noteRoom = opts.note and math.max(TREE_NOTE_ROOM, tonumber(opts.noteRoom) or 0) or 0
   if opts.note then
     tree.note = Theme.Text(tree:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
     tree.note:SetPoint("TOPLEFT", search, "BOTTOMLEFT", TREE_EDGE, -TREE_NOTE_GAP)
