@@ -346,8 +346,8 @@ end
 -- its groups then). Returns whether anything changed. Each group's job counts too: a waiting rename or move tells
 -- the bags before the job (a folder attribute) has moved to the new name, and the bags must redraw once it has, or a
 -- dragged Keys keeps its old place until the reload (UAT 1zb r7 N11).
--- The groups' paths or jobs moved (a waiting move in the Group Picker, a change in TSM): what shows them besides the
--- bags catches up (Options.lua sets this: the RT Bags page's rows follow the waiting order, UAT 1zb r8 step 8d)
+-- The groups' paths or jobs moved (a waiting move, a change in TSM): what shows them besides the bags catches up
+-- (Options.lua sets this: the RT Bags page's tree follows the waiting order, UAT 1zb r8 step 8d)
 function M.GroupsMoved() end
 
 function M.GroupsChanged()
@@ -474,8 +474,7 @@ local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick th
 -- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
 -- also filled by the character's equipment sets
 local LIST_FLAG_OF_ROW = { gear = "equipment" }
--- A row's own name where it isn't its section's (none now: the Equipment row says where its items come from in its
--- note instead)
+-- A row's own name where it isn't its section's (the Equipment row says where its items come from in its note)
 local ROW_LABELS = { suggest = "Suggest" } -- (Junk is "Junk" everywhere: Robot, option A, 2026-12-08)
 
 -- Whether a row is shown in the bags (Suggest: when any of its parts is)
@@ -503,6 +502,7 @@ local SECTION_TIPS = {
   quest = "Quest items.",
   keys = "Keys.",
   suggest = "The Suggest box: Vendor, Disenchant and AH.",
+  all = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags.",
   junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in " ..
     "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. They never show in " ..
     "RT Mail or the Group Picker either way.",
@@ -510,7 +510,7 @@ local SECTION_TIPS = {
 ---@param key string a section row's key
 ---@return string
 function M.SectionTip(key)
-  if key == "junk" then return SECTION_TIPS.junk end
+  if key == "junk" or key == "all" then return SECTION_TIPS[key] end
   local tip = (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
   if SUGGEST_ROW[key] then -- (its TSM group is blank: ADR 0022)
     tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."

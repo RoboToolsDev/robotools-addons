@@ -47,6 +47,7 @@ Core\UI\Offers.lua
 Core\UI\GroupTreeViews.lua
 Core\UI\GroupTreeDrag.lua
 Core\UI\GroupTree.lua
+Core\UI\GroupTreeRows.lua
 Core\UI\GroupPopup.lua
 Core\UI\Tabs.lua
 Core\Options.lua

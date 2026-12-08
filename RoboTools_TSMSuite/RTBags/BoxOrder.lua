@@ -163,11 +163,58 @@ function M.PlaceBox(key, beside, below)
   return true
 end
 
+-- The top-level box a group is, or nil for a subgroup (TSM's groups as they were last read)
+local function TopBoxKey(path)
+  for _, top in ipairs(M.TopBoxKeys()) do
+    if top.path == path then return top.key end
+  end
+end
+
+-- Moves a group next to one beside it (same parent; below = right after it), as the RT Bags page's tree drags it: a
+-- top-level group is its box (M.PlaceBox, so the boxes that are no group stay where they were), a subgroup moves
+-- among its neighbors in TSM (its number, Core.Order.Move). Either waits for Resync and reload like any group move.
+-- Says why in chat when it can't. Returns whether anything changed.
+---@param path string
+---@param beside string
+---@param below boolean|nil
+---@return boolean
+function M.PlaceGroup(path, beside, below)
+  M.GroupsChanged()
+  local key, besideKey = TopBoxKey(path), TopBoxKey(beside)
+  if key and besideKey then return M.PlaceBox(key, besideKey, below) end
+  local queued, why = Core.Order.Move(path, beside, below)
+  if why then M:Print(why) end
+  if not (queued and queued > 0) then return false end
+  if not M.GroupsChanged() then M.Rebuild() end
+  return true
+end
+
+-- Whether a group can go next to `beside` (the tree draws the line only where it can)
+---@param path string
+---@param beside string
+---@param below boolean|nil
+---@return boolean
+function M.CanPlaceGroup(path, beside, below)
+  if TopBoxKey(path) and TopBoxKey(beside) then return true end
+  return Core.Order.CanMove(path, beside, below) and true or false
+end
+
 -- The boxes that have no TSM group behind them (the shape not built yet, ADR 0022, or a group of it deleted), offered
 -- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
 -- order, with the same names and the same switch as their checkbox on the RT Bags page (ADR 0020 option A), so the
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
 local rowKeyOf = { actions = "suggest" } -- a view's checkbox row (read again with every list of views)
+-- Suggest's parts (Vendor, Disenchant, AH) as its view's children: the rows under it in a group tree, each its own
+-- switch (Robot after UAT 1zb r9: the RT Bags page's Sections read like the Group Picker)
+local function SuggestParts()
+  local parts = {}
+  for _, row in ipairs(M.SECTION_LIST.rows()) do
+    if row.parent == "suggest" then
+      parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key) }
+    end
+  end
+  return parts
+end
 M.VIEW_ROWS = {
   module = M,
   rows = function()
@@ -175,8 +222,9 @@ M.VIEW_ROWS = {
     for _, box in ipairs(M.PageBoxes()) do
       if not box.group then
         rowKeyOf[box.key] = box.rowKey or box.key
-        local view = { key = box.key, label = box.label, fixed = box.rowKey == nil or nil }
-        view.tip = view.fixed and "Every slot, each in its real bag spot. Always shown." or M.SectionTip(box.rowKey)
+        -- (Full Inventory has its switch too, like its group's eye: Robot after UAT 1zb r8 N4 and N5)
+        local view = { key = box.key, label = box.label, tip = M.SectionTip(box.rowKey or box.key) }
+        if box.list == "parts" then view.children = SuggestParts() end
         rows[#rows + 1], waiting[#waiting + 1] = view, view
       else -- (the views waiting for a group to sit above: this one)
         for _, view in ipairs(waiting) do view.before = box.path end
