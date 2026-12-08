@@ -46,6 +46,22 @@ local function ReloadOpenPages()
 end
 Options.ReloadOpenPages = ReloadOpenPages -- (a page's own "Done" button for a setup step calls it)
 
+-- The settings window follows the setup (Robot after UAT 1zb r10): it shows the page of the part the step that's up
+-- belongs to (step.home), so the list on the left has that part picked and its settings wait under the step's
+-- message; once the setup is over (finished, or ended with its Cancel), the Suite's own page, the top of the list.
+-- Nothing happens while the window is shut.
+function Options.ShowSetupHome()
+  if not Options.ShownPageName() then return end
+  local home = Options.SetupHome() or Options.windowPages[1]
+  if home and home.Open then home:Open() end
+end
+
+-- The page the setup's current step belongs to, or nil when no step is up
+function Options.SetupHome()
+  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
+  return type(step) == "table" and step.home or nil
+end
+
 -- The question on one page, made the first time it's needed
 local function GateFrame(page)
   if page.gateFrame then return page.gateFrame end
@@ -87,11 +103,13 @@ local function GateFrame(page)
     local step = button:GetParent().step
     if step and step.onYes then Core.SafeCall(step.module, "going on with the setup", step.onYes) end
     ReloadOpenPages()
+    Options.ShowSetupHome()
   end)
   gateFrame.no:SetScript("OnClick", function(button)
     local step = button:GetParent().step
     if step and step.onNo then Core.SafeCall(step.module, "skipping a setup step", step.onNo) end
     ReloadOpenPages()
+    Options.ShowSetupHome()
   end)
   gateFrame.checkRows = {}
   page.gateFrame = gateFrame

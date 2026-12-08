@@ -78,6 +78,25 @@ function Sync.Capture(profile)
   return snapshot
 end
 
+-- A short fingerprint of TSM's groups and which group each item is in, cheap enough to read every second: it changes
+-- when the player changes either in TSM (the Suite's live check while an RT window is open, Suite/Sync.lua). nil when
+-- TSM's data isn't there.
+---@param profile string|nil
+---@return string|nil
+function Sync.Fingerprint(profile)
+  local paths = TSM.RawGroupPaths(profile)
+  local items = TSM.ProfileTable("groupItems", profile)
+  if not paths or type(items) ~= "table" then return nil end
+  local pathHash, count, sum = {}, 0, 0
+  for index, path in ipairs(paths) do pathHash[path] = index + 1 end
+  for itemString, path in pairs(items) do
+    count = count + 1
+    local itemNumber = tonumber(tostring(itemString):match("%d+")) or #tostring(itemString)
+    sum = (sum + (itemNumber % 99991) * (pathHash[path] or 1)) % 2147483647
+  end
+  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum
+end
+
 -- The snapshot saved for a TSM profile, or nil when the sync hasn't seen it yet
 ---@param profile string|nil
 ---@return table|nil

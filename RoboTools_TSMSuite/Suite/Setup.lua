@@ -139,8 +139,6 @@ S.AddSetupGateStep(S, {
   end,
   onYes = function()
     S.db.global.setupDone = true
-    -- (Got it lands on the Suite's own page, the top of the settings list: Robot, UAT 1zb r10 N4)
-    S.OpenOptions()
     -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
     -- button at the bottom of the page: UAT 1u)
     -- (asked fresh, not from the flag the pages last drew, and a frame later so the pages have redrawn first)
@@ -209,15 +207,29 @@ function S.WillAskSetupStep(key)
   return false
 end
 
+-- The page a step belongs to, which the settings window shows while it's up (Options.ShowSetupHome): its own home, else
+-- the page it sends you to, else its module's page, else the Suite's (the Suite's own steps, and RT Setup's, whose
+-- settings are on the Suite's page)
+local function HomeOf(step, page)
+  local home = step.home and Core.SafeCall(step.module, "finding a setup step's page", step.home) or page
+  if not home and step.module ~= S then home = step.module.optionsPage end
+  for _, listed in ipairs(Options.windowPages) do
+    if listed == home then return home end
+  end
+  return S.page
+end
+
 local function CurrentSetupStep()
   local saved = S.db and S.db.global
   if not saved or saved.setupDone ~= false then return nil end
   for _, step in ipairs(S.setupGateSteps) do
     if IsAsked(step, saved) then
+      local page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil
       return {
         title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module, checks = step.checks,
         checksTitle = step.checksTitle, footer = step.footer,
-        page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
+        page = page,
+        home = HomeOf(step, page),
         onYes = function()
           -- (a Yes that reloads: the settings open again after it, on the next step)
           if step.reloads then saved.setupReopen = true end

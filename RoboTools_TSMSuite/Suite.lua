@@ -266,8 +266,9 @@ local function PrintHelp()
   end
 end
 
-local function OpenOptions()
-  if S.page then S.page:Open() end
+local function OpenOptions() -- (during the setup, on the page of the step that's up)
+  local home = S.db and S.db.global.setupDone == false and Options.SetupHome() or S.page
+  if home then home:Open() end
 end
 S.OpenOptions = OpenOptions -- (Suite/Setup.lua opens the settings on the setup's step)
 
