@@ -31,14 +31,14 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
-local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in the title strip, and its gap
+local PANEL_ICON_SIZE = 14 -- the picked item's icon, in its line under the search box
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
 local PANEL_RESYNC_ROOM = 64 -- the out-of-sync row under the tree (after a "Not now"), while it shows
 local PANEL_RESYNC_GAP = 6 -- between that row's line and its button
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
-local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
+local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the item's line when a new item lands
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER" -- the popup that asks before a group is deleted
@@ -66,7 +66,7 @@ end
 -- Asks for a new group's name and makes it inside `parent` ("" = the top level). Says where it goes.
 local function AskNewFolder(parent)
   local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
-  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
+  AskText(title, M.NewGroupName(parent), function(name) M.CreateNewGroup(name, parent) end)
 end
 
 -- Shows a Properties window: title, then one "Name: value" line each (read only, copyable)
@@ -83,20 +83,25 @@ local function ShowProperties(title, text)
   win:Raise()
 end
 
--- The title strip (the item it's working on, with its icon, or the sidebar's name) and the note under the search
--- box (that item's group, or what the sidebar is for)
+-- The title strip (always the sidebar's name) and the line under the search box: the item it's working on (its
+-- icon, its link, then its group), or what the sidebar is for. Robot (UAT 1zb r8 N8): the search box goes at
+-- the very top and the item under it; a right-click on the item's line lets go of it.
 local function RefreshPanelItem()
   local hasItem = panel.itemString ~= nil
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
   if hasItem then panel.selected = nil end -- (an item picked: its own group is what's marked)
-  panel.icon:SetShown(hasItem)
-  if hasItem then panel.icon:SetTexture(Core.Item.Icon(panel.itemString)) end
-  -- (centered like the bags' name; with the icon on the left, the same room is kept on the right)
-  local edgeRoom = PANEL_EDGE + (hasItem and (PANEL_ICON_SIZE + PANEL_ICON_GAP) or 0)
-  UI.PlaceWindowTitle(panel.title, panel.body, edgeRoom, edgeRoom)
-  panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
-  panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
+  panel.title:SetText(PANEL_TITLE)
+  if hasItem then
+    local icon = Core.Item.Icon(panel.itemString)
+    local iconText = icon and ("|T%s:%d|t "):format(tostring(icon), PANEL_ICON_SIZE) or ""
+    panel.note:SetText(("%s%s  %s"):format(iconText, tostring(panel.link or panel.itemString),
+      M.GroupLine(panel.itemString, panel.current)))
+  else
+    panel.note:SetText(PANEL_HINT)
+  end
+  panel.noteHit:SetShown(hasItem)
 end
+
 
 -- Fits the tree between the title strip and what's under it: the out-of-sync row and, while it shows, the waiting
 -- moves' foot. The tree's list takes all of that room, so the empty room under the rows is the list's own.
@@ -131,7 +136,16 @@ local function ReloadTree(path)
   panel.tree:Reload()
 end
 
--- The sidebar works on another item now (or the same one again): its name on top, a flash when it's a new one
+-- Lets go of the item the sidebar is working on (a right-click on its line): the hint comes back, and the item's
+-- row goes from the tree unless its move waits
+local function ClearPanelItem()
+  panel.itemString, panel.link, panel.current = nil, nil, nil
+  RefreshPanelItem()
+  ReloadTree()
+end
+
+-- The sidebar works on another item now (or the same one again): its line under the search box, a flash when it's a
+-- new one
 local function PickPanelItem(itemString, link)
   local isNewItem = itemString ~= panel.itemString
   panel.itemString, panel.link = itemString, link
@@ -318,15 +332,15 @@ local function FileMenu(node)
   return entries
 end
 
--- The flash behind the title strip (the fill is the body's own, so it sits behind the text; the small frame only
--- times its fade)
+-- The flash behind the item's line under the search box (the fill is the body's own, so it sits behind the text;
+-- the small frame only times its fade)
 local function CreateFlash(body)
   panel.flash = CreateFrame("Frame", nil, body)
   panel.flash:SetSize(1, 1)
   panel.flash:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
   panel.flash.fill = body:CreateTexture(nil, "BACKGROUND")
-  panel.flash.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -4)
-  panel.flash.fill:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -4, -(PANEL_TREE_TOP - 4))
+  panel.flash.fill:SetPoint("TOPLEFT", panel.note, "TOPLEFT", -4, 3)
+  panel.flash.fill:SetPoint("BOTTOMRIGHT", panel.note, "BOTTOMRIGHT", 4, -3)
   local function PaintFlash() panel.flash.fill:SetColorTexture(Theme.Color("accent")) end
   PaintFlash()
   Theme.OnRefresh(PaintFlash)
@@ -387,7 +401,14 @@ local function CreateTree(body)
     end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
-  panel.note = panel.tree.note -- (the item's group, or the hint: under the search box, out of the title strip)
+  panel.note = panel.tree.note -- (the picked item and its group, or the hint: under the search box)
+  -- (a right-click on the item's line lets go of it)
+  panel.noteHit = CreateFrame("Button", nil, panel.tree)
+  panel.noteHit:SetAllPoints(panel.note)
+  panel.noteHit:RegisterForClicks("RightButtonUp")
+  panel.noteHit:SetScript("OnClick", Core.Guard(M, "letting go of the picked item", function() ClearPanelItem() end))
+  UI.AddTip(panel.noteHit, "Picked item", "Right-click to let go of it.", M)
+  panel.noteHit:Hide()
 end
 
 local function CreatePanel()
@@ -399,13 +420,11 @@ local function CreatePanel()
     onToggle = function() M.PanelChanged() end })
   M.panel = panel
   local body = panel.body
-  CreateFlash(body)
-  panel.icon = body:CreateTexture(nil, "ARTWORK")
-  panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
-  panel.icon:SetPoint("LEFT", body, "TOPLEFT", PANEL_EDGE, -UI.WINDOW_TITLE_MIDDLE)
   -- (the same name style and spot as the bags' own, so the two windows' names sit on one line)
   panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
+  UI.PlaceWindowTitle(panel.title, body, PANEL_EDGE, PANEL_EDGE)
   CreateTree(body)
+  CreateFlash(body)
 
   -- (asked before a group is deleted from its menu: its items go up a level)
   UI.Confirm(DELETE_CONFIRM_NAME, "Delete the group %s? The groups in it go too; their items move up a level. " ..
@@ -426,7 +445,7 @@ local function CreatePanel()
     end
   end)
   -- Out of sync (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): after "Not now" in the sync popup, the
-  -- resync waits here until the sides match: the popup's short line and its "Resync and reload". Hidden while moves
+  -- resync waits here until the sides match: the popup's title and count list and its "Sync Now". Hidden while moves
   -- wait (the foot's own Resync and reload does it then). It took the place of "Undo last group moves" (Robot: drag
   -- and drop and the right-click menus cover it; a reload's TSM backup stays under Saved backups on the Suite page).
   local resyncWidth = PANEL_WIDTH - 2 * PANEL_EDGE
@@ -437,18 +456,18 @@ local function CreatePanel()
   panel.resync.label:SetWidth(resyncWidth)
   panel.resync.label:SetJustifyH("LEFT")
   panel.resync.button = UI.Button(panel.resync, resyncWidth)
-  panel.resync.button:SetText("Resync and reload")
+  panel.resync.button:SetText("Sync Now")
   panel.resync.button:SetPoint("BOTTOMLEFT", panel.resync, "BOTTOMLEFT", 0, 0)
   panel.resync.button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function()
     Core.Sync.Resync()
   end))
-  UI.AddTip(panel.resync.button, "Resync and reload", "Makes TSM and RoboTools match again, then reloads your UI. " ..
+  UI.AddTip(panel.resync.button, "Sync Now", "Makes TSM and RoboTools match again, then reloads your UI. " ..
     "What it writes in TSM is backed up first.", M)
   panel.resync:Hide()
   local function RefreshResync()
     local line = M.WaitingCount() == 0 and Core.Sync.ResyncLine() or nil
     if line then
-      panel.resync.label:SetText("RT Bags and TSM are out of sync. " .. line)
+      panel.resync.label:SetText(line) -- (the popup's title and count list, Core.Sync.ResyncLine)
       local labelHeight = tonumber(panel.resync.label:GetStringHeight()) or 0
       panel.resync:SetHeight(math.max(labelHeight + PANEL_RESYNC_GAP + SIZE.button, PANEL_RESYNC_ROOM - PANEL_EDGE))
     end
@@ -508,7 +527,6 @@ local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
   if win then
     M.isReloading = false -- (a reload the game refused doesn't keep the moves safe for ever)
-    Core.Sync.Check("bags") -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not)
   end
   M.dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
@@ -525,6 +543,9 @@ local function OnBagsWindow(win)
     end
   end
   M.PanelChanged()
+  -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not. Asked once the sidebar has docked,
+  -- so the popup dims it with the bags and centers over both; UAT 1zb r8 step 16a)
+  if win then Core.Sync.Check("bags") end
 end
 
 -- Opens the sidebar, or shuts it (the Groups button on the bags)

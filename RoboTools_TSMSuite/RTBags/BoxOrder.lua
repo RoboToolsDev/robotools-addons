@@ -186,11 +186,9 @@ M.VIEW_ROWS = {
     return rows
   end,
   isOn = function(key)
-    if key == "all" then return true end
     return M.IsRowShown(rowKeyOf[key] or key)
   end,
   set = function(key, on)
-    if key == "all" then return end
     M.SetRowShown(rowKeyOf[key] or key, on)
     M.SectionsChanged()
   end,

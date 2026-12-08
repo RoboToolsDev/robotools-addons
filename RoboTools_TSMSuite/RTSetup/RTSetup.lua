@@ -280,7 +280,7 @@ function M.Check()
       if type(db[key]) ~= "table" then
         local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
         return false, ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
-          .. "use the guide instead."):format(M.FIELD_NAMES[field], builtFor)
+          .. "set TSM up by hand instead."):format(M.FIELD_NAMES[field], builtFor)
       end
     end
   end

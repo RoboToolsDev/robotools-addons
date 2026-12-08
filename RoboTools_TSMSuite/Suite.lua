@@ -143,15 +143,42 @@ local function IsOptional(M)
   return M ~= S and not M.spec.alwaysOn
 end
 
--- The saved on / off setting (missing = on). A change takes effect after a reload: M.enabled is what's running.
+-- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT Bags,
+-- Robot after UAT 1zb r8): it's listed right under it, and it's off whenever that one is
+---@param M RoboTools.Module
+---@return RoboTools.Module|nil
+local function HostOf(M)
+  local name = M.spec and M.spec.partOf
+  return name and Core.modules[name] or nil
+end
+
+---@param M RoboTools.Module
+---@return RoboTools.Module[]
+local function PartsOf(M)
+  local parts = {}
+  for _, other in ipairs(Core.moduleOrder) do
+    if HostOf(other) == M and IsOptional(other) then parts[#parts + 1] = other end
+  end
+  return parts
+end
+
+-- The saved on / off setting (missing = on), and off while the module it's a part of is off. A change takes effect
+-- after a reload: M.enabled is what's running.
 local function IsOn(M)
+  local host = HostOf(M)
+  if host and not IsOn(host) then return false end
   return S.db.global.enabled[M.name] ~= false
 end
 
-S.IsOptional, S.IsOn = IsOptional, IsOn -- (Suite/Setup.lua's tour lists the modules that are on)
+-- (Suite/Setup.lua's tour lists the modules that are on, its module checkboxes put each part under its module)
+S.IsOptional, S.IsOn, S.HostOf, S.PartsOf = IsOptional, IsOn, HostOf, PartsOf
 
+-- Turning a module off turns its parts off too; turning it on brings them back on (each can be unticked after)
 local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
   if on then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
+  for _, part in ipairs(PartsOf(M)) do
+    if on then S.db.global.enabled[part.name] = nil else S.db.global.enabled[part.name] = false end
+  end
 end
 S.SetOn = SetOn -- (the first-run setup's "which parts do you want on?" step)
 
@@ -455,7 +482,7 @@ local function CreateOptions()
 
   -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
   anchor = page:Header(anchor, "Modules")
-  for _, M in ipairs(Core.moduleOrder) do
+  for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
       -- (its tip: what it does, plus anything it has to say right now: spec.statusNote() -> text or nil)
       local function Tip()
@@ -463,8 +490,13 @@ local function CreateOptions()
         local description = tostring(M.spec.description or "")
         return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
       end
+      -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
+      -- follows)
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
-        S.RefreshReloadNeeded, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
+        function()
+          S.RefreshReloadNeeded()
+          page:Reload()
+        end, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
 

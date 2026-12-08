@@ -57,13 +57,39 @@ function M.AskAboutOtherBagAddon(name)
   return true
 end
 
--- First-run setup: the same question as a step, right after "Which parts do you want on?" (a Yes reloads; the
--- setup opens again on the next step)
+-- First-run setup (Robot after UAT 1zb r8: one screen, one reload): no question of its own. The Preferred step carries
+-- the bag choice (RT Bags and RT Group Picker ticked or not) and says in one line that the other bag add-on goes off in
+-- its reload, whichever button; RT Bags unticked keeps it.
+local function OtherAddonToTurnOff()
+  local name = M.otherAddon or M.OtherBagAddon()
+  return name and M.ShouldAskToTurnOff(name) and name or nil
+end
+S.AddSetupReloadPart(M, {
+  note = function()
+    local name = OtherAddonToTurnOff()
+    if not name then return nil end
+    return ("%s%s|r is on. This reload turns it off so RT Bags can take your bags (untick RT Bags to keep it)."):format(
+      Options.Code("key"), name)
+  end,
+  apply = function()
+    local name = OtherAddonToTurnOff()
+    if not name then return false end
+    if M.TurnOffOtherBagAddon(name) then return true end
+    M:Print("Couldn't turn it off here.")
+    return false
+  end,
+})
+
+-- ...and only when the setup won't ask the Preferred step (TSM isn't there, or it already has them), the old question
+-- as a step of its own, right after "Which parts do you want on?" (a Yes reloads; the setup opens again on the next
+-- step)
 S.AddSetupGateStep(M, {
   key = "otherbags", order = 0.75, reloads = true,
   title = ASK_TITLE,
   yes = "Turn it off and reload", no = "Keep it",
-  isOpen = function() return M.ShouldAskToTurnOff(M.otherAddon or M.OtherBagAddon()) end,
+  isOpen = function()
+    return OtherAddonToTurnOff() ~= nil and not S.WillAskSetupStep("preferred")
+  end,
   text = function() return AskText(tostring(M.otherAddon or M.OtherBagAddon())) end,
   onYes = function() TurnOffAndReload(M.otherAddon or M.OtherBagAddon()) end,
   onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
@@ -196,7 +222,7 @@ function M.CreateOptions()
     if not box then return false end
     if box.rowKey then return M.IsRowShown(box.rowKey) end
     if box.path then return M.IsGroupShown(box.path) end
-    return true -- (Full Inventory is always there)
+    return M.IsRowShown("all") -- (Full Inventory with no group behind it)
   end
   local function TipOf(box)
     if not box then return "" end
@@ -206,7 +232,7 @@ function M.CreateOptions()
     elseif box.path then
       tip = "A TSM group: its box in your bags, and its eye in the Group Picker. The groups under it are in the list."
     else
-      tip = "Every slot, each in its real bag spot. Always shown."
+      tip = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags."
     end
     local drag = box.group and "Drag the handle to move it, here and in TSM." or "Drag the handle to move it."
     return tip .. "\n" .. drag
@@ -274,8 +300,11 @@ function M.CreateOptions()
   end
   -- The rows' boxes, read again before any row loads (a row's checkbox loads before its own loader, so the first row
   -- once read the list from the last time the page loaded: Equipment showed unticked, UAT 1zb r5 step 7)
+  local readingBoxes = false -- (the page itself is reading the groups: it needs no second reload for them)
   page:Loader(function()
+    readingBoxes = true
     boxes = M.PageBoxes()
+    readingBoxes = false
     for _, map in ipairs({ page.sectionChecks, page.sectionLists, page.groupChecks, page.groupLists,
         page.groupHolders, page.groupGrips }) do
       for key in pairs(map) do map[key] = nil end
@@ -303,6 +332,9 @@ function M.CreateOptions()
         M.SECTION_LIST.set(box.rowKey, on)
       elseif box.path then
         M.SetGroupBranchShown(box.path, on)
+        M.SectionsChanged()
+      else -- (Full Inventory with no group behind it)
+        M.SetRowShown("all", on)
         M.SectionsChanged()
       end
     end, function() page:Reload() end, nil, "global.hidden (a section) or global.shown (a group)")
@@ -339,7 +371,7 @@ function M.CreateOptions()
       holder:SetHeight(box and rowHeight or 1)
       holder.label:SetShown(box ~= nil)
       holder.label:SetText(box and box.label or "")
-      holder.check:SetShown(box ~= nil and box.key ~= "all")
+      holder.check:SetShown(box ~= nil) -- (Full Inventory too, Robot after UAT 1zb r8 N5)
       -- (a row with nothing to pick shows no list; Suggest's parts are always there. Robot, UAT 1zb r5 N4)
       subs:SetShown(box ~= nil and box.list ~= nil and (box.list == "parts" or #ListItems(box) > 0))
       grip:SetShown(box ~= nil)
@@ -349,5 +381,11 @@ function M.CreateOptions()
   end
   -- (an eye changed in a group tree: the checkboxes above follow it now, not at the next open)
   Core.UI.OnGroupToggleChanged(function() page:Reload() end)
+  -- (a group moved, waiting for Resync and reload: the rows follow the waiting order now, like the bags and the Group
+  -- Picker, not after the reload; UAT 1zb r8 step 8d)
+  function M.GroupsMoved()
+    if readingBoxes or not (page.panel and page.panel:IsVisible()) then return end
+    page:Reload()
+  end
   page:Register()
 end

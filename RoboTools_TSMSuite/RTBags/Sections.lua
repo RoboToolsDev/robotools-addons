@@ -43,7 +43,7 @@ local function GroupIsKept(path)
 end
 -- The built-in section (or box) a group with a job (Core.DNSGroup: the shape, ADR 0022) stands for: its eye and that
 -- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box.
--- Suggest's group is its box ("actions"), Full Inventory's is always shown.
+-- Suggest's group is its box ("actions"), Full Inventory's is "all" (shown or hidden like the rest).
 local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys", suggest = "actions", vendor = "vendor",
   de = "de", ah = "ah", other = "dns", junk = "junk", inventory = "all" }
 local SUGGEST_PART_KEYS = { "vendor", "de", "ah" } -- (Suggest's group shows and hides these)
@@ -111,6 +111,24 @@ local function Shown()
   return saved.shown
 end
 
+-- A group that turns up after the bags' first look (made in TSM or in the Group Picker) comes in shown: ticked, its
+-- eye on, a box in the bags (Robot after UAT 1zb r8 N17). The groups seen are saved ({ [ShownKey] = true }); nothing
+-- saved yet is the first look with this build, which only notes them, so the groups a player has keep their eyes.
+local function NoteNewGroups(paths)
+  local saved = Saved()
+  if not saved then return end
+  local firstLook = type(saved.knownGroups) ~= "table"
+  if firstLook then saved.knownGroups = {} end
+  local known, shown = saved.knownGroups, Shown()
+  for _, path in ipairs(paths) do
+    local key = ShownKey(path)
+    if not known[key] then
+      known[key] = true
+      if not firstLook and shown[key] == nil and not RoleSection(path) then shown[key] = true end
+    end
+  end
+end
+
 -- The player's names for the built-in rows: { [key] = name } (saved; missing = its own name)
 local function Names()
   local saved = Saved()
@@ -134,7 +152,6 @@ end
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
   local roleKey = RoleSection(path)
-  if roleKey == "all" then return true end
   if roleKey == "actions" then return M.IsRowShown("suggest") end
   if roleKey then return not Hidden()[roleKey] end
   local flipped = Shown()[ShownKey(path)]
@@ -256,7 +273,7 @@ local function RebuildUnits()
   local function AddSection(key)
     local section = sectionByKey[key]
     if key == ALL_ITEMS.key then
-      Add(ALL_ITEMS)
+      if not Hidden()[ALL_ITEMS.key] then Add(ALL_ITEMS) end -- (its eye or checkbox off: no box)
     elseif section and (standalone[key] or (not ROLE_OF_SECTION[key] and On(key))) then
       Add({ key = section.key, label = section.label, parts = { section.key } })
     end
@@ -329,16 +346,25 @@ end
 -- its groups then). Returns whether anything changed. Each group's job counts too: a waiting rename or move tells
 -- the bags before the job (a folder attribute) has moved to the new name, and the bags must redraw once it has, or a
 -- dragged Keys keeps its old place until the reload (UAT 1zb r7 N11).
+-- The groups' paths or jobs moved (a waiting move in the Group Picker, a change in TSM): what shows them besides the
+-- bags catches up (Options.lua sets this: the RT Bags page's rows follow the waiting order, UAT 1zb r8 step 8d)
+function M.GroupsMoved() end
+
 function M.GroupsChanged()
-  local paths = {}
+  local paths, folders = {}, {}
   for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- (every folder: TSM groups and RT folders)
-    if type(path) == "string" then paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "") end
+    if type(path) == "string" then
+      paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "")
+      folders[#folders + 1] = path
+    end
   end
   table.sort(paths)
   local signature = table.concat(paths, "\n")
   if signature == groupsSignature then return false end
+  NoteNewGroups(folders)
   groupsSignature, groupTree = signature, Core.FileSystem.Tree()
   M.Rebuild()
+  M.GroupsMoved()
   return true
 end
 
@@ -399,7 +425,7 @@ local function SaveGroupShown(path, on)
     return
   end
   if roleKey then
-    if roleKey ~= "all" then Hidden()[roleKey] = (not on) or nil end -- (Full Inventory is always shown)
+    Hidden()[roleKey] = (not on) or nil -- (Full Inventory too: hideable like the rest, Robot after UAT 1zb r8)
     return
   end
   if on == GroupIsKept(path) then

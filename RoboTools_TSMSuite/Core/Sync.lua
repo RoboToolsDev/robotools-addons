@@ -158,14 +158,14 @@ function Sync.OfferResync(fn, line)
   resyncAction, resyncLine = fn, line
 end
 
--- The footer's line after a "Not now" ("Resync renames 1 group in TSM."), or nil when there's nothing to offer
+-- The footer's text after a "Not now" (the popup's title and count list), or nil when there's nothing to offer
 ---@return string|nil
 function Sync.ResyncLine()
   if not resyncLine then return nil end
   return Core.SafeCall("Sync", "saying what a resync writes", resyncLine)
 end
 
--- Resyncs and reloads, as the popup's "Resync and reload" does (the footer's button after a "Not now")
+-- Resyncs and reloads, as the popup's "Sync Now" does (the footer's button after a "Not now")
 function Sync.Resync()
   if resyncAction then Core.SafeCall("Sync", "resyncing TSM and RoboTools", resyncAction) end
 end
