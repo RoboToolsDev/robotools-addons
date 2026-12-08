@@ -452,7 +452,9 @@ S.AddSetupGateStep(M, {
   end,
   text = function()
     return ("Yes adds the guide's TSM price sources and settings, makes a TSM profile named \"%s\" with its " ..
-      "groups and operations, puts every character on it, and reloads your UI.\nNo keeps your TSM setup as it " ..
+      "groups and operations, puts every character on it, and reloads your UI. In it, RoboTools makes the groups " ..
+      "your bags show (Equipment, Suggest, Other, Quest, Junk, Full Inventory, Keys) and moves the items it keeps " ..
+      "into Equipment, Quest and Keys.\nNo keeps your TSM setup as it " ..
       "is.\n\n"):format(M.PREFERRED_PROFILE) .. M.PreviewText() ..
       "\n\n" .. GOLD .. "The TSM profile you're on now isn't changed, and your setup is backed up first.|r Go " ..
       "back anytime on the " .. Core.Config.TITLE .. " page: your old profile under TSM profile, the backup " ..

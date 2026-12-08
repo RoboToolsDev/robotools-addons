@@ -1,27 +1,30 @@
 -- RoboToolsCore, back end: numbering TSM's groups (ADR 0020). `Order.Plan` works out which groups would be renamed to
 -- carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
 -- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Confirm & Reload).
--- The default order of the top level (Robot 2026-12-07, ADR 0021): Equipment, Quest, the player's own groups (A to Z
--- among themselves; item class groups an earlier build made count as theirs), Keys last. Below the top level a group
--- keeps the order it has (the numbered ones by number, then A to Z), so one move or one new group changes one name when
--- a gap is left.
+-- The default order of the top level (the shape, ADR 0022): Equipment, Suggest, Other, Quest, the player's own groups
+-- (A to Z among themselves; item class groups an earlier build made count as theirs), Junk, Full Inventory, Keys. Below
+-- the top level a group keeps the order it has (the numbered ones by number, then A to Z; Suggest's parts in theirs:
+-- Vendor, Disenchant, AH), so one move or one new group changes one name when a gap is left.
 
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, Order = Core.TSM, Core.FileSystem, Core.Order
 
-local OWN_RANK = 4 -- the rank of a group with no job: the player's own
+local OWN_RANK = 5 -- the rank of a top-level group with no job: the player's own
+-- Where a group with a job goes by default: the top level's, then Suggest's parts (ranked among themselves). Only a
+-- group with no number yet is placed by this (ADR 0020: TSM's numbers are the order).
+local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8,
+  vendor = 1, de = 2, ah = 3 }
 
--- Where a top-level group goes by its job: 1 Equipment, 3 Quest, 4 the player's own, 5 Keys. An item class group an
--- earlier build made is the player's own now (ADR 0021).
+-- Where a group goes by its job. A top-level group with none is the player's own (an item class group an earlier
+-- build made counts as theirs, ADR 0021); below the top level one with none keeps its place (0).
 ---@param path string
+---@param isTop boolean
 ---@return integer rank, integer sub
-local function TopRank(path)
-  local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
-  if role == "equipment" then return 1, 0 end
-  if role == "quest" then return 3, 0 end
-  if role == "key" then return 5, 0 end
-  return OWN_RANK, 0
+local function RoleRank(path, isTop)
+  local rank = RANK_OF_ROLE[FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""]
+  if rank then return rank, 0 end
+  return isTop and OWN_RANK or 0, 0
 end
 
 local function LastLevel(path)
@@ -126,8 +129,7 @@ function Order.Plan(opts)
   local function PlanLevel(parent, parentNow)
     local entries = {}
     for _, path in ipairs(children[parent] or {}) do
-      local rank, sub = 0, 0
-      if parent == "" then rank, sub = TopRank(path) end
+      local rank, sub = RoleRank(path, parent == "")
       entries[#entries + 1] = { path = path, level = LastLevel(path), rank = rank, sub = sub,
         skipped = opts.skipOwn and parent == "" and rank == OWN_RANK }
     end

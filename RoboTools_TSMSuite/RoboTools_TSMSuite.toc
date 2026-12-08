@@ -73,7 +73,6 @@ RTTooltip\ShowKeys.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\DoNotSell.lua
-RTGroupPicker\FirstPost.lua
 RTGroupPicker\ListFlags.lua
 RTGroupPicker\Picker.lua
 RTGroupPicker\Sidebar.lua

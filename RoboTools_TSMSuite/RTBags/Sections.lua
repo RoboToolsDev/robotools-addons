@@ -41,9 +41,12 @@ local function GroupIsKept(path)
   local FileSystem = Core.FileSystem
   return (FileSystem.IsDNSGroup(path))
 end
--- The built-in section a group with a job (Core.DNSGroup, ADR 0017) stands for: its eye and that section's checkbox on
--- the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box
-local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys" }
+-- The built-in section (or box) a group with a job (Core.DNSGroup: the shape, ADR 0022) stands for: its eye and that
+-- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box.
+-- Suggest's group is its box ("actions"), Full Inventory's is always shown.
+local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys", suggest = "actions", vendor = "vendor",
+  de = "de", ah = "ah", other = "dns", junk = "junk", inventory = "all" }
+local SUGGEST_PART_KEYS = { "vendor", "de", "ah" } -- (Suggest's group shows and hides these)
 local function RoleSection(path)
   local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
   return role and ROLE_SECTION[role] or nil
@@ -129,6 +132,8 @@ end
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
   local roleKey = RoleSection(path)
+  if roleKey == "all" then return true end
+  if roleKey == "actions" then return M.IsRowShown("suggest") end
   if roleKey then return not Hidden()[roleKey] end
   local flipped = Shown()[ShownKey(path)]
   if flipped ~= nil then return flipped end
@@ -385,8 +390,12 @@ end
 -- default (on for a kept group, off elsewhere).
 local function SaveGroupShown(path, on)
   local roleKey = RoleSection(path)
+  if roleKey == "actions" then
+    for _, key in ipairs(SUGGEST_PART_KEYS) do Hidden()[key] = (not on) or nil end
+    return
+  end
   if roleKey then
-    Hidden()[roleKey] = (not on) or nil
+    if roleKey ~= "all" then Hidden()[roleKey] = (not on) or nil end -- (Full Inventory is always shown)
     return
   end
   if on == GroupIsKept(path) then
@@ -463,7 +472,7 @@ local SECTION_TIPS = {
   gear = "Items in your equipment sets, and any you mark as Equipment.",
   quest = "Quest items.",
   keys = "Keys.",
-  suggest = "The Suggest box: Vendor, Disenchant and AH. It's a view of your bags only.",
+  suggest = "The Suggest box: Vendor, Disenchant and AH.",
   junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in " ..
     "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. They never show in " ..
     "RT Mail or the Group Picker either way.",
@@ -473,8 +482,8 @@ local SECTION_TIPS = {
 function M.SectionTip(key)
   if key == "junk" then return SECTION_TIPS.junk end
   local tip = (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
-  if SUGGEST_ROW[key] then -- (Robot 2026-12-07: say it makes no TSM group)
-    tip = tip .. "\nIt's a view only: choosing it doesn't make a TSM group."
+  if SUGGEST_ROW[key] then -- (its TSM group is blank: ADR 0022)
+    tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."
   end
   return tip
 end

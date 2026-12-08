@@ -9,7 +9,8 @@
 -- since). After the first sync it only asks when something changed; a change made in an RT module waits in the bar,
 -- whose Resync and reload is that change's ask, and that reload numbers what it made (no ask after it). Numbering
 -- the player's own groups is part of the same popup; a No saved before (an older build's numbering popup) still
--- leaves their groups as they are.
+-- leaves their groups as they are. The shape (ADR 0022) rides in the same popup: a profile missing any of its groups
+-- is offered them once ("Not now" is remembered), and an item put in a blank shape group in TSM is taken back out.
 
 local _, ns = ...
 local Core = ns.Core
@@ -32,7 +33,7 @@ local function IsManaged()
 end
 
 -- Nothing is asked while one of these popups is up, the first-run setup is going, in combat, or while the auction house
--- is up (the first-post offer has the floor there)
+-- is up (the player is busy there)
 local function Busy()
   if reloading or UI.ConfirmShown(ASK) then return true end
   if not S.IsSetupOver() then return true end
@@ -55,17 +56,32 @@ local function CurrentPlan()
   return Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(ProfileName()) == "declined" })
 end
 
-local asked = { changes = {}, plan = { renames = {}, own = {} } } -- what the popup that's up is about
+-- What the shape asks for on this profile: { add = groups it's missing (0 once turned down), strays = items sitting
+-- in a blank shape group }
+local function ShapeAsk()
+  local DNSGroup = Core.DNSGroup
+  return { add = DNSGroup.ShapeOffer(), strays = IsManaged() and #DNSGroup.Strays() or 0 }
+end
+
+-- what the popup that's up is about
+local asked = { changes = {}, plan = { renames = {}, own = {} }, shape = { add = 0, strays = 0 } }
 
 UI.Confirm(ASK, "%s", function()
   local plan = CurrentPlan()
   if #plan.own > 0 then Core.Sync.SetNumberingChoice(ProfileName(), "accepted") end
-  if IsManaged() and #plan.renames > 0 then
+  local shape = ShapeAsk()
+  if shape.add > 0 or shape.strays > 0 then
+    -- (the shape's groups, their numbers, the kept items moved in and the strays taken out, in one go)
+    local _, why = Core.DNSGroup.Build()
+    if why then S:Print(("Couldn't queue every change: %s"):format(why)) end
+  elseif IsManaged() and #plan.renames > 0 then
     local _, why = Core.Order.Apply(plan)
     if why then S:Print(("Couldn't queue every rename: %s"):format(why)) end
   end
   ReloadKeeping()
 end, { accept = "Resync and reload", cancel = "Not now", module = S, context = "resyncing TSM and RoboTools",
+  -- (the shape is offered once: "Not now" keeps the player's TSM as it is, and the Group Picker shows view rows)
+  onCancel = function() if asked.shape.add > 0 then Core.DNSGroup.Decline() end end,
   title = "RT Bags and TSM are out of sync", atTop = true, dim = false,
   -- (over whichever of our windows are open: RT Bags, the Group Picker, the settings window)
   window = {
@@ -81,21 +97,37 @@ end, { accept = "Resync and reload", cancel = "Not now", module = S, context = "
     return {
       { "Changes", summary ~= "" and summary or "none" },
       { "Renames in TSM", #renamed > 0 and table.concat(renamed, "\n") or "none" },
+      { "Shape groups to add", asked.shape.add > 0 and table.concat(Core.DNSGroup.Missing(), ", ") or "none" },
+      { "Items in a blank shape group", tostring(asked.shape.strays) },
     }
   end })
 
--- The popup's text: out of sync, and one short line when Resync writes to TSM, so the player knows what changes
----@param plan table from Order.Plan
----@return string
-function S.SyncText(plan)
-  local count = #plan.renames
-  if count == 0 then return "Resync and reload makes them match." end
-  return ("Resync renames %d %s in TSM."):format(count, count == 1 and "group" or "groups")
+local function Count(count, one, many)
+  return ("%d %s"):format(count, count == 1 and one or many)
 end
 
-local function AskResync(changes, plan)
-  asked.changes, asked.plan = changes, plan
-  UI.ShowConfirm(ASK, S.SyncText(plan))
+-- The popup's text: out of sync, and one short line when Resync writes to TSM, so the player knows what changes (new
+-- groups are numbered as they're made, so a shape offer doesn't count renames too)
+---@param plan table from Order.Plan
+---@param shape table|nil from ShapeAsk
+---@return string
+function S.SyncText(plan, shape)
+  shape = shape or { add = 0, strays = 0 }
+  local parts = {}
+  if shape.add > 0 then parts[#parts + 1] = "adds " .. Count(shape.add, "group", "groups") end
+  if #plan.renames > 0 and shape.add == 0 then
+    parts[#parts + 1] = "renames " .. Count(#plan.renames, "group", "groups")
+  end
+  if shape.strays > 0 then
+    parts[#parts + 1] = "takes " .. Count(shape.strays, "item", "items") .. " out of RoboTools' empty groups"
+  end
+  if #parts == 0 then return "Resync and reload makes them match." end
+  return ("Resync %s in TSM."):format(table.concat(parts, " and "))
+end
+
+local function AskResync(changes, plan, shape)
+  asked.changes, asked.plan, asked.shape = changes, plan, shape or { add = 0, strays = 0 }
+  UI.ShowConfirm(ASK, S.SyncText(plan, shape))
 end
 
 -- A check point: asks the player when TSM and RoboTools differ. Quiet when they don't, while something else has the
@@ -105,7 +137,13 @@ function S.CheckSync(reason)
   if Busy() then return end
   local profile = ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
-  if Core.Sync.TakeSyncing(profile) or not IsManaged() then
+  local justSynced, shape = Core.Sync.TakeSyncing(profile), ShapeAsk()
+  if (shape.add > 0 or shape.strays > 0) and not justSynced then
+    -- (the shape is due on this profile, or an item sits where none goes: asked even the first time)
+    AskResync(Core.Sync.Diff(profile), CurrentPlan(), shape)
+    return
+  end
+  if justSynced or not IsManaged() then
     -- (a resync just reloaded, or RoboTools doesn't order this profile's groups: what TSM has is the baseline, and
     -- nothing is asked)
     Core.Sync.Save(profile)
@@ -119,7 +157,7 @@ function S.CheckSync(reason)
     return
   end
   local changes = Core.Sync.Diff(profile)
-  if #changes > 0 or #plan.renames > 0 then AskResync(changes, plan) end
+  if #changes > 0 or #plan.renames > 0 then AskResync(changes, plan, shape) end
 end
 
 Core.Sync.OnCheck(S.CheckSync)
