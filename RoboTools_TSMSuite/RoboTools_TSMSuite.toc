@@ -91,6 +91,7 @@ ItemLogic\Edit.lua
 ItemLogic\Window.lua
 ItemLogic\Options.lua
 RTBags\RTBags.lua
+RTBags\BoxOrder.lua
 RTBags\Sections.lua
 RTBags\Items.lua
 RTBags\SlotInfo.lua
