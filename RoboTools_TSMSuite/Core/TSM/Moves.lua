@@ -147,6 +147,18 @@ function TSM.WaitingGroupMoveCount()
   return store and #store.groupMoves or 0
 end
 
+-- The group changes waiting for the reload, as the sync (Core/Sync.lua) lists what RoboTools changed: the new groups'
+-- paths, and the moves and renames { from, to } (to = false for a delete), oldest first. Copies.
+---@return { newGroups: string[], moves: table[] }
+function TSM.WaitingGroupChanges()
+  local store, changes = Store(), { newGroups = {}, moves = {} }
+  if not store then return changes end
+  for path in pairs(store.newGroups) do changes.newGroups[#changes.newGroups + 1] = path end
+  table.sort(changes.newGroups)
+  for _, move in ipairs(store.groupMoves) do changes.moves[#changes.moves + 1] = { from = move.from, to = move.to } end
+  return changes
+end
+
 -- Everything waiting for a reload: the item moves, the new groups and the group moves
 ---@return integer
 function TSM.WaitingCount()
