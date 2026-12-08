@@ -1,20 +1,19 @@
--- RoboToolsCore, back end: numbering TSM's groups (ADR 0020). `Order.Plan` works out which groups would be renamed
--- to carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
--- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Confirm &
--- Reload). The default order of the top level (Robot 2026-12-07): Equipment, the item class groups in the game's
--- class order, Quest, the player's own groups (A to Z among themselves), Keys last. Below the top level a group
--- keeps the order it has (the numbered ones by number, then A to Z), so one move or one new group changes one name
--- when a gap is left.
+-- RoboToolsCore, back end: numbering TSM's groups (ADR 0020). `Order.Plan` works out which groups would be renamed to
+-- carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
+-- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Confirm & Reload).
+-- The default order of the top level (Robot 2026-12-07, ADR 0021): Equipment, Quest, the player's own groups (A to Z
+-- among themselves; item class groups an earlier build made count as theirs), Keys last. Below the top level a group
+-- keeps the order it has (the numbered ones by number, then A to Z), so one move or one new group changes one name when
+-- a gap is left.
 
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, Order = Core.TSM, Core.FileSystem, Core.Order
 
-local CLASS_PREFIX = "class:"
 local OWN_RANK = 4 -- the rank of a group with no job: the player's own
 
--- Where a top-level group goes by its job: 1 Equipment, 2 item classes (by class ID), 3 Quest, 4 the player's own,
--- 5 Keys
+-- Where a top-level group goes by its job: 1 Equipment, 3 Quest, 4 the player's own, 5 Keys. An item class group an
+-- earlier build made is the player's own now (ADR 0021).
 ---@param path string
 ---@return integer rank, integer sub
 local function TopRank(path)
@@ -22,9 +21,6 @@ local function TopRank(path)
   if role == "equipment" then return 1, 0 end
   if role == "quest" then return 3, 0 end
   if role == "key" then return 5, 0 end
-  if type(role) == "string" and role:sub(1, #CLASS_PREFIX) == CLASS_PREFIX then
-    return 2, tonumber(role:sub(#CLASS_PREFIX + 1)) or 99
-  end
   return OWN_RANK, 0
 end
 

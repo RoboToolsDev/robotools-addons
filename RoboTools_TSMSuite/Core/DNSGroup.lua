@@ -1,12 +1,13 @@
--- RoboToolsCore, back end: the kept-item groups (ADR 0017, amended 2026-12-07). On the player's first auction post RT
--- Group Picker offers to build top-level TSM groups for the items RoboTools keeps (DNS = 1), sorted the way the game
--- sorts them: Equipment, Quest and Keys, and one group per Blizzard item class (Consumable, Trade Goods...) for the
--- rest, each with Do Not Sell so TSM can't post what's in it (ADR 0013). There is no DNS folder. Only items from Base
--- Group move (the player's own groups stay where they are). Every change here is a waiting change (Core.FileSystem:
--- backup first, kept only by Confirm & Reload). The popup and the reload are RT Group Picker's; this file works out
--- who goes where and does the moves. Nothing in here prints.
--- A group's job is a folder attribute (FileSystem.ROLE_ATTR), so a rename carries it along: "equipment", "quest",
--- "key", or "class:<item class ID>".
+-- RoboToolsCore, back end: the kept-item groups (ADR 0017, amended; ADR 0021). On the player's first auction post RT
+-- Group Picker offers to build three top-level TSM groups for the items RoboTools keeps (DNS = 1): Equipment, Quest and
+-- Keys, each with Do Not Sell so TSM can't post what's in it (ADR 0013), numbered from the start so TSM lists them in
+-- our order (ADR 0020: 010 - Equipment...). No group per item class any more (ADR 0021): a kept item with no fixed job
+-- stays where it is (ungrouped, it says Suggest: DNS and shows in RT Bags' Other box). There is no DNS folder. Only
+-- items from Base Group move (the player's own groups stay where they are). Every change here is a waiting change
+-- (Core.FileSystem: backup first, kept only by Confirm & Reload). The popup and the reload are RT Group Picker's; this
+-- file works out who goes where and does the moves. Nothing in here prints. A group's job is a folder attribute
+-- (FileSystem.ROLE_ATTR), so a rename carries it along: "equipment", "quest" or "key" ("class:<item class ID>" on a
+-- group an earlier build made: it counts as the player's own now).
 
 local _, ns = ...
 local Core = ns.Core
@@ -93,12 +94,13 @@ end
 -- Who goes in
 -- ============================================================================
 
--- The role of the group a kept item belongs in: the Suggest's own reason (equipment, quest, key), else its item class
+-- The role of the group a kept item belongs in: the Suggest's own reason (equipment, quest, key), or a quest or key
+-- item by its class; nil for any other kept item (it stays where it is, ADR 0021)
 local function RoleFor(sub, classID)
   if IS_ROLE[sub or ""] then return sub end
   if classID == CLASS_QUEST then return "quest" end
   if classID == CLASS_KEY then return "key" end
-  return CLASS_PREFIX .. tostring(classID or CLASS_MISC)
+  return nil
 end
 
 -- A group's name: the fixed ones' own, else the game's name for that item class (localized)
@@ -139,8 +141,8 @@ function DNSGroup.Candidates()
         local answer = Core.Suggest.For({ itemString = itemString, isBound = entry.isBound,
           inSet = setSlots[entry.bag] ~= nil and setSlots[entry.bag][entry.slot] == true,
           isQuest = Item.IsQuestItem(entry.bag, entry.slot, classID), isKey = Item.IsKey(entry.bag, classID) })
-        if answer.isKept then
-          local role = RoleFor(answer.sub, classID)
+        local role = answer.isKept and RoleFor(answer.sub, classID)
+        if role then
           Want(role)
           result.items[#result.items + 1] = { itemString = itemString, link = entry.link, role = role }
           result.counts.items = result.counts.items + 1
@@ -195,9 +197,11 @@ local function EnsureGroup(role, name)
   return path
 end
 
--- Queues the groups (a backup first, then every change waits for Confirm & Reload) and moves the kept Base Group items
--- into theirs. Returns the Candidates counts, or nil + why (in plain words) when something couldn't be queued; what
--- was queued before then waits like any change and Cancel moves takes it back.
+-- Queues the groups (a backup first, then every change waits for Confirm & Reload), numbers them (ADR 0020: in the gaps
+-- TSM's numbered groups leave; the player's own unnumbered groups aren't renamed unless they said yes to that,
+-- Core.Sync.NumberingChoice) and moves the kept Base Group items into theirs. Returns the Candidates counts, or nil +
+-- why (in plain words) when something couldn't be queued; what was queued before then waits like any change and Cancel
+-- moves takes it back.
 ---@return table|nil counts, string|nil why
 function DNSGroup.Build()
   local section = Section()
@@ -213,9 +217,12 @@ function DNSGroup.Build()
       return nil, why
     end
   end
+  local _, whyNumbers = Core.Order.Apply(Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice() ~= "accepted" }))
+  if whyNumbers then return nil, whyNumbers end
   for _, entry in ipairs(candidates.items) do
-    if paths[entry.role] then
-      local _, whyNot = FileSystem.Move(entry.itemString, paths[entry.role], entry.link)
+    local path = DNSGroup.PathOf(entry.role) -- (its path now, number and all)
+    if path then
+      local _, whyNot = FileSystem.Move(entry.itemString, path, entry.link)
       if whyNot then return nil, whyNot end
     end
   end
