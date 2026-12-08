@@ -181,12 +181,14 @@ local function RebuildSections()
 end
 
 -- ============================================================================
--- Units: what's shown, top to bottom, always in this order (Robot 2026-12-07; the same sections the group tree has):
+-- Units: what's shown, top to bottom, always in this order (Robot 2026-12-07; ADR 0020 and 0021: one
+-- order everywhere, by job first, then TSM's numbered order):
 --   * Equipment, then Suggest (the Vendor / Disenchant / AH flag sections and No Suggestion in one box: a view, it
---     makes no TSM group), then Other (kept items no group claims);
---   * a box for every top-level TSM group with something shown (the category groups the first-post build makes and
---     your own), its sections side by side under one header that folds them all, in TSM's order;
---   * Quest, Junk, Full Inventory and Keys.
+--     makes no TSM group), then Other (kept items no group claims), then Quest;
+--   * a box for every top-level TSM group with something shown (your own, and category groups an earlier build
+--     made), its sections side by side under one header that folds them all, in TSM's order (Core.Order.Compare:
+--     the numbered ones by number, then the rest A to Z), so a drag in the Group Picker or on the page moves its box;
+--   * Junk, Full Inventory and Keys (Keys always last, numbered groups or not).
 -- Equipment, Quest and Keys are TSM groups once the first-post build made them; a group the player dragged inside
 -- another top-level group is a part of that group's box instead.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
@@ -264,9 +266,10 @@ local function RebuildUnits()
   Add({ key = SUGGEST.key, label = type(suggestName) == "string" and suggestName or SUGGEST.label,
     parts = suggestParts, container = true })
   AddSection("dns")
+  AddSection("quest")
   -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
   for _, box in ipairs(boxes) do Add(box) end
-  for _, key in ipairs({ "quest", "junk", "all", "keys" }) do AddSection(key) end
+  for _, key in ipairs({ "junk", "all", "keys" }) do AddSection(key) end
 end
 
 -- Works the sections and units out again from the saved settings and TSM's groups as they were last read: at
@@ -313,6 +316,19 @@ function M.GroupRows()
     end
   end
   return rows
+end
+
+-- Moves a top-level group's row on the settings page next to another's (below = right after it): its number in TSM
+-- (ADR 0020), waiting for the reload like any group move. Says why in chat when it can't. Returns whether it queued.
+---@param path string
+---@param beside string
+---@param below boolean|nil
+---@return boolean
+function M.PlaceGroup(path, beside, below)
+  local queued, why = Core.Order.Move(path, beside, below)
+  if why then M:Print(why) end
+  if queued > 0 then M.GroupsChanged() end
+  return queued > 0
 end
 
 -- Every group under `node`, folded away or not, as { path, label } with the label from the level under `depth`

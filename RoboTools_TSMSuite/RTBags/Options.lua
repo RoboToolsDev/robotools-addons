@@ -9,6 +9,9 @@ local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addo
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
 local GROUP_ROWS = 60 -- the most top-level groups the page lists (the Group Picker has the rest)
 local SUBGROUP_WIDTH, SUBGROUP_LEFT = 180, 230 -- a group's subgroup list: its width, and its spot from the row's left
+local GRIP_GAP = 8 -- a group row's drag handle, right of its subgroup list
+local GROUP_ROW_WIDTH = SUBGROUP_LEFT + SUBGROUP_WIDTH + 30 -- the line that shows where a dragged group row lands
+local GHOST_WIDTH = 200 -- the name that follows the cursor while a group row is dragged
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
@@ -215,8 +218,65 @@ function M.CreateOptions()
   -- same eye the Group Picker has; every row has a list to tick its subgroups one by one (Robot 2026-12-07).
   -- The rows are made once and refilled whenever the page loads, so a group made or deleted in TSM shows up.
   anchor = page:Header(anchor, "Groups")
-  page.groupChecks, page.groupLists = {}, {}
+  page:TipOver(anchor, "Groups", "Drag a group by its handle to move it. The new order is TSM's too (a number in " ..
+    "front of its name there), and it waits for Resync and reload like any group move.")
+  page.groupChecks, page.groupLists, page.groupHolders, page.groupGrips = {}, {}, {}, {}
   local groupRows = {}
+  -- Dragging a row by its grip: the ghost follows the cursor, the gold line shows where it lands
+  local ghost = Options.DragGhost(GHOST_WIDTH)
+  local marker = Options.DropMarker(page.panel, GROUP_ROW_WIDTH)
+  local dragFrame = CreateFrame("Frame", nil, page.panel)
+  dragFrame:Hide()
+  local draggedSlot
+  -- Where a row dropped now would land: the group it goes next to and whether below it, and the row the line is on
+  local function DropSpot()
+    if not GetCursorPosition then return nil end
+    local _, cursorY = GetCursorPosition()
+    local last
+    for slot = 1, GROUP_ROWS do
+      local holder, row = page.groupHolders[slot], groupRows[slot]
+      if not row then break end
+      local _, centerY = holder:GetCenter()
+      local scale = holder:GetEffectiveScale()
+      if type(centerY) == "number" and type(scale) == "number" and scale > 0 and cursorY / scale > centerY then
+        return row.path, false, holder
+      end
+      last = slot
+    end
+    if last then return groupRows[last].path, true, page.groupHolders[last] end
+  end
+  local function EndDrag()
+    draggedSlot = nil
+    ghost:Hide()
+    marker:Hide()
+    dragFrame:Hide()
+  end
+  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a group row", function()
+    if not (draggedSlot and GetCursorPosition) then return end
+    local cursorX, cursorY = GetCursorPosition()
+    local scale = UIParent:GetEffectiveScale()
+    ghost:ClearAllPoints()
+    ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + 16, cursorY / scale)
+    local _, below, holder = DropSpot()
+    marker:ClearAllPoints()
+    if holder then
+      marker:SetPoint("LEFT", holder, below and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+      marker:Show()
+    else
+      marker:Hide()
+    end
+  end))
+  page.panel:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
+  local function StopDrag()
+    local slot = draggedSlot
+    local beside, below = DropSpot()
+    EndDrag()
+    local row = slot and groupRows[slot]
+    if row and beside and M.PlaceGroup(row.path, beside, below) then
+      M.SectionsChanged()
+      page:Reload()
+    end
+  end
   for slot = 1, GROUP_ROWS do
     local holder = page:CheckRow(anchor, "", function()
       return groupRows[slot] ~= nil and M.IsGroupShown(groupRows[slot].path)
@@ -234,7 +294,17 @@ function M.CreateOptions()
         M.SetGroupShown(path, on)
         M.SectionsChanged()
       end)
-    page.groupChecks[slot], page.groupLists[slot] = holder.check, subs
+    local grip = Options.Grip(holder, Core.Guard(M, "dragging a group row", function()
+      local row = groupRows[slot]
+      if not row then return end
+      draggedSlot = slot
+      ghost.text:SetText(row.label)
+      ghost:Show()
+      dragFrame:Show()
+    end), Core.Guard(M, "dropping a group row", StopDrag))
+    grip:SetPoint("LEFT", subs, "RIGHT", GRIP_GAP, 0)
+    page.groupChecks[slot], page.groupLists[slot], page.groupHolders[slot], page.groupGrips[slot] = holder.check, subs,
+      holder, grip
     -- (an unused row folds away to nothing, so the page ends right after the last group)
     page:Loader(function()
       if slot == 1 then groupRows = M.GroupRows() end
@@ -244,6 +314,7 @@ function M.CreateOptions()
       holder.label:SetShown(row ~= nil)
       holder.label:SetText(row and row.label or "")
       subs:SetShown(row ~= nil)
+      grip:SetShown(row ~= nil)
       subs:Refresh()
     end)
     anchor = holder

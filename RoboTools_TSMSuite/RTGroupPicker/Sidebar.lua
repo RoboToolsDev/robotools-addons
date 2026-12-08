@@ -190,6 +190,25 @@ local function PanelMoveGroup(from, toParent)
   LayoutPanel()
 end
 
+-- A group dropped right above or below one beside it: the groups that took a new number keep what the tree knew by
+-- their old names (shut or open, picked); the eyes follow on their own (they key on the plain name)
+local function PanelPlaceGroup(from, beside, below)
+  local renames = M.PlaceFolder(from, beside, below)
+  if #renames == 0 then return end
+  local function Renamed(path)
+    for _, rename in ipairs(renames) do path = M.MovedGroupPath(path, rename.from, rename.to) end
+    return path
+  end
+  local collapsed = {}
+  for path, isShut in pairs(panel.tree.collapsed) do collapsed[Renamed(path)] = isShut end
+  panel.tree.collapsed = collapsed
+  if panel.selected then panel.selected = Renamed(panel.selected) end
+  RefreshPanelItem()
+  panel.tree:Reload()
+  panel.tree:SetCurrent(panel.current or panel.selected)
+  LayoutPanel()
+end
+
 -- The sidebar was just opened: your groups as they are now (the item's branch open)
 local function OpenPanelTree()
   RefreshPanelItem()
@@ -357,6 +376,9 @@ local function CreateTree(body)
     -- A group dragged onto another (or onto "Top level") goes inside it, and waits for the reload
     onMoveGroup = PanelMoveGroup,
     canMoveGroup = function(from, toParent) return M.CheckMoveFolder(from, toParent) ~= nil end,
+    -- A group dropped on the edge of a group beside it goes right above or below it (its number in TSM, ADR 0020)
+    onPlaceGroup = PanelPlaceGroup,
+    canPlaceGroup = function(from, beside, below) return M.CanPlaceFolder(from, beside, below) end,
     -- An item's row dragged onto a group moves it there ("Top level": out of every group)
     onMoveFile = function(node, toPath)
       PanelAssign(node.itemString, FileLink(node), toPath ~= "" and toPath or nil)
