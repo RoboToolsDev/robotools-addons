@@ -14,6 +14,7 @@ Core\Core.lua
 Core\Config.lua
 Core\Errors.lua
 Core\Keybinds.lua
+Core\Order.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
 Core\TSM\GroupTree.lua
