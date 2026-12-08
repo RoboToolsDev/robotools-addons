@@ -371,7 +371,9 @@ function TSM.AddWaitingGroup(name, parent)
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
   -- (TSM's own separator can't be part of a name: it would be read as another level)
   if #TSM.GroupLevels(path) ~= #levels then return nil, "A group's name can't have a ` in it." end
-  if TSM.GroupExists(path, true) then return nil, ("There's already a group %s."):format(TSM.FormatGroup(path)) end
+  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path) then
+    return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
+  end
   local store, why = OpenBatch()
   if not store then return nil, why end
   store.newGroups[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
@@ -397,7 +399,7 @@ function TSM.CheckGroupMove(from, toParent)
   if toParent == TSM.ParentGroup(from) then return nil, "It's already there." end
   local levels = TSM.GroupLevels(from)
   local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
-  if TSM.GroupExists(path, true) then
+  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path, from) then
     return nil, ("There's already a group %s there."):format(TSM.FormatGroup(path))
   end
   return path
@@ -434,9 +436,13 @@ function TSM.RenameWaitingGroup(from, name)
     return nil, "A group's name can't have a ` or a > in it."
   end
   local parent = TSM.ParentGroup(from)
+  -- (a numbered group keeps its number: the player renames the plain name, ADR 0020)
+  local levels = TSM.GroupLevels(from)
+  local number = Core.Order.NumberOf(levels[#levels])
+  if number then name = Core.Order.WithNumber(name, number) end
   local path = parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
   if path == from then return nil, "It already has that name." end
-  if TSM.GroupExists(path, true) and path:lower() ~= from:lower() then
+  if (TSM.GroupExists(path, true) and path:lower() ~= from:lower()) or TSM.PlainPathExists(path, from) then
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
   local store, whyNot = OpenBatch()

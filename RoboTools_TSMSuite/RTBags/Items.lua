@@ -18,7 +18,7 @@ end
 -- Whether any level of a group path is one of these group names (any letter case)
 local function InGroups(path, groupNames)
   if not path then return false end
-  for _, level in ipairs(TSM.GroupLevels(path)) do
+  for _, level in ipairs(TSM.PlainLevels(path)) do
     for _, groupName in ipairs(groupNames) do
       if level:lower() == groupName:lower() then return true end
     end

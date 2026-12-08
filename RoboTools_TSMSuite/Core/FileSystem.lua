@@ -95,7 +95,7 @@ end
 ---@param path string
 ---@return string
 function FileSystem.Name(path)
-  local levels = TSM.GroupLevels(path)
+  local levels = TSM.PlainLevels(path)
   return levels[#levels] or ""
 end
 

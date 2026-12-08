@@ -35,7 +35,7 @@ local function PassesGroupRules(itemString, profile)
     if profile.skipUngrouped then return false, "ungrouped" end
     return true
   end
-  for _, level in ipairs(TSM.GroupLevels(path)) do
+  for _, level in ipairs(TSM.PlainLevels(path)) do
     for _, doNotMailGroup in ipairs(profile.dnmGroups) do
       if level == doNotMailGroup then return false, "dnm", doNotMailGroup end
     end
