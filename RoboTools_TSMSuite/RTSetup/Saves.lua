@@ -181,9 +181,9 @@ local function Write(snapshot, merge, report, profile)
   end
 end
 
--- Group moves still waiting for a reload (RT Group Picker's) would be written around what Apply, Restore and Add
--- item groups write, and the backup would copy moves nobody confirmed: they're cancelled first. The popup says so
--- before anything happens (M.WaitingNote: "" when nothing waits).
+-- Group moves still waiting for a reload (RT Group Picker's) would be written around what Apply and Restore write,
+-- and the backup would copy moves nobody confirmed: they're cancelled first. The popup says so before anything
+-- happens (M.WaitingNote: "" when nothing waits).
 local function CancelWaitingMoves()
   if TSM.WaitingCount() > 0 then TSM.CancelWaiting() end
 end

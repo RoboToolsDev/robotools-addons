@@ -265,7 +265,6 @@ function M.Trend(value, reference)
 end
 
 M.INFO_SOURCES["rt:tsmgroup"] = { label = "TSM Group", text = function(item) return M.GroupText(item) end }
-M.INFO_SOURCES["rt:rtgroup"] = { label = "RT Group", text = function(item) return M.CategoryText(item) end }
 
 -- ============================================================================
 -- Values for one item (cached for a second: tooltips refresh often while shown)
@@ -400,15 +399,6 @@ end
 function M.GroupText(itemString)
   local path = Core.FileSystem.FolderOf(itemString)
   return path and TSM.FormatGroup(path) or "Ungrouped"
-end
-
--- An item's RT group ("Consumables > Potions"): the catalog's place for it, whatever TSM group it's in. nil when the
--- catalog has no place for it.
----@param itemString string
----@return string|nil
-function M.CategoryText(itemString)
-  local path = Core.Catalog.Path(itemString)
-  return path and Core.Catalog.Label(path) or nil
 end
 
 -- ============================================================================

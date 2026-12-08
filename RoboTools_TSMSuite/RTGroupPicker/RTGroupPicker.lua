@@ -258,7 +258,7 @@ function M.Assign(itemString, path, link)
   return changed
 end
 
--- Takes an item out of the group it's in: back to its catalog group when TSM has that group, else out of groups.
+-- Takes an item out of the group it's in, to ungrouped (ADR 0021: no catalog group to fall back to).
 -- It's the same waiting move as the sidebar's Take out of group (a reload writes it, Cancel and Undo work), so
 -- there's no chat line for the move itself; an item that's already there gets one line saying so.
 -- Returns true when something was done.
@@ -270,13 +270,11 @@ function M.TakeOut(itemString, link)
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
   end
-  local home = Core.Catalog.Path(itemString)
-  if home and not TSM.GroupExists(home) then home = nil end
-  if M.CurrentGroup(itemString) == home then
-    M:Print(("%s is already %s."):format(link or itemString, home and ("in " .. M.FormatPath(home)) or "ungrouped"))
+  if M.CurrentGroup(itemString) == nil then
+    M:Print(("%s is already ungrouped."):format(link or itemString))
     return false
   end
-  return M.Assign(itemString, home, link)
+  return M.Assign(itemString, nil, link)
 end
 
 -- ============================================================================
