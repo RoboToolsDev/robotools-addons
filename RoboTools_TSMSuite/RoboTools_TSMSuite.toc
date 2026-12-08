@@ -16,6 +16,7 @@ Core\Errors.lua
 Core\Keybinds.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
+Core\TSM\GroupTree.lua
 Core\TSM\Moves.lua
 Core\TSM\MovesWrite.lua
 Core\TSM\Inventory.lua
