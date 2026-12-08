@@ -64,13 +64,16 @@ local TREE_MIN_ROWS = 3 -- however small a drag makes it, the list shows this ma
 local TREE_TSM_TAG = "TSM" -- the tag on a TSM group's row in a tree that also shows other folders
 local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- (GroupTreeDrag)
 local TREE_FILE_ICON = 16 -- a file row's item icon
--- opts.columns: right to left, the sync mark, Items and DNS (their widths and the gap between), and the heading line
-local COL_SYNC, COL_ITEMS, COL_DNS, COL_GAP = 16, 34, 28, 2
-local COLUMNS_WIDTH = COL_SYNC + COL_ITEMS + COL_DNS + 3 * COL_GAP
+-- opts.columns: right to left, the sync mark, Items, DNS and the kind (their widths and the gap between), and the
+-- heading line
+local COL_SYNC, COL_ITEMS, COL_DNS, COL_KIND, COL_GAP = 16, 34, 28, 14, 2
+local COLUMNS_WIDTH = COL_SYNC + COL_ITEMS + COL_DNS + COL_KIND + 4 * COL_GAP
 local HEADER_ROOM = 16
 
 -- Puts a column's text (or the sync mark) on a row or the heading line, right to left from its right edge
-local function PlaceColumns(frame, dns, count, sync)
+local function PlaceColumns(frame, dns, count, sync, kind)
+  kind:SetSize(COL_KIND, COL_KIND)
+  kind:SetPoint("RIGHT", frame, "RIGHT", -(4 * COL_GAP + COL_SYNC + COL_ITEMS + COL_DNS), 0)
   sync:SetPoint("RIGHT", frame, "RIGHT", -COL_GAP, 0)
   count:SetPoint("RIGHT", frame, "RIGHT", -(2 * COL_GAP + COL_SYNC), 0)
   count:SetWidth(COL_ITEMS)
@@ -180,8 +183,10 @@ function UI.GroupTree(parent, opts)
     header.count:SetText("Items")
     header.sync = header:CreateTexture(nil, "ARTWORK")
     UI.SetIcon(header.sync, "sync", "textDim")
-    PlaceColumns(header, header.dns, header.count, header.sync)
-    UI.AddTip(header, "Your groups", "DNS: Do Not Sell, a group's own or from a group above it. An item is DNS when " ..
+    header.kind = header:CreateTexture(nil, "ARTWORK") -- (no heading of its own: the icons say what they are)
+    PlaceColumns(header, header.dns, header.count, header.sync, header.kind)
+    UI.AddTip(header, "Your groups", "The icon: Equipment, Quest or Keys, when the group is one or sits inside one. " ..
+      "DNS: Do Not Sell, a group's own or from a group above it. An item is DNS when " ..
       "Blizzard says it can't be sold or moved, else when its group is. Items: the items in the " ..
       "group itself (not its subgroups). The circle arrow is green while TSM has the group as shown, gray while a " ..
       "change waits for Resync and reload.", module)
@@ -363,7 +368,8 @@ function UI.GroupTree(parent, opts)
       row.dns = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
       row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
       row.sync = row:CreateTexture(nil, "ARTWORK")
-      PlaceColumns(row, row.dns, row.count, row.sync)
+      row.kind = row:CreateTexture(nil, "ARTWORK")
+      PlaceColumns(row, row.dns, row.count, row.sync, row.kind)
     end
     -- (a dim "TSM" on a TSM group's row, when other folders are shown too)
     row.tag = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
@@ -415,6 +421,9 @@ function UI.GroupTree(parent, opts)
     row.count:SetShown(shown and not node.isFile)
     row.sync:SetShown(shown or node.isView == true)
     if node.isView then UI.SetIcon(row.sync, "sync", "textDim") end
+    local kindIcon = shown and node.kind and Core.Config.KIND_ICONS[node.kind]
+    row.kind:SetShown(kindIcon ~= nil)
+    if kindIcon then row.kind:SetTexture(kindIcon) end
     if not shown then return end
     row.dns:SetText(node.isDNS and "Yes" or "No")
     Theme.Text(row.dns, node.isDNS and "header" or "dim")

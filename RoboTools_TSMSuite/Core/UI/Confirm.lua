@@ -97,6 +97,7 @@ end
 
 local DIM_LEVEL_LIFT = 100 -- how far above the window's own level the wash sits (over every child of it)
 local MAX_FRAME_LEVEL = 9000
+local DIM_STRATA = "DIALOG" -- above our windows (MEDIUM, the settings window HIGH), under a popup (FULLSCREEN_DIALOG)
 
 local dims = setmetatable({}, { __mode = "k" }) -- window -> { frame = its wash, count = popups holding it }
 local popups = {} -- name -> the popup's frame, made the first time it shows
@@ -137,7 +138,9 @@ function UI.ShowDim(window)
   dim.count = dim.count + 1
   local wash = dim.frame
   wash.fill:SetColorTexture(0, 0, 0, Theme.DIM_ALPHA)
-  wash:SetFrameStrata(window:GetFrameStrata())
+  -- (a strata of its own above every window of ours, under the popup's: a click on the window, which raises it, or a
+  -- side panel docking and restacking, can't lift anything over the wash; UAT 1zb r8 steps 10a and 16a)
+  wash:SetFrameStrata(DIM_STRATA)
   local level = tonumber(window:GetFrameLevel()) or 1
   wash:SetFrameLevel(math.min(level + DIM_LEVEL_LIFT, MAX_FRAME_LEVEL))
   wash:Show()

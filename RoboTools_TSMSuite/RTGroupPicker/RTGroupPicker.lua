@@ -45,9 +45,11 @@ local TSM = Core.TSM
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
+local NEW_GROUP_NAME = "New group" -- what a new group's name box starts with (then "New group 2", ...)
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
+  partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it; Robot after UAT 1zb r8)
   description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
     "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",
   schema = 4,
@@ -356,6 +358,26 @@ function M.ItemProperties(itemString)
     "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Resync and reload" or "Yes"),
   }
   return table.concat(lines, "\n")
+end
+
+-- The name a new group's box starts with (Robot, UAT 1zb r8 N18): "New group", then "New group 2", "New group 3"...,
+-- the first one not taken inside `parent` ("" = the top level; the numbers in front don't count). The player can type
+-- any name over it, and rename it later like any group.
+---@param parent string|nil
+---@return string
+function M.NewGroupName(parent)
+  local taken = {}
+  for _, path in ipairs(Core.FileSystem.FolderPaths()) do
+    if Core.FileSystem.Parent(path) == (parent or "") then
+      taken[Core.Order.PlainName(Core.FileSystem.Name(path)):lower()] = true
+    end
+  end
+  local name, count = NEW_GROUP_NAME, 1
+  while taken[name:lower()] do
+    count = count + 1
+    name = ("%s %d"):format(NEW_GROUP_NAME, count)
+  end
+  return name
 end
 
 -- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.

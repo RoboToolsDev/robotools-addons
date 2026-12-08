@@ -292,6 +292,12 @@ function DNSGroup.RefuseItem(itemString, path, name)
     if attr == "equipment" or attr == "key" then role = attr end
     folder = FileSystem.Parent(folder)
   end
+  -- (an item in one of Blizzard's equipment sets is in Equipment already, by default: a drop on Equipment itself only
+  -- says so; a group inside it can still take it. Robot, UAT 1zb r8 N9)
+  local itemID = tonumber(tostring(itemString):match("^i:(%d+)"))
+  if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == "equipment" and itemID and Item.IsInEquipmentSet(itemID) then
+    return ("%s is already in %s."):format(name, Config.EQUIPMENT_NAME)
+  end
   if role == "equipment" and not Item.IsWearable(itemString) then
     return ("%s can't be worn, so it isn't %s. To keep it, put it in a Do Not Sell group."):format(
       name, Config.EQUIPMENT_NAME)
@@ -306,13 +312,24 @@ function DNSGroup.RefuseItem(itemString, path, name)
   return nil
 end
 
+-- A group's kept kind ("equipment", "quest", "key": the job of it or a group above it), or nil. The file system's tree
+-- puts it on each row, for the RT Group Picker's kind column (Robot, UAT 1zb r8 N7).
+---@param path string|nil
+---@return string|nil
+function FileSystem.KindOf(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
+  return IS_ROLE[role] and role or nil
+end
+
 -- A blank shape group never takes an item (ADR 0022): the file system asks this before every move. Returns why, in
 -- plain words, or nil when the group can take it.
 ---@param path string
 ---@return string|nil
 function FileSystem.RefuseItems(path)
   if not DNSGroup.IsBlank(path) then return nil end
-  return ("%s takes no items: its box in your bags fills on its own. Drop it on one of your own groups."):format(
+  -- (Robot's words, UAT 1zb r8 N12)
+  return ("%s takes no items. It fills in your bags on its own. You can hide it in RT Bags' settings."):format(
     Core.Order.PlainName(FileSystem.Name(path)))
 end
 

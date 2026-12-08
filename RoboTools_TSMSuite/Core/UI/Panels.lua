@@ -468,9 +468,15 @@ end
 -- it isn't left on screen while the game reloads. Never the confirm popup: from a UI.Confirm accept, call
 -- UI.Reload() with nothing (the popup hides after the accept has run, so the reload is already asked for).
 -- After the reload is asked for, whoever wanted to know runs (the Suite: which settings page to open again).
+-- prepare (optional) = work that has to be in the reload but may show or hide frames on its way (queueing a resync's
+-- group changes redraws the Group Picker's foot): it runs right after the reload is asked for and before the
+-- listeners, never before (UAT 1zb r8 step 17: the footer hiding itself first got the reload blocked). The game
+-- reloads once this click's code is done, so whatever it saves is in the reload.
 ---@param frame Frame|nil
-function UI.Reload(frame)
+---@param prepare fun()|nil
+function UI.Reload(frame, prepare)
   ReloadUI()
+  if prepare then Core.SafeCall(nil, "getting the reload's changes ready", prepare) end
   for _, fn in ipairs(UI.reloadListeners) do Core.SafeCall(nil, "getting ready for the reload", fn) end
   if frame and frame.Hide then frame:Hide() end
 end

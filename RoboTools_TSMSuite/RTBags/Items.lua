@@ -125,8 +125,8 @@ M.GROUP_TOGGLE = {
     "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
     "It turns the groups under it the same way; each can still be switched on its own after.",
   isOn = function(path) return M.IsGroupShown(path) end,
-  -- (Full Inventory is always shown: no eye, as it has no checkbox on the RT Bags page either; UAT 1zb r7 N12)
-  hasEye = function(path) return M.RoleSection(path) ~= "all" end,
+  -- (every group has its eye, Full Inventory too: one click does the same on every row; Robot after UAT 1zb r8 N4)
+  hasEye = function() return true end,
   set = function(path, on)
     M.SetGroupShown(path, on)
     M.SectionsChanged()

@@ -53,6 +53,10 @@ Config.EQUIPMENT_NAME = "Equipment"
 
 -- A kept item is DNS = 1 and says its subtype (Core.Suggest's `sub`, ADR 0016): "Suggest: DNS > Equipment" ...
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
+-- Each kept kind's icon: RT Bags' mark on an equipment set item, and the RT Group Picker's kind column (Robot, UAT 1zb
+-- r8 N7: "that same equipment icon that we're already using in RT Bags")
+Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
+  key = "Interface\\Icons\\INV_Misc_Key_03" }
 
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
 -- the gear, title = the tooltip's title.

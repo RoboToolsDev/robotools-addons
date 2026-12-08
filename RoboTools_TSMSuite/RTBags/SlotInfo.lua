@@ -63,7 +63,7 @@ function M.BagIcon(bag)
 end
 
 -- The mark on an equipment set item: a shield (shown small and grey in the square's corner)
-M.SET_ICON = "Interface\\Icons\\INV_Shield_04"
+M.SET_ICON = Core.Config.KIND_ICONS.equipment
 
 -- ============================================================================
 -- Gold (the bottom right of both windows)
