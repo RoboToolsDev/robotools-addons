@@ -125,6 +125,12 @@ M.GROUP_TOGGLE = {
     "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
     "It turns the groups under it the same way; each can still be switched on its own after.",
   isOn = function(path) return M.IsGroupShown(path) end,
+  -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
+  tipFor = function(path)
+    local key = M.RoleSection(path)
+    if key == "actions" then key = "suggest" end
+    return key and M.SectionTip(key) or nil
+  end,
   -- (every group has its eye, Full Inventory too: one click does the same on every row; Robot after UAT 1zb r8 N4)
   hasEye = function() return true end,
   set = function(path, on)

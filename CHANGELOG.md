@@ -2,12 +2,13 @@
 
 ## Unreleased
 
+- RT Bags' settings page: Sections now works like the Group Picker. It's the same tree in the same order, with your subgroups (and Suggest's Vendor, Disenchant and AH) folded under their box, and a checkbox where the Picker has its eye. Drag a row onto the edge of the one next to it to move it. If you delete one of RoboTools' default groups in TSM, its box stays in the list, grayed out, so you can always turn it back on.
 - /rts setup is one screen and one reload: the Preferred step also has your bag choice (RT Bags, with RT Group Picker under it) and turns Baganator or another bag addon off in the same reload. Use preferred settings or Skip, either way it's one reload. The Group Picker is a part of RT Bags now: turn RT Bags off and it goes off too.
 - Full Inventory can be hidden like any other box: it has an eye in the Group Picker and a checkbox on the RT Bags page.
 - A group you make (in TSM or the Group Picker) shows in your bags right away, ticked and with its eye on. A new group's name starts as "New group", then "New group 2" and so on.
 - Group Picker: the search box is on top and the item you're working on sits right under it (right-click it to let go). A new icon column marks Equipment, Quest and Keys. Dropping an item from one of your equipment sets on Equipment just says it's already there.
 - Fixed: the Group Picker footer's sync button could get blocked by the game, and the reload after it then cancelled changes you never made. The RT Bags page now follows a group you move in the Group Picker right away. The Preferred settings no longer mention a guide.
-- RT Bags' settings page has a checkbox for every top-level TSM group (the category groups and yours), with a list to tick its subgroups one by one, and a new install's bags start with every box folded except Suggest.
+- A new install's bags start with every box folded except Suggest.
 - The Group Picker opens with every group folded, so you see just the top-level groups (the one holding the item you're on stays open).
 - If Baganator or another bag addon is on, RoboTools now asks whether to turn it off for you (in the first-time setup, or at login), or keep it. A reload started from the settings opens them again on the page you were on.
 - Enchanting essences, herbs and ore no longer get a Disenchant suggestion they can't use: the Suggest works out Post Auction or Vendor Item from the real AH and vendor prices. (TSM's own Auctioning can still say "Posting disabled" for them until the posting gate moves out of TSM.)

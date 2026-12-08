@@ -46,7 +46,8 @@ local PLACE_LINE = 2 -- the line that shows a group would land right above or be
 -- beside, below) says whether that will do. The middle of a row is still "inside it". Below a row whose subgroups are
 -- open there's no "right below" (the line would sit over its first subgroup): that edge means inside.
 -- A view row (UI/GroupTreeViews.lua) drags too, only among the top-level rows: it goes right above or below the row
--- it's dropped on (the nearer edge), and nothing drops into it.
+-- it's dropped on (the nearer edge), and nothing drops into it. A tree with onPlaceGroup and no onMoveGroup only moves
+-- a group among the ones beside it (a settings page's list): nothing goes inside another group there.
 ---@param tree Frame
 ---@param opts table the tree's own
 function UI.AddGroupTreeDrag(tree, opts)
@@ -80,6 +81,7 @@ function UI.AddGroupTreeDrag(tree, opts)
 
   local function CanDrop(node, target)
     if node.isFile then return opts.onMoveFile ~= nil and target ~= node.path end
+    if not opts.onMoveGroup then return false end -- (a tree that only places groups beside each other)
     local from = node.path
     if target == from or target:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return false end
     if target == TSM.ParentGroup(from) then return false end
@@ -206,21 +208,24 @@ function UI.AddGroupTreeDrag(tree, opts)
     local node = row.node
     -- (the "Top level" row is no group, and an item in hand is dropped, not dragged)
     if dragged or not node or node.isTopLevel or Core.Item.CursorLink() then return end
-    if node.isView then -- (a view moves through the module that offers it)
-      if not (UI.viewRows and UI.viewRows.place) then return end
+    if node.isView then -- (a view moves through the module that offers it; its parts stay under it)
+      if not UI.CanDragViewRow(node) then return end
       dragged = node
       ghost.text:SetText(node.name)
       ghost:Show()
       updater:Show()
       return
     end
-    if not (node.isFile and opts.onMoveFile or not node.isFile and opts.onMoveGroup) then return end
+    if not (node.isFile and opts.onMoveFile or not node.isFile and (opts.onMoveGroup or opts.onPlaceGroup)) then
+      return
+    end
     dragged = node
     ghost.text:SetText(node.isFile and node.name or TSM.FormatGroup(node.path))
     ghost:Show()
     updater:Show()
-    -- (a top-level group has nowhere higher to go; a file can always leave its group)
-    if node.isFile or TSM.ParentGroup(node.path) ~= "" then
+    -- (a top-level group has nowhere higher to go; a file can always leave its group; a tree that only places
+    -- groups beside each other has no "Top level" to drop on)
+    if node.isFile or (opts.onMoveGroup and TSM.ParentGroup(node.path) ~= "") then
       tree.showTopLevelRow = true
       tree:Refresh()
     end
