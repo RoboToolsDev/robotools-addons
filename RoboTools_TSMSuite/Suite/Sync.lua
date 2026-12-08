@@ -4,7 +4,8 @@
 -- own backup). The popup says what differs and which side changed it; when both sides changed the same thing the
 -- authority table (Core/Sync.lua) says who wins and the popup says which change it dropped.
 --
--- Check point (Core.Sync.Check): the bags opening. The first time RoboTools' own groups exist but carry no
+-- Check points (Core.Sync.Check): login (the first sync) and the bags opening (a change since). After the first
+-- sync it only asks when something changed. The first time RoboTools' own groups exist but carry no
 -- numbers, a separate popup offers the numbering (ADR 0020); a No about the player's own groups is saved per TSM
 -- profile and their groups stay as they are.
 
@@ -131,14 +132,19 @@ function S.CheckSync(reason)
   if Busy() then return end
   local profile = ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
-  if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) or not IsManaged() then
-    -- (a resync just reloaded, this profile is new to us, or RoboTools doesn't order its groups: what TSM has is the
-    -- baseline, and nothing is asked)
+  if Core.Sync.TakeSyncing(profile) or not IsManaged() then
+    -- (a resync just reloaded, or RoboTools doesn't order this profile's groups: what TSM has is the baseline, and
+    -- nothing is asked)
     Core.Sync.Save(profile)
     return
   end
   local choice = Core.Sync.NumberingChoice(profile)
   local plan = Core.Order.Plan({ skipOwn = choice == "declined" })
+  if not Core.Sync.Snapshot(profile) and (#plan.renames == 0 or choice ~= nil) then
+    -- (the first time this profile is seen and nothing is out of order: what TSM has is the baseline)
+    Core.Sync.Save(profile)
+    return
+  end
   if #plan.renames > 0 and choice == nil then
     AskNumbering(plan)
     return
