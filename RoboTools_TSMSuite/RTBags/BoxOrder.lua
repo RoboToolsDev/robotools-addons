@@ -164,3 +164,46 @@ function M.PlaceBox(key, beside, below)
   if not M.GroupsChanged() then M.Rebuild() end
   return true
 end
+
+-- The boxes that are no TSM group, offered through the core (UI.SetViewRows) as views among a group tree's top-level
+-- groups (RT Group Picker's), in the bags' order, with the same names and the same switch as their checkbox on the
+-- RT Bags page (ADR 0020, amended 2026-12-08). A view dragged there moves here too (M.PlaceBox).
+local VIEW_ROW_KEY = { actions = "suggest" } -- (a view's checkbox row, where its key isn't its row's)
+local isView = {}
+for _, key in ipairs(M.BOX_VIEWS) do isView[key] = true end
+M.VIEW_ROWS = {
+  module = M,
+  rows = function()
+    local rows, waiting = {}, {}
+    for _, box in ipairs(M.PageBoxes()) do
+      if isView[box.key] then
+        local rowKey = VIEW_ROW_KEY[box.key] or box.key
+        local view = { key = box.key, label = box.label, fixed = box.key == "all" or nil }
+        view.tip = view.fixed and "Every slot, each in its real bag spot. Always shown." or M.SectionTip(rowKey)
+        rows[#rows + 1], waiting[#waiting + 1] = view, view
+      elseif box.group then -- (the views waiting for a group to sit above: this one)
+        for _, view in ipairs(waiting) do view.before = box.path end
+        waiting = {}
+      end
+    end
+    return rows
+  end,
+  isOn = function(key)
+    if key == "all" then return true end
+    return M.IsRowShown(VIEW_ROW_KEY[key] or key)
+  end,
+  set = function(key, on)
+    if key == "all" then return end
+    M.SetRowShown(VIEW_ROW_KEY[key] or key, on)
+    M.SectionsChanged()
+  end,
+  place = function(key, beside, below)
+    local besideKey = type(beside) == "table" and beside.view
+    if not besideKey and type(beside) == "table" then
+      for _, box in ipairs(M.PageBoxes()) do
+        if box.group and box.path == beside.path then besideKey = box.key end
+      end
+    end
+    if besideKey and M.PlaceBox(key, besideKey, below) then M.SectionsChanged() end
+  end,
+}

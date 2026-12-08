@@ -424,7 +424,7 @@ end
 -- ============================================================================
 
 -- The rows, top to bottom: a section's key. The list mirrors the units (Robot 2026-12-07): Equipment, Suggest with
--- Vendor, Disenchant and AH inside it, Other, Quest, Junk (Show Junk) and Keys. A parent row turns its children on or
+-- Vendor, Disenchant and AH inside it, Other, Quest, Junk and Keys. A parent row turns its children on or
 -- off too. "suggest" is only a parent: it has no section of its own.
 local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
   { key = "ah", indent = true }, "dns", "quest", "junk", "keys" }
@@ -437,7 +437,7 @@ local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick th
 local LIST_FLAG_OF_ROW = { gear = "equipment" }
 -- A row's own name where it isn't its section's (none now: the Equipment row says where its items come from in its
 -- note instead)
-local ROW_LABELS = { suggest = "Suggest", junk = "Show Junk" }
+local ROW_LABELS = { suggest = "Suggest" } -- (Junk is "Junk" everywhere: Robot, option A, 2026-12-08)
 
 -- Whether a row is shown in the bags (Suggest: when any of its parts is)
 function M.IsRowShown(key)
