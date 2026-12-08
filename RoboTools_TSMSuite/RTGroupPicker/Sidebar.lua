@@ -464,7 +464,10 @@ end
 -- auction house opens).
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
-  if win then M.isReloading = false end -- (a reload the game refused doesn't keep the moves safe for ever)
+  if win then
+    M.isReloading = false -- (a reload the game refused doesn't keep the moves safe for ever)
+    Core.Sync.Check("bags") -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not)
+  end
   M.dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
   if wasClosed and not M.isReloading and M.WaitingCount() > 0 then

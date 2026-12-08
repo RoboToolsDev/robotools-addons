@@ -42,7 +42,7 @@ local function AddWaitingControls(frame, reloadFrame, pulseWhole)
   frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
   local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
   frame.confirm = UI.Button(frame, buttonWidth)
-  frame.confirm:SetText("Confirm & Reload")
+  frame.confirm:SetText("Resync and reload")
   frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
   -- (reloadFrame = the bar: one of our own frames the reload may hide on its way; the sidebar's foot gives none)
   frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function()
@@ -56,7 +56,7 @@ local function AddWaitingControls(frame, reloadFrame, pulseWhole)
     M.CancelPending()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
   end))
-  UI.AddTip(frame.confirm, "Confirm & Reload", "Reloads your UI so TSM picks up the moves. Until then TSM still "
+  UI.AddTip(frame.confirm, "Resync and reload", "Reloads your UI so TSM picks up the moves. Until then TSM still "
     .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
   UI.AddTip(frame.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
     .. "TSM never loaded them.", M)

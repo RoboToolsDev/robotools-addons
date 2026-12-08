@@ -99,6 +99,54 @@ function Sync.Save(profile)
   return true
 end
 
+-- What the player chose about numbering their own groups ("accepted" or "declined"; nil = not asked yet), per profile
+---@param profile string|nil
+---@return string|nil
+function Sync.NumberingChoice(profile)
+  local store = getStore and getStore()
+  return store and store["numbering:" .. (profile or TSM.Profile() or "")] or nil
+end
+
+---@param profile string|nil
+---@param choice string|nil "accepted", "declined" or nil
+function Sync.SetNumberingChoice(profile, choice)
+  local store = getStore and getStore()
+  if store then store["numbering:" .. (profile or TSM.Profile() or "")] = choice end
+end
+
+-- A resync said yes and is reloading: at the next login TSM has what we asked for, so that is the new "last sync" and
+-- nothing is asked again. MarkSyncing is called before the reload, TakeSyncing at login (true once).
+---@param profile string|nil
+function Sync.MarkSyncing(profile)
+  local store = getStore and getStore()
+  if store then store["syncing:" .. (profile or TSM.Profile() or "")] = true end
+end
+
+---@param profile string|nil
+---@return boolean
+function Sync.TakeSyncing(profile)
+  local store = getStore and getStore()
+  local key = "syncing:" .. (profile or TSM.Profile() or "")
+  if not (store and store[key]) then return false end
+  store[key] = nil
+  return true
+end
+
+-- The modules offer a check point (the bags opening, login...) and the Suite answers it: the Suite is the one that
+-- knows how to ask the player. Sync.Check(reason) runs every listener, each guarded.
+local checkListeners = {}
+---@param fn fun(reason: string)
+function Sync.OnCheck(fn)
+  checkListeners[#checkListeners + 1] = fn
+end
+
+---@param reason string
+function Sync.Check(reason)
+  for _, fn in ipairs(checkListeners) do
+    Core.SafeCall("Sync", "checking whether TSM and RoboTools agree", fn, reason)
+  end
+end
+
 -- ============================================================================
 -- What differs
 -- ============================================================================
@@ -149,7 +197,7 @@ function Sync.Diff(profile)
   for path in pairs(now.own) do if old.paths[path] and not old.own[path] then operated[path] = true end end
   for path in pairs(old.own) do if now.paths[path] and not now.own[path] then operated[path] = true end end
   for path in pairs(operated) do
-    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path }
+    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
   end
   -- RoboTools' side: what waits for the reload
   local waiting = TSM.WaitingGroupChanges()
@@ -181,4 +229,70 @@ function Sync.Diff(profile)
     end
   end
   return changes
+end
+
+-- ============================================================================
+-- In words
+-- ============================================================================
+
+local MAX_LINES = 6 -- lines per group of changes before "and N more"
+
+local function Name(path)
+  return path and TSM.FormatGroup(path) or "?"
+end
+
+-- One change as a line of plain words
+---@param change table from Sync.Diff
+---@return string
+function Sync.Line(change)
+  if change.side == Sync.TSM_SOURCE then
+    if change.what == "added" then return ("A new group in TSM: %s"):format(Name(change.to)) end
+    if change.what == "deleted" then return ("%s was deleted in TSM"):format(Name(change.from)) end
+    if change.what == "renumbered" then return ("%s moved in TSM's order"):format(Name(change.to)) end
+    if change.what == "operations" then
+      if change.gained then
+        return ("%s got operations of its own in TSM, so it isn't Do Not Sell"):format(Name(change.from))
+      end
+      return ("%s lost its own operations in TSM"):format(Name(change.from))
+    end
+  end
+  if change.what == "added" then return ("A new group here: %s"):format(Name(change.to)) end
+  if change.what == "deleted" then return ("%s is being deleted"):format(Name(change.from)) end
+  if change.what == "moved" then
+    return ("%s is being renamed or moved to %s"):format(Name(change.from), Name(change.to))
+  end
+  return Name(change.from or change.to)
+end
+
+-- What differs, grouped by who changed it, as the text a popup shows: the changes the authority table keeps first, then
+-- the ones it drops ("TSM wins over: ..."). Lines past MAX_LINES are counted. "" when nothing differs.
+---@param changes table[] from Sync.Diff
+---@return string
+function Sync.Summary(changes)
+  local groups = { { title = "Changed in TSM:", side = Sync.TSM_SOURCE },
+    { title = "Changed here:", side = Sync.ROBOTOOLS_SOURCE } }
+  local dropped, parts = {}, {}
+  for _, group in ipairs(groups) do
+    local lines = {}
+    for _, change in ipairs(changes) do
+      if change.side == group.side then
+        if change.dropped then dropped[#dropped + 1] = change else lines[#lines + 1] = Sync.Line(change) end
+      end
+    end
+    if #lines > 0 then
+      local shown = { group.title }
+      for index = 1, math.min(#lines, MAX_LINES) do shown[#shown + 1] = "- " .. lines[index] end
+      if #lines > MAX_LINES then shown[#shown + 1] = ("- and %d more"):format(#lines - MAX_LINES) end
+      parts[#parts + 1] = table.concat(shown, "\n")
+    end
+  end
+  if #dropped > 0 then
+    local winner = Sync.Winner("groupNames", { Sync.TSM_SOURCE, Sync.ROBOTOOLS_SOURCE })
+    local shown = { winner == Sync.TSM_SOURCE and "TSM wins over these changes made here:"
+      or "RoboTools wins over these changes made in TSM:" }
+    for index = 1, math.min(#dropped, MAX_LINES) do shown[#shown + 1] = "- " .. Sync.Line(dropped[index]) end
+    if #dropped > MAX_LINES then shown[#shown + 1] = ("- and %d more"):format(#dropped - MAX_LINES) end
+    parts[#parts + 1] = table.concat(shown, "\n")
+  end
+  return table.concat(parts, "\n\n")
 end
