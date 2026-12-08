@@ -29,6 +29,7 @@ Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
+Core\Sync.lua
 Core\DNSGroup.lua
 Core\Suggest.lua
 Core\MailTargets.lua

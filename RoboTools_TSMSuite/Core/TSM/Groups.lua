@@ -187,6 +187,21 @@ function TSM.GroupPaths()
   return all
 end
 
+-- Every group TSM has saved in a profile as TSM has it: no waiting change laid over it (TSM.GroupPaths has them).
+-- What the sync compares against its last snapshot (Core/Sync.lua). nil + why when TSM's data isn't there.
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return string[]|nil paths, string|nil why
+function TSM.RawGroupPaths(profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return nil, why end
+  local paths = {}
+  for path in pairs(groups) do
+    if type(path) == "string" and path ~= "" then paths[#paths + 1] = path end
+  end
+  table.sort(paths)
+  return paths
+end
+
 -- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
 ---@param path string
 ---@param anyCase boolean|nil

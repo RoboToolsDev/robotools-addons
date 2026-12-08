@@ -68,6 +68,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     Do Not Sell; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
 --     The core makes its tables as it needs them. A new key with a default: no schema bump (that upgrade needs
 --     TSM loaded, so it runs at login, not as a migration).
+--   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Sync.lua): which groups there were
+--     and which had operations of their own. A new key with a default: no schema bump.
 --   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
@@ -111,7 +113,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {},
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false },
     profile = {},
   },
@@ -128,6 +130,8 @@ Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the Suite's file system (Core/FileSystem.lua): the groups' attributes
 Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
+-- ...and what the sync last saw of each TSM profile's groups (Core/Sync.lua), to tell which side changed
+Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 
