@@ -153,7 +153,12 @@ local function CreatePopups()
   local function ApplyThen(apply)
     return function(popup, data)
       local ok, why = apply(popup, data)
-      if ok then Core.UI.Reload() else M:Print(why) end
+      if ok then
+        Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
+        Core.UI.Reload()
+      else
+        M:Print(why)
+      end
     end
   end
   -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
