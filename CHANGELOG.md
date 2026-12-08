@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- RT Mat Link: shift-click a line in TSM's crafting queue and the mats for the queued amount go in your chat box, on whatever channel it's set to. Shift-click a recipe, in TSM's Crafting window or the game's, for one craft's mats. The side window is gone. Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on the RT Mat Link page.
 - RT Bags' settings page: Sections now works like the Group Picker. It's the same tree in the same order, with your subgroups (and Suggest's Vendor, Disenchant and AH) folded under their box, and a checkbox where the Picker has its eye. Drag a row onto the edge of the one next to it to move it. If you delete one of RoboTools' default groups in TSM, its box stays in the list, grayed out, so you can always turn it back on.
 - /rts setup is one screen and one reload: the Preferred step also has your bag choice (RT Bags, with RT Group Picker under it) and turns Baganator or another bag addon off in the same reload. Use preferred settings or Skip, either way it's one reload. The Group Picker is a part of RT Bags now: turn RT Bags off and it goes off too.
 - Full Inventory can be hidden like any other box: it has an eye in the Group Picker and a checkbox on the RT Bags page.
