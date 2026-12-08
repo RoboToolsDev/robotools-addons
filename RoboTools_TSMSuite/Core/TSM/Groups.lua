@@ -211,6 +211,33 @@ function TSM.GroupLevels(path)
   return levels
 end
 
+-- A group path's levels without their order numbers (ADR 0020): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }. What
+-- anything shows or matches by name uses these; the paths themselves keep the numbers.
+---@param path string|nil
+---@return string[]
+function TSM.PlainLevels(path)
+  local levels = TSM.GroupLevels(path)
+  for index, level in ipairs(levels) do levels[index] = Core.Order.PlainName(level) end
+  return levels
+end
+
+-- Whether TSM has a group (the ones waiting to be made included) that goes by the same plain name as `path`, at the
+-- same place, whatever its numbers and letter case: "Consumable" next to "020 - Consumable" would be two groups with
+-- one name. `except` = a path that doesn't count (the group being renamed or moved itself).
+---@param path string
+---@param except string|nil
+---@return boolean
+function TSM.PlainPathExists(path, except)
+  if type(path) ~= "string" then return false end
+  local plain = Core.Order.PlainPath(path):lower()
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if type(existing) == "string" and existing ~= except and Core.Order.PlainPath(existing):lower() == plain then
+      return true
+    end
+  end
+  return false
+end
+
 -- ============================================================================
 -- Writing TSM's groups (RT Group Picker, RT Setup). TSM_API reads groups but can't change them, so a change
 -- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.

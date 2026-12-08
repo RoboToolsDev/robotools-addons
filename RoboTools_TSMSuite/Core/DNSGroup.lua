@@ -163,15 +163,25 @@ end
 -- The build
 -- ============================================================================
 
+-- The top-level group that goes by this plain name (its number, ADR 0020, doesn't count), as TSM has it; nil when none
+local function TopLevelNamed(name)
+  for _, path in ipairs(FileSystem.FolderPaths()) do
+    local topLevel = type(path) == "string" and not path:find(TSM.GROUP_SEPARATOR, 1, true)
+    if topLevel and Core.Order.PlainName(path) == name then return path end
+  end
+end
+
 -- Makes the group (or adopts the one there) with that job, gives it the job and Do Not Sell. Returns its path; nil
 -- when the name belongs to a group of the player's that has operations (it isn't touched, its items stay put); or
 -- nil + why when something couldn't be queued.
 local function EnsureGroup(role, name)
   local path = DNSGroup.PathOf(role)
-  if not path and FileSystem.Exists(name) then
-    -- (a group of that name is there already: it takes the job only when Do Not Sell takes nothing from it)
-    if TSM.BranchHasOperations(name) ~= false then return nil end
-    path = name
+  local there = not path and TopLevelNamed(name)
+  if there then
+    -- (a group of that name is there already, numbered or not: it takes the job only when Do Not Sell takes
+    -- nothing from it)
+    if TSM.BranchHasOperations(there) ~= false then return nil end
+    path = there
   end
   if not path then
     local made, why = FileSystem.NewFolder(name, "")

@@ -75,7 +75,7 @@ end
 function MailTargets.PickLabel(pick)
   if type(pick) ~= "table" then return "" end
   if pick.flag then return MailTargets.FLAG_LABELS[pick.flag] or tostring(pick.flag) end
-  local levels = TSM.GroupLevels(pick.group)
+  local levels = TSM.PlainLevels(pick.group)
   return levels[#levels] or tostring(pick.group or "")
 end
 

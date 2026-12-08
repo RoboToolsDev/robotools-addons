@@ -157,7 +157,7 @@ local function RebuildSections()
   local function AddShownGroups(nodes)
     for _, node in ipairs(nodes) do
       if not RoleSection(node.path) and M.IsGroupShown(node.path) then
-        local levels = TSM.GroupLevels(node.path)
+        local levels = TSM.PlainLevels(node.path)
         Add({ key = GROUP_PREFIX .. node.path:lower(), label = GroupLabel(levels), path = node.path,
           topGroup = levels[1], check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups,
           depth = #levels })
@@ -232,7 +232,7 @@ local function RebuildUnits()
     if On(key) then
       local path = Core.DNSGroup.PathOf(ROLE_OF_SECTION[key])
       if path and Core.FileSystem.Parent(path) ~= "" then
-        table.insert(BoxFor(TSM.GroupLevels(path)[1]).parts, key)
+        table.insert(BoxFor(TSM.PlainLevels(path)[1]).parts, key)
       else
         standalone[key] = true
       end
@@ -301,7 +301,7 @@ function M.GroupRows()
   local rows = {}
   for _, node in ipairs(groupTree) do
     if not RoleSection(node.path) then
-      local row = { path = node.path, label = TSM.GroupLevels(node.path)[1] or node.path, subs = {} }
+      local row = { path = node.path, label = TSM.PlainLevels(node.path)[1] or node.path, subs = {} }
       M.CollectSubgroups(node, row.subs, 1)
       rows[#rows + 1] = row
     end
@@ -313,7 +313,7 @@ end
 -- (the node's own depth: 1 for a top-level group)
 function M.CollectSubgroups(node, subs, depth)
   for _, child in ipairs(node.children or {}) do
-    subs[#subs + 1] = { path = child.path, label = table.concat(TSM.GroupLevels(child.path), " > ", depth + 1) }
+    subs[#subs + 1] = { path = child.path, label = table.concat(TSM.PlainLevels(child.path), " > ", depth + 1) }
     M.CollectSubgroups(child, subs, depth)
   end
 end

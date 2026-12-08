@@ -13,11 +13,12 @@ local TSM = Core.TSM
 ---@param path string
 ---@return string
 function TSM.FormatGroup(path)
-  return table.concat(TSM.GroupLevels(path), " > ")
+  return table.concat(TSM.PlainLevels(path), " > ")
 end
 
--- { name, path, children = { ... } } nodes for every group, a-z at every level. paths = the paths to build it
--- from (the Suite's folders, Core.FS.FolderPaths); left out, TSM's groups.
+-- { name, level, path, children = { ... } } nodes for every group, in the order of ADR 0020 at every level (the
+-- numbered ones by number, then the rest a-z); name = its plain name, level = its name as TSM has it (numbered).
+-- paths = the paths to build it from (the Suite's folders, Core.FS.FolderPaths); left out, TSM's groups.
 ---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
 function TSM.GroupTree(paths)
@@ -35,7 +36,8 @@ function TSM.GroupTree(paths)
   local function Node(path)
     if byPath[path] then return byPath[path] end
     local levels = TSM.GroupLevels(path)
-    local node = { name = levels[#levels] or path, path = path, children = {} }
+    local node = { name = Core.Order.PlainName(levels[#levels] or path), level = levels[#levels] or path, path = path,
+      children = {} }
     byPath[path] = node
     local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
     local parent = parentPath and Node(parentPath) or root
@@ -44,7 +46,7 @@ function TSM.GroupTree(paths)
   end
   for _, path in ipairs(paths) do Node(path) end
   local function Sort(node)
-    table.sort(node.children, function(a, b) return a.name:lower() < b.name:lower() end)
+    table.sort(node.children, function(a, b) return Core.Order.Compare(a.level, b.level) end)
     for _, child in ipairs(node.children) do Sort(child) end
   end
   Sort(root)
