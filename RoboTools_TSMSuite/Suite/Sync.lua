@@ -4,8 +4,9 @@
 -- own backup). The popup says what differs and which side changed it; when both sides changed the same thing the
 -- authority table (Core/Sync.lua) says who wins and the popup says which change it dropped.
 --
--- Check points (Core.Sync.Check): login (the first sync) and the bags opening (a change since). After the first
--- sync it only asks when something changed. The first time RoboTools' own groups exist but carry no
+-- Check points (Core.Sync.Check): login (the first sync), the bags opening and the settings window opening (a change
+-- since). After the first sync it only asks when something changed; a change made in an RT module waits in the bar,
+-- whose Resync and reload is that change's ask. The first time RoboTools' own groups exist but carry no
 -- numbers, a separate popup offers the numbering (ADR 0020); a No about the player's own groups is saved per TSM
 -- profile and their groups stay as they are.
 
@@ -154,6 +155,8 @@ function S.CheckSync(reason)
 end
 
 Core.Sync.OnCheck(S.CheckSync)
+-- (the settings window opening is a check point too: a change made in TSM's settings shows up here)
+Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 
 -- A reload that keeps waiting group changes (the bar's Resync and reload, the first-post build) writes them to TSM: the
 -- next login takes TSM's groups as the new baseline instead of reading that as a change made in TSM
