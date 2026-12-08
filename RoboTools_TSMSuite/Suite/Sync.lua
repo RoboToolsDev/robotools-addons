@@ -13,10 +13,12 @@
 -- leaves their groups as they are. The shape (ADR 0022) rides in the same popup: a profile missing any of its groups
 -- is offered them once, and an item put in a blank shape group in TSM is taken back out.
 --
--- Asked once per difference (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): the popup dims the open RT
--- windows until a click. "Not now" is remembered on this TSM profile (Core.Sync.SetDeclined): the popup stays quiet
--- while the same difference stands, and the RT Group Picker's footer offers "Resync and reload" instead. A new
--- difference asks once more.
+-- Cancel and Undo (ADR 0023, Robot's cards after UAT 1zb r10): the popup's no cancels what waits in RoboTools and puts
+-- TSM back to the last sync (Core.Sync.Undo), backup first, then reloads, so the two sides are never left apart. Only
+-- a popup with nothing to undo (just the shape's offer, or a last sync from before ADR 0023) keeps "Not now" (ADR 0018
+-- amended 2026-12-08): remembered on this TSM profile (Core.Sync.SetDeclined), quiet while the same difference
+-- stands, the RT Group Picker's footer offering the resync instead. The popup dims the open RT windows until a click
+-- (Esc doesn't answer it).
 
 local _, ns = ...
 local Core = ns.Core
@@ -27,6 +29,7 @@ local S = ns.Suite
 local ASK = "ROBOTOOLS_SYNC_ASK"
 local TITLE = "RT and TSM are out of sync!"
 local SYNC_NOW = "Sync Now"
+local CANCEL_UNDO, NOT_NOW = "Cancel and Undo", "Not now"
 
 local reloading = false -- a resync said yes and the reload is under way: nothing more is asked
 
@@ -65,7 +68,8 @@ local function ShapeAsk(force)
 end
 
 -- what the popup that's up is about
-local asked = { changes = {}, plan = { renames = {}, own = {} }, shape = { add = 0, strays = 0 }, key = "", text = "" }
+local asked = { changes = {}, plan = { renames = {}, own = {} }, shape = { add = 0, strays = 0 }, key = "", text = "",
+  undo = false }
 
 -- Sync Now: what the popup's yes does (force = nil: the shape only while it's still on offer, as its line says), and
 -- the RT Group Picker's footer after a "Not now" (force = true: the shape too, even turned down before; the footer's
@@ -99,11 +103,33 @@ local function Resync(force)
   end)
 end
 
-UI.Confirm(ASK, "%s", function() Resync() end, { accept = SYNC_NOW, cancel = "Not now", module = S,
-  context = "resyncing TSM and RoboTools",
-  -- (asked once per difference, ADR 0018 amended: "Not now" is remembered on this TSM profile and the Group Picker's
-  -- footer offers the resync until the sides match; the shape keeps the player's TSM as it is, its groups gray rows)
+-- Cancel and Undo (ADR 0023): backup first (nothing changes without it), then, inside the click, the reload; what waits
+-- in RoboTools is cancelled and TSM put back to the last sync in that reload (TSM keeps its groups in memory). A shape
+-- offer in the same popup is turned down with it.
+local function Undo()
+  local made, why = TSM.BackUp()
+  if not made then
+    S:Print(("Nothing was undone: %s"):format(why or "the backup failed."))
+    return
+  end
+  local declineShape = asked.shape.add > 0
+  reloading = true
+  UI.Reload(nil, function()
+    local profile = ProfileName()
+    TSM.CancelWaiting()
+    if declineShape then Core.DNSGroup.Decline() end
+    local done, whyNot = Core.Sync.Undo(profile)
+    if not done then S:Print(("Couldn't put TSM back: %s"):format(tostring(whyNot))) end
+    Core.Sync.MarkSyncing(profile, true)
+  end)
+end
+
+UI.Confirm(ASK, "%s", function() Resync() end, { accept = SYNC_NOW, cancel = NOT_NOW, module = S,
+  context = "resyncing TSM and RoboTools", clickOnly = true,
+  -- (ADR 0023: Cancel and Undo when there's something to undo; else "Not now", remembered on this TSM profile, the
+  -- Group Picker's footer offering the resync until the sides match; the shape keeps the player's TSM as it is)
   onCancel = function()
+    if asked.undo then return Undo() end
     if asked.shape.add > 0 then Core.DNSGroup.Decline() end
     Core.Sync.SetDeclined(ProfileName(), asked.key, asked.text)
   end,
@@ -201,6 +227,10 @@ local function AskResync(profile, changes, plan)
   if declined and declined.key == key then return end
   if declined then Core.Sync.SetDeclined(profile, nil) end
   asked.changes, asked.plan, asked.shape, asked.key, asked.text = changes, plan, shape, key, text
+  -- (nothing to undo: only the shape's offer, or a last sync from before ADR 0023)
+  local offerOnly = #changes == 0 and #plan.renames == 0 and shape.strays == 0
+  asked.undo = Core.Sync.CanUndo(profile) and not offerOnly
+  UI.SetConfirmLabels(ASK, SYNC_NOW, asked.undo and CANCEL_UNDO or NOT_NOW)
   UI.ShowConfirm(ASK, text)
 end
 
@@ -228,7 +258,9 @@ function S.CheckSync(reason)
   if Busy() then return end
   local profile = ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
-  local justSynced, shape = Core.Sync.TakeSyncing(profile), ShapeAsk()
+  local justSynced, undone = Core.Sync.TakeSyncing(profile)
+  local shape = ShapeAsk()
+  if undone then S:Print("RoboTools and TSM are back to how they were at the last sync.") end
   if (shape.add > 0 or shape.strays > 0) and not justSynced then
     -- (the shape is due on this profile, or an item sits where none goes: asked even the first time)
     AskResync(profile, Core.Sync.Diff(profile), CurrentPlan())
@@ -253,6 +285,8 @@ function S.CheckSync(reason)
   if #changes > 0 or #plan.renames > 0 then
     AskResync(profile, changes, plan)
   else
+    -- (the sides match: this is the newest state Cancel and Undo goes back to, ADR 0023)
+    if TSM.WaitingCount() == 0 then Core.Sync.Save(profile) end
     ClearDeclined(profile)
   end
 end

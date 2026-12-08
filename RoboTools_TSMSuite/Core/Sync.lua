@@ -7,7 +7,8 @@
 --    file asks "is it TSM?".
 -- 2. What differs. A snapshot of each TSM profile's groups at the last sync (saved, Core.UseSyncStore) is compared
 --    with TSM's groups now and with what RoboTools has waiting, so the sync knows which side changed what.
---    `Sync.Diff` lists it; the Suite's popup (Suite/Sync.lua) asks, and nothing is written here.
+--    `Sync.Diff` lists it; the Suite's popup (Suite/Sync.lua) asks. The snapshot is kept whole (TSM's groups and
+--    items), so the popup's Cancel and Undo can put TSM back (ADR 0023, Sync.Undo: the one write here).
 
 local _, ns = ...
 local Core = ns.Core
@@ -64,16 +65,22 @@ end
 -- ============================================================================
 
 -- What TSM's groups are now: every group's path (as TSM has it, numbers and all) and which have operations of their
--- own. nil + why when TSM's data isn't there.
+-- own; whole = true adds a copy of TSM's groups and items (what Cancel and Undo puts back, ADR 0023). nil + why when
+-- TSM's data isn't there.
 ---@param profile string|nil
----@return table|nil snapshot { paths = { [path] = true }, own = { [path] = true } }, string|nil why
-function Sync.Capture(profile)
+---@param whole boolean|nil
+---@return table|nil snapshot { paths = { [path] = true }, own = { [path] = true }, groups?, items? }, string|nil why
+function Sync.Capture(profile, whole)
   local paths, why = TSM.RawGroupPaths(profile)
   if not paths then return nil, why end
   local snapshot = { paths = {}, own = {} }
   for _, path in ipairs(paths) do
     snapshot.paths[path] = true
     if TSM.GroupHasOwnOperations(path, profile) == true then snapshot.own[path] = true end
+  end
+  if whole then
+    snapshot.groups = Core.Copy(TSM.ProfileTable("groups", profile))
+    snapshot.items = Core.Copy(TSM.ProfileTable("groupItems", profile) or {})
   end
   return snapshot
 end
@@ -112,10 +119,57 @@ end
 function Sync.Save(profile)
   local store = getStore and getStore()
   if not store then return false, "The Suite's settings aren't loaded." end
-  local snapshot, why = Sync.Capture(profile)
+  local snapshot, why = Sync.Capture(profile, true)
   if not snapshot then return false, why end
   store[profile or TSM.Profile() or ""] = snapshot
   return true
+end
+
+-- ============================================================================
+-- Cancel and Undo (ADR 0023)
+-- ============================================================================
+
+-- Whether the last sync is kept whole on this profile (a snapshot saved before ADR 0023 has only the names)
+---@param profile string|nil
+---@return boolean
+function Sync.CanUndo(profile)
+  local old = Sync.Snapshot(profile)
+  return old ~= nil and type(old.groups) == "table" and type(old.items) == "table"
+end
+
+-- Where an item can sit after the undo: a group that's there, never a blank shape group (ADR 0022)
+local function Holds(groups, path)
+  return type(path) == "string" and groups[path] ~= nil and not Core.DNSGroup.IsBlank(path)
+end
+
+-- TSM's groups and items put back to the last sync, only as far as they unsynced (ADR 0023 point 2): every group the
+-- last sync had, with its operations as they were where its own operations came or went; an item stays in a group
+-- that's still there, and goes back to its group at the last sync (or out of groups) when its group went, was renamed
+-- or deleted, or is a blank shape group. Written into TSM's saved data: call it in the reload (UI.Reload's prepare),
+-- after the waiting changes are cancelled. true, or false + why not.
+---@param profile string|nil
+---@return boolean done, string|nil why
+function Sync.Undo(profile)
+  if not Sync.CanUndo(profile) then return false, "The last sync wasn't kept whole on this TSM profile." end
+  local old, now = Sync.Snapshot(profile), Sync.Capture(profile)
+  local groupsNow, why = TSM.ProfileTable("groups", profile)
+  if not (groupsNow and now) then return false, why end
+  local itemsNow = TSM.ProfileTable("groupItems", profile) or {}
+  local groups, items = {}, {}
+  for path, saved in pairs(old.groups) do
+    local sameOwn = (old.own[path] == true) == (now.own[path] == true)
+    groups[path] = (groupsNow[path] ~= nil and sameOwn) and groupsNow[path] or saved
+  end
+  for itemString, path in pairs(itemsNow) do
+    local was = old.items[itemString]
+    if Holds(groups, path) then items[itemString] = path elseif Holds(groups, was) then items[itemString] = was end
+  end
+  for itemString, path in pairs(old.items) do
+    if groupsNow[path] == nil and Holds(groups, path) then items[itemString] = path end
+  end
+  local done, whyNot = TSM.WriteGroupData(profile, "groups", groups, false)
+  if not done then return false, whyNot end
+  return TSM.WriteGroupData(profile, "groupItems", items, false)
 end
 
 -- What the player chose about numbering their own groups ("accepted" or "declined"; nil = not asked yet), per profile
@@ -205,22 +259,25 @@ function Sync.OnFooterChanged(fn)
   TSM.OnWaitingChanged(fn)
 end
 
--- A resync said yes and is reloading: at the next login TSM has what we asked for, so that is the new "last sync" and
--- nothing is asked again. MarkSyncing is called before the reload, TakeSyncing at login (true once).
+-- A resync said yes (or Cancel and Undo, undone = true) and is reloading: at the next login TSM has what we asked for,
+-- so that is the new "last sync" and nothing is asked again. MarkSyncing is called before the reload, TakeSyncing at
+-- login (true once, and whether it was an undo).
 ---@param profile string|nil
-function Sync.MarkSyncing(profile)
+---@param undone boolean|nil
+function Sync.MarkSyncing(profile, undone)
   local store = getStore and getStore()
-  if store then store["syncing:" .. (profile or TSM.Profile() or "")] = true end
+  if store then store["syncing:" .. (profile or TSM.Profile() or "")] = undone and "undone" or true end
 end
 
 ---@param profile string|nil
----@return boolean
+---@return boolean synced, boolean undone
 function Sync.TakeSyncing(profile)
   local store = getStore and getStore()
   local key = "syncing:" .. (profile or TSM.Profile() or "")
-  if not (store and store[key]) then return false end
+  if not (store and store[key]) then return false, false end
+  local undone = store[key] == "undone"
   store[key] = nil
-  return true
+  return true, undone
 end
 
 -- The modules offer a check point (the bags opening, login...) and the Suite answers it: the Suite is the one that
