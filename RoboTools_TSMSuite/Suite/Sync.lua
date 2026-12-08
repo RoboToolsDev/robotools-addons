@@ -261,6 +261,28 @@ Core.Sync.OnCheck(S.CheckSync)
 -- (the settings window opening is a check point too: a change made in TSM's settings shows up here)
 Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 
+-- Live while RT Bags is open (and the Group Picker with it; Robot after UAT 1zb r10): a change made in TSM with the
+-- bags already open is a check point at once, not at the next opening. Once a second the Suite reads TSM's
+-- fingerprint (Core.Sync.Fingerprint); a change there checks. RoboTools' own changes don't trip it: they wait for
+-- Resync and reload, and TSM's data only changes at that reload.
+local WATCH_EVERY = 1
+local watch = { elapsed = 0 }
+local watcher = CreateFrame("Frame")
+watcher:SetScript("OnUpdate", Core.Guard(S, "watching TSM for changes while the bags are open", function(_, elapsed)
+  watch.elapsed = watch.elapsed + (elapsed or 0)
+  if watch.elapsed < WATCH_EVERY then return end
+  watch.elapsed = 0
+  local bags = UI.DockWindow("bags")
+  if not (bags and bags:IsShown()) then
+    watch.last = nil
+    return
+  end
+  local now = Core.Sync.Fingerprint()
+  if watch.last and now and now ~= watch.last then Core.Sync.Check("tsm") end
+  watch.last = now
+end))
+S.syncWatcher = watcher -- (tests tick it)
+
 -- A reload that keeps waiting group changes (the bar's Resync and reload, the first-post build) writes them to TSM: the
 -- next login takes TSM's groups as the new baseline instead of reading that as a change made in TSM
 UI.OnReload(function()

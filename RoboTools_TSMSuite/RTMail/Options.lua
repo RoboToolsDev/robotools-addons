@@ -63,7 +63,10 @@ S.AddSetupGateStep(M, {
     mailStepOpened = true
     if page then page:Open() end
   end,
-  page = function() return page end,
+  -- (its page shows its settings once Open RT Mail settings is clicked; before that the step's message sits over it,
+  -- with RT Mail picked in the list: Robot after UAT 1zb r10)
+  page = function() return mailStepOpened and page or nil end,
+  home = function() return page end,
 })
 
 -- Running the setup again clears this profile's mail characters (asked about up front, a copy kept)
@@ -120,6 +123,7 @@ function M.CreateOptions()
     mailStepOpened = false
     S.db.global.setupSkipped.mail = true
     Options.ReloadOpenPages()
+    Options.ShowSetupHome()
   end))
   Options.AddTip(doneButton, "Done", "Set as many lines as you like first, then click this to go on.", M)
   page.doneButton = doneButton
