@@ -72,6 +72,37 @@ local function AssignNumbers(levels)
   return assigned
 end
 
+-- One level's groups in the order they should have (the skipped ones left out). TSM's numbers are the order (ADR 0020
+-- amended 2026-12-08, UAT 1zb r5): the numbered groups keep their places, by number, so a drag in RoboTools or a
+-- renumber in /tsm is never undone. Only a group with no number yet is placed by its job: right after the last group
+-- whose job comes before or with its own (Equipment, Quest, the player's own, Keys), so a fresh profile still gets
+-- the default order and a new group of the player's lands after their others.
+---@param entries table[] { path, level, rank, sub, skipped }
+---@return table[]
+local function OrderLevel(entries)
+  local numbered, loose = {}, {}
+  for _, entry in ipairs(entries) do
+    if not entry.skipped then
+      if Order.NumberOf(entry.level) then numbered[#numbered + 1] = entry else loose[#loose + 1] = entry end
+    end
+  end
+  table.sort(numbered, function(a, b) return Order.Compare(a.level, b.level) end)
+  table.sort(loose, function(a, b)
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.sub ~= b.sub then return a.sub < b.sub end
+    return Order.Compare(a.level, b.level)
+  end)
+  local result = numbered
+  for _, entry in ipairs(loose) do
+    local place = 0
+    for index, placed in ipairs(result) do
+      if placed.rank < entry.rank or (placed.rank == entry.rank and placed.sub <= entry.sub) then place = index end
+    end
+    table.insert(result, place + 1, entry)
+  end
+  return result
+end
+
 -- The renames that would number every group (the ones in `opts.skipOwn` aside): { renames = { { from, to, own } ... },
 -- own = the player's own top-level groups that would be renamed }. Parents come before the groups in them, and each
 -- `from` is the path the group has by the time its turn comes (its parents already renamed), so the list can be
@@ -100,15 +131,7 @@ function Order.Plan(opts)
       entries[#entries + 1] = { path = path, level = LastLevel(path), rank = rank, sub = sub,
         skipped = opts.skipOwn and parent == "" and rank == OWN_RANK }
     end
-    table.sort(entries, function(a, b)
-      if a.rank ~= b.rank then return a.rank < b.rank end
-      if a.sub ~= b.sub then return a.sub < b.sub end
-      return Order.Compare(a.level, b.level)
-    end)
-    local planned = {}
-    for _, entry in ipairs(entries) do
-      if not entry.skipped then planned[#planned + 1] = entry end
-    end
+    local planned = OrderLevel(entries)
     local levels = {}
     for index, entry in ipairs(planned) do levels[index] = entry.level end
     local numbers = AssignNumbers(levels)

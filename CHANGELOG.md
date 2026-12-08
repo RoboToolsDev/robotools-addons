@@ -12,6 +12,10 @@
 - The tooltip's Suggest line now covers every item you keep: `Suggest: DNS`, or `Suggest: DNS > Equipment`, `> Keys` or `> Quest` when that's the reason. The old `DNS = Do Not Sell`, `Equipment = ...`, `Quest item = ...` and `Key = ...` lines are gone, and so is Keep in an item's Properties.
 - Do Not Sell now goes by the deepest group: inside a Do Not Sell group you can set a subgroup back to not Do Not Sell, and its items sell again. After Confirm & Reload it gets TSM operations of its own (the ones it had before, or the ones from the nearest group above that isn't Do Not Sell); turn it back and they come off again. Properties says where a group's answer comes from.
 - The item catalog is gone: no RT Group tooltip line (debug mode) and no "Add item groups to TSM". Taking an item out of its group in the Group Picker now always leaves it ungrouped. Groups you already added stay yours.
+- Fewer popups when RoboTools and TSM drift apart: one short popup, "RT Bags and TSM are out of sync", says how many groups a resync renames in TSM and opens over the RoboTools windows you have open. Your own Resync and reload no longer brings a popup back after it.
+- A group you drag to a new place in the Group Picker or on the RT Bags page stays there: a later resync no longer puts it back in the default order.
+- The RT Bags page ticks Equipment's checkbox (the first row) correctly when it opens, and a row with no subgroups shows no list.
+- The Group Picker's Do Not Sell chat line is one short sentence, and every hint names the "Resync and reload" button.
 - Grey (junk) items now always say Vendor in the tooltip, your bags and RT Mail, even without price data. Do Not Sell and Equipment still keep them.
 
 ## 2026-12-07

@@ -310,7 +310,7 @@ local function OpenBatch()
   if not profile then return nil, "TSM didn't say which profile is active. Nothing was changed." end
   if WaitingTotal(store) > 0 then
     if store.profile and store.profile ~= profile then
-      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Confirm & Reload or Cancel moves "
+      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Resync and reload or Cancel moves "
         .. "first. Nothing was changed."):format(WaitingTotal(store), store.profile)
     end
     store.profile = store.profile or profile

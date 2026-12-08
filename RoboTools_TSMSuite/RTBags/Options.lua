@@ -69,8 +69,8 @@ S.AddSetupGateStep(M, {
   onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
 })
 
--- A list of ticks that sits next to a checkbox on the page (a group's subgroups, Suggest's parts). It's on every row:
--- a row with nothing to pick says so and greys out (Robot 2026-12-07, UAT 1zb r4). items() -> { { path, label } },
+-- A list of ticks that sits next to a checkbox on the page (a group's subgroups, Suggest's parts). A row with nothing
+-- to pick shows none (Robot, UAT 1zb r5 N4; the page's loader hides it). items() -> { { path, label } },
 -- isOn(key), set(key, on).
 local function SubList(page, holder, rowHeight, context, items, isOn, set)
   local function Summary()
@@ -272,6 +272,29 @@ function M.CreateOptions()
       page:Reload()
     end
   end
+  -- The rows' boxes, read again before any row loads (a row's checkbox loads before its own loader, so the first row
+  -- once read the list from the last time the page loaded: Equipment showed unticked, UAT 1zb r5 step 7)
+  page:Loader(function()
+    boxes = M.PageBoxes()
+    for _, map in ipairs({ page.sectionChecks, page.sectionLists, page.groupChecks, page.groupLists,
+        page.groupHolders, page.groupGrips }) do
+      for key in pairs(map) do map[key] = nil end
+    end
+    for index, box in ipairs(boxes) do
+      local holder = page.boxHolders[index]
+      if not holder then break end
+      local check, list = holder.check, page.boxLists[index]
+      if box.rowKey then
+        page.sectionChecks[box.rowKey] = check
+        if box.list then page.sectionLists[box.rowKey] = list end
+      elseif box.path then
+        table.insert(page.groupChecks, check)
+        table.insert(page.groupLists, list)
+        table.insert(page.groupHolders, holder)
+        table.insert(page.groupGrips, page.boxGrips[index])
+      end
+    end
+  end)
   for slot = 1, BOX_ROWS do
     local holder = page:CheckRow(anchor, "", function() return IsShown(boxes[slot]) end, function(on)
       local box = boxes[slot]
@@ -311,32 +334,14 @@ function M.CreateOptions()
     page.boxHolders[slot], page.boxGrips[slot], page.boxLists[slot] = holder, grip, subs
     -- (an unused row folds away to nothing, so the page ends right after the last box)
     page:Loader(function()
-      if slot == 1 then
-        boxes = M.PageBoxes()
-        for _, map in ipairs({ page.sectionChecks, page.sectionLists, page.groupChecks, page.groupLists,
-            page.groupHolders, page.groupGrips }) do
-          for key in pairs(map) do map[key] = nil end
-        end
-        for index, box in ipairs(boxes) do
-          local check, list = page.boxHolders[index].check, page.boxLists[index]
-          if box.rowKey then
-            page.sectionChecks[box.rowKey] = check
-            if box.list then page.sectionLists[box.rowKey] = list end
-          elseif box.path then
-            table.insert(page.groupChecks, check)
-            table.insert(page.groupLists, list)
-            table.insert(page.groupHolders, page.boxHolders[index])
-            table.insert(page.groupGrips, page.boxGrips[index])
-          end
-        end
-      end
       local box = boxes[slot]
       holder:SetShown(box ~= nil)
       holder:SetHeight(box and rowHeight or 1)
       holder.label:SetShown(box ~= nil)
       holder.label:SetText(box and box.label or "")
       holder.check:SetShown(box ~= nil and box.key ~= "all")
-      subs:SetShown(box ~= nil and box.list ~= nil)
+      -- (a row with nothing to pick shows no list; Suggest's parts are always there. Robot, UAT 1zb r5 N4)
+      subs:SetShown(box ~= nil and box.list ~= nil and (box.list == "parts" or #ListItems(box) > 0))
       grip:SetShown(box ~= nil)
       subs:Refresh()
     end)
