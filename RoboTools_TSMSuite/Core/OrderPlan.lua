@@ -134,19 +134,9 @@ end
 -- Moving one group among its siblings (a drag in the Group Picker or on the RT Bags page): the moved
 -- group takes a number in the gap at its new place, so one drag is one rename while there's room. With no gap the
 -- level is numbered again up to the moved group; siblings after it that have no number (the player said No to
--- numbering theirs) stay as they are, since they sort after every numbered one anyway. At the top level Equipment,
--- Quest and Keys keep their places and no other group crosses them, so TSM, the picker and the bags keep one order
--- (ADR 0020).
+-- numbering theirs) stay as they are, since they sort after every numbered one anyway. Any group moves, Equipment,
+-- Quest and Keys included (Robot 2026-12-08): the new order is TSM's, and the picker and the bags follow it (ADR 0020).
 -- ============================================================================
-
-local KEEP_PLACES = "Equipment, Quest and Keys keep their places; your groups move among themselves."
-
--- Whether a top-level group is one with a fixed place: Equipment, Quest or Keys (an item class group an earlier build
--- made moves like the player's own, ADR 0021)
-local function HasJob(path)
-  local rank = TopRank(path)
-  return rank == 1 or rank == 3 or rank == 5
-end
 
 -- The group's siblings (itself included) in the order they're shown, and where it is among them
 local function SiblingsOf(path)
@@ -181,17 +171,6 @@ local function Reordered(path, beside, below)
   if not target then return nil, "That group isn't there any more." end
   table.insert(order, target, path)
   if target == place then return nil end -- (where it already is)
-  if parent == "" then -- (Equipment, Quest and Keys keep their places at the top level, and nothing crosses them)
-    if HasJob(path) then return nil, KEEP_PLACES end
-    local function JobsAbove(list, index)
-      local jobs = 0
-      for above = 1, index - 1 do
-        if HasJob(list[above]) then jobs = jobs + 1 end
-      end
-      return jobs
-    end
-    if JobsAbove(siblings, place) ~= JobsAbove(order, target) then return nil, KEEP_PLACES end
-  end
   return order, target
 end
 

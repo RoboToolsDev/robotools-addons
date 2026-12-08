@@ -7,11 +7,13 @@ local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
-local GROUP_ROWS = 60 -- the most top-level groups the page lists (the Group Picker has the rest)
+local BOX_ROWS = 67 -- the most boxes the page lists: the 7 built-in ones and 60 top-level groups (the Group Picker has
+-- the rest)
 local SUBGROUP_WIDTH, SUBGROUP_LEFT = 180, 230 -- a group's subgroup list: its width, and its spot from the row's left
-local GRIP_GAP = 8 -- a group row's drag handle, right of its subgroup list
-local GROUP_ROW_WIDTH = SUBGROUP_LEFT + SUBGROUP_WIDTH + 30 -- the line that shows where a dragged group row lands
-local GHOST_WIDTH = 200 -- the name that follows the cursor while a group row is dragged
+local GRIP_GAP = 8 -- a row's drag handle, right of its list
+local BOX_ROW_WIDTH = SUBGROUP_LEFT + SUBGROUP_WIDTH + 30 -- the line that shows where a dragged row lands
+local GHOST_WIDTH = 200 -- the name that follows the cursor while a row is dragged
+local GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
@@ -170,80 +172,74 @@ function M.CreateOptions()
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
-  -- Sections: which of the RoboTools sections the bags show (each saves right away). Your TSM groups have their
-  -- own eyes in the Groups sidebar. Suggest's parts (Vendor, Disenchant, AH) are the ticks of a list next to its
-  -- checkbox; Equipment, Quest and Keys have a list for the groups under theirs (Robot 2026-12-07, UAT 1zb r4).
+  -- Sections: every box the bags can show, in the bags' order, one row each (Robot 2026-12-08): the TSM groups' boxes
+  -- (Equipment, Quest and Keys included) and the ones that are no group (Suggest, Other, Junk, Full Inventory). A
+  -- checkbox shows or hides it (a group's is its eye in the Group Picker); the list next to it ticks Suggest's parts
+  -- or a group's subgroups; the handle drags it to a new place, and a group moves in TSM too (M.PlaceBox).
+  -- The rows are made once and refilled whenever the page loads, so a group made or deleted in TSM shows up.
   anchor = page:Header(anchor, "Sections")
-  page.sectionChecks, page.sectionLists = {}, {}
-  local sectionRows = M.SECTION_LIST.rows()
-  local partsOf = {} -- a parent row's key -> its parts, { { path = key, label }, ... }
-  for _, row in ipairs(sectionRows) do
+  page:TipOver(anchor, "Sections", "Everything your bags show, in their order. Drag a row by its handle to move it. " ..
+    "A TSM group moves in TSM too (a number in front of its name there) and waits for Resync and reload, like any " ..
+    "group move.")
+  local partsOf = {} -- Suggest's parts, { { path = key, label }, ... }
+  for _, row in ipairs(M.SECTION_LIST.rows()) do
     if row.parent then
       partsOf[row.parent] = partsOf[row.parent] or {}
       table.insert(partsOf[row.parent], { path = row.key, label = row.label })
     end
   end
-  for _, row in ipairs(sectionRows) do
-    if row.key and not row.parent then
-      local key = row.key
-      local holder = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
-        function(on)
-          M.SECTION_LIST.set(key, on)
-        end,
-        function() page:Reload() end, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
-      anchor = holder
-      page.sectionChecks[key] = anchor.check
-      local items
-      if partsOf[key] then
-        items = function() return partsOf[key] end
-      elseif M.ROLE_SECTIONS[key] then
-        items = function() return M.RoleGroupSubs(key) end
-      end
-      if items then
-        local isParts = partsOf[key] ~= nil
-        local subs = SubList(page, holder, holder:GetHeight(),
-          "picking which parts or subgroups show in the bags", items,
-          function(path) if isParts then return M.IsRowShown(path) end return M.IsGroupShown(path) end,
-          function(path, on)
-            if isParts then M.SECTION_LIST.set(path, on) else M.SetGroupShown(path, on) end
-            M.SectionsChanged()
-            page:Reload()
-          end)
-        page.sectionLists[key] = subs
-        page:Loader(function() subs:Refresh() end)
-      end
-    end
-  end
-  -- Groups: one checkbox per top-level TSM group (the category groups the first-time offer makes and your own), the
-  -- same eye the Group Picker has; every row has a list to tick its subgroups one by one (Robot 2026-12-07).
-  -- The rows are made once and refilled whenever the page loads, so a group made or deleted in TSM shows up.
-  anchor = page:Header(anchor, "Groups")
-  page:TipOver(anchor, "Groups", "Drag a group by its handle to move it. The new order is TSM's too (a number in " ..
-    "front of its name there), and it waits for Resync and reload like any group move.")
+  page.sectionChecks, page.sectionLists = {}, {}
   page.groupChecks, page.groupLists, page.groupHolders, page.groupGrips = {}, {}, {}, {}
-  local groupRows = {}
+  page.boxHolders, page.boxGrips, page.boxLists = {}, {}, {}
+  local boxes = {} -- M.PageBoxes() as the page last loaded it
+  local function IsShown(box)
+    if not box then return false end
+    if box.rowKey then return M.IsRowShown(box.rowKey) end
+    if box.path then return M.IsGroupShown(box.path) end
+    return true -- (Full Inventory is always there)
+  end
+  local function TipOf(box)
+    if not box then return "" end
+    local tip
+    if box.rowKey then
+      tip = M.SectionTip(box.rowKey)
+    elseif box.path then
+      tip = "A TSM group: its box in your bags, and its eye in the Group Picker. The groups under it are in the list."
+    else
+      tip = "Every slot, each in its real bag spot. Always shown."
+    end
+    local drag = box.group and "Drag the handle to move it, here and in TSM." or "Drag the handle to move it."
+    return tip .. "\n" .. drag
+  end
+  local function ListItems(box)
+    if not box then return {} end
+    if box.list == "parts" then return partsOf.suggest or {} end
+    if box.list == "role" then return M.RoleGroupSubs(box.rowKey) end
+    if box.list == "group" then return box.subs or {} end
+    return {}
+  end
   -- Dragging a row by its grip: the ghost follows the cursor, the gold line shows where it lands
   local ghost = Options.DragGhost(GHOST_WIDTH)
-  local marker = Options.DropMarker(page.panel, GROUP_ROW_WIDTH)
+  local marker = Options.DropMarker(page.panel, BOX_ROW_WIDTH)
   local dragFrame = CreateFrame("Frame", nil, page.panel)
   dragFrame:Hide()
   local draggedSlot
-  -- Where a row dropped now would land: the group it goes next to and whether below it, and the row the line is on
+  -- Where a row dropped now would land: the box it goes next to and whether below it, and the row the line is on
   local function DropSpot()
     if not GetCursorPosition then return nil end
     local _, cursorY = GetCursorPosition()
     local last
-    for slot = 1, GROUP_ROWS do
-      local holder, row = page.groupHolders[slot], groupRows[slot]
-      if not row then break end
+    for slot = 1, BOX_ROWS do
+      local holder, box = page.boxHolders[slot], boxes[slot]
+      if not box then break end
       local _, centerY = holder:GetCenter()
       local scale = holder:GetEffectiveScale()
       if type(centerY) == "number" and type(scale) == "number" and scale > 0 and cursorY / scale > centerY then
-        return row.path, false, holder
+        return box.key, false, holder
       end
       last = slot
     end
-    if last then return groupRows[last].path, true, page.groupHolders[last] end
+    if last then return boxes[last].key, true, page.boxHolders[last] end
   end
   local function EndDrag()
     draggedSlot = nil
@@ -251,12 +247,12 @@ function M.CreateOptions()
     marker:Hide()
     dragFrame:Hide()
   end
-  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a group row", function()
+  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a row of the bags' sections", function()
     if not (draggedSlot and GetCursorPosition) then return end
     local cursorX, cursorY = GetCursorPosition()
     local scale = UIParent:GetEffectiveScale()
     ghost:ClearAllPoints()
-    ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + 16, cursorY / scale)
+    ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + GHOST_CURSOR_GAP, cursorY / scale)
     local _, below, holder = DropSpot()
     marker:ClearAllPoints()
     if holder then
@@ -268,53 +264,80 @@ function M.CreateOptions()
   end))
   page.panel:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
   local function StopDrag()
-    local slot = draggedSlot
+    local box = draggedSlot and boxes[draggedSlot]
     local beside, below = DropSpot()
     EndDrag()
-    local row = slot and groupRows[slot]
-    if row and beside and M.PlaceGroup(row.path, beside, below) then
+    if box and beside and M.PlaceBox(box.key, beside, below) then
       M.SectionsChanged()
       page:Reload()
     end
   end
-  for slot = 1, GROUP_ROWS do
-    local holder = page:CheckRow(anchor, "", function()
-      return groupRows[slot] ~= nil and M.IsGroupShown(groupRows[slot].path)
-    end, function(on)
-      if groupRows[slot] then M.SetGroupBranchShown(groupRows[slot].path, on) end
-      M.SectionsChanged()
-    end, function() page:Reload() end,
-      "A TSM group: its box in your bags, and its eye in the Group Picker. The groups under it are in the list.",
-      "global.shown (per group)")
-    local rowHeight = holder:GetHeight()
-    local subs = SubList(page, holder, rowHeight, "picking which subgroups show in the bags",
-      function() return groupRows[slot] and groupRows[slot].subs or {} end,
-      function(path) return M.IsGroupShown(path) end,
-      function(path, on)
-        M.SetGroupShown(path, on)
+  for slot = 1, BOX_ROWS do
+    local holder = page:CheckRow(anchor, "", function() return IsShown(boxes[slot]) end, function(on)
+      local box = boxes[slot]
+      if not box then return end
+      if box.rowKey then
+        M.SECTION_LIST.set(box.rowKey, on)
+      elseif box.path then
+        M.SetGroupBranchShown(box.path, on)
         M.SectionsChanged()
+      end
+    end, function() page:Reload() end, nil, "global.hidden (a section) or global.shown (a group)")
+    Options.AddTip(holder.check, nil, function() return TipOf(boxes[slot]) end, M)
+    page:TipOver(holder.label, nil, function() return TipOf(boxes[slot]) end)
+    local rowHeight = holder:GetHeight()
+    local subs = SubList(page, holder, rowHeight, "picking which parts or subgroups show in the bags",
+      function() return ListItems(boxes[slot]) end,
+      function(path)
+        local box = boxes[slot]
+        if box and box.list == "parts" then return M.IsRowShown(path) end
+        return M.IsGroupShown(path)
+      end,
+      function(path, on)
+        local box = boxes[slot]
+        if box and box.list == "parts" then M.SECTION_LIST.set(path, on) else M.SetGroupShown(path, on) end
+        M.SectionsChanged()
+        page:Reload()
       end)
-    local grip = Options.Grip(holder, Core.Guard(M, "dragging a group row", function()
-      local row = groupRows[slot]
-      if not row then return end
+    local grip = Options.Grip(holder, Core.Guard(M, "dragging a row of the bags' sections", function()
+      local box = boxes[slot]
+      if not box then return end
       draggedSlot = slot
-      ghost.text:SetText(row.label)
+      ghost.text:SetText(box.label)
       ghost:Show()
       dragFrame:Show()
-    end), Core.Guard(M, "dropping a group row", StopDrag))
-    grip:SetPoint("LEFT", subs, "RIGHT", GRIP_GAP, 0)
-    page.groupChecks[slot], page.groupLists[slot], page.groupHolders[slot], page.groupGrips[slot] = holder.check, subs,
-      holder, grip
-    -- (an unused row folds away to nothing, so the page ends right after the last group)
+    end), Core.Guard(M, "dropping a row of the bags' sections", StopDrag))
+    grip:SetPoint("LEFT", holder, "LEFT", SUBGROUP_LEFT + SUBGROUP_WIDTH + GRIP_GAP, 0)
+    page.boxHolders[slot], page.boxGrips[slot], page.boxLists[slot] = holder, grip, subs
+    -- (an unused row folds away to nothing, so the page ends right after the last box)
     page:Loader(function()
-      if slot == 1 then groupRows = M.GroupRows() end
-      local row = groupRows[slot]
-      holder:SetShown(row ~= nil)
-      holder:SetHeight(row and rowHeight or 1)
-      holder.label:SetShown(row ~= nil)
-      holder.label:SetText(row and row.label or "")
-      subs:SetShown(row ~= nil)
-      grip:SetShown(row ~= nil)
+      if slot == 1 then
+        boxes = M.PageBoxes()
+        for _, map in ipairs({ page.sectionChecks, page.sectionLists, page.groupChecks, page.groupLists,
+            page.groupHolders, page.groupGrips }) do
+          for key in pairs(map) do map[key] = nil end
+        end
+        for index, box in ipairs(boxes) do
+          local check, list = page.boxHolders[index].check, page.boxLists[index]
+          if box.rowKey then
+            page.sectionChecks[box.rowKey] = check
+            if box.list then page.sectionLists[box.rowKey] = list end
+          elseif box.path then
+            table.insert(page.groupChecks, check)
+            table.insert(page.groupLists, list)
+            table.insert(page.groupHolders, page.boxHolders[index])
+            table.insert(page.groupGrips, page.boxGrips[index])
+          end
+        end
+      end
+      local box = boxes[slot]
+      holder:SetShown(box ~= nil)
+      holder:SetHeight(box and rowHeight or 1)
+      holder.label:SetShown(box ~= nil)
+      holder.label:SetText(box and box.label or "")
+      holder.check:SetShown(box ~= nil and box.key ~= "all")
+      subs:SetShown(box ~= nil and box.list ~= nil)
+      grip:SetShown(box ~= nil)
       subs:Refresh()
     end)
     anchor = holder
