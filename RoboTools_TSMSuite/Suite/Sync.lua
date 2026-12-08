@@ -10,7 +10,12 @@
 -- whose Resync and reload is that change's ask, and that reload numbers what it made (no ask after it). Numbering
 -- the player's own groups is part of the same popup; a No saved before (an older build's numbering popup) still
 -- leaves their groups as they are. The shape (ADR 0022) rides in the same popup: a profile missing any of its groups
--- is offered them once ("Not now" is remembered), and an item put in a blank shape group in TSM is taken back out.
+-- is offered them once, and an item put in a blank shape group in TSM is taken back out.
+--
+-- Asked once per difference (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): the popup dims the open RT
+-- windows until a click. "Not now" is remembered on this TSM profile (Core.Sync.SetDeclined): the popup stays quiet
+-- while the same difference stands, and the RT Group Picker's footer offers "Resync and reload" instead. A new
+-- difference asks once more.
 
 local _, ns = ...
 local Core = ns.Core
@@ -56,20 +61,29 @@ local function CurrentPlan()
   return Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(ProfileName()) == "declined" })
 end
 
--- What the shape asks for on this profile: { add = groups it's missing (0 once turned down), strays = items sitting
--- in a blank shape group }
-local function ShapeAsk()
+-- What the shape asks for on this profile: { add = groups it's missing (0 once turned down, unless force: the resync
+-- itself builds them), strays = items sitting in a blank shape group }
+---@param force boolean|nil
+local function ShapeAsk(force)
   local DNSGroup = Core.DNSGroup
-  return { add = DNSGroup.ShapeOffer(), strays = IsManaged() and #DNSGroup.Strays() or 0 }
+  local add = force and #DNSGroup.Missing() or DNSGroup.ShapeOffer()
+  return { add = add, strays = IsManaged() and #DNSGroup.Strays() or 0 }
 end
 
 -- what the popup that's up is about
-local asked = { changes = {}, plan = { renames = {}, own = {} }, shape = { add = 0, strays = 0 } }
+local asked = { changes = {}, plan = { renames = {}, own = {} }, shape = { add = 0, strays = 0 }, key = "", text = "" }
 
-UI.Confirm(ASK, "%s", function()
+-- Resync and reload: what the popup's yes does (force = nil: the shape only while it's still on offer, as its line
+-- says), and the RT Group Picker's footer after a "Not now" (force = true: the shape too, even turned down before; the
+-- footer's line says so, and the player asked for the sides to match).
+---@param force boolean|nil
+local function Resync(force)
+  local profile = ProfileName()
   local plan = CurrentPlan()
-  if #plan.own > 0 then Core.Sync.SetNumberingChoice(ProfileName(), "accepted") end
-  local shape = ShapeAsk()
+  if #plan.own > 0 then Core.Sync.SetNumberingChoice(profile, "accepted") end
+  local shape = ShapeAsk(force)
+  if force then Core.DNSGroup.Decline(false) end
+  Core.Sync.SetDeclined(profile, nil)
   if shape.add > 0 or shape.strays > 0 then
     -- (the shape's groups, their numbers, the kept items moved in and the strays taken out, in one go)
     local _, why = Core.DNSGroup.Build()
@@ -79,14 +93,22 @@ UI.Confirm(ASK, "%s", function()
     if why then S:Print(("Couldn't queue every rename: %s"):format(why)) end
   end
   ReloadKeeping()
-end, { accept = "Resync and reload", cancel = "Not now", module = S, context = "resyncing TSM and RoboTools",
-  -- (the shape is offered once: "Not now" keeps the player's TSM as it is, and the Group Picker shows view rows)
-  onCancel = function() if asked.shape.add > 0 then Core.DNSGroup.Decline() end end,
-  title = "RT Bags and TSM are out of sync", atTop = true, dim = false,
-  -- (over whichever of our windows are open: RT Bags, the Group Picker, the settings window)
+end
+
+UI.Confirm(ASK, "%s", function() Resync() end, { accept = "Resync and reload", cancel = "Not now", module = S,
+  context = "resyncing TSM and RoboTools",
+  -- (asked once per difference, ADR 0018 amended: "Not now" is remembered on this TSM profile and the Group Picker's
+  -- footer offers the resync until the sides match; the shape keeps the player's TSM as it is, its groups gray rows)
+  onCancel = function()
+    if asked.shape.add > 0 then Core.DNSGroup.Decline() end
+    Core.Sync.SetDeclined(ProfileName(), asked.key, asked.text)
+  end,
+  title = "RT Bags and TSM are out of sync", atTop = true,
+  -- (over whichever of our windows are open, RT Bags, the Group Picker, the settings window, and every one of them
+  -- dimmed until a click)
   window = {
     function() return ns.RTBags and ns.RTBags.bags and ns.RTBags.bags.win end,
-    function() return ns.RTGroupPicker and ns.RTGroupPicker.panel end,
+    function() return ns.RTGroupPicker and ns.RTGroupPicker.panel and ns.RTGroupPicker.panel.win end,
     function() return UI.settingsWindow end,
   },
   devFields = function()
@@ -125,13 +147,50 @@ function S.SyncText(plan, shape)
   return ("Resync %s in TSM."):format(table.concat(parts, " and "))
 end
 
-local function AskResync(changes, plan, shape)
-  asked.changes, asked.plan, asked.shape = changes, plan, shape or { add = 0, strays = 0 }
-  UI.ShowConfirm(ASK, S.SyncText(plan, shape))
+-- What differs, as one line that is the same while the difference is (so a "Not now" holds until something new
+-- differs). The shape counts whether or not it was turned down: turning it down doesn't make the sides match.
+local function AskKey(changes, plan)
+  local parts = {}
+  for _, change in ipairs(changes) do
+    parts[#parts + 1] = table.concat({ change.side or "", change.what or "", change.from or "", change.to or "" }, ">")
+  end
+  for _, rename in ipairs(plan.renames) do parts[#parts + 1] = "rename>" .. rename.from .. ">" .. rename.to end
+  local shape = ShapeAsk(true)
+  if shape.add > 0 then parts[#parts + 1] = "add>" .. table.concat(Core.DNSGroup.Missing(), ",") end
+  if shape.strays > 0 then parts[#parts + 1] = "strays>" .. shape.strays end
+  table.sort(parts)
+  return table.concat(parts, "|")
 end
 
+-- Asks, unless the player said "Not now" to this same difference (the footer has it); a new difference asks once more
+local function AskResync(profile, changes, plan)
+  local shape = ShapeAsk()
+  local key, text = AskKey(changes, plan), S.SyncText(plan, shape)
+  local declined = Core.Sync.Declined(profile)
+  if declined and declined.key == key then return end
+  if declined then Core.Sync.SetDeclined(profile, nil) end
+  asked.changes, asked.plan, asked.shape, asked.key, asked.text = changes, plan, shape, key, text
+  UI.ShowConfirm(ASK, text)
+end
+
+-- Nothing (else) is out of sync any more: a "Not now" goes (shape groups turned down and still missing stay on the
+-- footer's offer, OfferLine)
+local function ClearDeclined(profile)
+  Core.Sync.SetDeclined(profile, nil)
+end
+
+-- The RT Group Picker footer's line after a "Not now", worked out now so it says what its Resync writes: nil while
+-- nothing turned down is still out of sync
+local function OfferLine()
+  local DNSGroup = Core.DNSGroup
+  local shapeOff = DNSGroup.IsDeclined() and #DNSGroup.Missing() > 0
+  if not (Core.Sync.Declined(ProfileName()) or shapeOff) then return nil end
+  return S.SyncText(CurrentPlan(), ShapeAsk(true))
+end
+Core.Sync.OfferResync(function() Resync(true) end, OfferLine)
+
 -- A check point: asks the player when TSM and RoboTools differ. Quiet when they don't, while something else has the
--- floor, and when this profile's groups aren't ours to order.
+-- floor, when the player said "Not now" to this same difference, and when this profile's groups aren't ours to order.
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
   if Busy() then return end
@@ -140,13 +199,14 @@ function S.CheckSync(reason)
   local justSynced, shape = Core.Sync.TakeSyncing(profile), ShapeAsk()
   if (shape.add > 0 or shape.strays > 0) and not justSynced then
     -- (the shape is due on this profile, or an item sits where none goes: asked even the first time)
-    AskResync(Core.Sync.Diff(profile), CurrentPlan(), shape)
+    AskResync(profile, Core.Sync.Diff(profile), CurrentPlan())
     return
   end
   if justSynced or not IsManaged() then
     -- (a resync just reloaded, or RoboTools doesn't order this profile's groups: what TSM has is the baseline, and
     -- nothing is asked)
     Core.Sync.Save(profile)
+    ClearDeclined(profile)
     return
   end
   local choice = Core.Sync.NumberingChoice(profile)
@@ -154,10 +214,15 @@ function S.CheckSync(reason)
   if not Core.Sync.Snapshot(profile) and (#plan.renames == 0 or choice ~= nil) then
     -- (the first time this profile is seen and nothing is out of order: what TSM has is the baseline)
     Core.Sync.Save(profile)
+    ClearDeclined(profile)
     return
   end
   local changes = Core.Sync.Diff(profile)
-  if #changes > 0 or #plan.renames > 0 then AskResync(changes, plan, shape) end
+  if #changes > 0 or #plan.renames > 0 then
+    AskResync(profile, changes, plan)
+  else
+    ClearDeclined(profile)
+  end
 end
 
 Core.Sync.OnCheck(S.CheckSync)

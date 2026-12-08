@@ -114,6 +114,62 @@ function Sync.SetNumberingChoice(profile, choice)
   if store then store["numbering:" .. (profile or TSM.Profile() or "")] = choice end
 end
 
+-- "Not now" (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): the popup asks once per difference. What
+-- the player turned down is saved per TSM profile as { key = what differed, text = the popup's short line }; the popup
+-- stays quiet while the same difference stands, and the RT Group Picker's footer offers the resync instead. A new
+-- difference asks once more; a resync (or the sides matching again) clears it.
+local declinedListeners = {}
+
+---@param profile string|nil
+---@return table|nil declined { key: string, text: string }
+function Sync.Declined(profile)
+  local store = getStore and getStore()
+  local declined = store and store["declined:" .. (profile or TSM.Profile() or "")]
+  return type(declined) == "table" and declined or nil
+end
+
+---@param profile string|nil
+---@param key string|nil what differed (nil clears it)
+---@param text string|nil the popup's short line, for the footer
+function Sync.SetDeclined(profile, key, text)
+  local store = getStore and getStore()
+  if not store then return end
+  local slot = "declined:" .. (profile or TSM.Profile() or "")
+  local was = store[slot]
+  store[slot] = key and { key = key, text = text or "" } or nil
+  if (was == nil) == (key == nil) and (was == nil or was.key == key) then return end
+  for _, fn in ipairs(declinedListeners) do
+    Core.SafeCall("Sync", "showing that TSM and RoboTools are out of sync", fn)
+  end
+end
+
+-- Runs fn whenever a "Not now" is saved or cleared (the Picker's footer)
+---@param fn fun()
+function Sync.OnDeclinedChanged(fn)
+  declinedListeners[#declinedListeners + 1] = fn
+end
+
+-- The resync itself is the Suite's (Suite/Sync.lua offers it, and the footer's line: what it writes in TSM, nil while
+-- nothing turned down is out of sync); the Picker's footer asks for both through here
+local resyncAction, resyncLine
+---@param fn fun()
+---@param line fun(): string|nil
+function Sync.OfferResync(fn, line)
+  resyncAction, resyncLine = fn, line
+end
+
+-- The footer's line after a "Not now" ("Resync renames 1 group in TSM."), or nil when there's nothing to offer
+---@return string|nil
+function Sync.ResyncLine()
+  if not resyncLine then return nil end
+  return Core.SafeCall("Sync", "saying what a resync writes", resyncLine)
+end
+
+-- Resyncs and reloads, as the popup's "Resync and reload" does (the footer's button after a "Not now")
+function Sync.Resync()
+  if resyncAction then Core.SafeCall("Sync", "resyncing TSM and RoboTools", resyncAction) end
+end
+
 -- A resync said yes and is reloading: at the next login TSM has what we asked for, so that is the new "last sync" and
 -- nothing is asked again. MarkSyncing is called before the reload, TakeSyncing at login (true once).
 ---@param profile string|nil

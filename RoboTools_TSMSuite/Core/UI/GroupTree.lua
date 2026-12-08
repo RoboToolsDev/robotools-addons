@@ -236,6 +236,11 @@ function UI.GroupTree(parent, opts)
   local function OpenRowMenu(row)
     local path = row.node.path
     local isOn = GroupEyeOn(path)
+    local toggle = UI.groupToggle
+    if isOn ~= nil and toggle and toggle.hasEye
+        and Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, path) == false then
+      isOn = nil -- (a group with no switch, Full Inventory: no Hide / Show in bags either)
+    end
     local eyeEntry = isOn ~= nil and { label = isOn and "Hide in bags" or "Show in bags",
       onPick = function() FlipGroupEye(path) end } or nil
     local entries, eyePlaced = {}, false
@@ -402,12 +407,14 @@ function UI.GroupTree(parent, opts)
     return row
   end
 
-  -- A row's columns (opts.columns): DNS, Items (a group's own) and the sync mark; none on the "Top level" row
+  -- A row's columns (opts.columns): DNS, Items (a group's own) and the sync mark; none on the "Top level" row. A
+  -- view row (a box whose group TSM hasn't got) shows only its sync mark, gray: out of sync until a resync makes it
   local function PaintColumns(row, node)
     local shown = not (node.isTopLevel or node.isView)
     row.dns:SetShown(shown)
     row.count:SetShown(shown and not node.isFile)
-    row.sync:SetShown(shown)
+    row.sync:SetShown(shown or node.isView == true)
+    if node.isView then UI.SetIcon(row.sync, "sync", "textDim") end
     if not shown then return end
     row.dns:SetText(node.isDNS and "Yes" or "No")
     Theme.Text(row.dns, node.isDNS and "header" or "dim")
@@ -438,6 +445,11 @@ function UI.GroupTree(parent, opts)
     local toggle = row.toggle and UI.groupToggle
     if row.toggle then
       local hasEye = toggle ~= nil and not isTopLevelRow and not isFile
+      -- (no eye on a box that's always shown: Full Inventory, as a view or as its group)
+      if hasEye and node.isView then hasEye = not node.fixed end
+      if hasEye and not node.isView and toggle.hasEye then
+        hasEye = Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, node.path) ~= false
+      end
       row.toggle:SetShown(hasEye)
       if hasEye and node.isView then
         UI.PaintEye(row.toggle.icon, UI.ViewRowOn(node))
@@ -447,10 +459,11 @@ function UI.GroupTree(parent, opts)
       end
     end
     if row.dns then PaintColumns(row, node) end
-    -- (a view: tagged "view"; with other folders shown too, a TSM group: tagged "TSM")
-    local tagged = node.isView or tree.mixed and node.isTSM and not isTopLevelRow
+    -- (with other folders shown too, a TSM group: tagged "TSM". A view row has no tag since UAT 1zb r7: it's a normal
+    -- row, gray, its sync mark gray until TSM has its group)
+    local tagged = tree.mixed and node.isTSM and not isTopLevelRow and not node.isView
     row.tag:SetShown(tagged and true or false)
-    row.tag:SetText(node.isView and UI.VIEW_ROW_TAG or TREE_TSM_TAG)
+    row.tag:SetText(TREE_TSM_TAG)
     row.text:ClearAllPoints()
     row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
     row.text:SetPoint("RIGHT", tagged and row.tag or row.check, "LEFT", -4, 0)

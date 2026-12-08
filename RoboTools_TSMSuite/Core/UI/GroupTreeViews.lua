@@ -1,16 +1,17 @@
 -- RoboToolsCore, front end: the view rows in a group tree (part of UI/GroupTree.lua, split off for room). A module
 -- offers the boxes it shows that are no TSM group through UI.SetViewRows (RT Bags: Suggest, Other, Junk, Full
 -- Inventory); a tree made with opts.viewRows lists them among the top-level groups, in the module's own order (ADR
--- 0020, amended 2026-12-08: one order in RT Bags, its settings page and the Group Picker). A view row is dim, with a
--- small "view" tag; its eye is the module's switch for it; it can be dragged among the top-level rows (UI/
--- GroupTreeDrag.lua). It's no group: no items drop on it, no menu, no subgroups, and TSM never gets it.
+-- 0020, amended 2026-12-08: one order in RT Bags, its settings page and the Group Picker). Since ADR 0022 a view row
+-- is a box whose group TSM hasn't got (setup said No, a "Not now" at the sync popup, the group was deleted): a normal
+-- row, dim, its sync mark gray (ADR 0018 amended, UAT 1zb r7); its eye is the module's switch for it (none on a box
+-- that's always shown); it can be dragged among the top-level rows (UI/GroupTreeDrag.lua). No items drop on it, no
+-- menu, no subgroups, until a resync makes its group.
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Tooltip, Theme = Core.UI, Core.Tooltip, Core.Theme
 
-UI.VIEW_ROW_TAG = "view" -- the small tag on a view row
-local VIEW_ROW_NOTE = "A view in your bags, not a TSM group: no items go in it, and TSM never gets it."
+local VIEW_ROW_NOTE = "Not in TSM yet: Resync and reload makes its group. Until then no items go in it."
 
 -- The view rows the module offers, in its order: { key, label, before, fixed, tip }, or {} when none does
 local function OfferedRows()

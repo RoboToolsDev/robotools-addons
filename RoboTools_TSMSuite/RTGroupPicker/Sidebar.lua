@@ -34,7 +34,8 @@ local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
 local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in the title strip, and its gap
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
-local PANEL_UNDO_ROOM = 32 -- the Undo button's row under the tree, while it shows
+local PANEL_RESYNC_ROOM = 64 -- the out-of-sync row under the tree (after a "Not now"), while it shows
+local PANEL_RESYNC_GAP = 6 -- between that row's line and its button
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
@@ -97,16 +98,16 @@ local function RefreshPanelItem()
   panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
 end
 
--- Fits the tree between the title strip and what's under it: the Undo row and, while it shows, the waiting
+-- Fits the tree between the title strip and what's under it: the out-of-sync row and, while it shows, the waiting
 -- moves' foot. The tree's list takes all of that room, so the empty room under the rows is the list's own.
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
   local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
-  local undoRoom = panel.undo:IsShown() and PANEL_UNDO_ROOM or 0 -- (its row sits right above the foot)
-  panel.undo:ClearAllPoints()
-  panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - undoRoom - footRoom - 2 * PANEL_EDGE)
+  local resyncRoom = panel.resync:IsShown() and PANEL_RESYNC_ROOM or 0 -- (its row sits right above the foot)
+  panel.resync:ClearAllPoints()
+  panel.resync:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - resyncRoom - footRoom - 2 * PANEL_EDGE)
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -349,7 +350,7 @@ local function CreateTree(body)
     columns = true, fill = true, tsmEntry = false,
     viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order: ADR 0020)
     rowFields = M.GroupDevFields,
-    nodes = M.FileTree,
+    nodes = function() return M.FileTree(panel and panel.itemString) end, -- (the picked item stays in its group)
     rowMenu = FolderMenu,
     fileMenu = FileMenu,
     emptyMenu = function()
@@ -424,20 +425,40 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- Undo last group moves: shows only after a reload moved groups, and while no group move is waiting
-  panel.undo = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
-  panel.undo:SetText("Undo last group moves")
-  panel.undo:SetScript("OnClick", Core.Guard(M, "undoing the last group moves", function()
-    local count, why = M.UndoLastMoves()
-    if why then M:Print(why) end
-    if count then
-      panel.tree:Open(panel.current or panel.selected)
-      LayoutPanel()
-    end
+  -- Out of sync (ADR 0018 amended 2026-12-08, Robot's card after UAT 1zb r7): after "Not now" in the sync popup, the
+  -- resync waits here until the sides match: the popup's short line and its "Resync and reload". Hidden while moves
+  -- wait (the foot's own Resync and reload does it then). It took the place of "Undo last group moves" (Robot: drag
+  -- and drop and the right-click menus cover it; a reload's TSM backup stays under Saved backups on the Suite page).
+  local resyncWidth = PANEL_WIDTH - 2 * PANEL_EDGE
+  panel.resync = CreateFrame("Frame", nil, body)
+  panel.resync:SetSize(resyncWidth, PANEL_RESYNC_ROOM - PANEL_EDGE)
+  panel.resync.label = Theme.Text(panel.resync:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "dim")
+  panel.resync.label:SetPoint("TOPLEFT", panel.resync, "TOPLEFT", 0, 0)
+  panel.resync.label:SetWidth(resyncWidth)
+  panel.resync.label:SetJustifyH("LEFT")
+  panel.resync.button = UI.Button(panel.resync, resyncWidth)
+  panel.resync.button:SetText("Resync and reload")
+  panel.resync.button:SetPoint("BOTTOMLEFT", panel.resync, "BOTTOMLEFT", 0, 0)
+  panel.resync.button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function()
+    Core.Sync.Resync()
   end))
-  UI.AddTip(panel.undo, "Undo last group moves", "Puts the groups the last reload moved back where they were. " ..
-    "TSM gets that at the next reload, like any other move.", M)
-  panel.undo:Hide()
+  UI.AddTip(panel.resync.button, "Resync and reload", "Makes TSM and RoboTools match again, then reloads your UI. " ..
+    "What it writes in TSM is backed up first.", M)
+  panel.resync:Hide()
+  local function RefreshResync()
+    local line = M.WaitingCount() == 0 and Core.Sync.ResyncLine() or nil
+    if line then
+      panel.resync.label:SetText("RT Bags and TSM are out of sync. " .. line)
+      local labelHeight = tonumber(panel.resync.label:GetStringHeight()) or 0
+      panel.resync:SetHeight(math.max(labelHeight + PANEL_RESYNC_GAP + SIZE.button, PANEL_RESYNC_ROOM - PANEL_EDGE))
+    end
+    local changed = (line ~= nil) ~= (panel.resync:IsShown() and true or false)
+    panel.resync:SetShown(line ~= nil)
+    return changed
+  end
+  Core.Sync.OnDeclinedChanged(function()
+    if RefreshResync() then LayoutPanel() end
+  end)
 
   -- The waiting moves, at the very bottom while there are any
   panel.foot = CreateFrame("Frame", nil, body)
@@ -446,16 +467,14 @@ local function CreatePanel()
   panel.foot:SetHeight(BAR_HEIGHT)
   panel.foot:Hide()
   AddWaitingControls(panel.foot, nil)
-  -- (every change to what's waiting: the foot, the Undo row, and the tree's sync marks and items; opening = the
+  -- (every change to what's waiting: the foot, the out-of-sync row, and the tree's sync marks and items; opening = the
   -- sidebar opens its tree itself right after)
   function panel.RefreshFoot(count, opening)
     panel.foot.label:SetText(WaitingText(count))
     local shouldShow = count > 0
-    local shouldShowUndo = M.CanUndoMoves() and M.GroupMoveCount() == 0
     local changed = shouldShow ~= (panel.foot:IsShown() and true or false)
-      or shouldShowUndo ~= (panel.undo:IsShown() and true or false)
     panel.foot:SetShown(shouldShow)
-    panel.undo:SetShown(shouldShowUndo)
+    if RefreshResync() then changed = true end
     if not opening and PanelIsOpen() and panel.target then ReloadTree() end
     if changed then LayoutPanel() end
   end

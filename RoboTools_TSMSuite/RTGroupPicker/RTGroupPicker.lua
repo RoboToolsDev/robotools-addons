@@ -253,6 +253,13 @@ end
 -- when it can't be done (no items table, a deleted folder, no backup, another profile's batch waiting) it says why
 -- in chat. link is kept for the after-reload message. A TSM change is a waiting move, backed up first.
 function M.Assign(itemString, path, link)
+  -- (Equipment takes only gear and Keys only keys, whichever way the item came: a drop, a click with it in hand, a
+  -- drag of its row, the picker popup; RoboTools' own moves, like the shape's build, go straight to the file system)
+  local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
+  if refused then
+    M:Print(refused)
+    return false
+  end
   local changed, why = Core.FileSystem.Move(itemString, path, link)
   if why then M.Warn(why) end
   return changed
@@ -284,12 +291,15 @@ end
 
 -- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for Resync
 -- and reload (Robot 2026-12-08: the rows are there to confirm moves before the sync; once TSM has them they go,
--- and the Items column still counts what a group holds). Core.FileSystem.Tree's shape.
-function M.FileTree()
+-- and the Items column still counts what a group holds). Core.FileSystem.Tree's shape. keepItem: the item the
+-- sidebar is working on shows in its group even once TSM has it, so its right-click menu (Take out of group,
+-- Equipment, Properties) is always one click away (Robot after UAT 1zb r7).
+---@param keepItem string|nil an item string
+function M.FileTree(keepItem)
   local function Waiting(nodes)
     local kept = {}
     for _, node in ipairs(nodes) do
-      if not node.isFile or node.synced == false then
+      if not node.isFile or node.synced == false or (keepItem and node.itemString == keepItem) then
         if not node.isFile then node.children = Waiting(node.children or {}) end
         kept[#kept + 1] = node
       end

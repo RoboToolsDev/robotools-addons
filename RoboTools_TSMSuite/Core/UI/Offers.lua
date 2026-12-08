@@ -9,7 +9,8 @@ local UI = Core.UI
 -- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
 -- group as a section in your bags), so another module's tree can show it without the two calling each other.
 -- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
--- does, module = M }). One at a time; nil = none.
+-- does, module = M, hasEye = fn(path) -> bool: false for a group with no switch (Full Inventory: always shown) }).
+-- One at a time; nil = none.
 UI.groupToggle = nil
 ---@param toggle table|nil
 function UI.SetGroupToggle(toggle)

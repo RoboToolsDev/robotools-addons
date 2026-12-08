@@ -51,6 +51,8 @@ local function RoleSection(path)
   local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
   return role and ROLE_SECTION[role] or nil
 end
+-- The built-in box a group is by its job ("gear", "keys", "all"...), or nil for one of the player's own groups
+M.RoleSection = RoleSection
 
 M.SECTIONS = {
   { key = "dns", label = "Other", dnsFlag = true, check = CHECK.dns },
@@ -324,11 +326,13 @@ end
 
 -- TSM's groups may have changed (one made, renamed, moved or deleted in TSM): reads them again and, when they
 -- did, works the sections out again. Called when the bags open or sort, never at login (TSM is still loading
--- its groups then). Returns whether anything changed.
+-- its groups then). Returns whether anything changed. Each group's job counts too: a waiting rename or move tells
+-- the bags before the job (a folder attribute) has moved to the new name, and the bags must redraw once it has, or a
+-- dragged Keys keeps its old place until the reload (UAT 1zb r7 N11).
 function M.GroupsChanged()
   local paths = {}
   for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- (every folder: TSM groups and RT folders)
-    if type(path) == "string" then paths[#paths + 1] = path end
+    if type(path) == "string" then paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "") end
   end
   table.sort(paths)
   local signature = table.concat(paths, "\n")
