@@ -32,7 +32,7 @@ end
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
   if count == 0 then return end
-  M:Print(("%d %s item%s %s in %s group yet, TSM could post %s. Confirm & Reload puts %s there."):format(
+  M:Print(("%d %s item%s %s in %s group yet, TSM could post %s. Resync and reload puts %s there."):format(
     count, Core.Config.DNS_NAME, count == 1 and "" or "s", count == 1 and "isn't" or "aren't",
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end

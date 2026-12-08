@@ -407,7 +407,7 @@ local function CreatePanel()
 
   -- (asked before a group is deleted from its menu: its items go up a level)
   UI.Confirm(DELETE_CONFIRM_NAME, "Delete the group %s? The groups in it go too; their items move up a level. " ..
-    "TSM gets it at Confirm & Reload.",
+    "TSM gets it at Resync and reload.",
     function(_, path)
       if M.DeleteFolder(path) then
         if panel.selected and Core.FileSystem.IsUnder(panel.selected, path) then panel.selected = nil end

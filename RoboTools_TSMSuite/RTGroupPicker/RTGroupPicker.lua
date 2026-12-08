@@ -311,7 +311,7 @@ function M.GroupProperties(path, inBags)
     "Do Not Sell: " .. DNSWords(dns, from, path, offFrom),
     "In bags: " .. (inBags or "RT Bags is off"),
     ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
-    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Confirm & Reload"),
+    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Resync and reload"),
   }
   return table.concat(lines, "\n")
 end
@@ -331,7 +331,7 @@ function M.ItemProperties(itemString)
     "Do Not Sell: " .. DNSWords(record.isDNS, record.dnsFrom, nil),
     "Equipment: " .. (record.isEquipment and "Yes" or "No"),
     "Suggest: " .. suggest,
-    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Confirm & Reload" or "Yes"),
+    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Resync and reload" or "Yes"),
   }
   return table.concat(lines, "\n")
 end
@@ -402,11 +402,8 @@ function M.SetFolderDNS(path, on)
     M:Print(why)
     return false
   end
-  local how = on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
-    or value == false and ("its items follow their own flags again, and Confirm & Reload gives it TSM operations"
-      .. " of its own (the ones it had, or the nearest group above that isn't Do Not Sell)")
-    or "its items follow their own flags again, and Confirm & Reload gives its TSM operations back"
-  M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell", how))
+  -- (one short line, Robot UAT 1zb r5 N19: what happens to its operations is in Properties and the dev tooltip)
+  M:Print(("%s is %s."):format(M.FormatPath(path), on and "Do Not Sell now" or "no longer Do Not Sell"))
   return true
 end
 
@@ -414,7 +411,7 @@ end
 function M.Verify()
   local cancelled = TSM.TakeCancelledOnExit()
   if cancelled > 0 then
-    M:Print(("Your reload came without Confirm & Reload, so %d waiting group %s %s cancelled."):format(
+    M:Print(("Your reload came without Resync and reload, so %d waiting group %s %s cancelled."):format(
       cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were"))
   end
   local kept, dropped = TSM.VerifyMoves()
@@ -467,12 +464,12 @@ function M:OnEnable()
   M.quietUpgrade = (upgraded > 0 or dnsMoved > 0) or nil -- (an upgrade's moves wait without the floating bar)
   if upgraded > 0 then
     M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
-      "Confirm & Reload, to write them into TSM."):format(
+      "Resync and reload, to write them into TSM."):format(
       upgraded, upgraded == 1 and "change is" or "changes are"))
   end
   if dnsMoved > 0 then
     M:Print(("Do Not Sell is set on groups now: %d item%s you marked DNS by hand %s moving into TSM's %s group, so " ..
-      "%s stay%s DNS. Open Groups on your bags, then Confirm & Reload, to write it into TSM."):format(dnsMoved,
+      "%s stay%s DNS. Open Groups on your bags, then Resync and reload, to write it into TSM."):format(dnsMoved,
       dnsMoved == 1 and "" or "s", dnsMoved == 1 and "is" or "are",
       Core.Config.DNS_GROUP, dnsMoved == 1 and "it" or "they",
       dnsMoved == 1 and "s" or ""))
