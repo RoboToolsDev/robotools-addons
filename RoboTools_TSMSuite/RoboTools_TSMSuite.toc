@@ -67,7 +67,6 @@ RTMail\Mail.lua
 RTMail\Panel.lua
 RTMail\Options.lua
 RTMatLink\RTMatLink.lua
-RTMatLink\Window.lua
 RTMatLink\Click.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
