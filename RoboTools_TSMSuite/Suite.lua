@@ -138,9 +138,9 @@ Core.UseDebugStore(function() return S.db and S.db.global end)
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
--- Whether a module can be turned off: every module but the Suite itself and its always-on parts (RT Setup)
+-- Whether a module can be turned off: all but the Suite, its always-on parts (RT Setup) and hidden ones (Core.IsHidden)
 local function IsOptional(M)
-  return M ~= S and not M.spec.alwaysOn
+  return M ~= S and not M.spec.alwaysOn and not Core.IsHidden(M)
 end
 
 -- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT Bags,
@@ -191,6 +191,7 @@ S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
 -- name = "mail"; M = its module; help = one line for /rts; fn(rest); hidden = an old name, works but isn't listed
 function S.AddCommand(name, M, help, fn, hidden)
+  if Core.IsHidden(M) then return end -- (a hidden module's commands don't exist: not listed, not run)
   S.commands[name] = { module = M, help = help, fn = fn }
   if not hidden then S.commandOrder[#S.commandOrder + 1] = name end
 end
@@ -309,9 +310,9 @@ end)
 -- Which modules run this session
 -- ============================================================================
 
--- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run)
+-- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run) or hidden
 Core.SetEnabledCheck(function(M)
-  return not IsOptional(M) or IsOn(M)
+  return not Core.IsHidden(M) and (not IsOptional(M) or IsOn(M))
 end)
 
 -- ============================================================================

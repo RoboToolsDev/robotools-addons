@@ -206,7 +206,8 @@ local Module = {}
 Module.__index = Module
 
 -- spec = { title, description, schema, migrations = { [n] = fn(saved, startedAt) },
---          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles) }
+--          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles),
+--          devOnly = true (only the dev copy runs it, Core.IsHidden) }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
 -- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).
@@ -226,6 +227,15 @@ function Core:NewModule(name, spec)
   self.modules[name] = M
   self.moduleOrder[#self.moduleOrder + 1] = M
   return M
+end
+
+-- A module that isn't for players yet (spec.devOnly = true: RT Item Flags, Robot on the v2.0.1-alpha call) runs only
+-- in the dev copy, whose TOC loads a start-up file first that sets ns.devStart (Suite/Debug.lua). Anywhere else
+-- it's as if it weren't there: the Suite keeps it off, with no settings page, module checkbox or /rts command.
+---@param M RoboTools.Module
+---@return boolean
+function Core.IsHidden(M)
+  return M.spec.devOnly == true and not ns.devStart
 end
 
 ---@param name string
