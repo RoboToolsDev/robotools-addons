@@ -13,6 +13,7 @@
 --     TSM write. A waiting edit whose group TSM renamed or deleted since is skipped and named in chat (point 8).
 --   - Cancel: the waiting edits are thrown away. No reload, TSM untouched.
 --   - No answer (a /reload, log out or quit): the same as Cancel (ADR 0011, the RT Group Picker's exit hook).
+--   - /rts sync: the same Sync from chat.
 -- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
 
 local _, ns = ...
@@ -28,16 +29,17 @@ local function ProfileName()
   return TSM.Profile() or ""
 end
 
--- Whether RoboTools manages the order on this profile: its own groups (Equipment...) were built. A player who never
--- built them keeps TSM exactly as it is: no repair is offered.
+-- Whether RoboTools' groups are in TSM on this profile (Equipment is there): only then does a Sync reload number what
+-- it made or moved
 local function IsManaged()
   return Core.DNSGroup.PathOf("equipment") ~= nil
 end
 
--- What the shape needs repairing on this profile (point 7): { add = RoboTools' groups missing, strays = items in a
--- blank one }; nothing while RoboTools doesn't manage it
+-- What the shape needs repairing on this profile (ADR 0025 point 8, amended 2026-12-09): { add = RoboTools' groups
+-- missing, strays = items in a blank one }. Offered on every profile: RT Bags draws a box for each of the shape's
+-- groups, so one TSM hasn't got (a profile set up on 2.0, a fresh one, Equipment deleted in TSM) is out of sync.
+-- Gating it on Equipment being there left a 2.0 profile with gray boxes and no Sync (alpha call, T25 N1).
 local function Repair()
-  if not IsManaged() then return { add = 0, strays = 0 } end
   local DNSGroup = Core.DNSGroup
   return { add = #DNSGroup.Missing(), strays = #DNSGroup.Strays() }
 end
@@ -96,6 +98,25 @@ local function DoCancel()
 end
 
 Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, line = S.SyncLine })
+
+-- /rts sync: the footer's Sync from chat (Robot, alpha call 2026-12-09), for a player who can't see the footer. Reads
+-- TSM first (a check point), then the same Sync: backup, write, reload. Nothing to write: says so, no reload.
+local function SyncCommand()
+  local picker = ns.RTGroupPicker
+  if not (picker and picker.enabled) then
+    S:Print("Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools "
+      .. "page.")
+    return
+  end
+  Core.Sync.Check("command")
+  if not Core.Sync.FooterLine() then
+    S:Print("RoboTools and TSM are in sync. Nothing to write.")
+    return
+  end
+  Core.Sync.Sync()
+end
+S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTools groups to TSM (backup first), " ..
+  "then reload", SyncCommand)
 
 -- What the last check point read from TSM (the footer's dev tooltip)
 S.lastSyncChanges = {}
