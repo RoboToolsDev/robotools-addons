@@ -19,7 +19,7 @@ function M.CreateOptions()
     "- " .. GOLD .. "Right-click|r a group: New subgroup, Rename, Delete, Do Not Sell, Show or Hide in bags, " ..
     "Properties. Right-click an item: Equipment, Take out of group, Properties. Right-click the empty room " ..
     "for a new group.\n" ..
-    "- Every change waits for " .. GOLD .. "Confirm & Reload|r. The small arrow is gray while a change " ..
+    "- Every change waits for " .. GOLD .. "Sync|r. The small arrow is gray while a change " ..
     "waits. Closing your bags cancels what is waiting.\n" ..
     "- " .. GOLD .. "Do Not Sell|r on a group keeps everything in it. An item you can't sell or move is " ..
     "always Do Not Sell.")

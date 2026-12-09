@@ -54,6 +54,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     new install still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
 --   global.setupSkipped[step key] = true: that setup step was skipped
 --   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
+--   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
+--     after the next login (once; the setup's own reopen wins)
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the old hand-set DNS list (Core.DoNotSell), emptied into TSM's DNS group
 --     by Core.FileSystem.Upgrade (ADR 0014). A new key with a default needs no schema bump.
@@ -66,6 +68,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     Do Not Sell; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
 --     The core makes its tables as it needs them. A new key with a default: no schema bump (that upgrade needs
 --     TSM loaded, so it runs at login, not as a migration).
+--   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Sync.lua): which groups there were
+--     and which had operations of their own. A new key with a default: no schema bump.
 --   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
@@ -109,7 +113,7 @@ local S = Core:NewModule("Suite", {
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {},
+      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false },
     profile = {},
   },
@@ -126,26 +130,55 @@ Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the Suite's file system (Core/FileSystem.lua): the groups' attributes
 Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
+-- ...and what the sync last saw of each TSM profile's groups (Core/Sync.lua), to tell which side changed
+Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
--- Whether a module can be turned off: every module but the Suite itself and its always-on parts (RT Setup)
+-- Whether a module can be turned off: all but the Suite, its always-on parts (RT Setup) and hidden ones (Core.IsHidden)
 local function IsOptional(M)
-  return M ~= S and not M.spec.alwaysOn
+  return M ~= S and not M.spec.alwaysOn and not Core.IsHidden(M)
 end
 
--- The saved on / off setting (missing = on). A change takes effect after a reload: M.enabled is what's running.
+-- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT Bags,
+-- Robot after UAT 1zb r8): it's listed right under it, and it's off whenever that one is
+---@param M RoboTools.Module
+---@return RoboTools.Module|nil
+local function HostOf(M)
+  local name = M.spec and M.spec.partOf
+  return name and Core.modules[name] or nil
+end
+
+---@param M RoboTools.Module
+---@return RoboTools.Module[]
+local function PartsOf(M)
+  local parts = {}
+  for _, other in ipairs(Core.moduleOrder) do
+    if HostOf(other) == M and IsOptional(other) then parts[#parts + 1] = other end
+  end
+  return parts
+end
+
+-- The saved on / off setting (missing = on), and off while the module it's a part of is off. A change takes effect
+-- after a reload: M.enabled is what's running.
 local function IsOn(M)
+  local host = HostOf(M)
+  if host and not IsOn(host) then return false end
   return S.db.global.enabled[M.name] ~= false
 end
 
-S.IsOptional, S.IsOn = IsOptional, IsOn -- (Suite/Setup.lua's tour lists the modules that are on)
+-- (Suite/Setup.lua's tour lists the modules that are on, its module checkboxes put each part under its module)
+S.IsOptional, S.IsOn, S.HostOf, S.PartsOf = IsOptional, IsOn, HostOf, PartsOf
 
+-- Turning a module off turns its parts off too; turning it on brings them back on (each can be unticked after)
 local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
   if on then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
+  for _, part in ipairs(PartsOf(M)) do
+    if on then S.db.global.enabled[part.name] = nil else S.db.global.enabled[part.name] = false end
+  end
 end
 S.SetOn = SetOn -- (the first-run setup's "which parts do you want on?" step)
 
@@ -158,6 +191,7 @@ S.commands, S.commandOrder, S.debugCommands, S.debugOrder = {}, {}, {}, {}
 
 -- name = "mail"; M = its module; help = one line for /rts; fn(rest); hidden = an old name, works but isn't listed
 function S.AddCommand(name, M, help, fn, hidden)
+  if Core.IsHidden(M) then return end -- (a hidden module's commands don't exist: not listed, not run)
   S.commands[name] = { module = M, help = help, fn = fn }
   if not hidden then S.commandOrder[#S.commandOrder + 1] = name end
 end
@@ -178,6 +212,9 @@ end
 --     no (false = no second button), onYes = fn() (inside the click),
 --     endsSetup = true: its No ends the whole setup (everything shows as it always did),
 --     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
+--     onNo = fn() (optional: what its No also does, after the skip is saved),
+--     checks = fn() -> checkboxes, checksTitle = fn() -> their heading, footer = fn() -> a line under the buttons
+--     (Options.SetGate has the shapes),
 --     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
 -- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
 S.setupGateSteps = {}
@@ -230,8 +267,9 @@ local function PrintHelp()
   end
 end
 
-local function OpenOptions()
-  if S.page then S.page:Open() end
+local function OpenOptions() -- (during the setup, on the page of the step that's up)
+  local home = S.db and S.db.global.setupDone == false and Options.SetupHome() or S.page
+  if home then home:Open() end
 end
 S.OpenOptions = OpenOptions -- (Suite/Setup.lua opens the settings on the setup's step)
 
@@ -272,9 +310,9 @@ end)
 -- Which modules run this session
 -- ============================================================================
 
--- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run)
+-- A module runs unless it's turned off (parts of the Suite itself, like RT Setup, always run) or hidden
 Core.SetEnabledCheck(function(M)
-  return not IsOptional(M) or IsOn(M)
+  return not Core.IsHidden(M) and (not IsOptional(M) or IsOn(M))
 end)
 
 -- ============================================================================
@@ -434,7 +472,7 @@ local function CreateOptions()
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.", "global.opacity")
+    UI.RelayoutPanels, "How see-through your bags, the mailbox and crafting windows are.", "global.opacity")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
     SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
@@ -448,7 +486,7 @@ local function CreateOptions()
 
   -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
   anchor = page:Header(anchor, "Modules")
-  for _, M in ipairs(Core.moduleOrder) do
+  for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
       -- (its tip: what it does, plus anything it has to say right now: spec.statusNote() -> text or nil)
       local function Tip()
@@ -456,8 +494,13 @@ local function CreateOptions()
         local description = tostring(M.spec.description or "")
         return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
       end
+      -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
+      -- follows)
       anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
-        S.RefreshReloadNeeded, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
+        function()
+          S.RefreshReloadNeeded()
+          page:Reload()
+        end, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
 
@@ -530,6 +573,16 @@ local function AfterModules()
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
   elseif S.db.global.setupReopen then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "going on with the setup", S.ResumeSetup))
+  elseif S.db.global.reopenPage then
+    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
+  end
+  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
+  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the welcome and the TSM groups are behind. Only for
+  -- a profile RoboTools built its groups in: a player who never did has nothing of ours to put in order.
+  if Core.DNSGroup.State() ~= nil then
+    C_Timer.After(S.WELCOME_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
+      Core.Sync.Check("login")
+    end))
   end
 end
 
@@ -539,6 +592,7 @@ function S:OnEnable()
   CreateProfilesPage()
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
+  S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...) S.DevStart(...) end, "starting a dev build in dev mode")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
   if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end
 end

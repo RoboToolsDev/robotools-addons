@@ -143,18 +143,25 @@ ns.Suite.AddDebugCommand("bags", M,
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: say so once, so B doing nothing makes sense
-    M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+  if M.otherAddon then -- another bag addon owns the bags and the bank: ask to turn it off (Options.lua), or say so
+    -- once, so B doing nothing makes sense
+    if not M.AskAboutOtherBagAddon(M.otherAddon) then
+      M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+    end
     return
   end
-  -- The sections changed somewhere other than the settings page (a group tree's eye): the open windows catch up
+  -- The sections changed (a group tree's eye, a checkbox on the settings page): the open windows catch up, and so
+  -- does everything that shows the setting (the page's checkboxes, every tree's eyes)
   function M.SectionsChanged()
     M.RefreshAll(true)
+    UI.GroupToggleChanged()
   end
   -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
   UI.SetSectionList(M.SECTION_LIST)
+  -- ...and the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order
+  UI.SetViewRows(M.VIEW_ROWS)
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)

@@ -23,7 +23,7 @@ function M.CreateOptions()
     "- " .. GOLD .. "Copy to my own|r makes a source of yours with the same logic. Edit it, then " .. GOLD ..
     "Run|r.\n" ..
     "- Or type " .. GOLD .. "/rts flags|r.")
-  page:TipOver(howTo, "Flag Editor", "Defaults never change, so every item gets the same verdict " ..
+  page:TipOver(howTo, "Flag Editor", "Defaults never change, so every item gets the same suggest " ..
     "everywhere. Your own sources are yours to tune.")
 
   page:Register()

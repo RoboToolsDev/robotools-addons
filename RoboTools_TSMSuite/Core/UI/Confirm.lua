@@ -11,26 +11,77 @@ local SIZE = Theme.SIZE
 -- Where a popup opens
 -- ============================================================================
 
--- The window a popup belongs to: `window` (a frame, or a function giving one) while it's shown; else our
--- settings window while that's open (UI.settingsWindow, made by Core/OptionsWindow.lua: every popup raised
--- from a settings page, wherever the player dragged it); else nil (the screen)
----@param window Frame|fun(): Frame|nil|nil
+-- Whether `window` is a list of windows (frames, or functions giving one), not one frame
+local function IsWindowList(window)
+  return type(window) == "table" and window.IsShown == nil and window[1] ~= nil
+end
+
+-- The shown frames among `window`: one frame, a function giving one, or a list of either
+---@param window any
+---@return Frame[]
+local function ShownWindows(window)
+  local list = IsWindowList(window) and window or { window }
+  local shown = {}
+  for _, entry in ipairs(list) do
+    if type(entry) == "function" then entry = entry() end
+    if type(entry) == "table" and entry.IsShown and entry:IsShown() then shown[#shown + 1] = entry end
+  end
+  return shown
+end
+
+-- The window a popup belongs to: `window` (a frame, a function giving one, or a list of those: the first one shown)
+-- while it's shown; else our settings window while that's open (UI.settingsWindow, made by Core/OptionsWindow.lua:
+-- every popup raised from a settings page, wherever the player dragged it); else nil (the screen)
+---@param window any
 ---@return Frame|nil
 function UI.PopupOwner(window)
-  if type(window) == "function" then window = window() end
-  if type(window) == "table" and window.IsShown and window:IsShown() then return window end
+  local shown = ShownWindows(window)
+  if shown[1] then return shown[1] end
   local settings = UI.settingsWindow
   if type(settings) == "table" and settings.IsShown and settings:IsShown() then return settings end
   return nil
 end
 
--- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none.
+-- The middle of the area the shown windows cover together, in UIParent's units, or nil when it can't be told
+---@param frames Frame[]
+---@return number|nil x, number|nil y
+local function MiddleOf(frames)
+  local parentScale = tonumber(UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+  local left, right, bottom, top
+  for _, frame in ipairs(frames) do
+    local edges = { frame.GetLeft and frame:GetLeft(), frame.GetRight and frame:GetRight(),
+      frame.GetBottom and frame:GetBottom(), frame.GetTop and frame:GetTop() }
+    if type(edges[1]) == "number" and type(edges[2]) == "number" and type(edges[3]) == "number"
+        and type(edges[4]) == "number" then
+      local scale = (tonumber(frame.GetEffectiveScale and frame:GetEffectiveScale()) or parentScale) / parentScale
+      local frameLeft, frameRight = edges[1] * scale, edges[2] * scale
+      local frameBottom, frameTop = edges[3] * scale, edges[4] * scale
+      left, right = math.min(left or frameLeft, frameLeft), math.max(right or frameRight, frameRight)
+      bottom, top = math.min(bottom or frameBottom, frameBottom), math.max(top or frameTop, frameTop)
+    end
+  end
+  if not left then return nil end
+  return (left + right) / 2, (bottom + top) / 2
+end
+
+-- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none. A list of windows:
+-- centered over the area the shown ones cover together.
 -- atTop = true: with no window to belong to, it stays where it is (the caller put it at the top) so it stands out.
 ---@param frame Frame
 ---@param window Frame|fun(): Frame|nil|nil
 ---@param atTop boolean|nil
 function UI.PlaceOn(frame, window, atTop)
   if not (frame and frame.SetPoint) then return end
+  if IsWindowList(window) then
+    -- (a list: centered over every one of them that's shown, so it sits over the windows the player is using)
+    local x, y = MiddleOf(ShownWindows(window))
+    if x then
+      frame:ClearAllPoints()
+      frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x, y)
+      return
+    end
+    window = nil
+  end
   local owner = UI.PopupOwner(window)
   if atTop and not owner then return end
   frame:ClearAllPoints()
@@ -46,6 +97,7 @@ end
 
 local DIM_LEVEL_LIFT = 100 -- how far above the window's own level the wash sits (over every child of it)
 local MAX_FRAME_LEVEL = 9000
+local DIM_STRATA = "DIALOG" -- above our windows (MEDIUM, the settings window HIGH), under a popup (FULLSCREEN_DIALOG)
 
 local dims = setmetatable({}, { __mode = "k" }) -- window -> { frame = its wash, count = popups holding it }
 local popups = {} -- name -> the popup's frame, made the first time it shows
@@ -54,9 +106,12 @@ local Release -- (below: lets go of a popup's dim)
 -- The popups that are up over a window go when the window hides (no popup asking about a window that's gone)
 local function CloseAskingAbout(window)
   for _, popup in pairs(popups) do
-    if popup.dimmedWindow == window then
-      popup:Hide()
-      Release(popup) -- (its OnHide does this too; once is enough, the second finds nothing to let go)
+    for _, dimmed in ipairs(popup.dimmedWindows or {}) do
+      if dimmed == window then
+        popup:Hide()
+        Release(popup) -- (its OnHide does this too; once is enough, the second finds nothing to let go)
+        break
+      end
     end
   end
 end
@@ -83,7 +138,9 @@ function UI.ShowDim(window)
   dim.count = dim.count + 1
   local wash = dim.frame
   wash.fill:SetColorTexture(0, 0, 0, Theme.DIM_ALPHA)
-  wash:SetFrameStrata(window:GetFrameStrata())
+  -- (a strata of its own above every window of ours, under the popup's: a click on the window, which raises it, or a
+  -- side panel docking and restacking, can't lift anything over the wash; UAT 1zb r8 steps 10a and 16a)
+  wash:SetFrameStrata(DIM_STRATA)
   local level = tonumber(window:GetFrameLevel()) or 1
   wash:SetFrameLevel(math.min(level + DIM_LEVEL_LIFT, MAX_FRAME_LEVEL))
   wash:Show()
@@ -109,10 +166,19 @@ end
 
 ---@param popup Frame
 function Release(popup)
-  local window = popup.dimmedWindow
-  if not window then return end
-  popup.dimmedWindow = nil
-  UI.HideDim(window)
+  local windows = popup.dimmedWindows
+  if not windows then return end
+  popup.dimmedWindows = nil
+  for _, window in ipairs(windows) do UI.HideDim(window) end
+end
+
+-- The windows a popup darkens: every shown one of a list (a popup can lock RT Bags and the Group Picker
+-- together), else the one it belongs to (UI.PopupOwner)
+local function WindowsToDim(window)
+  local shown = IsWindowList(window) and ShownWindows(window) or {}
+  if shown[1] then return shown end
+  local owner = UI.PopupOwner(window)
+  return owner and { owner } or {}
 end
 
 -- ============================================================================
@@ -123,7 +189,9 @@ end
 -- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
 -- frame, or a function that gives one; see UI.PlaceOn), dim = false (a popup that only tells something: the
 -- window it's about isn't darkened), atTop = true (with no window, stay at the top of the screen, not
--- mid-screen), title = the line on top ("RoboTools") }.
+-- mid-screen), title = the line on top ("RoboTools"), devFields = fn(popup) -> { { name, value }, ... } (more lines
+-- for the dev tooltip: the detail a player doesn't need in the text) }. window may also be a list of windows: the
+-- popup centers over the shown ones together and darkens every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
@@ -149,7 +217,8 @@ function UI.Confirm(name, text, onAccept, opts)
   confirms[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     hasEditBox = opts.editBox or nil, window = opts.window, atTop = opts.atTop, dim = opts.dim,
-    title = opts.title or DEFAULT_TITLE, module = opts.module,
+    title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
+    clickOnly = opts.clickOnly, -- (Esc doesn't answer it: a no that undoes and reloads takes a click, ADR 0023)
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -179,13 +248,23 @@ local function CreatePopup(name, definition)
   UI.PopupBox(popup)
   UI.AddDevInfo(popup, "confirm popup", definition.module, function(self)
     local shown = self.definition or definition
-    local dimmed = self.dimmedWindow
-    return {
+    local dimmed = {}
+    for _, window in ipairs(self.dimmedWindows or {}) do
+      dimmed[#dimmed + 1] = UI.FrameName(window) or "an unnamed window"
+    end
+    local fields = {
       { "Question", self.body and self.body:GetText() or "" },
       { "Buttons", ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
-      { "Dimming", dimmed and (UI.FrameName(dimmed) or "an unnamed window") or "nothing" },
+      { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
       { "Has a text box", tostring(shown.hasEditBox and true or false) },
     }
+    if type(shown.devFields) == "function" then
+      local more = Core.SafeCall(shown.module, "listing a popup's detail", shown.devFields, self)
+      if type(more) == "table" then
+        for _, field in ipairs(more) do fields[#fields + 1] = field end
+      end
+    end
+    return fields
   end, function(self) return self.title and self.title:GetText() end)
   local inner = CONFIRM_WIDTH - 2 * CONFIRM_EDGE
   popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
@@ -213,13 +292,15 @@ local function CreatePopup(name, definition)
   popup.cancel:SetText(definition.button2)
   popup.cancel:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -CONFIRM_EDGE, CONFIRM_EDGE)
   popup.cancel:SetScript("OnClick", function() Answer(popup, false) end)
+  UI.SetDevOwner(popup.accept, definition.module) -- (the buttons answer for the popup's module in the dev tooltip)
+  UI.SetDevOwner(popup.cancel, definition.module)
   -- Esc closes the popup and nothing else (the game's own Esc list closes every window in it at once, so the
   -- popup isn't in that list): any other key goes on to the game
   popup:EnableKeyboard(true)
   popup:SetScript("OnKeyDown", function(self, key)
     if key == "ESCAPE" then
       self:SetPropagateKeyboardInput(false)
-      Answer(self, false)
+      if not (self.definition and self.definition.clickOnly) then Answer(self, false) end
     else
       self:SetPropagateKeyboardInput(true)
     end
@@ -244,16 +325,18 @@ local function Show(name, textArg1, textArg2, data)
   Theme.Refresh() -- picks up a theme switched in TSM since the last time
   Release(popup) -- (shown again while it was up: the dim is taken again below)
   popup.definition, popup.data = definition, data
+  popup.accept:SetText(definition.button1)
+  popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
   if popup.editBox then popup.editBox:SetText("") end
   Fit(popup, definition)
   popup:ClearAllPoints()
   popup:SetPoint("TOP", UIParent, "TOP", 0, -CONFIRM_AT_TOP)
   UI.PlaceOn(popup, definition.window, definition.atTop)
-  local owner = UI.PopupOwner(definition.window)
-  if owner and definition.dim ~= false then
-    UI.ShowDim(owner)
-    popup.dimmedWindow = owner
+  if definition.dim ~= false then
+    local windows = WindowsToDim(definition.window)
+    for _, window in ipairs(windows) do UI.ShowDim(window) end
+    popup.dimmedWindows = windows[1] and windows or nil
   end
   popup:Show()
   popup:Raise() -- (over the wash, which can sit in the same strata)
@@ -268,6 +351,17 @@ end
 function UI.ShowConfirm(name, textArg1, textArg2, data)
   local definition = confirms[name]
   Core.SafeCall(definition and definition.module, "opening a popup on its window", Show, name, textArg1, textArg2, data)
+end
+
+-- Changes a confirm popup's button labels for its next showing (a no that means something else this time)
+---@param name string
+---@param accept string|nil
+---@param cancel string|nil
+function UI.SetConfirmLabels(name, accept, cancel)
+  local definition = confirms[name]
+  if not definition then return end
+  definition.button1 = accept or definition.button1
+  definition.button2 = cancel or definition.button2
 end
 
 -- Takes a confirm popup down (its question no longer applies), if it's up

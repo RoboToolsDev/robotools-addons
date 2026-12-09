@@ -52,7 +52,7 @@ function M.PreviewText(snapshot)
   end
   -- A brand-new TSM has nothing of the player's to replace: no counts, just what it does and that it's backed up
   if isPreferred and M.IsCleanTSM() then
-    return "This sets up TSM the way the guide does: its custom sources, groups, operations and settings."
+    return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings."
   end
   local lines = { GOLD .. "Will change:|r" }
   -- "- 3 groups (detail)", left out when the count is 0
@@ -125,17 +125,39 @@ function M.DropText()
   if not setup or not M.Check() then return "" end
   local lines = {}
   for _, entry in ipairs(Core.GroupRefs.Missing(M.GroupPathsAfter(setup, M.TargetProfile()))) do
-    lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label,
-      Names(entry.names))
+    -- (the old top-level DNS group isn't in the Preferred shape, ADR 0022: a list naming it isn't told it's "lost")
+    local names = {}
+    for _, name in ipairs(entry.names) do
+      if name:lower() ~= Core.Config.DNS_GROUP:lower() then names[#names + 1] = name end
+    end
+    if #names > 0 then
+      lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label, Names(names))
+    end
   end
   return #lines > 0 and ("\n\n" .. table.concat(lines, "\n")) or ""
 end
 
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
-local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with the guide's groups and operations, and moves " ..
-  "every character to it. The profile you're on now isn't changed: pick it again under TSM profile on this " ..
-  "page to go back.\n\nCustom sources and TSM settings are shared by every profile: the matching ones are " ..
-  "overwritten, after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
+-- (ADR 0022: the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
+local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' recommended pricing and posting " ..
+  "rules and the " ..
+  "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
+  "character to it.\n\nThe profile you're on now stays as it is: pick it again under TSM profile on this page to " ..
+  "go back.\n\nCustom sources and TSM settings with the same names are replaced (every profile shares them), " ..
+  "after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
+
+-- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's Accept,
+-- the setup step's Yes): the reload comes straight away with nothing hidden first (see UI.Reload).
+local function ApplyAndReload(apply)
+  local ok, why = apply()
+  if ok then
+    Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
+    Core.UI.Reload()
+  else
+    M:Print(why)
+  end
+end
+
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
 local function CreatePopups()
@@ -144,8 +166,7 @@ local function CreatePopups()
   -- nothing hidden first: this runs inside the confirm popup's Accept (see UI.Reload).
   local function ApplyThen(apply)
     return function(popup, data)
-      local ok, why = apply(popup, data)
-      if ok then Core.UI.Reload() else M:Print(why) end
+      ApplyAndReload(function() return apply(popup, data) end)
     end
   end
   -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
@@ -249,9 +270,9 @@ local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
-  page:TipOver(info, "RoboTools Preferred TSM Settings", ("Custom sources, groups, operations and settings from " ..
-    "the guide, in one click. The groups and operations go into a TSM profile of their own, \"%s\", so the " ..
-    "profile you're on now isn't changed. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
+  page:TipOver(info, "RoboTools Preferred TSM Settings", ("The custom sources, groups, operations and settings " ..
+    "RoboTools recommends, in one click. The groups and operations go into a TSM profile of their own, \"%s\", " ..
+    "so the profile you're on now isn't changed. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local preview = page:Text(info, "", nil, -6)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
@@ -424,28 +445,55 @@ local function AddShareAndBackupSections(page, anchor)
 end
 
 S.AddPageSection("start", M, AddPreferredSection)
+
+-- Getting started step on the Suite page: done once TSM's App Helper is loaded (alpha call T25 N2). The button shows
+-- where to get it, in a window you can copy from.
+S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
+  Core.UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
+end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
--- First-run setup, step 1: the first thing a new player sees on the settings pages. Yes opens the same dimmed
--- confirm as the Apply button (what changes, what other modules drop), and its Apply backs up, applies and
--- reloads; No ends the setup, and everything shows as it always did.
+-- First-run setup, step 1: the first thing a new player sees on the settings pages. One Yes (Robot, UAT 1zb r7: the
+-- second confirm asked again what this step had just asked): this step says what changes and what other modules drop,
+-- and Yes backs up, applies and reloads; No ends the setup, and everything shows as it always did.
+-- One screen, one reload (Robot after UAT 1zb r8): the step also holds the bag choice (RT Bags and its RT Group
+-- Picker, the Suite's checkboxes) and what rides the reload (another bag add-on turned off, RT Bags' part), and both
+-- buttons do it: Use preferred settings applies and reloads; Skip reloads too when a bag choice or a module turned on
+-- or off needs it.
+-- Its order, top to bottom (Robot after UAT 1zb r9): the title, what the settings do, the heading over the bag choice
+-- (another bag add-on goes off in the reload), the two boxes, the buttons, then the backup line under them.
 -- Not asked when TSM isn't there to apply them to, or there is nothing left to apply (TSM already holds them).
 S.AddSetupGateStep(M, {
   key = "preferred", order = 1, endsSetup = true, reloads = true,
   title = "Use the " .. M.PREFERRED .. "?",
-  yes = "Yes", no = "No",
+  yes = "Use preferred settings", no = "Skip",
+  checks = function() return S.ModuleChecks(true) end,
   isOpen = function(replay)
     return (replay or not M.db.global.applied) and (M.Check()) == true and M.HasChanges()
   end,
   text = function()
-    return ("Yes adds the guide's TSM price sources and settings, makes a TSM profile named \"%s\" with its " ..
-      "groups and operations, puts every character on it, and reloads your UI.\nNo keeps your TSM setup as it " ..
-      "is.\n\n"):format(M.PREFERRED_PROFILE) .. M.PreviewText() ..
-      "\n\n" .. GOLD .. "The TSM profile you're on now isn't changed, and your setup is backed up first.|r Go " ..
-      "back anytime on the " .. Core.Config.TITLE .. " page: your old profile under TSM profile, the backup " ..
-      "under Share and backups."
+    -- (short, Robot UAT 1zb r7: what Yes does, what it changes when TSM has a setup of yours, and the way back)
+    local changes = M.IsCleanTSM() and "" or ("\n\n" .. M.PreviewText())
+    return ("Use preferred settings puts RoboTools' recommended TSM settings in a new TSM profile, \"%s\": price " ..
+      "sources, operations and the groups your bags show, with the items RoboTools keeps in Equipment, Quest and " ..
+      "Keys. Every character goes on it.\nSkip keeps your TSM as it is.\nEither way, your UI reloads once with " ..
+      "your bag choice below."):format(M.PREFERRED_PROFILE) .. changes ..
+      M.DropText() .. M.WaitingNote()
+  end,
+  checksTitle = function() return S.SetupReloadNotes() end,
+  footer = function()
+    return "Your setup is backed up first, and the profile you're on now isn't changed.\nGo back " ..
+      "anytime on the " .. Core.Config.TITLE .. " page."
   end,
   onYes = function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
+    ApplyAndReload(function()
+      local ok, why = M.Apply()
+      if ok then S.ApplySetupReloadParts() end -- (the bag choice rides the same reload)
+      return ok, why
+    end)
+  end,
+  onNo = function()
+    -- (the bag choice and any module turned on or off still need the one reload; nothing else is written)
+    if S.ApplySetupReloadParts() then Core.UI.Reload() end
   end,
 })

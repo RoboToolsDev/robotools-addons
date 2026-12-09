@@ -7,6 +7,8 @@ local Options = Core.Options
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
+local SECTIONS_WIDTH = 400 -- the Sections tree (its scrollbar room included: it never scrolls, the page does)
+local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
 
 -- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
 -- nothing, see UI.Reload)
@@ -14,6 +16,79 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
   "your bags. You can turn it back on in the AddOns list.", function(_, name)
     if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
   end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
+
+-- The same question at login and in the first-run setup (Robot 2026-12-07: warn, and offer to turn it off)
+local ASK_TITLE = "Another bag add-on is on."
+local function AskText(name)
+  -- (the add-on's name in yellow: Robot, UAT 1zb r2 N1)
+  return ("%s%s|r is on. You can't use RT Bags with it, so we suggest turning it off.\n\nTurn it off for all your " ..
+    "characters and reload? You can turn it back on in the AddOns list."):format(Options.Code("key"), name)
+end
+
+-- Keep it: never asked again about that addon (the page's Turn off button still can)
+local function KeepOtherBagAddon(name)
+  M.db.global.keptBagAddons[name] = true
+  M:Print(("%s stays on, and RT Bags stays out of the way. To turn it off later: /rts opt, RT Bags."):format(name))
+end
+
+local function TurnOffAndReload(name)
+  if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
+end
+
+-- At login, once the welcome and the setup are behind the player (the setup asks it as a step instead)
+local AT_LOGIN_POPUP = "ROBOTOOLS_RTBAGS_OTHER_AT_LOGIN"
+Core.UI.Confirm(AT_LOGIN_POPUP, "%s", function(_, name) TurnOffAndReload(name) end,
+  { accept = "Turn off and reload", cancel = "Keep it", module = M, context = "turning off another bag addon",
+    title = ASK_TITLE, atTop = true, dim = false, onCancel = function(_, name) KeepOtherBagAddon(name) end })
+
+-- Asks about another bag addon at login (a few seconds in, like the welcome). Returns whether it will ask.
+---@param name string
+---@return boolean
+function M.AskAboutOtherBagAddon(name)
+  if not (M.ShouldAskToTurnOff(name) and S.IsSetupOver()) then return false end
+  C_Timer.After(S.WELCOME_DELAY, Core.Guard(M, "asking about another bag addon", function()
+    Core.UI.ShowConfirm(AT_LOGIN_POPUP, AskText(name), nil, name)
+  end))
+  return true
+end
+
+-- First-run setup (Robot after UAT 1zb r8: one screen, one reload): no question of its own. The Preferred step carries
+-- the bag choice (RT Bags and RT Group Picker ticked or not) and says in one line that the other bag add-on goes off in
+-- its reload, whichever button; RT Bags unticked keeps it.
+local function OtherAddonToTurnOff()
+  local name = M.otherAddon or M.OtherBagAddon()
+  return name and M.ShouldAskToTurnOff(name) and name or nil
+end
+S.AddSetupReloadPart(M, {
+  note = function()
+    local name = OtherAddonToTurnOff()
+    if not name then return nil end
+    return ("%s is on. This reload turns it off so RT Bags can take your bags (untick RT Bags to keep it)."):format(
+      name)
+  end,
+  apply = function()
+    local name = OtherAddonToTurnOff()
+    if not name then return false end
+    if M.TurnOffOtherBagAddon(name) then return true end
+    M:Print("Couldn't turn it off here.")
+    return false
+  end,
+})
+
+-- ...and only when the setup won't ask the Preferred step (TSM isn't there, or it already has them), the old question
+-- as a step of its own, right after "Which parts do you want on?" (a Yes reloads; the setup opens again on the next
+-- step)
+S.AddSetupGateStep(M, {
+  key = "otherbags", order = 0.75, reloads = true,
+  title = ASK_TITLE,
+  yes = "Turn it off and reload", no = "Keep it",
+  isOpen = function()
+    return OtherAddonToTurnOff() ~= nil and not S.WillAskSetupStep("preferred")
+  end,
+  text = function() return AskText(tostring(M.otherAddon or M.OtherBagAddon())) end,
+  onYes = function() TurnOffAndReload(M.otherAddon or M.OtherBagAddon()) end,
+  onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
+})
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -90,20 +165,45 @@ function M.CreateOptions()
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
-  -- Sections: which of the RoboTools sections the bags show (each saves right away). Your TSM groups have their
-  -- own eyes in the Groups sidebar.
+  -- Sections: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker (Robot
+  -- after UAT 1zb r9): the TSM groups (Equipment, Quest and Keys included) with their subgroups under them, and the
+  -- boxes that are no group (Suggest with Vendor, Disenchant and AH under it, Other, Junk, Full Inventory, and a
+  -- default box whose group was deleted or not made yet: gray, its checkbox still works, ADR 0020). A row's checkbox is
+  -- its eye in the Group Picker (one setting); a row dropped on the edge of one beside it goes there, and a group moves
+  -- in TSM too.
   anchor = page:Header(anchor, "Sections")
-  page.sectionChecks = {}
-  for _, row in ipairs(M.SECTION_LIST.rows()) do
-    if row.key then
-      local key = row.key
-      anchor = page:CheckRow(anchor, row.label, function() return M.IsRowShown(key) end,
-        function(on)
-          M.SECTION_LIST.set(key, on)
-        end,
-        nil, M.SectionTip(key), "global.hidden." .. key .. " (on = not hidden)")
-      page.sectionChecks[key] = anchor.check
-    end
+  page:TipOver(anchor, "Sections", "Everything your bags show, in their order. Tick a row to show it in your bags. " ..
+    "Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM too (a " ..
+    "number in front of its name there) and waits for Sync, like any group move. A gray row has no " ..
+    "TSM group yet: Sync makes it.")
+  local reading = false -- (the page itself is reading the groups: it needs no second reload for them)
+  local opened = false -- (the first load opens the tree with its groups shut; the next ones keep what's open)
+  local tree
+  tree = Core.UI.GroupTree(page.panel, { width = SECTIONS_WIDTH, module = M, noSearch = true, fitRows = true,
+    toggleStyle = "checkbox", groupToggle = M.GROUP_TOGGLE, viewRows = M.VIEW_ROWS, openLevels = SECTIONS_OPEN_LEVELS,
+    context = "showing the bags' sections",
+    onPlaceGroup = function(path, beside, below)
+      if M.PlaceGroup(path, beside, below) then
+        M.SectionsChanged()
+        tree:Reload()
+      end
+    end,
+    canPlaceGroup = function(path, beside, below) return M.CanPlaceGroup(path, beside, below) end,
+    -- (the tree is as tall as its rows: the page and its box follow it when a group opens or shuts)
+    onLayout = function() page:Relayout() end })
+  tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  page.sectionsTree = tree
+  page:Loader(function()
+    reading = true
+    if opened then tree:Reload() else tree:Open(nil) end
+    opened = true
+    reading = false
+  end)
+  -- (a group moved, waiting for Sync: the rows follow the waiting order now, like the bags and the Group
+  -- Picker, not after the reload; UAT 1zb r8 step 8d)
+  function M.GroupsMoved()
+    if reading or not (page.panel and page.panel:IsVisible()) then return end
+    page:Reload()
   end
   page:Register()
 end

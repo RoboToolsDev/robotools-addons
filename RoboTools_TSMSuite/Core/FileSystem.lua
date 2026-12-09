@@ -3,27 +3,23 @@
 -- module asks here what an item is and where it sits, so they can't disagree, and later the Flag Editor reads the
 -- same values by name (FileSystem.Get).
 --
--- Groups. One kind (Robot 2026-12-06, UAT 1q): the Suite's groups ARE TSM's groups. Every change (a new group, a
--- rename, a move, a delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Confirm & Reload,
--- through the Core groups service (Core/TSM/Moves.lua: one batch, backup first, Cancel). There are no RoboTools-only
--- folders any more; the ones an earlier build saved become waiting new groups (FileSystem.Upgrade).
--- Files. An item is in at most one group (TSM's own rule); moving it replaces its group.
--- Attributes. A group's attribute covers every file and group under it. Do Not Sell (`dns`) on any group, at any
--- level, makes everything under it DNS (the Verdict keeps it). Our groups and TSM's are 1:1, so every Confirm &
--- Reload makes TSM's operations match: a DNS group and the ones in it have none (TSM does nothing with their
--- items), and a group that stops being DNS gets back what it had (ADR 0013).
--- Do Not Sell on an item (ADR 0014, Robot 2026-12-06): Blizzard first. An item Blizzard leaves no way out for (it
--- can't be sold and can't be moved: soulbound, no vendor price) is always DNS (FileSystem.DefaultDNS); any other
--- item is DNS only when its group is. There's no DNS set by hand on an item: the old DNS list (Core.DoNotSell) is
--- read only by FileSystem.Upgrade, which moves its items into TSM's DNS group. The hand-set file attribute is the
--- Equipment list (Core.EquipmentList); the game's own facts about an item (Core.Item.Info) are its Blizzard layer.
+-- Groups. The Suite's groups ARE TSM's groups (TSM is the disk, our windows are views, ADR 0024). Every change made
+-- here (a new group, rename, move, delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Sync
+-- (Core/TSM/Moves.lua: one batch, backup first, Cancel). An earlier build's folders become waiting new groups.
+-- Files. An item is in at most one group (TSM's own rule). Attributes: a group's covers every file and group under it
+-- until a deeper group answers (ADR 0021). Do Not Sell (`dns`) on a group makes everything under it DNS; off on a
+-- subgroup inside one sells again. Every Sync makes TSM's operations match: a DNS group and the ones in it have none,
+-- one that stops being DNS gets back what it had (ADR 0013), one set off inside a DNS group gets its own.
+-- Do Not Sell on an item (ADR 0014): Blizzard first. One soulbound with no vendor price is always DNS (DefaultDNS);
+-- any other is DNS only when its group is. The old DNS list (Core.DoNotSell) is read only by Upgrade. The hand-set
+-- file attribute is the Equipment list; the game's own facts (Core.Item.Info) are an item's Blizzard layer.
 --
 -- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
 --   attrs   = { [group path] = { dns = true } }  group attributes, under the path as shown (a waiting rename takes
---             them along at once; a Cancel brings them back, TSM.OnWaitingCancelled)
---   folders = { [path] = true }, files = { [item key] = path }  an earlier build's RoboTools-only folders, read only
---             by FileSystem.Upgrade until TSM has them as groups
---   dnsGroupMarked = true once TSM's top-level DNS group got the dns attribute (FileSystem.Upgrade, once)
+--             them along at once; a Cancel brings them back, TSM.OnWaitingCancelled). dns = false is "off" inside
+--             a Do Not Sell group (ADR 0021; a new value, no schema bump: a downgrade to 2.0.0 reads it as on,
+--             which only keeps items)
+--   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade; dnsGroupMarked: Upgrade ran once
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -36,6 +32,7 @@ Core.FileSystem = FileSystem
 local NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 local GONE = "That group isn't there any more."
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
+FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
 FileSystem.SEPARATOR = TSM.GROUP_SEPARATOR
 
@@ -54,7 +51,11 @@ function FileSystem.OnChanged(fn)
   listeners[#listeners + 1] = fn
 end
 
+local inferred = {} -- group path -> whether it has no TSM operation (InferredDNS); emptied when anything changes
+local dnsAnswers = {} -- group path -> the answer of FileSystem.IsDNSGroup; emptied with `inferred`
+
 local function Changed()
+  inferred, dnsAnswers = {}, {}
   for _, fn in ipairs(listeners) do Core.SafeCall(FileSystem, "redrawing after your groups changed", fn) end
 end
 
@@ -63,6 +64,17 @@ local function Store()
   if type(saved) ~= "table" then return nil end
   if type(saved.attrs) ~= "table" then saved.attrs = {} end
   return saved
+end
+
+-- A small table the file system keeps beside its attributes for a core piece of its own (Core.DNSGroup keeps what it
+-- has offered and built here), made when first asked. nil until the Suite's settings are ready.
+---@param name string
+---@return table|nil
+function FileSystem.Section(name)
+  local store = Store()
+  if not store then return nil end
+  if type(store[name]) ~= "table" then store[name] = {} end
+  return store[name]
 end
 
 -- ============================================================================
@@ -80,7 +92,7 @@ end
 ---@param path string
 ---@return string
 function FileSystem.Name(path)
-  local levels = TSM.GroupLevels(path)
+  local levels = TSM.PlainLevels(path)
   return levels[#levels] or ""
 end
 
@@ -97,6 +109,14 @@ local function RepathAttrs(store, from, to)
   store.attrs = attrs
 end
 
+-- A group renamed in TSM keeps its attributes, and the groups in it theirs (ADR 0024 point 6, Core.Sync matched it)
+---@param from string
+---@param to string
+function FileSystem.CarryAttrs(from, to)
+  local store = Store()
+  if store and type(from) == "string" and type(to) == "string" and from ~= to then RepathAttrs(store, from, to) end
+end
+FileSystem.Refresh = function() Changed() end -- (TSM's groups changed under us, ADR 0024 point 1: the views redraw)
 -- A Cancel took waiting renames and moves back: their groups' attributes go back with them
 TSM.OnWaitingCancelled(function(unmove)
   local store = Store()
@@ -127,11 +147,12 @@ end
 
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes, a-z at every level,
 -- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
--- it waits for Confirm & Reload) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
+-- it waits for Sync) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
--- children = {} }.
+-- children = {} }. Every node has kind too: equipment, quest, key or nil (FileSystem.KindOf, Core/DNSGroup.lua), and
+-- groupType: its group's type, Config.GROUP_TYPES' key (FileSystem.GroupTypeOf, Core/DNSGroup.lua).
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
@@ -142,24 +163,29 @@ function FileSystem.Tree(withFiles)
     for itemString in pairs(TSM.WaitingMoves()) do items[itemString] = true end
     for itemString in pairs(items) do
       local folder = FileSystem.FolderOf(itemString)
-      if folder then
+      -- (a grey item is a Blizzard attribute, never a row here: Robot 2026-12-07)
+      if folder and not Item.IsJunk(itemString) then
         local info = Item.Info(itemString) or {}
         local list = files[folder] or {}
         files[folder] = list
         list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
           name = info.name or itemString, link = info.link, isDNS = FileSystem.IsDNS(itemString),
           dnsFrom = select(2, FileSystem.DNSFrom(itemString)),
-          synced = TSM.WaitingMove(itemString) == nil }
+          synced = TSM.WaitingMove(itemString) == nil, kind = FileSystem.KindOf and FileSystem.KindOf(folder),
+          groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(folder) }
       end
     end
   end
   local function Decorate(nodes)
     for _, node in ipairs(nodes) do
       Decorate(node.children)
-      node.ownDNS = FileSystem.FolderAttr(node.path, FileSystem.DNS_ATTR) ~= nil
-      node.isDNS = FileSystem.InheritedAttr(node.path, FileSystem.DNS_ATTR) ~= nil
+      node.ownDNS = FileSystem.FolderAttr(node.path, FileSystem.DNS_ATTR) == true
+      local isDNS, _, inferredOnly = FileSystem.IsDNSGroup(node.path)
+      node.inferredDNS = isDNS and inferredOnly
+      node.isDNS = isDNS
       node.synced = FileSystem.IsSynced(node.path)
-      node.itemCount = counts[node.path] or 0
+      node.itemCount, node.kind = counts[node.path] or 0, FileSystem.KindOf and FileSystem.KindOf(node.path)
+      node.groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(node.path)
       local list = files[node.path]
       if list then
         -- (a group's own items first, then its subgroups, like Explorer: UAT 1r N6)
@@ -173,14 +199,14 @@ function FileSystem.Tree(withFiles)
   return tree
 end
 
--- Whether TSM has everything the Suite shows for this group (nothing about it waits for Confirm & Reload)
+-- Whether TSM has everything the Suite shows for this group (nothing about it waits for Sync)
 ---@param path string
 ---@return boolean
 function FileSystem.IsSynced(path)
   return not TSM.GroupHasWaiting(path)
 end
 
--- Makes a group inside `parent` ("" or nil = the top level), waiting for Confirm & Reload (backup first). name can
+-- Makes a group inside `parent` ("" or nil = the top level), waiting for Sync (backup first). name can
 -- name several levels ("Food > Fish"). Returns the new path, or nil + why not.
 ---@param name string
 ---@param parent string|nil
@@ -198,11 +224,12 @@ end
 -- Renames a group (everything in it keeps its place in it), waiting like a move. Returns the new path, or nil + why.
 ---@param path string
 ---@param name string the new name
+---@param exact boolean|nil the name is the whole level, number included (the order's numbering, Core/OrderPlan.lua)
 ---@return string|nil path, string|nil why
-function FileSystem.RenameFolder(path, name)
+function FileSystem.RenameFolder(path, name, exact)
   local store = Store()
   if not store then return nil, NOT_LOADED end
-  local newPath, why = TSM.RenameWaitingGroup(path, name)
+  local newPath, why = TSM.RenameWaitingGroup(path, name, exact)
   if not newPath then return nil, why end
   RepathAttrs(store, path, newPath)
   Changed()
@@ -232,7 +259,7 @@ function FileSystem.CheckMoveFolder(path, toParent)
   return TSM.CheckGroupMove(path, toParent)
 end
 
--- Deletes a group and the groups in it, waiting for Confirm & Reload: their items go up to the group above (out of
+-- Deletes a group and the groups in it, waiting for Sync: their items go up to the group above (out of
 -- every group at the top level), the way TSM's Groups page deletes. Its attributes stay saved until then, so a
 -- Cancel brings it back as it was. Returns true, or false + why not.
 ---@param path string
@@ -255,12 +282,14 @@ end
 function FileSystem.FolderAttr(path, name)
   local store = Store()
   local attrs = store and store.attrs[path]
-  return attrs and attrs[name] or nil
+  if attrs then return attrs[name] end
+  return nil
 end
 
--- Sets (or clears, value nil / false) a group's attribute. A Do Not Sell change is also a waiting change (backup
--- first): at Confirm & Reload TSM's operations come off the group and the groups in it, or come back when it's
--- turned off (TSM.SyncGroupOperations). Returns true, or false + why not.
+-- Sets (or clears, value nil / false) a group's attribute. Do Not Sell has three states (ADR 0021): true (on), false
+-- (off, inside a Do Not Sell group) and nil (not set: the group above answers). A Do Not Sell change is also a
+-- waiting change (backup first): at Sync TSM's operations come off the group and the groups in it, or
+-- come back when it's turned off (TSM.SyncGroupOperations). Returns true, or false + why not.
 ---@param path string
 ---@param name string
 ---@param value any
@@ -269,8 +298,8 @@ function FileSystem.SetFolderAttr(path, name, value)
   local store = Store()
   if not store then return false, NOT_LOADED end
   if not FileSystem.Exists(path) then return false, GONE end
-  if value == false then value = nil end
-  if name == FileSystem.DNS_ATTR and (FileSystem.FolderAttr(path, name) ~= nil) ~= (value ~= nil) then
+  if value == false and name ~= FileSystem.DNS_ATTR then value = nil end
+  if name == FileSystem.DNS_ATTR and FileSystem.FolderAttr(path, name) ~= value then
     local _, why = TSM.MarkDNSChanged(path)
     if why then return false, why end
   end
@@ -298,6 +327,77 @@ function FileSystem.InheritedAttr(path, name)
   return nil
 end
 
+-- Whether TSM has no operation on a group below Base Group, at any kind (ADR 0017): the state Do Not Sell leaves a
+-- group in, so RoboTools treats it as DNS = 1 (Do Not Sell inferred from the operations the player applied). Nothing
+-- is written to TSM. Base Group, ungrouped items, and a group TSM doesn't have yet (a new one waiting for the reload)
+-- are never inferred. The answer is kept until something changes (FileSystem.ClearInferred).
+---@param path string|nil
+---@return boolean
+function FileSystem.InferredDNS(path)
+  if type(path) ~= "string" or path == "" then return false end
+  local answer = inferred[path]
+  if answer == nil then
+    answer = TSM.GroupHasOperations(path) == false
+    inferred[path] = answer
+  end
+  return answer
+end
+
+-- Forgets what InferredDNS kept (TSM's operations may have changed)
+function FileSystem.ClearInferred()
+  inferred, dnsAnswers = {}, {}
+end
+
+-- Whether a group has the Do Not Sell setting, its own or from a group above it: the deepest group that answers
+-- wins (ADR 0021), with TSM winning (ADR 0018). Walking up from the group, the first group that sets operations of
+-- its own in TSM ends the walk with "no" (the player applied them there, for it and what's under it; operations
+-- RoboTools gave a group don't count, TSM.IsGivenOperations), the first group with the setting answers: on says yes,
+-- off says no. This is the answer every write into TSM reads (the groups whose operations come off). Returns isSet,
+-- from = the group that has the setting, offFrom = the group whose off ended the walk (it gets operations).
+---@param path string|nil
+---@return boolean isSet, string|nil from, string|nil offFrom
+function FileSystem.DNSSetting(path)
+  if type(path) ~= "string" or path == "" then return false, nil end
+  local answer = dnsAnswers[path]
+  if not answer then
+    answer = { false, nil }
+    local store, walk = Store(), path
+    while walk ~= "" do
+      if TSM.GroupHasOwnOperations(walk) == true and not TSM.IsGivenOperations(walk) then break end
+      local attrs = store and store.attrs[walk]
+      local setting = attrs and attrs[FileSystem.DNS_ATTR]
+      if setting ~= nil then
+        answer = setting and { true, walk } or { false, nil, walk }
+        break
+      end
+      walk = FileSystem.Parent(walk)
+    end
+    dnsAnswers[path] = answer
+  end
+  return answer[1], answer[2], answer[3]
+end
+
+-- Whether a group is Do Not Sell, and why: the setting (FileSystem.DNSSetting), else having no operation at all
+-- (inferred, ADR 0017; nothing is written to TSM for it). A group TSM gave operations of its own, or sits under one
+-- that has them, isn't inferred. Returns isDNS, from = the group that makes it DNS (itself when inferred),
+-- inferredOnly = true when no setting was involved.
+---@param path string|nil
+---@return boolean isDNS, string|nil from, boolean inferredOnly
+function FileSystem.IsDNSGroup(path)
+  local isSet, from, offFrom = FileSystem.DNSSetting(path)
+  if isSet then return true, from, false end
+  if offFrom then return false, nil, false end -- (set off: an answer, never inferred, ADR 0021)
+  if type(path) == "string" and path ~= "" and FileSystem.InferredDNS(path) then
+    local walk = path
+    while walk ~= "" do
+      if TSM.GroupHasOwnOperations(walk) == true then return false, nil, false end
+      walk = FileSystem.Parent(walk)
+    end
+    return true, path, true
+  end
+  return false, nil, false
+end
+
 -- ============================================================================
 -- Files
 -- ============================================================================
@@ -320,6 +420,8 @@ end
 ---@param link string|nil kept for the after-reload message
 ---@return boolean changed, string|nil why
 function FileSystem.Move(itemString, path, link)
+  local refused = path and FileSystem.RefuseItems and FileSystem.RefuseItems(path) -- (a blank shape group: DNSGroup)
+  if refused then return false, refused end
   local changed, why = TSM.AssignGroup(itemString, path, link)
   if why then return false, why end
   if changed then Changed() end
@@ -328,7 +430,8 @@ end
 
 -- Every write into TSM makes its operations match Do Not Sell, group by group: this is the answer it reads
 TSM.SetDNSCheck(function(path)
-  return FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR) ~= nil
+  local isSet, _, offFrom = FileSystem.DNSSetting(path)
+  return isSet, offFrom ~= nil
 end)
 
 -- An item's default Do Not Sell, Blizzard's answer before any group (ADR 0014): true when the game leaves it no
@@ -352,10 +455,8 @@ end
 ---@return boolean isDNS, string|nil from
 function FileSystem.DNSFrom(itemString, isBound)
   if FileSystem.DefaultDNS(itemString, isBound) then return true, FileSystem.DNS_BLIZZARD end
-  local store = Store()
-  if not store or not next(store.attrs) then return false end
-  local _, from = FileSystem.InheritedAttr(FileSystem.FolderOf(itemString), FileSystem.DNS_ATTR)
-  return from ~= nil, from
+  local isDNS, from = FileSystem.IsDNSGroup(FileSystem.FolderOf(itemString))
+  return isDNS, from
 end
 
 -- Whether an item is Do Not Sell (FileSystem.DNSFrom without the why)
@@ -373,7 +474,7 @@ end
 -- Everything the Suite knows about an item, in one record. facts = what only the bag slot knows ({ isBound, inSet,
 -- isQuest, isKey, itemID }), when the caller has a slot; left out, they're false. Returns
 -- { key, itemString, folder, grouped, isDNS, dnsFrom (FileSystem.DNS_BLIZZARD, the group that made it DNS, or nil),
--- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info; hidden, readable), verdict }.
+-- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info; hidden, readable), Suggest }.
 ---@param itemString string
 ---@param facts table|nil
 ---@return table
@@ -384,12 +485,13 @@ function FileSystem.Stat(itemString, facts)
   local record = {
     key = Item.Key(itemString), itemString = itemString, folder = folder, grouped = folder ~= nil,
     isDNS = isDNS, dnsFrom = dnsFrom,
-    isEquipment = Core.EquipmentList.Has(itemString) or facts.inSet and true or false,
+    isEquipment = Core.EquipmentList.Has(itemString) or facts.inSet and true
+      or Core.DNSGroup.ItemRole(itemString) == "equipment" or false,
     isBound = facts.isBound and true or false, inSet = facts.inSet and true or false,
     isQuest = facts.isQuest and true or false, isKey = facts.isKey and true or false,
     info = Item.Info(itemString) or {},
   }
-  record.verdict = Core.Verdict.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
+  record.suggest = Core.Suggest.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
     inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, fresh = facts.fresh })
   return record
 end
@@ -406,7 +508,8 @@ local INFO_NAMES = { name = "name", quality = "quality", itemlevel = "itemLevel"
 FileSystem.INFO_NAMES = INFO_NAMES
 
 -- One value for an item, by name: a record field ("folder", "dns", "equipment", "bound", "quest", "key", ...), one
--- of the game's facts ("quality", "itemlevel", "sellprice", ...), the verdict ("verdict" = its kind), or any TSM
+-- of the game's facts ("quality", "itemlevel", "sellprice", ...), the Suggest ("suggest" = its kind; "verdict" is
+-- its old name), or any TSM
 -- source ("dbmarket", "rtauction": its value, nil when TSM has none). The variable read the Flag Editor builds on.
 ---@param itemString string
 ---@param name string
@@ -415,7 +518,7 @@ FileSystem.INFO_NAMES = INFO_NAMES
 function FileSystem.Get(itemString, name, facts)
   if type(name) ~= "string" or name == "" then return nil end
   local lower = name:lower()
-  if lower == "verdict" then return FileSystem.Stat(itemString, facts).verdict.kind end
+  if lower == "suggest" or lower == "verdict" then return FileSystem.Stat(itemString, facts).suggest.kind end
   if RECORD_NAMES[lower] then return FileSystem.Stat(itemString, facts)[RECORD_NAMES[lower]] end
   if INFO_NAMES[lower] then
     local info = Item.Info(itemString)
@@ -432,8 +535,8 @@ end
 -- (Robot 2026-12-06: one kind of group), gives TSM's top-level DNS group the Do Not Sell attribute once, and moves
 -- every item on the old hand-set DNS list (Core.DoNotSell, ADR 0014) into that group (made, waiting, when TSM has
 -- none) unless it's DNS already; an item TSM has in a DNS group comes off the old list for good. A
--- folder TSM has as a group by now (a Confirm & Reload wrote it) is forgotten, and so is an item already in it;
--- the rest waits again at every login until then (a reload without Confirm & Reload cancels them). Returns how many
+-- folder TSM has as a group by now (a Sync wrote it) is forgotten, and so is an item already in it;
+-- the rest waits again at every login until then (a reload without Sync cancels them). Returns how many
 -- groups and item moves wait because of it.
 -- (Upgrade's DNS part) Each item on the old DNS list: off the list once TSM has it in a DNS group, else a waiting
 -- move into TSM's top-level DNS group. Returns how many changes wait because of it.
@@ -448,7 +551,7 @@ local function UpgradeDNSList(store, dnsGroup)
   end
   for _, key in ipairs(old.Keys()) do
     local saved = TSM.CurrentGroup(key)
-    if saved and FileSystem.InheritedAttr(saved, FileSystem.DNS_ATTR) ~= nil then
+    if saved and FileSystem.InheritedAttr(saved, FileSystem.DNS_ATTR) == true then
       old.Remove(key)
     elseif TSM.AssignGroup(key, dnsGroup) then
       queued = queued + 1

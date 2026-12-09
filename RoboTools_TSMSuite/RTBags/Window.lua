@@ -4,10 +4,10 @@
 -- look). Then the sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items
 -- (every slot, sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. It sizes itself: about 4:3, as wide as Full Inventory's squares want (the fewest blank filler
--- squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or folded now), up to the
--- screen's limit. Its corner grip makes it wider in whole columns and taller or shorter; once dragged, it keeps
--- that size (a right-click on the grip goes back to sizing itself).
+-- sections scroll. It sizes itself: about 3:4 (taller than wide), as wide as Full Inventory's squares want (the
+-- fewest blank filler squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or
+-- folded now), up to the screen's limit. Its corner grip makes it wider in whole columns and taller or shorter;
+-- once dragged, it keeps that size (a right-click on the grip goes back to sizing itself).
 -- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
 -- banker's window. Neither does anything while another bag addon is on.
 
@@ -39,6 +39,7 @@ local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
+local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
@@ -57,11 +58,13 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- A window's width, when nobody dragged one, from AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS, worked out on Full
 -- Inventory alone (its slots between the top and bottom rows; the sections above it never count, they wrap
 -- inside the width and scroll). In order: it fits the screen (no scrolling);
--- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, a little wider than tall; of those, Full
+-- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, taller than wide; of those, Full
 -- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
-local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.2, 1.5, 4 / 3 -- (Robot, UAT 1x: about 4:3)
+-- (Robot 2026-12-09, the v2.0.x alpha testers: about 3:4, taller than wide, not the wide 4:3 of UAT 1x. Small
+-- bags can't get there: RESIZE_MIN_COLUMNS is the narrowest a window goes, for its top row; they come out squarer)
+local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 0.65, 0.85, 3 / 4
 -- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
 -- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
@@ -505,6 +508,52 @@ function View:Look(button, item)
   button.rtMatch = isLit
   button.rtInSet = item ~= nil and item.inSet or false
   ShowMarks(button)
+end
+
+-- RoboTools' own edits waiting (ADR 0024): the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
+-- same two buttons sit in the middle of the bags' bottom row, and go back to the Picker when it opens (Robot after UAT
+-- 1zb r9). Sync's hover has the footer's count list; Cancel shows only while something waits (a repair alone has
+-- nothing to cancel). The note (a missing TSM source) moves left of them.
+function View:CreateSyncNow()
+  local win = self.win
+  local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
+  button:SetText("Sync")
+  button:SetPoint("RIGHT", win.foot, "CENTER", -3, 0)
+  button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
+  -- (its hover like every RT hover, UAT 1zb r10 N10/N11: the title, what it does, then the waiting changes as plain
+  -- lines; the footer line's own "out of sync!" heading stays in the footer)
+  UI.AddTip(button, "Sync", function()
+    local lines = { "Writes your changes into TSM (backed up first), then reloads your UI." }
+    local footer = tostring(Core.Sync.FooterLine() or "")
+    local first = true
+    for line in footer:gmatch("[^\n]+") do
+      if not first then lines[#lines + 1] = (line:gsub("^%s+", "")) end
+      first = false
+    end
+    return table.concat(lines, "\n")
+  end, M)
+  local cancel = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
+  cancel:SetText("Cancel")
+  cancel:SetPoint("LEFT", win.foot, "CENTER", 3, 0)
+  cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
+  UI.AddTip(cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
+  win.syncNow, win.syncCancel = button, cancel
+  local function Refresh()
+    local groupPanel = UI.groupPanel
+    local pickerOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+    local shown = not pickerOpen and Core.Sync.FooterLine() ~= nil
+    button:SetShown(shown)
+    cancel:SetShown(shown and Core.Sync.HasWaiting())
+    win.note:ClearAllPoints()
+    if shown then
+      win.note:SetPoint("RIGHT", button, "LEFT", -8, 0)
+    else
+      win.note:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
+    end
+  end
+  Core.Sync.OnFooterChanged(Refresh)
+  UI.OnGroupPanelChanged(Refresh)
+  Refresh()
 end
 
 -- What the other window files (Layout.lua, Frame.lua, Takeover.lua) share with this one: the view class, the

@@ -181,9 +181,9 @@ local function Write(snapshot, merge, report, profile)
   end
 end
 
--- Group moves still waiting for a reload (RT Group Picker's) would be written around what Apply, Restore and Add
--- item groups write, and the backup would copy moves nobody confirmed: they're cancelled first. The popup says so
--- before anything happens (M.WaitingNote: "" when nothing waits).
+-- Group moves still waiting for a reload (RT Group Picker's) would be written around what Apply and Restore write,
+-- and the backup would copy moves nobody confirmed: they're cancelled first. The popup says so before anything
+-- happens (M.WaitingNote: "" when nothing waits).
 local function CancelWaitingMoves()
   if TSM.WaitingCount() > 0 then TSM.CancelWaiting() end
 end
@@ -218,7 +218,12 @@ function M.Apply(snapshot)
   end
   local report = { what = "applied", label = label, skipped = {} }
   Write(snapshot, true, report, profile)
-  if isPreferred then M.db.global.applied = { date = snapshot.date, at = time and time() or 0 } end
+  if isPreferred then
+    -- (the shape, 1:1 with RT Bags' boxes, goes into the Preferred profile in the same reload: ADR 0022)
+    local shaped, whyNot = Core.DNSGroup.BuildInto(profile or M.Profile())
+    if not shaped then Skip(report, "RoboTools' groups", whyNot) end
+    M.db.global.applied = { date = snapshot.date, at = time and time() or 0 }
+  end
   M.SetAccountProfile(profile or M.Profile()) -- every character on the account moves to this profile, once
   M.db.global.report = report
   return true

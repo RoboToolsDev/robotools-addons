@@ -13,7 +13,7 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 ---@param move table the waiting move ({ to, from, ... })
 ---@return boolean
 function M.IsDNSMove(key, move)
-  return type(move.to) == "string" and FileSystem.InheritedAttr(move.to, FileSystem.DNS_ATTR) ~= nil
+  return type(move.to) == "string" and FileSystem.DNSSetting(move.to)
 end
 
 -- Items whose move into a DNS group is still waiting for the reload: until then TSM still has them in their old
@@ -28,16 +28,19 @@ function M.DNSWaiting()
 end
 
 -- When the auction house opens: one chat line if items on their way into a DNS group aren't there yet. Nothing is
--- blocked (the click rules, and the player decides); the waiting-moves bar is up already.
+-- blocked (the click rules, and the player decides); the bags' footer has Sync when they open.
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
   if count == 0 then return end
-  M:Print(("%d %s item%s %s in %s group yet, TSM could post %s. Confirm & Reload puts %s there."):format(
+  M:Print(("%d %s item%s %s in %s group yet, TSM could post %s. Sync puts %s there."):format(
     count, Core.Config.DNS_NAME, count == 1 and "" or "s", count == 1 and "isn't" or "aren't",
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end
 
--- Start up (from M:OnEnable): the auction house warning
+-- Start up (from M:OnEnable): the auction house warning. (The groups are built at /rts setup or offered in the resync
+-- popup now, ADR 0022: no offer at the auction house.)
 function M.EnableDNS()
-  M:RegisterEvent("AUCTION_HOUSE_SHOW", M.WarnDNSWaiting, "checking for DNS items TSM could still post")
+  M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
+    M.WarnDNSWaiting()
+  end, "checking for DNS items TSM could still post")
 end
