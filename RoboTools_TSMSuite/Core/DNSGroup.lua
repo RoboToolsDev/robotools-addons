@@ -3,10 +3,10 @@
 -- and Keys, numbered from the start so TSM lists them in our order (ADR 0020: 010 - Equipment...). Equipment, Quest and
 -- Keys are kept-item groups: Do Not Sell, so TSM can't post what's in them (ADR 0013), and the kept items in Base
 -- Group move in. The rest are blank shape groups: they never take an item (their boxes fill on their own), and an
--- item put in one in TSM is taken back out at the next resync.
+-- item put in one in TSM is taken back out at the next Sync.
 -- Built at /rts setup (RT Setup's Apply writes it straight into the profile it makes: DNSGroup.BuildInto), or, for a
--- profile that hasn't got it, offered once in the resync popup (DNSGroup.Build: waiting changes, Core.FileSystem:
--- backup first, kept only by Resync and reload). Nothing in here prints. A group's job is a folder attribute
+-- profile that hasn't got it, offered in the Sync footer (ADR 0024 point 7; DNSGroup.Build: waiting changes,
+-- Core.FileSystem: backup first, kept only by Sync). Nothing in here prints. A group's job is a folder attribute
 -- (FileSystem.ROLE_ATTR), so a rename or a drag carries it along ("class:<item class ID>" on a group an earlier
 -- build made counts as the player's own).
 
@@ -38,7 +38,7 @@ local CLASS_PREFIX = "class:"
 local CLASS_QUEST, CLASS_KEY, CLASS_MISC = 12, 13, 15
 
 -- What's been offered and built: { profiles = { [TSM profile] = "waiting" (queued, not written yet) or "built" },
--- declined = { [TSM profile] = true } (the player said Not now to the shape on that profile) }
+-- declined = { [TSM profile] = true } (an older build's "Not now" to the shape; ADR 0024 offers it anyway) }
 local function Section()
   local section = FileSystem.Section("dnsGroup")
   if section and type(section.profiles) ~= "table" then section.profiles = {} end
@@ -55,7 +55,7 @@ function DNSGroup.State()
   return section and section.profiles[TSM.Profile() or ""] or nil
 end
 
--- Whether the player said "Not now" to the shape in the resync popup, on the TSM profile in use (asked once per
+-- Whether an older build saved a "Not now" to the shape, on the TSM profile in use (asked once per
 -- profile)
 ---@return boolean
 function DNSGroup.IsDeclined()
@@ -63,7 +63,7 @@ function DNSGroup.IsDeclined()
   return section ~= nil and section.declined[TSM.Profile() or ""] == true
 end
 
--- The player said "Not now" to the shape on this profile: the popup doesn't offer it again (the Group Picker shows
+-- An older build's "Not now" to the shape on this profile (the Group Picker shows
 -- what's missing as grayed rows, and its footer offers the resync). declined = false takes that back (a resync).
 ---@param declined boolean|nil
 function DNSGroup.Decline(declined)
@@ -71,7 +71,7 @@ function DNSGroup.Decline(declined)
   if section then section.declined[TSM.Profile() or ""] = declined ~= false or nil end
 end
 
--- How many of the shape's groups the resync popup would add on this profile: 0 when it has them all, when the player
+-- How many of the shape's groups Sync would add on this profile: 0 when it has them all, when the player
 -- turned the shape down, or when nothing is loaded yet
 ---@return integer
 function DNSGroup.ShapeOffer()
@@ -347,12 +347,12 @@ function FileSystem.RefuseItems(path)
     Core.Order.PlainName(FileSystem.Name(path)))
 end
 
--- Queues what this profile is missing of the shape (a backup first, then every change waits for Resync and reload),
+-- Queues what this profile is missing of the shape (a backup first, then every change waits for Sync),
 -- numbers it (ADR 0020: in the gaps TSM's numbered groups leave; the player's own unnumbered groups aren't renamed
 -- unless they said yes to that, Core.Sync.NumberingChoice), moves the kept Base Group items into their groups and
 -- takes any item out of a blank shape group. Returns the Candidates counts plus added (groups made) and strays (items
 -- taken out), or nil + why (in plain words) when something couldn't be queued; what was queued before then waits like
--- any change and Cancel moves takes it back.
+-- any change and Cancel takes it back.
 ---@return table|nil counts, string|nil why
 function DNSGroup.Build()
   local section = Section()
@@ -459,7 +459,7 @@ end
 -- At login
 -- ============================================================================
 
--- Groups that were waiting are built once TSM has all of them (the reload was Confirm & Reload), and forgotten
+-- Groups that were waiting are built once TSM has all of them (the reload was Sync), and forgotten
 -- when it was cancelled and a group is missing (so the next auction house visit offers again). Called at login,
 -- after the waiting moves are loaded.
 function DNSGroup.Reconcile()

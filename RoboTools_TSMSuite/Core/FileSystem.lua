@@ -3,31 +3,23 @@
 -- module asks here what an item is and where it sits, so they can't disagree, and later the Flag Editor reads the
 -- same values by name (FileSystem.Get).
 --
--- Groups. One kind (Robot 2026-12-06, UAT 1q): the Suite's groups ARE TSM's groups. Every change (a new group, a
--- rename, a move, a delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Confirm & Reload,
--- through the Core groups service (Core/TSM/Moves.lua: one batch, backup first, Cancel). There are no RoboTools-only
--- folders any more; the ones an earlier build saved become waiting new groups (FileSystem.Upgrade).
--- Files. An item is in at most one group (TSM's own rule); moving it replaces its group.
--- Attributes. A group's attribute covers every file and group under it until a group further down says otherwise:
--- the deepest group that answers wins (ADR 0021). Do Not Sell (`dns`) on a group makes everything under it DNS (the
--- Suggest keeps it); off on a subgroup inside one sells again. Our groups and TSM's are 1:1, so every Confirm &
--- Reload makes TSM's operations match: a DNS group and the ones in it have none (TSM does nothing with their
--- items), a group that stops being DNS gets back what it had (ADR 0013), and one set off inside a DNS group gets
--- operations of its own.
--- Do Not Sell on an item (ADR 0014, Robot 2026-12-06): Blizzard first. An item Blizzard leaves no way out for (it
--- can't be sold and can't be moved: soulbound, no vendor price) is always DNS (FileSystem.DefaultDNS); any other
--- item is DNS only when its group is. There's no DNS set by hand on an item: the old DNS list (Core.DoNotSell) is
--- read only by FileSystem.Upgrade, which moves its items into TSM's DNS group. The hand-set file attribute is the
--- Equipment list (Core.EquipmentList); the game's own facts about an item (Core.Item.Info) are its Blizzard layer.
+-- Groups. The Suite's groups ARE TSM's groups (TSM is the disk, our windows are views, ADR 0024). Every change made
+-- here (a new group, rename, move, delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Sync
+-- (Core/TSM/Moves.lua: one batch, backup first, Cancel). An earlier build's folders become waiting new groups.
+-- Files. An item is in at most one group (TSM's own rule). Attributes: a group's covers every file and group under it
+-- until a deeper group answers (ADR 0021). Do Not Sell (`dns`) on a group makes everything under it DNS; off on a
+-- subgroup inside one sells again. Every Sync makes TSM's operations match: a DNS group and the ones in it have none,
+-- one that stops being DNS gets back what it had (ADR 0013), one set off inside a DNS group gets its own.
+-- Do Not Sell on an item (ADR 0014): Blizzard first. One soulbound with no vendor price is always DNS (DefaultDNS);
+-- any other is DNS only when its group is. The old DNS list (Core.DoNotSell) is read only by Upgrade. The hand-set
+-- file attribute is the Equipment list; the game's own facts (Core.Item.Info) are an item's Blizzard layer.
 --
 -- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
 --   attrs   = { [group path] = { dns = true } }  group attributes, under the path as shown (a waiting rename takes
 --             them along at once; a Cancel brings them back, TSM.OnWaitingCancelled). dns = false is "off" inside
 --             a Do Not Sell group (ADR 0021; a new value, no schema bump: a downgrade to 2.0.0 reads it as on,
 --             which only keeps items)
---   folders = { [path] = true }, files = { [item key] = path }  an earlier build's RoboTools-only folders, read only
---             by FileSystem.Upgrade until TSM has them as groups
---   dnsGroupMarked = true once TSM's top-level DNS group got the dns attribute (FileSystem.Upgrade, once)
+--   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade; dnsGroupMarked: Upgrade ran once
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -117,6 +109,14 @@ local function RepathAttrs(store, from, to)
   store.attrs = attrs
 end
 
+-- A group renamed in TSM keeps its attributes, and the groups in it theirs (ADR 0024 point 6, Core.Sync matched it)
+---@param from string
+---@param to string
+function FileSystem.CarryAttrs(from, to)
+  local store = Store()
+  if store and type(from) == "string" and type(to) == "string" and from ~= to then RepathAttrs(store, from, to) end
+end
+FileSystem.Refresh = function() Changed() end -- (TSM's groups changed under us, ADR 0024 point 1: the views redraw)
 -- A Cancel took waiting renames and moves back: their groups' attributes go back with them
 TSM.OnWaitingCancelled(function(unmove)
   local store = Store()
@@ -147,7 +147,7 @@ end
 
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes, a-z at every level,
 -- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
--- it waits for Confirm & Reload) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
+-- it waits for Sync) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
@@ -199,14 +199,14 @@ function FileSystem.Tree(withFiles)
   return tree
 end
 
--- Whether TSM has everything the Suite shows for this group (nothing about it waits for Confirm & Reload)
+-- Whether TSM has everything the Suite shows for this group (nothing about it waits for Sync)
 ---@param path string
 ---@return boolean
 function FileSystem.IsSynced(path)
   return not TSM.GroupHasWaiting(path)
 end
 
--- Makes a group inside `parent` ("" or nil = the top level), waiting for Confirm & Reload (backup first). name can
+-- Makes a group inside `parent` ("" or nil = the top level), waiting for Sync (backup first). name can
 -- name several levels ("Food > Fish"). Returns the new path, or nil + why not.
 ---@param name string
 ---@param parent string|nil
@@ -259,7 +259,7 @@ function FileSystem.CheckMoveFolder(path, toParent)
   return TSM.CheckGroupMove(path, toParent)
 end
 
--- Deletes a group and the groups in it, waiting for Confirm & Reload: their items go up to the group above (out of
+-- Deletes a group and the groups in it, waiting for Sync: their items go up to the group above (out of
 -- every group at the top level), the way TSM's Groups page deletes. Its attributes stay saved until then, so a
 -- Cancel brings it back as it was. Returns true, or false + why not.
 ---@param path string
@@ -288,7 +288,7 @@ end
 
 -- Sets (or clears, value nil / false) a group's attribute. Do Not Sell has three states (ADR 0021): true (on), false
 -- (off, inside a Do Not Sell group) and nil (not set: the group above answers). A Do Not Sell change is also a
--- waiting change (backup first): at Confirm & Reload TSM's operations come off the group and the groups in it, or
+-- waiting change (backup first): at Sync TSM's operations come off the group and the groups in it, or
 -- come back when it's turned off (TSM.SyncGroupOperations). Returns true, or false + why not.
 ---@param path string
 ---@param name string
@@ -535,8 +535,8 @@ end
 -- (Robot 2026-12-06: one kind of group), gives TSM's top-level DNS group the Do Not Sell attribute once, and moves
 -- every item on the old hand-set DNS list (Core.DoNotSell, ADR 0014) into that group (made, waiting, when TSM has
 -- none) unless it's DNS already; an item TSM has in a DNS group comes off the old list for good. A
--- folder TSM has as a group by now (a Confirm & Reload wrote it) is forgotten, and so is an item already in it;
--- the rest waits again at every login until then (a reload without Confirm & Reload cancels them). Returns how many
+-- folder TSM has as a group by now (a Sync wrote it) is forgotten, and so is an item already in it;
+-- the rest waits again at every login until then (a reload without Sync cancels them). Returns how many
 -- groups and item moves wait because of it.
 -- (Upgrade's DNS part) Each item on the old DNS list: off the list once TSM has it in a DNS group, else a waiting
 -- move into TSM's top-level DNS group. Returns how many changes wait because of it.

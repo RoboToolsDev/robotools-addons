@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: the waiting group moves, the one path every change to TSM's groups goes through
 -- (RT Group Picker asks, RT Setup asks; nothing else writes into TSM's groups). TSM_API can read groups but not
 -- change them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads
--- it when it loads, so the change waits for Confirm & Reload (a reload or logout without it cancels the changes,
+-- it when it loads, so the change waits for Sync (a reload or logout without it cancels the changes,
 -- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's overlay).
 --
 -- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
@@ -57,7 +57,7 @@ function TSM.SetBackupMaker(fn)
   backupMaker = fn
 end
 
--- Backs up the player's TSM setup now, with the same maker (Cancel and Undo, ADR 0023): true, or false + why not
+-- Backs up the player's TSM setup now, with the same maker: true, or false + why not
 ---@return boolean made, string|nil why
 function TSM.BackUp()
   if not backupMaker then return false, "RoboTools can't back up your TSM setup right now." end
@@ -320,7 +320,7 @@ local function OpenBatch()
   if not profile then return nil, "TSM didn't say which profile is active. Nothing was changed." end
   if WaitingTotal(store) > 0 then
     if store.profile and store.profile ~= profile then
-      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Resync and reload or Cancel moves "
+      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Sync or Cancel "
         .. "first. Nothing was changed."):format(WaitingTotal(store), store.profile)
     end
     store.profile = store.profile or profile

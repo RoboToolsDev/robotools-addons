@@ -39,7 +39,7 @@ local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
-local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync Now (while the Group Picker is shut and TSM is out of sync)
+local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
@@ -508,19 +508,20 @@ function View:Look(button, item)
   ShowMarks(button)
 end
 
--- Out of sync after a "Not now" (ADR 0018): the Group Picker's footer has "Sync Now"; while the Picker is shut, the
--- same button sits in the middle of the bags' bottom row, and goes back to the Picker when it opens (Robot after UAT
--- 1zb r9). Its hover has the popup's title and count list. The note (a missing TSM source) moves left of it.
+-- RoboTools' own edits waiting (ADR 0024): the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
+-- same two buttons sit in the middle of the bags' bottom row, and go back to the Picker when it opens (Robot after UAT
+-- 1zb r9). Sync's hover has the footer's count list; Cancel shows only while something waits (a repair alone has
+-- nothing to cancel). The note (a missing TSM source) moves left of them.
 function View:CreateSyncNow()
   local win = self.win
   local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
-  button:SetText("Sync Now")
-  button:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
-  button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function() Core.Sync.Resync() end))
+  button:SetText("Sync")
+  button:SetPoint("RIGHT", win.foot, "CENTER", -3, 0)
+  button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
   -- (its hover like every RT hover, UAT 1zb r10 N10/N11: the title, what it does, then the waiting changes as plain
-  -- lines; the footer line's own "out of sync!" heading and indent stay in the footer)
-  UI.AddTip(button, "Sync Now", function()
-    local lines = { "Makes TSM and RoboTools match again, then reloads your UI." }
+  -- lines; the footer line's own "out of sync!" heading stays in the footer)
+  UI.AddTip(button, "Sync", function()
+    local lines = { "Writes your changes into TSM (backed up first), then reloads your UI." }
     local footer = tostring(Core.Sync.FooterLine() or "")
     local first = true
     for line in footer:gmatch("[^\n]+") do
@@ -529,12 +530,18 @@ function View:CreateSyncNow()
     end
     return table.concat(lines, "\n")
   end, M)
-  win.syncNow = button
+  local cancel = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
+  cancel:SetText("Cancel")
+  cancel:SetPoint("LEFT", win.foot, "CENTER", 3, 0)
+  cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
+  UI.AddTip(cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
+  win.syncNow, win.syncCancel = button, cancel
   local function Refresh()
     local groupPanel = UI.groupPanel
     local pickerOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
     local shown = not pickerOpen and Core.Sync.FooterLine() ~= nil
     button:SetShown(shown)
+    cancel:SetShown(shown and Core.Sync.HasWaiting())
     win.note:ClearAllPoints()
     if shown then
       win.note:SetPoint("RIGHT", button, "LEFT", -8, 0)
