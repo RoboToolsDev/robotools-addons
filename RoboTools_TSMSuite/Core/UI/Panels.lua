@@ -451,8 +451,10 @@ function UI.BringToFront(win)
   end
 end
 
--- After a shared look setting changed (opacity): re-apply it to every side panel
+-- After a shared look setting changed (opacity): re-apply it to every window box (the bags, the settings window...)
+-- and every side panel, open or not, so it shows live
 function UI.RelayoutPanels()
+  Theme.ApplyBoxes()
   for _, panel in ipairs(sidePanels) do panel:Layout() end
 end
 
