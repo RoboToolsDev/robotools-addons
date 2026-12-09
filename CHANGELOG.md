@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- RT Bags and your bank now open taller than wide, about 3:4, instead of the wide shape (thanks to everyone on the alpha). Very full bags still go wider so nothing has to scroll, and a size you dragged them to is left alone. Right-click the corner grip to go back to the new shape.
+- RT Mail: the "What they get" list showed only part of your groups, with no way to scroll to the rest. Dropdown lists now always show in full on the settings pages (and scroll when there's no room under them). The gray hint under the character list isn't cut off anymore either.
 - RT Mail: the character list always has the character you're on, and says under it that only characters you've logged into first show there (or type the name). Brand-new players no longer get an empty list.
 - Window background (Suite page) now changes your open bags and every other RoboTools window right away, no more closing and opening them.
 - Sync and Cancel stay with your bags: they show in the Group Picker's footer, or your bags' bottom row with the Picker shut. Closing the bags no longer leaves a Sync box in the middle of your screen. What's waiting shows again the next time you open them.

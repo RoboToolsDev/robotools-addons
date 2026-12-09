@@ -39,6 +39,7 @@ Core\UI.lua
 Core\UI\DevTooltip.lua
 Core\UI\Grips.lua
 Core\UI\Controls.lua
+Core\UI\Dropdown.lua
 Core\UI\Menu.lua
 Core\UI\Buttons.lua
 Core\UI\Panels.lua
