@@ -5,7 +5,8 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
-local AddWaitingControls, WaitingText, RefreshBar = Parts.AddWaitingControls, Parts.WaitingText, Parts.RefreshBar
+local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
+local RefreshWaiting = Parts.RefreshWaiting
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
 local BAR_HEIGHT, OPEN_LEVELS = Parts.barHeight, Parts.openLevels
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
@@ -457,7 +458,7 @@ local function CreatePanel()
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
   panel.foot:SetHeight(BAR_HEIGHT)
   panel.foot:Hide()
-  AddWaitingControls(panel.foot, nil)
+  AddWaitingControls(panel.foot)
   -- (every change to what's waiting: the foot, and the tree's sync marks and items; opening = the sidebar opens its
   -- tree itself right after)
   function panel.RefreshFoot(count, opening)
@@ -489,7 +490,7 @@ function M.PanelChanged()
   elseif panel then
     panel:Dock(nil)
   end
-  RefreshBar() -- (the waiting moves change places with it)
+  RefreshWaiting() -- (the waiting moves change places with it)
   UI.GroupPanelChanged() -- (and the footer: shut, the bags show its Sync and Cancel)
 end
 
@@ -556,7 +557,6 @@ end
 -- ============================================================================
 
 function M.EnableUI()
-  Parts.CreateBar()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
   -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,

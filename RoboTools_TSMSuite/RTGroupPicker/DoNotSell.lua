@@ -28,7 +28,7 @@ function M.DNSWaiting()
 end
 
 -- When the auction house opens: one chat line if items on their way into a DNS group aren't there yet. Nothing is
--- blocked (the click rules, and the player decides); the waiting-moves bar is up already.
+-- blocked (the click rules, and the player decides); the bags' footer has Sync when they open.
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
   if count == 0 then return end
