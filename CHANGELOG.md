@@ -4,41 +4,40 @@
 
 **RoboTools TSM Suite 2.1**
 
-2.1 is all about keeping RoboTools and TSM on the same page. Your groups sync way better now and look the same everywhere: your bags, the Group Picker and RT Mail. We also tightened up the Suggest logic, so you can trust what it tells you. We're always iterating, so keep the feedback coming.
+2.1.0 includes logic changes that keep RT and TSM in sync much better, UX Improvements across all modules (straight from /rts setup), and players should find that items with our auction suggestion are no longer blocked when posting from TSM's auction house.
 
 **Suite**
-- The new Sync and Cancel buttons at the bottom of the Group Picker and your bags let you see when TSM and RT are out of sync, and prep a reload or a cancel instantly.
+- Sync and Cancel buttons at the bottom of the Group Picker and your bags let you see when TSM and RT are out of sync, and prep a reload or a cancel instantly.
 - Changes you make in TSM now show up in RoboTools right away, so you're never looking at an old list.
-- The new /rts sync command lets you sync straight from chat.
-- /rts setup is now one screen and one reload, and builds your RoboTools groups in TSM for you.
-- RoboTools now tells you at login if the TSM Desktop App is missing, since that's where your auction prices come from.
-- The Flag Editor is hidden for now. It'll be back when it's ready.
+- /rts sync command is now available, if for some reason the buttons disappear in the RoboTools UI.
+- /rts setup improvements: using our preferred settings is recommended! Feel free to cancel the setup any time and choose your own.
+- RT now tells you at login if the TSM Desktop App is missing, since that's where your auction prices come from.
+- Removed the flag editor from player's view. It wasn't supposed to be there yet :)
 
 **RT Bags**
-- Your bags and bank now open taller than wide, so they don't take over your screen.
+- Your bags and bank now open taller than wide.
 - Your bags now list your groups in the same order as the Group Picker, so everything's where you expect it.
-- The Sections list in Settings (/rts opt) now matches the Group Picker and can hide Full Inventory, so your bags only show what you care about.
-- Junk is now hidden by default, so grey items stay out of your way.
+- The settings panel for RT Suite should now sync live with any open module. ex: opening the bags and adjusting the window opacity in /rts opt will now happen in real time, instead of the next time you open the module.
+- Junk is now hidden by default, you can turn it back on in /rts opt or the Group Picker.
 
 **RT Tooltip**
-- The Suggest line now tells you why an item is kept: DNS > Equipment, DNS > Quest or DNS > Keys. No more wondering why it won't sell.
-- Grey items now always say Vendor, so there's no guessing on junk.
-- Essences, herbs and ore now say Post Auction or Vendor instead of Disenchant, so you're not trying to DE stuff you can't.
+- The Suggest line now tells you why an item is kept: DNS > Equipment, DNS > Quest or DNS > Keys.
+- Essences, herbs and ore now say Post Auction or Vendor instead of Disenchant.
 
 **RT Group Picker**
-- Search now sits on top and every group starts folded, so finding a group is quicker.
-- Items now only show under a group while their move is waiting on Sync, so you can double-check before you save.
+- Search now sits on top and every group starts folded
+- Items now only show under a group while their move is waiting on Sync. The item(s) will retain their dragged position until you press Sync to reconcile with TSM.
 - You can now right-click a subgroup inside a Do Not Sell group and set it back to selling, so you can sell part of a kept group.
 - The Group Picker now won't put gear you can't wear in Equipment, or non-keys in Keys, so those groups stay clean.
 
 **RT Mat Link**
-- Shift-click a line in TSM's crafting queue and its mats now drop right into your chat box, so sharing a shopping list is one click.
+- This function now works directly in the TSM Crafting UI. Shift-click a line in TSM's crafting queue to post total mats for the queued item, or Shift-click a line in the recipe list to post only for a single craft.
 
 **Bug Fixes**
 - **Suite:** Sync now builds any missing RoboTools groups, so grayed-out groups after a 2.0 setup work again.
-- **RT Mail:** The group selection dropdown in Settings (/rts opt) now shows synced RT and TSM Groups, so you can mail any group to an alt.
-- **RT Mail:** The character list in Settings now always has the character you're on, so it's never empty on a new account.
-- **RT Group Picker:** The Sync button doesn't get blocked by the game anymore, so your changes always save.
+- **RT Mail:** The group selection dropdown in Settings (/rts opt) now shows synced RT and TSM Groups. You can now send mail to a character by selecting the group in /rts opt > RT Mail.
+- **RT Mail:** The character list in Settings now always has the character you're on, and will populate with available alt characters as you log into them at least once (or you have an existing TSM profile).
+- **RT Group Picker:** The Sync button doesn't get blocked by the game anymore and /rts sync can be run any time to go back to the last saved sync between RT and TSM.
 
 ## 2026-12-07
 
