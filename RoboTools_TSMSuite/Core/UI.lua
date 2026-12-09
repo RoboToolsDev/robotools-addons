@@ -259,7 +259,7 @@ local function ApplyBox(frame, box)
     rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
     rounded.inner:SetShown(true)
   else
-    rounded.outer:SetColor(r, g, b, box.alpha)
+    rounded.outer:SetColor(r, g, b, box.followsOpacity and UI.Opacity() or box.alpha)
     rounded.inner:SetShown(false)
   end
 end
@@ -294,6 +294,8 @@ end
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
+  -- (it follows the setting live: a change redraws every window box, open or not, alpha call T25 N6)
+  if Theme.boxes[frame] then Theme.boxes[frame].followsOpacity = true end
 end
 
 -- Squares a box's corners where another box is docked right against it (a flush side panel), on top of the

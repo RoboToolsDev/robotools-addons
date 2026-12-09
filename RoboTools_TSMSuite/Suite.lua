@@ -472,7 +472,7 @@ local function CreateOptions()
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "How see-through the mailbox and crafting windows are.", "global.opacity")
+    UI.RelayoutPanels, "How see-through your bags, the mailbox and crafting windows are.", "global.opacity")
   anchor = page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
     SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
