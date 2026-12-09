@@ -162,6 +162,7 @@ end
 
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
 -- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
+-- layout = the label and status look; layout.pickHint = a gray line under the pick arrow's choices (Options.PickArrow).
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): string
@@ -170,7 +171,7 @@ end
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout { labelWidth: number|nil, statusBelow: boolean|nil, hideLabel: boolean|nil }|nil label and status look
+---@param layout { labelWidth: number|nil, statusBelow: boolean|nil, hideLabel: boolean|nil, pickHint: string|nil }|nil
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -200,12 +201,13 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     local arrow = PickArrow(box, choices, function(choice)
       box:SetText(choice)
       row.Commit()
-    end, page.M)
+    end, page.M, layout and layout.pickHint)
     pickArrow = arrow
     box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
     if tip then Options.AddTip(arrow, label, tip, page.M) end
     refreshPickArrow = function()
-      arrow:SetShown(#(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
+      arrow:SetShown(layout and layout.pickHint ~= nil
+        or #(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
     end
   end
 

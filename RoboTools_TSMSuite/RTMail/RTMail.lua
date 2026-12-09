@@ -288,18 +288,26 @@ function M.TSMLoaded()
   return Core.TSM.DB() ~= nil
 end
 
--- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list)
+-- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list), and always the one you're
+-- on: the game says who that is, even before TSM has saved anything for it (a brand-new player, alpha call T25 N9)
 function M.OwnCharacters()
-  return Core.TSM.CharacterNames(Core.RealmFaction())
+  local names = Core.TSM.CharacterNames(Core.RealmFaction())
+  local current = Core.PlayerFullName()
+  for _, name in ipairs(names) do
+    if name:lower() == current:lower() then return names end
+  end
+  names[#names + 1] = current
+  return Core.SortNames(names)
 end
 
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
 -- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
 function M.IsOwnCharacter(name)
+  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "") -- (a "Name-Realm" typed in counts as Name)
+  if character:lower() == Core.PlayerFullName():lower() then return true end -- (the one you're on is yours)
   local myCharacters = Core.TSM.Characters(Core.RealmFaction())
   if not myCharacters then return nil end
-  local character = strtrim(name or ""):match("^[^%-]+") or "" -- (a "Name-Realm" typed in counts as Name)
-  return myCharacters[strtrim(character):lower()] ~= nil
+  return myCharacters[character:lower()] ~= nil
 end
 
 -- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking
