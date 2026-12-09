@@ -1,6 +1,6 @@
 -- RoboToolsCore, back end: the waiting group moves, second part (Core/TSM/Moves.lua is the first: the batch, its
 -- reads and the changes). This part writes the batch into TSM, takes it back (Cancel, and the reload or logout that
--- came without Confirm & Reload) and picks up at login what the last session left. Nothing in here prints: a call
+-- came without Sync) and picks up at login what the last session left. Nothing in here prints: a call
 -- that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -177,7 +177,7 @@ function TSM.StartMoves()
   return toVerify ~= nil or cancelledLast > 0 -- (either one has a line to say after login)
 end
 
--- The reload or logout is under way and Confirm & Reload wasn't clicked: every waiting change is cancelled (keep =
+-- The reload or logout is under way and Sync wasn't clicked: every waiting change is cancelled (keep =
 -- TSM.CancelWaiting's, the DNS mirror stays) and the count is saved for the next login's one line. Call it from
 -- PLAYER_LOGOUT, before the changes are written. Returns how many changes were cancelled.
 ---@param keep fun(key: string, move: table): boolean|nil

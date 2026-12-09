@@ -11,20 +11,21 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 
 -- ============================================================================
--- Waiting moves: a count and two buttons while moves are waiting. Confirm & Reload = /reload so TSM picks them
--- up; Cancel moves = undo them all. They show in one of two places, never both: the foot of the sidebar while
--- that's open beside your bags, else a small bar in the middle of the screen (so a reload is never forgotten
--- once the bags are closed). The bar can be dragged aside; it's in the middle again the next time it shows.
+-- Waiting changes (ADR 0024): the footer's title, a count per kind and two buttons while RoboTools' own edits wait
+-- (or one of its groups needs repairing). Sync = write them into TSM and reload; Cancel = throw them away. They show
+-- in one place: the foot of the sidebar while that's open beside your bags, RT Bags' bottom row while it's shut, and
+-- with the bags closed (a kept Do Not Sell move) a small bar in the middle of the screen. The bar can be dragged
+-- aside; it's in the middle again the next time it shows.
 -- ============================================================================
 
 local bar
 -- What this file shares with Sidebar.lua, as fields of the module: M.panel (the sidebar beside the bags, a
 -- UI.SidePanel), M.dockTarget (the window it docks on), M.RefreshOpenPanel() (shows the sidebar's groups and item again
 -- when it's open), and the flag below
-M.isReloading = false -- Confirm & Reload was clicked: whatever closes on the way must keep the waiting moves
+M.isReloading = false -- Sync was clicked: whatever closes on the way must keep the waiting moves
 local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
 local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
--- The pulse around Confirm & Reload: how far it reaches past the button, how faint and how bright it gets, and
+-- The pulse around Sync: how far it reaches past the button, how faint and how bright it gets, and
 -- how long one fade takes
 local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
 
@@ -35,32 +36,34 @@ local function WaitingText(count)
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
--- The label and the two buttons, in a bar-sized frame (the bar itself, and the sidebar's foot). pulseWhole =
--- the pulse goes around the whole frame (the bar), not just Confirm & Reload.
-local function AddWaitingControls(frame, reloadFrame, pulseWhole)
+-- What the footer says (ADR 0024: Core.Sync.FooterLine, the title and a count per kind), else the plain count
+local function FootText(count)
+  return Core.Sync.FooterLine() or WaitingText(count)
+end
+
+-- The label and the two buttons, Sync and Cancel (ADR 0024 point 3), in a bar-sized frame (the bar itself, and the
+-- sidebar's foot). pulseWhole = the pulse goes around the whole frame (the bar), not just Sync.
+local function AddWaitingControls(frame, _, pulseWhole)
   frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
+  frame.label:SetWidth(BAR_WIDTH - 2 * BAR_EDGE)
+  frame.label:SetJustifyH("LEFT")
   local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
   frame.confirm = UI.Button(frame, buttonWidth)
-  frame.confirm:SetText("Resync and reload")
+  frame.confirm:SetText("Sync")
   frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
-  -- (reloadFrame = the bar: one of our own frames the reload may hide on its way; the sidebar's foot gives none)
-  frame.confirm:SetScript("OnClick", Core.Guard(M, "reloading for TSM", function()
-    M.isReloading = true
-    UI.Reload(reloadFrame)
-  end))
+  frame.confirm:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
   frame.cancel = UI.Button(frame, buttonWidth)
-  frame.cancel:SetText("Cancel moves")
+  frame.cancel:SetText("Cancel")
   frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
-  frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting group moves", function()
-    M.CancelPending()
+  frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function()
+    Core.Sync.Cancel()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
   end))
-  UI.AddTip(frame.confirm, "Resync and reload", "Reloads your UI so TSM picks up the moves. Until then TSM still "
-    .. "uses the old groups (mailing, posting); reload before renaming or deleting groups in /tsm.", M)
-  UI.AddTip(frame.cancel, "Cancel moves", "Puts every waiting item back in the group it was in. No reload needed: "
-    .. "TSM never loaded them.", M)
-  -- A slow gold pulse while it shows, so a waiting reload isn't missed: around Confirm & Reload in the sidebar's
+  UI.AddTip(frame.confirm, "Sync", "Writes your changes into TSM (backed up first), then reloads your UI. The only " ..
+    "time RoboTools changes TSM.", M)
+  UI.AddTip(frame.cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
+  -- A slow gold pulse while it shows, so a waiting reload isn't missed: around Sync in the sidebar's
   -- foot; around the whole bar mid-screen (a rounded ring just behind it, so its edge glows). It only runs while
   -- the frame is shown.
   local glow
@@ -112,13 +115,24 @@ local function OpensOnLeft()
   return left == nil or left >= SIZE.panel -- (the sidebar's width)
 end
 
+-- A footer frame fitted to its text (the title and a line per kind): the label, then the buttons under it. Shows the
+-- Cancel button only while something waits (a repair alone has nothing to cancel, ADR 0024 point 7).
+local function FitFoot(frame, count)
+  frame.label:SetText(FootText(count))
+  local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
+  frame:SetHeight(math.max(BAR_HEIGHT, labelHeight + BAR_HEIGHT - 14))
+  frame.cancel:SetShown(count > 0)
+  return frame:GetHeight()
+end
+
 local function RefreshBar()
   local count = M.WaitingCount()
   if M.panel then M.panel.RefreshFoot(count) end
   if not bar then return end
-  bar.label:SetText(WaitingText(count))
+  FitFoot(bar, count)
   if PanelIsOpen() then M.quietUpgrade = nil end -- (the player has seen the Groups window: the bar may come up)
-  local shouldShow = count > 0 and not PanelIsOpen() and not M.quietUpgrade
+  -- (only with the bags shut, a kept Do Not Sell move: with them open, the Picker's footer or the bags' bottom row)
+  local shouldShow = count > 0 and M.dockTarget == nil and not M.quietUpgrade
   if shouldShow and not bar:IsShown() then -- (in the middle of the screen each time it comes up)
     bar:ClearAllPoints()
     bar:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
@@ -348,7 +362,7 @@ end
 
 -- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {
-  AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshBar = RefreshBar,
+  AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshBar = RefreshBar, FitFoot = FitFoot,
   PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft, MouseFocus = MouseFocus, CreateBar = CreateBar,
   barHeight = BAR_HEIGHT, openLevels = OPEN_LEVELS,
 }

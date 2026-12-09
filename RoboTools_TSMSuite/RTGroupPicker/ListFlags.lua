@@ -36,7 +36,7 @@ function M.AddToEquipment(itemString, link)
   local treePath = Core.DNSGroup.PathOf("equipment")
   if treePath then
     if not M.Assign(itemString, treePath, link) then return false end
-    M:Print(("%s is %s now: it moves into %s (Resync and reload writes it into TSM), and RoboTools keeps it."):format(
+    M:Print(("%s is %s now: it moves into %s (Sync writes it into TSM), and RoboTools keeps it."):format(
       name, Config.EQUIPMENT_NAME, M.FormatPath(treePath)))
     return true
   end

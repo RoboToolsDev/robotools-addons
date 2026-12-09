@@ -172,7 +172,7 @@ function Release(popup)
   for _, window in ipairs(windows) do UI.HideDim(window) end
 end
 
--- The windows a popup darkens: every shown one of a list (the sync popup locks RT Bags and the Group Picker
+-- The windows a popup darkens: every shown one of a list (a popup can lock RT Bags and the Group Picker
 -- together), else the one it belongs to (UI.PopupOwner)
 local function WindowsToDim(window)
   local shown = IsWindowList(window) and ShownWindows(window) or {}

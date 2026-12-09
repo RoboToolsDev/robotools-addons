@@ -108,7 +108,7 @@ function UI.AddGroupTreeRows(tree, opts, headerHeight)
     PlaceColumns(header, header.count, header.sync, header.kind)
     UI.AddTip(header, "Your groups", "Group Type: what the group is for. Point at its icon for the name, and " ..
       "whether it's Do Not Sell. Items: the items in the group itself (not its subgroups). The circle arrow is " ..
-      "green while TSM has the group as shown, gray while a change waits for Resync and reload.", module)
+      "green while TSM has the group as shown, gray while a change waits for Sync.", module)
     tree.header = header
   end
 

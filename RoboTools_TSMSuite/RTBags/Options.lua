@@ -174,8 +174,8 @@ function M.CreateOptions()
   anchor = page:Header(anchor, "Sections")
   page:TipOver(anchor, "Sections", "Everything your bags show, in their order. Tick a row to show it in your bags. " ..
     "Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM too (a " ..
-    "number in front of its name there) and waits for Resync and reload, like any group move. A gray row has no " ..
-    "TSM group yet: Resync and reload makes it.")
+    "number in front of its name there) and waits for Sync, like any group move. A gray row has no " ..
+    "TSM group yet: Sync makes it.")
   local reading = false -- (the page itself is reading the groups: it needs no second reload for them)
   local opened = false -- (the first load opens the tree with its groups shut; the next ones keep what's open)
   local tree
@@ -199,7 +199,7 @@ function M.CreateOptions()
     opened = true
     reading = false
   end)
-  -- (a group moved, waiting for Resync and reload: the rows follow the waiting order now, like the bags and the Group
+  -- (a group moved, waiting for Sync: the rows follow the waiting order now, like the bags and the Group
   -- Picker, not after the reload; UAT 1zb r8 step 8d)
   function M.GroupsMoved()
     if reading or not (page.panel and page.panel:IsVisible()) then return end

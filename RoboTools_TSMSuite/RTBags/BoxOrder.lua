@@ -115,7 +115,7 @@ function M.PageBoxes()
 end
 
 -- Moves a box on the RT Bags page next to another (below = right after it). A TSM group's box moves the group in TSM
--- too (its number, Core.Order.Move: waiting for Resync and reload, like any group move); the order the page shows is
+-- too (its number, Core.Order.Move: waiting for Sync, like any group move); the order the page shows is
 -- saved, so the boxes that aren't groups stay where they were dropped. Says why in chat when it can't. Returns whether
 -- anything changed.
 ---@param key string
@@ -172,7 +172,7 @@ end
 
 -- Moves a group next to one beside it (same parent; below = right after it), as the RT Bags page's tree drags it: a
 -- top-level group is its box (M.PlaceBox, so the boxes that are no group stay where they were), a subgroup moves
--- among its neighbors in TSM (its number, Core.Order.Move). Either waits for Resync and reload like any group move.
+-- among its neighbors in TSM (its number, Core.Order.Move). Either waits for Sync like any group move.
 -- Says why in chat when it can't. Returns whether anything changed.
 ---@param path string
 ---@param beside string

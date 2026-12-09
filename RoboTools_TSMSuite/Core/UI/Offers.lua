@@ -39,7 +39,7 @@ function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
 end
 -- Whoever offers the sidebar calls UI.GroupPanelChanged() each time it opens or shuts; a window that shows something
--- in its place while it's shut (the bags' Sync Now) hears it with UI.OnGroupPanelChanged(fn)
+-- in its place while it's shut (the bags' Sync and Cancel) hears it with UI.OnGroupPanelChanged(fn)
 local groupPanelListeners = {}
 ---@param fn fun()
 function UI.OnGroupPanelChanged(fn)

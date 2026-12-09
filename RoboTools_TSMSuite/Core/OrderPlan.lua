@@ -1,6 +1,6 @@
 -- RoboToolsCore, back end: numbering TSM's groups (ADR 0020). `Order.Plan` works out which groups would be renamed to
 -- carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
--- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Confirm & Reload).
+-- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Sync).
 -- The default order of the top level (the shape, ADR 0022): Equipment, Suggest, Other, Quest, the player's own groups
 -- (A to Z among themselves; item class groups an earlier build made count as theirs), Junk, Full Inventory, Keys. Below
 -- the top level a group keeps the order it has (the numbered ones by number, then A to Z; Suggest's parts in theirs:
@@ -212,7 +212,7 @@ function Order.CanMove(path, beside, below)
 end
 
 -- Moves `path` next to `beside` (below = right after it) by renaming the groups that need a new number, as waiting
--- changes (backup first, kept only by Resync and reload). Returns how many were queued, why it stopped (nil when all
+-- changes (backup first, kept only by Sync). Returns how many were queued, why it stopped (nil when all
 -- were, or when it was already there), and the renames { { from, to } ... } so the caller can carry what it keys by
 -- path (open groups) over to the new names.
 ---@param path string

@@ -22,7 +22,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- Not Sell, Show / Hide in bags and Properties; an item for Do Not Sell, Equipment, Take out of group and
 -- Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it (its name
 -- tops the sidebar). A right-click in the bags only ever uses the item: nothing of ours is on it. TSM changes wait in
--- its foot for Confirm & Reload.
+-- its foot for Sync (ADR 0024).
 -- Where there's no bags window to dock on (another bag addon, RT Bags off), the picker above is used.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
@@ -34,8 +34,6 @@ local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
 local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: icon, room (UAT 1zb r9 N10)
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
-local PANEL_RESYNC_ROOM = 64 -- the out-of-sync row under the tree (after a "Not now"), while it shows
-local PANEL_RESYNC_GAP = 6 -- between that row's line and its button
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the item's line when a new item lands
@@ -104,16 +102,13 @@ local function RefreshPanelItem()
 end
 
 
--- Fits the tree between the title strip and what's under it: the out-of-sync row and, while it shows, the waiting
--- moves' foot. The tree's list takes all of that room, so the empty room under the rows is the list's own.
+-- Fits the tree between the title strip and, while it shows, the footer (Sync and Cancel, ADR 0024). The tree's list
+-- takes all of that room, so the empty room under the rows is the list's own.
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
-  local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
-  local resyncRoom = panel.resync:IsShown() and PANEL_RESYNC_ROOM or 0 -- (its row sits right above the foot)
-  panel.resync:ClearAllPoints()
-  panel.resync:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - resyncRoom - footRoom - 2 * PANEL_EDGE)
+  local footRoom = panel.foot:IsShown() and (tonumber(panel.foot:GetHeight()) or BAR_HEIGHT) or 0
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -438,7 +433,7 @@ local function CreatePanel()
 
   -- (asked before a group is deleted from its menu: its items go up a level)
   UI.Confirm(DELETE_CONFIRM_NAME, "Delete the group %s? The groups in it go too; their items move up a level. " ..
-    "TSM gets it at Resync and reload.",
+    "TSM gets it at Sync.",
     function(_, path)
       if M.DeleteFolder(path) then
         if panel.selected and Core.FileSystem.IsUnder(panel.selected, path) then panel.selected = nil end
@@ -454,56 +449,28 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- Out of sync after a "Not now" (ADR 0018 amended): the popup's title, count list and "Sync Now" wait here until the
-  -- sides match (Core.Sync.FooterLine; shut, the bags' bottom row has it). Replaced Undo last group moves.
-  local resyncWidth = PANEL_WIDTH - 2 * PANEL_EDGE
-  panel.resync = CreateFrame("Frame", nil, body)
-  panel.resync:SetSize(resyncWidth, PANEL_RESYNC_ROOM - PANEL_EDGE)
-  panel.resync.label = Theme.Text(panel.resync:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "dim")
-  panel.resync.label:SetPoint("TOPLEFT", panel.resync, "TOPLEFT", 0, 0)
-  panel.resync.label:SetWidth(resyncWidth)
-  panel.resync.label:SetJustifyH("LEFT")
-  panel.resync.button = UI.Button(panel.resync, resyncWidth)
-  panel.resync.button:SetText("Sync Now")
-  panel.resync.button:SetPoint("BOTTOMLEFT", panel.resync, "BOTTOMLEFT", 0, 0)
-  panel.resync.button:SetScript("OnClick", Core.Guard(M, "resyncing TSM and RoboTools", function()
-    Core.Sync.Resync()
-  end))
-  UI.AddTip(panel.resync.button, "Sync Now", "Makes TSM and RoboTools match again, then reloads your UI.", M)
-  panel.resync:Hide()
-  local function RefreshResync()
-    local line = Core.Sync.FooterLine()
-    if line then
-      panel.resync.label:SetText(line) -- (the popup's title and count list, Core.Sync.ResyncLine)
-      local labelHeight = tonumber(panel.resync.label:GetStringHeight()) or 0
-      panel.resync:SetHeight(math.max(labelHeight + PANEL_RESYNC_GAP + SIZE.button, PANEL_RESYNC_ROOM - PANEL_EDGE))
-    end
-    local changed = (line ~= nil) ~= (panel.resync:IsShown() and true or false)
-    panel.resync:SetShown(line ~= nil)
-    return changed
-  end
-  Core.Sync.OnDeclinedChanged(function()
-    if RefreshResync() then LayoutPanel() end
-  end)
-
-  -- The waiting moves, at the very bottom while there are any
+  -- The footer (ADR 0024): "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while
+  -- RoboTools' own edits wait or one of its groups needs repairing (Core.Sync.FooterLine; shut, RT Bags' bottom row
+  -- has it)
   panel.foot = CreateFrame("Frame", nil, body)
   panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
   panel.foot:SetHeight(BAR_HEIGHT)
   panel.foot:Hide()
   AddWaitingControls(panel.foot, nil)
-  -- (every change to what's waiting: the foot, the out-of-sync row, and the tree's sync marks and items; opening = the
-  -- sidebar opens its tree itself right after)
+  -- (every change to what's waiting: the foot, and the tree's sync marks and items; opening = the sidebar opens its
+  -- tree itself right after)
   function panel.RefreshFoot(count, opening)
-    panel.foot.label:SetText(WaitingText(count))
-    local shouldShow = count > 0
-    local changed = shouldShow ~= (panel.foot:IsShown() and true or false)
+    local heightBefore = panel.foot:GetHeight()
+    Parts.FitFoot(panel.foot, count)
+    local shouldShow = Core.Sync.FooterLine() ~= nil or count > 0
+    local changed = shouldShow ~= (panel.foot:IsShown() and true or false) or heightBefore ~= panel.foot:GetHeight()
     panel.foot:SetShown(shouldShow)
-    if RefreshResync() then changed = true end
     if not opening and PanelIsOpen() and panel.target then ReloadTree() end
     if changed then LayoutPanel() end
   end
+  -- (a check point read TSM: a repair may be due, or done)
+  Core.Sync.OnFooterChecked(function() panel.RefreshFoot(M.WaitingCount()) end)
   -- (it follows the height of the window it's docked on)
   panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
     if panel.target and not M.IsPanelCollapsed() then LayoutPanel() end
@@ -523,7 +490,7 @@ function M.PanelChanged()
     panel:Dock(nil)
   end
   RefreshBar() -- (the waiting moves change places with it)
-  UI.GroupPanelChanged() -- (and the out-of-sync row: shut, the bags show its Sync Now)
+  UI.GroupPanelChanged() -- (and the footer: shut, the bags show its Sync and Cancel)
 end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
