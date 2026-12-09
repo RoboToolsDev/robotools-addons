@@ -445,6 +445,12 @@ local function AddShareAndBackupSections(page, anchor)
 end
 
 S.AddPageSection("start", M, AddPreferredSection)
+
+-- Getting started step on the Suite page: done once TSM's App Helper is loaded (alpha call T25 N2). The button shows
+-- where to get it, in a window you can copy from.
+S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
+  Core.UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
+end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
 -- First-run setup, step 1: the first thing a new player sees on the settings pages. One Yes (Robot, UAT 1zb r7: the

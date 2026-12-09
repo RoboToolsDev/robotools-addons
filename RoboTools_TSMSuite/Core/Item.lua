@@ -15,6 +15,14 @@ local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where th
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
+-- Whether an addon is loaded (by its folder name; the client's C_AddOns, or the older global)
+---@param name string
+---@return boolean
+function Item.IsAddOnLoaded(name)
+  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
+end
+
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
 ---@return number
 function Item.ReagentBagCount()

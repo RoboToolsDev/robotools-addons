@@ -2,6 +2,8 @@
 
 Small World of Warcraft addons and fixes for **WoW Forever**. The current ones work alongside [TradeSkillMaster](https://tradeskillmaster.com/) (TSM 4.15+) and need TSM installed.
 
+**What you need:** [TradeSkillMaster](https://www.curseforge.com/wow/addons/tradeskill-master) and the **TSM Desktop App** from [tradeskillmaster.com](https://tradeskillmaster.com/), with your realm added in it. The app installs TSM's App Helper, which brings in the auction house prices. Without it, TSM has no AH prices, so RoboTools can't suggest Post Auction or Disenchant (it tells you at login and on the Suite page).
+
 | Addon | Version | What it does |
 | --- | --- | --- |
 | **RoboTools: TSM Enhancement Suite** | 2.0 | QOL fixes for TSM in one addon, each one a module you can turn on or off. Replaces TSM Group Mail Fix 2.2.0 and TSM Craft Links 2.1.0. |

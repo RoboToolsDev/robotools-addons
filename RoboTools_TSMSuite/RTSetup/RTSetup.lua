@@ -61,6 +61,15 @@ M.MAX_SAVES = 5
 M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
 M.MOVES_LABEL = "Before group moves"
 M.REPORT_DELAY = 5 -- seconds after login before the "applied / restored" line (TSM's own login lines come first)
+local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
+M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
+  "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
+  "then restart WoW."
+
+-- Whether TSM's App Helper is loaded (no App Helper: no AH prices, so no real Suggest; alpha call T25 N2)
+function M.HasAppHelper()
+  return Core.Item.IsAddOnLoaded(APP_HELPER)
+end
 M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
@@ -466,5 +475,10 @@ function M:OnEnable()
   end
   if M.db.global.report then
     C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what RT Setup did", M.SayReport))
+  end
+  if not M.HasAppHelper() then -- (every login until it's there: without it the Suggest can't work)
+    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying TSM's App Helper is missing", function()
+      M:Print(Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r")
+    end))
   end
 end
