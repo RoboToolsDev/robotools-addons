@@ -82,7 +82,7 @@ local function GateFrame(page)
   gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.text:SetJustifyH("LEFT")
   gateFrame.text:SetSpacing(3)
-  -- (yellow only on the title, Robot after UAT 1zb r10 N3: the rest is plain text)
+  -- (yellow only on the title, Robot after UAT 1zb r10 N3 and r11 N5: the rest is plain text, set in ShowGate)
   gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "dim")
   gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
   gateFrame.pickOne:SetText(GATE_PICK_ONE)
@@ -149,7 +149,9 @@ local function ShowGate(page)
   end
   local gateFrame = GateFrame(page)
   gateFrame.step = step
+  -- (the title is the one yellow thing on a step, Robot after UAT 1zb r11 N5: the buttons stay plain)
   gateFrame.title:SetText(step.title or "")
+  gateFrame.title:SetTextColor(Options.RGB("key"))
   gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
   gateFrame.yes:SetText(step.yes or YES or "Yes")
   local hasNo = step.no ~= false
@@ -221,9 +223,9 @@ local function ShowGate(page)
     end
   end
   gateFrame.footer:SetShown(footer ~= nil)
-  -- (both glow the same: neither answer is pushed on the player)
-  Options.Glow(gateFrame.yes, true)
-  Options.Glow(gateFrame.no, hasNo)
+  -- (plain buttons like every other page's, Robot after UAT 1zb r11 N5: neither answer is pushed on the player)
+  Options.Glow(gateFrame.yes, false)
+  Options.Glow(gateFrame.no, false)
   -- The block is as tall as what's in it: title, text, the "pick one" line (when shown), the buttons
   local function TextHeight(fontString)
     return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0
