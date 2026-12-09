@@ -266,7 +266,7 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   arrow.icon = arrow:CreateTexture(nil, "ARTWORK")
   arrow.icon:SetPoint("CENTER")
   UI.SetIcon(arrow.icon, "caretDown", "textDim")
-  local menu = CreateFrame("Frame", nil, arrow, UI.BACKDROP_TEMPLATE)
+  local menu = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE) -- (UI.FloatList: never cut off)
   menu:SetFrameStrata("FULLSCREEN_DIALOG")
   menu:SetPoint("TOPLEFT", box, "BOTTOMLEFT", -PICK_EDGE, -2)
   menu:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
@@ -278,6 +278,8 @@ function Options.PickArrow(box, choices, onPick, module, hint)
   if hint then
     menu.hint = Core.Theme.Text(menu:CreateFontString(nil, "ARTWORK"), "dim")
     menu.hint:SetJustifyH("LEFT")
+    menu.hint:SetJustifyV("TOP")
+    menu.hint:SetWordWrap(true)
     menu.hint:SetText(hint)
   end
   local function Close() menu:Hide() end
@@ -313,13 +315,19 @@ function Options.PickArrow(box, choices, onPick, module, hint)
       pickRow:Show()
     end
     for index = shown + 1, #menu.rows do menu.rows[index]:Hide() end
+    UI.FloatList(menu, box)
     local height = shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE
     if menu.hint then -- (under the last row)
+      -- Its width is set, not left to the anchors, and its height measured from that width: a hint sized before
+      -- the list was laid out kept its first height and cut off with dots (UAT 1zb r14 step 13).
       local top = -PICK_EDGE - shown * PICK_ROW_HEIGHT - PICK_HINT_GAP
+      local hintWidth = (tonumber(box:GetWidth()) or 0) + PICK_EDGE - 2 * (PICK_EDGE + PICK_HINT_INSET)
       menu.hint:ClearAllPoints()
       menu.hint:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE + PICK_HINT_INSET, top)
-      menu.hint:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PICK_EDGE - PICK_HINT_INSET, top)
-      height = height + PICK_HINT_GAP + (tonumber(menu.hint:GetStringHeight()) or 0)
+      if hintWidth > 0 then menu.hint:SetWidth(hintWidth) end
+      local hintHeight = tonumber(menu.hint:GetStringHeight()) or 0
+      menu.hint:SetHeight(hintHeight)
+      height = height + PICK_HINT_GAP + hintHeight
     end
     menu:SetHeight(height)
     menu:Show()

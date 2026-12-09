@@ -96,7 +96,7 @@ end
 
 -- Redraws from the bags (or bank). sort = re-sort (else items keep their spots). fit = size the window (only
 -- when it opens, so it never jumps while open): the size it was left at with its grip, or else to its slots
--- and content (about 4:3, as tall as what's showing).
+-- and content (about 3:4, as tall as what's showing).
 function View:Refresh(sort, fit)
   local win = self.win
   if not (win and win:IsShown()) then
@@ -118,9 +118,10 @@ function View:Refresh(sort, fit)
   local maxHeight = screenHeight * MAX_SCREEN_SHARE
   if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
   local blocks = self:Blocks(order)
-  -- Default size (Robot, UAT 1x): about 4:3. The width is picked for Full Inventory's squares first (the fewest
-  -- blank filler squares in its last row, in a shape near 4:3), then the height is what is showing: every section as
-  -- it is folded or open right now, up to the screen's limit. Nothing is left empty under the last row.
+  -- Default size (Robot 2026-12-09): about 3:4, taller than wide. The width is picked for Full Inventory's squares
+  -- first (the fewest blank filler squares in its last row, in a shape near 3:4), then the height is what is
+  -- showing: every section as it is folded or open right now, up to the screen's limit. Nothing is left empty under
+  -- the last row. A shape that would scroll loses to a wider one that fits.
   if fit and not savedSize then
     local view = self
     -- (worked out, not drawn: only the width picked is laid out on screen, below; 14 full layouts a time made

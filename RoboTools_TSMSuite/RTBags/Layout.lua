@@ -39,7 +39,7 @@ function View:Header(index)
     header:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(clicked)
       if not clicked.unitKey then return end
       M.ToggleCollapsed(clicked.unitKey, view.key)
-      -- (folding or unfolding sizes the window again to what's showing, about 4:3, top-left corner fixed: not in
+      -- (folding or unfolding sizes the window again to what's showing, about 3:4, top-left corner fixed: not in
       -- combat, and never past a size the player dragged it to, which stays until they reset it)
       local sizesItself = not (InCombatLockdown and InCombatLockdown()) and not view:SavedSize()
       view:Refresh(false, sizesItself)

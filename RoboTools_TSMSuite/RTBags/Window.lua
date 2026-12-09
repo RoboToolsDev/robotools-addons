@@ -4,10 +4,10 @@
 -- look). Then the sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items
 -- (every slot, sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
--- sections scroll. It sizes itself: about 4:3, as wide as Full Inventory's squares want (the fewest blank filler
--- squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or folded now), up to the
--- screen's limit. Its corner grip makes it wider in whole columns and taller or shorter; once dragged, it keeps
--- that size (a right-click on the grip goes back to sizing itself).
+-- sections scroll. It sizes itself: about 3:4 (taller than wide), as wide as Full Inventory's squares want (the
+-- fewest blank filler squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or
+-- folded now), up to the screen's limit. Its corner grip makes it wider in whole columns and taller or shorter;
+-- once dragged, it keeps that size (a right-click on the grip goes back to sizing itself).
 -- The bags take over B / the bag buttons / a vendor, mailbox or bank opening them; the bank takes over the
 -- banker's window. Neither does anything while another bag addon is on.
 
@@ -58,11 +58,13 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- A window's width, when nobody dragged one, from AUTO_MIN_COLUMNS to AUTO_MAX_COLUMNS, worked out on Full
 -- Inventory alone (its slots between the top and bottom rows; the sections above it never count, they wrap
 -- inside the width and scroll). In order: it fits the screen (no scrolling);
--- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, a little wider than tall; of those, Full
+-- its shape (width : height) is in ASPECT_MIN to ASPECT_MAX, taller than wide; of those, Full
 -- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
-local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 1.2, 1.5, 4 / 3 -- (Robot, UAT 1x: about 4:3)
+-- (Robot 2026-12-09, the v2.0.x alpha testers: about 3:4, taller than wide, not the wide 4:3 of UAT 1x. Small
+-- bags can't get there: RESIZE_MIN_COLUMNS is the narrowest a window goes, for its top row; they come out squarer)
+local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 0.65, 0.85, 3 / 4
 -- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
 -- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
