@@ -9,6 +9,9 @@ local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character 
 local TARGET_RULE_GAP = 18 -- the box to the thin line under its line (room for the red note)
 local TARGET_ROW_ROOM = 22 -- from a line's label down to where the next line starts (its box, and the red note)
 local TARGET_LABEL_WIDTH = 1 -- (no label on a line: the columns have a heading row)
+-- Under the character pick list, gray (Robot's words, alpha call T25 N9): the game can't list an account's characters,
+-- so only the ones TSM has seen log in (and the one you're on) are there
+local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local TARGET_COLUMN_GAP = 8 -- between the character box and its picks list
 local TARGET_CHARACTER_WIDTH = 180 -- the character box (Core.Options.Rows' control width)
 
@@ -183,7 +186,7 @@ function M.CreateOptions()
         "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
         "add it), or type a name. Each line is a tab at the mailbox.",
       M.OwnCharacters, "profile.targets[" .. slot .. "].name",
-      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true })
+      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true, pickHint = CHARACTER_HINT })
     local characterRow = page.rows[#page.rows]
     local label = anchor
     -- what that character gets: RT flags and your groups, any number of them

@@ -247,16 +247,19 @@ local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI b
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page
 local PICK_ARROW_SIZE = 18 -- the arrow's click area
 local PICK_ROW_HEIGHT, PICK_MAX_ROWS, PICK_EDGE = 20, 15, 4 -- the list's rows, the most it shows, its edge
+local PICK_HINT_GAP, PICK_HINT_INSET = 4, 6 -- above the list's hint line; its text in from the edge
 
 -- A pick arrow inside a text box: TSM's caret at its right end; a click opens a list of choices under the box,
 -- above everything (the game's settings window too: its own menu opened behind it); a pick fills the box. A
--- click anywhere else, or the box going away, closes it. choices() -> { names }; onPick(name).
+-- click anywhere else, or the box going away, closes it. choices() -> { names }; onPick(name). hint = a gray line
+-- under the choices that can't be picked (what's missing and why), shown even when there are none.
 ---@param box Frame the text box it sits in
 ---@param choices fun(): string[]
 ---@param onPick fun(name: string)
 ---@param module RoboTools.Module
+---@param hint string|nil
 ---@return Button arrow
-function Options.PickArrow(box, choices, onPick, module)
+function Options.PickArrow(box, choices, onPick, module, hint)
   local arrow = CreateFrame("Button", nil, box)
   arrow:SetSize(PICK_ARROW_SIZE, PICK_ARROW_SIZE)
   arrow:SetPoint("RIGHT", box, "RIGHT", -2, 0)
@@ -272,6 +275,11 @@ function Options.PickArrow(box, choices, onPick, module)
   UI.MenuBox(menu)
   menu.rows = {}
   arrow.menu = menu
+  if hint then
+    menu.hint = Core.Theme.Text(menu:CreateFontString(nil, "ARTWORK"), "dim")
+    menu.hint:SetJustifyH("LEFT")
+    menu.hint:SetText(hint)
+  end
   local function Close() menu:Hide() end
   local function Row(index)
     local pickRow = menu.rows[index]
@@ -297,7 +305,7 @@ function Options.PickArrow(box, choices, onPick, module)
   local function Open()
     local list = Core.SafeCall(module, "listing the choices", choices) or {}
     local shown = math.min(#list, PICK_MAX_ROWS)
-    if shown == 0 then return end
+    if shown == 0 and not menu.hint then return end
     for index = 1, shown do
       local pickRow = Row(index)
       pickRow.choice = list[index]
@@ -305,7 +313,15 @@ function Options.PickArrow(box, choices, onPick, module)
       pickRow:Show()
     end
     for index = shown + 1, #menu.rows do menu.rows[index]:Hide() end
-    menu:SetHeight(shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE)
+    local height = shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE
+    if menu.hint then -- (under the last row)
+      local top = -PICK_EDGE - shown * PICK_ROW_HEIGHT - PICK_HINT_GAP
+      menu.hint:ClearAllPoints()
+      menu.hint:SetPoint("TOPLEFT", menu, "TOPLEFT", PICK_EDGE + PICK_HINT_INSET, top)
+      menu.hint:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -PICK_EDGE - PICK_HINT_INSET, top)
+      height = height + PICK_HINT_GAP + (tonumber(menu.hint:GetStringHeight()) or 0)
+    end
+    menu:SetHeight(height)
     menu:Show()
   end
   arrow:SetScript("OnClick", function() if menu:IsShown() then Close() else Open() end end)

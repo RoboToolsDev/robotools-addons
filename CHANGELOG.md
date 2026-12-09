@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- RT Mail: the character list always has the character you're on, and says under it that only characters you've logged into first show there (or type the name). Brand-new players no longer get an empty list.
 - Window background (Suite page) now changes your open bags and every other RoboTools window right away, no more closing and opening them.
 - Sync and Cancel stay with your bags: they show in the Group Picker's footer, or your bags' bottom row with the Picker shut. Closing the bags no longer leaves a Sync box in the middle of your screen. What's waiting shows again the next time you open them.
 - No TSM Desktop App? Without its App Helper, TSM has no auction house prices, so RoboTools can't suggest Post Auction or Disenchant. RoboTools now says so in chat when you log in, and Getting started on the Suite page has a "Get the TSM Desktop App" step until it's there.
