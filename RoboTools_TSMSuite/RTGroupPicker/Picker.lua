@@ -1,7 +1,7 @@
--- RT Group Picker: what you see. The waiting moves (a bar, or the sidebar's foot), the picker popup (M.OpenPicker:
+-- RT Group Picker: what you see. The waiting moves (the sidebar's foot), the picker popup (M.OpenPicker:
 -- no bag click opens it any more) and the sidebar docked beside RT Bags (your folders, drag an item onto one).
 -- Everything it shows and changes goes through RTGroupPicker.lua (the module's logic); these files never touch TSM.
--- Files, in load order: Picker.lua (this: the waiting-moves bar, the picker popup), Sidebar.lua (the sidebar, and
+-- Files, in load order: Picker.lua (this: the waiting-moves controls, the picker popup), Sidebar.lua (the sidebar, and
 -- the start-up). (The hover box that showed an item's group over Ctrl+Alt was replaced by the core's RT Dev Tooltip,
 -- Core/UI/DevTooltip.lua.)
 
@@ -13,12 +13,10 @@ local SIZE = Theme.SIZE
 -- ============================================================================
 -- Waiting changes (ADR 0024): the footer's title, a count per kind and two buttons while RoboTools' own edits wait
 -- (or one of its groups needs repairing). Sync = write them into TSM and reload; Cancel = throw them away. They show
--- in one place: the foot of the sidebar while that's open beside your bags, RT Bags' bottom row while it's shut, and
--- with the bags closed (a kept Do Not Sell move) a small bar in the middle of the screen. The bar can be dragged
--- aside; it's in the middle again the next time it shows.
+-- in one place: the foot of the sidebar while that's open beside your bags, RT Bags' bottom row while it's shut.
+-- With the bags closed they don't show at all (alpha call T25 N11: the small bar that floated mid-screen is gone).
 -- ============================================================================
 
-local bar
 -- What this file shares with Sidebar.lua, as fields of the module: M.panel (the sidebar beside the bags, a
 -- UI.SidePanel), M.dockTarget (the window it docks on), M.RefreshOpenPanel() (shows the sidebar's groups and item again
 -- when it's open), and the flag below
@@ -41,9 +39,9 @@ local function FootText(count)
   return Core.Sync.FooterLine() or WaitingText(count)
 end
 
--- The label and the two buttons, Sync and Cancel (ADR 0024 point 3), in a bar-sized frame (the bar itself, and the
--- sidebar's foot). pulseWhole = the pulse goes around the whole frame (the bar), not just Sync.
-local function AddWaitingControls(frame, _, pulseWhole)
+-- The label and the two buttons, Sync and Cancel (ADR 0024 point 3), in a bar-sized frame (the
+-- sidebar's foot)
+local function AddWaitingControls(frame)
   frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
   frame.label:SetWidth(BAR_WIDTH - 2 * BAR_EDGE)
@@ -63,28 +61,14 @@ local function AddWaitingControls(frame, _, pulseWhole)
   UI.AddTip(frame.confirm, "Sync", "Writes your changes into TSM (backed up first), then reloads your UI. The only " ..
     "time RoboTools changes TSM.", M)
   UI.AddTip(frame.cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
-  -- A slow gold pulse while it shows, so a waiting reload isn't missed: around Sync in the sidebar's
-  -- foot; around the whole bar mid-screen (a rounded ring just behind it, so its edge glows). It only runs while
-  -- the frame is shown.
-  local glow
-  if pulseWhole then
-    glow = CreateFrame("Frame", nil, frame:GetParent(), UI.BACKDROP_TEMPLATE)
-    glow:SetPoint("TOPLEFT", frame, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
-    glow:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
-    glow:SetFrameStrata(frame:GetFrameStrata())
-    glow:SetFrameLevel(math.max(frame:GetFrameLevel() - 1, 0))
-    UI.Box(glow, 1, "accent", false, SIZE.windowRadius + GLOW_SPREAD) -- (gold, like the header's flash)
-    glow:SetShown(frame:IsShown())
-    frame:HookScript("OnShow", function() glow:Show() end)
-    frame:HookScript("OnHide", function() glow:Hide() end)
-  else
-    glow = frame:CreateTexture(nil, "BORDER")
-    glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
-    glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
-    local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
-    PaintGlow()
-    Theme.OnRefresh(PaintGlow)
-  end
+  -- A slow gold pulse around Sync while the foot shows, so a waiting reload isn't missed. It only runs while the
+  -- frame is shown.
+  local glow = frame:CreateTexture(nil, "BORDER")
+  glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -GLOW_SPREAD, GLOW_SPREAD)
+  glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", GLOW_SPREAD, -GLOW_SPREAD)
+  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
+  PaintGlow()
+  Theme.OnRefresh(PaintGlow)
   frame.glow = glow
   local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
   if pulse and pulse.CreateAnimation then
@@ -125,38 +109,12 @@ local function FitFoot(frame, count)
   return frame:GetHeight()
 end
 
-local function RefreshBar()
-  local count = M.WaitingCount()
-  if M.panel then M.panel.RefreshFoot(count) end
-  if not bar then return end
-  FitFoot(bar, count)
-  if PanelIsOpen() then M.quietUpgrade = nil end -- (the player has seen the Groups window: the bar may come up)
-  -- (only with the bags shut, a kept Do Not Sell move: with them open, the Picker's footer or the bags' bottom row)
-  local shouldShow = count > 0 and M.dockTarget == nil and not M.quietUpgrade
-  if shouldShow and not bar:IsShown() then -- (in the middle of the screen each time it comes up)
-    bar:ClearAllPoints()
-    bar:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-  end
-  bar:SetShown(shouldShow)
+-- The waiting changes show only with the bags (Robot, alpha call T25 N11): the sidebar's foot while it's open, RT
+-- Bags' bottom row while it's shut. With the bags closed nothing floats on screen; they show again when the bags open.
+local function RefreshWaiting()
+  if M.panel then M.panel.RefreshFoot(M.WaitingCount()) end
 end
-M.PendingChanged = RefreshBar
-
-local function CreateBar()
-  bar = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
-  M.bar = bar
-  bar:SetSize(BAR_WIDTH, BAR_HEIGHT)
-  bar:SetFrameStrata("HIGH")
-  bar:EnableMouse(true)
-  bar:SetMovable(true)
-  bar:SetClampedToScreen(true)
-  bar:RegisterForDrag("LeftButton")
-  bar:SetScript("OnDragStart", bar.StartMoving)
-  bar:SetScript("OnDragStop", bar.StopMovingOrSizing)
-  bar:Hide()
-  UI.PopupBox(bar)
-  AddWaitingControls(bar, bar, true)
-  RefreshBar()
-end
+M.PendingChanged = RefreshWaiting
 
 -- The frame under the mouse (newer clients can have several: the top one): the core's, one answer for everyone
 local MouseFocus = UI.MouseTopFrame
@@ -362,8 +320,8 @@ end
 
 -- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {
-  AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshBar = RefreshBar, FitFoot = FitFoot,
-  PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft, MouseFocus = MouseFocus, CreateBar = CreateBar,
+  AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshWaiting = RefreshWaiting,
+  FitFoot = FitFoot, PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft, MouseFocus = MouseFocus,
   barHeight = BAR_HEIGHT, openLevels = OPEN_LEVELS,
 }
 
