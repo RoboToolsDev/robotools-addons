@@ -197,10 +197,8 @@ end
 
 -- The name of another bag addon that's on, or nil
 function M.OtherBagAddon()
-  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if not isAddOnLoaded then return nil end
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if isAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
+    if Core.Item.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
   end
 end
 

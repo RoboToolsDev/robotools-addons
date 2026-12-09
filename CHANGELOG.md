@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- No TSM Desktop App? Without its App Helper, TSM has no auction house prices, so RoboTools can't suggest Post Auction or Disenchant. RoboTools now says so in chat when you log in, and Getting started on the Suite page has a "Get the TSM Desktop App" step until it's there.
 - The Flag Editor (RT Item Flags) is hidden for now, it isn't ready for players yet. Nothing you made with it is touched: your custom sources stay in TSM.
 - Fixed: if you set RoboTools up on 2.0 (or your TSM profile is missing RoboTools' groups, like Equipment), your bags showed every box grayed out with no Sync button, so the groups could never be made. Now the Group Picker's footer (or the bags' bottom row) says they're out of sync, and Sync builds the missing groups, backup first. New: type `/rts sync` to do the same Sync from chat.
 - RT Mat Link: shift-click a line in TSM's crafting queue and the mats for the queued amount go in your chat box, on whatever channel it's set to. Shift-click a recipe, in TSM's Crafting window or the game's, for one craft's mats. The side window is gone. Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on the RT Mat Link page.
