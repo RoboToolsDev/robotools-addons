@@ -250,34 +250,3 @@ M.VIEW_ROWS = {
     if besideKey and M.PlaceBox(key, besideKey, below) then M.SectionsChanged() end
   end,
 }
-
--- A box's or section's group type (Core.Config.GROUP_TYPES' key) for its heading's icon (Robot, UAT 1zb r10 6a: the
--- RT Group Picker's Group Type icons, synced in the bags): its TSM group's type, else, before the shape is built, the
--- type the built-in section stands for. nil = no icon.
-local TYPE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key", actions = "suggest", vendor = "vendor",
-  de = "de", ah = "ah", dns = "other", junk = "junk", all = "inventory" }
----@param key string a unit's or section's key
----@return string|nil
-function M.GroupTypeOfKey(key)
-  for _, top in ipairs(M.TopBoxKeys()) do
-    if top.key == key then return Core.FileSystem.GroupTypeOf(top.path) end
-  end
-  local section = M.sectionByKey and M.sectionByKey[key]
-  if section and section.path then return Core.FileSystem.GroupTypeOf(section.path) end
-  return TYPE_OF_SECTION[key]
-end
-
--- Whether a box's or section's TSM group is Do Not Sell (its heading icon's hover says so), from the same source as the
--- Group Picker's rows (Core.FileSystem.IsDNSGroup)
----@param key string
----@return boolean
-function M.IsDNSKey(key)
-  local path
-  for _, top in ipairs(M.TopBoxKeys()) do
-    if top.key == key then path = top.path end
-  end
-  local section = M.sectionByKey and M.sectionByKey[key]
-  path = path or (section and section.path)
-  if path then return Core.FileSystem.IsDNSGroup(path) == true end
-  return key == "gear" or key == "quest" or key == "keys"
-end

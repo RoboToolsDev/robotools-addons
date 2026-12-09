@@ -73,7 +73,7 @@ Config.GROUP_TYPES = {
   junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
   inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
   other = { name = "Other", icon = QUESTION },
-  own = { name = "Your own group", icon = QUESTION },
+  own = { name = "No group type", icon = QUESTION }, -- (Robot's words, UAT 1zb r11 N9)
   dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
 -- The type icons are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through
