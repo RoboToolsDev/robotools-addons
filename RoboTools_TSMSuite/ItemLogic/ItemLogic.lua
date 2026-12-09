@@ -28,6 +28,7 @@ local M = Core:NewModule("ItemLogic", {
   schema = 1,
   migrations = {},
   profiles = false,
+  devOnly = true, -- (not for players yet, Robot on the v2.0.1-alpha call: Core.IsHidden)
   defaults = { global = { sizes = {}, undo = {} }, profile = {} },
 })
 ns.ItemLogic = M
