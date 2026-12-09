@@ -9,11 +9,24 @@ local UI = Core.UI
 -- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
 -- group as a section in your bags), so another module's tree can show it without the two calling each other.
 -- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
--- does, module = M }). One at a time; nil = none.
+-- does, tipFor = fn(path) -> that group's own tip or nil (a group with a job: what its box holds), module = M,
+-- hasEye = fn(path) -> bool: false for a group with no switch }). One at a time; nil = none. The module's own tree
+-- (its settings page) can take the same table as opts.groupToggle.
 UI.groupToggle = nil
 ---@param toggle table|nil
 function UI.SetGroupToggle(toggle)
   UI.groupToggle = toggle
+end
+
+-- What shows an eye (a group tree, the RT Bags page's checkboxes) asks to hear when one changes anywhere, so every
+-- place that shows the one setting redraws at once (UAT 1zb r2 9b); whoever changes one calls UI.GroupToggleChanged.
+UI.groupToggleListeners = {}
+---@param fn fun()
+function UI.OnGroupToggleChanged(fn)
+  UI.groupToggleListeners[#UI.groupToggleListeners + 1] = fn
+end
+function UI.GroupToggleChanged()
+  for _, fn in ipairs(UI.groupToggleListeners) do Core.SafeCall(nil, "redrawing a group's switch", fn) end
 end
 -- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
@@ -24,6 +37,16 @@ UI.groupPanel = nil
 ---@param groupPanel table|nil
 function UI.SetGroupPanel(groupPanel)
   UI.groupPanel = groupPanel
+end
+-- Whoever offers the sidebar calls UI.GroupPanelChanged() each time it opens or shuts; a window that shows something
+-- in its place while it's shut (the bags' Sync and Cancel) hears it with UI.OnGroupPanelChanged(fn)
+local groupPanelListeners = {}
+---@param fn fun()
+function UI.OnGroupPanelChanged(fn)
+  groupPanelListeners[#groupPanelListeners + 1] = fn
+end
+function UI.GroupPanelChanged()
+  for _, fn in ipairs(groupPanelListeners) do Core.SafeCall(nil, "following the groups sidebar", fn) end
 end
 -- The parts of a window that aren't TSM groups, as rows one module offers (RT Bags: the RoboTools flags, then
 -- Equipment sets, Quest, Keys), each with a switch and a name the player can change.
@@ -36,6 +59,19 @@ UI.sectionList = nil
 ---@param sectionList table|nil
 function UI.SetSectionList(sectionList)
   UI.sectionList = sectionList
+end
+
+-- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group
+-- tree can list them among the groups in the same order, as views (ADR 0020, amended 2026-12-08: one order in RT Bags,
+-- its settings page and the Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
+-- group's path it sits right above (nil = below the last), fixed = true when it's always shown, tip,
+-- children = its parts { { key, label, tip } } (Suggest's Vendor, Disenchant, AH: rows under it, the same switch) } },
+-- isOn = fn(key), set = fn(key, on), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
+-- group's path }), module = M }). One at a time; nil = none. The tree side: UI/GroupTreeViews.lua.
+UI.viewRows = nil
+---@param viewRows table|nil
+function UI.SetViewRows(viewRows)
+  UI.viewRows = viewRows
 end
 
 -- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so

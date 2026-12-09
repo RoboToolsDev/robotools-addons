@@ -148,11 +148,36 @@ local function OpenWindowNow(page)
   ShowPage(page or first)
 end
 
+local openedListeners = {}
+
+-- Whoever needs to know the settings window was opened (the Suite: the first-login welcome is answered by then)
+---@param fn fun()
+function Options.OnWindowOpened(fn)
+  openedListeners[#openedListeners + 1] = fn
+end
+
 -- Opens the settings window on a page (the Suite's first page when none is given). Not blocked in combat:
 -- it's our own window.
 ---@param page RoboTools.Page|nil
 function Options.OpenWindow(page)
   Core.SafeCall(page and page.M, "opening the settings window", OpenWindowNow, page)
+  for _, fn in ipairs(openedListeners) do Core.SafeCall(nil, "telling who wanted to know the window opened", fn) end
+end
+
+-- The name of the page the settings window shows (its name in the page list), or nil when the window is closed
+---@return string|nil
+function Options.ShownPageName()
+  if not (win and win:IsShown() and win.page) then return nil end
+  return win.page.outer.name
+end
+
+-- The page with that name in the page list, or nil
+---@param name string
+---@return RoboTools.Page|nil
+function Options.PageNamed(name)
+  for _, page in ipairs(Options.windowPages) do
+    if page.outer.name == name then return page end
+  end
 end
 
 -- Puts the settings window away (a page that sends the player to a game window, like Keybindings, calls this)

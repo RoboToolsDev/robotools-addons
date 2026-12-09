@@ -9,6 +9,9 @@ local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character 
 local TARGET_RULE_GAP = 18 -- the box to the thin line under its line (room for the red note)
 local TARGET_ROW_ROOM = 22 -- from a line's label down to where the next line starts (its box, and the red note)
 local TARGET_LABEL_WIDTH = 1 -- (no label on a line: the columns have a heading row)
+-- Under the character pick list, gray (Robot's words, alpha call T25 N9): the game can't list an account's characters,
+-- so only the ones TSM has seen log in (and the one you're on) are there
+local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local TARGET_COLUMN_GAP = 8 -- between the character box and its picks list
 local TARGET_CHARACTER_WIDTH = 180 -- the character box (Core.Options.Rows' control width)
 
@@ -63,7 +66,10 @@ S.AddSetupGateStep(M, {
     mailStepOpened = true
     if page then page:Open() end
   end,
-  page = function() return page end,
+  -- (its page shows its settings once Open RT Mail settings is clicked; before that the step's message sits over it,
+  -- with RT Mail picked in the list: Robot after UAT 1zb r10)
+  page = function() return mailStepOpened and page or nil end,
+  home = function() return page end,
 })
 
 -- Running the setup again clears this profile's mail characters (asked about up front, a copy kept)
@@ -86,11 +92,12 @@ end
 -- Options page
 -- ============================================================================
 
--- Next to a character's box: red when it isn't one of your characters (a typo, or someone else), else nothing
+-- Next to a character's box: red when TSM hasn't seen that character log in (a typo, someone else, or one of yours that
+-- hasn't played since TSM started), else nothing
 local function CheckAlt(status, row)
   local alt = row and row.name
   if alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
-    Options.SetCheckStatus(status, false, "Not one of your characters")
+    Options.SetCheckStatus(status, false, "TSM hasn't seen this character log in")
   else
     Options.SetCheckStatus(status, true, "")
   end
@@ -119,6 +126,7 @@ function M.CreateOptions()
     mailStepOpened = false
     S.db.global.setupSkipped.mail = true
     Options.ReloadOpenPages()
+    Options.ShowSetupHome()
   end))
   Options.AddTip(doneButton, "Done", "Set as many lines as you like first, then click this to go on.", M)
   page.doneButton = doneButton
@@ -175,9 +183,10 @@ function M.CreateOptions()
       end,
       function(status) CheckAlt(status, RowAt()) end,
       "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
-        "yours from the arrow, or type a name. Each line is a tab at the mailbox.",
+        "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
+        "add it), or type a name. Each line is a tab at the mailbox.",
       M.OwnCharacters, "profile.targets[" .. slot .. "].name",
-      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true })
+      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true, pickHint = CHARACTER_HINT })
     local characterRow = page.rows[#page.rows]
     local label = anchor
     -- what that character gets: RT flags and your groups, any number of them

@@ -1,0 +1,196 @@
+-- The Suite, part of Suite.lua: the one sync (ADR 0024, sync works like a file system; ADR 0018's "TSM wins", ADR
+-- 0020's order, ADR 0022's shape). TSM's groups are the disk and RoboTools' windows are views of them:
+--
+-- - An edit made in TSM is saved. A check point (login, the bags opening, the settings window opening, and the
+--   watcher while any RoboTools window is open) reads what TSM changed since the last snapshot (Core.Sync.Diff), lets a
+--   renamed group keep its attributes (point 6), saves the new snapshot and redraws the views. Nothing is asked.
+-- - Only RoboTools' own edits wait (a move, new group, rename, delete or Do Not Sell made in a RoboTools window). While
+--   one does, or one of RoboTools' groups needs repairing (point 7: missing, or a blank one holding items), the RT
+--   Group Picker's footer (RT Bags' bottom row with the Picker shut) shows "RT and TSM are out of sync!", a count per
+--   kind, and two buttons:
+--   - Sync: the reload is asked for inside the click, then (UI.Reload's prepare) the repair is queued with the waiting
+--     edits; they're written in that reload (each batch backs up first). The only reload the Suite causes and the only
+--     TSM write. A waiting edit whose group TSM renamed or deleted since is skipped and named in chat (point 8).
+--   - Cancel: the waiting edits are thrown away. No reload, TSM untouched.
+--   - No answer (a /reload, log out or quit): the same as Cancel (ADR 0011, the RT Group Picker's exit hook).
+--   - /rts sync: the same Sync from chat.
+-- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
+
+local _, ns = ...
+local Core = ns.Core
+local UI = Core.UI
+local TSM = Core.TSM
+local S = ns.Suite
+
+local TITLE = "RT and TSM are out of sync!"
+S.SYNC_TITLE = TITLE
+
+local function ProfileName()
+  return TSM.Profile() or ""
+end
+
+-- Whether RoboTools' groups are in TSM on this profile (Equipment is there): only then does a Sync reload number what
+-- it made or moved
+local function IsManaged()
+  return Core.DNSGroup.PathOf("equipment") ~= nil
+end
+
+-- What the shape needs repairing on this profile (ADR 0025 point 8, amended 2026-12-09): { add = RoboTools' groups
+-- missing, strays = items in a blank one }. Offered on every profile: RT Bags draws a box for each of the shape's
+-- groups, so one TSM hasn't got (a profile set up on 2.0, a fresh one, Equipment deleted in TSM) is out of sync.
+-- Gating it on Equipment being there left a 2.0 profile with gray boxes and no Sync (alpha call, T25 N1).
+local function Repair()
+  local DNSGroup = Core.DNSGroup
+  return { add = #DNSGroup.Missing(), strays = #DNSGroup.Strays() }
+end
+
+-- What Sync writes, counted by kind (Robot after UAT 1zb r8: one line per kind): groups (made, renamed, moved or
+-- deleted here, and the shape's missing groups), items (moved here, and the ones taken out of a blank group) and Do
+-- Not Sell set or cleared here. Kinds with nothing are left out.
+---@param repair table|nil from Repair (default: worked out now)
+---@return { kind: string, count: integer }[]
+function S.SyncCounts(repair)
+  repair = repair or Repair()
+  local newGroups, groupMoves, items = TSM.WaitingNewGroupCount(), TSM.WaitingGroupMoveCount(), TSM.WaitingItemCount()
+  local dns = math.max(0, TSM.WaitingCount() - newGroups - groupMoves - items)
+  local counts = {}
+  local groups = newGroups + groupMoves + repair.add
+  if groups > 0 then counts[#counts + 1] = { kind = "group", count = groups } end
+  if items + repair.strays > 0 then counts[#counts + 1] = { kind = "item", count = items + repair.strays } end
+  if dns > 0 then counts[#counts + 1] = { kind = "Do Not Sell", count = dns } end
+  return counts
+end
+
+-- The footer's text: its title, then one line per kind ("2 group changes"); nil while nothing waits and nothing
+-- needs repairing
+---@return string|nil
+function S.SyncLine()
+  local lines = {}
+  for _, entry in ipairs(S.SyncCounts()) do
+    lines[#lines + 1] = ("%d %s %s"):format(entry.count, entry.kind, entry.count == 1 and "change" or "changes")
+  end
+  if #lines == 0 then return nil end
+  return TITLE .. "\n" .. table.concat(lines, "\n")
+end
+
+-- Sync: the reload is asked for FIRST, inside the click, and the repair is queued right after (UI.Reload's prepare):
+-- the game reloads once this click's code is done, so everything is written in that reload. Queueing first redrew the
+-- Group Picker and the game blocked the reload (UAT 1zb r8 step 17, client-quirks.md).
+local function DoSync()
+  local picker = ns.RTGroupPicker
+  if picker then picker.isReloading = true end -- (a reload that keeps what's waiting, RT Group Picker's flag)
+  UI.Reload(nil, function()
+    local repair = Repair()
+    if repair.add > 0 or repair.strays > 0 then
+      -- (the shape's missing groups, their numbers, the kept items moved in and the strays taken out, in one go)
+      Core.DNSGroup.Decline(false)
+      local _, why = Core.DNSGroup.Build()
+      if why then S:Print(("Couldn't queue every change: %s"):format(why)) end
+    end
+    Core.Sync.MarkSyncing(ProfileName())
+  end)
+end
+
+-- Cancel: RoboTools' waiting edits go, TSM is untouched and nothing reloads; the views show TSM again
+local function DoCancel()
+  TSM.CancelWaiting()
+  Core.FileSystem.Refresh()
+end
+
+Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, line = S.SyncLine })
+
+-- /rts sync: the footer's Sync from chat (Robot, alpha call 2026-12-09), for a player who can't see the footer. Reads
+-- TSM first (a check point), then the same Sync: backup, write, reload. Nothing to write: says so, no reload.
+local function SyncCommand()
+  local picker = ns.RTGroupPicker
+  if not (picker and picker.enabled) then
+    S:Print("Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools "
+      .. "page.")
+    return
+  end
+  Core.Sync.Check("command")
+  if not Core.Sync.FooterLine() then
+    S:Print("RoboTools and TSM are in sync. Nothing to write.")
+    return
+  end
+  Core.Sync.Sync()
+end
+S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTools groups to TSM (backup first), " ..
+  "then reload", SyncCommand)
+
+-- What the last check point read from TSM (the footer's dev tooltip)
+S.lastSyncChanges = {}
+
+-- A check point: reads what changed in TSM since the last snapshot. A renamed group keeps its attributes (point 6),
+-- the new snapshot is saved, the views redraw, and the footers look again (a repair may be due, or done). Nothing is
+-- asked. After one of our own reloads (Sync, RT Setup's Apply or restore) TSM's groups are what we wrote: the new
+-- snapshot, nothing to read.
+---@param reason string where it was called from ("login", "bags")
+function S.CheckSync(reason)
+  local profile = ProfileName()
+  if profile == "" or not TSM.RawGroupPaths(profile) then return end
+  if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
+    Core.Sync.Save(profile)
+    S.lastSyncChanges = {}
+    Core.Sync.FooterChanged()
+    return
+  end
+  local changes = Core.Sync.Diff(profile)
+  for _, change in ipairs(changes) do
+    if change.what == "renamed" or change.what == "renumbered" then
+      Core.FileSystem.CarryAttrs(change.from, change.to)
+    end
+  end
+  Core.Sync.Save(profile)
+  S.lastSyncChanges = changes
+  if #changes > 0 then Core.FileSystem.Refresh() end
+  Core.Sync.FooterChanged()
+end
+
+Core.Sync.OnCheck(S.CheckSync)
+-- (the settings window opening is a check point too: a change made in TSM's settings shows up here)
+Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
+
+-- Live views (point 5): while any RoboTools window is open (RT Bags, the Group Picker, the settings window), the Suite
+-- reads TSM's fingerprint once a second (Core.Sync.Fingerprint); a change is a check point at once. RoboTools' own
+-- edits don't trip it: they wait for Sync, and TSM's data only changes at that reload.
+local WATCH_EVERY = 1
+local watch = { elapsed = 0 }
+
+local function AnyWindowOpen()
+  local bags = UI.DockWindow("bags")
+  if bags and bags:IsShown() then return true end
+  local picker = ns.RTGroupPicker and ns.RTGroupPicker.panel
+  if picker and picker.win and picker.win:IsShown() then return true end
+  local settings = UI.settingsWindow
+  return settings ~= nil and settings.IsShown ~= nil and settings:IsShown() == true
+end
+
+local watcher = CreateFrame("Frame")
+watcher:SetScript("OnUpdate", Core.Guard(S, "watching TSM for changes while a RoboTools window is open",
+  function(_, elapsed)
+    watch.elapsed = watch.elapsed + (elapsed or 0)
+    if watch.elapsed < WATCH_EVERY then return end
+    watch.elapsed = 0
+    if not AnyWindowOpen() then
+      watch.last = nil
+      return
+    end
+    local now = Core.Sync.Fingerprint()
+    if watch.last and now and now ~= watch.last then Core.Sync.Check("tsm") end
+    watch.last = now
+  end))
+S.syncWatcher = watcher -- (tests tick it)
+
+-- A reload that keeps the waiting edits (Sync) writes them to TSM: it numbers what it made or moved in the same reload
+-- (a group made here goes last, ADR 0020 amended 2026-12-09; the player's own top-level groups only when they said yes
+-- to numbering them), and the next login takes TSM's groups as the new snapshot
+UI.OnReload(function()
+  local picker = ns.RTGroupPicker
+  if not (picker and picker.isReloading) then return end
+  if IsManaged() then
+    local plan = Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(ProfileName()) ~= "accepted" })
+    if #plan.renames > 0 then Core.Order.Apply(plan) end
+  end
+  if TSM.WaitingCount() > 0 then Core.Sync.MarkSyncing(ProfileName()) end
+end)

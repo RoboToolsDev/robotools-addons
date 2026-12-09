@@ -61,7 +61,7 @@ end
 --     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
 --     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
---     Verdict decides what an item is, and player-made flags are a later feature.
+--     Suggest decides what an item is, and player-made flags are a later feature.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
@@ -288,18 +288,26 @@ function M.TSMLoaded()
   return Core.TSM.DB() ~= nil
 end
 
--- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list)
+-- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list), and always the one you're
+-- on: the game says who that is, even before TSM has saved anything for it (a brand-new player, alpha call T25 N9)
 function M.OwnCharacters()
-  return Core.TSM.CharacterNames(Core.RealmFaction())
+  local names = Core.TSM.CharacterNames(Core.RealmFaction())
+  local current = Core.PlayerFullName()
+  for _, name in ipairs(names) do
+    if name:lower() == current:lower() then return names end
+  end
+  names[#names + 1] = current
+  return Core.SortNames(names)
 end
 
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
 -- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
 function M.IsOwnCharacter(name)
+  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "") -- (a "Name-Realm" typed in counts as Name)
+  if character:lower() == Core.PlayerFullName():lower() then return true end -- (the one you're on is yours)
   local myCharacters = Core.TSM.Characters(Core.RealmFaction())
   if not myCharacters then return nil end
-  local character = strtrim(name or ""):match("^[^%-]+") or "" -- (a "Name-Realm" typed in counts as Name)
-  return myCharacters[strtrim(character):lower()] ~= nil
+  return myCharacters[character:lower()] ~= nil
 end
 
 -- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking
@@ -311,7 +319,7 @@ function M.ShouldConfirmRecipient(kind)
 end
 
 -- The kind's TSM source, as the status rows show it; "" when it's turned off (Vendor only). Always the kind's
--- own RoboTools flag, read by the name TSM has for it (the core knows): the Verdict decides what an item is, so a
+-- own RoboTools flag, read by the name TSM has for it (the core knows): the Suggest decides what an item is, so a
 -- source typed into the old per-kind boxes (the page no longer shows them) is ignored.
 function M.GetFlag(kind)
   if M.db.profile.flags[kind.key] == "" then return "" end

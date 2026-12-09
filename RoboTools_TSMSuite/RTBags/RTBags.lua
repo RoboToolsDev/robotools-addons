@@ -20,7 +20,8 @@ local TSM, Item = Core.TSM, Core.Item
 -- migration 2 in Suite.lua moves it)
 --   schema = 6 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
---     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names)
+--     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names;
+--     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once: ADR 0022)
 --   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
 --     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
 --     on for a group inside DNS, off for any other.
@@ -42,6 +43,10 @@ local TSM, Item = Core.TSM, Core.Item
 --   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
 --     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
 --     Tidy.lua). /robotools dev bags reset empties it.
+--   global.foldNew = true on a new install: a box nothing is saved for starts folded, except Suggest (false for anyone
+--     who had the bags before; a box the player folded or opened is saved, so it wins). Sections.lua.
+--   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, at login
+--     or in the setup); RT Bags never asks about it again (its page's Turn off button still can). Options.lua.
 -- ============================================================================
 
 -- What migration 2 worked with (frozen: migrations never change). The flag container was saved then.
@@ -52,8 +57,8 @@ local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, key
 -- What a new player starts with folded: the sections you look in now and then, so the window opens on what
 -- you act on (your DNS groups, the flag sections and All items). Saved as true = folded, false = opened by
 -- the player.
-local FOLDED = { quest = true, keys = true }
-local BANK_FOLDED = { quest = true }
+local FOLDED = {} -- (nothing starts folded: Quest and Keys are parts of DNS's box now, ADR 0017)
+local BANK_FOLDED = {}
 
 -- What migration 6 renames (frozen: migrations never change): the windows' old frame names, which keyed global.sizes
 local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }
@@ -61,7 +66,7 @@ local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTS
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
-  schema = 6,
+  schema = 8,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -133,10 +138,25 @@ local M = Core:NewModule("RTBags", {
         end
       end
     end,
+    -- 7: a new install starts with every box folded except Suggest (Robot, UAT 1zb r3). Anyone whose settings were
+    -- already here keeps their bags as they are (foldNew off).
+    [7] = function(saved, startedAt)
+      if (startedAt or 0) == 0 then return end
+      saved.global = saved.global or {}
+      saved.global.foldNew = false
+    end,
+    -- 8: Junk starts off (Robot 2026-12-08, ADR 0022), for a new install and once for everyone who had it on. It can
+    -- be turned back on on the RT Bags page or with Junk's eye in the Group Picker.
+    [8] = function(saved)
+      saved.global = saved.global or {}
+      if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
+      saved.global.hidden.junk = true
+    end,
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
-  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {} },
+  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {},
+    keptBagAddons = {}, foldNew = true },
     profile = {} },
 })
 ns.RTBags = M
@@ -177,10 +197,8 @@ end
 
 -- The name of another bag addon that's on, or nil
 function M.OtherBagAddon()
-  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  if not isAddOnLoaded then return nil end
   for _, name in ipairs(M.OTHER_BAG_ADDONS) do
-    if isAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
+    if Core.Item.IsAddOnLoaded(name) and (name ~= ELVUI or ElvUIBagsOn()) then return name end
   end
 end
 
@@ -201,6 +219,13 @@ function M.OtherBagAddonNote()
 end
 
 M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
+
+-- Whether RT Bags asks to turn that addon off (at login or in the setup): one it can turn off, not kept before
+---@param name string|nil
+---@return boolean
+function M.ShouldAskToTurnOff(name)
+  return M.CanTurnOff(name) and not M.db.global.keptBagAddons[name]
+end
 
 -- Turns that addon off for every character on the account (the game's own switch, as in the AddOns list with
 -- "All characters" picked). It takes effect after the reload the caller does. Returns whether it could.

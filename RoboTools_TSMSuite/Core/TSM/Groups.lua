@@ -187,6 +187,21 @@ function TSM.GroupPaths()
   return all
 end
 
+-- Every group TSM has saved in a profile as TSM has it: no waiting change laid over it (TSM.GroupPaths has them).
+-- What the sync compares against its last snapshot (Core/Sync.lua). nil + why when TSM's data isn't there.
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return string[]|nil paths, string|nil why
+function TSM.RawGroupPaths(profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return nil, why end
+  local paths = {}
+  for path in pairs(groups) do
+    if type(path) == "string" and path ~= "" then paths[#paths + 1] = path end
+  end
+  table.sort(paths)
+  return paths
+end
+
 -- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
 ---@param path string
 ---@param anyCase boolean|nil
@@ -209,6 +224,33 @@ function TSM.GroupLevels(path)
   local levels = {}
   for level in (path or ""):gmatch("[^" .. TSM.GROUP_SEPARATOR .. "]+") do levels[#levels + 1] = level end
   return levels
+end
+
+-- A group path's levels without their order numbers (ADR 0020): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }. What
+-- anything shows or matches by name uses these; the paths themselves keep the numbers.
+---@param path string|nil
+---@return string[]
+function TSM.PlainLevels(path)
+  local levels = TSM.GroupLevels(path)
+  for index, level in ipairs(levels) do levels[index] = Core.Order.PlainName(level) end
+  return levels
+end
+
+-- Whether TSM has a group (the ones waiting to be made included) that goes by the same plain name as `path`, at the
+-- same place, whatever its numbers and letter case: "Consumable" next to "020 - Consumable" would be two groups with
+-- one name. `except` = a path that doesn't count (the group being renamed or moved itself).
+---@param path string
+---@param except string|nil
+---@return boolean
+function TSM.PlainPathExists(path, except)
+  if type(path) ~= "string" then return false end
+  local plain = Core.Order.PlainPath(path):lower()
+  for _, existing in ipairs(TSM.GroupPaths()) do
+    if type(existing) == "string" and existing ~= except and Core.Order.PlainPath(existing):lower() == plain then
+      return true
+    end
+  end
+  return false
 end
 
 -- ============================================================================
@@ -404,29 +446,95 @@ end
 -- The kinds of TSM operations a group can have (TSM's modules that take operations)
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
 
+-- Whether a group's operations list any operation of any kind
+local function HasAnyOperation(operations)
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    local names = type(operations) == "table" and operations[kind]
+    if type(names) == "table" and #names > 0 then return true end
+  end
+  return false
+end
+
+-- Every group path under `path` in `groups`, and `path` itself
+local function Branch(groups, path)
+  local paths = {}
+  for groupPath in pairs(groups) do
+    if type(groupPath) == "string" and IsUnder(groupPath, path) then paths[#paths + 1] = groupPath end
+  end
+  return paths
+end
+
+-- A group set to not Do Not Sell inside a Do Not Sell group (ADR 0021) gets operations of its own, because its TSM
+-- parent has none to pass down: per kind, the ones it had before (`kept`), else the ones of the nearest group above
+-- it that isn't Do Not Sell (Base Group at the top). One whose parent has operations just takes them again (a kind
+-- Do Not Sell left set with none goes back to following its parent). given[path] = true marks a group given some.
+local function GiveOperations(groups, path, isOff, kept, given)
+  local operations, parent = groups[path], TSM.ParentGroup(path)
+  if HasAnyOperation(groups[parent]) then
+    for _, kind in ipairs(TSM.OPERATION_KINDS) do
+      local names = operations[kind]
+      if type(names) == "table" and names.override and #names == 0 then operations[kind] = {} end
+    end
+  else
+    local source = parent
+    while source ~= "" and isOff(source) do source = TSM.ParentGroup(source) end
+    local nearest = type(groups[source]) == "table" and groups[source] or {}
+    for _, kind in ipairs(TSM.OPERATION_KINDS) do
+      local names = operations[kind]
+      if not (type(names) == "table" and #names > 0) then
+        local from = type(kept[kind]) == "table" and #kept[kind] > 0 and kept[kind] or nearest[kind]
+        local copy = { override = true }
+        for _, name in ipairs(type(from) == "table" and from or {}) do copy[#copy + 1] = name end
+        operations[kind] = copy
+      end
+    end
+    given[path] = true
+  end
+  Reinherit(groups, Branch(groups, path))
+end
+
 -- Makes TSM's operations match Do Not Sell for every group of a profile (ADR 0013, Robot 2026-12-06: our groups and
 -- TSM's are 1:1, so every write leaves them in step). isOff(path) = true for a Do Not Sell group (or one under
 -- one): every kind is set for it with no operations (override), so TSM does nothing with its items, and what it
 -- had is kept in `stash` first. A group that isn't Do Not Sell any more gets its kept operations back, then the
--- kinds it doesn't set itself take its parent's again. stash = { [group path] = its operations as they were }, the
--- caller's to save; entries for groups TSM doesn't have any more go. TSM shows it after a reload. true, or false +
--- why (in plain words)
+-- kinds it doesn't set itself take its parent's again. wantsOperations(path) = true for a group set to not Do Not
+-- Sell inside a Do Not Sell group: it gets operations of its own (GiveOperations, ADR 0021), marked in `given` so Do
+-- Not Sell can take them away again. stash = { [group path] = its operations as they were } and given =
+-- { [group path] = true } are the caller's to save; entries for groups TSM doesn't have any more go. TSM shows it
+-- after a reload. true, or false + why (in plain words)
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param isOff fun(path: string): boolean
 ---@param stash table<string, table>
+---@param wantsOperations (fun(path: string): boolean)|nil
+---@param given table<string, boolean>|nil
 ---@return boolean ok, string|nil why
-function TSM.SyncGroupOperations(profile, isOff, stash)
+function TSM.SyncGroupOperations(profile, isOff, stash, wantsOperations, given)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
-  local restored = {}
+  given = given or {}
+  local restored, keptBefore = {}, {}
+  -- (ADR 0018: what the player applied in TSM wins. A kind with operations of its own is never taken off, and never
+  -- written over by what was kept before. Operations RoboTools gave a group (`given`) aren't the player's.)
+  local function OwnKind(operations, kind, path)
+    local names = operations[kind]
+    return not given[path] and type(names) == "table" and names.override == true and #names > 0
+  end
   for path, operations in pairs(groups) do
     if type(path) == "string" and path ~= "" and type(operations) == "table" then
-      if isOff(path) then
+      local ownKind = false
+      for _, kind in ipairs(TSM.OPERATION_KINDS) do ownKind = ownKind or OwnKind(operations, kind, path) end
+      if isOff(path) and not ownKind then
         if stash[path] == nil then stash[path] = Core.Copy(operations) end
+        given[path] = nil
         for typeName in pairs(operations) do operations[typeName] = { override = true } end
         for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
       elseif stash[path] ~= nil then
-        groups[path] = Core.Copy(stash[path])
+        keptBefore[path] = stash[path]
+        local kept = Core.Copy(stash[path])
+        for _, kind in ipairs(TSM.OPERATION_KINDS) do
+          if OwnKind(operations, kind) then kept[kind] = operations[kind] end
+        end
+        groups[path] = kept
         stash[path] = nil
         restored[#restored + 1] = path
       end
@@ -435,7 +543,23 @@ function TSM.SyncGroupOperations(profile, isOff, stash)
   for path in pairs(stash) do
     if type(groups[path]) ~= "table" then stash[path] = nil end
   end
+  for path in pairs(given) do
+    if type(groups[path]) ~= "table" then given[path] = nil end
+  end
   Reinherit(groups, restored)
+  local wanting = {}
+  for path, operations in pairs(groups) do
+    if wantsOperations and type(path) == "string" and path ~= "" and type(operations) == "table"
+      and not isOff(path) and wantsOperations(path) then
+      wanting[#wanting + 1] = path
+    end
+  end
+  table.sort(wanting, function(a, b)
+    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
+    if depthA ~= depthB then return depthA < depthB end
+    return a < b
+  end)
+  for _, path in ipairs(wanting) do GiveOperations(groups, path, isOff, keptBefore[path] or {}, given) end
   return true
 end
 
@@ -470,118 +594,3 @@ function TSM.WriteGroupData(profile, part, value, merge)
   db[key] = Core.Copy(value)
   return true
 end
-
--- ============================================================================
--- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
--- ============================================================================
-
--- "Sell > Mats" from "Sell`Mats"
----@param path string
----@return string
-function TSM.FormatGroup(path)
-  return table.concat(TSM.GroupLevels(path), " > ")
-end
-
--- { name, path, children = { ... } } nodes for every group, a-z at every level. paths = the paths to build it
--- from (the Suite's folders, Core.FS.FolderPaths); left out, TSM's groups.
----@param paths string[]|nil
----@return table[] nodes the top-level groups
-function TSM.GroupTree(paths)
-  local root, byPath = { children = {} }, {}
-  local given = paths or TSM.GroupPaths()
-  paths = {}
-  for _, path in ipairs(given) do
-    if type(path) == "string" and not byPath[path] then
-      paths[#paths + 1] = path
-      byPath[path] = false
-    end
-  end
-  Core.SortNames(paths)
-  -- The node for a path, made (with the nodes above it) the first time it's asked for
-  local function Node(path)
-    if byPath[path] then return byPath[path] end
-    local levels = TSM.GroupLevels(path)
-    local node = { name = levels[#levels] or path, path = path, children = {} }
-    byPath[path] = node
-    local parentPath = #levels > 1 and table.concat(levels, TSM.GROUP_SEPARATOR, 1, #levels - 1) or nil
-    local parent = parentPath and Node(parentPath) or root
-    parent.children[#parent.children + 1] = node
-    return node
-  end
-  for _, path in ipairs(paths) do Node(path) end
-  local function Sort(node)
-    table.sort(node.children, function(a, b) return a.name:lower() < b.name:lower() end)
-    for _, child in ipairs(node.children) do Sort(child) end
-  end
-  Sort(root)
-  return root.children
-end
-
--- The node at a path in a TSM.GroupTree (its subgroups under it), or nil when there's no such group
----@param tree table[] from TSM.GroupTree
----@param path string
----@return table|nil
-function TSM.GroupNode(tree, path)
-  for _, node in ipairs(tree) do
-    if node.path == path then return node end
-    if TSM.GroupContains(node, path) then return TSM.GroupNode(node.children, path) end
-  end
-  return nil
-end
-
--- true when path is node's own group or one of its subgroups
----@param node table a TSM.GroupTree node
----@param path string|nil
----@return boolean
-function TSM.GroupContains(node, path)
-  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEPARATOR)
-end
-
--- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
--- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
----@param tree table[] from TSM.GroupTree
----@param collapsed table<string, boolean> group paths whose subgroups are folded away
----@param filter string|nil the search text
----@return { node: table, depth: number, label: string }[]
-function TSM.GroupRows(tree, collapsed, filter)
-  local rows = {}
-  filter = strtrim(filter or ""):lower()
-  local function Walk(nodes, depth)
-    for _, node in ipairs(nodes) do
-      if filter ~= "" then
-        if node.name:lower():find(filter, 1, true) then
-          -- (a file node, an item in a group: its own name)
-          rows[#rows + 1] = { node = node, depth = 0, label = node.isFile and node.name or TSM.FormatGroup(node.path) }
-        end
-        Walk(node.children, depth + 1)
-      else
-        rows[#rows + 1] = { node = node, depth = depth, label = node.name }
-        if not collapsed[node.path] then Walk(node.children, depth + 1) end
-      end
-    end
-  end
-  Walk(tree, 0)
-  return rows
-end
-
--- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
--- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0)
----@param tree table[] from TSM.GroupTree
----@param current string|nil a group path
----@param openLevels number|nil
----@return table<string, boolean>
-function TSM.CollapsedGroups(tree, current, openLevels)
-  local collapsed = {}
-  local function Walk(nodes, depth)
-    for _, node in ipairs(nodes) do
-      if #node.children > 0 then
-        local startsOpen = depth < (openLevels or 0) or TSM.GroupContains(node, current)
-        if not startsOpen then collapsed[node.path] = true end
-        Walk(node.children, depth + 1)
-      end
-    end
-  end
-  Walk(tree, 0)
-  return collapsed
-end
-

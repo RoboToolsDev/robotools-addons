@@ -175,7 +175,7 @@ local function AddBlock(tooltip, data)
   local facts = { inSet = inSet, isQuest = Core.Item.IsQuestItem(bag, slot, classID),
     isKey = Core.Item.IsKey(bag, classID) }
   -- (each priced line: { line, source, value, reference })
-  local copyLines, verdict = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, facts)
+  local copyLines, suggest = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, facts)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
@@ -193,15 +193,15 @@ local function AddBlock(tooltip, data)
   -- TSM priced the flag lines (Suggest: Post Auction / Disenchant / Vendor Item) and none said 1: say so, so an
   -- item with nothing to do (soulbound, no vendor value) reads as "nothing to do", not as missing lines. (No
   -- value at all, like TSM not having those sources: nothing is said.)
-  if flagsPriced and not suggested and not verdict.isKept then
+  if flagsPriced and not suggested and not suggest.isKept then
     table.insert(rows, noSuggestionAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
-  -- Something you keep says why, in place of any suggestion (the DNS flag, or an equipment set: kept, whatever
-  -- its other flags say)
-  local keepText = verdict.isKept and Core.Config.KEEP_REASON_TEXT[verdict.why]
-  if keepText then
-    rows[#rows + 1] = { label = keepText.name, text = keepText.text, color = M.DefaultTextColor() }
+  -- Something you keep is DNS = 1 and says its subtype as its one Suggest line, in place of any other (ADR 0016:
+  -- "Suggest: DNS > Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
+  if suggest.isKept then
+    rows[#rows + 1] = { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
+      color = M.DefaultTextColor() }
   end
   if #rows == 0 then return end
   -- Laid out like a TSM section: a gap, the heading, then the lines indented under it

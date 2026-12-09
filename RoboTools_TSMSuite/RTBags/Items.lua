@@ -12,13 +12,13 @@ local TSM, Item = Core.TSM, Core.Item
 -- Each time the bags are sorted the flags are read from TSM again (the core keeps them in between), so a
 -- source the player retuned in TSM shows at the next sort
 function M.ClearCache()
-  Core.Verdict.Clear()
+  Core.Suggest.Clear()
 end
 
 -- Whether any level of a group path is one of these group names (any letter case)
 local function InGroups(path, groupNames)
   if not path then return false end
-  for _, level in ipairs(TSM.GroupLevels(path)) do
+  for _, level in ipairs(TSM.PlainLevels(path)) do
     for _, groupName in ipairs(groupNames) do
       if level:lower() == groupName:lower() then return true end
     end
@@ -42,21 +42,22 @@ local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subcl
 M.CanDisenchant = Core.Item.CanDisenchant
 M.couldDisenchant = true
 
--- The core's verdict for an item (Core.Verdict), asked once per item per arrange (item.verdict): what the flags
+-- The core's Suggest for an item (Core.Suggest), asked once per item per arrange (item.Suggest): what the flags
 -- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
--- soulbound; a soulbound DE item on a character without Enchanting to Vendor), and whether it's something you
--- keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its own section is
--- turned off.
-local function VerdictOf(item)
-  if not item.verdict then
-    item.verdict = Core.Verdict.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
-      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey })
+-- soulbound; a soulbound DE item on a character without Enchanting to Vendor; a grey item to Vendor), and whether
+-- it's something you keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its
+-- own section is turned off.
+local function SuggestOf(item)
+  if not item.suggest then
+    item.suggest = Core.Suggest.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
+      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey, quality = item.quality })
   end
-  return item.verdict
+  return item.suggest
 end
 
 local function Matches(section, item)
   if section.dnsFlag then return Core.FileSystem.IsDNS(item.itemString, item.isBound) end
+  if section.junk then return SuggestOf(item).isJunk == true end
   if section.keyItems and item.isKey then return true end
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end
@@ -64,8 +65,8 @@ local function Matches(section, item)
   if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.flag then
-    local verdict = VerdictOf(item)
-    return not verdict.isKept and verdict.says[section.flag] == true
+    local suggest = SuggestOf(item)
+    return not suggest.isKept and suggest.says[section.flag] == true
   end
   return false
 end
@@ -79,7 +80,7 @@ end
 
 -- The fields the dev tooltip shows for a bag item button (the core's box asks, the UI file only registers this):
 -- { { name, value }, ... } for the item in that slot in `scan`, or just where an empty slot is. Reads the item the
--- bags already scanned and what the core answers (group, catalog group, verdict, waiting move); decides nothing.
+-- bags already scanned and what the core answers (group, Suggest, waiting move); decides nothing.
 ---@param scan table|nil the window's last scan (M.Scan)
 ---@param button table the item button (bag, slot, slotKey, area)
 ---@return table fields
@@ -101,17 +102,15 @@ function M.ItemDevFields(scan, button)
     ("%s / %s / %s / %s"):format(tostring(item.isBound), tostring(item.isQuest), tostring(item.isKey),
       tostring(item.inSet and true or false)))
   Add("TSM group", item.group and TSM.FormatGroup(item.group) or "Ungrouped")
-  local catalogPath = Core.Catalog.Path(item.itemString)
-  Add("RT group", catalogPath and Core.Catalog.Label(catalogPath) or "none")
   Add("Section", M.SectionOf(item) or "none")
-  local verdict = VerdictOf(item)
-  Add("Verdict", ("%s (%s)"):format(tostring(verdict.kind or "nothing to suggest"), tostring(verdict.why or "-")))
+  local suggest = SuggestOf(item)
+  Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))
   local says = {}
   for _, flagKey in ipairs({ "ah", "de", "vendor" }) do
-    if verdict.says[flagKey] then says[#says + 1] = flagKey end
+    if suggest.says[flagKey] then says[#says + 1] = flagKey end
   end
   Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
-  Add("DNS", verdict.isDNS)
+  Add("DNS", suggest.isDNS)
   local waiting = item.itemString and TSM.WaitingGroup(item.itemString)
   Add("Waiting move", waiting ~= nil and (waiting and TSM.FormatGroup(waiting) or "out of its group") or "none")
   return fields
@@ -126,6 +125,14 @@ M.GROUP_TOGGLE = {
     "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
     "It turns the groups under it the same way; each can still be switched on its own after.",
   isOn = function(path) return M.IsGroupShown(path) end,
+  -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
+  tipFor = function(path)
+    local key = M.RoleSection(path)
+    if key == "actions" then key = "suggest" end
+    return key and M.SectionTip(key) or nil
+  end,
+  -- (every group has its eye, Full Inventory too: one click does the same on every row; Robot after UAT 1zb r8 N4)
+  hasEye = function() return true end,
   set = function(path, on)
     M.SetGroupShown(path, on)
     M.SectionsChanged()
@@ -136,15 +143,15 @@ M.GROUP_TOGGLE = {
   end,
 }
 
--- After the sections changed somewhere other than the settings page: redraw what shows them (Window.lua sets
--- this)
+-- After the sections changed (a group tree's eye, a checkbox on the settings page): redraw what shows them, the page's
+-- checkboxes and every tree's eyes included, which are one setting (Takeover.lua sets this)
 function M.SectionsChanged() end
 
 -- The flag sources a section needs that TSM doesn't have: { "rtauction", ... }
 function M.MissingSources()
   local missing = {}
-  for _, section in ipairs(M.AllSections()) do -- (not the ones turned off)
-    if section.flag then
+  for _, section in ipairs(M.AllSections()) do
+    if section.flag and not section.off then -- (a section turned off needs no source)
       local source = TSM.FlagSource(section.flag)
       if not TSM.IsPriceValid(source) then missing[#missing + 1] = source end
     end
@@ -371,7 +378,11 @@ function M.Scan(bank)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
         -- (equipment: in one of the character's sets, or marked Equipment by hand: Core.EquipmentList)
-        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString)
+        -- (...or sitting in DNS > Equipment, and a quest item or key that sits in DNS > Quest / Keys: ADR 0017)
+        local role = Core.DNSGroup.ItemRole(item.itemString)
+        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString) or role == "equipment"
+        item.isQuest = item.isQuest or role == "quest"
+        item.isKey = item.isKey or role == "key"
         scan.items[#scan.items + 1] = item
         scan.byKey[key] = item
       elseif reagent then
@@ -521,6 +532,6 @@ end
 function M.MatchesSearch(item, text)
   if not text or text == "" then return true end
   if item.name:find(text, 1, true) then return true end
-  return item.group ~= nil and item.group:lower():gsub(TSM.GROUP_SEPARATOR, " > "):find(text, 1, true) ~= nil
+  return item.group ~= nil and TSM.FormatGroup(item.group):lower():find(text, 1, true) ~= nil
 end
 

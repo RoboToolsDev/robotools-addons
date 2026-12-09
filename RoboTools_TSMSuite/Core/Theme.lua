@@ -243,7 +243,7 @@ end
 -- ============================================================================
 
 Theme.SIZE = {
-  panel = 280,      -- side panels and popups next to TSM's windows (RT Mat Link, RT Mail, RT Group Picker)
+  panel = 280,      -- side panels and popups next to TSM's windows (RT Mail, RT Group Picker)
   row = 20,         -- a list row in a side panel
   tsmRow = 24,      -- TSM's own row height (its group tree, its toolbars, its search boxes)
   windowTitle = 26, -- the title strip on top of our own windows: windows docked side by side (the bags and the

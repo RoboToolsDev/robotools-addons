@@ -29,7 +29,7 @@ end
 function GroupRefs.NameSet(paths)
   local known = {}
   for _, path in ipairs(paths or {}) do
-    for _, level in ipairs(TSM.GroupLevels(path)) do known[level] = true end
+    for _, level in ipairs(TSM.PlainLevels(path)) do known[level] = true end
   end
   return known
 end

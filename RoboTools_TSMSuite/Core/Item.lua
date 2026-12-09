@@ -15,6 +15,14 @@ local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where th
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
+-- Whether an addon is loaded (by its folder name; the client's C_AddOns, or the older global)
+---@param name string
+---@return boolean
+function Item.IsAddOnLoaded(name)
+  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
+end
+
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
 ---@return number
 function Item.ReagentBagCount()
@@ -26,6 +34,27 @@ end
 ---@return number
 function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
+end
+
+-- Every item in your bags (the reagent bag and the keyring included), one entry per slot: { bag, slot, link, isBound }.
+-- Empty slots are left out.
+---@return table[]
+function Item.BagSlots()
+  local slots = {}
+  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return slots end
+  local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+  local bags = {}
+  for bag = 0, Item.LastBag() do bags[#bags + 1] = bag end
+  if keyring then bags[#bags + 1] = keyring end -- (UAT 1zb r2 8a: keys sit there, and the keys group was empty)
+  for _, bag in ipairs(bags) do
+    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
+      local info = C_Container.GetContainerItemInfo(bag, slot)
+      if info and info.hyperlink then
+        slots[#slots + 1] = { bag = bag, slot = slot, link = info.hyperlink, isBound = info.isBound and true or false }
+      end
+    end
+  end
+  return slots
 end
 
 -- An item's key: the one key the Suite files an item under (ADR 0012), its base item string: "i:9292" for the item
@@ -276,7 +305,7 @@ end
 
 -- ============================================================================
 -- Equipment sets (the character panel's Equipment Manager): an item in one counts as Equipment everywhere in
--- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the verdict).
+-- the Suite, whether or not it's in a TSM group (the bags, the RT Group Picker, RT Mail, the Suggest).
 -- ============================================================================
 
 -- What a set's item locations hold besides real places (-1 = an empty slot, 0 = a slot the set ignores, 1 =
@@ -369,8 +398,36 @@ function Item.IsKey(bag, classID)
   return Enum ~= nil and Enum.BagIndex ~= nil and Enum.BagIndex.Keyring ~= nil and bag == Enum.BagIndex.Keyring
 end
 
+local QUALITY_POOR = 0 -- Enum.ItemQuality.Poor: a grey item
+-- The equip slots that mean "can't be worn": the game gives "" or this one for a potion or an herb
+local NO_EQUIP_SLOT = { [""] = true, INVTYPE_NON_EQUIP_IGNORE = true }
+
+-- Whether an item can be worn: it has an equip slot (weapon, armor, ring, trinket, a bag...). An item the game hasn't
+-- described yet counts as wearable (no refusing on a guess).
+---@param itemString string|nil
+---@return boolean
+function Item.IsWearable(itemString)
+  local info = Item.Info(itemString)
+  if not info or info.equipLoc == nil then return true end
+  return not NO_EQUIP_SLOT[info.equipLoc]
+end
+
+-- Whether an item is junk (rtjunk, ADR 0005): quality Poor (grey) only. quality = what the bag slot already says,
+-- when the caller has it (a scan; -1 or nil = not known); else the game's item info (nil while the game hasn't
+-- loaded it: not junk yet).
+---@param itemString string|nil
+---@param quality number|nil
+---@return boolean
+function Item.IsJunk(itemString, quality)
+  if quality == nil or quality < 0 then
+    local info = Item.Info(itemString)
+    quality = info and info.quality
+  end
+  return quality == QUALITY_POOR
+end
+
 -- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
--- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Verdict.
+-- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Suggest.
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param itemID number|nil

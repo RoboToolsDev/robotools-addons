@@ -15,10 +15,96 @@ local TITLE = Core.Config.TITLE
 -- ============================================================================
 
 local TOUR_ORDER = 1000 -- the tour comes after every module's step
+local HostOf, PartsOf = S.HostOf, S.PartsOf
 
--- Step 1 (Robot, UAT 1t): which parts of the Suite to turn on. One checkbox per optional module, all on to start;
--- Next goes on to the Preferred TSM Settings, then each module's own step (a module turned off here has none).
--- A change takes effect at the next reload (the Preferred step reloads; otherwise the Reload UI button shows).
+-- The optional modules in list order, each one's parts right under it (RT Group Picker under RT Bags)
+---@return table[] modules
+function S.ModuleList()
+  local list = {}
+  for _, M in ipairs(Core.moduleOrder) do
+    if IsOptional(M) and not HostOf(M) then
+      list[#list + 1] = M
+      for _, part in ipairs(PartsOf(M)) do list[#list + 1] = part end
+    end
+  end
+  return list
+end
+
+-- A setup step's module checkboxes (Options.SetGate's checks): every optional module, or only the ones that have parts
+-- and their parts (withPartsOnly: RT Bags and RT Group Picker, the bag choice on the Preferred step). A part sits
+-- right under its module, in the same column (no indent, Robot after UAT 1zb r9), and can't be ticked while that one
+-- is off.
+---@param withPartsOnly boolean|nil
+---@return table[]
+function S.ModuleChecks(withPartsOnly)
+  local entries = {}
+  for _, M in ipairs(S.ModuleList()) do
+    local host = HostOf(M)
+    if not withPartsOnly or host or #PartsOf(M) > 0 then
+      entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
+        enabled = host == nil or IsOn(host),
+        set = function(on)
+          -- (what it was when the setup first touched it: the end of the setup asks to reload if any part differs)
+          S.setupWas = S.setupWas or {}
+          local touched = PartsOf(M)
+          touched[#touched + 1] = M
+          for _, changed in ipairs(touched) do
+            if S.setupWas[changed.name] == nil then S.setupWas[changed.name] = IsOn(changed) end
+          end
+          S.SetOn(M, on)
+          S.RefreshReloadNeeded()
+        end }
+    end
+  end
+  return entries
+end
+
+-- What the setup's one reload carries besides its own step's work (Robot after UAT 1zb r8: one reload in the setup,
+-- on the Preferred step, whichever button). A module offers a part at load time: note = fn() -> a line for the step's
+-- text or nil, apply = fn() -> whether it changed something that needs the reload (run inside the click, right before
+-- it: RT Bags turns another bag add-on off).
+S.setupReloadParts = {}
+---@param M table the module
+---@param part { note: fun(): string|nil, apply: fun(): boolean }
+function S.AddSetupReloadPart(M, part)
+  part.module = M
+  S.setupReloadParts[#S.setupReloadParts + 1] = part
+end
+
+-- The parts' lines, one under the other ("" when none has one): the Preferred step's heading over its bag choice
+-- (Robot after UAT 1zb r9: "Baganator is on..." sits right over the RT Bags and RT Group Picker boxes)
+---@return string
+function S.SetupReloadNotes()
+  local lines = {}
+  for _, part in ipairs(S.setupReloadParts) do
+    local line = (part.module == S or IsOn(part.module))
+      and Core.SafeCall(part.module, "saying what the setup's reload does", part.note)
+    if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
+  end
+  return table.concat(lines, "\n")
+end
+
+-- Runs every part (inside the click); returns whether the setup needs its reload, for them or for a module turned on
+-- or off in it
+---@return boolean
+function S.ApplySetupReloadParts()
+  local needed = false
+  for _, part in ipairs(S.setupReloadParts) do
+    if (part.module == S or IsOn(part.module))
+        and Core.SafeCall(part.module, "doing the setup's reload work", part.apply) == true then
+      needed = true
+    end
+  end
+  for _, M in ipairs(Core.moduleOrder) do
+    if IsOptional(M) and IsOn(M) ~= M.enabled then needed = true end
+  end
+  return needed
+end
+
+-- Step 1 (Robot, UAT 1t): which parts of the Suite to turn on. One checkbox per optional module, all on to start (a
+-- module's parts right under it: RT Group Picker under RT Bags, off with it; Robot after UAT 1zb r8); Next goes on to
+-- the Preferred TSM Settings, then each module's own step (a module turned off here has none). A change takes effect
+-- at the setup's one reload (the Preferred step's, either button; otherwise the Reload UI button shows).
 S.AddSetupGateStep(S, {
   key = "modules", order = 0.5, yes = "Next", no = false,
   title = "Which parts do you want on?",
@@ -27,22 +113,7 @@ S.AddSetupGateStep(S, {
     return "Each part of the Suite can be turned on or off. Everything starts on, and you can change any of " ..
       "it later on the " .. TITLE .. " page, under Modules."
   end,
-  checks = function()
-    local entries = {}
-    for _, M in ipairs(Core.moduleOrder) do
-      if IsOptional(M) then
-        entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
-          set = function(on)
-            -- (what it was when the setup first touched it: the end of the setup asks to reload if any part differs)
-            S.setupWas = S.setupWas or {}
-            if S.setupWas[M.name] == nil then S.setupWas[M.name] = IsOn(M) end
-            S.SetOn(M, on)
-            S.RefreshReloadNeeded()
-          end }
-      end
-    end
-    return entries
-  end,
+  checks = function() return S.ModuleChecks() end,
   onYes = function() S.db.global.setupSkipped.modules = true end,
 })
 
@@ -116,16 +187,49 @@ S.AddSetupGateStep(S, {
 })
 
 -- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
+-- Whether a step is still to be asked: its module is on, it wasn't skipped, and it says it's open
+local function IsAsked(step, saved)
+  local isOn = step.module == S or IsOn(step.module)
+  return isOn and not saved.setupSkipped[step.key]
+    and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) and true or false
+end
+
+-- Whether the setup will still ask the step with this key (a module's step that stands in for another one when that
+-- one isn't asked: RT Bags' own bag add-on question, when the Preferred step won't carry it)
+---@param key string
+---@return boolean
+function S.WillAskSetupStep(key)
+  local saved = S.db and S.db.global
+  if not saved or saved.setupDone ~= false then return false end
+  for _, step in ipairs(S.setupGateSteps) do
+    if step.key == key then return IsAsked(step, saved) end
+  end
+  return false
+end
+
+-- The page a step belongs to, which the settings window shows while it's up (Options.ShowSetupHome): its own home, else
+-- the page it sends you to, else its module's page, else the Suite's (the Suite's own steps, and RT Setup's, whose
+-- settings are on the Suite's page)
+local function HomeOf(step, page)
+  local home = step.home and Core.SafeCall(step.module, "finding a setup step's page", step.home) or page
+  if not home and step.module ~= S then home = step.module.optionsPage end
+  for _, listed in ipairs(Options.windowPages) do
+    if listed == home then return home end
+  end
+  return S.page
+end
+
 local function CurrentSetupStep()
   local saved = S.db and S.db.global
   if not saved or saved.setupDone ~= false then return nil end
   for _, step in ipairs(S.setupGateSteps) do
-    local isOn = step.module == S or IsOn(step.module)
-    if isOn and not saved.setupSkipped[step.key]
-      and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) then
+    if IsAsked(step, saved) then
+      local page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil
       return {
         title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module, checks = step.checks,
-        page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil,
+        checksTitle = step.checksTitle, footer = step.footer,
+        page = page,
+        home = HomeOf(step, page),
         onYes = function()
           -- (a Yes that reloads: the settings open again after it, on the next step)
           if step.reloads then saved.setupReopen = true end
@@ -133,6 +237,7 @@ local function CurrentSetupStep()
         end,
         onNo = function()
           if step.endsSetup then saved.setupDone = true else saved.setupSkipped[step.key] = true end
+          if step.onNo then step.onNo() end
         end,
       }
     end
@@ -184,6 +289,36 @@ function S.ResumeSetup()
   S.db.global.setupReopen = nil
   if S.db.global.setupDone == false then OpenOptions() end
 end
+
+-- After one of our reloads that ran while the settings showed a page (UI.Reload): that page opens again (once)
+function S.ReopenPage()
+  local page = S.reopenPage and Options.PageNamed(S.reopenPage)
+  S.reopenPage = nil
+  if page then page:Open() end
+end
+
+-- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours)
+UI.OnReload(function()
+  if S.db then S.db.global.reopenPage = Options.ShownPageName() end
+end)
+
+-- Whether the first-run setup is behind the player (welcomed, and finished or ended): a module's own login
+-- question waits until then, so it never lands on top of the welcome or the setup
+---@return boolean
+function S.IsSetupOver()
+  local saved = S.db and S.db.global
+  return saved ~= nil and saved.welcomed == true and saved.setupDone ~= false
+end
+
+-- The settings window is open, whichever way it got there (/rts opt, the minimap button, the welcome's Set up): the
+-- welcome has done its job (it's only the door in), so it's answered and never comes back at login or after a reload
+function S.WelcomeAnswered()
+  local saved = S.db and S.db.global
+  if not saved or saved.welcomed then return end
+  saved.welcomed = true
+  UI.HideConfirm("ROBOTOOLS_WELCOME")
+end
+Options.OnWindowOpened(S.WelcomeAnswered)
 
 function S.Welcome()
   if S.db.global.welcomed then return end

@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: the waiting group moves, the one path every change to TSM's groups goes through
 -- (RT Group Picker asks, RT Setup asks; nothing else writes into TSM's groups). TSM_API can read groups but not
 -- change them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads
--- it when it loads, so the change waits for Confirm & Reload (a reload or logout without it cancels the changes,
+-- it when it loads, so the change waits for Sync (a reload or logout without it cancels the changes,
 -- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's overlay).
 --
 -- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
@@ -24,6 +24,9 @@
 --                  change is waiting
 --   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
 --                  across sessions, so turning Do Not Sell off gives them back
+--   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
+--                  that RoboTools gave operations of their own (ADR 0021); they aren't the player's own, so Do Not
+--                  Sell can take them away again (a new key with no default: no schema bump)
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, kept so the sidebar can offer Undo
 --   lastProfile  the profile lastMoves were made in
 --   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
@@ -54,15 +57,26 @@ function TSM.SetBackupMaker(fn)
   backupMaker = fn
 end
 
+-- Backs up the player's TSM setup now, with the same maker: true, or false + why not
+---@return boolean made, string|nil why
+function TSM.BackUp()
+  if not backupMaker then return false, "RoboTools can't back up your TSM setup right now." end
+  if not Core.SafeCall("TSM groups", "backing up your TSM setup", backupMaker) then
+    return false, "Couldn't back up your TSM setup."
+  end
+  return true
+end
+
 -- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
 ---@param fn fun()
 function TSM.OnWaitingChanged(fn)
   changeListeners[#changeListeners + 1] = fn
 end
 
--- The core's file system offers whether a group is Do Not Sell (its own setting or one above it); every write
--- makes TSM's operations match it
----@param fn fun(path: string): boolean
+-- The core's file system offers whether a group is Do Not Sell (its own setting or one above it), and whether its
+-- answer is an "off" set inside a Do Not Sell group (it gets operations, ADR 0021); every write makes TSM's
+-- operations match it
+---@param fn fun(path: string): boolean, boolean
 function TSM.SetDNSCheck(fn)
   dnsCheck = fn
 end
@@ -71,7 +85,7 @@ end
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then return nil end
-  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash" }) do
+  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash", "dnsGiven" }) do
     if type(saved[name]) ~= "table" then saved[name] = {} end
   end
   return saved
@@ -120,7 +134,19 @@ end
 
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
 TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal,
-  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end }
+  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end,
+  WantsOperations = function(path) return dnsCheck ~= nil and select(2, dnsCheck(path)) and true or false end }
+
+-- Whether the operations a group sets of its own are ones RoboTools gave it (ADR 0021: set to not Do Not Sell
+-- inside a Do Not Sell group), not the player's: Do Not Sell can still take those away
+---@param path string
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return boolean
+function TSM.IsGivenOperations(path, profile)
+  local store = Store()
+  local given = store and store.dnsGiven[profile or TSM.Profile()]
+  return type(given) == "table" and given[path] == true
+end
 
 -- ============================================================================
 -- Counts and reads
@@ -145,6 +171,18 @@ end
 function TSM.WaitingGroupMoveCount()
   local store = Store()
   return store and #store.groupMoves or 0
+end
+
+-- The group changes waiting for the reload, as the sync (Core/Sync.lua) lists what RoboTools changed: the new groups'
+-- paths, and the moves and renames { from, to } (to = false for a delete), oldest first. Copies.
+---@return { newGroups: string[], moves: table[] }
+function TSM.WaitingGroupChanges()
+  local store, changes = Store(), { newGroups = {}, moves = {} }
+  if not store then return changes end
+  for path in pairs(store.newGroups) do changes.newGroups[#changes.newGroups + 1] = path end
+  table.sort(changes.newGroups)
+  for _, move in ipairs(store.groupMoves) do changes.moves[#changes.moves + 1] = { from = move.from, to = move.to } end
+  return changes
 end
 
 -- Everything waiting for a reload: the item moves, the new groups and the group moves
@@ -282,7 +320,7 @@ local function OpenBatch()
   if not profile then return nil, "TSM didn't say which profile is active. Nothing was changed." end
   if WaitingTotal(store) > 0 then
     if store.profile and store.profile ~= profile then
-      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Confirm & Reload or Cancel moves "
+      return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Sync or Cancel "
         .. "first. Nothing was changed."):format(WaitingTotal(store), store.profile)
     end
     store.profile = store.profile or profile
@@ -371,7 +409,9 @@ function TSM.AddWaitingGroup(name, parent)
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
   -- (TSM's own separator can't be part of a name: it would be read as another level)
   if #TSM.GroupLevels(path) ~= #levels then return nil, "A group's name can't have a ` in it." end
-  if TSM.GroupExists(path, true) then return nil, ("There's already a group %s."):format(TSM.FormatGroup(path)) end
+  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path) then
+    return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
+  end
   local store, why = OpenBatch()
   if not store then return nil, why end
   store.newGroups[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
@@ -397,7 +437,7 @@ function TSM.CheckGroupMove(from, toParent)
   if toParent == TSM.ParentGroup(from) then return nil, "It's already there." end
   local levels = TSM.GroupLevels(from)
   local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
-  if TSM.GroupExists(path, true) then
+  if TSM.GroupExists(path, true) or TSM.PlainPathExists(path, from) then
     return nil, ("There's already a group %s there."):format(TSM.FormatGroup(path))
   end
   return path
@@ -423,8 +463,9 @@ end
 -- it is one, to a new name in the same group. Returns the group's new path, or nil + why not.
 ---@param from string the group's path as shown now
 ---@param name string its new name
+---@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
 ---@return string|nil path, string|nil why
-function TSM.RenameWaitingGroup(from, name)
+function TSM.RenameWaitingGroup(from, name, exact)
   if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
     return nil, "That group isn't there any more."
   end
@@ -434,9 +475,13 @@ function TSM.RenameWaitingGroup(from, name)
     return nil, "A group's name can't have a ` or a > in it."
   end
   local parent = TSM.ParentGroup(from)
+  -- (a numbered group keeps its number: the player renames the plain name, ADR 0020)
+  local levels = TSM.GroupLevels(from)
+  local number = Core.Order.NumberOf(levels[#levels])
+  if number and not exact then name = Core.Order.WithNumber(name, number) end
   local path = parent == "" and name or (parent .. TSM.GROUP_SEPARATOR .. name)
   if path == from then return nil, "It already has that name." end
-  if TSM.GroupExists(path, true) and path:lower() ~= from:lower() then
+  if (TSM.GroupExists(path, true) and path:lower() ~= from:lower()) or TSM.PlainPathExists(path, from) then
     return nil, ("There's already a group %s."):format(TSM.FormatGroup(path))
   end
   local store, whyNot = OpenBatch()

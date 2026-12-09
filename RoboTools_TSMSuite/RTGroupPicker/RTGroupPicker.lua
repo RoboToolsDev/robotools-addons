@@ -1,19 +1,19 @@
 -- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your groups beside RT Bags, like a
 -- file browser (Robot 2026-12-06): drag an item from the bags onto a group to move it, drag a group onto another,
 -- right-click a group for New group / Rename / Delete / Do Not Sell. The groups are the core's file system
--- (Core/FileSystem.lua: TSM's groups, every change waiting for Confirm & Reload). No click on a bag item does
+-- (Core/FileSystem.lua: TSM's groups, every change waiting for Sync). No click on a bag item does
 -- anything of ours any more (the Alt+right-click and Ctrl+Alt+right-click hooks are gone): a right-click in the
 -- bags only uses the item.
 --
 -- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
 -- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
 -- table (LibTSMTypes Group.Load), so TSM saves our change, but its in-memory copy only re-reads it on load:
--- TSM sees the move after one /reload. Until then the waiting moves are counted on screen (Confirm & Reload, or
--- Cancel moves to undo them), and the rest of the Suite already shows each item in its new group (the core
+-- TSM sees the move after one /reload. Until then the waiting moves are counted on screen (Sync, or
+-- Cancel to undo them), and the rest of the Suite already shows each item in its new group (the core
 -- hears about every waiting move); after the reload one chat line confirms what TSM picked up.
 -- The waiting moves themselves live in the core (Core/TSM/Moves.lua: the store, the backup before the first
 -- move, the TSM profile each batch belongs to, writing, cancelling). This file is the module's thin callers over
--- it, plus the chat lines. Only Confirm & Reload keeps the waiting moves (Robot 2026-12-06, ADR 0011): a plain
+-- it, plus the chat lines. Only Sync keeps the waiting moves (Robot 2026-12-06, ADR 0011): a plain
 -- /reload, a logout or a quit cancels them (the DNS mirror moves stay) and the next login says how many.
 -- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
 -- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
@@ -45,9 +45,11 @@ local TSM = Core.TSM
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
 local OLD_PICKER_NAME, NEW_PICKER_NAME = "RoboToolsGroupPicker", "RoboTools_RTGroupPickerWindow"
+local NEW_GROUP_NAME = "New group" -- what a new group's name box starts with (then "New group 2", ...)
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
+  partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it; Robot after UAT 1zb r8)
   description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
     "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",
   schema = 4,
@@ -155,7 +157,7 @@ local function WriteGroupChanges()
   for _, problem in ipairs(TSM.WriteGroupChanges()) do M:Print(problem) end
 end
 
--- The reload or logout is under way. Only Confirm & Reload (M.isReloading) keeps the waiting changes: any other
+-- The reload or logout is under way. Only Sync (M.isReloading) keeps the waiting changes: any other
 -- reload, /reload, logout or quit cancels them first (the DNS mirror moves stay), and the next login says how many.
 local function OnLogout()
   if not M.isReloading then M.CancelOnExit() end
@@ -252,14 +254,23 @@ end
 -- folder when path is nil: the core's file system does it (Core.FileSystem.Move). Returns true when it changed;
 -- when it can't be done (no items table, a deleted folder, no backup, another profile's batch waiting) it says why
 -- in chat. link is kept for the after-reload message. A TSM change is a waiting move, backed up first.
+-- A second return, true: the group refused the item (Equipment, Keys: Core.DNSGroup.RefuseItem), so the sidebar
+-- doesn't show it there.
 function M.Assign(itemString, path, link)
+  -- (Equipment takes only gear and Keys only keys, whichever way the item came: a drop, a click with it in hand, a
+  -- drag of its row, the picker popup; RoboTools' own moves, like the shape's build, go straight to the file system)
+  local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
+  if refused then
+    M:Print(refused)
+    return false, true
+  end
   local changed, why = Core.FileSystem.Move(itemString, path, link)
   if why then M.Warn(why) end
   return changed
 end
 
--- Takes an item out of the group it's in: back to its catalog group when TSM has that group, else out of groups.
--- It's the same waiting move as the sidebar's Take out of group (a reload writes it, Cancel and Undo work), so
+-- Takes an item out of the group it's in, to ungrouped (ADR 0021: no catalog group to fall back to).
+-- It's the same waiting move as the sidebar's Take out of group (Sync writes it, Cancel throws it away), so
 -- there's no chat line for the move itself; an item that's already there gets one line saying so.
 -- Returns true when something was done.
 ---@param itemString string TSM's item string
@@ -270,27 +281,44 @@ function M.TakeOut(itemString, link)
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
   end
-  local home = Core.Catalog.Path(itemString)
-  if home and not TSM.GroupExists(home) then home = nil end
-  if M.CurrentGroup(itemString) == home then
-    M:Print(("%s is already %s."):format(link or itemString, home and ("in " .. M.FormatPath(home)) or "ungrouped"))
+  if M.CurrentGroup(itemString) == nil then
+    M:Print(("%s is already ungrouped."):format(link or itemString))
     return false
   end
-  return M.Assign(itemString, home, link)
+  return M.Assign(itemString, nil, link)
 end
 
 -- ============================================================================
 -- Groups (the core's file system, Core/FileSystem.lua): the sidebar's right-click menu and its drags. Each waits
--- for Confirm & Reload, says why in chat when it can't, and returns what the core returned.
+-- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The tree the sidebar shows: your groups with their columns, and in each the items you own (Core.FileSystem.Tree)
-function M.FileTree()
-  return Core.FileSystem.Tree(true)
+-- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for Resync
+-- and reload (Robot 2026-12-08: the rows are there to confirm moves before the sync; once TSM has them they go,
+-- and the Items column still counts what a group holds). Core.FileSystem.Tree's shape. keepItem: the item the
+-- sidebar is working on shows in its group even once TSM has it, so its right-click menu (Take out of group,
+-- Equipment, Properties) is always one click away (Robot after UAT 1zb r7).
+---@param keepItem string|nil an item string
+function M.FileTree(keepItem)
+  local function Waiting(nodes)
+    local kept = {}
+    for _, node in ipairs(nodes) do
+      if not node.isFile or node.synced == false or (keepItem and node.itemString == keepItem) then
+        if not node.isFile then node.children = Waiting(node.children or {}) end
+        kept[#kept + 1] = node
+      end
+    end
+    return kept
+  end
+  return Waiting(Core.FileSystem.Tree(true))
 end
 
 -- Do Not Sell in words, for Properties: whose setting it is (Blizzard's default, its own, or a group's above it)
-local function DNSWords(isDNS, from, ownPath)
+local function DNSWords(isDNS, from, ownPath, offFrom)
+  if offFrom then
+    return offFrom == ownPath and "No (its own: sells inside a Do Not Sell group)"
+      or ("No (from %s)"):format(M.FormatPath(offFrom))
+  end
   if not isDNS then return "No" end
   if from == Core.FileSystem.DNS_BLIZZARD then return "Yes (Blizzard: it can't be sold or moved)" end
   return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
@@ -302,14 +330,14 @@ end
 ---@return string
 function M.GroupProperties(path, inBags)
   local FileSystem = Core.FileSystem
-  local dns, from = FileSystem.InheritedAttr(path, FileSystem.DNS_ATTR)
+  local dns, from, offFrom = FileSystem.DNSSetting(path)
   local lines = {
     "Name: " .. FileSystem.Name(path),
     "Path: " .. M.FormatPath(path),
-    "Do Not Sell: " .. DNSWords(dns ~= nil, from, path),
+    "Do Not Sell: " .. DNSWords(dns, from, path, offFrom),
     "In bags: " .. (inBags or "RT Bags is off"),
     ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
-    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Confirm & Reload"),
+    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Sync"),
   }
   return table.concat(lines, "\n")
 end
@@ -319,11 +347,9 @@ end
 ---@return string
 function M.ItemProperties(itemString)
   local record = Core.FileSystem.Stat(itemString)
-  local verdict = record.verdict or {}
-  local why = ({ dns = Core.Config.DNS_NAME, equipment = Core.Config.EQUIPMENT_NAME, quest = "Quest",
-    key = "Key" })[verdict.why or ""]
-  local suggest = verdict.kind == "keep" and ("Keep" .. (why and (" (" .. why .. ")") or ""))
-    or Core.Config.SUGGESTIONS[verdict.kind or ""] or Core.Config.NO_SUGGESTION
+  local answer = record.suggest or {}
+  local suggest = answer.isKept and Core.Suggest.KeptText(answer.sub)
+    or Core.Config.SUGGESTIONS[answer.kind or ""] or Core.Config.NO_SUGGESTION
   local lines = {
     "Name: " .. (record.info.name or itemString),
     "Item: " .. tostring(record.key or itemString),
@@ -331,9 +357,29 @@ function M.ItemProperties(itemString)
     "Do Not Sell: " .. DNSWords(record.isDNS, record.dnsFrom, nil),
     "Equipment: " .. (record.isEquipment and "Yes" or "No"),
     "Suggest: " .. suggest,
-    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Confirm & Reload" or "Yes"),
+    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes"),
   }
   return table.concat(lines, "\n")
+end
+
+-- The name a new group's box starts with (Robot, UAT 1zb r8 N18): "New group", then "New group 2", "New group 3"...,
+-- the first one not taken inside `parent` ("" = the top level; the numbers in front don't count). The player can type
+-- any name over it, and rename it later like any group.
+---@param parent string|nil
+---@return string
+function M.NewGroupName(parent)
+  local taken = {}
+  for _, path in ipairs(Core.FileSystem.FolderPaths()) do
+    if Core.FileSystem.Parent(path) == (parent or "") then
+      taken[Core.Order.PlainName(Core.FileSystem.Name(path)):lower()] = true
+    end
+  end
+  local name, count = NEW_GROUP_NAME, 1
+  while taken[name:lower()] do
+    count = count + 1
+    name = ("%s %d"):format(NEW_GROUP_NAME, count)
+  end
+  return name
 end
 
 -- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.
@@ -362,6 +408,19 @@ function M.CheckMoveFolder(path, toParent)
   return (Core.FileSystem.CheckMoveFolder(path, toParent))
 end
 
+-- Moves a group next to one beside it (below = right after it): its new place is its number in TSM (ADR 0020), and it
+-- waits for the reload like any move. Says why in chat when it can't. Returns the renames it queued ({ from, to }).
+function M.PlaceFolder(path, beside, below)
+  local queued, why, renames = Core.Order.Move(path, beside, below)
+  if why then M:Print(why) end
+  return queued > 0 and renames or {}
+end
+
+-- Whether a group could go next to `beside` (the sidebar draws the line only where it can)
+function M.CanPlaceFolder(path, beside, below)
+  return (Core.Order.CanMove(path, beside, below))
+end
+
 -- Deletes a group and the groups in it (their items go up a level), waiting for the reload. Returns true when it did.
 function M.DeleteFolder(path)
   local deleted, why = Core.FileSystem.DeleteFolder(path)
@@ -369,22 +428,28 @@ function M.DeleteFolder(path)
   return deleted
 end
 
--- Whether a group is Do Not Sell (its own setting: a group inside one is covered too, FileSystem.InheritedAttr)
+-- Whether a group is Do Not Sell by its setting, its own or a group's above it (the deepest one that answers wins,
+-- FileSystem.DNSSetting)
 function M.IsFolderDNS(path)
-  return Core.FileSystem.FolderAttr(path, Core.FileSystem.DNS_ATTR) == true
+  return (Core.FileSystem.DNSSetting(path))
 end
 
 -- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
--- operations come off it at Confirm & Reload (off: they come back). Says so.
+-- operations come off it at Sync (off: they come back). The same answer as the group above saves no
+-- setting of its own; off inside a Do Not Sell group is saved as off and gets TSM operations of its own (ADR 0021).
+-- Says so.
 function M.SetFolderDNS(path, on)
-  local done, why = Core.FileSystem.SetFolderAttr(path, Core.FileSystem.DNS_ATTR, on and true or nil)
+  local FileSystem = Core.FileSystem
+  local above = FileSystem.DNSSetting(FileSystem.Parent(path)) and true or false
+  local value = on and true or false
+  if value == above then value = nil end
+  local done, why = FileSystem.SetFolderAttr(path, FileSystem.DNS_ATTR, value)
   if not done then
     M:Print(why)
     return false
   end
-  M:Print(("%s is %s now: %s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
-    on and "everything in it is kept, and Confirm & Reload takes its TSM operations off"
-      or "its items follow their own flags again, and Confirm & Reload gives its TSM operations back"))
+  -- (one short line, Robot UAT 1zb r5 N19: what happens to its operations is in Properties and the dev tooltip)
+  M:Print(("%s is %s."):format(M.FormatPath(path), on and "Do Not Sell now" or "no longer Do Not Sell"))
   return true
 end
 
@@ -392,7 +457,7 @@ end
 function M.Verify()
   local cancelled = TSM.TakeCancelledOnExit()
   if cancelled > 0 then
-    M:Print(("Your reload came without Confirm & Reload, so %d waiting group %s %s cancelled."):format(
+    M:Print(("Your reload came without Sync, so %d waiting group %s %s cancelled."):format(
       cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were"))
   end
   local kept, dropped = TSM.VerifyMoves()
@@ -414,7 +479,7 @@ function M.CancelPending(keepDNS)
   return TSM.CancelWaiting(keepDNS and M.IsDNSMove or nil)
 end
 
--- A reload or logout without Confirm & Reload: cancels every waiting change but the DNS mirror, and saves how many
+-- A reload or logout without Sync: cancels every waiting change but the DNS mirror, and saves how many
 -- for the next login's line (M.Verify). Returns how many changes were cancelled.
 function M.CancelOnExit()
   return TSM.CancelWaitingOnExit(M.IsDNSMove)
@@ -437,23 +502,24 @@ function M:OnEnable()
   if TSM.StartMoves() then
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end
+  -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
+  Core.DNSGroup.Reconcile()
   -- An earlier build's RoboTools-only folders become waiting new groups (one kind of group, Robot 2026-12-06)
   -- ...and the old hand-set DNS list's items go into TSM's DNS group (ADR 0014)
   local upgraded, dnsMoved = Core.FileSystem.Upgrade()
-  M.quietUpgrade = (upgraded > 0 or dnsMoved > 0) or nil -- (an upgrade's moves wait without the floating bar)
   if upgraded > 0 then
     M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
-      "Confirm & Reload, to write them into TSM."):format(
+      "Sync, to write them into TSM."):format(
       upgraded, upgraded == 1 and "change is" or "changes are"))
   end
   if dnsMoved > 0 then
     M:Print(("Do Not Sell is set on groups now: %d item%s you marked DNS by hand %s moving into TSM's %s group, so " ..
-      "%s stay%s DNS. Open Groups on your bags, then Confirm & Reload, to write it into TSM."):format(dnsMoved,
+      "%s stay%s DNS. Open Groups on your bags, then Sync, to write it into TSM."):format(dnsMoved,
       dnsMoved == 1 and "" or "s", dnsMoved == 1 and "is" or "are",
       Core.Config.DNS_GROUP, dnsMoved == 1 and "it" or "they",
       dnsMoved == 1 and "s" or ""))
   end
   M.EnableDNS()
   M.EnableUI()
-  M.PendingChanged() -- (every time: the bar hears that nothing is waiting, group moves and new groups included)
+  M.PendingChanged() -- (every time: the foot hears that nothing is waiting, group moves and new groups included)
 end

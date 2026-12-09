@@ -29,16 +29,17 @@ function View:Header(index)
     header:SetHeight(HEADER_HEIGHT - 2)
     header.caret = header:CreateTexture(nil, "ARTWORK") -- (the fold arrow)
     header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
+    -- (no group type icon on a heading: the Group Picker only, Robot after UAT 1zb r11 N7)
     header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
-    header.text:SetPoint("RIGHT", header, "RIGHT", 0, 0)
+    header.text:SetPoint("RIGHT", header, "RIGHT", -2, 0)
     header.text:SetJustifyH("LEFT")
     header.text:SetWordWrap(false)
     local view = self
     header:SetScript("OnClick", Core.Guard(M, "folding a bag section", function(clicked)
       if not clicked.unitKey then return end
       M.ToggleCollapsed(clicked.unitKey, view.key)
-      -- (folding or unfolding sizes the window again to what's showing, about 4:3, top-left corner fixed: not in
+      -- (folding or unfolding sizes the window again to what's showing, about 3:4, top-left corner fixed: not in
       -- combat, and never past a size the player dragged it to, which stays until they reset it)
       local sizesItself = not (InCombatLockdown and InCombatLockdown()) and not view:SavedSize()
       view:Refresh(false, sizesItself)
@@ -94,12 +95,24 @@ end
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
 -- Folded, either one is just a header with its item count. openAll = every one drawn open, whatever is folded
 -- (how tall the window would be with everything showing: View:Refresh sizes the window with it).
+-- The squares of Full Inventory: every slot, except the grey items while Junk is off (they show nowhere)
+function View:AllKeys()
+  local junk = M.sectionByKey.junk
+  if not (junk and junk.off) then return self.allOrder end
+  local keys = {}
+  for _, key in ipairs(self.allOrder) do
+    local item = self.scan.byKey[key]
+    if not (item and item.section == "junk") then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
 function View:Blocks(order, openAll)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
     local folded = not openAll and M.IsCollapsed(unit.key, self.key)
     if unit.all then
-      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self.allOrder, area = "all", unit = unit,
+      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
         folded = folded }
     else
       local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)
@@ -125,7 +138,7 @@ function View:Blocks(order, openAll)
           end
           for _, section in ipairs(shownSections) do
             blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
-              small = section.small, plain = asBox }
+              small = section.small, plain = asBox, sectionKey = section.key }
           end
         end
       end

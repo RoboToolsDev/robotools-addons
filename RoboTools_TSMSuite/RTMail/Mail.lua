@@ -35,7 +35,7 @@ local function PassesGroupRules(itemString, profile)
     if profile.skipUngrouped then return false, "ungrouped" end
     return true
   end
-  for _, level in ipairs(TSM.GroupLevels(path)) do
+  for _, level in ipairs(TSM.PlainLevels(path)) do
     for _, doNotMailGroup in ipairs(profile.dnmGroups) do
       if level == doNotMailGroup then return false, "dnm", doNotMailGroup end
     end
@@ -89,14 +89,14 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- The verdict decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
+            -- The Suggest decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
             -- core's rule turns a DE flag on something that can't be disenchanted into AH (the Banker's tab).
             -- Bound items never get here, so isBound is false. Asked fresh: a scan is a click's worth of work.
             local classID = Item.ClassID(link)
-            local verdict = Core.Verdict.For({ itemString = itemString, isBound = false, fresh = true,
+            local suggest = Core.Suggest.For({ itemString = itemString, isBound = false, fresh = true,
               inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
               isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) })
-            local says = verdict.says
+            local says = suggest.says
             -- Which row gets it (Core.MailTargets, ADR 0015): the more specific pick wins, one row per item. Asked
             -- even for a held-back item, so it still shows in that tab's Do Not Send.
             local flagged, kinds = {}, {}
@@ -111,13 +111,14 @@ function M.Scan()
               end
             end
             local toVendor = vendorHold and says.vendor
-            if toVendor or #kinds > 0 then
+            -- (grey items are a Blizzard attribute, not mail: they never show here, Do Not Send included)
+            if (toVendor or #kinds > 0) and not suggest.isJunk then
               local why, group
-              if verdict.isDNS then
+              if suggest.isDNS then
                 why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +
-              elseif verdict.why == Core.Verdict.WHY_EQUIPMENT then
+              elseif suggest.why == Core.Suggest.WHY_EQUIPMENT then
                 why = "set" -- equipment (a set, or marked Equipment): kept like DNS (unless moved with +)
-              elseif verdict.isKept then
+              elseif suggest.isKept then
                 why = "keep" -- a quest item or a key: kept like DNS (unless moved with +)
               elseif toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +

@@ -26,8 +26,7 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
---   global.catalogApplied = { version = Core.Catalog.VERSION when the item groups were last added to TSM,
---     at = time() } (Groups.lua; a new key with no default: no schema bump)
+--   global.catalogApplied: left by "Add item groups to TSM" before 2.x; ignored since the catalog went (ADR 0021)
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
@@ -62,6 +61,15 @@ M.MAX_SAVES = 5
 M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
 M.MOVES_LABEL = "Before group moves"
 M.REPORT_DELAY = 5 -- seconds after login before the "applied / restored" line (TSM's own login lines come first)
+local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
+M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
+  "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
+  "then restart WoW."
+
+-- Whether TSM's App Helper is loaded (no App Helper: no AH prices, so no real Suggest; alpha call T25 N2)
+function M.HasAppHelper()
+  return Core.Item.IsAddOnLoaded(APP_HELPER)
+end
 M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
@@ -281,7 +289,7 @@ function M.Check()
       if type(db[key]) ~= "table" then
         local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
         return false, ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
-          .. "use the guide instead."):format(M.FIELD_NAMES[field], builtFor)
+          .. "set TSM up by hand instead."):format(M.FIELD_NAMES[field], builtFor)
       end
     end
   end
@@ -467,5 +475,10 @@ function M:OnEnable()
   end
   if M.db.global.report then
     C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what RT Setup did", M.SayReport))
+  end
+  if not M.HasAppHelper() then -- (every login until it's there: without it the Suggest can't work)
+    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying TSM's App Helper is missing", function()
+      M:Print(Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r")
+    end))
   end
 end

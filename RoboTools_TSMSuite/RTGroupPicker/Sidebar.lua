@@ -5,7 +5,8 @@ local Core, M = ns.Core, ns.RTGroupPicker
 local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
-local AddWaitingControls, WaitingText, RefreshBar = Parts.AddWaitingControls, Parts.WaitingText, Parts.RefreshBar
+local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
+local RefreshWaiting = Parts.RefreshWaiting
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
 local BAR_HEIGHT, OPEN_LEVELS = Parts.barHeight, Parts.openLevels
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
@@ -22,7 +23,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- Not Sell, Show / Hide in bags and Properties; an item for Do Not Sell, Equipment, Take out of group and
 -- Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it (its name
 -- tops the sidebar). A right-click in the bags only ever uses the item: nothing of ours is on it. TSM changes wait in
--- its foot for Confirm & Reload.
+-- its foot for Sync (ADR 0024).
 -- Where there's no bags window to dock on (another bag addon, RT Bags off), the picker above is used.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
@@ -31,13 +32,12 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
-local PANEL_ICON_SIZE, PANEL_ICON_GAP = 18, 6 -- the picked item's icon, left in the title strip, and its gap
+local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: icon, room (UAT 1zb r9 N10)
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
-local PANEL_UNDO_ROOM = 32 -- the Undo button's row under the tree, while it shows
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
-local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the title strip when a new item lands
+local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the item's line when a new item lands
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER" -- the popup that asks before a group is deleted
@@ -65,7 +65,7 @@ end
 -- Asks for a new group's name and makes it inside `parent` ("" = the top level). Says where it goes.
 local function AskNewFolder(parent)
   local title = parent == "" and "New group at the top level" or ("New group inside %s"):format(M.FormatPath(parent))
-  AskText(title, "", function(name) M.CreateNewGroup(name, parent) end)
+  AskText(title, M.NewGroupName(parent), function(name) M.CreateNewGroup(name, parent) end)
 end
 
 -- Shows a Properties window: title, then one "Name: value" line each (read only, copyable)
@@ -82,31 +82,34 @@ local function ShowProperties(title, text)
   win:Raise()
 end
 
--- The title strip (the item it's working on, with its icon, or the sidebar's name) and the note under the search
--- box (that item's group, or what the sidebar is for)
+-- The title strip (always the sidebar's name) and the line under the search box: the item it's working on (its
+-- icon, its link, then its group), or what the sidebar is for. Robot (UAT 1zb r8 N8): the search box goes at
+-- the very top and the item under it; a right-click on the item's line lets go of it.
 local function RefreshPanelItem()
   local hasItem = panel.itemString ~= nil
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
   if hasItem then panel.selected = nil end -- (an item picked: its own group is what's marked)
-  panel.icon:SetShown(hasItem)
-  if hasItem then panel.icon:SetTexture(Core.Item.Icon(panel.itemString)) end
-  -- (centered like the bags' name; with the icon on the left, the same room is kept on the right)
-  local edgeRoom = PANEL_EDGE + (hasItem and (PANEL_ICON_SIZE + PANEL_ICON_GAP) or 0)
-  UI.PlaceWindowTitle(panel.title, panel.body, edgeRoom, edgeRoom)
-  panel.title:SetText(hasItem and panel.link or PANEL_TITLE)
-  panel.note:SetText(hasItem and M.GroupLine(panel.itemString, panel.current) or PANEL_HINT)
+  panel.title:SetText(PANEL_TITLE)
+  Theme.Text(panel.note, hasItem and "title" or "dim") -- (the item a size up; the hint stays small)
+  if hasItem then
+    local icon = Core.Item.Icon(panel.itemString)
+    local iconText = icon and ("|T%s:%d|t "):format(tostring(icon), PANEL_ICON_SIZE) or ""
+    panel.note:SetText(("%s%s  %s"):format(iconText, tostring(panel.link or panel.itemString),
+      M.GroupLine(panel.itemString, panel.current)))
+  else
+    panel.note:SetText(PANEL_HINT)
+  end
+  panel.noteHit:SetShown(hasItem)
 end
 
--- Fits the tree between the title strip and what's under it: the Undo row and, while it shows, the waiting
--- moves' foot. The tree's list takes all of that room, so the empty room under the rows is the list's own.
+
+-- Fits the tree between the title strip and, while it shows, the footer (Sync and Cancel, ADR 0024). The tree's list
+-- takes all of that room, so the empty room under the rows is the list's own.
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
-  local footRoom = panel.foot:IsShown() and BAR_HEIGHT or 0
-  local undoRoom = panel.undo:IsShown() and PANEL_UNDO_ROOM or 0 -- (its row sits right above the foot)
-  panel.undo:ClearAllPoints()
-  panel.undo:SetPoint("BOTTOMLEFT", panel.body, "BOTTOMLEFT", PANEL_EDGE, PANEL_EDGE + footRoom)
-  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - undoRoom - footRoom - 2 * PANEL_EDGE)
+  local footRoom = panel.foot:IsShown() and (tonumber(panel.foot:GetHeight()) or BAR_HEIGHT) or 0
+  panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
 
 -- A short flash behind the two top lines: the sidebar is on another item now (it fades out on its own, and
@@ -130,7 +133,16 @@ local function ReloadTree(path)
   panel.tree:Reload()
 end
 
--- The sidebar works on another item now (or the same one again): its name on top, a flash when it's a new one
+-- Lets go of the item the sidebar is working on (a right-click on its line): the hint comes back, and the item's
+-- row goes from the tree unless its move waits
+local function ClearPanelItem()
+  panel.itemString, panel.link, panel.current = nil, nil, nil
+  RefreshPanelItem()
+  ReloadTree()
+end
+
+-- The sidebar works on another item now (or the same one again): its line under the search box, a flash when it's a
+-- new one
 local function PickPanelItem(itemString, link)
   local isNewItem = itemString ~= panel.itemString
   panel.itemString, panel.link = itemString, link
@@ -145,7 +157,12 @@ local function PanelAssign(itemString, link, path)
   if path == nil and M.CurrentGroup(itemString) == nil then -- (out of a group it isn't in: say so)
     M:Print(("%s is in no group already."):format(link or itemString))
   end
-  M.Assign(itemString, path, link)
+  local _, refused = M.Assign(itemString, path, link)
+  if refused then
+    -- (refused: not shown under that group, and its line goes if the sidebar is on it. Robot, UAT 1zb r9 N8)
+    if panel.itemString == itemString then ClearPanelItem() end
+    return
+  end
   PickPanelItem(itemString, link)
   ReloadTree(panel.current)
 end
@@ -186,6 +203,25 @@ local function PanelMoveGroup(from, toParent)
   -- (the groups it landed in are open, so it's there to see)
   for _, parent in ipairs(M.GroupsAbove(newPath)) do collapsed[parent] = nil end
   panel.tree.collapsed = collapsed
+  panel.tree:SetCurrent(panel.current or panel.selected)
+  LayoutPanel()
+end
+
+-- A group dropped right above or below one beside it: the groups that took a new number keep what the tree knew by
+-- their old names (shut or open, picked); the eyes follow on their own (they key on the plain name)
+local function PanelPlaceGroup(from, beside, below)
+  local renames = M.PlaceFolder(from, beside, below)
+  if #renames == 0 then return end
+  local function Renamed(path)
+    for _, rename in ipairs(renames) do path = M.MovedGroupPath(path, rename.from, rename.to) end
+    return path
+  end
+  local collapsed = {}
+  for path, isShut in pairs(panel.tree.collapsed) do collapsed[Renamed(path)] = isShut end
+  panel.tree.collapsed = collapsed
+  if panel.selected then panel.selected = Renamed(panel.selected) end
+  RefreshPanelItem()
+  panel.tree:Reload()
   panel.tree:SetCurrent(panel.current or panel.selected)
   LayoutPanel()
 end
@@ -277,19 +313,21 @@ local function FolderMenu(path)
   }
 end
 
--- An item's right-click menu (its row in the tree): Equipment (the list set by hand, M.LIST_FLAGS), Take out of
--- group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
+-- An item's right-click menu: Equipment (M.LIST_FLAGS; not while it's in Equipment already, UAT 1zb r9 N9), Take out
+-- of group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
 local function FileMenu(node)
   local itemString, link = node.itemString, FileLink(node)
   local entries = {}
   for _, key in ipairs({ "equipment" }) do
     local flag = M.LIST_FLAGS[key]
     local name = flag.name
-    entries[#entries + 1] = { label = flag.has(itemString) and ("Remove " .. name) or name, onPick = function()
-      flag.toggle(itemString, link)
-      PickPanelItem(itemString, link)
-      ReloadTree(panel.current)
-    end }
+    if not (flag.inGroup and flag.inGroup(itemString)) then
+      entries[#entries + 1] = { label = flag.has(itemString) and ("Remove " .. name) or name, onPick = function()
+        flag.toggle(itemString, link)
+        PickPanelItem(itemString, link)
+        ReloadTree(panel.current)
+      end }
+    end
   end
   entries[#entries + 1] = { label = "Take out of group", onPick = function() PanelAssign(itemString, link, nil) end }
   entries[#entries + 1] = { label = "Properties", onPick = function()
@@ -298,15 +336,15 @@ local function FileMenu(node)
   return entries
 end
 
--- The flash behind the title strip (the fill is the body's own, so it sits behind the text; the small frame only
--- times its fade)
+-- The flash behind the item's line under the search box (the fill is the body's own, so it sits behind the text;
+-- the small frame only times its fade)
 local function CreateFlash(body)
   panel.flash = CreateFrame("Frame", nil, body)
   panel.flash:SetSize(1, 1)
   panel.flash:SetPoint("TOPLEFT", body, "TOPLEFT", 0, 0)
   panel.flash.fill = body:CreateTexture(nil, "BACKGROUND")
-  panel.flash.fill:SetPoint("TOPLEFT", body, "TOPLEFT", 4, -4)
-  panel.flash.fill:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -4, -(PANEL_TREE_TOP - 4))
+  panel.flash.fill:SetPoint("TOPLEFT", panel.note, "TOPLEFT", -4, 3)
+  panel.flash.fill:SetPoint("BOTTOMRIGHT", panel.note, "BOTTOMRIGHT", 4, -3)
   local function PaintFlash() panel.flash.fill:SetColorTexture(Theme.Color("accent")) end
   PaintFlash()
   Theme.OnRefresh(PaintFlash)
@@ -327,9 +365,11 @@ end
 local function CreateTree(body)
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M,
     context = "moving an item to a group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
+    noteRoom = PANEL_NOTE_ROOM,
     columns = true, fill = true, tsmEntry = false,
+    viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order: ADR 0020)
     rowFields = M.GroupDevFields,
-    nodes = M.FileTree,
+    nodes = function() return M.FileTree(panel and panel.itemString) end, -- (the picked item stays in its group)
     rowMenu = FolderMenu,
     fileMenu = FileMenu,
     emptyMenu = function()
@@ -357,13 +397,24 @@ local function CreateTree(body)
     -- A group dragged onto another (or onto "Top level") goes inside it, and waits for the reload
     onMoveGroup = PanelMoveGroup,
     canMoveGroup = function(from, toParent) return M.CheckMoveFolder(from, toParent) ~= nil end,
+    -- A group dropped on the edge of a group beside it goes right above or below it (its number in TSM, ADR 0020)
+    onPlaceGroup = PanelPlaceGroup,
+    canPlaceGroup = function(from, beside, below) return M.CanPlaceFolder(from, beside, below) end,
     -- An item's row dragged onto a group moves it there ("Top level": out of every group)
     onMoveFile = function(node, toPath)
       PanelAssign(node.itemString, FileLink(node), toPath ~= "" and toPath or nil)
     end,
     onDrop = function(path, link) PanelAssign(M.ItemString(link), link, path) end })
   panel.tree:SetPoint("TOPLEFT", body, "TOPLEFT", PANEL_EDGE, -PANEL_TREE_TOP)
-  panel.note = panel.tree.note -- (the item's group, or the hint: under the search box, out of the title strip)
+  panel.note = panel.tree.note -- (the picked item and its group, or the hint: under the search box)
+  -- (a right-click on the item's line lets go of it)
+  panel.noteHit = CreateFrame("Button", nil, panel.tree)
+  panel.noteHit:SetAllPoints(panel.note)
+  panel.noteHit:RegisterForClicks("RightButtonUp")
+  panel.noteHit:SetScript("OnClick", Core.Guard(M, "letting go of the picked item", function() ClearPanelItem() end))
+  UI.AddTip(panel.noteHit, "Picked item", "Right-click to put it down. It stays in its group: to take it out, " ..
+    "right-click its row and pick Take out of group.", M)
+  panel.noteHit:Hide()
 end
 
 local function CreatePanel()
@@ -375,17 +426,15 @@ local function CreatePanel()
     onToggle = function() M.PanelChanged() end })
   M.panel = panel
   local body = panel.body
-  CreateFlash(body)
-  panel.icon = body:CreateTexture(nil, "ARTWORK")
-  panel.icon:SetSize(PANEL_ICON_SIZE, PANEL_ICON_SIZE)
-  panel.icon:SetPoint("LEFT", body, "TOPLEFT", PANEL_EDGE, -UI.WINDOW_TITLE_MIDDLE)
   -- (the same name style and spot as the bags' own, so the two windows' names sit on one line)
   panel.title = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
+  UI.PlaceWindowTitle(panel.title, body, PANEL_EDGE, PANEL_EDGE)
   CreateTree(body)
+  CreateFlash(body)
 
   -- (asked before a group is deleted from its menu: its items go up a level)
   UI.Confirm(DELETE_CONFIRM_NAME, "Delete the group %s? The groups in it go too; their items move up a level. " ..
-    "TSM gets it at Confirm & Reload.",
+    "TSM gets it at Sync.",
     function(_, path)
       if M.DeleteFolder(path) then
         if panel.selected and Core.FileSystem.IsUnder(panel.selected, path) then panel.selected = nil end
@@ -401,41 +450,28 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- Undo last group moves: shows only after a reload moved groups, and while no group move is waiting
-  panel.undo = UI.Button(body, PANEL_WIDTH - 2 * PANEL_EDGE)
-  panel.undo:SetText("Undo last group moves")
-  panel.undo:SetScript("OnClick", Core.Guard(M, "undoing the last group moves", function()
-    local count, why = M.UndoLastMoves()
-    if why then M:Print(why) end
-    if count then
-      panel.tree:Open(panel.current or panel.selected)
-      LayoutPanel()
-    end
-  end))
-  UI.AddTip(panel.undo, "Undo last group moves", "Puts the groups the last reload moved back where they were. " ..
-    "TSM gets that at the next reload, like any other move.", M)
-  panel.undo:Hide()
-
-  -- The waiting moves, at the very bottom while there are any
+  -- The footer (ADR 0024): "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while
+  -- RoboTools' own edits wait or one of its groups needs repairing (Core.Sync.FooterLine; shut, RT Bags' bottom row
+  -- has it)
   panel.foot = CreateFrame("Frame", nil, body)
   panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
   panel.foot:SetHeight(BAR_HEIGHT)
   panel.foot:Hide()
-  AddWaitingControls(panel.foot, nil)
-  -- (every change to what's waiting: the foot, the Undo row, and the tree's sync marks and items; opening = the
-  -- sidebar opens its tree itself right after)
+  AddWaitingControls(panel.foot)
+  -- (every change to what's waiting: the foot, and the tree's sync marks and items; opening = the sidebar opens its
+  -- tree itself right after)
   function panel.RefreshFoot(count, opening)
-    panel.foot.label:SetText(WaitingText(count))
-    local shouldShow = count > 0
-    local shouldShowUndo = M.CanUndoMoves() and M.GroupMoveCount() == 0
-    local changed = shouldShow ~= (panel.foot:IsShown() and true or false)
-      or shouldShowUndo ~= (panel.undo:IsShown() and true or false)
+    local heightBefore = panel.foot:GetHeight()
+    Parts.FitFoot(panel.foot, count)
+    local shouldShow = Core.Sync.FooterLine() ~= nil or count > 0
+    local changed = shouldShow ~= (panel.foot:IsShown() and true or false) or heightBefore ~= panel.foot:GetHeight()
     panel.foot:SetShown(shouldShow)
-    panel.undo:SetShown(shouldShowUndo)
     if not opening and PanelIsOpen() and panel.target then ReloadTree() end
     if changed then LayoutPanel() end
   end
+  -- (a check point read TSM: a repair may be due, or done)
+  Core.Sync.OnFooterChecked(function() panel.RefreshFoot(M.WaitingCount()) end)
   -- (it follows the height of the window it's docked on)
   panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
     if panel.target and not M.IsPanelCollapsed() then LayoutPanel() end
@@ -454,7 +490,8 @@ function M.PanelChanged()
   elseif panel then
     panel:Dock(nil)
   end
-  RefreshBar() -- (the waiting moves change places with it)
+  RefreshWaiting() -- (the waiting moves change places with it)
+  UI.GroupPanelChanged() -- (and the footer: shut, the bags show its Sync and Cancel)
 end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
@@ -464,7 +501,9 @@ end
 -- auction house opens).
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
-  if win then M.isReloading = false end -- (a reload the game refused doesn't keep the moves safe for ever)
+  if win then
+    M.isReloading = false -- (a reload the game refused doesn't keep the moves safe for ever)
+  end
   M.dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
   if wasClosed and not M.isReloading and M.WaitingCount() > 0 then
@@ -480,6 +519,9 @@ local function OnBagsWindow(win)
     end
   end
   M.PanelChanged()
+  -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not. Asked once the sidebar has docked,
+  -- so the popup dims it with the bags and centers over both; UAT 1zb r8 step 16a)
+  if win then Core.Sync.Check("bags") end
 end
 
 -- Opens the sidebar, or shuts it (the Groups button on the bags)
@@ -515,7 +557,6 @@ end
 -- ============================================================================
 
 function M.EnableUI()
-  Parts.CreateBar()
   -- The sidebar beside the bags: the bags' Groups button opens it, and it docks whenever their window opens
   -- (isOpen: the player's open / shut, saved, so it's right even while the bags are still opening)
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,

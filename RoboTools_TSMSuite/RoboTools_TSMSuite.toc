@@ -1,7 +1,7 @@
 ## Interface: 120105, 50504, 20506, 16001, 11509
 ## Title: RoboTools: TSM Enhancement Suite
 ## Notes: QOL fixes for TradeSkillMaster: RT Mail, RT Mat Link, RT Tooltip, RT Group Picker, RT Setup, RT Bags. /rts opt for options.
-## Author: MrSKROBOT
+## Author: RoboToolsDev
 ## Version: 2.0.0
 ## RequiredDeps: TradeSkillMaster
 ## OptionalDeps: TradeSkillMaster_AppHelper
@@ -14,33 +14,42 @@ Core\Core.lua
 Core\Config.lua
 Core\Errors.lua
 Core\Keybinds.lua
+Core\Order.lua
 Core\TSM.lua
 Core\TSM\Groups.lua
+Core\TSM\GroupTree.lua
 Core\TSM\Moves.lua
 Core\TSM\MovesWrite.lua
 Core\TSM\Inventory.lua
+Core\TSM\Operations.lua
+Core\TSM\CraftingWindow.lua
 Core\Item.lua
 Core\GroupRefs.lua
-Core\Catalog.lua
 Core\FlagList.lua
 Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
-Core\Verdict.lua
+Core\Sync.lua
+Core\DNSGroup.lua
+Core\OrderPlan.lua
+Core\Suggest.lua
 Core\MailTargets.lua
 Core\Theme.lua
 Core\UI.lua
 Core\UI\DevTooltip.lua
 Core\UI\Grips.lua
 Core\UI\Controls.lua
+Core\UI\Dropdown.lua
 Core\UI\Menu.lua
 Core\UI\Buttons.lua
 Core\UI\Panels.lua
 Core\UI\Confirm.lua
 Core\UI\TextWindows.lua
 Core\UI\Offers.lua
+Core\UI\GroupTreeViews.lua
 Core\UI\GroupTreeDrag.lua
 Core\UI\GroupTree.lua
+Core\UI\GroupTreeRows.lua
 Core\UI\GroupPopup.lua
 Core\UI\Tabs.lua
 Core\Options.lua
@@ -53,12 +62,13 @@ Core\OptionsWindow.lua
 Suite.lua
 Suite\Setup.lua
 Suite\Debug.lua
+Suite\Sync.lua
 RTMail\RTMail.lua
 RTMail\Mail.lua
 RTMail\Panel.lua
 RTMail\Options.lua
 RTMatLink\RTMatLink.lua
-RTMatLink\Window.lua
+RTMatLink\Click.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
 RTTooltip\Tooltip.lua
@@ -73,7 +83,6 @@ RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
 RTSetup\Saves.lua
-RTSetup\Groups.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua
@@ -83,6 +92,7 @@ ItemLogic\Edit.lua
 ItemLogic\Window.lua
 ItemLogic\Options.lua
 RTBags\RTBags.lua
+RTBags\BoxOrder.lua
 RTBags\Sections.lua
 RTBags\Items.lua
 RTBags\SlotInfo.lua
