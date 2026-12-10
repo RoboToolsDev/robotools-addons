@@ -2,10 +2,19 @@
 -- text window, popups). Every module builds its windows from these, with colors, fonts and sizes from
 -- Theme.lua, so they all look and act the same. Clicks, tooltips and window updates in these widgets run
 -- through Core.SafeCall (Errors.lua), so errors land in the log.
--- Files, in load order: UI.lua (this: the tooltip, boxes and the named looks, buttons, icons), UI/Grips.lua (resize
--- grip, split handle), UI/Controls.lua (icons' tint, dropdown, inputs, search box, scroll lists, rows),
--- UI/Panels.lua (collapse toggle, docking, TSM's windows, side panel, reload, confirm), UI/TextWindows.lua,
--- UI/GroupTree.lua, UI/Tabs.lua. They all add to the one `Core.UI`.
+-- Files, in load order (they all add to the one `Core.UI`):
+--   UI.lua (this: the tooltip, boxes and the named looks, the button, the icon table),
+--   UI/DevTooltip.lua (the dev tooltip, and the tag every builder gives its frames),
+--   UI/Grips.lua (resize grips, split handle),
+--   UI/Controls.lua (an icon's tint, text box, checkbox, slider, search box, scroll lists, list rows),
+--   UI/Dropdown.lua (the dropdown and the list under a control), UI/Menu.lua (the right-click menu),
+--   UI/Buttons.lua (icon, settings, close and glyph buttons, the click catcher),
+--   UI/Panels.lua (collapse toggle, docking, TSM's windows, side panel, reload),
+--   UI/Confirm.lua (the confirm popup and the dim behind it), UI/TextWindows.lua (text popup, text window),
+--   UI/Offers.lua (what one module offers the others through the core),
+--   UI/GroupTreeViews.lua, UI/GroupTreeDrag.lua, UI/GroupTree.lua, UI/GroupTreeRows.lua (the group tree: its view
+--   rows, dragging, the tree itself, its rows), UI/GroupPopup.lua (a popup that asks for a group),
+--   UI/Tabs.lua (tab bar, sectioned list).
 
 -- Naming: a field we add to a frame that isn't ours alone (a Blizzard template's, or one a test looks at)
 -- starts with "rt" (frame.rtRound), so it can't collide with the game's own fields.
@@ -78,7 +87,7 @@ end
 -- never wraps can go straight to tooltip:AddLine(text, Theme.Color(role)).
 ---@param tooltip GameTooltip
 ---@param text string
----@param role RoboTools.ColorRole|"positive"|"negative"|nil
+---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"|nil
 function Tooltip.AddWrapped(tooltip, text, role)
   local r, g, b = Theme.RGB(role or "text")
   tooltip:AddLine(text, r, g, b, true)
@@ -294,7 +303,7 @@ end
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
-  -- (it follows the setting live: a change redraws every window box, open or not, alpha call T25 N6)
+  -- (it follows the setting live: a change redraws every window box, open or not)
   if Theme.boxes[frame] then Theme.boxes[frame].followsOpacity = true end
 end
 
@@ -318,13 +327,31 @@ function UI.SectionBox(frame)
   UI.Box(frame, SECTION_BOX_ALPHA, "box", "border")
 end
 
+-- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
+---@param frame Frame
+function UI.PopupBox(frame)
+  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
+end
+
+-- A menu that drops out of a control: like a popup, with a control's smaller corners
+---@param frame Frame
+function UI.MenuBox(frame)
+  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.radius)
+end
+
+-- An input (a search box, the box around editable text): the control color, outlined
+---@param frame Frame
+function UI.InputBox(frame)
+  UI.Box(frame, 1, "box", "border", SIZE.radius)
+end
+
 UI.FOLD_HEADER_HEIGHT = 22 -- a fold header's row
 local FOLD_HEADER_EDGE, FOLD_HEADER_GAP = 6, 4 -- its arrow in from the left; the arrow to the name
 
--- A section header: TSM's arrow (right while folded, down while open) and the section's name; a click folds or
--- opens it. opts = { title, folded = true when it starts folded, onToggle = fn(isFolded), module = M, context =
--- what clicking does, in plain words }. header:SetFolded(isFolded) paints the arrow; header.isFolded. The caller
--- places it.
+-- A section header (what sits on top of a UI.SectionBox): TSM's arrow (right while folded, down while open) and the
+-- section's name; a click folds or opens it. opts = { title, folded = true when it starts folded,
+-- onToggle = fn(isFolded), module = M, context = what clicking does, in plain words }. header:SetFolded(isFolded)
+-- paints the arrow; header.isFolded. The caller places it.
 ---@param parent Frame
 ---@param opts table
 ---@return Button header
@@ -354,24 +381,6 @@ function UI.FoldHeader(parent, opts)
     return { { "Folded", tostring(header.isFolded) } }
   end, opts.title)
   return header
-end
-
--- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
----@param frame Frame
-function UI.PopupBox(frame)
-  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
-end
-
--- A menu that drops out of a control: like a popup, with a control's smaller corners
----@param frame Frame
-function UI.MenuBox(frame)
-  UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.radius)
-end
-
--- An input (a search box, the box around editable text): the control color, outlined
----@param frame Frame
-function UI.InputBox(frame)
-  UI.Box(frame, 1, "box", "border", SIZE.radius)
 end
 
 -- A row's hover highlight: a fill in the theme's hover color behind its text, like TSM's lists. Make it

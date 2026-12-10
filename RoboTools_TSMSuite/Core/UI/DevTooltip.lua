@@ -1,6 +1,6 @@
--- RoboToolsCore, front end: the RT Dev Tooltip (Robot 2026-12-05). With debug mode and the dev tooltip both on
+-- RoboToolsCore, front end: the RT Dev Tooltip. With debug mode and the dev tooltip both on
 -- (/rts debug on, /rts dtt on), holding Ctrl+Alt over an element of ours shows a box listing the fields that
--- element uses. Hold Ctrl+Alt, tap F10 (Ctrl+Alt+F10 is the UAT screenshot key) and the shot carries the data.
+-- element uses. Take a screenshot while the keys are held and the shot carries the data.
 --
 -- Frames register with UI.AddDevInfo(frame, kind, module, fields). The tag sits in a weak table here, never as a
 -- field on the frame (the game's item buttons stay untouched, and the blocked-action report never lists us).

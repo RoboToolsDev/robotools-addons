@@ -1,12 +1,11 @@
 -- RoboToolsCore, front end: the view rows in a group tree (part of UI/GroupTree.lua, split off for room). A module
 -- offers the boxes it shows that are no TSM group through UI.SetViewRows (RT Bags: Suggest, Other, Junk, Full
--- Inventory); a tree made with opts.viewRows lists them among the top-level groups, in the module's own order (ADR
--- 0020, amended 2026-12-08: one order in RT Bags, its settings page and the Group Picker). Since ADR 0022 a view row
--- is a box whose group TSM hasn't got (setup said No, the group was deleted in TSM): a normal
--- row, dim, its sync mark gray (ADR 0018 amended, UAT 1zb r7); its eye is the module's switch for it (none on a box
--- that's always shown); it can be dragged among the top-level rows (UI/GroupTreeDrag.lua). No items drop on it, no
--- menu, until a resync makes its group. A view can have parts under it (Suggest's Vendor, Disenchant and AH), each
--- with its own switch; they fold with the view's caret and don't drag.
+-- Inventory); a tree made with opts.viewRows lists them among the top-level groups, in the module's own order (one
+-- order in RT Bags, its settings page and the Group Picker). A view row is a box whose group TSM hasn't got (setup
+-- said No, or the group was deleted in TSM): a normal row, dim, its sync mark gray; its eye is the module's switch
+-- for it (none on a box that's always shown); it can be dragged among the top-level rows (UI/GroupTreeDrag.lua). No
+-- items drop on it, no menu, until a resync makes its group. A view can have parts under it (Suggest's Vendor,
+-- Disenchant and AH), each with its own switch; they fold with the view's caret and don't drag.
 
 local _, ns = ...
 local Core = ns.Core
