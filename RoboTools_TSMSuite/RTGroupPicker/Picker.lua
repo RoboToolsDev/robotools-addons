@@ -21,8 +21,9 @@ local SIZE = Theme.SIZE
 -- UI.SidePanel), M.dockTarget (the window it docks on), M.RefreshOpenPanel() (shows the sidebar's groups and item again
 -- when it's open), and the flag below
 M.isReloading = false -- Sync was clicked: whatever closes on the way must keep the waiting moves
-local BAR_WIDTH, BAR_HEIGHT = SIZE.panel, 62
-local BAR_EDGE = 10 -- the bar's edge to its label and buttons; also the gap between the two buttons
+local FOOT_WIDTH, FOOT_HEIGHT = SIZE.panel, 62 -- the footer; its height with a one-line label
+local FOOT_EDGE = 10 -- the footer's edge to its label and buttons; also the gap between the two buttons
+local FOOT_LABEL_LINE = 14 -- one line of the label: every line past the first makes the footer that much taller
 -- The pulse around Sync: how far it reaches past the button, how faint and how bright it gets, and
 -- how long one fade takes
 local GLOW_SPREAD, GLOW_MIN_ALPHA, GLOW_MAX_ALPHA, GLOW_SECONDS = 3, 0.05, 0.6, 1.2
@@ -38,17 +39,17 @@ end
 -- sidebar's foot)
 local function AddWaitingControls(frame)
   frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  frame.label:SetPoint("TOP", frame, "TOP", 0, -BAR_EDGE)
-  frame.label:SetWidth(BAR_WIDTH - 2 * BAR_EDGE)
+  frame.label:SetPoint("TOP", frame, "TOP", 0, -FOOT_EDGE)
+  frame.label:SetWidth(FOOT_WIDTH - 2 * FOOT_EDGE)
   frame.label:SetJustifyH("LEFT")
-  local buttonWidth = (BAR_WIDTH - 3 * BAR_EDGE) / 2 -- two buttons side by side
+  local buttonWidth = (FOOT_WIDTH - 3 * FOOT_EDGE) / 2 -- two buttons side by side
   frame.confirm = UI.Button(frame, buttonWidth)
   frame.confirm:SetText("Sync")
-  frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", BAR_EDGE, BAR_EDGE)
+  frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", FOOT_EDGE, FOOT_EDGE)
   frame.confirm:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
   frame.cancel = UI.Button(frame, buttonWidth)
   frame.cancel:SetText("Cancel")
-  frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -BAR_EDGE, BAR_EDGE)
+  frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -FOOT_EDGE, FOOT_EDGE)
   frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function()
     Core.Sync.Cancel()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
@@ -100,9 +101,8 @@ end
 local function FitFoot(frame, count, line)
   frame.label:SetText(line or WaitingText(count))
   local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
-  frame:SetHeight(math.max(BAR_HEIGHT, labelHeight + BAR_HEIGHT - 14))
+  frame:SetHeight(math.max(FOOT_HEIGHT, labelHeight + FOOT_HEIGHT - FOOT_LABEL_LINE))
   frame.cancel:SetShown(count > 0)
-  return frame:GetHeight()
 end
 
 -- The waiting changes show only with the bags (Robot, alpha call T25 N11): the sidebar's foot while it's open, RT
@@ -111,9 +111,6 @@ local function RefreshWaiting()
   if M.panel then M.panel.RefreshFoot(M.WaitingCount()) end
 end
 M.PendingChanged = RefreshWaiting
-
--- The frame under the mouse (newer clients can have several: the top one): the core's, one answer for everyone
-local MouseFocus = UI.MouseTopFrame
 
 -- ============================================================================
 -- Placing our boxes by the item: pinned by the corner nearest the item and growing away from it, so they
@@ -269,8 +266,8 @@ function M.OpenPicker(link, owner)
   if M.ShowInPanel(link) then return end
   local itemString = M.ItemString(link)
   if not itemString then return end
-  local items, why = M.ItemsTable()
-  if not items then
+  local canMove, why = M.CanMoveItems()
+  if not canMove then
     M.Warn(why)
     return
   end
@@ -300,7 +297,7 @@ function M.PickGroup(path)
   if not (picker and picker:IsShown()) then return end
   if path ~= nil and path == picker.current then path = nil end -- (a click on the group it's in takes it out)
   if path == nil and picker.current == nil then -- (Ungroup on an item in no group: say so, it isn't a missing button)
-    M:Print(("%s is in no group already."):format(picker.link or picker.itemString))
+    M:Print(M.NO_GROUP_LINE:format(picker.link or picker.itemString))
     return
   end
   M.Assign(picker.itemString, path, picker.link)
@@ -317,7 +314,7 @@ end
 -- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {
   AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshWaiting = RefreshWaiting,
-  FitFoot = FitFoot, PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft, MouseFocus = MouseFocus,
-  barHeight = BAR_HEIGHT, openLevels = OPEN_LEVELS,
+  FitFoot = FitFoot, PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft,
+  footHeight = FOOT_HEIGHT, openLevels = OPEN_LEVELS,
 }
 

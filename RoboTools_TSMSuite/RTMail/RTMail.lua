@@ -285,13 +285,13 @@ end
 
 -- Whether TSM is loaded (so the mailbox should be TSM's mail window, or Blizzard's with TSM's switch button)
 function M.TSMLoaded()
-  return Core.TSM.DB() ~= nil
+  return TSM.DB() ~= nil
 end
 
 -- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list), and always the one you're
 -- on: the game says who that is, even before TSM has saved anything for it (a brand-new player, alpha call T25 N9)
 function M.OwnCharacters()
-  local names = Core.TSM.CharacterNames(Core.RealmFaction())
+  local names = TSM.CharacterNames(Core.RealmFaction())
   local current = Core.PlayerFullName()
   for _, name in ipairs(names) do
     if name:lower() == current:lower() then return names end
@@ -305,7 +305,7 @@ end
 function M.IsOwnCharacter(name)
   local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "") -- (a "Name-Realm" typed in counts as Name)
   if character:lower() == Core.PlayerFullName():lower() then return true end -- (the one you're on is yours)
-  local myCharacters = Core.TSM.Characters(Core.RealmFaction())
+  local myCharacters = TSM.Characters(Core.RealmFaction())
   if not myCharacters then return nil end
   return myCharacters[character:lower()] ~= nil
 end
@@ -326,12 +326,6 @@ function M.GetFlag(kind)
   return TSM.FlagSource(kind.key)
 end
 
--- The source a kind uses or would use when on (for showing: never "")
-function M.FlagName(kind)
-  local flag = M.GetFlag(kind)
-  return flag ~= "" and flag or TSM.FlagSource(kind.key)
-end
-
 -- Whether the Vendor hold is on
 function M.VendorHold()
   return M.GetFlag(VENDOR) ~= ""
@@ -349,7 +343,7 @@ end
 
 -- Whether TSM has this source: true, or false + TSM's reason
 function M.CheckFlag(flag)
-  local ok, err = Core.TSM.IsPriceValid(flag)
+  local ok, err = TSM.IsPriceValid(flag)
   if ok then return true end
   return false, err or "Not a valid TSM source"
 end
@@ -362,7 +356,7 @@ end
 
 -- Do Not Mail group names TSM has no group for: { "Name", ... }
 function M.MissingDoNotMailGroups()
-  return Core.GroupRefs.MissingNames(M.db.profile.dnmGroups, Core.TSM.GroupPaths())
+  return Core.GroupRefs.MissingNames(M.db.profile.dnmGroups, TSM.GroupPaths())
 end
 
 -- The Do Not Mail list is one of the group-name lists the core knows about, so RT Setup's Apply can say which of
@@ -377,7 +371,7 @@ end)
 -- while TSM has no groups at all (not loaded yet). Says it in one chat line. Returns the dropped names.
 -- (RT Setup can't call this, so it runs when the mailbox opens and when the page opens.)
 function M.DropMissingDoNotMail()
-  if #Core.TSM.GroupPaths() == 0 then return {} end
+  if #TSM.GroupPaths() == 0 then return {} end
   local missing = M.MissingDoNotMailGroups()
   if #missing == 0 then return missing end
   local isMissing, kept = {}, {}
@@ -386,7 +380,7 @@ function M.DropMissingDoNotMail()
     if not isMissing[name] then kept[#kept + 1] = name end
   end
   local default = Core.Config.DNS_GROUP
-  if #kept == 0 and Core.TSM.GroupExists(default) then kept[1] = default end
+  if #kept == 0 and TSM.GroupExists(default) then kept[1] = default end
   M.db.profile.dnmGroups = kept
   M:Print(("Do Not Mail dropped %s: TSM has no group by that name anymore.%s"):format(
     table.concat(missing, ", "), #kept > 0 and (" Now: " .. table.concat(kept, ", ") .. ".") or ""))
@@ -434,10 +428,10 @@ end
 -- The groups a row can pick from: { { path, label }, ... } in name order (the page's picks list asks, so its UI
 -- file never calls TSM)
 function M.GroupChoices()
-  local paths = Core.TSM.GroupPaths()
+  local paths = TSM.GroupPaths()
   table.sort(paths)
   local choices = {}
-  for _, path in ipairs(paths) do choices[#choices + 1] = { path = path, label = Core.TSM.FormatGroup(path) } end
+  for _, path in ipairs(paths) do choices[#choices + 1] = { path = path, label = TSM.FormatGroup(path) } end
   return choices
 end
 

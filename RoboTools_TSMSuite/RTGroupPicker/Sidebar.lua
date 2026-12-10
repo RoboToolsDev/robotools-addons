@@ -6,9 +6,9 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
 local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
-local RefreshWaiting = Parts.RefreshWaiting
+local RefreshWaiting, FitFoot = Parts.RefreshWaiting, Parts.FitFoot
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
-local BAR_HEIGHT, OPEN_LEVELS = Parts.barHeight, Parts.openLevels
+local FOOT_HEIGHT, OPEN_LEVELS = Parts.footHeight, Parts.openLevels
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
 
 -- ============================================================================
@@ -108,7 +108,7 @@ end
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
-  local footRoom = panel.foot:IsShown() and (tonumber(panel.foot:GetHeight()) or BAR_HEIGHT) or 0
+  local footRoom = panel.foot:IsShown() and (tonumber(panel.foot:GetHeight()) or FOOT_HEIGHT) or 0
   panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
 
@@ -155,7 +155,7 @@ end
 local function PanelAssign(itemString, link, path)
   if not itemString then return end
   if path == nil and M.CurrentGroup(itemString) == nil then -- (out of a group it isn't in: say so)
-    M:Print(("%s is in no group already."):format(link or itemString))
+    M:Print(M.NO_GROUP_LINE:format(link or itemString))
   end
   local _, refused = M.Assign(itemString, path, link)
   if refused then
@@ -456,7 +456,7 @@ local function CreatePanel()
   panel.foot = CreateFrame("Frame", nil, body)
   panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
-  panel.foot:SetHeight(BAR_HEIGHT)
+  panel.foot:SetHeight(FOOT_HEIGHT)
   panel.foot:Hide()
   AddWaitingControls(panel.foot)
   -- (every change to what's waiting: the foot, and the tree's sync marks and items; opening = the sidebar opens its
@@ -465,7 +465,7 @@ local function CreatePanel()
     local heightBefore = panel.foot:GetHeight()
     -- (asked once per redraw: working the line out reads every grouped item's group from TSM)
     local line = Core.Sync.FooterLine()
-    Parts.FitFoot(panel.foot, count, line)
+    FitFoot(panel.foot, count, line)
     local shouldShow = line ~= nil or count > 0
     local changed = shouldShow ~= (panel.foot:IsShown() and true or false) or heightBefore ~= panel.foot:GetHeight()
     panel.foot:SetShown(shouldShow)
@@ -539,8 +539,8 @@ function M.ShowInPanel(link)
   if not M.dockTarget then return false end
   local itemString = M.ItemString(link)
   if not itemString then return false end
-  local items, why = M.ItemsTable()
-  if not items then
+  local canMove, why = M.CanMoveItems()
+  if not canMove then
     M.Warn(why)
     return true
   end

@@ -52,7 +52,8 @@ M.frames = {}
 
 -- Before mailing a character that isn't yours (M.ShouldConfirmRecipient): Accept sends that one mail (its
 -- click is the one click for that mail), Cancel sends nothing
-UI.Confirm("ROBOTOOLS_RTMAIL_NOT_YOURS", "The character you're attempting to send Mail to is not an alt on this " ..
+local NOT_YOURS_POPUP = "ROBOTOOLS_RTMAIL_NOT_YOURS"
+UI.Confirm(NOT_YOURS_POPUP, "The character you're attempting to send Mail to is not an alt on this " ..
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
   end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours",
@@ -90,8 +91,11 @@ local function CountText(line)
   return "x" .. line.count
 end
 
-local SECTION_NAMES = { ungrouped = "Ungrouped", set = "Equipment", keep = "Quest items and keys",
-  dnm = "Do Not Mail", vendor = "Vendor", dns = "DNS" }
+-- Do Not Send's sections, top to bottom, and the name each one shows. A held-back entry's `why` is its section's
+-- key; "grouped" holds what the player held back with - (those entries have no `why`).
+local HELD_SECTIONS = { "dns", "grouped", "ungrouped", "set", "keep", "dnm", "vendor" }
+local SECTION_NAMES = { dns = "DNS", grouped = "Grouped items ignored", ungrouped = "Ungrouped", set = "Equipment",
+  keep = "Quest items and keys", dnm = "Do Not Mail", vendor = "Vendor" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
@@ -345,15 +349,11 @@ function M.RefreshFromLastScan()
     end
     return boeOnly
   end
-  heldList:Set({
-    Section("held", "dns", "DNS", ShownHeld(view.ignored.dns), "held"),
-    Section("held", "grouped", "Grouped items ignored", ShownHeld(view.ignored.grouped), "held"),
-    Section("held", "ungrouped", "Ungrouped", ShownHeld(view.ignored.ungrouped), "held"),
-    Section("held", "set", "Equipment", ShownHeld(view.ignored.set), "held"),
-    Section("held", "keep", "Quest items and keys", ShownHeld(view.ignored.keep), "held"),
-    Section("held", "dnm", "Do Not Mail", ShownHeld(view.ignored.dnm), "held"),
-    Section("held", "vendor", "Vendor", ShownHeld(view.ignored.vendor), "held"),
-  }, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")
+  local held = {}
+  for _, key in ipairs(HELD_SECTIONS) do
+    held[#held + 1] = Section("held", key, SECTION_NAMES[key], ShownHeld(view.ignored[key]), "held")
+  end
+  heldList:Set(held, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")
   panel:Layout()
 end
 
@@ -397,7 +397,7 @@ local function CreateWindow()
       return
     end
     if M.ShouldConfirmRecipient(kind) then
-      UI.ShowConfirm("ROBOTOOLS_RTMAIL_NOT_YOURS", M.GetAlt(kind), nil, kind)
+      UI.ShowConfirm(NOT_YOURS_POPUP, M.GetAlt(kind), nil, kind)
       return
     end
     M.SendBatch(kind)
