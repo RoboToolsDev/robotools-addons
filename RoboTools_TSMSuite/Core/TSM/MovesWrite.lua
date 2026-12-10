@@ -30,8 +30,8 @@ end
 -- delete), the groups made after it, the next move... An item put in a group after a move already has its new path,
 -- so that move leaves it. Last, TSM's operations are made to match Do Not Sell for every group (ADR 0013: off for a
 -- DNS group and the groups in it, kept; given back to a group that isn't DNS any more). A change that doesn't fit is
--- skipped and returned as a plain-words line; the rest goes on. The moves written are kept for Undo. (Items were
--- written the moment they were moved: nothing to do for them.) Nothing waiting: nothing is written.
+-- skipped and returned as a plain-words line; the rest goes on. (Items were written the moment they were moved:
+-- nothing to do for them.) Nothing waiting: nothing is written.
 ---@return string[] problems
 function TSM.WriteGroupChanges()
   local store = Store()
@@ -41,7 +41,7 @@ function TSM.WriteGroupChanges()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
   local stash = store.dnsStash[profile]
   store.dnsGiven[profile] = type(store.dnsGiven[profile]) == "table" and store.dnsGiven[profile] or {}
-  local moves, written, wroteUndo, wroteDelete = store.groupMoves, {}, false, false
+  local moves, written, wroteDelete = store.groupMoves, {}, false
   local function WriteNewGroupsMadeAt(rev)
     local paths = {}
     for path, madeAt in pairs(store.newGroups) do
@@ -72,7 +72,7 @@ function TSM.WriteGroupChanges()
     else
       local ok, why = TSM.MoveGroup(move.from, move.to, newerThanMove, profile)
       if ok then
-        if move.undo then wroteUndo = true else written[#written + 1] = { from = move.from, to = move.to } end
+        written[#written + 1] = { from = move.from, to = move.to }
         local moved = {} -- (kept operations follow their group)
         for path, operations in pairs(stash) do moved[TSM.MovePath(path, move.from, move.to)] = operations end
         store.dnsStash[profile], stash = moved, moved
@@ -87,8 +87,8 @@ function TSM.WriteGroupChanges()
     WriteNewGroupsMadeAt(index)
   end
   if #moves > 0 then
-    -- (moves can't be undone past a delete: the backup has the deleted groups)
-    store.lastMoves = (wroteUndo or wroteDelete) and {} or written
+    -- (saved for an Undo that has no button any more, emptied when a delete was written; nothing reads them)
+    store.lastMoves = wroteDelete and {} or written
     store.lastProfile = profile
   end
   -- Last, every group's operations match Do Not Sell (the paths are final now, the ones Do Not Sell is saved under)
