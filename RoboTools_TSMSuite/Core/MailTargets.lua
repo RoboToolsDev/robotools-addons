@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: mail targets. A mail target is a row: a character and a list of picks,
 -- each pick an RT flag (Auction, Disenchant, Vendor) or a group or subgroup. This file answers "which row does this
--- item go to", so RT Mail, the tooltip and the Suggest ask one place and can't disagree. The rows are saved where the
--- Suite or a module says (MailTargets.UseStore); nothing in here reads a module.
+-- item go to" in one place, so every window that asks gets the same answer (RT Mail's scan is the one asker today).
+-- The rows are saved where the Suite or a module says (MailTargets.UseStore); nothing in here reads a module.
 --
 -- The rules, in order:
 --   1. Blizzard first. An item the game says can't be mailed or moved (it's bound) is never a target, and neither

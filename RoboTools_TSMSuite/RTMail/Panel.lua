@@ -122,7 +122,8 @@ local function ReasonText(line)
 end
 
 -- A row's section says where it is: section.list = "send" (Items to Send) or "held" (Do Not Send), and
--- section.key = which part of that list ("grouped", "additional", "ungrouped", "set", "dnm", "vendor", "dns").
+-- section.key = which part of that list ("grouped" or "additional" in Items to Send; a HELD_SECTIONS key in Do Not
+-- Send).
 
 -- What the row's + / - does, for its tooltip
 local function ActionTip(button)
@@ -339,8 +340,8 @@ function M.RefreshFromLastScan()
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, "Nothing to send in this tab.")
-  -- What this tab's Do Not Send lists of some held-back entries: all of them, or on the DE tab only the
-  -- Bind on Equip gear (what the DE alt disenchants)
+  -- What this tab's Do Not Send lists of some held-back entries: all of them, or on a disenchant-only tab only
+  -- the Bind on Equip gear (what a disenchanter disenchants)
   local function ShownHeld(entries)
     if not kind.heldBoEOnly then return entries end
     local boeOnly = {}

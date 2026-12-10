@@ -68,6 +68,8 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
+local NO_KINDS = {} -- the `kinds` of an entry no row claims (only the vendor flag marks it)
+
 -- Every unbound, unlocked bag slot that a row's pick or the vendor flag claims, in one pass over the bags.
 -- One entry per stack:
 --   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true } (the one row that gets it, by
@@ -83,6 +85,14 @@ function M.Scan()
   local entries, seen, profile = {}, {}, M.db.profile
   local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set still mails)
   local vendorHold = M.VendorHold() -- (off: a vendor flag doesn't hold anything back)
+  -- The rows, and each row's label by its key, read once: neither changes during a scan. (The lists are shared by
+  -- the entries: read them, don't change them.)
+  local rows, labelsOf = Core.MailTargets.Rows(), {}
+  for _, kind in ipairs(M.Kinds()) do
+    local labels = labelsOf[kind.key] or {}
+    labels[#labels + 1] = kind.label
+    labelsOf[kind.key] = labels
+  end
   for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
     for slot = 1, (GetNumSlots(bag) or 0) do
       local link, locked, bound, count = SlotInfo(bag, slot)
@@ -102,14 +112,12 @@ function M.Scan()
             local says = suggest.says
             -- Which row gets it (Core.MailTargets): the more specific pick wins, one row per item. Asked even for
             -- a held-back item, so it still shows in that tab's Do Not Send.
-            local flagged, kinds = {}, {}
+            local flagged, kinds = {}, NO_KINDS
             local rowIndex = Core.MailTargets.ForRecord(record, true)
-            local row = rowIndex and Core.MailTargets.Rows()[rowIndex]
+            local row = rowIndex and rows[rowIndex]
             if row and row.key then
               flagged[row.key] = true
-              for _, kind in ipairs(M.Kinds()) do
-                if kind.key == row.key then kinds[#kinds + 1] = kind.label end
-              end
+              kinds = labelsOf[row.key] or NO_KINDS
             end
             local toVendor = vendorHold and says.vendor
             -- (grey items are a Blizzard attribute, not mail: they never show here, Do Not Send included)

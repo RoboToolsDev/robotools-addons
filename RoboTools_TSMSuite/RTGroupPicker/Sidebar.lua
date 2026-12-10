@@ -24,7 +24,8 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- group and Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it
 -- (its line sits under the search box). A right-click in the bags only ever uses the item: nothing of ours is on
 -- it. TSM changes wait in its foot for Sync.
--- Where there's no bags window to dock on, M.OpenPicker opens the picker popup (Picker.lua).
+-- Where there's no bags window to dock on, M.OpenPicker would open the picker popup (Picker.lua; nothing calls it
+-- today).
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
 -- ============================================================================
