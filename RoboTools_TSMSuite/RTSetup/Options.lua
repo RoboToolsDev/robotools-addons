@@ -173,9 +173,9 @@ local function CreatePopups()
     end
   end
   -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply RoboTools Preferred TSM Settings?\n\n" .. PREFERRED_ASK .. "%s%s",
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s%s",
     ApplyThen(function() return M.Apply() end),
-    { module = M, context = "applying the RoboTools Preferred TSM Settings" })
+    { module = M, context = "applying the " .. M.PREFERRED })
   Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s",
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
@@ -272,11 +272,11 @@ local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
-  page:TipOver(info, "RoboTools Preferred TSM Settings", ("The custom sources, groups, operations and settings " ..
+  page:TipOver(info, M.PREFERRED, ("The custom sources, groups, operations and settings " ..
     "RoboTools recommends, in one click. The groups and operations go into a TSM profile of their own, \"%s\", " ..
     "so the profile you're on now isn't changed. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local preview = page:Text(info, "", nil, -6)
-  local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
+  local applyButton = Options.SmallButton(page.panel, "Apply " .. M.PREFERRED, 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
     UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())

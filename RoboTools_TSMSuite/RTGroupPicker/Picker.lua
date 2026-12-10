@@ -55,7 +55,7 @@ local function AddWaitingControls(frame)
   end))
   UI.AddTip(frame.confirm, "Sync", "Writes your changes into TSM (backed up first), then reloads your UI. The only " ..
     "time RoboTools changes TSM.", M)
-  UI.AddTip(frame.cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
+  UI.AddTip(frame.cancel, "Cancel", Core.Config.CANCEL_TIP, M)
   -- A slow gold pulse around Sync while the foot shows, so a waiting reload isn't missed. It only runs while the
   -- frame is shown.
   local glow = frame:CreateTexture(nil, "BORDER")

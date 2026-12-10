@@ -62,7 +62,7 @@ M.SECTIONS = {
   { key = "de", label = "Disenchant", flag = "de", check = CHECK.de },
   { key = "vendor", label = "Vendor", flag = "vendor", check = CHECK.vendor },
   { key = "junk", label = "Junk", junk = true, check = CHECK.junk },
-  { key = "other", label = "No Suggestion", grouped = true, check = CHECK.other },
+  { key = "other", label = Core.Config.NO_SUGGESTION, grouped = true, check = CHECK.other },
   { key = "quest", label = "Quest", quest = true, check = CHECK.quest },
   { key = "keys", label = "Keys", keyItems = true, check = CHECK.keys, small = true },
 }

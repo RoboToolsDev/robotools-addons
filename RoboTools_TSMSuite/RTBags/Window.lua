@@ -551,7 +551,7 @@ function View:CreateSyncNow()
   cancel:SetText("Cancel")
   cancel:SetPoint("LEFT", win.foot, "CENTER", 3, 0)
   cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
-  UI.AddTip(cancel, "Cancel", "Throws your waiting changes away. TSM stays as it is; no reload.", M)
+  UI.AddTip(cancel, "Cancel", Core.Config.CANCEL_TIP, M)
   win.syncNow, win.syncCancel = button, cancel
   local function Refresh()
     local groupPanel = UI.groupPanel

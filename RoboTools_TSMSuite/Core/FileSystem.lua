@@ -214,7 +214,7 @@ end
 function FileSystem.NewFolder(name, parent)
   parent = parent or ""
   if parent ~= "" and not FileSystem.Exists(parent) then
-    return nil, "The group it was going into isn't there any more."
+    return nil, Core.Config.WHY_PARENT_GONE
   end
   local path, why = TSM.AddWaitingGroup(name, parent)
   if path then Changed() end
