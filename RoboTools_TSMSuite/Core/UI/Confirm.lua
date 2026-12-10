@@ -297,15 +297,10 @@ local function CreatePopup(name, definition)
   UI.SetDevOwner(popup.accept, definition.module) -- (the buttons answer for the popup's module in the dev tooltip)
   UI.SetDevOwner(popup.cancel, definition.module)
   -- Esc closes the popup and nothing else (the game's own Esc list closes every window in it at once, so the
-  -- popup isn't in that list): any other key goes on to the game
-  popup:EnableKeyboard(true)
-  popup:SetScript("OnKeyDown", function(self, key)
-    if key == "ESCAPE" then
-      self:SetPropagateKeyboardInput(false)
-      if not (self.definition and self.definition.clickOnly) then Answer(self, false) end
-    else
-      self:SetPropagateKeyboardInput(true)
-    end
+  -- popup isn't in that list): any other key goes on to the game. Out of combat only (UI.CloseOnEscapeAlone): in
+  -- combat the popup takes no keys, its buttons answer it and Esc is the game's
+  UI.CloseOnEscapeAlone(popup, function(self)
+    if not (self.definition and self.definition.clickOnly) then Answer(self, false) end
   end)
   popup:SetScript("OnHide", function(self) Release(self) end)
   popups[name] = popup

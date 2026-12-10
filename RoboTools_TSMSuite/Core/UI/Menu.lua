@@ -33,8 +33,10 @@ local function Shut()
 end
 
 -- Esc while the menu shows: the menu's own key handler alone didn't hold in the game (Esc closed the bags under it
--- too), so while it shows Esc is also bound to a hidden button that shuts only the menu. A binding
--- can't change in combat: then the key handler is all there is, and a binding left behind is let go of after combat.
+-- too), so while it shows Esc is also bound to a hidden button that shuts only the menu. A binding can't change in
+-- combat, and the key handler is off then (UI.CloseOnEscapeAlone): a menu up when combat starts keeps its binding, so
+-- Esc still shuts it alone; a menu opened in combat has neither, so Esc is the game's (it closes the window under
+-- the menu, and the menu with it). A binding left behind is let go of after combat.
 local ESC_BUTTON = "RoboTools_MenuEscape"
 
 function ReleaseEsc()
@@ -112,16 +114,9 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
   if not menu then
     menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
     -- Esc closes the menu and nothing else (the game's own Esc list closes every window in it at once, so the
-    -- menu isn't in that list, like the Confirm popup): any other key goes on to the game. Hidden, it takes no keys.
-    menu:EnableKeyboard(true)
-    menu:SetScript("OnKeyDown", function(self, key)
-      if key == "ESCAPE" then
-        self:SetPropagateKeyboardInput(false)
-        Shut()
-      else
-        self:SetPropagateKeyboardInput(true)
-      end
-    end)
+    -- menu isn't in that list, like the Confirm popup): any other key goes on to the game. Hidden, it takes no keys;
+    -- nor in combat (UI.CloseOnEscapeAlone).
+    UI.CloseOnEscapeAlone(menu, Shut)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
@@ -140,10 +135,16 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
     menu:HookScript("OnHide", RunOnClose)
     menu:HookScript("OnShow", BindEsc)
     menu:HookScript("OnHide", ReleaseEsc)
-    -- (a binding left behind by a menu that shut in combat goes once combat ends)
+    -- (combat over: a binding left behind by a menu that shut in combat goes; a menu still up, opened in combat
+    -- with no binding, gets its own)
     Core.RegisterEvent(menu, "PLAYER_REGEN_ENABLED", function()
-      if menu.escRelease then ReleaseEsc() end
-    end, "letting go of the Esc key after combat")
+      if menu:IsShown() then
+        menu.escRelease = false
+        BindEsc()
+      elseif menu.escRelease then
+        ReleaseEsc()
+      end
+    end, "setting the Esc key right after combat")
     UI.menu = menu -- (the shared menu frame, for tests)
   end
   menu.owner, menu.module, menu.context, menu.onClose = owner, module, context or "using a menu", onClose

@@ -135,6 +135,46 @@ function UI.CloseOnEscape(name)
   table.insert(UISpecialFrames, name)
 end
 
+-- UI.CloseOnEscapeAlone(frame, onEscape): for a small popup that sits on top of a window (the confirm popup, the
+-- right-click menu) and is NOT on the game's list. It takes the keyboard while it shows: Esc runs onEscape(frame) and
+-- stops there (the window under it stays), every other key goes on to the game. Out of combat only: the game blocks
+-- SetPropagateKeyboardInput in combat, so each key pressed then threw "Interface action failed because of an AddOn".
+-- These frames let go of the keyboard as combat starts (PLAYER_REGEN_DISABLED comes just before the lockdown) and
+-- take it back when it ends; neither keyboard call is ever made in combat. In combat Esc is the game's.
+local escapeAlone = {} -- frame -> true: every frame that takes the keyboard for its own Esc
+
+local keyboardsOn = true -- false from PLAYER_REGEN_DISABLED to PLAYER_REGEN_ENABLED
+
+local function SetKeyboards(isOn)
+  keyboardsOn = isOn
+  for frame in pairs(escapeAlone) do frame:EnableKeyboard(isOn) end
+end
+
+-- (registered as the file loads, not with the first frame: a popup first made while the core hands out
+-- PLAYER_REGEN_ENABLED, like the welcome put off by combat, would add a handler to the list being walked)
+if not Core.otherCopy then
+  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_DISABLED", function() SetKeyboards(false) end,
+    "letting go of the keyboard for combat")
+  Core.RegisterEvent(escapeAlone, "PLAYER_REGEN_ENABLED", function() SetKeyboards(true) end,
+    "taking the keyboard back after combat")
+end
+
+---@param frame Frame
+---@param onEscape fun(frame: Frame)
+function UI.CloseOnEscapeAlone(frame, onEscape)
+  escapeAlone[frame] = true
+  -- (a frame made in combat, or as it starts, waits for combat's end)
+  if keyboardsOn and not (InCombatLockdown and InCombatLockdown()) then frame:EnableKeyboard(true) end
+  frame:SetScript("OnKeyDown", function(self, key)
+    if key == "ESCAPE" then
+      self:SetPropagateKeyboardInput(false)
+      onEscape(self)
+    else
+      self:SetPropagateKeyboardInput(true)
+    end
+  end)
+end
+
 -- A click anywhere else hides frame: while it shows, a mouse press that isn't over it hides it. Nor over
 -- `opener`, the button that opens it (that one closes it itself); opener may be a function that gives it.
 -- (The click that opened it was already down, so only the next one elsewhere counts.)

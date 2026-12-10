@@ -14,8 +14,7 @@ local BOTTOM_EDGE, SEARCH_TOP, TOP_BAND, BOTTOM_BAND = Parts.bottomEdge, Parts.s
   Parts.bottomBand
 local BUY_WIDTH, SORT_WIDTH, GROUPS_WIDTH, GROUPS_ARROW_EDGE, GROUPS_LABEL_LIFT =
   Parts.buyWidth, Parts.sortWidth, Parts.groupsWidth, Parts.groupsArrowEdge, Parts.groupsLabelLift
-local DOCK_NAME, GOLD_WIDTH, START_HEIGHT, MIN_HEIGHT = Parts.dockName, Parts.goldWidth, Parts.startHeight,
-  Parts.minHeight
+local DOCK_NAME, START_HEIGHT, MIN_HEIGHT = Parts.dockName, Parts.startHeight, Parts.minHeight
 local MAX_SCREEN_SHARE, FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT =
   Parts.maxScreenShare, Parts.fallbackScreenHeight, Parts.fallbackMaxHeight
 local SORTING_ALPHA, RESIZE_MIN_COLUMNS, WIDTH_BASE = Parts.sortingAlpha, Parts.resizeMinColumns, Parts.widthBase
@@ -460,12 +459,14 @@ function View:CreateBottomRow()
   win.note = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.note:SetPoint("CENTER", foot, "CENTER", 0, 0)
   if not self.spec.bank then self:CreateSyncNow() end
+  win.money = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
+  win.money:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+  -- (the hover area is the gold's own text, the row's height: a fixed width from the right edge lay over Cancel in
+  -- the middle of the row)
   local goldArea = CreateFrame("Frame", nil, foot)
-  goldArea:SetSize(GOLD_WIDTH, ROW_HEIGHT)
-  goldArea:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+  goldArea:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
+  goldArea:SetPoint("BOTTOMLEFT", win.money, "LEFT", 0, -ROW_HEIGHT / 2)
   goldArea:EnableMouse(true)
-  win.money = Theme.Text(goldArea:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.money:SetPoint("RIGHT", goldArea, "RIGHT", 0, 0)
   goldArea:SetScript("OnEnter", function(hovered)
     Core.Tooltip.Show(hovered, GoldTooltip, { module = M, context = "showing your gold" })
   end)
