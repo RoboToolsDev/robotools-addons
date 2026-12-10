@@ -213,7 +213,6 @@ local function AddBlock(tooltip, data)
     end
   end
 end
-M.AddBlock = AddBlock
 
 -- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
 -- takes a /reload, like every module). From M:OnEnable (RTTooltip.lua).

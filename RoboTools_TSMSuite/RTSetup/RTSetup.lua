@@ -66,11 +66,6 @@ local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App i
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
   "then restart WoW."
-
--- Whether TSM's App Helper is loaded (no App Helper: no AH prices, so no real Suggest; alpha call T25 N2)
-function M.HasAppHelper()
-  return Core.IsAddOnLoaded(APP_HELPER)
-end
 M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
@@ -78,6 +73,11 @@ M.FIELD_NAMES = {
   sources = "custom sources", sourceFormats = "custom source formats", groups = "groups", items = "group items",
   operations = "operations", gatheringSources = "gathering source order",
 }
+
+-- Whether TSM's App Helper is loaded (without it TSM has no auction house prices, so nothing to base a Suggest on)
+function M.HasAppHelper()
+  return Core.IsAddOnLoaded(APP_HELPER)
+end
 
 -- The settings RT Setup copies, with readable names: every setting on TSM's settings pages that a friend
 -- should get (TSM 4.15's schema, LibTSMSystem AddonSettings/Schema.lua), plus the post scan columns.
@@ -409,16 +409,16 @@ function M.Preview(snapshot, profile)
   return changes
 end
 
--- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
--- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
--- (M.Check).
 -- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
--- could be replaced, so the Preferred settings screen skips the counts (Robot, UAT 1y).
+-- could be replaced, so the Preferred settings' preview says what it does and skips the counts.
 ---@return boolean
 function M.IsCleanTSM()
   return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
 end
 
+-- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
+-- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
+-- (M.Check).
 function M.HasChanges(snapshot)
   local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot)).total > 0) and true or false

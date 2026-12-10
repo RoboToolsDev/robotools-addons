@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
-local Options, Theme = Core.Options, Core.Theme
+local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
 -- warn = check this, error = a problem
@@ -152,7 +152,7 @@ local function ApplyAndReload(apply)
   local ok, why = apply()
   if ok then
     Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
-    Core.UI.Reload()
+    UI.Reload()
   else
     M:Print(why)
   end
@@ -161,7 +161,7 @@ end
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
 local function CreatePopups()
-  local Confirm = Core.UI.Confirm
+  local Confirm = UI.Confirm
   -- Runs apply(popup, data); reloads when it worked, else says why. The reload comes straight away with
   -- nothing hidden first: this runs inside the confirm popup's Accept (see UI.Reload).
   local function ApplyThen(apply)
@@ -207,15 +207,13 @@ local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the bu
 local IMPORT_MIN_HEIGHT = 320 -- the shortest its grip makes it: the paste box keeps a few lines
 local IMPORT_EDGE = 12 -- the window's edge to the summary and the buttons (a text window's own margin)
 local IMPORT_BUTTON_WIDTH = 100
-local importWindow
 function M.OpenImportWindow()
-  local UI, Theme = Core.UI, Core.Theme
-  if not importWindow then
-    importWindow = UI.TextWindow("RoboTools_RTSetupImportWindow", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
+  if not M.importWin then
+    local win = UI.TextWindow("RoboTools_RTSetupImportWindow", { width = IMPORT_WIDTH, height = IMPORT_HEIGHT,
       strata = "DIALOG", title = "Import a setup",
       hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
       bottom = IMPORT_BOTTOM, minHeight = IMPORT_MIN_HEIGHT, module = M })
-    local win, pasteBox = importWindow, importWindow.box
+    local pasteBox = win.box
     -- The summary under the paste box: the error, or which setup it is and what applying it changes
     win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
     win.status:SetPoint("TOPLEFT", win, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - 8)
@@ -248,18 +246,19 @@ function M.OpenImportWindow()
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
       if M.imported then
-        Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label), M.WaitingNote())
+        UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label), M.WaitingNote())
       end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
     M.importWin = win
   end
-  importWindow.box:SetText("")
-  importWindow.status:SetText("")
-  importWindow.apply:Hide()
-  importWindow:Show()
-  importWindow.box:SetFocus()
-  return importWindow
+  local win = M.importWin
+  win.box:SetText("")
+  win.status:SetText("")
+  win.apply:Hide()
+  win:Show()
+  win.box:SetFocus()
+  return win
 end
 
 -- RT Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
@@ -277,7 +276,7 @@ local function AddPreferredSection(page, anchor)
   local applyButton = Options.SmallButton(page.panel, "Apply RoboTools Preferred TSM Settings", 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
-    Core.UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
+    UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
   end))
   page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
@@ -338,7 +337,7 @@ local function AddShareAndBackupSections(page, anchor)
       M:Print(why)
       return
     end
-    Core.UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
+    UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
   end))
   local importButton = Options.SmallButton(page.panel, "Import a setup", 160)
   importButton:SetPoint("LEFT", exportButton, "RIGHT", 8, 0)
@@ -400,7 +399,7 @@ local function AddShareAndBackupSections(page, anchor)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
       local save = Saves()[pickedIndex]
-      if save then Core.UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
+      if save then UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
@@ -449,7 +448,7 @@ S.AddPageSection("start", M, AddPreferredSection)
 -- Getting started step on the Suite page: done once TSM's App Helper is loaded (alpha call T25 N2). The button shows
 -- where to get it, in a window you can copy from.
 S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
-  Core.UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
+  UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
 end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
@@ -494,6 +493,6 @@ S.AddSetupGateStep(M, {
   end,
   onNo = function()
     -- (the bag choice and any module turned on or off still need the one reload; nothing else is written)
-    if S.ApplySetupReloadParts() then Core.UI.Reload() end
+    if S.ApplySetupReloadParts() then UI.Reload() end
   end,
 })

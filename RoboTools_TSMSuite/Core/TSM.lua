@@ -461,9 +461,26 @@ function TSM.Money(copper)
   return Core.Item.PlainMoney(copper)
 end
 
+-- TSM's string for a recipe: "r:<spell ID>", with more after the ID for some crafts
+local RECIPE_PREFIX = "r:"
+
+-- The spell ID in a recipe string ("r:123" -> 123), or nil when it isn't one
+---@param recipe any
+---@return number|nil
+function TSM.RecipeSpellID(recipe)
+  return type(recipe) == "string" and tonumber(recipe:match("^" .. RECIPE_PREFIX .. "(%d+)")) or nil
+end
+
+-- The recipe string for a plain craft of a spell
+---@param spellID number
+---@return string
+function TSM.RecipeString(spellID)
+  return RECIPE_PREFIX .. spellID
+end
+
 local function ReadQueue(list)
   for _, recipeString, itemString, quantity in TSM_API.CraftingQueueIterator() do
-    local isRecipe = type(recipeString) == "string" and recipeString:match("^r:%d+")
+    local isRecipe = TSM.RecipeSpellID(recipeString) ~= nil
     if isRecipe and type(quantity) == "number" and quantity > 0 then
       local item = type(itemString) == "string" and itemString or nil
       list[#list + 1] = { recipe = recipeString, item = item, quantity = quantity }
