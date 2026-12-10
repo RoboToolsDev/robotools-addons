@@ -1,4 +1,4 @@
--- RT Mail: options page (a child of the Suite's page), first-time setup, /robotools status.
+-- RT Mail: options page (a child of the Suite's page), its step in the first-time setup, /rts mail.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -9,8 +9,8 @@ local GETS_WIDTH = 250 -- the width of a row's picks list, beside its character 
 local TARGET_RULE_GAP = 18 -- the box to the thin line under its line (room for the red note)
 local TARGET_ROW_ROOM = 22 -- from a line's label down to where the next line starts (its box, and the red note)
 local TARGET_LABEL_WIDTH = 1 -- (no label on a line: the columns have a heading row)
--- Under the character pick list, gray (Robot's words, alpha call T25 N9): the game can't list an account's characters,
--- so only the ones TSM has seen log in (and the one you're on) are there
+-- Under the character pick list, gray: the game can't list an account's characters, so only the ones TSM has seen
+-- log in (and the one you're on) are there
 local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local TARGET_COLUMN_GAP = 8 -- between the character box and its picks list
 local TARGET_CHARACTER_WIDTH = 180 -- the character box (Core.Options.Rows' control width)
@@ -48,8 +48,8 @@ S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetU
   function() if page then page:Open() end end, 2)
 
 -- First-run setup, step 2: who gets the mail. The button opens this page, the one page that shows its
--- settings during this step; the step stays up until its "Done" button is pressed there (UAT 1v: it used to end at
--- the first character, so a second line couldn't be set from the setup).
+-- settings during this step; the step stays up until its "Done" button is pressed there (ending it at the first
+-- character left no way to set a second line from the setup).
 local MAIL_STEP_TITLE = "Who gets your mail?"
 local mailStepOpened = false
 S.AddSetupGateStep(M, {
@@ -67,7 +67,7 @@ S.AddSetupGateStep(M, {
     if page then page:Open() end
   end,
   -- (its page shows its settings once Open RT Mail settings is clicked; before that the step's message sits over it,
-  -- with RT Mail picked in the list: Robot after UAT 1zb r10)
+  -- with RT Mail picked in the list)
   page = function() return mailStepOpened and page or nil end,
   home = function() return page end,
 })

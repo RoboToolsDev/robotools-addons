@@ -1,13 +1,12 @@
 -- RT Group Picker: the flags the player sets by hand, one item at a time (the logic, RTGroupPicker.lua is the
 -- module): Equipment (the list, and once the kept-item groups are built a move into the Equipment group). Do Not Sell
--- isn't one any more: it comes from Blizzard or the item's group (ADR 0014). The sidebar's item menu asks
--- M.LIST_FLAGS.
+-- isn't one: it comes from Blizzard or the item's group. The sidebar's item menu asks M.LIST_FLAGS.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local EquipmentList, Config = Core.EquipmentList, Core.Config
 
--- Whether an item counts as marked Equipment by hand: on the list, or in the Equipment group (ADR 0017)
+-- Whether an item counts as marked Equipment by hand: on the list, or in the Equipment group
 ---@param itemString string
 ---@return boolean
 local function IsMarked(itemString)
@@ -16,8 +15,8 @@ end
 
 -- Marks an item Equipment (rtequipment): it counts as equipment, is kept, and never mailed or suggested for the AH.
 -- Only an item you can wear (it has an equip slot) can be: anything else gets a line pointing to Do Not Sell. With
--- the groups built (Core.DNSGroup), the item moves into the Equipment group (a waiting move, kept by Confirm &
--- Reload); with no tree it goes on the Equipment list and keeps its TSM group. Returns true when it's marked now.
+-- the groups built (Core.DNSGroup), the item moves into the Equipment group (a waiting move, written by Sync);
+-- without them it goes on the Equipment list and keeps its TSM group. Returns true when it's marked now.
 ---@param itemString string TSM's item string
 ---@param link string|nil
 ---@return boolean
@@ -78,8 +77,8 @@ function M.ToggleEquipment(itemString, link)
 end
 
 -- Whether an item is in the Equipment group already: moved there, or in one of Blizzard's equipment sets (which puts
--- it in Equipment by default, Core.DNSGroup.RefuseItem). A menu doesn't offer a group the item is in (Robot, UAT 1zb
--- r9 N9); Take out of group takes it out.
+-- it in Equipment by default, Core.DNSGroup.RefuseItem). A menu doesn't offer a group the item is in; Take out of
+-- group takes it out.
 ---@param itemString string
 ---@return boolean
 local function IsInGroup(itemString)
