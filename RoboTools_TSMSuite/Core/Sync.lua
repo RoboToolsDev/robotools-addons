@@ -1,14 +1,14 @@
--- RoboToolsCore, back end: the sync between TSM and RoboTools (ADR 0024: sync works like a file system; ADR 0018's
--- "TSM wins", ADR 0020's order). TSM's groups are the disk and RoboTools' windows are views of them. An edit made in
--- TSM is saved: the views redraw, nothing is asked. Only RoboTools' own edits wait (Core/TSM/Moves.lua), until the
--- player clicks Sync (written, backup first, one reload) or Cancel (thrown away). Three jobs, kept in one place:
+-- RoboToolsCore, back end: the sync between TSM and RoboTools. It works like a file system: TSM's groups are the
+-- disk and RoboTools' windows are views of them. An edit made in TSM is saved: the views redraw, nothing is asked.
+-- Only RoboTools' own edits wait (Core/TSM/Moves.lua), until the player clicks Sync (written, backup first, one
+-- reload) or Cancel (thrown away). Three jobs, kept in one place:
 --
--- 1. Who wins. Which source is the authority for each kind of thing is DATA, not a code path (Robot 2026-12-07: "TSM
---    will be the truth for now, but eventually our saves may become the source of truth"). `Sync.Winner(kind, sides)`
---    reads the table; today every kind says TSM. Nothing outside this file asks "is it TSM?".
+-- 1. Who wins. Which source is the authority for each kind of thing is DATA, not a code path: TSM is the truth
+--    today, and RoboTools' own saves may become it later. `Sync.Winner(kind, sides)` reads the table, and every kind
+--    says TSM. Nothing asks it yet (an edit made in TSM simply wins); it is here so nothing ever asks "is it TSM?".
 -- 2. What TSM changed. A snapshot of each TSM profile's groups (saved, Core.UseSyncStore) is compared with TSM's
---    groups now (`Sync.Diff`), so a group renamed in TSM keeps its identity (point 6: the same number, else the same
---    items) and its attributes move with it. The snapshot is for that only, never for undoing (point 9).
+--    groups now (`Sync.Diff`), so a group renamed in TSM keeps its identity (the same number, else the same items)
+--    and its attributes move with it. The snapshot is for that only, never for undoing.
 -- 3. The one Sync. The Suite offers what Sync and Cancel do and the footer's line (Suite/Sync.lua); the RT Group
 --    Picker's footer and RT Bags' bottom row show them through here.
 
@@ -24,13 +24,24 @@ Core.Sync = Sync
 Sync.KINDS = { "groupNames", "membership", "itemFlags", "prices" }
 Sync.TSM_SOURCE, Sync.ROBOTOOLS_SOURCE = "tsm", "robotools"
 
-local getStore -- fn() -> { [TSM profile] = snapshot }, or nil
+local getStore -- fn() -> the saved table, or nil
 local sources = {} -- name -> { priority, kinds = { [kind] = true } }
 
 -- The Suite offers where the snapshots are saved (called once when the Suite loads; Core.UseMovesStore's pattern)
 ---@param get fun(): table|nil
 function Core.UseSyncStore(get)
   getStore = get
+end
+
+-- What is saved: { [TSM profile] = its snapshot, ["numbering:<profile>"] = the numbering choice,
+-- ["syncing:<profile>"] = true while one of our own reloads is under way }, or nil until the Suite's settings load
+local function Store()
+  return getStore and getStore()
+end
+
+-- The name a profile's entries are saved under (the active profile's when none is given)
+local function ProfileName(profile)
+  return profile or TSM.Profile() or ""
 end
 
 -- A source of data (a stream) says what it can be the authority for. kinds = a list of Sync.KINDS (every kind when
@@ -66,14 +77,15 @@ end
 -- The snapshot
 -- ============================================================================
 
--- An item's number, for a group's item signature
+-- A number for an item, to add up into a group's item signature and the fingerprint. Not the item's key: the first
+-- digits of whatever TSM saved are enough to tell two sets of items apart, and saved signatures depend on it.
 local function ItemNumber(itemString)
   return tonumber(tostring(itemString):match("%d+")) or #tostring(itemString)
 end
 
 -- What TSM's groups are now: every group's path (as TSM has it, numbers and all), which have operations of their own,
 -- and each group's own items as a short `signature` (count and sum: the same items give the same one; a rename with
--- no number is matched by it, point 6). nil + why when TSM's data isn't there.
+-- no number is matched by it). nil + why when TSM's data isn't there.
 ---@param profile string|nil
 ---@return table|nil snapshot { paths = { [path] = true }, own = { [path] = true }, signature = { [path] = string } }
 ---@return string|nil why
@@ -118,20 +130,21 @@ end
 ---@param profile string|nil
 ---@return table|nil
 function Sync.Snapshot(profile)
-  local store = getStore and getStore()
-  return store and store[profile or TSM.Profile() or ""] or nil
+  local store = Store()
+  return store and store[ProfileName(profile)] or nil
 end
 
 -- Saves what TSM's groups are now as the snapshot (every check point does, after it read what changed; and the
--- first time a profile is seen). An older build's whole copy of TSM (ADR 0023) goes with it. true, or false + why.
+-- first time a profile is seen). It replaces whatever an older build kept under the profile's name (one kept a
+-- whole copy of TSM's groups there). true, or false + why.
 ---@param profile string|nil
 ---@return boolean saved, string|nil why
 function Sync.Save(profile)
-  local store = getStore and getStore()
+  local store = Store()
   if not store then return false, "The Suite's settings aren't loaded." end
   local snapshot, why = Sync.Capture(profile)
   if not snapshot then return false, why end
-  local key = profile or TSM.Profile() or ""
+  local key = ProfileName(profile)
   store[key] = snapshot
   store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
   return true
@@ -141,15 +154,15 @@ end
 ---@param profile string|nil
 ---@return string|nil
 function Sync.NumberingChoice(profile)
-  local store = getStore and getStore()
-  return store and store["numbering:" .. (profile or TSM.Profile() or "")] or nil
+  local store = Store()
+  return store and store["numbering:" .. ProfileName(profile)] or nil
 end
 
 ---@param profile string|nil
 ---@param choice string|nil "accepted", "declined" or nil
 function Sync.SetNumberingChoice(profile, choice)
-  local store = getStore and getStore()
-  if store then store["numbering:" .. (profile or TSM.Profile() or "")] = choice end
+  local store = Store()
+  if store then store["numbering:" .. ProfileName(profile)] = choice end
 end
 
 -- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so
@@ -157,15 +170,15 @@ end
 -- (true once).
 ---@param profile string|nil
 function Sync.MarkSyncing(profile)
-  local store = getStore and getStore()
-  if store then store["syncing:" .. (profile or TSM.Profile() or "")] = true end
+  local store = Store()
+  if store then store["syncing:" .. ProfileName(profile)] = true end
 end
 
 ---@param profile string|nil
 ---@return boolean synced
 function Sync.TakeSyncing(profile)
-  local store = getStore and getStore()
-  local key = "syncing:" .. (profile or TSM.Profile() or "")
+  local store = Store()
+  local key = "syncing:" .. ProfileName(profile)
   if not (store and store[key]) then return false end
   store[key] = nil
   return true
@@ -187,7 +200,7 @@ function Sync.Check(reason)
 end
 
 -- ============================================================================
--- Sync and Cancel (ADR 0024 point 3): the Suite offers them, the footers show them
+-- Sync and Cancel: the Suite offers them, the footers show them
 -- ============================================================================
 
 local offer = {} -- { sync = fn, cancel = fn, line = fn() -> string|nil }
@@ -257,7 +270,7 @@ local function Split(path)
   return "", path
 end
 
--- A path without its numbers (a rename that only changes a number is the same plain path, ADR 0020)
+-- A path without its numbers (a rename that only changes a number is the same plain path)
 local function PlainOf(path)
   return Order.PlainPath(path):lower()
 end
@@ -267,10 +280,30 @@ local function Depth(path)
   return select(2, path:gsub(SEPARATOR, "")) + 1
 end
 
+-- The groups whose own operations came or went since the snapshot `old`, sorted: only groups that were there before
+-- (under their old path when TSM renamed them; renamed = the { from, to } pairs Sync.Diff matched)
+local function OperationChanges(old, now, renamed)
+  local oldOwn = type(old.own) == "table" and old.own or {}
+  local function Before(path)
+    if old.paths[path] then return path end
+    for _, rename in ipairs(renamed) do
+      local back = TSM.MovePath(path, rename.to, rename.from)
+      if back and back ~= path and old.paths[back] then return back end
+    end
+  end
+  local operated = {}
+  for path in pairs(now.paths) do
+    local was = Before(path)
+    if was and (now.own[path] == true) ~= (oldOwn[was] == true) then operated[#operated + 1] = path end
+  end
+  table.sort(operated)
+  return operated
+end
+
 -- The changes made in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }: what "added",
 -- "deleted", "renumbered" (the number changed, the name didn't), "renamed" (the same group by its number, else by its
--- items: point 6; the groups in it come along and aren't listed), "operations" (own operations came or went: it flips
--- Do Not Sell; gained = they came). {} when the profile has no snapshot yet (the caller saves one).
+-- items; the groups in it come along and aren't listed), "operations" (own operations came or went: it flips Do Not
+-- Sell; gained = they came). {} when the profile has no snapshot yet (the caller saves one).
 ---@param profile string|nil
 ---@return table[] changes
 ---@return string|nil why
@@ -297,7 +330,8 @@ function Sync.Diff(profile)
     end
     return path
   end
-  local function Match(_, test)
+  -- The first added group nothing has matched yet that passes `test`
+  local function Match(test)
     for _, to in ipairs(added) do
       if not taken[to] and test(to) then return to end
     end
@@ -310,17 +344,17 @@ function Sync.Diff(profile)
       local parent, last = Split(from)
       local number = Order.NumberOf(last)
       local what = "renumbered"
-      local to = Match(from, function(candidate) return PlainOf(candidate) == PlainOf(from) end)
+      local to = Match(function(candidate) return PlainOf(candidate) == PlainOf(from) end)
       if not to and number then
         what = "renamed"
-        to = Match(from, function(candidate)
+        to = Match(function(candidate)
           local candidateParent, candidateLast = Split(candidate)
           return Through(parent) == candidateParent and Order.NumberOf(candidateLast) == number
         end)
       end
       if not to and oldSignatures[from] then
         what = "renamed"
-        to = Match(from, function(candidate) return now.signature[candidate] == oldSignatures[from] end)
+        to = Match(function(candidate) return now.signature[candidate] == oldSignatures[from] end)
       end
       if to then
         taken[to] = true
@@ -334,22 +368,7 @@ function Sync.Diff(profile)
   for _, to in ipairs(added) do
     if not taken[to] then changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "added", to = to } end
   end
-  -- Own operations that came or went, on a group that was there before (under its old path when TSM renamed it)
-  local oldOwn = type(old.own) == "table" and old.own or {}
-  local function Before(path)
-    if old.paths[path] then return path end
-    for _, rename in ipairs(renamed) do
-      local back = TSM.MovePath(path, rename.to, rename.from)
-      if back and back ~= path and old.paths[back] then return back end
-    end
-  end
-  local operated = {}
-  for path in pairs(now.paths) do
-    local was = Before(path)
-    if was and (now.own[path] == true) ~= (oldOwn[was] == true) then operated[#operated + 1] = path end
-  end
-  table.sort(operated)
-  for _, path in ipairs(operated) do
+  for _, path in ipairs(OperationChanges(old, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
   end
   return changes

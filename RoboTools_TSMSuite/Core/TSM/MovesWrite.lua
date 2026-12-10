@@ -28,8 +28,8 @@ end
 -- Writes what's waiting into TSM's saved groups of the batch's profile (the reload or logout is under way: TSM
 -- loads them next), in the order it happened: the groups made when there were no moves yet, the first move (or
 -- delete), the groups made after it, the next move... An item put in a group after a move already has its new path,
--- so that move leaves it. Last, TSM's operations are made to match Do Not Sell for every group (ADR 0013: off for a
--- DNS group and the groups in it, kept; given back to a group that isn't DNS any more). A change that doesn't fit is
+-- so that move leaves it. Last, TSM's operations are made to match Do Not Sell for every group (off for a Do Not Sell
+-- group and the groups in it, kept; given back to a group that isn't one any more). A change that doesn't fit is
 -- skipped and returned as a plain-words line; the rest goes on. (Items were written the moment they were moved:
 -- nothing to do for them.) Nothing waiting: nothing is written.
 ---@return string[] problems
@@ -102,9 +102,9 @@ end
 -- Undoes every waiting change: each item goes back to the group it was in before (or out of groups if it wasn't
 -- in one), in the profile the batch was made in, whichever profile TSM is on now. TSM hasn't loaded them yet, so
 -- no reload is needed. An item moved again inside /tsm since is left as /tsm has it. keep = fn(key, move) that
--- says an item move stays waiting (the DNS mirror: cancelling would leave TSM free to post a DNS item); with keep
--- given, the Do Not Sell changes stay waiting too, for the same reason (the next write makes TSM match). Returns how
--- many item moves were undone.
+-- says an item move stays waiting (a move into a Do Not Sell group: cancelling it would leave TSM free to post the
+-- item); with keep given, the Do Not Sell changes stay waiting too, for the same reason (the next write makes TSM
+-- match). Returns how many item moves were undone.
 ---@param keep fun(key: string, move: table): boolean|nil
 ---@return integer
 function TSM.CancelWaiting(keep)
@@ -178,7 +178,7 @@ function TSM.StartMoves()
 end
 
 -- The reload or logout is under way and Sync wasn't clicked: every waiting change is cancelled (keep =
--- TSM.CancelWaiting's, the DNS mirror stays) and the count is saved for the next login's one line. Call it from
+-- TSM.CancelWaiting's: Do Not Sell moves stay) and the count is saved for the next login's one line. Call it from
 -- PLAYER_LOGOUT, before the changes are written. Returns how many changes were cancelled.
 ---@param keep fun(key: string, move: table): boolean|nil
 ---@return integer

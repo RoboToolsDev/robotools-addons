@@ -1,6 +1,6 @@
--- RoboToolsCore, back end: TSM's groups, the second half of Core/TSM.lua (the group items table, the moves
--- waiting for a reload, making, moving and reading groups). Like TSM.lua, it's where TSM's saved data is read
--- and written; nothing else in the Suite does that.
+-- RoboToolsCore, back end: TSM's groups, the second half of Core/TSM.lua: reading them (with the changes waiting
+-- for a reload laid over what TSM has), and making, moving and deleting them in TSM's saved data. Like every file in
+-- Core/TSM/, it works on TSM's saved data; nothing outside Core/TSM.lua and this folder does.
 
 local _, ns = ...
 local Core = ns.Core
@@ -230,8 +230,8 @@ function TSM.GroupLevels(path)
   return levels
 end
 
--- A group path's levels without their order numbers (ADR 0020): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }. What
--- anything shows or matches by name uses these; the paths themselves keep the numbers.
+-- A group path's levels without their order numbers (Core/Order.lua): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }.
+-- What anything shows or matches by name uses these; the paths themselves keep the numbers.
 ---@param path string|nil
 ---@return string[]
 function TSM.PlainLevels(path)
@@ -258,12 +258,14 @@ function TSM.PlainPathExists(path, except)
 end
 
 -- ============================================================================
--- Writing TSM's groups (RT Group Picker, RT Setup). TSM_API reads groups but can't change them, so a change
--- goes into TSM's saved data for the active profile, and TSM loads it on the next reload.
+-- Writing TSM's groups. TSM_API reads groups but can't change them, so a change goes into TSM's saved data for a
+-- profile, and TSM loads it on the next reload. Callers: the waiting moves at Sync (Core/TSM/MovesWrite.lua) and
+-- RT Setup's Apply and Restore.
 -- ============================================================================
 
 -- A TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"; the active profile's unless
--- `profile` names another), or nil + why not (said in plain words)
+-- `profile` names another), or nil + why not (said in plain words). The table is TSM's own: a caller outside
+-- Core/TSM/ only reads it (the sync's snapshot, the shape's build), and changes it through a function in here.
 ---@param name string
 ---@param profile string|nil
 ---@return table|nil saved, string|nil why

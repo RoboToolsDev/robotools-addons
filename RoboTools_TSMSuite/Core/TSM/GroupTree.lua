@@ -5,10 +5,6 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- ============================================================================
--- The group tree: TSM's groups as nodes, for anything that lists them (UI.GroupTree draws it)
--- ============================================================================
-
 -- "Sell > Mats" from "Sell`Mats"
 ---@param path string
 ---@return string
@@ -16,9 +12,9 @@ function TSM.FormatGroup(path)
   return table.concat(TSM.PlainLevels(path), " > ")
 end
 
--- { name, level, path, children = { ... } } nodes for every group, in the order of ADR 0020 at every level (the
--- numbered ones by number, then the rest a-z); name = its plain name, level = its name as TSM has it (numbered).
--- paths = the paths to build it from (the Suite's folders, Core.FS.FolderPaths); left out, TSM's groups.
+-- { name, level, path, children = { ... } } nodes for every group, in TSM's order at every level (Core.Order.Compare:
+-- the numbered ones by number, then the rest a-z); name = its plain name, level = its name as TSM has it (numbered).
+-- paths = the paths to build it from; left out, every group as shown now (TSM.GroupPaths).
 ---@param paths string[]|nil
 ---@return table[] nodes the top-level groups
 function TSM.GroupTree(paths)
