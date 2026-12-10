@@ -33,13 +33,7 @@ local M = Core:NewModule("ItemLogic", {
 })
 ns.ItemLogic = M
 
-local UVAR_PREFIX = "uvar" -- what TSM-side names of a cell's assignments start with
 local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM shows a source's value
-M.UVAR_PREFIX = UVAR_PREFIX -- (Edit.lua, the second half of this module, reads it too)
-
-function M.IsUvar(name)
-  return type(name) == "string" and name:sub(1, #UVAR_PREFIX) == UVAR_PREFIX
-end
 
 -- Every custom source, { [name] = string }
 function M.Sources()
@@ -114,9 +108,9 @@ end
 -- The list for the window: { defaults = { flag names in suggestion order, then the helpers a-z },
 -- yours = { every other source a-z, then new ones not saved yet } }
 function M.Listing()
-  local kinds = M.Defaults()
+  local kinds, sources = M.Defaults(), M.Sources()
   local flags, helpers, yours = {}, {}, {}
-  for name in pairs(M.Sources()) do
+  for name in pairs(sources) do
     if kinds[name] == "helper" then
       helpers[#helpers + 1] = name
     elseif not kinds[name] then
@@ -124,7 +118,7 @@ function M.Listing()
     end
   end
   for name in pairs(M.drafts) do
-    if not M.Sources()[name] then yours[#yours + 1] = name end
+    if not sources[name] then yours[#yours + 1] = name end
   end
   for _, flagKey in ipairs(Core.Config.SUGGESTION_ORDER) do
     for _, name in ipairs(TSM.FlagNames(flagKey)) do
@@ -345,7 +339,7 @@ end
 
 -- Sets the test item (a link; anything else clears it) and redraws the window
 function M.SetTestItem(link)
-  if type(link) == "string" and link:match("item:%d+") then
+  if Core.Item.LinkItemID(link) then
     M.db.global.testItem = link
   else
     M.db.global.testItem = nil

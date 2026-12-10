@@ -476,11 +476,10 @@ local function CreateWindow()
   win.testIcon:SetPoint("TOPLEFT", 3, -3)
   win.testIcon:SetPoint("BOTTOMRIGHT", -3, 3)
   local function Drop()
-    if not GetCursorInfo then return end
-    local kind, _, link = GetCursorInfo()
-    if kind == "item" and link then
+    local link = Item.CursorLink()
+    if link then
       M.SetTestItem(link)
-      if ClearCursor then ClearCursor() end
+      Item.ClearCursor()
     end
   end
   slot:SetScript("OnReceiveDrag", Core.Guard(M, "picking a test item", Drop))

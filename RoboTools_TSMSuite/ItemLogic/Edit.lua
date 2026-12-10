@@ -3,7 +3,7 @@
 local _, ns = ...
 local TSM = ns.Core.TSM
 local M, Lang = ns.ItemLogic, ns.LogicLang
-local UVAR_PREFIX = M.UVAR_PREFIX
+local UVAR_PREFIX = Lang.UVAR_PREFIX
 local COPY_PREFIX = "my" -- a copy of a default is named my<name> (letters only, like every TSM name)
 local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when my<name> is taken
 local MAX_UNDO = 10 -- backups kept for "Undo last save" (the oldest goes first)
@@ -32,7 +32,7 @@ end
 
 -- How a name reads in a cell: uvars without their prefix, unless that would mean something else
 function M.Rename(name)
-  if not M.IsUvar(name) or #name <= #UVAR_PREFIX then return nil end
+  if not Lang.IsUvar(name) or #name <= #UVAR_PREFIX then return nil end
   local short = name:sub(#UVAR_PREFIX + 1)
   if M.Sources()[short] or M.BuiltIns()[short] or Lang.FUNCTIONS[short] then return nil end
   return short
@@ -63,7 +63,7 @@ function M.UvarsOf(name)
     local entry = text and M.Tree(text)
     if not (entry and entry.tree) then return end
     for dependency in pairs(Lang.Names(entry.tree)) do
-      if M.IsUvar(dependency) and sources[dependency] then Visit(dependency) end
+      if Lang.IsUvar(dependency) and sources[dependency] then Visit(dependency) end
     end
     if current ~= name then order[#order + 1] = { name = current, tree = entry.tree } end
   end
