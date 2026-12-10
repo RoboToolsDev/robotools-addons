@@ -103,6 +103,66 @@ local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / op
 local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = 360, 240 -- unless opts.minWidth / opts.minHeight say otherwise
 local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
 local TEXT_BOX_TOP = 54 -- the text box starts this far down, under the title and hint lines
+
+-- Keeps the cursor of a text window's box in view while typing. cursorY = the cursor's top edge, counted down from
+-- the top of the text (0 or negative).
+local function ScrollToCursor(scroll, cursorY, cursorHeight)
+  local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
+  if not (bar:IsShown() and type(cursorY) == "number" and type(viewHeight) == "number") then return end
+  local cursorTop, cursorBottom = -cursorY, -cursorY + (cursorHeight or 0)
+  local scrolled = scroll:GetVerticalScroll()
+  if cursorTop < scrolled then
+    bar:SetValue(cursorTop)
+  elseif cursorBottom > scrolled + viewHeight then
+    bar:SetValue(cursorBottom - viewHeight)
+  end
+end
+
+-- A text window's big text box (win.box), in an input-style box: it scrolls with the wheel or the thin bar
+-- (win.scroll). width = the window's.
+local function AddTextBox(win, opts, width)
+  local textFrame = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  textFrame:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -TEXT_BOX_TOP)
+  textFrame:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
+  UI.InputBox(textFrame)
+  local textWidth = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
+  local scroll = UI.ScrollList(textFrame, textWidth)
+  scroll:SetPoint("TOPLEFT", textFrame, "TOPLEFT", SIZE.pad, -6)
+  scroll:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
+  -- The text box itself is what scrolls (the scroll frame's child, like the game's own scrolling text boxes):
+  -- a multi-line box only draws and grows with its text there. Inside another holder frame it stays blank.
+  local box = CreateFrame("EditBox", nil, scroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetMaxLetters(0)
+  box:SetWidth(textWidth)
+  scroll:SetScrollChild(box)
+  local font = Theme.Font("text")
+  if font then box:SetFontObject(font) end
+  local function Paint() box:SetTextColor(Theme.Color("text")) end
+  Theme.OnRefresh(Paint)
+  Paint()
+  -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
+  box:SetScript("OnSizeChanged", function(self)
+    -- (its height is the box's own business: only the scrollbar follows)
+    scroll.contentHeight = self:GetHeight() or 0
+    UI.FitScrollBar(scroll)
+  end)
+  box:SetScript("OnCursorChanged", function(_, _, cursorY, _, cursorHeight)
+    ScrollToCursor(scroll, cursorY, cursorHeight)
+  end)
+  box:SetScript("OnEscapePressed", function() win:Hide() end)
+  if opts.readOnly then
+    box:SetScript("OnTextChanged", function(self, typedByPlayer)
+      if typedByPlayer then self:SetText(win.text or "") end
+    end)
+  end
+  -- A click anywhere in the box puts the cursor in it
+  textFrame:EnableMouse(true)
+  textFrame:SetScript("OnMouseDown", function() box:SetFocus() end)
+  win.box, win.scroll = box, scroll
+end
+
 ---@param name string the window's global name
 ---@param opts table
 ---@return Frame win
@@ -142,61 +202,12 @@ function UI.TextWindow(name, opts)
   win.hint:SetPoint("TOPLEFT", win.title, "BOTTOMLEFT", 0, -6)
   win.hint:SetText(opts.hint or "")
 
-  -- The text sits in an input-style box; it scrolls with the wheel or the thin bar
-  local textFrame = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  textFrame:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -TEXT_BOX_TOP)
-  textFrame:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -TEXT_EDGE, opts.bottom or TEXT_EDGE)
-  UI.InputBox(textFrame)
-  local textWidth = UI.ListWidth(width - 2 * TEXT_EDGE) -- the box, minus its padding and the scrollbar
-  local scroll = UI.ScrollList(textFrame, textWidth)
-  scroll:SetPoint("TOPLEFT", textFrame, "TOPLEFT", SIZE.pad, -6)
-  scroll:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
-  -- The text box itself is what scrolls (the scroll frame's child, like the game's own scrolling text boxes):
-  -- a multi-line box only draws and grows with its text there. Inside another holder frame it stays blank.
-  local box = CreateFrame("EditBox", nil, scroll)
-  box:SetMultiLine(true)
-  box:SetAutoFocus(false)
-  box:SetMaxLetters(0)
-  box:SetWidth(textWidth)
-  scroll:SetScrollChild(box)
-  local font = Theme.Font("text")
-  if font then box:SetFontObject(font) end
-  local function Paint() box:SetTextColor(Theme.Color("text")) end
-  Theme.OnRefresh(Paint)
-  Paint()
-  -- A multi-line box grows with its text: the list follows, and keeps the cursor in view while typing
-  box:SetScript("OnSizeChanged", function(self)
-    -- (its height is the box's own business: only the scrollbar follows)
-    scroll.contentHeight = self:GetHeight() or 0
-    UI.FitScrollBar(scroll)
-  end)
-  -- cursorY = the cursor's top edge, counted down from the top of the text (0 or negative)
-  box:SetScript("OnCursorChanged", function(_, _, cursorY, _, cursorHeight)
-    local bar, viewHeight = scroll.ScrollBar, scroll:GetHeight()
-    if not (bar:IsShown() and type(cursorY) == "number" and type(viewHeight) == "number") then return end
-    local cursorTop, cursorBottom = -cursorY, -cursorY + (cursorHeight or 0)
-    local scrolled = scroll:GetVerticalScroll()
-    if cursorTop < scrolled then
-      bar:SetValue(cursorTop)
-    elseif cursorBottom > scrolled + viewHeight then
-      bar:SetValue(cursorBottom - viewHeight)
-    end
-  end)
-  box:SetScript("OnEscapePressed", function() win:Hide() end)
-  if opts.readOnly then
-    box:SetScript("OnTextChanged", function(self, typedByPlayer)
-      if typedByPlayer then self:SetText(win.text or "") end
-    end)
-  end
-  -- A click anywhere in the box puts the cursor in it
-  textFrame:EnableMouse(true)
-  textFrame:SetScript("OnMouseDown", function() box:SetFocus() end)
-  win.box, win.scroll = box, scroll
+  AddTextBox(win, opts, width)
 
   -- The grip: the window and its text box take the new size; it opens at the size it was left at
   local function ApplySize(newWidth, newHeight)
     win:SetSize(newWidth, newHeight)
-    box:SetWidth(UI.ListWidth(newWidth - 2 * TEXT_EDGE))
+    win.box:SetWidth(UI.ListWidth(newWidth - 2 * TEXT_EDGE))
   end
   win.grip = UI.SavedSizeGrip(win, name, { module = opts.module, context = "resizing a text window",
     minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
