@@ -1,12 +1,16 @@
 -- RoboToolsCore, back end: the Suggest. One answer to "what should happen to this item": keep it, vendor it,
 -- disenchant it, or post it on the AH. Every part of the Suite that sorts or labels items by that asks here,
 -- so they can't disagree.
--- Where the answer comes from today: the RoboTools flags (TSM custom sources, read through Core.TSM), the
--- core's rule for a Disenchant flag an item can't use (Core.Item.Suggestions), what the player keeps (the DNS
--- flag, an equipment set), and the flags the game's own facts give (a key, a quest item, junk: ADR 0005, each one
--- only turned on or off). It never reads a TSM group name: the TSM group DNS is only a mirror of the DNS flag.
--- The math behind the flags still runs in TSM; when it moves into the Suite, it moves in behind this file and
--- nothing that asks has to change.
+-- The answer, in order:
+--   1. Keep. Do Not Sell first: an item the game leaves no way out, else one in a Do Not Sell group
+--      (Core.FileSystem.IsDNS). Then equipment (an equipment set, the player's Equipment list or group), a key, a
+--      quest item. No flag undoes a keep.
+--   2. Junk: a grey item is vendored, without waiting on price data.
+--   3. The RoboTools flags (vendor, disenchant, AH), worked out from TSM's net values (Suggest.FlagsFromInputs),
+--      then the core's rule for a flag an item can't use (Core.Item.Suggestions).
+-- A key, a quest item and junk are read from the game: nothing turns them off and nothing marks them by hand.
+-- TSM only supplies the prices. When the pricing moves into the Suite, it moves in behind this file and nothing that
+-- asks has to change.
 
 local _, ns = ...
 local Core = ns.Core
@@ -19,12 +23,12 @@ Core.Suggest = Suggest
 -- order RT Bags and RT Mail have always used; the default logic flags one action by its gold value, so this
 -- only breaks a tie between custom formulas).
 Suggest.KEEP = "keep"
--- Why an item is kept (Suggest.For's `why`): the DNS flag, equipment (a set or marked by hand), a quest item, a key
+-- Why an item is kept (Suggest.For's `why`): Do Not Sell, equipment (a set or marked by hand), a quest item, a key
 Suggest.WHY_DNS = "dns"
 Suggest.WHY_EQUIPMENT = "equipment"
 Suggest.WHY_QUEST = "quest"
 Suggest.WHY_KEY = "key"
--- Why a junk item says Vendor (rtjunk, ADR 0005): a grey item, whatever the flags say
+-- Why a junk item says Vendor: it's grey, whatever the flags say
 Suggest.WHY_JUNK = "junk"
 Suggest.FLAG_ORDER = { "vendor", "de", "ah" }
 
@@ -40,11 +44,12 @@ function Suggest.Clear()
 end
 
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
+local NO_FACTS = {} -- (an item nobody holds a copy of: not bound, in no set, no slot to ask about)
 
--- The three flags worked out in Lua from TSM's net values: the shipped rtauction, rtdisenchant and rtvendor formulas
--- (RT Setup's data), the first step of the Engine (rules.md section 2). The disenchant value only counts when the item
--- can really be disenchanted: TSM's destroy value also counts transforming, milling and prospecting, which would
--- hand an essence, an herb or an ore a disenchant flag it can't use (Robot 2026-12-07). 1 = 1 copper.
+-- The three flags worked out in Lua from TSM's net values, the same way the shipped rtauction, rtdisenchant and
+-- rtvendor sources do (RT Setup's data). The disenchant value only counts when the item can really be disenchanted:
+-- TSM's destroy value also counts transforming, milling and prospecting, which would hand an essence, an herb or an
+-- ore a disenchant flag it can't use. 1 = 1 copper.
 ---@param inputs { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }
 ---@param canBeDisenchanted boolean
 ---@param isBound boolean|nil
@@ -80,7 +85,7 @@ end
 -- What a junk item's flags say: Vendor and nothing else (so RT Mail never sends a grey item to an AH or DE alt)
 local JUNK_SAYS = { vendor = true }
 
--- What a kept item's Suggest says after "Suggest: " (ADR 0016): DNS, then its subtype if it has one
+-- What a kept item's Suggest says after "Suggest: ": DNS, then its subtype if it has one
 ---@param sub string|nil Suggest.For's `sub`
 ---@return string
 function Suggest.KeptText(sub)
@@ -88,35 +93,36 @@ function Suggest.KeptText(sub)
   return Core.Config.DNS_NAME .. (name and (" > " .. name) or "")
 end
 
--- The Suggest for one item. item = { itemString, itemID (optional), isBound, inSet = true when it's part of an
--- equipment set, isQuest, isKey (read from the game: Core.Item.IsQuestItem / IsKey), quality (optional: the bag
--- slot's, else the game's item info is asked), fresh = true to ask TSM now instead of using what's kept (one item
--- being looked at, where a just-retuned source should show) }.
+-- The Suggest for one item.
+-- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isQuest,
+-- isKey, itemID }. Left out, the item counts as not bound, in no set, no quest item and no key. A caller may add
+-- quality (the bag slot's; else the game's item info is asked) and fresh = true (ask TSM now instead of using what's
+-- kept for the session: one item being looked at, where a just-retuned source should show).
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
 -- Suggest.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, WHY_JUNK for a grey item, else the flag's key
 -- ("vendor" / "de" / "ah"), isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason),
--- isJunk, sub (a kept item's DNS subtype, ADR 0016: "equipment", else "key", else "quest", or nil for plain DNS;
--- nil when it isn't kept), says = { ah, de, vendor } (what the flags say after the core's rule, whether it's kept or
--- not; a junk item that isn't kept says Vendor only), flagged = what the flag sources say }.
+-- isJunk, sub (a kept item's DNS subtype: "equipment", else "key", else "quest", or nil for plain DNS; nil when it
+-- isn't kept), says = { ah, de, vendor } (what the flags say after the core's rule, whether it's kept or not; a junk
+-- item that isn't kept says Vendor only), flagged = what the flag sources say }.
 -- The tables are shared: read them, don't change them.
----@param item table
+---@param itemString string|nil nil for an item TSM has no item string for: no flag says anything
+---@param facts table|nil
 ---@return table the fields are listed above
-function Suggest.For(item)
-  local itemString, isBound = item.itemString, item.isBound and true or false
-  local flags = FlagsFor(itemString, item.itemID, isBound, item.fresh)
-  -- Keep has reasons, applied before any flag, in this order: the DNS flag, equipment (a set, or marked by hand),
-  -- a key, a quest item (a key that the game also flags as a quest item says Key: UAT 1m, Gyromast's Key). The
-  -- flags never change. A key or a quest item counts only while that flag is on.
-  local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (Blizzard's default, else its group's: ADR 0014)
-  local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in DNS > Equipment / Quest / Keys: ADR 0017)
-  local isEquipment = item.inSet or Core.EquipmentList.Has(itemString) or role == "equipment"
-  local isKey = item.isKey
-  local isQuest = item.isQuest
+function Suggest.For(itemString, facts)
+  facts = facts or NO_FACTS
+  local isBound = facts.isBound and true or false
+  local flags = FlagsFor(itemString, facts.itemID, isBound, facts.fresh)
+  -- Keep has reasons, applied before any flag, in this order: Do Not Sell, equipment (a set, or marked by hand), a
+  -- key, a quest item (a key that the game also flags as a quest item says Key). The flags never change.
+  local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (the game's own limit, else its group's)
+  local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in the Equipment, Quest or Keys group)
+  local isEquipment = facts.inSet or Core.EquipmentList.Has(itemString) or role == "equipment"
+  local isKey, isQuest = facts.isKey, facts.isQuest
   local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
     or (isKey and Suggest.WHY_KEY) or (isQuest and Suggest.WHY_QUEST) or nil
   local isKept = keepWhy ~= nil
-  -- Then junk (rtjunk, ADR 0005): a grey item says Vendor, as if rtvendor were 1, without waiting on price data
-  local isJunk = not isKept and Item.IsJunk(itemString, item.quality)
+  -- Then junk: a grey item says Vendor, as if its vendor flag were on, without waiting on price data
+  local isJunk = not isKept and Item.IsJunk(itemString, facts.quality)
   local says = isJunk and JUNK_SAYS or flags.says
   local kind, why = nil, nil
   if isKept then
@@ -131,7 +137,7 @@ function Suggest.For(item)
       end
     end
   end
-  -- A kept item is DNS = 1 and names its subtype, in the order Equipment, Keys, Quest (ADR 0016); none = plain DNS
+  -- A kept item names its subtype, in the order Equipment, Keys, Quest; none = plain DNS
   local sub = isKept and ((isEquipment and "equipment") or (isKey and "key") or (isQuest and "quest")
     or (role == "key" and "key") or (role == "quest" and "quest")) or nil
   return { kind = kind, why = why, isKept = isKept, isDNS = isDNS, isJunk = isJunk, sub = sub, says = says,

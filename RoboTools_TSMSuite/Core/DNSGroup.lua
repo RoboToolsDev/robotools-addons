@@ -163,11 +163,9 @@ function DNSGroup.Candidates(isFree)
     if key and not seen[key] then
       seen[key] = true
       if isFree(itemString) then
-        local classID = Item.ClassID(entry.link)
-        local answer = Core.Suggest.For({ itemString = itemString, isBound = entry.isBound,
-          inSet = setSlots[entry.bag] ~= nil and setSlots[entry.bag][entry.slot] == true,
-          isQuest = Item.IsQuestItem(entry.bag, entry.slot, classID), isKey = Item.IsKey(entry.bag, classID) })
-        local role = answer.isKept and RoleFor(answer.sub, classID)
+        local facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots)
+        local answer = Core.Suggest.For(itemString, facts)
+        local role = answer.isKept and RoleFor(answer.sub, facts.classID)
         if role then
           Want(role)
           result.items[#result.items + 1] = { itemString = itemString, link = entry.link, role = role }

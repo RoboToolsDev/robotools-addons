@@ -170,12 +170,9 @@ local function AddBlock(tooltip, data)
   local location = Core.Item.TooltipBagLocation(data)
   local bag, slot = nil, nil
   if location and location.GetBagAndSlot then bag, slot = location:GetBagAndSlot() end
-  local inSet = Core.Item.InEquipmentSet(bag, slot, Core.Item.ItemID(link))
-  local classID = Core.Item.ClassID(link)
-  local facts = { inSet = inSet, isQuest = Core.Item.IsQuestItem(bag, slot, classID),
-    isKey = Core.Item.IsKey(bag, classID) }
+  local facts = Core.Item.SlotFacts(link, bag, slot, isBound)
   -- (each priced line: { line, source, value, reference })
-  local copyLines, suggest = M.LinesForCopy(M.BuildLines(itemString), itemString, isBound, facts)
+  local copyLines, suggest = M.LinesForCopy(M.BuildLines(itemString), itemString, facts)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)

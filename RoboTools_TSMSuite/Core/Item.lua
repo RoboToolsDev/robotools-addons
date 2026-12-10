@@ -370,19 +370,20 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
--- The game's item class of an item link or ID (nil while the client hasn't loaded it)
+-- The game's item class and subclass of an item link or ID (nil while the client hasn't loaded it)
 local CLASS_QUEST, CLASS_KEY = 12, 13 -- Enum.ItemClass.Questitem, Enum.ItemClass.Key
 ---@param item string|number a link or an item ID
----@return number|nil
+---@return number|nil classID, number|nil subclassID
 function Item.ClassID(item)
   if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
-  return (select(6, C_Item.GetItemInfoInstant(item))) -- (the 6th return is the item's class)
+  local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(item) -- (its 6th and 7th returns)
+  return classID, subclassID
 end
 
 -- Whether an item is a quest item: class Quest, or the game's own container quest flag for that slot (some quest
 -- items sit in another class). classID = Item.ClassID(link), passed in so a scan asks the game once per item.
----@param bag number
----@param slot number
+---@param bag number|nil
+---@param slot number|nil
 ---@param classID number|nil
 ---@return boolean
 function Item.IsQuestItem(bag, slot, classID)
@@ -395,7 +396,7 @@ function Item.IsQuestItem(bag, slot, classID)
 end
 
 -- Whether an item is a key: class Key, or anything in the keyring
----@param bag number
+---@param bag number|nil
 ---@param classID number|nil
 ---@return boolean
 function Item.IsKey(bag, classID)
@@ -431,18 +432,32 @@ function Item.IsJunk(itemString, quality)
   return quality == QUALITY_POOR
 end
 
--- Whether the item in a bag slot is in one of your equipment sets, when the slot is known (a spare of a ring that's
--- in a set doesn't count), else by the item's ID. The one answer RT Mail and RT Tooltip give the Suggest.
+-- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
+-- Core.MailTargets.For take. Worked out here and nowhere else, so every window asks about an item with the same
+-- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isQuest, isKey }.
+-- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
+-- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
+-- only on their slot. Without a slot the answer is by the item alone.
+-- isBound and setSlots are what the caller's scan has already read, so the game is asked once per scan, not once
+-- per item.
+---@param link string the copy's link
 ---@param bag number|nil
 ---@param slot number|nil
----@param itemID number|nil
----@return boolean
-function Item.InEquipmentSet(bag, slot, itemID)
+---@param isBound boolean|nil whether this copy is soulbound
+---@param setSlots table<number, table<number, boolean>>|nil Item.EquipmentSetSlots(), when the caller has it
+---@return table facts
+function Item.SlotFacts(link, bag, slot, isBound, setSlots)
+  local itemID = Item.ItemID(link)
+  local classID, subclassID = Item.ClassID(link)
+  local inSet
   if bag and slot then
-    local setSlots = Item.EquipmentSetSlots()
-    return setSlots[bag] ~= nil and setSlots[bag][slot] == true
+    setSlots = setSlots or Item.EquipmentSetSlots()
+    inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true
+  else
+    inSet = Item.IsInEquipmentSet(itemID)
   end
-  return Item.IsInEquipmentSet(itemID)
+  return { itemID = itemID, classID = classID, subclassID = subclassID, isBound = isBound and true or false,
+    inSet = inSet, isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) }
 end
 
 -- (a set saved, changed or deleted: worked out again the next time it's asked)

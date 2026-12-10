@@ -49,8 +49,8 @@ M.couldDisenchant = true
 -- own section is turned off.
 local function SuggestOf(item)
   if not item.suggest then
-    item.suggest = Core.Suggest.For({ itemString = item.itemString, itemID = item.itemID, isBound = item.isBound,
-      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey, quality = item.quality })
+    -- (a scanned item carries the facts the Suggest reads: itemID, isBound, inSet, isQuest, isKey, quality)
+    item.suggest = Core.Suggest.For(item.itemString, item)
   end
   return item.suggest
 end
@@ -159,16 +159,6 @@ function M.MissingSources()
   return missing
 end
 
--- Bag slots holding an item from one of your equipment sets: { ["bag:slot"] = true } (the core works them out:
--- Item.EquipmentSetSlots, the same answer every module gets)
-function M.SetSlots()
-  local setSlots = {}
-  for bag, slots in pairs(Item.EquipmentSetSlots()) do
-    for slot in pairs(slots) do setSlots[M.SlotKey(bag, slot)] = true end
-  end
-  return setSlots
-end
-
 -- ============================================================================
 -- Item types: the order inside a section
 -- ============================================================================
@@ -254,25 +244,19 @@ function M.BankIDs()
 end
 
 -- One item in a bag slot, with everything the sections and the sort need. info = the game's info for that
--- slot; order = where it comes in the scan (the last tie-breaker when sorting).
-local function ItemFromSlot(bag, slot, info, order)
+-- slot; order = where it comes in the scan (the last tie-breaker when sorting); setSlots = the scan's
+-- Item.EquipmentSetSlots().
+local function ItemFromSlot(bag, slot, info, order, setSlots)
   local link = info.hyperlink
-  local itemID = info.itemID or Item.ItemID(link) or 0
-  local classID, subclassID
-  if C_Item and C_Item.GetItemInfoInstant then
-    -- (its 6th and 7th returns are the item's class and subclass IDs)
-    local _, _, _, _, _, itsClassID, itsSubclassID = C_Item.GetItemInfoInstant(link)
-    classID, subclassID = itsClassID, itsSubclassID
-  end
+  local facts = Item.SlotFacts(link, bag, slot, info.isBound, setSlots)
   local itemString = TSM.ItemString(link)
-  local isQuest = Item.IsQuestItem(bag, slot, classID)
   return {
-    bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemID = itemID, itemString = itemString,
+    bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemString = itemString,
+    itemID = info.itemID or facts.itemID or 0,
     count = info.stackCount or 1, quality = info.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
-    classID = classID, rank = CLASS_ORDER[classID or -1] or 99, subclassID = subclassID or 0,
-    isBound = info.isBound and true or false, isQuest = isQuest,
-    isKey = Item.IsKey(bag, classID),
+    classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or 99, subclassID = facts.subclassID or 0,
+    isBound = facts.isBound, inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey,
     -- (its folder: an RT folder or its TSM group, a waiting move counted already; the core's file system knows)
     group = itemString and Core.FileSystem.FolderOf(itemString) or nil,
     order = order,
@@ -365,7 +349,7 @@ end
 -- special = { [bag] = true } }
 function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
-  local inSet = M.SetSlots()
+  local setSlots = Item.EquipmentSetSlots()
   for _, bag in ipairs(bank and M.BankIDs() or M.BagIDs()) do
     local keyring = not bank and M.IsKeyring(bag)
     local reagent = not bank and M.IsReagentBag(bag)
@@ -376,11 +360,11 @@ function M.Scan(bank)
       if not keyring then scan.all[#scan.all + 1] = key end
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
-        local item = ItemFromSlot(bag, slot, info, #scan.items + 1)
+        local item = ItemFromSlot(bag, slot, info, #scan.items + 1, setSlots)
         -- (equipment: in one of the character's sets, or marked Equipment by hand: Core.EquipmentList)
         -- (...or sitting in DNS > Equipment, and a quest item or key that sits in DNS > Quest / Keys: ADR 0017)
         local role = Core.DNSGroup.ItemRole(item.itemString)
-        item.inSet = inSet[key] or Core.EquipmentList.Has(item.itemString) or role == "equipment"
+        item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
         item.isQuest = item.isQuest or role == "quest"
         item.isKey = item.isKey or role == "key"
         scan.items[#scan.items + 1] = item
