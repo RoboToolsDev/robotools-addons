@@ -152,12 +152,14 @@ end
 ---@param itemString string
 ---@return { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }|nil
 function TSM.FlagInputs(itemString)
-  local ahNet, deNet = TSM.PriceValue("ahnet", itemString), TSM.PriceValue("denet", itemString)
-  local vendorNet, vendorFloor = TSM.PriceValue("vendornet", itemString), TSM.PriceValue("vendorfloor", itemString)
+  local sources = Core.Config.NET_SOURCES
+  local ahNet, deNet = TSM.PriceValue(sources.ahNet, itemString), TSM.PriceValue(sources.deNet, itemString)
+  local vendorNet = TSM.PriceValue(sources.vendorNet, itemString)
+  local vendorFloor = TSM.PriceValue(sources.vendorFloor, itemString)
   if ahNet == nil or deNet == nil or vendorNet == nil or vendorFloor == nil then return nil end
   if ahNet < 1 or deNet < 1 then return nil end
   return { ahNet = ahNet, deNet = deNet, vendorNet = vendorNet, vendorFloor = vendorFloor,
-    vendorSell = TSM.PriceValue("vendorsell", itemString) or 0 }
+    vendorSell = TSM.PriceValue(sources.vendorSell, itemString) or 0 }
 end
 
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }

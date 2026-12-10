@@ -44,9 +44,10 @@ local LINE_COLORS = Core.Config.LINE_COLORS
 -- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
 -- extras (off). Each is Line(source, label, format, on, hideZero, color).
 local SOURCES, SUGGESTIONS, SUGGEST = Core.Config.SOURCES, Core.Config.SUGGESTIONS, Core.Config.SUGGEST_PREFIX
+local NET_SOURCES = Core.Config.NET_SOURCES
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
-  Line("vendorsell", "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
+  Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
   Line("dbminbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "trend", true),
   Line("totlistings", "Listings", "number", true, false),
@@ -57,9 +58,9 @@ local DEFAULT_LINES = {
   Line(SOURCES.vendor, SUGGEST .. SUGGESTIONS.vendor, "flag", true, true, LINE_COLORS.vendor),
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
-  Line("ahnet", "AH Net", "gold", false),
-  Line("denet", "DE Net", "gold", false),
-  Line("vendornet", "Vendor Net", "gold", false),
+  Line(NET_SOURCES.ahNet, "AH Net", "gold", false),
+  Line(NET_SOURCES.deNet, "DE Net", "gold", false),
+  Line(NET_SOURCES.vendorNet, "Vendor Net", "gold", false),
   Line("craftvalue", "Craft Value", "gold", false),
   Line("matcostestimate", "Mat Cost", "gold", false),
   Line("minpostprice", "Min Post", "gold", false),
