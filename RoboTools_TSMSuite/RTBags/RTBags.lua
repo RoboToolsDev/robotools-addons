@@ -30,8 +30,10 @@ local TSM = Core.TSM
 --     that group's default: on for a kept group (Do Not Sell), off for any other.
 --   global.knownGroups = { [the same key] = true }: the groups the bags have seen, so one made later starts shown
 --   global.hidden = { [built-in section key, or "all" for Full Inventory] = true }: the built-in boxes that are
---     turned off (missing = none). A section turned off still claims its items: they show nowhere in the bags.
---     Each has a checkbox on the RT Bags page; where a TSM group has that job, the group's eye is the same setting.
+--     turned off (missing = none). A section turned off still claims its items, so they land in no other section:
+--     they show in Full Inventory only (Junk's not even there). Each has a checkbox on the RT Bags page, and where a
+--     TSM group has that job the group's eye is the same setting. The one exception is "other" (No Suggestion):
+--     nothing in the game switches it; a new install has it off (migration 5).
 --   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
 --     BoxOrder.lua)
 --   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
@@ -155,7 +157,6 @@ local M = Core:NewModule("RTBags", {
     end,
   },
   profiles = false,
-  -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
   -- (collapsed / bankCollapsed start empty: global.foldNew says what a box nothing is saved for starts as)
   defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {}, sizes = {},
     keptBagAddons = {}, foldNew = true },

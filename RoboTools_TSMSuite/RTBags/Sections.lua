@@ -147,14 +147,13 @@ function M.CheckOrder()
   return checkOrder
 end
 
--- Whether a TSM group shows as a section in the bags (its eye). Every TSM group is an ordinary group here, except
--- Equipment, Quest and Keys (their eye is their built-in section's checkbox: one setting); a kept group (Do Not Sell,
--- inferred or set) starts on, any other starts off.
+-- Whether a TSM group shows as a section in the bags (its eye). A group with a job is its built-in box: its eye is
+-- that box's checkbox (one setting). Any other group: the eye the player flipped, else on for a kept group (Do Not
+-- Sell, set by you or worked out) and off for the rest.
 function M.IsGroupShown(path)
   if type(path) ~= "string" then return false end
-  local roleKey = RoleSection(path)
-  if roleKey == "actions" then return M.IsRowShown("suggest") end
-  if roleKey then return not Hidden()[roleKey] end
+  local boxKey = RoleSection(path)
+  if boxKey then return M.IsRowShown(M.RowKeyOf(boxKey)) end
   local flipped = Shown()[ShownKey(path)]
   if flipped ~= nil then return flipped end
   return GroupIsKept(path)
@@ -179,8 +178,8 @@ local function RebuildSections()
   local hidden, names = Hidden(), Names()
   for _, section in ipairs(M.SECTIONS) do
     section.label = type(names[section.key]) == "string" and names[section.key] or DEFAULT_LABELS[section.key]
-    -- (a section turned off still claims its items, so they vanish from the bags instead of landing in another
-    -- section; it just isn't drawn: Units skips it)
+    -- (a section turned off still claims its items, so they land in no other section and show in Full Inventory
+    -- only; it just isn't drawn: Units skips it)
     section.off = hidden[section.key] == true
     Add(section)
   end
@@ -379,7 +378,7 @@ end
 -- default (on for a kept group, off elsewhere).
 local function SaveGroupShown(path, on)
   local roleKey = RoleSection(path)
-  if roleKey == "actions" then
+  if roleKey == SUGGEST.key then
     for _, key in ipairs(SUGGEST_PART_KEYS) do Hidden()[key] = (not on) or nil end
     return
   end
@@ -426,9 +425,8 @@ M.GROUP_TOGGLE = {
   isOn = function(path) return M.IsGroupShown(path) end,
   -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
   tipFor = function(path)
-    local key = RoleSection(path)
-    if key == "actions" then key = "suggest" end
-    return key and M.SectionTip(key) or nil
+    local boxKey = RoleSection(path)
+    return boxKey and M.SectionTip(M.RowKeyOf(boxKey)) or nil
   end,
   -- (every group has its eye, Full Inventory too: one click does the same on every row)
   hasEye = function() return true end,
@@ -457,10 +455,11 @@ local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { k
 local CHILDREN = { suggest = SUGGEST_PART_KEYS }
 local CHILD_OF = {}
 for _, key in ipairs(SUGGEST_PART_KEYS) do CHILD_OF[key] = "suggest" end
--- A row that says what fills it, shown dim after its name
+-- What the flat list (M.SECTION_LIST) says about a row, for a window that shows it; none does today.
+-- A row that says what fills it, to show dim after its name
 local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick the items" }
--- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
--- also filled by the character's equipment sets
+-- The rows whose items the player picks (a hand-set list: Core.EquipmentList); the Equipment row is also filled by
+-- the character's equipment sets
 local LIST_FLAG_OF_ROW = { gear = "equipment" }
 -- A row's own name where it isn't its section's (the Equipment row says where its items come from in its note)
 local ROW_LABELS = { suggest = "Suggest" }
@@ -536,8 +535,8 @@ M.SECTION_LIST = {
       local key = type(row) == "table" and row.key or row
       rows[index] = { key = key, label = M.RowName(key), isOn = M.IsRowShown(key), note = ROW_NOTES[key],
         indent = type(row) == "table" and row.indent or nil,
-        parent = CHILD_OF[key], -- (Vendor, Disenchant and AH: choices in Suggest's list on the settings page)
-        listFlag = LIST_FLAG_OF_ROW[key], -- (a hand-set flag's row takes dropped items, RT Group Picker)
+        parent = CHILD_OF[key], -- (Vendor, Disenchant and AH: Suggest's parts; the views read this)
+        listFlag = LIST_FLAG_OF_ROW[key], -- (the hand-set list a row's items come from)
         flagKey = Core.Config.SOURCES[key] and key or nil } -- (the three flag rows: their flag)
     end
     return rows

@@ -93,8 +93,7 @@ S.AddSetupGateStep(M, {
 })
 
 -- ============================================================================
--- The page: M.CreateOptions, in the parts it adds top to bottom. Each takes what it hangs under and returns what
--- the next one hangs under.
+-- The page: M.CreateOptions, in the parts it adds top to bottom. Each hangs under what the one before it returns.
 -- ============================================================================
 
 -- What the module is (a short line under the title, like every other page), then, with another bag addon on: why

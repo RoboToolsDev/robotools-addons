@@ -424,8 +424,9 @@ local function Look()
       move.fromBefore, move.toBefore = SlotSignature(state, move.from), SlotSignature(state, move.to)
       move.toCountBefore = CountAt(state, move.to)
       if move.kind == "pack" and IsRefusingBag((BagAndSlot(move.to))) then
-        refusedAny = true -- (that bag refused one of this pass already: the next plan leaves it out, so the moves
-        -- planned into it before that aren't sent)
+        -- (that bag refused a move of this pass already: this one, planned before that, isn't sent, and the next
+        -- plan leaves the bag out)
+        refusedAny = true
       elseif Send(move.from, move.to) then
         sent[#sent + 1] = move
       else

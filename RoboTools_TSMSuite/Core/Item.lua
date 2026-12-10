@@ -383,8 +383,8 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
--- The game's item class (one of Item.CLASS) and subclass of an item link or ID (nil while the client hasn't loaded it)
----@param item string|number a link or an item ID
+-- The game's item class (one of Item.CLASS) and subclass of an item (nil while the client hasn't loaded it)
+---@param item string|number a link, an item ID or an item's name
 ---@return number|nil classID, number|nil subclassID
 function Item.ClassID(item)
   if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
