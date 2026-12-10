@@ -15,11 +15,10 @@ function M.ClearCache()
   Core.Suggest.Clear()
 end
 
--- Whether a group path is `path` itself or one of its subgroups (TSM puts ` between levels). Any letter case.
+-- Whether an item's group is `path` or a group inside it, in any letter case (the file system's own check is exact;
+-- a group's eye is saved under its lowercase name, so the match here is by lowercase too)
 local function InPath(group, path)
-  if not group then return false end
-  group, path = group:lower(), path:lower()
-  return group == path or group:sub(1, #path + 1) == path .. TSM.GROUP_SEPARATOR
+  return group ~= nil and Core.FileSystem.IsUnder(group:lower(), path:lower())
 end
 
 local CLASS = Item.CLASS -- the game's item classes
