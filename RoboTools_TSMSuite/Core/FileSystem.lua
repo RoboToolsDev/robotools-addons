@@ -34,7 +34,6 @@ local GONE = "That group isn't there any more."
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
-FileSystem.SEPARATOR = TSM.GROUP_SEPARATOR
 
 local getStore -- fn() -> the saved table above, or nil
 local listeners = {} -- called after a group, a file's group or an attribute changed
@@ -96,11 +95,7 @@ function FileSystem.Name(path)
   return levels[#levels] or ""
 end
 
--- Whether `path` is `folder` itself or inside it
-local function IsUnder(path, folder)
-  return type(path) == "string" and (path == folder or path:sub(1, #folder + 1) == folder .. FileSystem.SEPARATOR)
-end
-FileSystem.IsUnder = IsUnder
+FileSystem.IsUnder = TSM.IsUnder -- (path, folder): whether `path` is `folder` itself or inside it
 
 -- Every attribute saved under `from` (the group and the ones in it) moves to `to`'s place
 local function RepathAttrs(store, from, to)

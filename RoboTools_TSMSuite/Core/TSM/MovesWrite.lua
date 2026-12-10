@@ -121,7 +121,7 @@ function TSM.CancelWaiting(keep)
       local path = move.to
       while type(path) == "string" and path ~= "" do
         if store.newGroups[path] ~= nil then keptGroups[path] = 0 end
-        path = path:match("^(.*)`[^`]*$")
+        path = TSM.ParentGroup(path)
       end
     elseif (items[key] or false) == move.to then
       items[key] = move.from or nil

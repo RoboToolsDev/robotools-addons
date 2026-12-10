@@ -49,9 +49,15 @@ function Item.BagSlots()
   return slots
 end
 
+-- The digits of the item ID in an item link ("|Hitem:9292:...", or a bare "item:9292:..."), or nil
+local function LinkDigits(link)
+  return link:match("|Hitem:(%d+)") or link:match("^item:(%d+)")
+end
+
 -- An item's key: the one key the Suite files an item under, its base item string: "i:9292" for the item string
 -- "i:9292::1:12750", a link to it or the game's item ID 9292; "p:123" for a pet. Every variant of an item is the same
--- file. nil when it isn't an item. This and Item.ItemID are the only places that take an item string or a link apart.
+-- file. nil when it isn't an item. This, Item.ItemID and Item.LinkItemID are the only places that take an item string
+-- or a link apart.
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return string|nil
 function Item.Key(item)
@@ -59,7 +65,7 @@ function Item.Key(item)
   if type(item) ~= "string" then return nil end
   local base = item:match("^([ip]:%d+)")
   if base then return base end
-  local itemID = item:match("|Hitem:(%d+)") or item:match("^item:(%d+)")
+  local itemID = LinkDigits(item)
   if itemID then return "i:" .. itemID end
   local petID = item:match("|Hbattlepet:(%d+)")
   return petID and ("p:" .. petID) or nil
@@ -73,6 +79,14 @@ function Item.ItemID(item)
   if type(item) == "number" then return item end
   local key = Item.Key(item)
   return key and tonumber(key:match("^i:(%d+)")) or nil
+end
+
+-- The item ID of an item link, for a caller that takes a link only: nil for an item string, a pet's link, a number or
+-- anything else.
+---@param link any
+---@return number|nil
+function Item.LinkItemID(link)
+  return type(link) == "string" and tonumber(LinkDigits(link)) or nil
 end
 
 -- What the game says about an item (its Blizzard attributes, the layer under every flag and group): { name, link,

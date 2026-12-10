@@ -70,7 +70,7 @@ end
 ---@param path string|nil
 ---@return boolean
 function TSM.GroupContains(node, path)
-  return path ~= nil and (path == node.path or path:sub(1, #node.path + 1) == node.path .. TSM.GROUP_SEPARATOR)
+  return TSM.IsUnder(path, node.path)
 end
 
 -- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while

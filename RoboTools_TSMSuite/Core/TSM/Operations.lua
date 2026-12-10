@@ -54,8 +54,7 @@ function TSM.BranchHasOperations(path, profile)
   if not groups then return nil, why end
   if type(groups[path]) ~= "table" then return nil, "TSM doesn't have that group yet" end
   for groupPath in pairs(groups) do
-    if type(groupPath) == "string" and (groupPath == path or groupPath:sub(1, #path + 1) == path .. TSM.GROUP_SEPARATOR)
-      and TSM.GroupHasOperations(groupPath, profile) then
+    if TSM.IsUnder(groupPath, path) and TSM.GroupHasOperations(groupPath, profile) then
       return true
     end
   end
