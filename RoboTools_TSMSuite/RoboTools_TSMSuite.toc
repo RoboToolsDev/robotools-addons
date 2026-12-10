@@ -90,6 +90,7 @@ RTSetup\Share.lua
 RTSetup\Options.lua
 ItemLogic\Lang.lua
 ItemLogic\Python.lua
+ItemLogic\Compile.lua
 ItemLogic\ItemLogic.lua
 ItemLogic\Edit.lua
 ItemLogic\Window.lua
