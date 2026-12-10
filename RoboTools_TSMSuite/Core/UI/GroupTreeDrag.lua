@@ -234,14 +234,18 @@ end
 -- Giving a tree its drag
 -- ============================================================================
 
--- A texture in the accent color at `alpha`, hidden, that follows the theme
-local function NewAccentMark(frame, alpha)
+-- A texture in the accent color at `alpha` (`height` px tall when given), hidden, that follows the theme
+local function CreateAccentMark(frame, alpha, height)
   local mark = frame:CreateTexture(nil, "OVERLAY")
+  if height then mark:SetHeight(height) end
   local function Paint()
     local r, g, b = Theme.Color("accent")
     mark:SetColorTexture(r, g, b, alpha)
   end
-  return mark, Paint
+  Paint()
+  Theme.OnRefresh(Paint)
+  mark:Hide()
+  return mark
 end
 
 -- Lets a UI.GroupTree's rows be dragged: a group's row when opts.onMoveGroup(from, toParent) is given, a file's row
@@ -259,10 +263,10 @@ end
 -- A view row (UI/GroupTreeViews.lua) drags too, only among the top-level rows: it goes right above or below the row
 -- it's dropped on (the nearer edge), and nothing drops into it. A tree with onPlaceGroup and no onMoveGroup only moves
 -- a group among the ones beside it (a settings page's list): nothing goes inside another group there.
----@param tree Frame
----@param opts table the tree's own
-function UI.AddGroupTreeDrag(tree, opts)
-  local module = opts.module
+-- Reads tree.opts.
+---@param tree Frame a UI.GroupTree, its opts set
+function UI.AddGroupTreeDrag(tree)
+  local opts = tree.opts
   local ghost = UI.DragGhost(opts.width - GHOST_MARGIN)
   -- The lit target is its own frame, above the rows: the rows are frames of their own (their hover fill
   -- included) and always draw over anything on tree.child itself
@@ -270,22 +274,15 @@ function UI.AddGroupTreeDrag(tree, opts)
   highlightFrame:SetAllPoints(tree.child)
   highlightFrame:SetFrameLevel(tree.child:GetFrameLevel() + DROP_LEVELS_ABOVE)
   highlightFrame:EnableMouse(false)
-  local highlight, PaintHighlight = NewAccentMark(highlightFrame, DROP_ALPHA)
-  PaintHighlight()
-  Theme.OnRefresh(PaintHighlight)
-  highlight:Hide()
-  local placeLine, PaintPlaceLine = NewAccentMark(highlightFrame, 1)
-  placeLine:SetHeight(PLACE_LINE)
-  PaintPlaceLine()
-  Theme.OnRefresh(PaintPlaceLine)
-  placeLine:Hide()
+  local highlight = CreateAccentMark(highlightFrame, DROP_ALPHA)
+  local placeLine = CreateAccentMark(highlightFrame, 1, PLACE_LINE)
   tree.ghost, tree.dropHighlight, tree.dropHighlightFrame, tree.placeLine = ghost, highlight, highlightFrame, placeLine
 
   local updater = CreateFrame("Frame", nil, tree)
   tree.dragUpdater = updater
   updater:Hide()
-  updater:SetScript("OnUpdate", Core.Guard(module, "dragging a row", function() FollowCursor(tree) end))
-  tree:HookScript("OnHide", EndDrag)
+  updater:SetScript("OnUpdate", Core.Guard(opts.module, "dragging a row", function() FollowCursor(tree) end))
+  tree:HookScript("OnHide", EndDrag) -- (the tree's own script: EndDrag gets the tree as its first argument)
   function tree.StartRowDrag(row) StartRowDrag(tree, row) end
   function tree.FinishRowDrag() FinishRowDrag(tree) end
 end

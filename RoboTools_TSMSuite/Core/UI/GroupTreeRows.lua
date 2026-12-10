@@ -83,7 +83,7 @@ local function ToggleSize(tree)
 end
 
 -- The switch the rows show: the tree's own, else the one a module offers, else none
-local function Toggle(tree)
+local function GroupToggle(tree)
   local offered = tree.opts.groupToggle
   if type(offered) == "table" then return offered end
   return offered and UI.groupToggle or nil
@@ -91,7 +91,7 @@ end
 
 -- The room the switch column takes on the left (none while there's no switch)
 local function ToggleRoom(tree)
-  return Toggle(tree) and (ToggleSize(tree) + TREE_TOGGLE_GAP) or 0
+  return GroupToggle(tree) and (ToggleSize(tree) + TREE_TOGGLE_GAP) or 0
 end
 
 -- Where a row's name starts at depth 0 (the heading line's Name sits over it)
@@ -101,14 +101,14 @@ end
 
 -- Whether a group's switch is on (nil while there's no switch)
 local function GroupEyeOn(tree, path)
-  local toggle = Toggle(tree)
+  local toggle = GroupToggle(tree)
   if not toggle then return nil end
   return Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
 end
 
 -- Flips a group's switch (it takes the groups under it along when the module offers that: setBranch)
 local function FlipGroupEye(tree, path)
-  local toggle = Toggle(tree)
+  local toggle = GroupToggle(tree)
   if not toggle then return end
   local flip = toggle.setBranch or toggle.set
   Core.SafeCall(toggle.module, toggle.title or "switching a group", flip, path, not GroupEyeOn(tree, path))
@@ -117,7 +117,7 @@ end
 
 -- The switch's tooltip: its title, and what it does for this group (the module's tipFor, else its tip)
 local function ShowToggleTip(tree, owner, node)
-  local toggle = Toggle(tree)
+  local toggle = GroupToggle(tree)
   if node.isView then return UI.ShowViewTip(owner, node) end
   if not toggle then return end
   local tip = toggle.tipFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.tipFor, node.path)
@@ -130,7 +130,7 @@ end
 
 -- A click on a row's switch. A checkbox flips its own mark before OnClick: the setting follows the mark, and a mark
 -- that already matches it changes nothing. An eye flips the setting.
-local function ClickToggle(tree, button)
+local function OnToggleClick(tree, button)
   local node = button.row.node
   local isOn
   if node.isView then isOn = UI.ViewRowOn(node) else isOn = GroupEyeOn(tree, node.path) end
@@ -159,7 +159,7 @@ local function AddToggle(tree, row)
   local what = isCheckbox and "Checkbox" or "Eye" -- (the dev tooltip's words for the switch)
   UI.AddDevInfo(row.toggle, "group " .. what:lower(), module, function(self)
     local node = self.row.node
-    local toggle = Toggle(tree)
+    local toggle = GroupToggle(tree)
     local owner = toggle and type(toggle.module) == "table" and toggle.module.title or "none offers one"
     return {
       { "Group path", node and node.path or "none" },
@@ -167,7 +167,9 @@ local function AddToggle(tree, row)
       { what .. " offered by", owner },
     }
   end, "Group " .. what:lower())
-  row.toggle:SetScript("OnClick", Core.Guard(module, "switching a group", function(self) ClickToggle(tree, self) end))
+  row.toggle:SetScript("OnClick", Core.Guard(module, "switching a group", function(self)
+    OnToggleClick(tree, self)
+  end))
   row.toggle:SetScript("OnEnter", function(self) ShowToggleTip(tree, self, self.row.node) end)
   row.toggle:SetScript("OnLeave", function() Tooltip.Hide() end)
 end
@@ -179,7 +181,7 @@ end
 
 -- The switch on a row: shown or not, and on or off
 local function PaintRowToggle(tree, row, node)
-  local toggle = Toggle(tree)
+  local toggle = GroupToggle(tree)
   local hasEye = toggle ~= nil and not node.isTopLevel and not node.isFile
   -- (no switch on a box that's always shown, as a view or as its group)
   if hasEye and node.isView then hasEye = not node.fixed end
@@ -232,7 +234,7 @@ end
 local function OpenRowMenu(tree, row)
   local opts, path = tree.opts, row.node.path
   local isOn = GroupEyeOn(tree, path)
-  local toggle = Toggle(tree)
+  local toggle = GroupToggle(tree)
   if isOn ~= nil and toggle and toggle.hasEye
       and Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, path) == false then
     isOn = nil -- (a group with no switch: no Hide / Show in bags either)
@@ -275,7 +277,7 @@ end
 
 -- A click on a row. With an item in hand it drops it here; any other left click picks the group or the file; a
 -- right-click opens its menu.
-local function ClickRow(tree, row, mouseButton)
+local function OnRowClick(tree, row, mouseButton)
   local opts, node = tree.opts, row.node
   if node.isTopLevel or node.isView then return end -- (the drag's "Top level" row and a view aren't groups)
   if mouseButton == "RightButton" then
@@ -346,7 +348,7 @@ local function AddRowScripts(tree, row)
   row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, self.menuOpen or false) end)
   row:SetScript("OnClick", Core.Guard(module, "clicking a group", function(self, mouseButton)
-    ClickRow(tree, self, mouseButton)
+    OnRowClick(tree, self, mouseButton)
   end))
   row:SetScript("OnReceiveDrag", function(self)
     if not (self.node.isTopLevel or self.node.isView) then Drop(tree, self.node.path) end
@@ -364,7 +366,7 @@ local function AddRowScripts(tree, row)
 end
 
 -- The tree's index-th row button, made the first time it's needed (tree.rowPool keeps it)
-local function NewRow(tree, index)
+local function CreateRow(tree, index)
   local opts = tree.opts
   local module = opts.module
   local row = CreateFrame("Button", nil, tree.child)
@@ -469,7 +471,7 @@ local function PaintRow(tree, row, shown, searching)
 end
 
 -- The heading line over the list (opts.columns): Name, Group Type, Items and the sync mark. The caller places it.
-local function NewHeading(tree, height)
+local function CreateHeading(tree, height)
   local module = tree.opts.module
   local header = CreateFrame("Frame", nil, tree)
   header:SetSize(tree.listWidth, height)
@@ -491,16 +493,16 @@ end
 
 -- Gives a UI.GroupTree its rows: tree.RowButton(index), tree.PaintRow(row, shown, searching), tree.Pick(path),
 -- tree.NameLeft() (where a row's name starts at depth 0, for the heading line), tree.OpenEmptyMenu(anchor), and with
--- opts.columns its heading line (tree.header, height headerHeight, placed by the caller).
----@param tree Frame
----@param opts table the tree's own
+-- opts.columns its heading line (tree.header, height headerHeight, placed by the caller). Reads tree.opts.
+---@param tree Frame a UI.GroupTree, its opts set
 ---@param headerHeight number
-function UI.AddGroupTreeRows(tree, opts, headerHeight)
-  if opts.columns then tree.header = NewHeading(tree, headerHeight) end
+function UI.AddGroupTreeRows(tree, headerHeight)
+  local opts = tree.opts
+  if opts.columns then tree.header = CreateHeading(tree, headerHeight) end
   function tree.NameLeft() return NameLeft(tree) end
   function tree.Pick(path) Pick(tree, path) end
   function tree.OpenEmptyMenu(anchor) OpenEmptyMenu(tree, anchor) end
-  function tree.RowButton(index) return tree.rowPool[index] or NewRow(tree, index) end
+  function tree.RowButton(index) return tree.rowPool[index] or CreateRow(tree, index) end
   function tree.PaintRow(row, shown, searching) PaintRow(tree, row, shown, searching) end
   -- (a switch changed somewhere else, like the Group Picker's eye for the RT Bags page: this tree shows it too)
   if opts.groupToggle then

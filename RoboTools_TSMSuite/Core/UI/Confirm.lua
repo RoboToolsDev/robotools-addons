@@ -191,9 +191,10 @@ end
 -- window it's about isn't darkened), atTop = true (with no window, stay at the top of the screen, not
 -- mid-screen), title = the line on top ("RoboTools"), devFields = fn(popup) -> { { name, value }, ... } (more lines
 -- for the dev tooltip: the detail a player doesn't need in the text), onCancel = fn(popup, data) when it is
--- answered no or closed with Esc, clickOnly = true (Esc doesn't answer it: a no that undoes and reloads takes a
--- click) }. window may also be a list of windows: the popup centers over the shown ones together and darkens every
--- one of them (one lock over both).
+-- answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't answer it, for a no that undoes and
+-- reloads and so takes a click; not for a popup with a text box, whose box still answers no on Esc; no popup sets
+-- it today) }. window may also be a list of windows: the popup centers over the shown ones together and darkens
+-- every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
@@ -352,17 +353,6 @@ end
 function UI.ShowConfirm(name, textArg1, textArg2, data)
   local definition = confirms[name]
   Core.SafeCall(definition and definition.module, "opening a popup on its window", Show, name, textArg1, textArg2, data)
-end
-
--- Changes a confirm popup's button labels for its next showing (a no that means something else this time)
----@param name string
----@param accept string|nil
----@param cancel string|nil
-function UI.SetConfirmLabels(name, accept, cancel)
-  local definition = confirms[name]
-  if not definition then return end
-  definition.button1 = accept or definition.button1
-  definition.button2 = cancel or definition.button2
 end
 
 -- Takes a confirm popup down (its question no longer applies), if it's up

@@ -28,7 +28,7 @@ local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, a
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 
 -- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
-local function NewTab(bar, index, tab)
+local function CreateTab(bar, index, tab)
   local module, vertical = bar.module, bar.vertical
   local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
   button.tab = tab
@@ -119,20 +119,20 @@ local function PlaceTabs(bar)
   if bar.vertical then PlaceTabsInColumn(bar, shownButtons) else PlaceTabsInRow(bar, shownButtons) end
 end
 
--- What a tab bar can do: UI.TabBar copies these onto each one it makes
-local TabBar = {}
+-- What a tab bar can do: UI.TabBar gives these to each one it makes (UI.AddMethods)
+local TabBarMethods = {}
 
 -- A new list of tabs (same shape as the one the bar was made with): the buttons are reused, new ones created, and
 -- the ones left over hide. Call bar:Select afterwards.
 ---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
-function TabBar:SetTabs(newTabs)
+function TabBarMethods:SetTabs(newTabs)
   for index, tab in ipairs(newTabs) do
     local button = self.buttons[index]
     if button then
       button.tab, button.key = tab, tab.key
       button.text:SetText(tab.label)
     else
-      NewTab(self, index, tab)
+      CreateTab(self, index, tab)
     end
   end
   for index = #newTabs + 1, #self.buttons do
@@ -146,14 +146,14 @@ function TabBar:SetTabs(newTabs)
 end
 
 ---@param shownKeys table<string, boolean>|nil
-function TabBar:SetShownTabs(shownKeys)
+function TabBarMethods:SetShownTabs(shownKeys)
   self.shownTabs = shownKeys
   PlaceTabs(self)
 end
 
 -- Shows which tab is open, without calling onSelect
 ---@param key string|nil
-function TabBar:Select(key)
+function TabBarMethods:Select(key)
   PlaceTabs(self) -- in case the bar got its width before OnSizeChanged was hooked
   self.selected = key
   for _, button in ipairs(self.buttons) do
@@ -176,9 +176,9 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
   bar.buttons, bar.module, bar.onSelect, bar.vertical = {}, module, onSelect, vertical
-  for name, method in pairs(TabBar) do bar[name] = method end
-  for index, tab in ipairs(tabs) do NewTab(bar, index, tab) end
-  bar:SetScript("OnSizeChanged", PlaceTabs)
+  UI.AddMethods(bar, TabBarMethods)
+  for index, tab in ipairs(tabs) do CreateTab(bar, index, tab) end
+  bar:SetScript("OnSizeChanged", PlaceTabs) -- (the bar's own script: PlaceTabs gets the bar as its first argument)
   Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
   return bar
 end

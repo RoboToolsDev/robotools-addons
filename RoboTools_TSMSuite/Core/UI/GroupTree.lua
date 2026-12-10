@@ -78,9 +78,9 @@ local function ViewOffer(tree)
 end
 
 -- Whether any of these groups, or a group in one, isn't a TSM one (then the TSM ones get their tag)
-local function AnyNotTSM(nodes)
+local function HasNonTSMGroup(nodes)
   for _, node in ipairs(nodes) do
-    if node.isTSM == false or AnyNotTSM(node.children) then return true end
+    if node.isTSM == false or HasNonTSMGroup(node.children) then return true end
   end
   return false
 end
@@ -89,17 +89,17 @@ end
 local function ReadNodes(tree)
   local opts = tree.opts
   tree.nodes = opts.nodes and Core.SafeCall(opts.module, "reading your groups", opts.nodes) or TSM.GroupTree()
-  tree.mixed = AnyNotTSM(tree.nodes)
+  tree.mixed = HasNonTSMGroup(tree.nodes)
 end
 
 -- ============================================================================
--- What a group tree can do: UI.GroupTree copies these onto each tree it makes
+-- What a group tree can do: UI.GroupTree gives these to each tree it makes (UI.AddMethods)
 -- ============================================================================
 
-local Tree = {}
+local TreeMethods = {}
 
 -- Redraws the tree for the current search and open / closed groups
-function Tree:Refresh()
+function TreeMethods:Refresh()
   local opts = self.opts
   local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
   local searching = strtrim(self.filter or "") ~= ""
@@ -139,7 +139,7 @@ end
 
 -- Reads the groups again and shows them with `current`'s branch open, the search emptied
 ---@param current string|nil the group to mark as current (nil = none)
-function Tree:Open(current)
+function TreeMethods:Open(current)
   local opts = self.opts
   self.current = current
   ReadNodes(self)
@@ -152,20 +152,20 @@ function Tree:Open(current)
 end
 
 -- The groups (and files) read again after a change, with the search and the open and shut groups kept
-function Tree:Reload()
+function TreeMethods:Reload()
   ReadNodes(self)
   self:Refresh()
 end
 
 ---@param current string|nil the group to mark as current (nil = none)
-function Tree:SetCurrent(current)
+function TreeMethods:SetCurrent(current)
   self.current = current
   self:Refresh()
 end
 
 ---@param width number
 ---@param maxHeight number the whole tree's, search box included
-function Tree:Resize(width, maxHeight)
+function TreeMethods:Resize(width, maxHeight)
   local listWidth = width - TREE_SCROLLBAR_ROOM
   self.listWidth = listWidth
   if not self.opts.fitRows then
@@ -252,7 +252,7 @@ function UI.GroupTree(parent, opts)
   tree.listWidth = opts.width - TREE_SCROLLBAR_ROOM
   tree.maxListHeight = maxRows * ROW_HEIGHT -- (the most the list grows to: tree:Resize changes it)
   tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""
-  for name, method in pairs(Tree) do tree[name] = method end
+  UI.AddMethods(tree, TreeMethods)
   UI.AddDevInfo(tree, "group tree", module, function(self)
     local closed = 0
     for _ in pairs(self.collapsed) do closed = closed + 1 end
@@ -264,7 +264,7 @@ function UI.GroupTree(parent, opts)
     }
   end, "Group tree")
   -- (the rows, their switch, menus and the heading line: UI/GroupTreeRows.lua)
-  UI.AddGroupTreeRows(tree, opts, HEADER_ROOM)
+  UI.AddGroupTreeRows(tree, HEADER_ROOM)
 
   -- What the note, the heading line and the list sit under: the search row, or the tree's top without one
   local top, topPoint, topGap, noteGap, listTop = tree, "TOPLEFT", 0, 0, 0
@@ -302,7 +302,7 @@ function UI.GroupTree(parent, opts)
   tree.empty:SetWidth(tree.listWidth - 10)
   tree.empty:SetJustifyH("LEFT")
 
-  if opts.onMoveGroup or opts.onPlaceGroup or opts.onMoveFile then UI.AddGroupTreeDrag(tree, opts) end
+  if opts.onMoveGroup or opts.onPlaceGroup or opts.onMoveFile then UI.AddGroupTreeDrag(tree) end
   return tree
 end
 
