@@ -1,5 +1,6 @@
 -- RT Mail (RoboTools: TSM Enhancement Suite module; was Group Mail Fix): one click at the mailbox = one mail of
--- flagged items to the right alt. The flag logic lives in TSM. Retune your sources there and this follows along.
+-- bag items to the right character. TSM supplies the prices; the core's Suggest decides what an item is, and the
+-- mail targets (Core.MailTargets) which character gets it.
 -- Was the standalone TSM Group Mail Fix addon (1.x - 2.2.0).
 --
 -- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Mail.lua (bag scan + sending),
@@ -9,8 +10,8 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- One row per Send button. key is the RoboTools flag it mails (Core/Config.lua names its TSM source; the core
--- finds it in the player's TSM custom sources with no setup). Add a row here to mail another flag to another alt.
+-- The words for the first two mail targets, the Banker and the Disenchanter (every other kind is named for its
+-- saved row: KindOf, below). key is the row's key, and the RoboTools flag a new profile's row starts with.
 -- label = the short name on buttons and in the mail's subject; role = who gets that mail, as players see it on
 -- the page and in the tabs (any character works: your main, an alt, another player).
 -- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the disenchanter
@@ -63,7 +64,7 @@ end
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
 --     Suggest decides what an item is, and player-made flags are a later feature.
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
---   global.panel = { collapsed = true/false (the whole window), tab = "ah" / "de" (last tab used),
+--   global.panel = { collapsed = true/false (the whole window), tab = the last tab used, by its row's key,
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)

@@ -77,7 +77,7 @@ S.AddSetupReset(M, "RT Mail's characters (this profile only) are cleared so you 
   function() M.ClearTargetNames() end)
 
 -- Whether the setup is on this step right now (the page then offers a Done button)
-local function OnMailStep()
+local function IsOnMailStep()
   local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
   return type(step) == "table" and step.title == MAIL_STEP_TITLE
 end
@@ -103,9 +103,18 @@ local function CheckAlt(status, row)
   end
 end
 
--- A pick's key in a line's picks list: "flag:ah" for an RT flag, "group:Sell`Mats" for a group
+-- A pick's key in a line's picks list: "flag:ah" for an RT flag, "group:Sell`Mats" for a group. These three
+-- functions are the only place the key's shape is typed.
+local function FlagPickKey(flag) return "flag:" .. flag end
+local function GroupPickKey(path) return "group:" .. tostring(path) end
 local function PickKey(pick)
-  return pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))
+  return pick.flag and FlagPickKey(pick.flag) or GroupPickKey(pick.group)
+end
+
+-- The pick a list key stands for: { flag = "ah" } or { group = "Sell`Mats" }
+local function PickOf(key)
+  local kind, value = key:match("^(%a+):(.+)$")
+  return kind == "flag" and { flag = value } or { group = value }
 end
 
 -- The saved row a line of the page shows (nil past the last one)
@@ -130,7 +139,7 @@ local function AddSetupBanner(description)
   Options.AddTip(doneButton, "Done", "Set as many lines as you like first, then click this to go on.", M)
   page.doneButton = doneButton
   page:Loader(function()
-    local settingUp = OnMailStep()
+    local settingUp = IsOnMailStep()
     setupBanner:SetText(settingUp and ("Set who gets your mail for %s below, then click Done."):format(
       Core.RealmFaction()) or (M.IsSetUp(M.db.profile) and "" or
       ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction())))
@@ -151,7 +160,7 @@ local function AddWhoHeader(anchor)
   -- they're the settings that follow it
   local profileLine = page:Text(anchor, "", "header", -8)
   page:Loader(function()
-    M.DropMissingDoNotMail() -- (before the Do Not Mail box fills in)
+    M.DropMissingDoNotMail() -- (so a group that's gone isn't kept on the Do Not Mail list)
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
   page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
@@ -181,11 +190,11 @@ local function CreatePicksList(slot)
     items = function()
       local items = { { heading = "RT flags" } }
       for _, flag in ipairs(Core.MailTargets.FLAGS) do
-        items[#items + 1] = { key = "flag:" .. flag, label = Core.MailTargets.FLAG_LABELS[flag] }
+        items[#items + 1] = { key = FlagPickKey(flag), label = Core.MailTargets.FLAG_LABELS[flag] }
       end
       items[#items + 1] = { heading = "Groups" }
       for _, choice in ipairs(M.GroupChoices()) do
-        items[#items + 1] = { key = "group:" .. choice.path, label = choice.label }
+        items[#items + 1] = { key = GroupPickKey(choice.path), label = choice.label }
       end
       return items
     end,
@@ -203,10 +212,7 @@ local function CreatePicksList(slot)
       for index = #row.picks, 1, -1 do
         if key == PickKey(row.picks[index]) then table.remove(row.picks, index) end
       end
-      if on then
-        local kind, value = key:match("^(%a+):(.+)$")
-        row.picks[#row.picks + 1] = kind == "flag" and { flag = value } or { group = value }
-      end
+      if on then row.picks[#row.picks + 1] = PickOf(key) end
       M.NormalizeTargets()
       M.Refresh()
       page:Reload()
@@ -259,7 +265,7 @@ local function AddTargetRow(slot, anchor)
     -- that has no character yet
     local shown = RowAt(slot) ~= nil
     for earlier = 1, slot - 1 do
-      local before = Core.MailTargets.Rows()[earlier]
+      local before = RowAt(earlier)
       if before and (before.name or "") == "" then shown = false end
     end
     characterRow.SetShown(shown)

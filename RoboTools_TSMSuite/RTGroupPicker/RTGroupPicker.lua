@@ -30,8 +30,8 @@ local TSM = Core.TSM
 --     global.focusKey. Never reuse that key;
 --     4: the waiting moves moved to the Suite's settings (global.moves, Core/TSM/Moves.lua): drops global.pending,
 --     global.newGroups, global.groupMoves and global.lastMoves. Never reuse those keys.)
---   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the bar
---     shows in the middle of the screen, or in the sidebar's foot while that's open.
+--   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the waiting
+--     changes show in the sidebar's footer.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
 --   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
 --     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
@@ -78,7 +78,7 @@ ns.RTGroupPicker = M
 
 M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
--- Picker.lua redraws the waiting moves (its bar, the sidebar's foot) here; called whenever they change
+-- Picker.lua redraws the waiting changes (the sidebar's footer) here; called whenever they change
 function M.PendingChanged() end
 
 -- ============================================================================
@@ -472,14 +472,14 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  -- (the bar and the sidebar's foot redraw whenever the core says the waiting changes changed)
+  -- (the sidebar's footer redraws whenever the core says the waiting changes changed)
   TSM.OnWaitingChanged(function() M.PendingChanged() end)
   -- New groups from the last session were written to TSM as it ended, and TSM has loaded them by now. This
   -- session's are written the same way, as the UI reloads or the game closes.
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
   -- The moves from before the reload / logout aren't waiting any more (TSM loads them as it starts), so the
-  -- waiting-moves bar never comes back with them. TSM loads its groups during login; give it a moment, then say
-  -- what it picked up.
+  -- footer never comes back with them. TSM loads its groups during login; give it a moment, then say what it
+  -- picked up.
   if TSM.StartMoves() then
     C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
   end

@@ -211,14 +211,13 @@ local function AddPickerTree()
     onPick = function(path) M.PickGroup(path) end,
     rowFields = M.GroupDevFields,
     onLayout = function(treeHeight)
-      picker.rows, picker.collapsed, picker.filter = picker.list.rows, picker.list.collapsed, picker.list.filter
+      picker.rows, picker.collapsed = picker.list.rows, picker.list.collapsed
       picker.LayoutButtons(picker.shownWidth or PICKER_WIDTH)
       picker:SetHeight(SEARCH_TOP + treeHeight + UNGROUP_ROOM + PICKER_EDGE)
     end })
   tree:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -SEARCH_TOP)
   -- (the tree and its parts under the picker's own names too: picker.list is the tree)
-  picker.list, picker.search, picker.rowPool = tree, tree.search, tree.rowPool
-  picker.empty, picker.scroll, picker.child = tree.empty, tree.scroll, tree.child
+  picker.list, picker.search, picker.rowPool, picker.empty = tree, tree.search, tree.rowPool, tree.empty
 end
 
 -- The grip: a new width, and the most the group list grows to (the picker stays as tall as what it shows).
@@ -316,7 +315,7 @@ function M.PickGroup(path)
   M.Assign(picker.itemString, path, picker.link)
   picker.current = M.CurrentGroup(picker.itemString)
   picker.group:SetText(M.GroupLine(picker.itemString, picker.current))
-  picker.list:SetCurrent(picker.current) -- (its redraw shows or hides Ungroup and fits the height)
+  picker.list:SetCurrent(picker.current) -- (its redraw fits the height)
 end
 
 function M.ClosePicker()
