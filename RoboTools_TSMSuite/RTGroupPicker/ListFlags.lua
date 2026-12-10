@@ -84,8 +84,7 @@ end
 ---@return boolean
 local function IsInGroup(itemString)
   if Core.DNSGroup.ItemRole(itemString) == "equipment" then return true end
-  local itemID = tonumber(tostring(itemString):match("^i:(%d+)"))
-  return itemID ~= nil and Core.Item.IsInEquipmentSet(itemID) and true or false
+  return Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString))
 end
 
 -- The flags the sidebar's rows and buttons work on, by the key a row carries (`listFlag`): the name the player

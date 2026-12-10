@@ -52,8 +52,7 @@ TSM.parts = { Call = Call } -- (what Core/TSM/Groups.lua, the other half of this
 function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then return itemString end
-  local id = type(link) == "string" and link:match("item:(%d+)")
-  return id and ("i:" .. id)
+  return Core.Item.Key(Core.Item.ItemID(link)) -- (asked for when called: Core/Item.lua loads after this file)
 end
 
 -- What a price source (or any custom price string) gives for an item, in copper, or nil

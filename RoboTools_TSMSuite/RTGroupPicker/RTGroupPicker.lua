@@ -204,8 +204,7 @@ end
 -- Do Not Sell one (Blizzard's default, or in a Do Not Sell group: ADR 0014)
 function M.GroupLine(itemString, path)
   local line = "TSM group: " .. M.FormatPath(path)
-  local itemID = type(itemString) == "string" and itemString:match("^i:(%d+)")
-  if itemID and Core.Item.IsInEquipmentSet(tonumber(itemID)) then line = line .. ", in an equipment set" end
+  if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then line = line .. ", in an equipment set" end
   if Core.FileSystem.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
   return line
 end

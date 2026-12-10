@@ -257,7 +257,7 @@ end
 -- slot; order = where it comes in the scan (the last tie-breaker when sorting).
 local function ItemFromSlot(bag, slot, info, order)
   local link = info.hyperlink
-  local itemID = info.itemID or tonumber(link:match("item:(%d+)")) or 0
+  local itemID = info.itemID or Item.ItemID(link) or 0
   local classID, subclassID
   if C_Item and C_Item.GetItemInfoInstant then
     -- (its 6th and 7th returns are the item's class and subclass IDs)
