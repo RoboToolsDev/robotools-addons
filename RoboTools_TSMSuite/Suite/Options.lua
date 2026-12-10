@@ -174,7 +174,7 @@ local function CreateSuitePage()
     nil, -8)
 
   anchor = page:Group(anchor, "Your TSM setup")
-  anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
+  anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, "start", anchor)
   anchor = page:EndGroup(anchor)
 

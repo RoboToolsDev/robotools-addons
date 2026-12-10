@@ -124,7 +124,16 @@ Config.LINE_COLORS = {
 -- Where bug reports go (the error report and the Suite page point here)
 Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"
 
--- Why a change to the groups couldn't be made, for the two reasons several core files return (the module that asked
--- says it in chat)
+-- Why a change to the groups couldn't be made, for the reasons more than one core file returns (the module that
+-- asked says it in chat)
 Config.WHY_NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 Config.WHY_GROUP_GONE = "That group isn't there any more."
+Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
+Config.WHY_NO_GROUP_NAME = "A group needs a name."
+Config.WHY_INSIDE_ITSELF = "A group can't go inside itself."
+
+-- What the footer's Cancel says on hover, wherever the footer shows (RT Group Picker's foot, RT Bags' bottom row)
+Config.CANCEL_TIP = "Throws your waiting changes away. TSM stays as it is; no reload."
+
+-- What RT Setup's built-in setup is called everywhere (its page, its backups, the Suite page's heading)
+Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"

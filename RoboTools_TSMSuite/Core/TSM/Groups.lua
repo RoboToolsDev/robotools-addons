@@ -301,7 +301,7 @@ end
 ---@param opts { profile: string|nil, blockOperations: string[]|nil }|nil
 ---@return boolean ok, string|nil why
 function TSM.CreateGroup(path, opts)
-  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, "A group needs a name." end
+  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, Core.Config.WHY_NO_GROUP_NAME end
   opts = opts or {}
   local groups, why = TSM.ProfileTable("groups", opts.profile)
   if not groups then return false, why end
@@ -399,7 +399,7 @@ function TSM.MoveGroup(from, to, keepItems, profile)
   if parent ~= "" and type(groups[parent]) ~= "table" then
     return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
   end
-  if IsUnder(to, from) then return false, "A group can't go inside itself." end
+  if IsUnder(to, from) then return false, Core.Config.WHY_INSIDE_ITSELF end
   -- Every group that moves, and the path it takes (all checked before the first one is touched)
   local changes, newPaths = {}, {}
   for path in pairs(groups) do

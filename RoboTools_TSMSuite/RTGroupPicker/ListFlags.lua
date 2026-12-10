@@ -28,8 +28,7 @@ function M.AddToEquipment(itemString, link)
     return false
   end
   if not Core.Item.IsWearable(itemString) then
-    M:Print(("%s can't be worn, so it isn't %s. To keep it, put it in a Do Not Sell group."):format(
-      name, Config.EQUIPMENT_NAME))
+    M:Print(Core.DNSGroup.NotWearableLine(name))
     return false
   end
   local treePath = Core.DNSGroup.PathOf("equipment")

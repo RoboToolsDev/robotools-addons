@@ -48,7 +48,7 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- Its saved settings live under modules.RTSetup (the key is never renamed or reused again).
 local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
-  description = "RoboTools Preferred TSM Settings in one click, setup sharing, and backups.",
+  description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
   alwaysOn = true,
   schema = 1,
   migrations = {},
@@ -66,7 +66,7 @@ local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App i
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
   "then restart WoW."
-M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
+M.PREFERRED = Core.Config.PREFERRED_SETUP -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
 M.FIELD_NAMES = {
