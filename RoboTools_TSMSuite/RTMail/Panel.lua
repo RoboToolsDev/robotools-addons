@@ -1,9 +1,9 @@
--- RT Mail: mailbox side panel. One window with a tab per Send button (Mail to Banker /
--- Mail to Disenchanter): Items to Send on top and Do Not Send (Ignored items) below, each in its own box that
--- folds (they share the room half and half; a folded one gives its room to the other), the Send button at the
--- bottom. Do Not Send has Grouped items ignored / Ungrouped / Equipment sets / Do Not Mail / Vendor sections.
--- Every row has a + or -: - holds an item back, + sends it. Docked to the right of whichever
--- mail window is showing (Blizzard's or TSM's).
+-- RT Mail: mailbox side panel. One window with a tab per character that gets mail (M.ShownKinds): Items to Send on
+-- top and Do Not Send (Ignored items) below, each in its own box that folds (they share the room half and half, or
+-- where the line between them was dragged; a folded one gives its room to the other), the Send button at the
+-- bottom. Do Not Send's sections: DNS / Grouped items ignored / Ungrouped / Equipment / Quest items and keys / Do
+-- Not Mail / Vendor. Every row has a + or -: - holds an item back, + sends it (a DNS item never moves). Docked to
+-- the right of whichever mail window is showing (Blizzard's or TSM's).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail

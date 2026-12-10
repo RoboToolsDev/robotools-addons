@@ -1,25 +1,21 @@
--- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your groups beside RT Bags, like a
--- file browser (Robot 2026-12-06): drag an item from the bags onto a group to move it, drag a group onto another,
--- right-click a group for New group / Rename / Delete / Do Not Sell. The groups are the core's file system
--- (Core/FileSystem.lua: TSM's groups, every change waiting for Sync). No click on a bag item does
--- anything of ours any more (the Alt+right-click and Ctrl+Alt+right-click hooks are gone): a right-click in the
--- bags only uses the item.
+-- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your TSM groups beside RT Bags, like
+-- a file browser: drag an item from the bags onto a group to move it, drag a group onto another, right-click a
+-- group for New subgroup / Rename / Delete / Do Not Sell. The groups are the core's file system
+-- (Core/FileSystem.lua: TSM's groups, every change waiting for Sync). No click on a bag item does anything of
+-- ours: a right-click in the bags only uses the item.
 --
--- How the move works: TSM_API can read groups but not change them, so the move is written where TSM keeps
--- them, TSM's group items table (item string -> group path; Core/TSM.lua knows the key). TSM holds that same
--- table (LibTSMTypes Group.Load), so TSM saves our change, but its in-memory copy only re-reads it on load:
--- TSM sees the move after one /reload. Until then the waiting moves are counted on screen (Sync, or
--- Cancel to undo them), and the rest of the Suite already shows each item in its new group (the core
--- hears about every waiting move); after the reload one chat line confirms what TSM picked up.
--- The waiting moves themselves live in the core (Core/TSM/Moves.lua: the store, the backup before the first
--- move, the TSM profile each batch belongs to, writing, cancelling). This file is the module's thin callers over
--- it, plus the chat lines. Only Sync keeps the waiting moves (Robot 2026-12-06, ADR 0011): a plain
--- /reload, a logout or a quit cancels them (the DNS mirror moves stay) and the next login says how many.
--- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its
--- eye (show it as a section in the bags), and an item dragged onto a group goes into it.
--- Files: RTGroupPicker.lua (this: settings, the callers into the core's moves; no frames), DoNotSell.lua (the DNS
--- flag: add, remove, the DNS mirror, the login sync; no frames), Picker.lua (the waiting moves, the picker),
--- Sidebar.lua (the sidebar and the start-up), Options.lua (its page).
+-- How a change gets to TSM is the core's (Core/TSM/Moves.lua: the waiting changes, the backup before the first
+-- one, the TSM profile a batch belongs to, writing, cancelling). TSM only reads its groups when it loads, so a
+-- change waits: it is counted in the sidebar's footer (Sync writes it and reloads, Cancel throws it away), the rest
+-- of the Suite shows it already, and after the reload one chat line says what TSM picked up. This file is the
+-- module's thin callers over the core, plus the chat lines. Only Sync keeps what waits: a plain /reload, a logout
+-- or a quit cancels it (moves into a Do Not Sell group stay, DoNotSell.lua) and the next login says how many.
+-- With RT Bags open, all of it happens in a sidebar docked beside the bags: your groups, each with its eye (show
+-- it as a section in the bags), and an item dragged onto a group goes into it.
+-- Files, in load order: RTGroupPicker.lua (this: settings, the callers into the core, the chat lines; no frames),
+-- DoNotSell.lua (the waiting moves into a Do Not Sell group; no frames), ListFlags.lua (Equipment set by hand; no
+-- frames), Picker.lua (the footer's controls, the picker popup), Sidebar.lua (the sidebar and the start-up),
+-- Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -39,8 +35,8 @@ local TSM = Core.TSM
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
 --   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
 --     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
---   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups and group
---   moves are the Suite's too: Core/TSM/Moves.lua.)
+--   (The old hand-set Do Not Sell list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups
+--   and group moves are the Suite's too: Core/TSM/Moves.lua.)
 -- ============================================================================
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
@@ -49,7 +45,7 @@ local NEW_GROUP_NAME = "New group" -- what a new group's name box starts with (t
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
-  partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it; Robot after UAT 1zb r8)
+  partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it)
   description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
     "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",
   schema = 4,
@@ -144,15 +140,15 @@ local function WriteGroupChanges()
   for _, problem in ipairs(TSM.WriteGroupChanges()) do M:Print(problem) end
 end
 
--- The reload or logout is under way. Only Sync (M.isReloading) keeps the waiting changes: any other
--- reload, /reload, logout or quit cancels them first (the DNS mirror moves stay), and the next login says how many.
+-- The reload or logout is under way. Only Sync (M.isReloading) keeps the waiting changes: any other reload,
+-- /reload, logout or quit cancels them first (moves into a Do Not Sell group stay), and the next login says how many.
 local function OnLogout()
   if not M.isReloading then M.CancelOnExit() end
   WriteGroupChanges()
 end
 
 -- ============================================================================
--- TSM's group data (read through TSM_API where it can, the items table directly for the write)
+-- TSM's group data, as the core hands it out (Core/TSM.lua and Core/TSM/)
 -- ============================================================================
 
 -- TSM's item string for a link (or nil)
@@ -181,7 +177,7 @@ end
 
 -- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an item
 -- in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS" for a
--- Do Not Sell one (Blizzard's default, or in a Do Not Sell group: ADR 0014)
+-- Do Not Sell one (Blizzard's default, or in a Do Not Sell group)
 function M.GroupLine(itemString, path)
   local line = "TSM group: " .. M.FormatPath(path)
   if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then line = line .. ", in an equipment set" end
@@ -224,8 +220,8 @@ local lastWarning, lastWarningAt = nil, 0
 local WARN_REPEAT_SECONDS = 10
 
 -- A move that can't be done says why in chat. The same line isn't repeated within a few seconds (a second click
--- on the same refusal), but a different reason always speaks: UAT 1p step 10b got no line because an earlier
--- one had used up the session's only one.
+-- on the same refusal), but a different reason always speaks: one line per session left a later refusal with
+-- nothing said.
 function M.Warn(message)
   local now = GetTime and GetTime() or 0
   if message == lastWarning and now - lastWarningAt < WARN_REPEAT_SECONDS then return end
@@ -233,10 +229,10 @@ function M.Warn(message)
   M:Print(message)
 end
 
--- Puts the item (TSM item string) in the folder at `path` (an RT folder or a TSM group), or takes it out of every
--- folder when path is nil: the core's file system does it (Core.FileSystem.Move). Returns true when it changed;
--- when it can't be done (no items table, a deleted folder, no backup, another profile's batch waiting) it says why
--- in chat. link is kept for the after-reload message. A TSM change is a waiting move, backed up first.
+-- Puts the item (TSM item string) in the group at `path`, or takes it out of every group when path is nil: the
+-- core's file system does it (Core.FileSystem.Move). Returns true when it changed; when it can't be done (TSM's
+-- data isn't there, a deleted group, no backup, another profile's batch waiting) it says why in chat. link is kept
+-- for the after-reload message. The change is a waiting move, backed up first.
 -- A second return, true: the group refused the item (Equipment, Keys: Core.DNSGroup.RefuseItem), so the sidebar
 -- doesn't show it there.
 function M.Assign(itemString, path, link)
@@ -252,7 +248,7 @@ function M.Assign(itemString, path, link)
   return changed
 end
 
--- Takes an item out of the group it's in, to ungrouped (ADR 0021: no catalog group to fall back to).
+-- Takes an item out of the group it's in, to ungrouped (there is no catch-all group to fall back to).
 -- It's the same waiting move as the sidebar's Take out of group (Sync writes it, Cancel throws it away), so
 -- there's no chat line for the move itself; an item that's already there gets one line saying so.
 -- Returns true when something was done.
@@ -276,11 +272,11 @@ end
 -- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for Resync
--- and reload (Robot 2026-12-08: the rows are there to confirm moves before the sync; once TSM has them they go,
--- and the Items column still counts what a group holds). Core.FileSystem.Tree's shape. keepItem: the item the
--- sidebar is working on shows in its group even once TSM has it, so its right-click menu (Take out of group,
--- Equipment, Properties) is always one click away (Robot after UAT 1zb r7).
+-- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for
+-- Sync (the rows are there to confirm moves before the sync; once TSM has them they go, and the Items column
+-- still counts what a group holds). Core.FileSystem.Tree's shape. keepItem: the item the sidebar is working on
+-- shows in its group even once TSM has it, so its right-click menu (Take out of group, Equipment, Properties) is
+-- always one click away.
 ---@param keepItem string|nil an item string
 function M.FileTree(keepItem)
   local function Waiting(nodes)
@@ -345,7 +341,7 @@ function M.ItemProperties(itemString)
   return table.concat(lines, "\n")
 end
 
--- The name a new group's box starts with (Robot, UAT 1zb r8 N18): "New group", then "New group 2", "New group 3"...,
+-- The name a new group's box starts with, so OK alone makes a group: "New group", then "New group 2", "New group 3"...,
 -- the first one not taken inside `parent` ("" = the top level; the numbers in front don't count). The player can type
 -- any name over it, and rename it later like any group.
 ---@param parent string|nil
@@ -365,6 +361,7 @@ function M.NewGroupName(parent)
   return name
 end
 
+-- (The file system calls a group a folder: these callers keep its names.)
 -- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.
 function M.NewFolder(name, parent)
   local path, why = Core.FileSystem.NewFolder(name, parent)
@@ -372,27 +369,28 @@ function M.NewFolder(name, parent)
   return path
 end
 
--- Renames a folder. Returns its new path, or nil.
+-- Renames a group. Returns its new path, or nil.
 function M.RenameFolder(path, name)
   local newPath, why = Core.FileSystem.RenameFolder(path, name)
   if not newPath then M:Print(why) end
   return newPath
 end
 
--- Moves a folder inside another ("" = the top level). Returns its new path, or nil.
+-- Moves a group inside another ("" = the top level). Returns its new path, or nil.
 function M.MoveFolder(path, toParent)
   local newPath, why = Core.FileSystem.MoveFolder(path, toParent)
   if not newPath then M:Print(why) end
   return newPath
 end
 
--- Whether a folder could go inside another (the sidebar lights the places it can). Returns the new path, or nil.
+-- Whether a group could go inside another (the sidebar lights the places it can). Returns the new path, or nil.
 function M.CheckMoveFolder(path, toParent)
   return (Core.FileSystem.CheckMoveFolder(path, toParent))
 end
 
--- Moves a group next to one beside it (below = right after it): its new place is its number in TSM (ADR 0020), and it
--- waits for the reload like any move. Says why in chat when it can't. Returns the renames it queued ({ from, to }).
+-- Moves a group next to one beside it (below = right after it): its new place is its number in TSM (a group's
+-- place among its neighbours is the number its name starts with), and it waits for the reload like any move. Says
+-- why in chat when it can't. Returns the renames it queued ({ from, to }).
 function M.PlaceFolder(path, beside, below)
   local queued, why, renames = Core.Order.Move(path, beside, below)
   if why then M:Print(why) end
@@ -419,7 +417,7 @@ end
 
 -- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
 -- operations come off it at Sync (off: they come back). The same answer as the group above saves no
--- setting of its own; off inside a Do Not Sell group is saved as off and gets TSM operations of its own (ADR 0021).
+-- setting of its own; off inside a Do Not Sell group is saved as off and gets TSM operations of its own.
 -- Says so.
 function M.SetFolderDNS(path, on)
   local FileSystem = Core.FileSystem
@@ -431,7 +429,7 @@ function M.SetFolderDNS(path, on)
     M:Print(why)
     return false
   end
-  -- (one short line, Robot UAT 1zb r5 N19: what happens to its operations is in Properties and the dev tooltip)
+  -- (one short line: what happens to its operations is in Properties and the dev tooltip)
   M:Print(("%s is %s."):format(M.FormatPath(path), on and "Do Not Sell now" or "no longer Do Not Sell"))
   return true
 end
@@ -456,14 +454,14 @@ end
 
 -- Undoes every waiting move: each item goes back to the group it was in before (or out of groups if it wasn't in
 -- one), in the TSM profile the moves were made in. TSM hasn't loaded them yet, so no reload is needed. An item
--- moved again inside /tsm since is left as /tsm has it. keepDNS = leave the DNS mirror moves waiting (cancelling
--- would leave TSM free to post a DNS item). Returns how many were undone.
+-- moved again inside /tsm since is left as /tsm has it. keepDNS = leave the moves into a Do Not Sell group waiting
+-- (cancelling would leave TSM free to post a DNS item). Returns how many were undone.
 function M.CancelPending(keepDNS)
   return TSM.CancelWaiting(keepDNS and M.IsDNSMove or nil)
 end
 
--- A reload or logout without Sync: cancels every waiting change but the DNS mirror, and saves how many
--- for the next login's line (M.Verify). Returns how many changes were cancelled.
+-- A reload or logout without Sync: cancels every waiting change but the moves into a Do Not Sell group, and saves
+-- how many for the next login's line (M.Verify). Returns how many changes were cancelled.
 function M.CancelOnExit()
   return TSM.CancelWaitingOnExit(M.IsDNSMove)
 end
@@ -487,8 +485,8 @@ function M:OnEnable()
   end
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
   Core.DNSGroup.Reconcile()
-  -- An earlier build's RoboTools-only folders become waiting new groups (one kind of group, Robot 2026-12-06)
-  -- ...and the old hand-set DNS list's items go into TSM's DNS group (ADR 0014)
+  -- An earlier build's RoboTools-only folders become waiting new groups (there is one kind of group now, TSM's)
+  -- ...and the old hand-set DNS list's items go into TSM's DNS group (Do Not Sell is set on groups now)
   local upgraded, dnsMoved = Core.FileSystem.Upgrade()
   if upgraded > 0 then
     M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..

@@ -1,9 +1,9 @@
--- RT Group Picker: what you see. The waiting moves (the sidebar's foot), the picker popup (M.OpenPicker:
--- no bag click opens it any more) and the sidebar docked beside RT Bags (your folders, drag an item onto one).
--- Everything it shows and changes goes through RTGroupPicker.lua (the module's logic); these files never touch TSM.
--- Files, in load order: Picker.lua (this: the waiting-moves controls, the picker popup), Sidebar.lua (the sidebar, and
--- the start-up). (The hover box that showed an item's group over Ctrl+Alt was replaced by the core's RT Dev Tooltip,
--- Core/UI/DevTooltip.lua.)
+-- RT Group Picker: what you see. The waiting changes (the sidebar's footer), the picker popup (M.OpenPicker: kept
+-- as a call of the module; no click in the addon opens it today) and the sidebar docked beside RT Bags (your
+-- groups, drag an item onto one). Everything it shows and changes goes through RTGroupPicker.lua (the module's
+-- logic); these files never touch TSM.
+-- Files, in load order: Picker.lua (this: the footer's controls, the picker popup), Sidebar.lua (the sidebar, and
+-- the start-up).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -11,10 +11,10 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 
 -- ============================================================================
--- Waiting changes (ADR 0024): the footer's title, a count per kind and two buttons while RoboTools' own edits wait
--- (or one of its groups needs repairing). Sync = write them into TSM and reload; Cancel = throw them away. They show
--- in one place: the foot of the sidebar while that's open beside your bags, RT Bags' bottom row while it's shut.
--- With the bags closed they don't show at all (alpha call T25 N11: the small bar that floated mid-screen is gone).
+-- Waiting changes: the footer's title, a count per kind and two buttons while RoboTools' own edits wait (or one of
+-- its groups needs repairing). Sync = write them into TSM and reload; Cancel = throw them away. They show in one
+-- place: the foot of the sidebar while that's open beside your bags, RT Bags' bottom row while it's shut. With the
+-- bags closed they don't show at all: nothing floats on screen.
 -- ============================================================================
 
 -- What this file shares with Sidebar.lua, as fields of the module: M.panel (the sidebar beside the bags, a
@@ -35,8 +35,7 @@ local function WaitingText(count)
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
--- The label and the two buttons, Sync and Cancel (ADR 0024 point 3), in a bar-sized frame (the
--- sidebar's foot)
+-- The label and the two buttons, Sync and Cancel, in the sidebar's foot
 local function AddWaitingControls(frame)
   frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   frame.label:SetPoint("TOP", frame, "TOP", 0, -FOOT_EDGE)
@@ -105,8 +104,8 @@ local function FitFoot(frame, count, line)
   frame.cancel:SetShown(count > 0)
 end
 
--- The waiting changes show only with the bags (Robot, alpha call T25 N11): the sidebar's foot while it's open, RT
--- Bags' bottom row while it's shut. With the bags closed nothing floats on screen; they show again when the bags open.
+-- The waiting changes show only with the bags: the sidebar's foot while it's open, RT Bags' bottom row while it's
+-- shut. With the bags closed nothing floats on screen; they show again when the bags open.
 local function RefreshWaiting()
   if M.panel then M.panel.RefreshFoot(M.WaitingCount()) end
 end
@@ -145,8 +144,8 @@ end
 
 -- ============================================================================
 -- The picker: a TSM-style popup by the item. The item on top, then the core's TSM group tree (a search box
--- over your groups, drawn like TSM's own; the top two levels open), the item's group checked and its branch
--- in gold, Ungroup at the bottom. Never taller than the screen: the list scrolls. Click a group to move the
+-- over your groups, drawn like TSM's own; every group shut but the item's branch), the item's group checked and its
+-- branch in gold, Ungroup at the bottom. Never taller than the screen: the list scrolls. Click a group to move the
 -- item there; it stays open on the new group. The X or a click outside closes it; so does Esc, together with
 -- the bags (the game's normal Esc, so the bags and the game menu work as always); and it goes when the item it
 -- opened from does (bags or bank closed).
@@ -158,8 +157,8 @@ local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name
 local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, top left
 local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
-local UNGROUP_ROOM = 32 -- the buttons' row under the tree: Ungroup and the DNS button
-local OPEN_LEVELS = 0 -- it opens with every group shut: only the top-level groups show (Robot, UAT 1zb r3)
+local UNGROUP_ROOM = 32 -- the row under the tree: the Ungroup button
+local OPEN_LEVELS = 0 -- it opens with every group shut: only the top-level groups show
 local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
 
 -- The picker frame. While it's open it also carries the item it's for: picker.itemString, picker.link,
@@ -293,7 +292,7 @@ function M.OpenPicker(link, owner)
   picker.title:SetText(link)
   picker.group:SetText(M.GroupLine(itemString, picker.current))
   picker.ApplySize(picker.grip:SavedSize()) -- (at the size it was left at)
-  picker.list:Open(picker.current) -- your groups as they are now: the top two levels and the item's branch open
+  picker.list:Open(picker.current) -- your groups as they are now: the item's branch open, the rest shut
   if not M.AnchorToItem(picker, owner) then
     picker:ClearAllPoints()
     picker:SetPoint("CENTER", UIParent, "CENTER", 0, 0)

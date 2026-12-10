@@ -1,5 +1,5 @@
 -- RT Group Picker: Do Not Sell, the logic (RTGroupPicker.lua is the module; this is part of it). An item is DNS by
--- Blizzard's default or by its group (Core.FileSystem.DNSFrom, ADR 0014); nothing here sets it on an item. A group's
+-- Blizzard's default or by its group (Core.FileSystem.DNSFrom); nothing here sets it on an item. A group's
 -- Do Not Sell is M.SetFolderDNS (RTGroupPicker.lua). This file keeps the waiting moves into a DNS group safe:
 -- closing the bags or a plain reload leaves them waiting (cancelling them would leave TSM free to post the item),
 -- and opening the auction house with some still waiting says so.
@@ -37,8 +37,8 @@ function M.WarnDNSWaiting()
     count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
 end
 
--- Start up (from M:OnEnable): the auction house warning. (The groups are built at /rts setup or offered in the resync
--- popup now, ADR 0022: no offer at the auction house.)
+-- Start up (from M:OnEnable): the auction house warning. (RoboTools' own groups are built by the setup, or by Sync
+-- when one is missing: nothing is offered at the auction house.)
 function M.EnableDNS()
   M:RegisterEvent("AUCTION_HOUSE_SHOW", function()
     M.WarnDNSWaiting()

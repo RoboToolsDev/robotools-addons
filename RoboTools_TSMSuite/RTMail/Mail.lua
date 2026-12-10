@@ -54,7 +54,8 @@ end
 
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
---   moves[itemString] = "ah" / "de"  a held-back item (Ungrouped / Do Not Mail) moved into that tab with +
+--   moves[itemString] = a tab's key  a held-back item (Ungrouped, Do Not Mail...) moved into that tab with +
+--                                    ("ah", "de", "t3"...: its row's key)
 -- Memory only, never saved: moves last across mailbox visits until you log out or /reload.
 -- A move for an item that left the bags is dropped on the next full scan.
 local moves = {}
@@ -67,15 +68,16 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
--- Every unbound, unlocked bag slot that a mail flag or the vendor flag marks, in one pass over the bags.
+-- Every unbound, unlocked bag slot that a row's pick or the vendor flag claims, in one pass over the bags.
 -- One entry per stack:
---   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true, ... } (the kinds whose flag
---     marks it), kinds = { "AH", ... } (their labels), why, group, boe }
---   (boe = Bind on Equip, for the DE tab's Do Not Send)
+--   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true } (the one row that gets it, by
+--     the row's key; empty when only the vendor flag marks it), kinds = { "AH" } (that row's label), why, group,
+--     boe }
+--   (boe = Bind on Equip, for a disenchant-only tab's Do Not Send)
 --   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
 --   flags), "set" (equipment: in one of your equipment sets, or marked Equipment), "keep" (a quest item or a key),
---   "dnm" (group = the Do Not Mail group it matched), "ungrouped" or "dns" (it has the DNS flag: checked first,
---   and it never moves with +).
+--   "dnm" (group = the Do Not Mail group it matched), "ungrouped" or "dns" (it is Do Not Sell: checked first, and
+--   it never moves with +).
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen, profile = {}, {}, M.db.profile
@@ -114,7 +116,7 @@ function M.Scan()
             if (toVendor or #kinds > 0) and not suggest.isJunk then
               local why, group
               if suggest.isDNS then
-                why = "dns" -- the DNS flag: never mailed, whatever the flags say, and not movable with +
+                why = "dns" -- Do Not Sell: never mailed, whatever the flags say, and not movable with +
               elseif suggest.why == Core.Suggest.WHY_EQUIPMENT then
                 why = "set" -- equipment (a set, or marked Equipment): kept like DNS (unless moved with +)
               elseif suggest.isKept then
@@ -138,8 +140,8 @@ end
 
 -- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
 --   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
---   view.ignored = { grouped = {...} (sent away with -), ungrouped = {...}, set = {...}, dnm = {...},
---   vendor = {...} }
+--   view.ignored = { grouped = {...} (sent away with -), and one list per reason an entry is held back (its `why`):
+--   ungrouped, set, keep, dnm, vendor, dns }
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, keep = {}, dnm = {}, vendor = {},
     dns = {} } }

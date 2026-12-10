@@ -1,4 +1,4 @@
--- RT Group Picker: what you see, part 2 (Picker.lua has the waiting-moves bar and the picker popup): the sidebar.
+-- RT Group Picker: what you see, part 2 (Picker.lua has the footer's controls and the picker popup): the sidebar.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -17,14 +17,14 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
 -- once the bags' Groups button opens it (that button shuts it again).
 -- Open: your groups, columns Name, DNS, Items and the sync mark, each group with its eye (shown as a section in the
--- bags) and, inside it, the items you own that are in it (one row per item). Drag an item from the bags onto a group
--- to move it there (it then shows in the tree); drag an item's row or a group's row onto another group to move it
--- (onto the "Top level" row: an item leaves every group). Right-click a group for New subgroup, Rename, Delete, Do
--- Not Sell, Show / Hide in bags and Properties; an item for Do Not Sell, Equipment, Take out of group and
--- Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it (its name
--- tops the sidebar). A right-click in the bags only ever uses the item: nothing of ours is on it. TSM changes wait in
--- its foot for Sync (ADR 0024).
--- Where there's no bags window to dock on (another bag addon, RT Bags off), the picker above is used.
+-- bags) and, inside it, the items whose move waits for Sync (one row per item; the picked item too). Drag an item
+-- from the bags onto a group to move it there (it then shows in the tree); drag an item's row or a group's row onto
+-- another group to move it (onto the "Top level" row: an item leaves every group). Right-click a group for New
+-- subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties; an item for Equipment, Take out of
+-- group and Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it
+-- (its line sits under the search box). A right-click in the bags only ever uses the item: nothing of ours is on
+-- it. TSM changes wait in its foot for Sync.
+-- Where there's no bags window to dock on, M.OpenPicker opens the picker popup (Picker.lua).
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
 -- ============================================================================
@@ -32,7 +32,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
 local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
-local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: icon, room (UAT 1zb r9 N10)
+local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: its icon, and the room the line gets
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
 local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
@@ -83,8 +83,8 @@ local function ShowProperties(title, text)
 end
 
 -- The title strip (always the sidebar's name) and the line under the search box: the item it's working on (its
--- icon, its link, then its group), or what the sidebar is for. Robot (UAT 1zb r8 N8): the search box goes at
--- the very top and the item under it; a right-click on the item's line lets go of it.
+-- icon, its link, then its group), or what the sidebar is for. The search box goes at the very top and the item
+-- under it; a right-click on the item's line lets go of it.
 local function RefreshPanelItem()
   local hasItem = panel.itemString ~= nil
   panel.current = hasItem and M.CurrentGroup(panel.itemString) or nil
@@ -102,9 +102,8 @@ local function RefreshPanelItem()
   panel.noteHit:SetShown(hasItem)
 end
 
-
--- Fits the tree between the title strip and, while it shows, the footer (Sync and Cancel, ADR 0024). The tree's list
--- takes all of that room, so the empty room under the rows is the list's own.
+-- Fits the tree between the title strip and, while it shows, the footer (Sync and Cancel). The tree's list takes
+-- all of that room, so the empty room under the rows is the list's own.
 local function LayoutPanel()
   local height = tonumber(panel.win.GetHeight and panel.win:GetHeight()) or 0
   if height <= 0 then height = PANEL_START_HEIGHT end
@@ -159,7 +158,7 @@ local function PanelAssign(itemString, link, path)
   end
   local _, refused = M.Assign(itemString, path, link)
   if refused then
-    -- (refused: not shown under that group, and its line goes if the sidebar is on it. Robot, UAT 1zb r9 N8)
+    -- (refused: not shown under that group, and its line goes if the sidebar is on it)
     if panel.itemString == itemString then ClearPanelItem() end
     return
   end
@@ -313,8 +312,8 @@ local function FolderMenu(path)
   }
 end
 
--- An item's right-click menu: Equipment (M.LIST_FLAGS; not while it's in Equipment already, UAT 1zb r9 N9), Take out
--- of group, Properties. No Do Not Sell: an item gets it from Blizzard or its group (ADR 0014).
+-- An item's right-click menu: Equipment (M.LIST_FLAGS; not while it's in Equipment already), Take out of group,
+-- Properties. No Do Not Sell: an item gets it from Blizzard or its group.
 local function FileMenu(node)
   local itemString, link = node.itemString, FileLink(node)
   local entries = {}
@@ -367,7 +366,7 @@ local function CreateTree(body)
     context = "moving an item to a group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
     noteRoom = PANEL_NOTE_ROOM,
     columns = true, fill = true, tsmEntry = false,
-    viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order: ADR 0020)
+    viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order)
     rowFields = M.GroupDevFields,
     nodes = function() return M.FileTree(panel and panel.itemString) end, -- (the picked item stays in its group)
     rowMenu = FolderMenu,
@@ -397,7 +396,7 @@ local function CreateTree(body)
     -- A group dragged onto another (or onto "Top level") goes inside it, and waits for the reload
     onMoveGroup = PanelMoveGroup,
     canMoveGroup = function(from, toParent) return M.CheckMoveFolder(from, toParent) ~= nil end,
-    -- A group dropped on the edge of a group beside it goes right above or below it (its number in TSM, ADR 0020)
+    -- A group dropped on the edge of a group beside it goes right above or below it (its number in TSM)
     onPlaceGroup = PanelPlaceGroup,
     canPlaceGroup = function(from, beside, below) return M.CanPlaceFolder(from, beside, below) end,
     -- An item's row dragged onto a group moves it there ("Top level": out of every group)
@@ -450,9 +449,8 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- The footer (ADR 0024): "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while
-  -- RoboTools' own edits wait or one of its groups needs repairing (Core.Sync.FooterLine; shut, RT Bags' bottom row
-  -- has it)
+  -- The footer: "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while RoboTools'
+  -- own edits wait or one of its groups needs repairing (Core.Sync.FooterLine; shut, RT Bags' bottom row has it)
   panel.foot = CreateFrame("Frame", nil, body)
   panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
@@ -497,10 +495,9 @@ function M.PanelChanged()
 end
 
 -- RT Bags' window opened (win) or closed (nil). Closing the bags (Esc too) with changes still waiting
--- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen (bundle 1c).
--- Except the DNS moves (an item on its way into a Do Not Sell group): those stay, with the waiting-moves bar up and
--- one line saying so, because cancelling them would leave TSM free to post a DNS item (the bags close when the
--- auction house opens).
+-- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen.
+-- Except the DNS moves (an item on its way into a Do Not Sell group): those stay waiting, with one line saying so,
+-- because cancelling them would leave TSM free to post a DNS item (the bags close when the auction house opens).
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
   if win then
@@ -522,7 +519,7 @@ local function OnBagsWindow(win)
   end
   M.PanelChanged()
   -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not. Asked once the sidebar has docked,
-  -- so the popup dims it with the bags and centers over both; UAT 1zb r8 step 16a)
+  -- so the popup dims it with the bags and centers over both)
   if win then Core.Sync.Check("bags") end
 end
 
@@ -533,8 +530,8 @@ function M.TogglePanel()
   M.PanelChanged()
 end
 
--- Opens the sidebar on an item while the bags are open (the picker popup and /rts commands use it). Returns false
--- where there's no bags window for it.
+-- Opens the sidebar on an item while the bags are open (M.OpenPicker asks it first). Returns false where there's no
+-- bags window for it.
 function M.ShowInPanel(link)
   if not M.dockTarget then return false end
   local itemString = M.ItemString(link)
@@ -564,6 +561,6 @@ function M.EnableUI()
   UI.SetGroupPanel({ toggle = M.TogglePanel, isOpen = function() return not M.IsPanelCollapsed() end,
     isOnLeft = OpensOnLeft, minHeight = PANEL_MIN_HEIGHT, module = M })
   UI.OnDockWindow(DOCK_NAME, Core.Guard(M, "docking the groups sidebar on your bags", OnBagsWindow))
-  -- (no click hook on bag items: a right-click in the bags only ever uses the item, Robot 2026-12-06; items come in
-  -- by dragging them onto a group)
+  -- (no click hook on bag items: a right-click in the bags only ever uses the item; items come in by dragging them
+  -- onto a group)
 end

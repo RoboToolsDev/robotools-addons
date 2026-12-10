@@ -2,8 +2,8 @@
 -- flagged items to the right alt. The flag logic lives in TSM. Retune your sources there and this follows along.
 -- Was the standalone TSM Group Mail Fix addon (1.x - 2.2.0).
 --
--- Files (load order): RTMail.lua (this: saved settings), Mail.lua (bag scan + sending),
--- Panel.lua (mailbox side panel), Options.lua (options page, /robotools status, setup).
+-- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Mail.lua (bag scan + sending),
+-- Panel.lua (mailbox side panel), Options.lua (options page, /rts mail, the setup's step).
 
 local _, ns = ...
 local Core = ns.Core
@@ -28,7 +28,7 @@ local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migra
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
 -- ("dnm" is short for Do Not Mail throughout this module: the saved setting is dnmGroups, so the short form
 -- stays wherever it's a key that goes with it)
--- The mail targets (ADR 0015): rows of a character and what it gets. A new profile starts with a Banker row (the
+-- The mail targets: rows of a character and what it gets. A new profile starts with a Banker row (the
 -- Auction flag), a Disenchanter row (the Disenchant flag) and one blank row after them. A row keeps its key for good
 -- ("ah" and "de" for those two, "t3", "t4"... for the rest), so a tab and a held-back move stay with their row.
 local function DefaultTargets()
@@ -67,7 +67,7 @@ end
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
---   schema = 8 (8: mail targets as rows, ADR 0015; 2: v1.7 profiles follow realm + faction; 3: v1.8.2;
+--   schema = 8 (8: mail targets as rows; 2: v1.7 profiles follow realm + faction; 3: v1.8.2;
 --     4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
@@ -197,7 +197,7 @@ local migrations = {
     if global.panel then global.panel.opacity = nil end
     saved.fromOldAddon = nil
   end,
-  -- Mail targets as rows (ADR 0015): every profile's Banker and Disenchanter become the first two rows (their
+  -- Mail targets as rows: every profile's Banker and Disenchanter become the first two rows (their
   -- characters kept, the Auction and Disenchant flags picked), with a blank row after them. alts stays as it was.
   [8] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
@@ -234,7 +234,7 @@ M.IsSetUp = IsSetUp
 -- Getters + setters (active profile)
 -- ============================================================================
 
--- The mail targets live in the Core (Core.MailTargets, ADR 0015); the rows are saved in this module's profile
+-- The mail targets live in the Core (Core.MailTargets); the rows are saved in this module's profile
 Core.MailTargets.UseStore(function() return M.db and M.db.profile and M.db.profile.targets end)
 
 -- A row's key for good: "t3", "t4"... the next free one
@@ -289,7 +289,7 @@ function M.TSMLoaded()
 end
 
 -- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list), and always the one you're
--- on: the game says who that is, even before TSM has saved anything for it (a brand-new player, alpha call T25 N9)
+-- on: the game says who that is, even before TSM has saved anything for it (a brand-new player)
 function M.OwnCharacters()
   local names = TSM.CharacterNames(Core.RealmFaction())
   local current = Core.PlayerFullName()
@@ -402,7 +402,7 @@ function M.SetDoNotMail(text)
   M.db.profile.dnmGroups = groups
 end
 
--- Running the setup again starts the mail characters over (Robot, UAT 1w): this profile's character names are
+-- Running the setup again starts the mail characters over: this profile's character names are
 -- cleared (their picks stay) and the old ones are kept as a copy in global.clearedTargets, so nothing is lost for good.
 -- Other profiles are never touched.
 function M.ClearTargetNames()
