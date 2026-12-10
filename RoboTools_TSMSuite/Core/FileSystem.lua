@@ -163,9 +163,9 @@ function FileSystem.Tree(withFiles)
         local info = Item.Info(itemString) or {}
         local list = files[folder] or {}
         files[folder] = list
+        local isDNS, dnsFrom = FileSystem.DNSFrom(itemString)
         list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
-          name = info.name or itemString, link = info.link, isDNS = FileSystem.IsDNS(itemString),
-          dnsFrom = select(2, FileSystem.DNSFrom(itemString)),
+          name = info.name or itemString, link = info.link, isDNS = isDNS, dnsFrom = dnsFrom,
           synced = TSM.WaitingMove(itemString) == nil, kind = FileSystem.KindOf and FileSystem.KindOf(folder),
           groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(folder) }
       end
