@@ -1,5 +1,5 @@
 -- Flag Editor: the language layer. Pure Lua (no game calls), so it's tested offline.
---   TSM custom source string  <->  syntax tree  <->  a language (Python, in Python.lua)
+--   TSM custom source string  <->  syntax tree  <->  a language (Python: Python.lua writes it, Compile.lua reads it)
 -- The grammar follows TSM 4.15's own (LibTSMTypes CustomString): numbers, money (1g50s20c), source names,
 -- item arguments (i:123, item:123, baseitem), functions, + - * / % ^ (in that order of strength, left to
 -- right; "90%x" means 90 / 100 * x), and a leading minus. Color codes and spaces are ignored.
@@ -25,9 +25,27 @@ Lang.COMPARE = { iflte = "<=", iflt = "<", ifgte = ">=", ifgt = ">", ifeq = "=="
 -- one, and a cell shows it without the prefix where that can't be mistaken for something else.
 Lang.UVAR_PREFIX = "uvar"
 
--- Whether a name is a variable's
+-- Whether a name is a variable (it starts with the prefix)
 function Lang.IsUvar(name)
   return type(name) == "string" and name:sub(1, #Lang.UVAR_PREFIX) == Lang.UVAR_PREFIX
+end
+
+-- A name as a player types it, as a TSM name: lowercase letters only (underscores dropped). nil + why when it
+-- can't be one.
+function Lang.TSMName(name)
+  local tsmName = name:lower():gsub("_", "")
+  if not tsmName:match("^[a-z]+$") then
+    return nil, ("\"%s\": TSM names can only use letters (a-z)"):format(name)
+  end
+  return tsmName
+end
+
+-- The uvar a cell assignment makes: "saleratemin" -> "uvarsaleratemin" (already "uvar..." stays)
+function Lang.UvarName(name)
+  local tsmName, why = Lang.TSMName(name)
+  if not tsmName then return nil, why end
+  if not Lang.IsUvar(tsmName) then tsmName = Lang.UVAR_PREFIX .. tsmName end
+  return tsmName
 end
 
 -- How strongly each operator binds (higher = first)

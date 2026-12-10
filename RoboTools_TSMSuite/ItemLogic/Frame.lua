@@ -1,9 +1,8 @@
--- Flag Editor: the window's frames. Window.lua says what the window shows and what a click does; this file makes
--- the frames, lays them out and hands each click or key to the module (M.RunCell, M.AskSave, M.CellEdited...).
+-- Flag Editor: the window's frames. Window.lua says what the window shows and what a click does; this file builds
+-- the window once, lays it out and hands each click or key to the module (M.RunCell, M.AskSave, M.OnCellEdited...).
+-- (The rows of the list and of Run's lines are made in Window.lua, as they are needed.)
 -- Left: search, the list, + New source. Right: the picked source's name and buttons, its cell, the test item,
 -- Run's output with each line's value, and the bottom row that writes into TSM.
--- M.CreateWindow makes it once, the first time the window opens. Its parts make their frames in the order they
--- are called: what is made later draws over what is made earlier.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.ItemLogic
@@ -98,8 +97,9 @@ local function AddList(win)
   win.listScroll:SetPoint("BOTTOMRIGHT", win.new, "TOPRIGHT", -SIZE.gutter, 6)
 end
 
--- Right: the line shown while nothing is picked, then the pane with the picked source's name and its buttons
-local function AddPaneHeader(win)
+-- Right: the line shown while nothing is picked, then the pane (the frame everything about the picked source sits
+-- on) with the source's name and its buttons
+local function AddPane(win)
   win.empty = Theme.Text(win.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
   win.empty:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
   win.empty:SetText("Pick a source on the left.")
@@ -112,7 +112,7 @@ local function AddPaneHeader(win)
   win.copyTSM = SmallButton(pane, "Copy as TSM", 100)
   win.copyTSM:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
   win.copyTSM:SetScript("OnClick", Core.Guard(M, "copying a source", function()
-    local selected = M.Selected()
+    local selected = M.SelectedSource()
     local text = win.run and win.run.text or M.Sources()[selected] or ""
     UI.OpenCopyWindow(selected, text)
   end))
@@ -120,7 +120,7 @@ local function AddPaneHeader(win)
   win.copyOwn = SmallButton(pane, "Copy to my own", 120)
   win.copyOwn:SetPoint("RIGHT", win.copyTSM, "LEFT", -6, 0)
   win.copyOwn:SetScript("OnClick", Core.Guard(M, "copying a source to your own", function()
-    local name, why = M.Copy(M.Selected())
+    local name, why = M.Copy(M.SelectedSource())
     if not name then
       M:Print(why)
       return
@@ -135,7 +135,7 @@ local function AddPaneHeader(win)
   win.revert = SmallButton(pane, "Revert", 64)
   win.revert:SetPoint("RIGHT", win.runButton, "LEFT", -6, 0)
   win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
-    M.Revert(M.Selected())
+    M.Revert(M.SelectedSource())
     win.cellFor = nil
     M.Refresh()
   end))
@@ -174,14 +174,14 @@ local function AddCell(win)
   end)
   cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(_, typedByPlayer)
-    if typedByPlayer and M.Selected() then M.CellEdited() end
+    if typedByPlayer and M.SelectedSource() then M.OnCellEdited() end
   end))
   -- Tab indents 4 spaces, like a Python editor (instead of leaving the box)
   cell:SetScript("OnTabPressed", Core.Guard(M, "indenting a cell", function(self)
-    local selected = M.Selected()
+    local selected = M.SelectedSource()
     if selected and not M.IsDefault(selected) then
       self:Insert("    ")
-      M.CellEdited()
+      M.OnCellEdited()
     end
   end))
   cellFrame:EnableMouse(true)
@@ -252,12 +252,15 @@ local function AddOutput(win)
   end)
 end
 
--- Makes the window, hidden (M.Open asks once, then shows it). The window is also M.win.
+-- Makes the window, hidden (M.Open asks once, then shows it). It is M.win from its first frame on.
+-- The order matters twice. A part anchors to what an earlier part made: the list to the boxes, the cell to the
+-- pane, the test item to the cell's box, Run's output to the test slot and the Undo button. And among frames on
+-- the same level the game draws the one made later on top: the boxes come before what sits in them.
 function M.CreateWindow()
   local win = CreateWindowFrame()
   AddBoxes(win)
   AddList(win)
-  AddPaneHeader(win)
+  AddPane(win)
   AddCell(win)
   AddTestItem(win)
   AddBottomRow(win)
@@ -265,5 +268,4 @@ function M.CreateWindow()
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Flag Editor",
     sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
-  return win
 end
