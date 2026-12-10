@@ -1,5 +1,5 @@
 -- Flag Editor: the language layer. Pure Lua (no game calls), so it's tested offline.
---   TSM custom source string  <->  syntax tree  <->  a language (Python first; more can plug in later)
+--   TSM custom source string  <->  syntax tree  <->  a language (Python, in Python.lua)
 -- The grammar follows TSM 4.15's own (LibTSMTypes CustomString): numbers, money (1g50s20c), source names,
 -- item arguments (i:123, item:123, baseitem), functions, + - * / % ^ (in that order of strength, left to
 -- right; "90%x" means 90 / 100 * x), and a leading minus. Color codes and spaces are ignored.

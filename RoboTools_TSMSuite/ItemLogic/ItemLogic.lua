@@ -4,8 +4,9 @@
 -- one into a source of their own to change it.
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
 -- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
--- Files: Lang.lua (the language layer), this file (data, values, cells, Run; never makes frames), Window.lua (the
--- window), Options.lua (its settings page).
+-- Files: Lang.lua and Python.lua (the language layer), this file (the defaults, values, the test item) and Edit.lua
+-- (names, cells, Run, saving and undo), which never make frames, Window.lua (the window), Options.lua (its settings
+-- page).
 
 local _, ns = ...
 local Core = ns.Core
@@ -28,7 +29,7 @@ local M = Core:NewModule("ItemLogic", {
   schema = 1,
   migrations = {},
   profiles = false,
-  devOnly = true, -- (not for players yet, Robot on the v2.0.1-alpha call: Core.IsHidden)
+  devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
   defaults = { global = { sizes = {}, undo = {} }, profile = {} },
 })
 ns.ItemLogic = M
@@ -43,9 +44,10 @@ end
 M.drafts = {} -- new sources not saved yet: name -> true, or the cell text it was copied from
 M.cells = {} -- this session's edited cell text per source (kept while you switch between sources)
 
-local parsedByText = {} -- source text -> { tree } or { err, pos }
+local parsedByText = {} -- source text -> { tree } or { err, position }
 
--- The parsed tree for a source's text: { tree } or { err, pos }
+-- The parsed tree for a source's text: { tree }, or { err, position } when it doesn't read (kept per text, so a
+-- source is parsed once a session)
 function M.Tree(text)
   local entry = parsedByText[text]
   if not entry then
@@ -202,6 +204,8 @@ function M.Kind(node, formats)
   return M.Kind({ kind = "var", value = node.value }, formats) -- a source with an item argument
 end
 
+-- A value as text: whole, or two decimals with no trailing zeros. (The Python view has a NumberText of its own that
+-- keeps six: it writes a number into code, this one shows a value.)
 local function NumberText(number)
   if number == math.floor(number) then return tostring(number) end
   return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
@@ -337,7 +341,7 @@ function M.TestItem()
   return link, TSM.ItemString(link)
 end
 
--- Sets the test item (a link; anything else clears it) and redraws the window
+-- Sets the test item (a link; anything else clears it) and refreshes the window
 function M.SetTestItem(link)
   if Core.Item.LinkItemID(link) then
     M.db.global.testItem = link
@@ -366,7 +370,7 @@ end
 function M:OnEnable()
   M.CreateOptions()
   M.SayReport()
-  M.OfferToOthers() -- (Window.lua: the sidebar's Logic button, and following the sidebar's picked item)
+  M.OfferToOthers() -- (Window.lua: what it offers other modules through the core, and what it follows)
   -- Shift-click an item while the window is open: it becomes the test item
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)

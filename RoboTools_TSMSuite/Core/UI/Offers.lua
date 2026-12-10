@@ -78,7 +78,7 @@ function UI.SetViewRows(viewRows)
 end
 
 -- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so
--- another module can have a button for it without the two calling each other.
+-- another module can have a button for it without the two calling each other. (No module has such a button today.)
 -- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.
 UI.logicEditor = nil
 ---@param logicEditor table|nil
