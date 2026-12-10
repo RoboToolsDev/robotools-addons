@@ -5,6 +5,10 @@ local Core = ns.Core
 local Options = Core.Options
 local Page = Options.Page
 
+-- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
+-- (a page listed only for a while, like Debug, goes last)
+Options.windowPages = {}
+
 -- Child pages wait until every module has made its page, then go in together in order (Options.RegisterChildren)
 Options.pendingChildren = {}
 Options.childrenRegistered = false
@@ -53,9 +57,6 @@ function Options.SetPageListed(page, on)
   end
   if on then Options.windowPages[#Options.windowPages + 1] = page end
 end
-
--- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules a-z
-Options.windowPages = {}
 
 -- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
 -- Options > AddOns entry, which is only a button that opens the window (Core/OptionsWindow.lua).

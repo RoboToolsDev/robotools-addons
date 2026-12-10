@@ -9,9 +9,10 @@
 -- page:EditRow, ...) takes the thing to sit under (`anchor`) and returns the next anchor, so a page reads top to
 -- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
 -- A page with opts.parent is a tab after the first page's. opts.shortTitle = a shorter name for its tab.
--- Files, in load order: Options.lua (this: the palette, glow, buttons, a page and its section boxes), Options/Gate.lua
--- (the first-run setup gate), Options/Rows.lua (a page's rows and the profile section), Options/Lists.lua (the
--- reorder list), Options/Register.lua (the pages in the settings window). They all add to `Core.Options`.
+-- Files, in load order: Options.lua (this: the palette, glow, buttons, the pick arrow, a page and its section
+-- boxes), Options/Gate.lua (the first-run setup gate, a page's reload), Options/Rows.lua (a page's rows and the
+-- profile section), Options/Lists.lua (the reorder list), Options/Keys.lua (the key choice row),
+-- Options/Register.lua (the pages in the settings window). They all add to `Core.Options`.
 
 local _, ns = ...
 local Core = ns.Core
@@ -319,7 +320,7 @@ function Options.PickArrow(box, choices, onPick, module, hint)
     local height = shown * PICK_ROW_HEIGHT + 2 * PICK_EDGE
     if menu.hint then -- (under the last row)
       -- Its width is set, not left to the anchors, and its height measured from that width: a hint sized before
-      -- the list was laid out kept its first height and cut off with dots (UAT 1zb r14 step 13).
+      -- the list was laid out kept its first height and cut off with dots.
       local top = -PICK_EDGE - shown * PICK_ROW_HEIGHT - PICK_HINT_GAP
       local hintWidth = (tonumber(box:GetWidth()) or 0) + PICK_EDGE - 2 * (PICK_EDGE + PICK_HINT_INSET)
       menu.hint:ClearAllPoints()

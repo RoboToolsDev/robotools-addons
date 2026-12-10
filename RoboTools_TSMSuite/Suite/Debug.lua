@@ -97,7 +97,7 @@ local function RunDevCommand(rest)
 end
 S.AddCommand("dev", S, "test-run start-up: debug, dev tooltip, empty error log, reload", RunDevCommand, true)
 
--- A dev build's start-up (Robot 2026-12-07): a file only the dev copy's TOC loads sets ns.devStart, and then every
+-- A dev build's start-up: a file only the dev copy's TOC loads sets ns.devStart, and then every
 -- launch starts in dev mode: debug and the dev tooltip on and, after a fresh launch (not a /reload), only this
 -- session's errors in the log. No /rts dev on, no reload. Alpha and release builds on CurseForge never have that
 -- file, so players turn dev mode on by hand (/rts dev on). Registered in S:OnEnable (PLAYER_ENTERING_WORLD).

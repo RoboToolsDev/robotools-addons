@@ -5,9 +5,10 @@
 -- page of ours instead, with a button that opens this window (Options.RegisterLink).
 --
 -- Settings keep saving right away; closing the window doesn't undo or apply anything. The window's size is
--- kept like the other core windows' (UI.SavedSizes); which page was open is not. Dragging its corner grows or
--- shrinks it around its center (it stays centered), never narrower than the side list plus a page's width,
--- and never shorter than its default height.
+-- kept like the other core windows' (UI.SavedSizes); which page was open is not (the Suite reopens a page after
+-- one of our own reloads). It opens centered whatever its saved size; dragging its corner keeps the top-left
+-- corner where it is. It never gets narrower than the side list plus a page's width, or shorter than its default
+-- height.
 
 local _, ns = ...
 local Core = ns.Core

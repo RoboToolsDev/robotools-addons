@@ -1,12 +1,13 @@
 -- The Suite, part of Suite.lua: the first-run setup (the steps a new install goes through, /rts setup, the
--- first-login welcome). Loads right after Suite.lua; modules add their steps at load time with
--- S.AddSetupGateStep (defined in Suite.lua).
+-- first-login welcome). Loads after Suite.lua; modules add their steps at load time with S.AddSetupGateStep
+-- (defined in Suite.lua).
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
 local IsOptional, IsOn, OpenOptions = S.IsOptional, S.IsOn, S.OpenOptions
+local HostOf, PartsOf = S.HostOf, S.PartsOf
 
 local TITLE = Core.Config.TITLE
 
@@ -15,7 +16,6 @@ local TITLE = Core.Config.TITLE
 -- ============================================================================
 
 local TOUR_ORDER = 1000 -- the tour comes after every module's step
-local HostOf, PartsOf = S.HostOf, S.PartsOf
 
 -- The optional modules in list order, each one's parts right under it (RT Group Picker under RT Bags)
 ---@return table[] modules
@@ -32,8 +32,7 @@ end
 
 -- A setup step's module checkboxes (Options.SetGate's checks): every optional module, or only the ones that have parts
 -- and their parts (withPartsOnly: RT Bags and RT Group Picker, the bag choice on the Preferred step). A part sits
--- right under its module, in the same column (no indent, Robot after UAT 1zb r9), and can't be ticked while that one
--- is off.
+-- right under its module, in the same column (no indent), and can't be ticked while that one is off.
 ---@param withPartsOnly boolean|nil
 ---@return table[]
 function S.ModuleChecks(withPartsOnly)
@@ -59,10 +58,10 @@ function S.ModuleChecks(withPartsOnly)
   return entries
 end
 
--- What the setup's one reload carries besides its own step's work (Robot after UAT 1zb r8: one reload in the setup,
--- on the Preferred step, whichever button). A module offers a part at load time: note = fn() -> a line for the step's
--- text or nil, apply = fn() -> whether it changed something that needs the reload (run inside the click, right before
--- it: RT Bags turns another bag add-on off).
+-- What the setup's one reload carries besides its own step's work (the setup reloads once, on the Preferred step,
+-- whichever button). A module offers a part at load time: note = fn() -> a line for the step's text or nil,
+-- apply = fn() -> whether it changed something that needs the reload (run inside the click, right before it: RT Bags
+-- turns another bag add-on off).
 S.setupReloadParts = {}
 ---@param M table the module
 ---@param part { note: fun(): string|nil, apply: fun(): boolean }
@@ -72,7 +71,7 @@ function S.AddSetupReloadPart(M, part)
 end
 
 -- The parts' lines, one under the other ("" when none has one): the Preferred step's heading over its bag choice
--- (Robot after UAT 1zb r9: "Baganator is on..." sits right over the RT Bags and RT Group Picker boxes)
+-- ("Baganator is on..." sits right over the RT Bags and RT Group Picker boxes)
 ---@return string
 function S.SetupReloadNotes()
   local lines = {}
@@ -98,10 +97,10 @@ function S.ApplySetupReloadParts()
   return needed or S.NeedsReload()
 end
 
--- Step 1 (Robot, UAT 1t): which parts of the Suite to turn on. One checkbox per optional module, all on to start (a
--- module's parts right under it: RT Group Picker under RT Bags, off with it; Robot after UAT 1zb r8); Next goes on to
--- the Preferred TSM Settings, then each module's own step (a module turned off here has none). A change takes effect
--- at the setup's one reload (the Preferred step's, either button; otherwise the Reload UI button shows).
+-- Step 1: which parts of the Suite to turn on. One checkbox per optional module, all on to start (a module's parts
+-- right under it: RT Group Picker under RT Bags, off with it); Next goes on to the Preferred TSM Settings, then each
+-- module's own step (a module turned off here has none). A change takes effect at the setup's one reload (the
+-- Preferred step's, either button; otherwise the Reload UI button shows).
 S.AddSetupGateStep(S, {
   key = "modules", order = 0.5, yes = "Next", no = false,
   title = "Which parts do you want on?",
@@ -137,8 +136,8 @@ S.AddSetupGateStep(S, {
   onYes = function()
     S.db.global.setupDone = true
     -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
-    -- button at the bottom of the page: UAT 1u)
-    -- (asked fresh, not from the flag the pages last drew, and a frame later so the pages have redrawn first)
+    -- button at the bottom of the page. Asked fresh, not from the flag the pages last drew, and a frame later so
+    -- the pages have redrawn first)
     local function AskToReload()
       S.RefreshReloadNeeded()
       local changedInSetup = false
@@ -183,7 +182,6 @@ S.AddSetupGateStep(S, {
   end,
 })
 
--- The step to show now ({ ... } for Options.SetGate), or nil once the setup is over
 -- Whether a step is still to be asked: its module is on, it wasn't skipped, and it says it's open
 local function IsAsked(step, saved)
   local isOn = step.module == S or IsOn(step.module)
@@ -216,6 +214,7 @@ local function HomeOf(step, page)
   return S.page
 end
 
+-- The step to show now, in the shape Options.SetGate takes, or nil once the setup is over
 local function CurrentSetupStep()
   local saved = S.db and S.db.global
   if not saved or saved.setupDone ~= false then return nil end
@@ -246,7 +245,7 @@ Options.SetGate(CurrentSetupStep)
 -- back to it. Until the next reload, steps are asked with replay = true (step 1 shows even when it was applied,
 -- as long as there is something left to apply). A finished setup asks first (the "rerun" step above).
 -- A setup that isn't finished (a new install that never answered, or one left half way) starts at the Welcome page
--- again, like a first login (Robot, UAT 1x); Set up goes on to the steps.
+-- again, like a first login; Set up goes on to the steps.
 local function RunSetupAgain()
   local saved = S.db.global
   S.askToRerun = saved.setupDone == true
