@@ -61,6 +61,7 @@ Core\Options\Keys.lua
 Core\Options\Register.lua
 Core\OptionsWindow.lua
 Suite.lua
+Suite\Options.lua
 Suite\Setup.lua
 Suite\Debug.lua
 Suite\Sync.lua
