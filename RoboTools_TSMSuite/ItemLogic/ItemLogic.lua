@@ -345,7 +345,7 @@ end
 
 -- Sets the test item (a link; anything else clears it) and redraws the window
 function M.SetTestItem(link)
-  if type(link) == "string" and link:match("item:%d+") then
+  if type(link) == "string" and Core.Item.ItemID(link) then
     M.db.global.testItem = link
   else
     M.db.global.testItem = nil

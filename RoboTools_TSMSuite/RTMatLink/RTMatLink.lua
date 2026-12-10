@@ -72,8 +72,7 @@ end
 local function RecipeItem(spellID)
   local GetOutput = C_TradeSkillUI and C_TradeSkillUI.GetRecipeOutputItemData
   local output = GetOutput and GetOutput(spellID)
-  local itemID = type(output) == "table" and output.itemID
-  return itemID and ("i:" .. itemID) or nil
+  return Item.Key(type(output) == "table" and tonumber(output.itemID) or nil)
 end
 
 -- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false). TSM takes one

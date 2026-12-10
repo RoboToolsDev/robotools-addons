@@ -57,12 +57,13 @@ function Item.BagSlots()
   return slots
 end
 
--- An item's key: the one key the Suite files an item under (ADR 0012), its base item string: "i:9292" for the item
--- string "i:9292::1:12750" or a link to it, "p:123" for a pet. Every variant of an item is the same file. nil when it
--- isn't an item.
----@param item string|nil an item string or a link
+-- An item's key: the one key the Suite files an item under, its base item string: "i:9292" for the item string
+-- "i:9292::1:12750", a link to it or the game's item ID 9292; "p:123" for a pet. Every variant of an item is the same
+-- file. nil when it isn't an item. This and Item.ItemID are the only places that take an item string or a link apart.
+---@param item string|number|nil an item string, a link or the game's item ID
 ---@return string|nil
 function Item.Key(item)
+  if type(item) == "number" then return "i:" .. item end
   if type(item) ~= "string" then return nil end
   local base = item:match("^([ip]:%d+)")
   if base then return base end
@@ -72,15 +73,24 @@ function Item.Key(item)
   return petID and ("p:" .. petID) or nil
 end
 
--- What the game says about an item (its Blizzard attributes, the file system's hidden layer, ADR 0012): { name,
--- link, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
+-- The game's own ID for an item (a number), which is what most of the game's item functions take. nil for a pet or
+-- anything that isn't an item.
+---@param item string|number|nil an item string, a link or the ID itself
+---@return number|nil
+function Item.ItemID(item)
+  if type(item) == "number" then return item end
+  local key = Item.Key(item)
+  return key and tonumber(key:match("^i:(%d+)")) or nil
+end
+
+-- What the game says about an item (its Blizzard attributes, the layer under every flag and group): { name, link,
+-- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
 -- bindType, expansionID }, or nil when it isn't an item or the game hasn't loaded it yet (the name and the rest come
 -- once it has; the class and where it's worn come at once).
 ---@param item string|nil an item string or a link
 ---@return table|nil
 function Item.Info(item)
-  local key = Item.Key(item)
-  local itemID = key and tonumber(key:match("^i:(%d+)"))
+  local itemID = Item.ItemID(item)
   if not itemID then return nil end
   local info = {}
   if GetItemInfo then
@@ -124,10 +134,7 @@ end
 ---@param item number|string
 ---@return number|string|nil icon a texture the game can show
 function Item.Icon(item)
-  if type(item) == "string" then
-    local id = item:match("^i:(%d+)")
-    if id then item = tonumber(id) end
-  end
+  item = Item.ItemID(item) or item
   if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(item) end
   if GetItemIcon then return GetItemIcon(item) end
 end
@@ -225,10 +232,8 @@ local QUALITY_RETURN = 3 -- GetItemInfo's quality return
 ---@param item string|number an item string ("i:123..."), link or ID
 ---@return boolean
 function Item.CanBeDisenchanted(item)
-  local itemID = type(item) == "number" and item or tonumber(tostring(item):match("^i:(%d+)"))
-    or tonumber(tostring(item):match("item:(%d+)"))
-  if not itemID or not (C_Item and C_Item.GetItemInfoInstant) then return true end
-  local classID = select(6, C_Item.GetItemInfoInstant(itemID)) -- (its 6th return is the item's class)
+  local itemID = Item.ItemID(item)
+  local classID = itemID and Item.ClassID(itemID)
   if classID == nil then return true end
   if classID ~= CLASS_WEAPON and classID ~= CLASS_ARMOR then return false end
   local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
@@ -264,11 +269,11 @@ end
 ---@param itemString string
 ---@return string|nil link, string|nil name, boolean|nil loading
 function Item.ChatLink(itemString)
-  local id = tonumber(itemString:match("^i:(%d+)"))
-  if not id then return nil end
-  local name, link = GetItemInfo(id)
+  local itemID = Item.ItemID(itemString)
+  if not itemID then return nil end
+  local name, link = GetItemInfo(itemID)
   if link then return link, name end
-  if RequestItemLoad then RequestItemLoad(id) end
+  if RequestItemLoad then RequestItemLoad(itemID) end
   return nil, nil, true
 end
 

@@ -294,7 +294,7 @@ function DNSGroup.RefuseItem(itemString, path, name)
   end
   -- (an item in one of Blizzard's equipment sets is in Equipment already, by default: a drop on Equipment itself only
   -- says so; a group inside it can still take it. Robot, UAT 1zb r8 N9)
-  local itemID = tonumber(tostring(itemString):match("^i:(%d+)"))
+  local itemID = Item.ItemID(itemString)
   if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == "equipment" and itemID and Item.IsInEquipmentSet(itemID) then
     return ("%s is already in %s."):format(name, Config.EQUIPMENT_NAME)
   end
@@ -303,7 +303,7 @@ function DNSGroup.RefuseItem(itemString, path, name)
       name, Config.EQUIPMENT_NAME)
   end
   if role == "key" then
-    local classID = Item.ClassID(tonumber(tostring(itemString):match("^i:(%d+)")) or itemString)
+    local classID = Item.ClassID(itemID or itemString)
     if classID ~= nil and not Item.IsKey(nil, classID) then
       return ("%s isn't a key, so it can't go in %s. To keep it, put it in a Do Not Sell group."):format(
         name, Config.DNS_SUBTYPES.key)

@@ -121,7 +121,7 @@ function M.TidyState(where)
       for slot = 1, size do
         local info = C_Container.GetContainerItemInfo(bag, slot)
         if info and info.hyperlink then
-          local itemID = info.itemID or tonumber(info.hyperlink:match("item:(%d+)")) or 0
+          local itemID = info.itemID or Core.Item.ItemID(info.hyperlink) or 0
           local facts = ItemFacts(itemID, info.hyperlink)
           state.items[SlotKey(bag, slot)] = { id = itemID, count = info.stackCount or 1, max = facts.max,
             reagent = facts.reagent, family = facts.family, locked = info.isLocked and true or false }

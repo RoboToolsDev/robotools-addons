@@ -156,7 +156,7 @@ local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
   if not ModifierHeld() then return end
   local link = Core.Item.TooltipLink(tooltip)
-  if not link or not link:match("item:%d+") then return end
+  if not Core.Item.ItemID(link) then return end -- (not an item: nothing to price)
   local itemString = M.ItemString(link)
   if not itemString then return end
   -- Shift on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
@@ -170,7 +170,7 @@ local function AddBlock(tooltip, data)
   local location = Core.Item.TooltipBagLocation(data)
   local bag, slot = nil, nil
   if location and location.GetBagAndSlot then bag, slot = location:GetBagAndSlot() end
-  local inSet = Core.Item.InEquipmentSet(bag, slot, tonumber(link:match("item:(%d+)")))
+  local inSet = Core.Item.InEquipmentSet(bag, slot, Core.Item.ItemID(link))
   local classID = Core.Item.ClassID(link)
   local facts = { inSet = inSet, isQuest = Core.Item.IsQuestItem(bag, slot, classID),
     isKey = Core.Item.IsKey(bag, classID) }
