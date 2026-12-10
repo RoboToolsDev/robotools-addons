@@ -34,11 +34,6 @@ local function WaitingText(count)
   return ("%d TSM group %s%s waiting"):format(count, what, count == 1 and "" or "s")
 end
 
--- What the footer says (ADR 0024: Core.Sync.FooterLine, the title and a count per kind), else the plain count
-local function FootText(count)
-  return Core.Sync.FooterLine() or WaitingText(count)
-end
-
 -- The label and the two buttons, Sync and Cancel (ADR 0024 point 3), in a bar-sized frame (the
 -- sidebar's foot)
 local function AddWaitingControls(frame)
@@ -99,10 +94,11 @@ local function OpensOnLeft()
   return left == nil or left >= SIZE.panel -- (the sidebar's width)
 end
 
--- A footer frame fitted to its text (the title and a line per kind): the label, then the buttons under it. Shows the
--- Cancel button only while something waits (a repair alone has nothing to cancel, ADR 0024 point 7).
-local function FitFoot(frame, count)
-  frame.label:SetText(FootText(count))
+-- A footer frame fitted to its text: the label, then the buttons under it. line = what the footer says
+-- (Core.Sync.FooterLine: the title and a count per kind), asked once by the caller; nil = the plain count. Shows the
+-- Cancel button only while something waits (a repair alone has nothing to cancel).
+local function FitFoot(frame, count, line)
+  frame.label:SetText(line or WaitingText(count))
   local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
   frame:SetHeight(math.max(BAR_HEIGHT, labelHeight + BAR_HEIGHT - 14))
   frame.cancel:SetShown(count > 0)

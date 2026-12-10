@@ -463,8 +463,10 @@ local function CreatePanel()
   -- tree itself right after)
   function panel.RefreshFoot(count, opening)
     local heightBefore = panel.foot:GetHeight()
-    Parts.FitFoot(panel.foot, count)
-    local shouldShow = Core.Sync.FooterLine() ~= nil or count > 0
+    -- (asked once per redraw: working the line out reads every grouped item's group from TSM)
+    local line = Core.Sync.FooterLine()
+    Parts.FitFoot(panel.foot, count, line)
+    local shouldShow = line ~= nil or count > 0
     local changed = shouldShow ~= (panel.foot:IsShown() and true or false) or heightBefore ~= panel.foot:GetHeight()
     panel.foot:SetShown(shouldShow)
     if not opening and PanelIsOpen() and panel.target then ReloadTree() end
