@@ -345,14 +345,17 @@ function TSM.NewItemKey(itemString)
   return itemString
 end
 
+-- Sorts group paths from the top level down (a group before the groups in it), a-z within a level
+local function ByDepth(a, b)
+  local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
+  if depthA ~= depthB then return depthA < depthB end
+  return a < b
+end
+
 -- A group that doesn't set its own operations of a kind takes its parent's, from the top of `paths` down (TSM does
 -- the same: it re-inherits, then every group below follows)
 local function Reinherit(groups, paths)
-  table.sort(paths, function(a, b)
-    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
-    if depthA ~= depthB then return depthA < depthB end
-    return a < b
-  end)
+  table.sort(paths, ByDepth)
   for _, path in ipairs(paths) do
     local operations, parentOperations = groups[path], groups[TSM.ParentGroup(path)]
     for typeName, names in pairs(type(operations) == "table" and operations or {}) do
@@ -366,6 +369,7 @@ local function Reinherit(groups, paths)
     end
   end
 end
+TSM.parts.Groups = { Reinherit = Reinherit, ByDepth = ByDepth } -- (what Core/TSM/Operations.lua takes at its top)
 
 -- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
 -- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
@@ -443,126 +447,6 @@ function TSM.DeleteGroup(path, keepItems, profile)
       items[key] = TSM.MovePath(itemPath, path, false)
     end
   end
-  return true
-end
-
--- The kinds of TSM operations a group can have (TSM's modules that take operations)
-TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
-
--- Whether a group's operations list any operation of any kind
-local function HasAnyOperation(operations)
-  for _, kind in ipairs(TSM.OPERATION_KINDS) do
-    local names = type(operations) == "table" and operations[kind]
-    if type(names) == "table" and #names > 0 then return true end
-  end
-  return false
-end
-
--- Every group path under `path` in `groups`, and `path` itself
-local function Branch(groups, path)
-  local paths = {}
-  for groupPath in pairs(groups) do
-    if IsUnder(groupPath, path) then paths[#paths + 1] = groupPath end
-  end
-  return paths
-end
-
--- A group set to not Do Not Sell inside a Do Not Sell group (ADR 0021) gets operations of its own, because its TSM
--- parent has none to pass down: per kind, the ones it had before (`kept`), else the ones of the nearest group above
--- it that isn't Do Not Sell (Base Group at the top). One whose parent has operations just takes them again (a kind
--- Do Not Sell left set with none goes back to following its parent). given[path] = true marks a group given some.
-local function GiveOperations(groups, path, isOff, kept, given)
-  local operations, parent = groups[path], TSM.ParentGroup(path)
-  if HasAnyOperation(groups[parent]) then
-    for _, kind in ipairs(TSM.OPERATION_KINDS) do
-      local names = operations[kind]
-      if type(names) == "table" and names.override and #names == 0 then operations[kind] = {} end
-    end
-  else
-    local source = parent
-    while source ~= "" and isOff(source) do source = TSM.ParentGroup(source) end
-    local nearest = type(groups[source]) == "table" and groups[source] or {}
-    for _, kind in ipairs(TSM.OPERATION_KINDS) do
-      local names = operations[kind]
-      if not (type(names) == "table" and #names > 0) then
-        local from = type(kept[kind]) == "table" and #kept[kind] > 0 and kept[kind] or nearest[kind]
-        local copy = { override = true }
-        for _, name in ipairs(type(from) == "table" and from or {}) do copy[#copy + 1] = name end
-        operations[kind] = copy
-      end
-    end
-    given[path] = true
-  end
-  Reinherit(groups, Branch(groups, path))
-end
-
--- Makes TSM's operations match Do Not Sell for every group of a profile (ADR 0013, Robot 2026-12-06: our groups and
--- TSM's are 1:1, so every write leaves them in step). isOff(path) = true for a Do Not Sell group (or one under
--- one): every kind is set for it with no operations (override), so TSM does nothing with its items, and what it
--- had is kept in `stash` first. A group that isn't Do Not Sell any more gets its kept operations back, then the
--- kinds it doesn't set itself take its parent's again. wantsOperations(path) = true for a group set to not Do Not
--- Sell inside a Do Not Sell group: it gets operations of its own (GiveOperations, ADR 0021), marked in `given` so Do
--- Not Sell can take them away again. stash = { [group path] = its operations as they were } and given =
--- { [group path] = true } are the caller's to save; entries for groups TSM doesn't have any more go. TSM shows it
--- after a reload. true, or false + why (in plain words)
----@param profile string|nil the TSM profile (the active one when left out)
----@param isOff fun(path: string): boolean
----@param stash table<string, table>
----@param wantsOperations (fun(path: string): boolean)|nil
----@param given table<string, boolean>|nil
----@return boolean ok, string|nil why
-function TSM.SyncGroupOperations(profile, isOff, stash, wantsOperations, given)
-  local groups, why = TSM.ProfileTable("groups", profile)
-  if not groups then return false, why end
-  given = given or {}
-  local restored, keptBefore = {}, {}
-  -- (ADR 0018: what the player applied in TSM wins. A kind with operations of its own is never taken off, and never
-  -- written over by what was kept before. Operations RoboTools gave a group (`given`) aren't the player's.)
-  local function OwnKind(operations, kind, path)
-    local names = operations[kind]
-    return not given[path] and type(names) == "table" and names.override == true and #names > 0
-  end
-  for path, operations in pairs(groups) do
-    if type(path) == "string" and path ~= "" and type(operations) == "table" then
-      local ownKind = false
-      for _, kind in ipairs(TSM.OPERATION_KINDS) do ownKind = ownKind or OwnKind(operations, kind, path) end
-      if isOff(path) and not ownKind then
-        if stash[path] == nil then stash[path] = Core.Copy(operations) end
-        given[path] = nil
-        for typeName in pairs(operations) do operations[typeName] = { override = true } end
-        for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
-      elseif stash[path] ~= nil then
-        keptBefore[path] = stash[path]
-        local kept = Core.Copy(stash[path])
-        for _, kind in ipairs(TSM.OPERATION_KINDS) do
-          if OwnKind(operations, kind) then kept[kind] = operations[kind] end
-        end
-        groups[path] = kept
-        stash[path] = nil
-        restored[#restored + 1] = path
-      end
-    end
-  end
-  for path in pairs(stash) do
-    if type(groups[path]) ~= "table" then stash[path] = nil end
-  end
-  for path in pairs(given) do
-    if type(groups[path]) ~= "table" then given[path] = nil end
-  end
-  Reinherit(groups, restored)
-  local wanting = {}
-  for path, operations in pairs(groups) do
-    if wantsOperations and type(path) == "string" and path ~= "" and type(operations) == "table"
-      and not isOff(path) and wantsOperations(path) then
-      wanting[#wanting + 1] = path
-    end
-  end
-  table.sort(wanting, function(a, b)
-    local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
-    if depthA ~= depthB then return depthA < depthB end
-    return a < b
-  end)
-  for _, path in ipairs(wanting) do GiveOperations(groups, path, isOff, keptBefore[path] or {}, given) end
   return true
 end
 
