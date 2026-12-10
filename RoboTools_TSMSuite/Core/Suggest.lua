@@ -94,6 +94,15 @@ function Suggest.KeptText(sub)
   return Core.Config.DNS_NAME .. (name and (" > " .. name) or "")
 end
 
+-- A Suggest as the words after "Suggest: ": what a kept item is kept as, else the one thing to do with it, else
+-- "No Suggestion". For a caller that shows one line (RT Tooltip lists every flag on a line of its own).
+---@param answer table Suggest.For's
+---@return string
+function Suggest.Text(answer)
+  if answer.isKept then return Suggest.KeptText(answer.sub) end
+  return Core.Config.SUGGESTIONS[answer.kind or ""] or Core.Config.NO_SUGGESTION
+end
+
 -- The Suggest for one item.
 -- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isQuest,
 -- isKey, itemID }. Left out, the item counts as not bound, in no set, no quest item and no key. A caller may add

@@ -348,12 +348,17 @@ function TSM.NewItemKey(itemString)
   return itemString
 end
 
--- Sorts group paths from the top level down (a group before the groups in it), a-z within a level
-local function ByDepth(a, b)
+-- Sorts group paths from the top level down (a group before the groups in it), a-z within a level: the order for
+-- table.sort wherever parents have to come first (re-inheriting operations here, the sync matching renamed groups)
+---@param a string
+---@param b string
+---@return boolean
+function TSM.ByDepth(a, b)
   local depthA, depthB = #TSM.GroupLevels(a), #TSM.GroupLevels(b)
   if depthA ~= depthB then return depthA < depthB end
   return a < b
 end
+local ByDepth = TSM.ByDepth
 
 -- A group that doesn't set its own operations of a kind takes its parent's, from the top of `paths` down (TSM does
 -- the same: it re-inherits, then every group below follows)

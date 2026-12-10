@@ -326,16 +326,13 @@ end
 ---@return string
 function M.ItemProperties(itemString)
   local record = Core.FileSystem.Stat(itemString)
-  local answer = record.suggest or {}
-  local suggest = answer.isKept and Core.Suggest.KeptText(answer.sub)
-    or Core.Config.SUGGESTIONS[answer.kind or ""] or Core.Config.NO_SUGGESTION
   local lines = {
     "Name: " .. (record.info.name or itemString),
     "Item: " .. tostring(record.key or itemString),
     "TSM group: " .. M.FormatPath(record.folder),
     "Do Not Sell: " .. DNSWords(record.isDNS, record.dnsFrom, nil),
     "Equipment: " .. (record.isEquipment and "Yes" or "No"),
-    "Suggest: " .. suggest,
+    "Suggest: " .. Core.Suggest.Text(record.suggest or {}),
     "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes"),
   }
   return table.concat(lines, "\n")
