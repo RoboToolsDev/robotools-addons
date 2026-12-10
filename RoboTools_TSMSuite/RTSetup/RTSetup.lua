@@ -3,10 +3,11 @@
 -- sources, groups + items, operations, and the TSM settings the guide has you set), shares setups as export
 -- strings, and keeps backups of your own setup (handy after a TSM update or before trying something new).
 --
--- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes straight
--- into the table TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. Same path as
--- RT Group Picker. Everything goes through one key map (below), so a TSM update that moves a key is one new map
--- entry, and every write checks the value fits what the installed TSM keeps there first.
+-- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes into the table
+-- TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. This module says which part goes where
+-- (the key map below: a TSM update that moves a key is one new map entry) and how it merges with what's there. The
+-- writes themselves are the core's (Core.TSM: WriteSaved, MergeOperations, WriteGroupData), and each first checks
+-- that the value fits what the installed TSM keeps there.
 -- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited).
 -- Page: RTSetup/Options.lua.
 
@@ -207,12 +208,8 @@ local KEY_MAPS = {
   },
 }
 
--- TSM's saved-data version (nil when TSM isn't loaded)
-function M.DBVersion()
-  local db = TSMDB()
-  return db and tonumber(db._version) or nil
-end
-
+-- TSM's saved-data version (nil when TSM isn't loaded), and the installed TSM's version
+M.DBVersion = TSM.DBVersion
 M.TSMVersion = TSM.Version
 
 -- The key map for the installed TSM's saved-data version
@@ -231,7 +228,7 @@ M.Profile = TSM.Profile
 -- a per-profile part is asked for (the active one when it's left out).
 function M.Key(field, profile)
   local db = TSMDB()
-  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  if not db then return nil, TSM.NOT_LOADED end
   if field:find("@", 1, true) then return TSM.GlobalKey(field) end -- (a setting: they're all account-wide)
   local map = KeyMap()
   local location = map[field]
@@ -281,7 +278,7 @@ end
 -- Nothing is ever written when this fails.
 function M.Check()
   local db = TSMDB()
-  if not db then return false, "TradeSkillMaster isn't loaded." end
+  if not db then return false, TSM.NOT_LOADED end
   for _, field in ipairs(M.FIELDS) do
     if M.REQUIRED[field] then
       local key, why = M.Key(field)

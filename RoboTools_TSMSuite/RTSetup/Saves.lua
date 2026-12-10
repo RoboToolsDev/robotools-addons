@@ -114,24 +114,16 @@ local function Skip(report, name, why)
   report.skipped[#report.skipped + 1] = { name, why }
 end
 
--- Writes one value at TSM's key when it fits what's there now (same kind of value). report.skipped gets why not.
-local function Put(db, key, value, name, report)
-  local current = db[key]
-  if current == nil then
-    Skip(report, name, "this TSM doesn't have it")
-    return false
-  end
-  if type(current) ~= type(value) then
-    Skip(report, name, "this TSM keeps it differently")
-    return false
-  end
-  db[key] = type(value) == "table" and Core.Copy(value) or value
-  return true
+-- Notes in the report that a write was refused. The core's writes answer true, or false + why: a key this TSM
+-- doesn't have, or one it keeps as another kind of value.
+local function NoteWrite(report, name, written, whyNot)
+  if not written then Skip(report, name, whyNot) end
 end
 
 -- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
 -- merge = false (restoring a save): every part becomes exactly what was saved.
 -- profile = the TSM profile its per-profile parts go into (the active one when left out).
+-- This file says which part goes where and how it merges; the writes into TSM's saved data are the core's.
 local function Write(snapshot, merge, report, profile)
   local db = TSMDB()
   local theirs = snapshot.fields
@@ -143,41 +135,28 @@ local function Write(snapshot, merge, report, profile)
     elseif not key then
       Skip(report, name, why)
     elseif field == "groups" or field == "items" then
-      -- (the groups and their items are the core's to write: Core/TSM/Groups.lua)
       local part = field == "items" and "groupItems" or "groups"
       if merge and field == "groups" and type(db[key]) == "table" then
         local myGroups, shippedOperations, merged = db[key], theirs.operations or {}, {}
         for path, group in pairs(value) do merged[path] = MergedGroup(group, myGroups[path], shippedOperations) end
         value = merged
       end
-      local written, whyNot = TSM.WriteGroupData(profile, part, value, merge)
-      if not written then Skip(report, name, whyNot) end
-    elseif not merge or field == "gatheringSources" then
-      Put(db, key, value, name, report)
-    elseif type(db[key]) ~= "table" then
-      Skip(report, name, "this TSM keeps it differently")
-    elseif field == "operations" then
-      local myOperations = db[key]
-      for module, operations in pairs(value) do
-        if type(myOperations[module]) ~= "table" then
-          Skip(report, module .. " operations", "this TSM doesn't have that module")
-        else
-          for operationName, operation in pairs(operations) do
-            myOperations[module][operationName] = Core.Copy(operation)
-          end
-        end
+      NoteWrite(report, name, TSM.WriteGroupData(profile, part, value, merge))
+    elseif merge and field == "operations" then
+      local skippedModules, whyNot = TSM.MergeOperations(key, value)
+      NoteWrite(report, name, skippedModules ~= nil, whyNot)
+      for _, module in ipairs(skippedModules or {}) do
+        Skip(report, module .. " operations", "this TSM doesn't have that module")
       end
     else
-      local mine = db[key]
-      for entryKey, entry in pairs(value) do
-        mine[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
-      end
+      -- (the gathering order is one list: it is replaced whole even when the rest merges)
+      NoteWrite(report, name, TSM.WriteSaved(key, value, merge and field ~= "gatheringSources"))
     end
   end
   -- Only the allow-listed settings are ever written, whatever a snapshot (or an import string) holds
   for setting, value in pairs(theirs.settings or {}) do
     local key = M.SETTING_NAMES[setting] and M.Key(setting)
-    if key then Put(db, key, value, M.SettingName(setting), report) end
+    if key then NoteWrite(report, M.SettingName(setting), TSM.WriteSaved(key, value)) end
   end
 end
 
@@ -219,8 +198,8 @@ function M.Apply(snapshot)
   local report = { what = "applied", label = label, skipped = {} }
   Write(snapshot, true, report, profile)
   if isPreferred then
-    -- (the shape, 1:1 with RT Bags' boxes, goes into the Preferred profile in the same reload: ADR 0022)
-    local shaped, whyNot = Core.DNSGroup.BuildInto(profile or M.Profile())
+    -- (RoboTools' own groups, one per box of RT Bags, go into the Preferred profile in the same reload)
+    local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
     if not shaped then Skip(report, "RoboTools' groups", whyNot) end
     M.db.global.applied = { date = snapshot.date, at = time and time() or 0 }
   end
@@ -297,15 +276,21 @@ function M.SetAccountProfile(name)
   if profile then M.db.global.profilePick = ProfilePick() + 1 end
 end
 
+-- Whether TSM still has a profile by that name (one can be renamed or deleted in TSM at any time)
+local function TSMHasProfile(profile)
+  for _, name in ipairs(TSM.Profiles()) do
+    if name == profile then return true end
+  end
+  return false
+end
+
 -- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
 -- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
 function M.AdoptAccountProfile()
   if M.db.global.accountProfile ~= nil or not M.db.global.applied then return end
-  local tsmHasProfile = {}
-  for _, name in ipairs(TSM.Profiles()) do tsmHasProfile[name] = true end
   for _, save in ipairs(M.db.global.saves) do -- (newest first)
     if save.auto and type(save.profile) == "string" then
-      if tsmHasProfile[save.profile] then M.db.global.accountProfile = save.profile end
+      if TSMHasProfile(save.profile) then M.db.global.accountProfile = save.profile end
       return
     end
   end
@@ -328,11 +313,7 @@ function M.KeepAccountProfile(quiet)
     return "same"
   end
   if (tonumber(picksApplied[character]) or 0) >= pick then return "kept" end
-  local exists = false
-  for _, name in ipairs(TSM.Profiles()) do
-    if name == accountProfile then exists = true break end
-  end
-  if not exists then
+  if not TSMHasProfile(accountProfile) then
     M:Print(("TSM profile \"%s\" isn't there anymore, so this character stays on \"%s\". Pick one under "
       .. "TSM profile on the RoboTools: TSM Enhancement Suite page."):format(accountProfile, current))
     return "missing"

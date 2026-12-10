@@ -1,0 +1,100 @@
+-- RoboToolsCore, back end: the writes into TSM's saved data that aren't a group change (those are Groups.lua and
+-- the waiting moves). TSM_API can't make a profile or change sources, operations or settings, so these put the
+-- value into the table TSM saves, and TSM loads it at the next reload. Each one says who asks for it and what comes
+-- first. The keys are in TSM.KEYS (Core/TSM.lua).
+
+local _, ns = ...
+local Core = ns.Core
+local TSM = Core.TSM
+
+-- Why a write was refused (RT Setup says these in chat after its reload)
+local WHY_MISSING, WHY_OTHER_KIND = "this TSM doesn't have it", "this TSM keeps it differently"
+
+-- Adds a key TSM's saved data doesn't have yet (a new TSM profile's part). While the game runs, TSM locks that
+-- table against new keys ("Attempting to modify a protected table"); changing a key that's there is fine. TSM
+-- reads its saved data only when it loads, so the reload that follows picks it up. A key that's there is left as
+-- it is. true when it was added
+---@param key string
+---@param value any
+---@return boolean
+function TSM.AddSavedKey(key, value)
+  local db = TSM.DB()
+  if not db or type(key) ~= "string" or rawget(db, key) ~= nil then return false end
+  rawset(db, key, value)
+  return true
+end
+
+-- Writes a value at a key TSM's saved data already has, when it is the same kind of value as what's there (a TSM
+-- that keeps something differently is left alone). merge = true: the entries of `value` go into the table that's
+-- there, replacing the ones of the same name and never removing one. Without merge the key becomes a copy of
+-- `value`. Who asks: RT Setup's Apply and Restore, each after its backup and before its reload, and
+-- TSM.WriteGroupData. true, or false + why (plain words, the way RT Setup's report says what it skipped)
+---@param key string a full key (TSM.GlobalKey, TSM.ProfileKey)
+---@param value any
+---@param merge boolean|nil
+---@return boolean ok, string|nil why
+function TSM.WriteSaved(key, value, merge)
+  local db = TSM.DB()
+  if not db then return false, TSM.NOT_LOADED end
+  local current = db[key]
+  if merge then
+    if type(current) ~= "table" then return false, WHY_OTHER_KIND end
+    for entryKey, entry in pairs(value) do
+      current[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
+    end
+    return true
+  end
+  if current == nil then return false, WHY_MISSING end
+  if type(current) ~= type(value) then return false, WHY_OTHER_KIND end
+  db[key] = type(value) == "table" and Core.Copy(value) or value
+  return true
+end
+
+-- Adds operations to the ones saved at a key ({ [TSM module] = { [name] = operation } }: a profile's, or the
+-- account's when TSM stores operations globally), replacing the ones of the same name and never removing one. A
+-- module this TSM keeps no operations for is left out and named in the list that comes back. Who asks: RT Setup's
+-- Apply, after its backup. The modules left out ({} when none), or nil + why
+---@param key string a full key
+---@param operationsByModule table<string, table<string, table>>
+---@return string[]|nil skippedModules, string|nil why
+function TSM.MergeOperations(key, operationsByModule)
+  local db = TSM.DB()
+  local saved = db and db[key]
+  if type(saved) ~= "table" then return nil, WHY_OTHER_KIND end
+  local skippedModules = {}
+  for module, operations in pairs(operationsByModule) do
+    if type(saved[module]) ~= "table" then
+      skippedModules[#skippedModules + 1] = module
+    else
+      for name, operation in pairs(operations) do saved[module][name] = Core.Copy(operation) end
+    end
+  end
+  return skippedModules
+end
+
+-- Makes a TSM profile. TSM_API can switch profiles but not make one, so the name goes on TSM's saved list of
+-- profiles; TSM gives a listed profile its default for every setting it's missing when it next loads (after a
+-- reload), and from then on it's a profile like any other. Who asks: RT Setup's Apply, for the Preferred settings'
+-- own profile. true (also when it's there already), or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.CreateProfile(name)
+  local db = TSM.DB()
+  if not db then return false, TSM.NOT_LOADED end
+  -- (TSM's own rule for a profile's name: some text without the @ its saved keys are split by)
+  if type(name) ~= "string" or name == "" or name:find("@", 1, true) then
+    return false, "That isn't a name TSM takes for a profile."
+  end
+  if name == TSM.Profile() then return true end -- (the profile TSM is on is there, whatever its list looks like)
+  local scopeKeys = db[TSM.KEYS.scopeKeys]
+  local profiles = type(scopeKeys) == "table" and scopeKeys.profile
+  if type(profiles) ~= "table" then
+    return false, ("TSM's saved profiles aren't where this version expects them (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  for _, existing in ipairs(profiles) do
+    if existing == name then return true end
+  end
+  profiles[#profiles + 1] = name
+  return true
+end
