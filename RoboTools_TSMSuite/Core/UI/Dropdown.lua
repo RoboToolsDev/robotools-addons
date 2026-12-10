@@ -72,7 +72,8 @@ local function Current(dropdown)
 end
 
 -- Whether a multi-select list's entry is ticked
-local function IsTicked(opts, key)
+local function IsTicked(dropdown, key)
+  local opts = dropdown.opts
   return Core.SafeCall(opts.module, opts.context or "reading a list's choices", opts.isOn, key) and true or false
 end
 
@@ -138,7 +139,7 @@ local function Populate(dropdown)
     else
       Theme.Text(row.text, "text")
       if opts.multi then
-        row.check:SetShown(IsTicked(opts, entry.key))
+        row.check:SetShown(IsTicked(dropdown, entry.key))
       else
         row.check:SetShown(opts.get ~= nil and entry.key == current)
       end
@@ -150,11 +151,11 @@ local function Populate(dropdown)
   scroll:SetVerticalScroll(0)
 end
 
--- What a dropdown can do: UI.Dropdown copies these onto each one it makes
-local Dropdown = {}
+-- What a dropdown can do: UI.Dropdown gives these to each one it makes (UI.AddMethods)
+local DropdownMethods = {}
 
 -- Redraws the shown choice, and the list while it's open
-function Dropdown:Refresh()
+function DropdownMethods:Refresh()
   local opts = self.opts
   local entries, current = DropdownEntries(opts), Current(self)
   local shown = opts.placeholder or ""
@@ -174,10 +175,10 @@ function Dropdown:Refresh()
 end
 
 ---@param key any an entry's key
-function Dropdown:Pick(key)
+function DropdownMethods:Pick(key)
   local opts = self.opts
   if opts.multi then
-    Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key, not IsTicked(opts, key))
+    Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key, not IsTicked(self, key))
     self:Refresh() -- (the open list too)
     return
   end
@@ -186,21 +187,21 @@ function Dropdown:Pick(key)
   self:Refresh()
 end
 
--- The dev tooltip's lines for a dropdown
+-- The dev tooltip's lines for a dropdown (it is handed the tagged frame: the dropdown itself)
 local function DropdownFields(dropdown)
   local opts = dropdown.opts
   local entries, ticked = DropdownEntries(opts), 0
   -- (a list may have no summary: the ticked entries are counted then)
   local picked = opts.multi and opts.summary and Core.SafeCall(opts.module, "reading a list's choices", opts.summary)
   for _, entry in ipairs(opts.multi and entries or {}) do
-    if not entry.heading and opts.isOn(entry.key) then ticked = ticked + 1 end
+    if not entry.heading and IsTicked(dropdown, entry.key) then ticked = ticked + 1 end
   end
   if opts.multi then picked = picked or ("%d ticked"):format(ticked) else picked = Current(dropdown) end
   return { { "Picked", tostring(picked) }, { "Entries", tostring(#entries) } }
 end
 
 -- The list that opens under the box: a child of UIParent (UI.FloatList: never cut off), with a scroll list in it
-local function NewMenu(dropdown, width)
+local function CreateMenu(dropdown, width)
   local menu = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   dropdown.menu = menu
   menu:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -229,8 +230,8 @@ function UI.Dropdown(parent, opts)
   dropdown.caret = dropdown:CreateTexture(nil, "ARTWORK")
   dropdown.caret:SetPoint("RIGHT", dropdown, "RIGHT", -6, 0)
   UI.SetIcon(dropdown.caret, "caretDown", "textDim")
-  local menu = NewMenu(dropdown, width)
-  for name, method in pairs(Dropdown) do dropdown[name] = method end
+  local menu = CreateMenu(dropdown, width)
+  UI.AddMethods(dropdown, DropdownMethods)
   UI.HideOnClickAway(menu, dropdown, "closing a dropdown")
   dropdown:SetScript("OnClick", function()
     if menu:IsShown() then

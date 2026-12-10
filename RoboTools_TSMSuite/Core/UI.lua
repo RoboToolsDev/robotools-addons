@@ -109,6 +109,17 @@ function UI.ListWidth(width)
   return width - SIZE.pad - SIZE.gutter
 end
 
+-- Gives a widget what its kind can do: every function in `methods`, under its own name. A kind of widget there are
+-- many of (a group tree, a dropdown, a tab bar, a side panel) keeps its methods once, in one table, and each one made
+-- gets them here.
+---@param widget table a frame, or a plain table like a side panel
+---@param methods table<string, function>
+---@return table widget
+function UI.AddMethods(widget, methods)
+  for name, method in pairs(methods) do widget[name] = method end
+  return widget
+end
+
 -- ============================================================================
 -- Esc. UI.CloseOnEscape(name): Esc closes that named window (the game's own list of such windows), along with
 -- every other open one, the game's normal way: one Esc closes them all, and only an Esc with nothing to close

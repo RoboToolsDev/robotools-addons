@@ -34,7 +34,7 @@ function UI.SavedSizes()
 end
 
 -- The grip itself: TSM's icon, dim until hovered, a tooltip, on top of win in its bottom-right corner
-local function NewGrip(win, tipLines, module)
+local function CreateGrip(win, tipLines, module)
   local grip = CreateFrame("Button", nil, win)
   grip:SetSize(GRIP_SIZE, GRIP_SIZE)
   grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", 0, 0)
@@ -105,7 +105,7 @@ end
 ---@return Button grip
 function UI.ResizeGrip(win, opts)
   local module = opts.module
-  local grip = NewGrip(win, { opts.tip or "Drag to resize", "Right-click: back to the default size." }, module)
+  local grip = CreateGrip(win, { opts.tip or "Drag to resize", "Right-click: back to the default size." }, module)
   local minWidth, minHeight = opts.minWidth or 1, opts.minHeight or 1
   local start -- while dragging: { cursorX, cursorY, width, height } at the press
   local lastWidth, lastHeight
@@ -325,7 +325,7 @@ end
 ---@return Button grip
 function UI.ForwardGrip(win, getTarget, opts)
   local module = opts.module
-  local grip = NewGrip(win, { "Drag to resize TSM's window",
+  local grip = CreateGrip(win, { "Drag to resize TSM's window",
     "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot." }, module)
   local context = opts.context or "resizing TSM's window"
   UI.AddDevInfo(grip, "panel resize grip", module, function()

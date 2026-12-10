@@ -1,5 +1,5 @@
--- RoboToolsCore, front end: the shared right-click menu (UI.OpenMenu, part of UI.lua). Split from
--- UI/Controls.lua, whose dropdown it borrows the row look and sizes from.
+-- RoboToolsCore, front end: the shared right-click menu (UI.OpenMenu, part of UI.lua). It borrows its row look and
+-- sizes from the dropdown (UI/Dropdown.lua, which loads first).
 
 local _, ns = ...
 local Core = ns.Core

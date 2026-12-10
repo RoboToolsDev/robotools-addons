@@ -304,7 +304,7 @@ local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, B
 -- A mouse press anywhere while a side panel shows. SetToplevel only counts a click on the panel's own empty space,
 -- not on its buttons and lists, and never one on the window it's docked on: so a click on any part of either brings
 -- both in front.
-local function RaiseOnClick(panel)
+local function OnAnyMouseDown(panel)
   local win, target = panel.win, panel.target
   if not target then return end
   local clicked = MouseTopFrame()
@@ -344,7 +344,7 @@ local function AddPanelWindow(panel)
   end, opts.name)
   win:HookScript("OnShow", function() UI.BringToFront(win) end)
   win:HookScript("OnShow", function()
-    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function() RaiseOnClick(panel) end,
+    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function() OnAnyMouseDown(panel) end,
       "bringing a side panel and its window to the front")
   end)
   win:HookScript("OnHide", function() Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN") end)
@@ -368,11 +368,11 @@ local function Fit(panel)
   end
 end
 
--- What a side panel can do: UI.SidePanel copies these onto each one it makes
-local SidePanel = {}
+-- What a side panel can do: UI.SidePanel gives these to each one it makes (UI.AddMethods)
+local SidePanelMethods = {}
 
 -- Re-applies the collapsed state and the opacity
-function SidePanel:Layout()
+function SidePanelMethods:Layout()
   local opts, win = self.opts, self.win
   local collapsed, onLeft = opts.collapsed(), self.onLeft
   UI.ApplyCollapsed(win, self.body, self.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
@@ -404,14 +404,14 @@ function SidePanel:Layout()
 end
 
 -- Back above its target, after the target was raised (see UI.BringToFront)
-function SidePanel:Restack()
+function SidePanelMethods:Restack()
   if self.target and self.win:IsShown() then Fit(self) end
 end
 
 -- Shows the panel on target's right edge, or its left one (onLeft); no target hides it
 ---@param target Frame|nil
 ---@param onLeft boolean|nil
-function SidePanel:Dock(target, onLeft)
+function SidePanelMethods:Dock(target, onLeft)
   local opts, win = self.opts, self.win
   if opts.flush and self.target and self.target ~= target then UI.JoinCorners(self.target, nil) end
   self.target, self.onLeft = target, onLeft and true or false
@@ -432,11 +432,11 @@ function SidePanel:Dock(target, onLeft)
 end
 
 ---@param opts table
----@return table panel { win, body, toggle, grip, Layout, Dock }
+---@return table panel { win, body, toggle, grip, gear (with opts.openOptions), Layout, Dock, Restack }
 function UI.SidePanel(opts)
   -- (watchedTargets: the targets whose resizes re-fit the panel)
   local panel = { opts = opts, watchedTargets = setmetatable({}, { __mode = "k" }) }
-  for name, method in pairs(SidePanel) do panel[name] = method end
+  UI.AddMethods(panel, SidePanelMethods)
   AddPanelWindow(panel)
   -- (on the body, so it goes when the panel collapses to its strip)
   panel.grip = UI.ForwardGrip(panel.body, function() return panel.target end,
