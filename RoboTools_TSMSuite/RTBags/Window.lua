@@ -1,8 +1,8 @@
 -- RT Bags: the windows (Window.lua, Layout.lua, Frame.lua, Takeover.lua, in load order; this one: the sizes, the
 -- squares and the view class's buttons). The bags and the bank are two views made the same way (M.NewView), so
--- they look and work exactly alike. Top row: search, (bank: Buy tab), Sort, settings, close (one line, TSM
--- look). Then the sections (a header over a grid of Blizzard item buttons; click a header to fold it), All items
--- (every slot, sorted, each square keeping its spot between sorts), Keys, and free slots + gold at the bottom.
+-- they look and work exactly alike. Top row: (bags: Groups), search, (bank: Buy tab), Sort, settings, close (one
+-- line, TSM look). Then the boxes (a header over a grid of Blizzard item buttons; click a header to fold it), Full
+-- Inventory among them (every slot, each square keeping its spot between sorts), and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
 -- sections scroll. It sizes itself: about 3:4 (taller than wide), as wide as Full Inventory's squares want (the
 -- fewest blank filler squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or
@@ -62,11 +62,11 @@ local MAX_SHOWN_COUNT = 9999 -- a stack bigger than this shows "*" for its count
 -- Inventory's last row is the fullest (fewest open spots: rows that pack tight); then the shape closest to
 -- TARGET_ASPECT. With no width in that range, the shape closest to TARGET_ASPECT. Set when the window opens.
 local AUTO_MIN_COLUMNS, AUTO_MAX_COLUMNS = 8, 20
--- (Robot 2026-12-09, the v2.0.x alpha testers: about 3:4, taller than wide, not the wide 4:3 of UAT 1x. Small
--- bags can't get there: RESIZE_MIN_COLUMNS is the narrowest a window goes, for its top row; they come out squarer)
+-- (about 3:4, taller than wide; earlier builds opened at a wide 4:3. Small bags can't get there:
+-- RESIZE_MIN_COLUMNS is the narrowest a window goes, for its top row; they come out squarer)
 local ASPECT_MIN, ASPECT_MAX, TARGET_ASPECT = 0.65, 0.85, 3 / 4
 -- Dragged with its corner grip, a window is at least RESIZE_MIN_COLUMNS wide and as big as the player wants
--- past that (Robot 2026-12-03: bigger than what's in it is fine; the screen is the only limit). Its width is
+-- past that (bigger than what's in it is fine; the screen is the only limit). Its width is
 -- WIDTH_BASE + columns x CELL (its padding and the unit box's, less the gap after the last square).
 local RESIZE_MIN_COLUMNS = 8
 local WIDTH_BASE = 2 * PAD + 2 * UNIT_PAD - SLOT_GAP
@@ -166,7 +166,7 @@ local function AddHintIcon(frame)
   return icon
 end
 
--- A button's key in its window: area "top" (the sections; "bag:slot") or "all" (All items; "a:bag:slot").
+-- A button's key in its window: area "top" (the sections; "bag:slot") or "all" (Full Inventory; "a:bag:slot").
 -- The same slot can have one of each. A bank bag slot (area BAG_SLOT_AREA) is keyed like "top": its
 -- container isn't a bag you can open, so it can't clash.
 local BAG_SLOT_AREA = "bagslot"
@@ -497,7 +497,7 @@ function View:CreateAllButtons()
 end
 
 -- How a square looks. Searching: matches normal with the accent outline, the rest dark (empty slots too).
--- Not searching: normal, except an All items square whose item is on show in an open section above
+-- Not searching: normal, except a Full Inventory square whose item is on show in an open section above
 -- (button.rtShownAbove) is dark, like a search miss. Nothing moves either way.
 -- button.rtMatch = whether the square is lit (true) or dark (false).
 function View:Look(button, item)
@@ -525,18 +525,18 @@ function View:Look(button, item)
   ShowMarks(button)
 end
 
--- RoboTools' own edits waiting (ADR 0024): the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
--- same two buttons sit in the middle of the bags' bottom row, and go back to the Picker when it opens (Robot after UAT
--- 1zb r9). Sync's hover has the footer's count list; Cancel shows only while something waits (a repair alone has
--- nothing to cancel). The note (a missing TSM source) moves left of them.
+-- RoboTools' own edits waiting for Sync: the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
+-- same two buttons sit in the middle of the bags' bottom row, and go back to the Picker when it opens. Sync's hover
+-- has the footer's count list; Cancel shows only while something waits (a repair alone has nothing to cancel). The
+-- note (a missing TSM source) moves left of them.
 function View:CreateSyncNow()
   local win = self.win
   local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
   button:SetText("Sync")
   button:SetPoint("RIGHT", win.foot, "CENTER", -3, 0)
   button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
-  -- (its hover like every RT hover, UAT 1zb r10 N10/N11: the title, what it does, then the waiting changes as plain
-  -- lines; the footer line's own "out of sync!" heading stays in the footer)
+  -- (its hover like every RoboTools hover: the title, what it does, then the waiting changes as plain lines; the
+  -- footer line's own first line, its heading, stays in the footer)
   UI.AddTip(button, "Sync", function()
     local lines = { "Writes your changes into TSM (backed up first), then reloads your UI." }
     local footer = tostring(Core.Sync.FooterLine() or "")

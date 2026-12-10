@@ -94,7 +94,7 @@ local function RememberRefusingBag(bag)
   if bagItemID then RefusingBagItems()[bagItemID] = true end
 end
 
--- Forgets every bag that refused an item (/robotools dev bags reset), so the tidy uses them again
+-- Forgets every bag that refused an item (/rts debug bags reset), so the tidy uses them again
 function M.ForgetRefusingBags()
   refusedBags = {}
   if M.db then M.db.global.refusingBags = nil end

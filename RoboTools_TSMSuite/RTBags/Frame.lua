@@ -118,7 +118,7 @@ function View:Refresh(sort, fit)
   if savedSize then self:SetWindowColumns(M.ColumnsFor(savedSize.width)) end
   local order = M.Arrange(self, scan, sort)
   local blocks = self:Blocks(order)
-  -- Default size (Robot 2026-12-09): about 3:4, taller than wide. The width is picked for Full Inventory's squares
+  -- Default size: about 3:4, taller than wide. The width is picked for Full Inventory's squares
   -- first (the fewest blank filler squares in its last row, in a shape near 3:4), then the height is what is
   -- showing: every section as it is folded or open right now, up to the screen's limit. Nothing is left empty under
   -- the last row. A shape that would scroll loses to a wider one that fits.

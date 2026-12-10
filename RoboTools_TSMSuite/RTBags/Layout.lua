@@ -15,10 +15,10 @@ local BagAndSlot = M.BagAndSlot
 
 -- ============================================================================
 -- Layout: every square sits on one shared column grid, so they're all the same distance apart. Each unit
--- sits in its own light box on its own line(s), in the player's order: a header over its squares. A
--- container (AH / Disenchant / Vendor, or one the player made) has one header for the whole box and its
+-- sits in its own light box on its own line(s), in the boxes' order: a header over its squares. A
+-- container (Suggest, or a top-level TSM group's box) has one header for the whole box and its
 -- sections side by side under it. A folded unit is just its header with a count. A small section (Keys)
--- gets smaller squares. Returns the content height.
+-- gets smaller squares.
 -- ============================================================================
 
 -- A section header: TSM's arrow + the label; click folds / unfolds its unit
@@ -29,7 +29,7 @@ function View:Header(index)
     header:SetHeight(HEADER_HEIGHT - 2)
     header.caret = header:CreateTexture(nil, "ARTWORK") -- (the fold arrow)
     header.caret:SetPoint("LEFT", header, "LEFT", -2, 0)
-    -- (no group type icon on a heading: the Group Picker only, Robot after UAT 1zb r11 N7)
+    -- (no group type icon on a heading: those are the Group Picker's)
     header.text = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "header")
     header.text:SetPoint("LEFT", header, "LEFT", HEADER_INDENT, 0)
     header.text:SetPoint("RIGHT", header, "RIGHT", -2, 0)
@@ -88,13 +88,6 @@ function View:UnitBox(index)
   return box
 end
 
--- What's shown, in order. A block is one header with the squares under it:
--- { label, keys = its squares' keys, area = "top" / "all", unit, small, folded, heading, plain }.
--- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
--- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
--- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
--- Folded, either one is just a header with its item count. openAll = every one drawn open, whatever is folded
--- (how tall the window would be with everything showing: View:Refresh sizes the window with it).
 -- The squares of Full Inventory: every slot, except the grey items while Junk is off (they show nowhere)
 function View:AllKeys()
   local junk = M.sectionByKey.junk
@@ -107,10 +100,16 @@ function View:AllKeys()
   return keys
 end
 
-function View:Blocks(order, openAll)
+-- What's shown, in order. A block is one header with the squares under it:
+-- { label, keys = its squares' keys, area = "top" / "all", unit, small, folded, heading, plain }.
+-- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
+-- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
+-- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
+-- Folded, either one is just a header with its item count.
+function View:Blocks(order)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
-    local folded = not openAll and M.IsCollapsed(unit.key, self.key)
+    local folded = M.IsCollapsed(unit.key, self.key)
     if unit.all then
       blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
         folded = folded }
@@ -125,8 +124,8 @@ function View:Blocks(order, openAll)
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
             folded = true }
         else
-          -- The sections with something to show. A box showing just one, under the box's own name (DNS's box
-          -- with only DNS's own items), is drawn as that one section: one header, not the same name twice.
+          -- The sections with something to show. A box showing just one, under the box's own name (a group's box
+          -- with only that group's own items), is drawn as that one section: one header, not the same name twice.
           local shownSections = {}
           for _, sectionKey in ipairs(unit.parts) do
             if #order[sectionKey] > 0 then shownSections[#shownSections + 1] = M.sectionByKey[sectionKey] end
@@ -138,7 +137,7 @@ function View:Blocks(order, openAll)
           end
           for _, section in ipairs(shownSections) do
             blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
-              small = section.small, plain = asBox, sectionKey = section.key }
+              small = section.small, plain = asBox }
           end
         end
       end
@@ -229,7 +228,7 @@ function View:PlanLayout(blocks)
     end
     placed[blockIndex] = { left = UNIT_PAD + column * CELL, top = y, perRow = perRow, span = span, scale = scale,
       cell = cell }
-    -- (a short last row in All items just leaves the rest of that row open)
+    -- (a short last row in Full Inventory just leaves the rest of that row open)
     local rows = math.ceil(#keys / perRow)
     if block.heading then -- its sections start right under it
       column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0

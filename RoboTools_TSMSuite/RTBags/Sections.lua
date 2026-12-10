@@ -1,4 +1,5 @@
--- RT Bags: the sections, the units the window shows and the folds (RTBags.lua is the module; this is part of it).
+-- RT Bags: the sections, the units the window shows, each group's eye, the built-in rows and the folds (RTBags.lua
+-- is the module; this is part of it, logic only).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
@@ -6,18 +7,18 @@ local TSM = Core.TSM
 
 -- ============================================================================
 -- Sections: the rules an item is matched against, in one written order (M.PRIORITY, the first that matches wins):
--- keys and quest items always win, then your kept groups (Do Not Sell, inferred or set, and the category groups the
--- first-post build makes), equipment, Other (kept items no group claims), junk (grey items), your other groups, then
--- the flags (Vendor beats DE and AH, like RT Mail). Being soulbound gear doesn't put an item in
+-- keys and quest items always win, then your kept groups (Do Not Sell, set by you or worked out), equipment, Other
+-- (kept items no group section claims), junk (grey items), your other groups, then the flags (Vendor beats DE and
+-- AH, like RT Mail) and No Suggestion (in a group, no flag). Being soulbound gear doesn't put an item in
 -- Equipment: it follows its flags like anything else.
--- The flag sections follow the core's rule (Core.Item.Suggestions): a DE flag on something that can't be
--- disenchanted (an enchanting mat) goes to AH, or Vendor when soulbound; on a character without Enchanting,
--- soulbound items flagged for DE go to Vendor. Something you keep (the DNS flag, an equipment set) never shows
--- under a flag, whatever is turned off.
--- An item no section matches is only in All items. Rules: flag = a RoboTools flag ("ah" / "de" / "vendor"),
--- dnsFlag = the DNS flag's items (Core.DoNotSell), path = one TSM group and its subgroups (a group section),
--- grouped, quest, keyItems, sets (equipment set items). small = smaller squares (Keys, so the window stays
--- compact).
+-- The flag sections show what the core's Suggest says (Core.Suggest.For, asked in Items.lua), which applies the
+-- flags' rule: a DE flag on something that can't be disenchanted (an enchanting mat) goes to AH, or Vendor when
+-- soulbound; on a character without Enchanting, soulbound items flagged for DE go to Vendor. Something you keep
+-- never shows under a flag, whatever is turned off.
+-- An item no section matches is only in Full Inventory. A section's rule is one field: flag = a RoboTools flag
+-- ("ah" / "de" / "vendor"), dnsFlag = kept items (Core.FileSystem.IsDNS), junk, path = one TSM group and its
+-- subgroups (a group section), grouped (in any group), quest, keyItems, sets (equipment). small = smaller squares
+-- (Keys, so the window stays compact).
 --
 -- M.SECTIONS are the built-in ones; any of them can be turned off (global.hidden) and put back later.
 -- The group sections aren't saved: there's one for every TSM group whose eye is on (M.IsGroupShown), worked
@@ -35,14 +36,15 @@ for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
--- Whether a group's items are kept (DNS = 1: Do Not Sell on it or above it, or no TSM operation anywhere in it): such a
--- group starts shown, as a box of its own. The category groups the first-post build makes are Do Not Sell.
+-- Whether a group's items are kept (Do Not Sell on it or above it, or no TSM operation anywhere in it): such a
+-- group starts shown, as a box of its own.
 local function GroupIsKept(path)
   return (Core.FileSystem.IsDNSGroup(path)) -- (its first answer only)
 end
--- The built-in section (or box) a group with a job (Core.DNSGroup: the shape, ADR 0022) stands for: its eye and that
--- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box.
--- Suggest's group is its box ("actions"), Full Inventory's is "all" (shown or hidden like the rest).
+-- The built-in section (or box) a group with a job stands for (Core.DNSGroup gives RoboTools' own groups their
+-- jobs): its eye and that section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group
+-- isn't a second box. Suggest's group is its box ("actions"), Full Inventory's is "all" (shown or hidden like the
+-- rest).
 local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys", suggest = "actions", vendor = "vendor",
   de = "de", ah = "ah", other = "dns", junk = "junk", inventory = "all" }
 local SUGGEST_PART_KEYS = { "vendor", "de", "ah" } -- (Suggest's group shows and hides these)
@@ -70,8 +72,8 @@ local DEFAULT_LABELS = {}
 for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
 
 -- What the Suggest box shows, in order: the three flag sections, then No Suggestion (grouped, no flag: nothing to act
--- on, but it's the same "what's left to deal with" question; Robot 2026-12-03). Junk (grey items) has a box of its
--- own: it's a Blizzard attribute, not something to act on (Robot 2026-12-07)
+-- on, but it's the same "what's left to deal with" question). Junk (grey items) has a box of its own: it's a
+-- Blizzard attribute, not something to act on.
 local SUGGEST_SECTIONS = { "vendor", "de", "ah", "other" }
 
 -- Every section that's on (the built-in ones that aren't turned off, then the group sections), by key, and in
@@ -97,7 +99,7 @@ local function Hidden()
 end
 
 -- What a group's eye is saved under: its path without the order numbers, lowercase, so numbering a group in TSM
--- (ADR 0020) never loses its eye and never changes its box's key
+-- never loses its eye and never changes its box's key
 local function ShownKey(path)
   return Core.Order.PlainPath(path):lower()
 end
@@ -111,8 +113,8 @@ local function Shown()
 end
 
 -- A group that turns up after the bags' first look (made in TSM or in the Group Picker) comes in shown: ticked, its
--- eye on, a box in the bags (Robot after UAT 1zb r8 N17). The groups seen are saved ({ [ShownKey] = true }); nothing
--- saved yet is the first look with this build, which only notes them, so the groups a player has keep their eyes.
+-- eye on, a box in the bags. The groups seen are saved ({ [ShownKey] = true }); nothing saved yet is the first look
+-- with this build, which only notes them, so the groups a player has keep their eyes.
 local function NoteNewGroups(paths)
   local saved = Saved()
   if not saved then return end
@@ -204,16 +206,16 @@ local function RebuildSections()
 end
 
 -- ============================================================================
--- Units: what's shown, top to bottom, in one order everywhere (ADR 0020, Robot 2026-12-08; BoxOrder.lua): every
+-- Units: what's shown, top to bottom, in one order everywhere (BoxOrder.lua works it out): every
 -- top-level TSM group's box in TSM's numbered order (Equipment, Quest and Keys included), and the boxes that are no
 -- group (Suggest: the Vendor / Disenchant / AH flag sections and No Suggestion in one box, a view; Other: kept items
 -- no group claims; Junk; Full Inventory) each right after the box the player put it under. The default is Equipment,
 -- Suggest, Other, Quest, the player's groups, Junk, Full Inventory, Keys. A top-level group's box holds its sections
 -- side by side under one header that folds them all.
--- Equipment, Quest and Keys are TSM groups once the first-post build made them; a group the player dragged inside
--- another top-level group is a part of that group's box instead.
+-- Equipment, Quest and Keys are TSM groups once Sync has made them; one the player dragged inside another top-level
+-- group is a part of that group's box instead.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
--- with a header of its own }; All items is { key, label, all = true }.
+-- with a header of its own }; Full Inventory is { key, label, all = true }.
 -- ============================================================================
 
 -- (its key stays "all" in saved settings, whatever it's called on screen)
@@ -332,15 +334,15 @@ function M:OnSettingsLoaded()
   M.Rebuild()
 end
 
+-- The groups' paths or jobs moved (a waiting move, a change in TSM): what shows them besides the bags catches up
+-- (Options.lua sets this: the RT Bags page's tree follows the waiting order)
+function M.GroupsMoved() end
+
 -- TSM's groups may have changed (one made, renamed, moved or deleted in TSM): reads them again and, when they
 -- did, works the sections out again. Called when the bags open or sort, never at login (TSM is still loading
 -- its groups then). Returns whether anything changed. Each group's job counts too: a waiting rename or move tells
 -- the bags before the job (a folder attribute) has moved to the new name, and the bags must redraw once it has, or a
--- dragged Keys keeps its old place until the reload (UAT 1zb r7 N11).
--- The groups' paths or jobs moved (a waiting move, a change in TSM): what shows them besides the bags catches up
--- (Options.lua sets this: the RT Bags page's tree follows the waiting order, UAT 1zb r8 step 8d)
-function M.GroupsMoved() end
-
+-- dragged Keys keeps its old place until the reload.
 function M.GroupsChanged()
   local paths, folders = {}, {}
   for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- (every folder: TSM groups and RT folders)
@@ -382,7 +384,7 @@ local function SaveGroupShown(path, on)
     return
   end
   if roleKey then
-    Hidden()[roleKey] = (not on) or nil -- (Full Inventory too: hideable like the rest, Robot after UAT 1zb r8)
+    Hidden()[roleKey] = (not on) or nil -- (Full Inventory too: it can be hidden like the rest)
     return
   end
   if on == GroupIsKept(path) then
@@ -441,13 +443,13 @@ M.GROUP_TOGGLE = {
 }
 
 -- ============================================================================
--- The parts of the window that aren't plain TSM groups, each a row with a checkbox and a name of its own on the RT Bags
--- page (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one place. Equipment,
--- Quest and Keys are also TSM groups once the first-post build made them; their eye in the Group Picker and their
--- checkbox here are one setting.
+-- The built-in rows: the parts of the window that aren't plain TSM groups, each with a switch, a name and a hover
+-- tip. The RT Bags page's tree and the Group Picker show them as views (M.VIEW_ROWS, BoxOrder.lua) or, once Sync has
+-- made the TSM group for one, as that group's row: its eye and the row's switch are one setting. M.SECTION_LIST is
+-- the same rows as one flat list, offered through the core; no window reads that offer today.
 -- ============================================================================
 
--- The rows, top to bottom: a section's key. The list mirrors the units (Robot 2026-12-07): Equipment, Suggest with
+-- The rows, top to bottom: a section's key. The list mirrors the units: Equipment, Suggest with
 -- Vendor, Disenchant and AH inside it, Other, Quest, Junk and Keys. A parent row turns its children on or
 -- off too. "suggest" is only a parent: it has no section of its own.
 local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
@@ -461,7 +463,7 @@ local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick th
 -- also filled by the character's equipment sets
 local LIST_FLAG_OF_ROW = { gear = "equipment" }
 -- A row's own name where it isn't its section's (the Equipment row says where its items come from in its note)
-local ROW_LABELS = { suggest = "Suggest" } -- (Junk is "Junk" everywhere: Robot, option A, 2026-12-08)
+local ROW_LABELS = { suggest = "Suggest" }
 
 -- Whether a row is shown in the bags (Suggest: when any of its parts is)
 function M.IsRowShown(key)
@@ -565,7 +567,7 @@ end
 function M.IsCollapsed(unitKey, viewKey)
   local saved = CollapsedTable(viewKey)[unitKey]
   if saved ~= nil then return saved == true end
-  -- (a new install: everything folded but Suggest, which is the one you act on; Robot, UAT 1zb r3)
+  -- (a new install: everything folded but Suggest, which is the one you act on)
   return M.db.global.foldNew == true and unitKey ~= SUGGEST.key
 end
 
@@ -575,7 +577,7 @@ function M.ToggleCollapsed(unitKey, viewKey)
   CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey)
 end
 
--- Whether an item is on show in an open section above (so All items dims it)
+-- Whether an item is on show in an open section above (so Full Inventory dims it)
 function M.ShownAbove(item, viewKey)
   local unit = item and item.section and unitOfSection[item.section]
   return unit ~= nil and not M.IsCollapsed(unit.key, viewKey)

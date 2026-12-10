@@ -119,7 +119,7 @@ local function FromAllBags()
   return stack:find("OpenAllBags", 1, true) or stack:find("CloseAllBags", 1, true)
 end
 
--- Runs fn(button) on every shown button for a bag slot (it can have one in the sections and one in All items,
+-- Runs fn(button) on every shown button for a bag slot (it can have one in the sections and one in Full Inventory,
 -- in either window)
 local function EachButton(bag, slot, fn)
   for _, view in pairs(M.views) do

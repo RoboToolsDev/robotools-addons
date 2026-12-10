@@ -23,10 +23,10 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
   "your bags. You can turn it back on in the AddOns list.", function(_, name) TurnOffAndReload(name) end,
   { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
--- The same question at login and in the first-run setup (Robot 2026-12-07: warn, and offer to turn it off)
+-- The same question at login and in the first-run setup: it warns, and offers to turn the other one off
 local ASK_TITLE = "Another bag add-on is on."
 local function AskText(name)
-  -- (the add-on's name in yellow: Robot, UAT 1zb r2 N1)
+  -- (the add-on's name in yellow)
   return ("%s%s|r is on. You can't use RT Bags with it, so we suggest turning it off.\n\nTurn it off for all your " ..
     "characters and reload? You can turn it back on in the AddOns list."):format(Options.Code("key"), name)
 end
@@ -54,7 +54,7 @@ function M.AskAboutOtherBagAddon(name)
   return true
 end
 
--- First-run setup (Robot after UAT 1zb r8: one screen, one reload): no question of its own. The Preferred step carries
+-- First-run setup (one screen, one reload): no question of its own. The Preferred step carries
 -- the bag choice (RT Bags and RT Group Picker ticked or not) and says in one line that the other bag add-on goes off in
 -- its reload, whichever button; RT Bags unticked keeps it.
 local function OtherAddonToTurnOff()
