@@ -423,70 +423,61 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
   return dropdown, function() dropdown:Refresh() end
 end
 
--- The profile section, laid out like the Ace3 profile panel most addons use: one column,
--- a short description above each control. Reset / New / Set active / Copy From / Delete,
--- with confirm popups, all driven by M.db (the Suite's: profiles are shared by every module).
--- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
----@param anchor RoboTools.Anchor
----@param intro string|nil
----@return RoboTools.Anchor
-function Page:ProfileSection(anchor, intro)
-  local page, M, panel = self, self.M, self.panel
-  local db = function() return M.db end
-  local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
-  local texts = self.opts.profileText or {}
-  local function Done()
-    page:Reload()
-    page.onChange()
-  end
+-- ============================================================================
+-- The profile section (Page:ProfileSection) and its parts. The profiles are M.db's: the Suite's, shared by every
+-- module.
+-- ============================================================================
 
+local PROFILE_CONTROLS_WIDTH = 400 -- the name box and the three dropdowns
+
+-- After a profile was switched, copied, reset or deleted: the page shows it, and the module catches up
+local function ProfileChanged(page)
+  page:Reload()
+  page.onChange()
+end
+
+-- The three questions the section asks before it copies, resets or deletes; `prefix` names them
+-- (<prefix>_COPY_PROFILE ...), opts.profileText may reword the first two
+local function AddProfileConfirms(page, prefix)
+  local M = page.M
+  local texts = page.opts.profileText or {}
   UI.Confirm(prefix .. "_COPY_PROFILE",
     texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
     function(_, source)
-      local target = db():GetProfileName()
-      db():CopyProfile(source)
+      local target = M.db:GetProfileName()
+      M.db:CopyProfile(source)
       M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
-      Done()
+      ProfileChanged(page)
     end, { module = M, context = "copying a profile" })
   UI.Confirm(prefix .. "_RESET_PROFILE", texts.reset or "Reset profile \"%s\" to the defaults?",
     function(_, name)
-      db():ResetProfile(name)
+      M.db:ResetProfile(name)
       M:Print(("Reset profile \"%s\" to the defaults."):format(name))
-      Done()
+      ProfileChanged(page)
     end, { accept = OKAY or "Okay", module = M, context = "resetting a profile" })
   UI.Confirm(prefix .. "_DELETE_PROFILE",
     "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
     function(_, name)
-      if db():DeleteProfile(name) then
-        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. db():GetProfileName() .. "\".")
+      if M.db:DeleteProfile(name) then
+        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. M.db:GetProfileName() .. "\".")
       end
-      Done()
+      ProfileChanged(page)
     end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
+end
 
-  local profileHeader = self:Header(anchor, "Profile")
-  local CONTROLS_WIDTH = 400 -- the name box and the three dropdowns
+-- A gold label under `above`, `gap` below it (a negative number)
+local function ProfileLabel(page, above, text, gap)
+  local label = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
+  label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap)
+  label:SetText(text)
+  return label
+end
 
-  -- A gold label under `above`, `gap` below it (a negative number, default -8)
-  local function Label(above, text, gap)
-    local label = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
-    label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap or -8)
-    label:SetText(text)
-    return label
-  end
-
-  -- The current profile (hover: how profiles work), then New, Set active, Copy From, Delete, and Reset Profile last
-  -- (UAT 1t). Help lives in tooltips.
-  local currentText = self:Text(profileHeader, "", nil, -10)
-  self:TipOver(currentText, "Profiles", function()
-    return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
-      format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
-  end)
-  page.profileText = currentText
-
-  -- New, or pick an existing profile
-  local newLabel = Label(currentText, "New", -12)
-  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
-  local newBox = UI.TextBox(panel, CONTROLS_WIDTH, nil, M)
+-- The box under the "New" label: Enter makes a profile of that name and switches to it (or switches to the one
+-- that has the name already); Esc empties the box
+local function AddNewProfileBox(page, newLabel)
+  local M = page.M
+  local newBox = UI.TextBox(page.panel, PROFILE_CONTROLS_WIDTH, nil, M)
   UI.SetDevName(newBox, "New profile")
   newBox:SetPoint("TOPLEFT", newLabel, "BOTTOMLEFT", 0, -4)
   newBox:SetScript("OnEnterPressed", function(self)
@@ -495,38 +486,66 @@ function Page:ProfileSection(anchor, intro)
     self:ClearFocus()
     if name == "" then return end
     Safe(page, "switching profiles", function()
-      if db():HasProfile(name) then
+      if M.db:HasProfile(name) then
         M:Print("Switched to existing profile \"" .. name .. "\".")
       else
         M:Print("Created profile \"" .. name .. "\". " .. Core.RealmFaction() .. " now uses it.")
       end
-      db():UseProfile(name)
-      Done()
+      M.db:UseProfile(name)
+      ProfileChanged(page)
     end)
   end)
   newBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
   page.newProfileBox = newBox
+end
 
-  local activeLabel = Label(newLabel, "Set active profile", -30)
-  local activeDropdown, refreshActive = Options.Dropdown(panel, CONTROLS_WIDTH, "",
-    function() return db():ListProfiles() end,
-    function(name) return name == db():GetProfileName() end,
-    function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
+-- The profile section, laid out like the Ace3 profile panel most addons use: one column, a short label above each
+-- control, help in tooltips. Top to bottom: the current profile (hover: how profiles work), New, Set active,
+-- Copy From, Delete, and Reset Profile last. Copy, Delete and Reset ask first.
+-- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
+---@param anchor RoboTools.Anchor
+---@param intro string|nil
+---@return RoboTools.Anchor
+function Page:ProfileSection(anchor, intro)
+  local page, M, panel = self, self.M, self.panel
+  local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
+  AddProfileConfirms(page, prefix)
+
+  local profileHeader = self:Header(anchor, "Profile")
+  local currentText = self:Text(profileHeader, "", nil, -10)
+  self:TipOver(currentText, "Profiles", function()
+    return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
+      format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
+  end)
+  page.profileText = currentText
+
+  local newLabel = ProfileLabel(page, currentText, "New", -12)
+  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
+  AddNewProfileBox(page, newLabel)
+
+  local activeLabel = ProfileLabel(page, newLabel, "Set active profile", -30)
+  local activeDropdown, refreshActive = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
+    function() return M.db:ListProfiles() end,
+    function(name) return name == M.db:GetProfileName() end,
+    function(name)
+      Safe(page, "switching profiles", function()
+        M.db:UseProfile(name)
+        ProfileChanged(page)
+      end)
+    end)
   activeDropdown:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", 0, -4)
 
-  -- Copy From
-  local copyLabel = Label(activeLabel, "Copy From", -40)
+  local copyLabel = ProfileLabel(page, activeLabel, "Copy From", -40)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDropdown, refreshCopy = Options.Dropdown(panel, CONTROLS_WIDTH, "",
-    function() return db():OtherProfiles() end, nil,
-    function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
+  local copyDropdown, refreshCopy = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
+    function() return M.db:OtherProfiles() end, nil,
+    function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, M.db:GetProfileName(), name) end)
   copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", 0, -4)
 
-  -- Delete a Profile
-  local deleteLabel = Label(copyLabel, "Delete a Profile", -40)
+  local deleteLabel = ProfileLabel(page, copyLabel, "Delete a Profile", -40)
   page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local deleteDropdown, refreshDelete = Options.Dropdown(panel, CONTROLS_WIDTH, "",
-    function() return db():OtherProfiles() end, nil,
+  local deleteDropdown, refreshDelete = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
+    function() return M.db:OtherProfiles() end, nil,
     function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -4)
 
@@ -534,7 +553,7 @@ function Page:ProfileSection(anchor, intro)
   local resetButton = Options.SmallButton(panel, "Reset Profile", 200)
   resetButton:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -42)
   resetButton:SetScript("OnClick", function()
-    local name = db():GetProfileName()
+    local name = M.db:GetProfileName()
     UI.ShowConfirm(prefix .. "_RESET_PROFILE", name, nil, name)
   end)
   Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
@@ -544,13 +563,12 @@ function Page:ProfileSection(anchor, intro)
   local function SetLabelEnabled(label, enabled)
     label:SetTextColor(Options.RGB(enabled and "key" or "dim"))
   end
-
   self:Loader(function()
-    currentText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), db():GetProfileName()))
+    currentText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), M.db:GetProfileName()))
     refreshActive()
     refreshCopy()
     refreshDelete()
-    local hasOthers = #db():OtherProfiles() > 0
+    local hasOthers = #M.db:OtherProfiles() > 0
     SetLabelEnabled(copyLabel, hasOthers)
     SetLabelEnabled(deleteLabel, hasOthers)
   end)

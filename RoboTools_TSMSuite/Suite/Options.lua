@@ -12,7 +12,7 @@ local TITLE = Core.Config.TITLE
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 
 -- ============================================================================
--- Options: the Suite's page (parent of every module's page)
+-- What the pages share with the modules
 -- ============================================================================
 
 -- Sections other modules put on the Suite's page (RT Setup's Preferred settings, Share, Backups).
@@ -70,27 +70,14 @@ Options.EnableRow = function(page)
   page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
 
-local function CreateSuitePage()
-  -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
-  -- shows which copy this is; otherwise the usual name
-  local tocTitle = Core.Meta("Title")
-  local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
-  local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
-  S.page = page
-  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
-    nil, -8)
+-- ============================================================================
+-- The Suite's page (parent of every module's page), section by section. Each part adds its section under
+-- `anchor` and returns the anchor for what comes next.
+-- ============================================================================
 
-  -- The page, top to bottom, is the order a new player goes in (Robot, UAT 1t): the Preferred TSM Settings, then the
-  -- setup steps (Banker and Disenchanter), then Look, then the rest of your TSM setup (profile, share and backups),
-  -- then the modules on and off, then Help.
-  anchor = page:Group(anchor, "Your TSM setup")
-  anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
-  anchor = AddModuleSections(page, "start", anchor)
-  anchor = page:EndGroup(anchor)
-
-  -- Getting started: one row per module setup step (modules that are on), Done / To do; then Look (shared by every
-  -- module)
-  anchor = page:Group(anchor, TITLE)
+-- Getting started: one row per module setup step (modules that are on), a button and Done / To do; a step still
+-- to do glows. page.setupRows = the rows.
+local function AddGettingStarted(page, anchor)
   anchor = page:Header(anchor, "Getting started")
   local stepRows = {}
   for _, step in ipairs(S.setupSteps) do
@@ -111,28 +98,26 @@ local function CreateSuitePage()
       local step = stepRow.step
       local done = Core.SafeCall(step.module, "checking a setup step", step.isDone)
       stepRow.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
-      Options.Glow(stepRow.button, not done) -- (a step still to do glows)
+      Options.Glow(stepRow.button, not done)
     end
   end)
+  return anchor
+end
 
-  -- Shared by every module
+-- Look: the settings every module's windows share
+local function AddLook(page, anchor)
   anchor = page:Header(anchor, "Look (all modules)")
   anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "How see-through your bags, the mailbox and crafting windows are.", "global.opacity")
-  anchor = page:CheckRow(anchor, "Hide minimap button",
+  return page:CheckRow(anchor, "Hide minimap button",
     function() return S.db.global.minimap.hide end,
     S.SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
+end
 
-  anchor = page:EndGroup(anchor)
-
-  -- The rest of your TSM setup (everything here changes TSM itself): the TSM profile, share and backups (RT Setup)
-  anchor = page:Group(anchor, "Your TSM profile and backups")
-  anchor = AddModuleSections(page, "main", anchor)
-  anchor = page:EndGroup(anchor)
-
-  -- Modules: on/off (a change shows the Reload UI button); what each does is in its tooltip
+-- Modules: each one on or off (a change shows the Reload UI button); what each does is in its tooltip
+local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
@@ -151,7 +136,11 @@ local function CreateSuitePage()
         end, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
+  return anchor
+end
 
+-- Help: the commands, where to report a bug, the error log and how many errors it holds
+local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it at " ..
     Core.Config.BUG_URL .. " with the error log below.")
@@ -169,6 +158,38 @@ local function CreateSuitePage()
     end
     errorsText:SetText(text)
   end)
+end
+
+-- The page, top to bottom, is the order a new player goes in: the Preferred TSM Settings, then the setup steps
+-- (Banker and Disenchanter), then Look, then the rest of your TSM setup (profile, share and backups), then the
+-- modules on and off, then Help.
+local function CreateSuitePage()
+  -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
+  -- shows which copy this is; otherwise the usual name
+  local tocTitle = Core.Meta("Title")
+  local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
+  local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
+  S.page = page
+  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
+    nil, -8)
+
+  anchor = page:Group(anchor, "Your TSM setup")
+  anchor = page:Header(anchor, "RoboTools Preferred TSM Settings")
+  anchor = AddModuleSections(page, "start", anchor)
+  anchor = page:EndGroup(anchor)
+
+  anchor = page:Group(anchor, TITLE)
+  anchor = AddGettingStarted(page, anchor)
+  anchor = AddLook(page, anchor)
+  anchor = page:EndGroup(anchor)
+
+  -- (everything in this group changes TSM itself: the TSM profile, share and backups, from RT Setup)
+  anchor = page:Group(anchor, "Your TSM profile and backups")
+  anchor = AddModuleSections(page, "main", anchor)
+  anchor = page:EndGroup(anchor)
+
+  anchor = AddModuleChecks(page, anchor)
+  AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()

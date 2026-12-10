@@ -141,36 +141,31 @@ local function CheckRow(gateFrame, index)
   return row
 end
 
--- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
--- Returns whether it did.
-local function ShowGate(page)
-  local step = CurrentStep()
-  if not step or step.page == page then
-    if page.gateFrame then page.gateFrame:Hide() end
-    page.scroll:Show()
-    return false
-  end
-  local gateFrame = GateFrame(page)
-  gateFrame.step = step
-  -- (the title is the one yellow thing on a step, Robot after UAT 1zb r11 N5: the buttons stay plain)
-  gateFrame.title:SetText(step.title or "")
-  gateFrame.title:SetTextColor(Options.RGB("key"))
-  gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
+local function LabelWidth(button)
+  return tonumber(button.GetTextWidth and button:GetTextWidth()) or 0
+end
+
+local function TextHeight(fontString)
+  return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0
+end
+
+-- The step's two answers (or its one): their labels, and both buttons the same size, as wide as the longer label
+-- needs. With one button there is nothing to pick between, so the "pick one" line goes too.
+local function ShowAnswers(gateFrame, step, hasNo)
   gateFrame.yes:SetText(step.yes or YES or "Yes")
-  local hasNo = step.no ~= false
   gateFrame.no:SetText(hasNo and (step.no or NO or "No") or "")
   gateFrame.no:SetShown(hasNo)
-  gateFrame.pickOne:SetShown(hasNo) -- (one button: nothing to pick between)
-  -- Both buttons the same size, as wide as the longer label needs, centered side by side (or one, centered)
-  local function LabelWidth(button)
-    return tonumber(button.GetTextWidth and button:GetTextWidth()) or 0
-  end
+  gateFrame.pickOne:SetShown(hasNo)
   local width = math.max(GATE_BUTTON_MIN_WIDTH, LabelWidth(gateFrame.yes) + GATE_LABEL_ROOM,
     hasNo and (LabelWidth(gateFrame.no) + GATE_LABEL_ROOM) or 0)
   gateFrame.yes:SetWidth(width)
   gateFrame.no:SetWidth(width)
-  -- The step's checkboxes (if it has some) sit between its text and the buttons, one column (Robot after UAT 1zb r9:
-  -- no indent), under their heading when the step has one (the Preferred step: another bag add-on goes off)
+end
+
+-- The step's checkboxes (if it has some) sit between its text and the buttons, in one column with no indent, under
+-- their heading when the step has one. Returns the last thing placed (what the buttons go under) and the height the
+-- heading and the rows take.
+local function ShowChecks(gateFrame, step)
   local entries = step.checks and Core.SafeCall(step.module, "showing a setup step's choices", step.checks) or {}
   local checksTitle = #entries > 0 and step.checksTitle
     and Core.SafeCall(step.module, "showing a setup step's choices", step.checksTitle) or nil
@@ -201,6 +196,11 @@ local function ShowGate(page)
     checksHeight = checksHeight + GATE_CHECK_ROW + gap
   end
   for index = #entries + 1, #gateFrame.checkRows do gateFrame.checkRows[index]:Hide() end
+  return above, checksHeight
+end
+
+-- The "pick one" line under `above` and the two buttons side by side under it, or the one button centered
+local function PlaceAnswers(gateFrame, above, hasNo)
   gateFrame.pickOne:ClearAllPoints()
   gateFrame.pickOne:SetPoint("TOP", above, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   local below = hasNo and gateFrame.pickOne or above
@@ -212,13 +212,16 @@ local function ShowGate(page)
   else
     gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   end
-  -- The line under the buttons (the Preferred step: your setup is backed up first)
+end
+
+-- The line under the buttons, when the step has one (the Preferred step: your setup is backed up first), centered
+-- under the pair (the middle of the gap right of Yes) or under Yes alone. Returns whether the step has one.
+local function ShowFooter(gateFrame, step, hasNo)
   local footer = step.footer and Core.SafeCall(step.module, "showing a setup step", step.footer) or nil
   if footer == "" then footer = nil end
   gateFrame.footer:ClearAllPoints()
   if footer then
     gateFrame.footer:SetText(footer)
-    -- (centered under the pair: the middle of the gap right of Yes, or under Yes alone)
     if hasNo then
       gateFrame.footer:SetPoint("TOP", gateFrame.yes, "BOTTOMRIGHT", GATE_BUTTON_GAP / 2, -GATE_FOOTER_GAP)
     else
@@ -226,10 +229,31 @@ local function ShowGate(page)
     end
   end
   gateFrame.footer:SetShown(footer ~= nil)
-  -- The block is as tall as what's in it: title, text, the "pick one" line (when shown), the buttons
-  local function TextHeight(fontString)
-    return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0
+  return footer ~= nil
+end
+
+-- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
+-- Returns whether it did.
+local function ShowGate(page)
+  local step = CurrentStep()
+  if not step or step.page == page then
+    if page.gateFrame then page.gateFrame:Hide() end
+    page.scroll:Show()
+    return false
   end
+  local gateFrame = GateFrame(page)
+  gateFrame.step = step
+  -- (the title is the one gold thing on a step: the buttons stay plain, so neither answer is pushed on the player)
+  gateFrame.title:SetText(step.title or "")
+  gateFrame.title:SetTextColor(Options.RGB("key"))
+  gateFrame.text:SetText((step.text and Core.SafeCall(step.module, "showing a setup step", step.text)) or "")
+  local hasNo = step.no ~= false
+  ShowAnswers(gateFrame, step, hasNo)
+  local above, checksHeight = ShowChecks(gateFrame, step)
+  PlaceAnswers(gateFrame, above, hasNo)
+  local hasFooter = ShowFooter(gateFrame, step, hasNo)
+  -- The block is as tall as what's in it: title, text, the checkboxes, the "pick one" line (when shown), the
+  -- buttons, the footer
   local height = TextHeight(gateFrame.title) + GATE_TITLE_GAP + TextHeight(gateFrame.text) + checksHeight
     + GATE_BUTTON_HEIGHT
   if hasNo then
@@ -237,7 +261,7 @@ local function ShowGate(page)
   else
     height = height + GATE_PICK_ONE_GAP -- (one button sits this far under the text)
   end
-  if footer then height = height + GATE_FOOTER_GAP + TextHeight(gateFrame.footer) end
+  if hasFooter then height = height + GATE_FOOTER_GAP + TextHeight(gateFrame.footer) end
   gateFrame.block:SetHeight(math.max(1, height))
   page.scroll:Hide()
   gateFrame:Show()
