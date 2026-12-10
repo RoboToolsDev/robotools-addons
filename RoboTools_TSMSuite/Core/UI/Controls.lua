@@ -4,7 +4,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
-local UI, Tooltip = Core.UI, Core.Tooltip
+local UI = Core.UI
 local SIZE = Theme.SIZE
 local DEV_TEXT_MAX = 60 -- how much of a box's typed text the dev tooltip shows
 
@@ -317,9 +317,9 @@ function UI.ScrollList(parent, width, module)
   bar:Hide()
   scroll.ScrollBar = bar
 
-  -- The thumb is dragged by our own math, not the game's Slider drag (which moved the list backwards, bundle
-  -- 1f steps 16 and 19): the slider keeps the value (wheel, FitScrollBar, OnValueChanged), and this frame, laid
-  -- over it, takes the mouse. Dragging down always means later rows.
+  -- The thumb is dragged by our own math, not the game's Slider drag (which moved the list backwards in the game):
+  -- the slider keeps the value (wheel, FitScrollBar, OnValueChanged), and this frame, laid over it, takes the mouse
+  -- (the slider itself takes none). Dragging down always means later rows.
   bar:EnableMouse(false)
   local grab = CreateFrame("Frame", nil, bar)
   grab:SetAllPoints(bar)
@@ -327,8 +327,6 @@ function UI.ScrollList(parent, width, module)
   grab:EnableMouse(true)
   grab:SetScript("OnEnter", function() Paint(true) end)
   grab:SetScript("OnLeave", function() if not grab.dragging then Paint(false) end end)
-  bar:SetScript("OnEnter", function() Paint(true) end) -- (kept for a bar nothing covers)
-  bar:SetScript("OnLeave", function() Paint(false) end)
   grab:SetScript("OnMouseDown", function(_, mouseButton)
     if mouseButton == "LeftButton" then UI.StartScrollDrag(grab, bar) end
   end)

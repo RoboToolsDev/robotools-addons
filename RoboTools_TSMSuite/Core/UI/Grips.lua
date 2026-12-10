@@ -16,8 +16,7 @@ local SIZE = Theme.SIZE
 --     widthStep, widthBase = width snaps to widthBase + a whole number of widthStep (the bags' item columns),
 --     apply = fn(width, height): sizes the window and lays it out again (default: win:SetSize),
 --     save = fn(width, height) when a drag ends, reset = fn() on a right-click,
---     canResize = fn() -> false while it can't (combat), tip = the tooltip's first line ("Drag to resize"),
---     fromCenter = true: the window's center stays put and it grows on every side (no window uses it now) }
+--     canResize = fn() -> false while it can't (combat), tip = the tooltip's first line ("Drag to resize") }
 --   UI.ForwardGrip(win, getTarget, opts): a grip on a panel docked to a TSM window that resizes the TSM window
 --     instead, by handing the drag to that window's own corner (so TSM sizes and saves it its usual way).
 -- Sizes are saved by the window's own module; UI.SavedSizes() is the table the core's own windows use, and
@@ -45,7 +44,7 @@ local function NewGrip(win, tipLines, module)
     local width, height = tonumber(win:GetWidth()) or 0, tonumber(win:GetHeight()) or 0
     return {
       { "Resizes", UI.FrameName(win) or "an unnamed window" },
-      { "Window size", ("%dx%d"):format(width + 0.5, height + 0.5) },
+      { "Window size", UI.SizeText(width, height) },
     }
   end, "Resize grip")
   grip.icon = grip:CreateTexture(nil, "OVERLAY")
@@ -75,7 +74,8 @@ local function PinTopLeft(win)
   win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
 end
 
--- Pins win by its center where it is now, so a new size grows it evenly on every side (it stays centered)
+-- Pins win by its center where it is now, so a new size grows it evenly on every side (it stays centered) until its
+-- grip is dragged, which pins the top-left corner again
 ---@param win Frame
 function UI.PinCenter(win)
   local centerX, centerY = win:GetCenter()
@@ -122,21 +122,11 @@ function UI.ResizeGrip(win, opts)
     end
     local cursorX, cursorY = CursorIn(win)
     local toWin = UIParent:GetEffectiveScale() / win:GetEffectiveScale()
-    local screenRight = UIParent:GetRight() * toWin
-    local width, height, maxWidth
-    if opts.fromCenter then
-      -- (the center stays put and both sides move, so the cursor's move counts twice; it stops at the nearer edge)
-      local centerX, centerY = win:GetCenter()
-      maxWidth = 2 * math.min(centerX, screenRight - centerX)
-      width = math.min(start.width + 2 * (cursorX - start.cursorX), maxWidth)
-      height = math.min(start.height - 2 * (cursorY - start.cursorY),
-        2 * math.min(centerY, UIParent:GetTop() * toWin - centerY))
-    else
-      local left, top = win:GetLeft() or 0, win:GetTop() or 0
-      maxWidth = screenRight - left -- (the window's top-left stays put: it can grow to the screen's edges)
-      width = math.min(start.width + cursorX - start.cursorX, maxWidth)
-      height = math.min(start.height - (cursorY - start.cursorY), top)
-    end
+    -- (the window's top-left stays put: it can grow to the screen's right and bottom edges)
+    local left, top = win:GetLeft() or 0, win:GetTop() or 0
+    local maxWidth = UIParent:GetRight() * toWin - left
+    local width = math.min(start.width + cursorX - start.cursorX, maxWidth)
+    local height = math.min(start.height - (cursorY - start.cursorY), top)
     width = SnapWidth(math.max(width, minWidth), opts, minWidth, maxWidth)
     height = math.max(height, minHeight)
     if width == lastWidth and height == lastHeight then return end
@@ -158,7 +148,7 @@ function UI.ResizeGrip(win, opts)
     if button ~= "LeftButton" then return end
     if opts.canResize and not opts.canResize() then return end
     Tooltip.Hide()
-    if opts.fromCenter then UI.PinCenter(win) else PinTopLeft(win) end
+    PinTopLeft(win)
     local cursorX, cursorY = CursorIn(win)
     start = { cursorX = cursorX, cursorY = cursorY, width = win:GetWidth(), height = win:GetHeight() }
     lastWidth, lastHeight = nil, nil

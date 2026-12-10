@@ -433,7 +433,7 @@ function UI.AddGroupTreeRows(tree, opts, headerHeight)
       role = "dim"
     elseif isFile then
       role = opts.isPickedFile and opts.isPickedFile(node) and "header" or "text"
-    elseif TSM.GroupContains(node, tree.current) then
+    elseif TSM.IsUnder(tree.current, node.path) then
       role = "header"
     end
     Theme.Text(row.text, role)

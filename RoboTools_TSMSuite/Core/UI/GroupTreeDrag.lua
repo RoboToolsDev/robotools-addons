@@ -83,8 +83,7 @@ function UI.AddGroupTreeDrag(tree, opts)
     if node.isFile then return opts.onMoveFile ~= nil and target ~= node.path end
     if not opts.onMoveGroup then return false end -- (a tree that only places groups beside each other)
     local from = node.path
-    if target == from or target:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then return false end
-    if target == TSM.ParentGroup(from) then return false end
+    if TSM.IsUnder(target, from) or target == TSM.ParentGroup(from) then return false end
     if not opts.canMoveGroup then return true end
     return Core.SafeCall(module, "checking where a group can go", opts.canMoveGroup, from, target) and true or false
   end
@@ -136,10 +135,10 @@ function UI.AddGroupTreeDrag(tree, opts)
     if along < PLACE_EDGE then
       below = false
     elseif along > 1 - PLACE_EDGE then
+      -- (the next row is one of its subgroups: an item of its own has the group's own path, and doesn't count)
       local nextRow = tree.rows[index + 1]
       local nextPath = nextRow and nextRow.node and nextRow.node.path
-      local inside = target .. TSM.GROUP_SEPARATOR
-      if type(nextPath) == "string" and nextPath:sub(1, #inside) == inside then return nil end
+      if nextPath ~= target and TSM.IsUnder(nextPath, target) then return nil end
       below = true
     else
       return nil
