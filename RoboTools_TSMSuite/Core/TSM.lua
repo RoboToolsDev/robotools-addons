@@ -516,14 +516,6 @@ function TSM.ItemName(itemString)
   return ok and name or nil
 end
 
--- TSM's hand-built link: fine in UI, but chat drops it (use Core.Item.ChatLink for chat)
----@param itemString string
----@return string|nil
-function TSM.ItemLink(itemString)
-  local ok, link = Call("GetItemLink", itemString)
-  return ok and link or nil
-end
-
 -- Whether one of TSM's windows is open
 ---@param tsmWindow string TSM's name for it ("MAILING", "CRAFTING")
 ---@return boolean

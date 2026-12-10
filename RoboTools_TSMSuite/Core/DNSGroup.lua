@@ -33,9 +33,8 @@ DNSGroup.SHAPE = {
 }
 local BLANK_NAMES = { suggest = "Suggest", vendor = "Vendor", de = "Disenchant", ah = "AH", other = "Other",
   junk = "Junk", inventory = "Full Inventory" }
-local CLASS_PREFIX = "class:"
 -- (the game's item classes: Quest and Key have groups of their own)
-local CLASS_QUEST, CLASS_KEY, CLASS_MISC = 12, 13, 15
+local CLASS_QUEST, CLASS_KEY = 12, 13
 
 -- What's been offered and built: { profiles = { [TSM profile] = "waiting" (queued, not written yet) or "built" },
 -- declined = { [TSM profile] = true } (an older build's "Not now" to the shape; ADR 0024 offers it anyway) }
@@ -104,14 +103,6 @@ function DNSGroup.ItemRole(itemString)
   return IS_ROLE[role] and role or nil
 end
 
--- Whether a group is one of the Blizzard item class groups the build made (it starts shown in the bags)
----@param path string
----@return boolean
-function DNSGroup.IsClassGroup(path)
-  local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
-  return type(role) == "string" and role:sub(1, #CLASS_PREFIX) == CLASS_PREFIX
-end
-
 -- ============================================================================
 -- Who goes in
 -- ============================================================================
@@ -125,37 +116,26 @@ local function RoleFor(sub, classID)
   return nil
 end
 
--- A group's name: the fixed ones' own, else the game's name for that item class (localized)
+-- A shape group's name: a kept-item group's (Config.DNS_SUBTYPES) or a blank one's
 local function NameFor(role)
   if IS_ROLE[role] then return Config.DNS_SUBTYPES[role] end
-  if BLANK_NAMES[role] then return BLANK_NAMES[role] end
-  local classID = tonumber(role:sub(#CLASS_PREFIX + 1)) or CLASS_MISC
-  local getName = (C_Item and C_Item.GetItemClassInfo) or GetItemClassInfo
-  local name = getName and getName(classID)
-  return (type(name) == "string" and name ~= "") and name or ("Items " .. classID)
+  return BLANK_NAMES[role]
 end
-DNSGroup.NameFor = NameFor
 
--- Who would move: { items = { { itemString, link, role } }, roles = { the roles that get a group, the three fixed
--- ones first }, names = { [role] = group name }, counts = { items, groups, byRole = { [role] = n } } }. The items are
--- the ones in your bags that the Suggest keeps and that sit in no group (Base Group): the player's own groups are
--- never touched, and an item already in a DNS group is where it should be. isFree(itemString) says whether an item
--- sits in no group (default: in the active profile, waiting moves counted).
+-- Who would move: { items = { { itemString, link, role } }, roles = the kept-item roles (DNSGroup.ROLES), names =
+-- { [role] = group name }, counts = { items, groups, byRole = { [role] = n } } }. The items are the ones in your bags
+-- that the Suggest keeps and that sit in no group (Base Group): the player's own groups are never touched, and an
+-- item already in a DNS group is where it should be. isFree(itemString) says whether an item sits in no group
+-- (default: in the active profile, waiting moves counted).
 ---@param isFree (fun(itemString: string): boolean)|nil
 ---@return table
 function DNSGroup.Candidates(isFree)
   isFree = isFree or function(itemString) return FileSystem.FolderOf(itemString) == nil end
-  local result = { items = {}, roles = {}, names = {}, counts = { items = 0, groups = 0, byRole = {} } }
-  local wanted = {}
-  local function Want(role)
-    if not wanted[role] then
-      wanted[role] = true
-      result.roles[#result.roles + 1] = role
-      result.names[role] = NameFor(role)
-      result.counts.byRole[role] = 0
-    end
+  local result = { items = {}, roles = {}, names = {},
+    counts = { items = 0, groups = #DNSGroup.ROLES, byRole = {} } }
+  for index, role in ipairs(DNSGroup.ROLES) do
+    result.roles[index], result.names[role], result.counts.byRole[role] = role, NameFor(role), 0
   end
-  for _, role in ipairs(DNSGroup.ROLES) do Want(role) end
   local setSlots, seen = Item.EquipmentSetSlots(), {}
   for _, entry in ipairs(Item.BagSlots()) do
     local itemString = TSM.ItemString(entry.link)
@@ -167,7 +147,6 @@ function DNSGroup.Candidates(isFree)
         local answer = Core.Suggest.For(itemString, facts)
         local role = answer.isKept and RoleFor(answer.sub, facts.classID)
         if role then
-          Want(role)
           result.items[#result.items + 1] = { itemString = itemString, link = entry.link, role = role }
           result.counts.items = result.counts.items + 1
           result.counts.byRole[role] = result.counts.byRole[role] + 1
@@ -175,13 +154,6 @@ function DNSGroup.Candidates(isFree)
       end
     end
   end
-  local fixedPlace = {}
-  for place, role in ipairs(DNSGroup.ROLES) do fixedPlace[role] = place end
-  table.sort(result.roles, function(a, b) -- (the fixed ones first, in order, then the classes by name)
-    if fixedPlace[a] or fixedPlace[b] then return (fixedPlace[a] or math.huge) < (fixedPlace[b] or math.huge) end
-    return result.names[a] < result.names[b]
-  end)
-  result.counts.groups = #result.roles
   return result
 end
 

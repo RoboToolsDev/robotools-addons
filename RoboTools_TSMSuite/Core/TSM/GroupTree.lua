@@ -53,18 +53,6 @@ function TSM.GroupTree(paths)
   return root.children
 end
 
--- The node at a path in a TSM.GroupTree (its subgroups under it), or nil when there's no such group
----@param tree table[] from TSM.GroupTree
----@param path string
----@return table|nil
-function TSM.GroupNode(tree, path)
-  for _, node in ipairs(tree) do
-    if node.path == path then return node end
-    if TSM.GroupContains(node, path) then return TSM.GroupNode(node.children, path) end
-  end
-  return nil
-end
-
 -- true when path is node's own group or one of its subgroups
 ---@param node table a TSM.GroupTree node
 ---@param path string|nil

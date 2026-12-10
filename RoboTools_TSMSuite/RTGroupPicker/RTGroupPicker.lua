@@ -144,13 +144,6 @@ function M.GroupsUnder(path)
   return found
 end
 
--- The group moves the last reload wrote, undone: the same moves the other way round, last one first, waiting
--- like any other. Returns how many, or nil + why not.
-M.UndoLastMoves = TSM.UndoLastMoves
-
--- Whether the sidebar has group moves to offer to undo
-M.CanUndoMoves = TSM.CanUndoMoves
-
 -- Writes what's waiting into TSM's saved groups (the reload or logout is under way: TSM loads them next). A change
 -- that doesn't fit is said in chat and skipped; the rest goes on.
 local function WriteGroupChanges()

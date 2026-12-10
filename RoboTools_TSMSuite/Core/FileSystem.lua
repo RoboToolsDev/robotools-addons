@@ -397,9 +397,6 @@ end
 -- Files
 -- ============================================================================
 
--- An item's key, the one it's filed under everywhere (Core.Item.Key)
-FileSystem.Key = Item.Key
-
 -- The group an item is in as shown now (a waiting move counts), or nil when it's in none
 ---@param itemString string|nil
 ---@return string|nil

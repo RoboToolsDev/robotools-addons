@@ -17,8 +17,8 @@
 --   pending      { [item key in TSM's items table] = { to = group path or false (ungrouped), from = group path or
 --                  false, link = the item's link, rev = how many group moves were waiting when it was made } }
 --   newGroups    { [group path] = rev }: groups made but not in TSM yet (written as the UI reloads or the game closes)
---   groupMoves   { { from = path, to = new path, undo = true when it undoes an earlier move }, ... } oldest first;
---                to = false deletes the group (and the groups in it; their items go up a level)
+--   groupMoves   { { from = path, to = new path }, ... } oldest first; to = false deletes the group (and the groups in
+--                it; their items go up a level)
 --   dnsChanges   { [group path] = rev }: groups whose Do Not Sell changed since TSM last heard (on or off); every
 --                  write makes TSM's operations match Do Not Sell for every group (ADR 0013), these just say a
 --                  change is waiting
@@ -27,8 +27,8 @@
 --   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
 --                  that RoboTools gave operations of their own (ADR 0021); they aren't the player's own, so Do Not
 --                  Sell can take them away again (a new key with no default: no schema bump)
---   lastMoves    { { from, to }, ... } the group moves the last reload wrote, kept so the sidebar can offer Undo
---   lastProfile  the profile lastMoves were made in
+--   lastMoves    { { from, to }, ... } the group moves the last reload wrote, and lastProfile, the profile they were
+--                made in. Still saved at every write, read by nothing: the Undo they were kept for has no button
 --   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
 --                    Reload), until the next login says so once (TSM.TakeCancelledOnExit)
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
@@ -55,16 +55,6 @@ end
 ---@param fn fun(): any
 function TSM.SetBackupMaker(fn)
   backupMaker = fn
-end
-
--- Backs up the player's TSM setup now, with the same maker: true, or false + why not
----@return boolean made, string|nil why
-function TSM.BackUp()
-  if not backupMaker then return false, "RoboTools can't back up your TSM setup right now." end
-  if not Core.SafeCall("TSM groups", "backing up your TSM setup", backupMaker) then
-    return false, "Couldn't back up your TSM setup."
-  end
-  return true
 end
 
 -- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
@@ -173,19 +163,7 @@ function TSM.WaitingGroupMoveCount()
   return store and #store.groupMoves or 0
 end
 
--- The group changes waiting for the reload, as the sync (Core/Sync.lua) lists what RoboTools changed: the new groups'
--- paths, and the moves and renames { from, to } (to = false for a delete), oldest first. Copies.
----@return { newGroups: string[], moves: table[] }
-function TSM.WaitingGroupChanges()
-  local store, changes = Store(), { newGroups = {}, moves = {} }
-  if not store then return changes end
-  for path in pairs(store.newGroups) do changes.newGroups[#changes.newGroups + 1] = path end
-  table.sort(changes.newGroups)
-  for _, move in ipairs(store.groupMoves) do changes.moves[#changes.moves + 1] = { from = move.from, to = move.to } end
-  return changes
-end
-
--- Everything waiting for a reload: the item moves, the new groups and the group moves
+-- Everything waiting for a reload: the item moves, the new groups, the group moves and the Do Not Sell changes
 ---@return integer
 function TSM.WaitingCount()
   local store = Store()
@@ -527,30 +505,4 @@ function TSM.MarkDNSChanged(path)
   store.dnsChanges[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
   Changed()
   return true
-end
-
--- Whether there are group moves to offer to undo (made in the profile TSM is on now)
----@return boolean
-function TSM.CanUndoMoves()
-  local store = Store()
-  return store ~= nil and #store.lastMoves > 0 and (store.lastProfile == nil or store.lastProfile == TSM.Profile())
-end
-
--- The group moves the last reload wrote, undone: the same moves the other way round, last one first, waiting
--- like any other. Returns how many, or nil + why not.
----@return integer|nil count, string|nil why
-function TSM.UndoLastMoves()
-  local store = Store()
-  if not store or not TSM.CanUndoMoves() then return nil, "There are no group moves to undo." end
-  local count = 0
-  for index = #store.lastMoves, 1, -1 do
-    local move = store.lastMoves[index]
-    local path, why = TSM.MoveWaitingGroup(move.to, TSM.ParentGroup(move.from))
-    if not path then
-      return count > 0 and count or nil, ("Couldn't undo moving %s: %s"):format(TSM.FormatGroup(move.from), why)
-    end
-    store.groupMoves[#store.groupMoves].undo = true
-    count = count + 1
-  end
-  return count
 end
