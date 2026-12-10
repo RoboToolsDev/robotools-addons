@@ -164,20 +164,26 @@ local function ValidRamp(saved)
   end
 end
 
+-- The Custom theme's ramps, read again on every call into this one table (every color read asks, so it makes none)
+local customRamps = {}
+local NO_CUSTOM_THEME = {} -- what a Custom theme with nothing usable saved counts as
+
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
 -- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
+-- Read the ramps right away: for the Custom theme the next call fills the same table again.
 ---@return table ramps each ramp is { hue, chroma }
 ---@return string key
 function Theme.TSMTheme()
   local key = Core.TSM.Global("theme")
   if key == "custom" then
     local custom = Core.TSM.Global("customTheme")
-    if type(custom) ~= "table" then custom = {} end
+    if type(custom) ~= "table" then custom = NO_CUSTOM_THEME end
     local fallback = THEMES.default
     -- (TSM calls the Custom theme's neutral ramp "surface")
-    return { neutral = ValidRamp(custom.surface) or fallback.neutral,
-      primary = ValidRamp(custom.primary) or fallback.primary,
-      secondary = ValidRamp(custom.secondary) or fallback.secondary }, "custom"
+    customRamps.neutral = ValidRamp(custom.surface) or fallback.neutral
+    customRamps.primary = ValidRamp(custom.primary) or fallback.primary
+    customRamps.secondary = ValidRamp(custom.secondary) or fallback.secondary
+    return customRamps, "custom"
   end
   if type(key) == "string" and THEMES[key] then return THEMES[key], key end
   return THEMES.default, "default"
