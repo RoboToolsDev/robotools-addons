@@ -1,0 +1,26 @@
+name: "Ask a question or get setup help"
+description: "Not sure how something works, or stuck setting up RoboTools or TSM."
+title: "Question: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: "Quick check first: the [Setup section of the README](https://github.com/RoboToolsDev/robotools-addons#setup) covers the settings window and `/rts setup`, and `/rts` in game lists every command."
+  - type: textarea
+    id: question
+    attributes:
+      label: "Your question"
+      description: "What are you trying to do, and where are you stuck?"
+    validations:
+      required: true
+  - type: input
+    id: suite_version
+    attributes:
+      label: "RoboTools version (optional)"
+      description: "Shown in the CurseForge app."
+      placeholder: "e.g. 2.1.1"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "Screenshots (optional)"
+      description: "Drag images in here."
