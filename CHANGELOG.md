@@ -2,11 +2,11 @@
 
 ## Unreleased
 
-**Suite**
-- Fixed an "Interface action failed because of an AddOn" error when a right-click menu or popup was open in combat.
+**Action required:** restart the game after updating. A /reload isn't enough this time. 2.1.1 is a small fix release for two things you may have run into in combat and in your bags.
 
-**RT Bags**
-- The Cancel button at the bottom of your bags is now clickable all the way across. The gold hover was sitting on top of it.
+**Bug Fixes**
+- **Suite:** Right-click menus and popups no longer throw "Interface action failed because of an AddOn" when you press keys in combat.
+- **RT Bags:** The Cancel button at the bottom of your bags is now clickable all the way across. The gold tooltip was sitting on top of it.
 
 ## 2026-12-09
 
