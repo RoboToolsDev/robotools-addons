@@ -228,7 +228,7 @@ M.Profile = TSM.Profile
 -- a per-profile part is asked for (the active one when it's left out).
 function M.Key(field, profile)
   local db = TSMDB()
-  if not db then return nil, TSM.NOT_LOADED end
+  if not db then return nil, TSM.WHY_NO_TSM end
   if field:find("@", 1, true) then return TSM.GlobalKey(field) end -- (a setting: they're all account-wide)
   local map = KeyMap()
   local location = map[field]
@@ -240,7 +240,7 @@ function M.Key(field, profile)
   end
   if scope == "global" then return TSM.GlobalKey(key) end
   local profileKey = TSM.ProfileKey(key, profile)
-  if not profileKey then return nil, "TSM didn't say which profile is active." end
+  if not profileKey then return nil, TSM.WHY_NO_PROFILE end
   return profileKey
 end
 
@@ -278,7 +278,7 @@ end
 -- Nothing is ever written when this fails.
 function M.Check()
   local db = TSMDB()
-  if not db then return false, TSM.NOT_LOADED end
+  if not db then return false, TSM.WHY_NO_TSM end
   for _, field in ipairs(M.FIELDS) do
     if M.REQUIRED[field] then
       local key, why = M.Key(field)

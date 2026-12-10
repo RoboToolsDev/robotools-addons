@@ -94,7 +94,7 @@ end
 
 -- Whether the block shows now (global.show). A Custom key with nothing bound yet shows it (it never vanishes
 -- silently: the options page says no key is bound), and so does a value this version doesn't know.
-local function ModifierHeld()
+local function ShouldShowBlock()
   local show = M.db.global.show
   if not M.KEY_OFFERED[show] then return true end
   if show == "custom" and not Core.Keybinds.KeyText(M.SHOW_ACTION) then return true end
@@ -154,12 +154,12 @@ end
 
 local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
-  if not ModifierHeld() then return end
+  if not ShouldShowBlock() then return end
   local link = Core.Item.TooltipLink(tooltip)
   if not Core.Item.ItemID(link) then return end -- (not an item: nothing to price)
   local itemString = M.ItemString(link)
   if not itemString then return end
-  -- Shift on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
+  -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
   local rows = {} -- what gets drawn: { label, text, flag, color } for each line with something to show
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:

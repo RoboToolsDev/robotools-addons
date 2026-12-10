@@ -1,7 +1,7 @@
--- RoboToolsCore, back end: the writes into TSM's saved data that aren't a group change (those are Groups.lua and
--- the waiting moves). TSM_API can't make a profile or change sources, operations or settings, so these put the
--- value into the table TSM saves, and TSM loads it at the next reload. Each one says who asks for it and what comes
--- first. The keys are in TSM.KEYS (Core/TSM.lua).
+-- RoboToolsCore, back end: the writes into TSM's saved data that aren't a group change (a group change is written
+-- by Groups.lua, Operations.lua and the waiting moves). TSM_API can't make a profile or change sources, operations
+-- or settings, so these put the value into the table TSM saves, and TSM loads it at the next reload. Each one says
+-- who asks for it and what comes first. The keys are in TSM.KEYS (Core/TSM.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,7 +13,8 @@ local WHY_MISSING, WHY_OTHER_KIND = "this TSM doesn't have it", "this TSM keeps 
 -- Adds a key TSM's saved data doesn't have yet (a new TSM profile's part). While the game runs, TSM locks that
 -- table against new keys ("Attempting to modify a protected table"); changing a key that's there is fine. TSM
 -- reads its saved data only when it loads, so the reload that follows picks it up. A key that's there is left as
--- it is. true when it was added
+-- it is. Who asks: RT Setup's Apply, for the parts the Preferred settings' own profile is missing. true when it
+-- was added
 ---@param key string
 ---@param value any
 ---@return boolean
@@ -35,7 +36,7 @@ end
 ---@return boolean ok, string|nil why
 function TSM.WriteSaved(key, value, merge)
   local db = TSM.DB()
-  if not db then return false, TSM.NOT_LOADED end
+  if not db then return false, TSM.WHY_NO_TSM end
   local current = db[key]
   if merge then
     if type(current) ~= "table" then return false, WHY_OTHER_KIND end
@@ -59,7 +60,8 @@ end
 ---@return string[]|nil skippedModules, string|nil why
 function TSM.MergeOperations(key, operationsByModule)
   local db = TSM.DB()
-  local saved = db and db[key]
+  if not db then return nil, TSM.WHY_NO_TSM end
+  local saved = db[key]
   if type(saved) ~= "table" then return nil, WHY_OTHER_KIND end
   local skippedModules = {}
   for module, operations in pairs(operationsByModule) do
@@ -80,7 +82,7 @@ end
 ---@return boolean ok, string|nil why
 function TSM.CreateProfile(name)
   local db = TSM.DB()
-  if not db then return false, TSM.NOT_LOADED end
+  if not db then return false, TSM.WHY_NO_TSM end
   -- (TSM's own rule for a profile's name: some text without the @ its saved keys are split by)
   if type(name) ~= "string" or name == "" or name:find("@", 1, true) then
     return false, "That isn't a name TSM takes for a profile."
@@ -96,5 +98,44 @@ function TSM.CreateProfile(name)
     if existing == name then return true end
   end
   profiles[#profiles + 1] = name
+  return true
+end
+
+-- TSM's two custom source tables (texts, formats), or nil + why when TSM doesn't keep them where this version
+-- expects. Nothing is written when this fails.
+local function CustomSourceTables()
+  local sources, formats = TSM.Global("customSources"), TSM.Global("customFormats")
+  if type(sources) ~= "table" or type(formats) ~= "table" then
+    return nil, nil, ("TSM doesn't keep its custom sources where this version expects (built for TSM %s). "
+      .. "Nothing was changed."):format(TSM.BUILT_FOR)
+  end
+  return sources, formats
+end
+
+-- Writes one custom source into TSM (account-wide): its text and its format ("gold" / "number" / "pct", gold
+-- when left out). TSM reads its saved data when it loads, so the caller reloads after. Who asks: the Flag Editor,
+-- after the player's yes and a backup of what was there. true, or false + why
+---@param name string lowercase letters only, TSM's rule for a source's name
+---@param text string the TSM price string
+---@param format string|nil
+---@return boolean ok, string|nil why
+function TSM.SetCustomSource(name, text, format)
+  if type(name) ~= "string" or not name:match("^%l+$") then return false, "TSM names can only use letters." end
+  if type(text) ~= "string" or text == "" then return false, "There's nothing to save." end
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name] = text
+  formats[name] = format or "gold"
+  return true
+end
+
+-- Takes one custom source out of TSM (its text and its format). The caller reloads after. Who asks: the Flag
+-- Editor (a flag removed, or put back to how it was). true, or false + why
+---@param name string
+---@return boolean ok, string|nil why
+function TSM.RemoveCustomSource(name)
+  local sources, formats, why = CustomSourceTables()
+  if not sources then return false, why end
+  sources[name], formats[name] = nil, nil
   return true
 end

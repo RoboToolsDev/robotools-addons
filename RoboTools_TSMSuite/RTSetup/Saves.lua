@@ -77,7 +77,8 @@ function M.Save(auto, kind)
   return save
 end
 
--- Group moves back up the setup first, through the core's one offer (RT Group Picker asks the core, the core asks this)
+-- Group moves back up the setup first, through the core's one offer (the first waiting change of a batch asks the
+-- core, the core asks this)
 TSM.SetBackupMaker(function() return M.Save(true, M.MOVES_KIND) end)
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
@@ -114,8 +115,8 @@ local function Skip(report, name, why)
   report.skipped[#report.skipped + 1] = { name, why }
 end
 
--- Notes in the report that a write was refused. The core's writes answer true, or false + why: a key this TSM
--- doesn't have, or one it keeps as another kind of value.
+-- Notes in the report that a write was refused. TSM.WriteSaved and TSM.WriteGroupData answer true, or false + why
+-- in plain words (mostly: a key this TSM doesn't have, or one it keeps as another kind of value).
 local function NoteWrite(report, name, written, whyNot)
   if not written then Skip(report, name, whyNot) end
 end
@@ -144,7 +145,7 @@ local function Write(snapshot, merge, report, profile)
       NoteWrite(report, name, TSM.WriteGroupData(profile, part, value, merge))
     elseif merge and field == "operations" then
       local skippedModules, whyNot = TSM.MergeOperations(key, value)
-      NoteWrite(report, name, skippedModules ~= nil, whyNot)
+      if not skippedModules then Skip(report, name, whyNot) end
       for _, module in ipairs(skippedModules or {}) do
         Skip(report, module .. " operations", "this TSM doesn't have that module")
       end

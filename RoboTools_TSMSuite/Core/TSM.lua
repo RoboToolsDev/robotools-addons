@@ -1,9 +1,8 @@
 -- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/TSM/ (the saved-data
 -- writes, the groups, the waiting moves, operations, inventory, the Crafting window's frames), and no code outside
 -- them names TSM_API or TradeSkillMasterDB. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own
--- table: code outside only reads it, and changes it through a function of theirs (RT Setup's Apply and Restore:
--- TSM.WriteSaved, TSM.MergeOperations, TSM.WriteGroupData). (The game's own item, bag, money and chat helpers:
--- Core/Item.lua.)
+-- table: code outside only reads it, and changes it through a function of theirs (Core/TSM/SavedData.lua for
+-- everything that isn't a group change). (The game's own item, bag, money and chat helpers: Core/Item.lua.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -186,9 +185,9 @@ function TSM.PriceSources()
 end
 
 -- ============================================================================
--- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here; the writes are in
--- Core/TSM/SavedData.lua, and the groups' in Core/TSM/Groups.lua. Every key lives in TSM.KEYS, so a TSM update that
--- moves one is one edit.
+-- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here. The writes are
+-- in Core/TSM/SavedData.lua; a group change is written by Groups.lua, Operations.lua and the waiting moves
+-- (Moves.lua, MovesWrite.lua). Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
 -- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
 -- ============================================================================
 
@@ -214,8 +213,9 @@ TSM.KEYS = {
   version = "_version",                               -- top level: the layout's number (TSM.DBVersion)
 }
 
--- Why something TSM's saved data is needed for wasn't done
-TSM.NOT_LOADED = "TradeSkillMaster isn't loaded."
+-- Why something that needs TSM's saved data wasn't done: there is no TSM, or it can't say which profile is active
+TSM.WHY_NO_TSM = "TradeSkillMaster isn't loaded."
+TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
 
 -- TSM's saved-data table, or nil when TSM isn't loaded
 ---@return table|nil
@@ -329,44 +329,6 @@ function TSM.CustomSourceStrings()
     if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
   end
   return stringBySource
-end
-
--- TSM's two custom source tables (texts, formats), or nil + why when TSM doesn't keep them where this version
--- expects. Nothing is written when this fails.
-local function CustomSourceTables()
-  local sources, formats = TSM.Global("customSources"), TSM.Global("customFormats")
-  if type(sources) ~= "table" or type(formats) ~= "table" then
-    return nil, nil, ("TSM doesn't keep its custom sources where this version expects (built for TSM %s). "
-      .. "Nothing was changed."):format(TSM.BUILT_FOR)
-  end
-  return sources, formats
-end
-
--- Writes one custom source into TSM (account-wide): its text and its format ("gold" / "number" / "pct", gold
--- when left out). TSM reads its saved data when it loads, so the caller reloads after. Only the player's yes
--- (and a backup of what was there) comes before this. true, or false + why
----@param name string lowercase letters only, TSM's rule for a source's name
----@param text string the TSM price string
----@param format string|nil
----@return boolean ok, string|nil why
-function TSM.SetCustomSource(name, text, format)
-  if type(name) ~= "string" or not name:match("^%l+$") then return false, "TSM names can only use letters." end
-  if type(text) ~= "string" or text == "" then return false, "There's nothing to save." end
-  local sources, formats, why = CustomSourceTables()
-  if not sources then return false, why end
-  sources[name] = text
-  formats[name] = format or "gold"
-  return true
-end
-
--- Takes one custom source out of TSM (its text and its format). The caller reloads after. true, or false + why
----@param name string
----@return boolean ok, string|nil why
-function TSM.RemoveCustomSource(name)
-  local sources, formats, why = CustomSourceTables()
-  if not sources then return false, why end
-  sources[name], formats[name] = nil, nil
-  return true
 end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"

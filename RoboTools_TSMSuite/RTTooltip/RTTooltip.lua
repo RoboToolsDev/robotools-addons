@@ -42,8 +42,6 @@ end
 -- The default lines' own colors (the player can change any of them on the page; nil = TSM's text color)
 local LINE_COLORS = Core.Config.LINE_COLORS
 
--- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
--- extras (off). Each is Line(source, label, format, on, hideZero, color).
 local SOURCES, SUGGESTIONS, SUGGEST = Core.Config.SOURCES, Core.Config.SUGGESTIONS, Core.Config.SUGGEST_PREFIX
 local NET_SOURCES = Core.Config.NET_SOURCES
 
@@ -52,6 +50,8 @@ local function DefaultSuggestionLine(key)
   return Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
 end
 
+-- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
+-- extras (off). Each is Line(source, label, format, on, hideZero, color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -76,8 +76,8 @@ local DEFAULT_LINES = {
   Line("regionsaleprice", "Region Sale Avg", "gold", false),
 }
 
--- The suggestion lines as the defaults have them: shown in a Disenchant line's place (M.LinesForCopy) when the
--- player's own list has no line for that suggestion
+-- The suggestion lines as the defaults have them: what M.LinesForCopy adds for a suggestion when the player's own
+-- list has no line for it
 local DEFAULT_SUGGESTION_LINES = {}
 for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
   DEFAULT_SUGGESTION_LINES[key] = DefaultSuggestionLine(key)
@@ -336,7 +336,7 @@ function M.BuildLines(itemString)
 end
 
 -- Which of the guide's flags a priced line is ("ah" / "de" / "vendor"), or nil for any other line
-local function FlagKey(entry)
+local function EntryFlagKey(entry)
   if entry.line.format ~= "flag" then return nil end
   return TSM.FlagKey(entry.source)
 end
@@ -361,7 +361,7 @@ function M.LinesForCopy(priced, itemString, facts)
   local says = suggest.isKept and {} or suggest.says
   local flagged = {}
   for _, entry in ipairs(priced) do
-    local key = FlagKey(entry)
+    local key = EntryFlagKey(entry)
     if key and entry.value > 0 then flagged[key] = true end
   end
   -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the Suggest's
@@ -373,7 +373,7 @@ function M.LinesForCopy(priced, itemString, facts)
   if not changed then return priced, suggest end
   local forCopy, spot, ownSpot = {}, nil, nil
   for _, entry in ipairs(priced) do
-    local key = FlagKey(entry)
+    local key = EntryFlagKey(entry)
     if key and entry.value > 0 and not says[key] then
       spot = spot or (#forCopy + 1)
     else

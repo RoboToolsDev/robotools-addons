@@ -51,7 +51,7 @@ function M.PreviewText(snapshot)
     end
     return GOOD .. "Already applied. Nothing to change.|r"
   end
-  -- A brand-new TSM has nothing of the player's to replace: no counts, just what it does and that it's backed up
+  -- A brand-new TSM has nothing of the player's to replace: no counts, just what it does
   if isPreferred and M.IsCleanTSM() then
     return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings."
   end
@@ -195,7 +195,7 @@ local function CreatePopups()
   end, { accept = DELETE or "Delete", module = M, context = "deleting a TSM backup" })
   Confirm("ROBOTOOLS_RTSETUP_RENAME", "Rename backup \"%s\":", function(popup, save)
     local index = M.SaveIndex(save)
-    local box = popup and (popup.editBox or popup.EditBox)
+    local box = popup and popup.editBox
     if index then M.Rename(index, box and box:GetText() or "") else M:Print(GONE) end
     if M.page then M.page:Reload() end
   end, { editBox = true, module = M, context = "renaming a TSM backup" })
@@ -215,6 +215,7 @@ function M.OpenImportWindow()
       strata = "DIALOG", title = "Import a setup",
       hint = "Paste a setup string, then Import. Nothing changes until you apply it.",
       bottom = IMPORT_BOTTOM, minHeight = IMPORT_MIN_HEIGHT, module = M })
+    M.importWin = win
     local pasteBox = win.box
     -- The summary under the paste box: the error, or which setup it is and what applying it changes
     win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -252,7 +253,6 @@ function M.OpenImportWindow()
       end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
-    M.importWin = win
   end
   local win = M.importWin
   win.box:SetText("")
@@ -263,8 +263,8 @@ function M.OpenImportWindow()
   return win
 end
 
--- RT Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started,
--- then Share and Backups. M.page is the Suite's page.
+-- RT Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started, then
+-- "TSM profile" and "Share and backups". M.page is the Suite's page.
 
 -- Getting started: RoboTools Preferred TSM Settings (what Apply changes, then Apply)
 local function AddPreferredSection(page, anchor)
@@ -385,9 +385,9 @@ local BACKUP_ACTIONS = {
 }
 
 -- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its full line
--- (name, date, TSM version) shows underneath. page.pickedBackup = which of the saves is picked.
+-- (name, date, TSM version) shows underneath. page.backupIndex = which of the saves is picked.
 local function AddBackupList(page, backupButton)
-  page.pickedBackup = 1 -- (a new backup lands at 1)
+  page.backupIndex = 1 -- (a new backup lands at 1)
   local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local entries = {}
@@ -399,7 +399,7 @@ local function AddBackupList(page, backupButton)
       end
       return entries
     end,
-    function(index) return index == page.pickedBackup end,
+    function(index) return index == page.backupIndex end,
     function(index) page.PickBackup(index) end)
   -- (labelled, so it's clear the dropdown holds your saved backups to restore)
   local backupLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -412,7 +412,7 @@ local function AddBackupList(page, backupButton)
     local button = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
-      local save = Saves()[page.pickedBackup]
+      local save = Saves()[page.backupIndex]
       if save then UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
@@ -425,12 +425,12 @@ local function AddBackupList(page, backupButton)
   page.refreshBackupPick = refreshBackupDropdown
 end
 
--- Shows the picked backup: the dropdown, its label, the three buttons and the line under them, or none of them when
--- there is no backup. page.backupsEnd (where the section ends) goes under the last thing shown.
-local function ShowPickedBackup(page)
+-- Redraws the picked backup: the dropdown, its label, the three buttons and the line under them, or none of them
+-- when there is no backup. page.backupsEnd (where the section ends) goes under the last thing shown.
+local function RefreshPickedBackup(page)
   local saves = Saves()
-  page.pickedBackup = math.max(1, math.min(page.pickedBackup, #saves))
-  local save = saves[page.pickedBackup]
+  page.backupIndex = math.max(1, math.min(page.backupIndex, #saves))
+  local save = saves[page.backupIndex]
   local hasBackup = save ~= nil
   page.backupPick:SetShown(hasBackup)
   page.backupLabel:SetShown(hasBackup)
@@ -451,10 +451,10 @@ local function AddShareAndBackupSections(page, anchor)
   AddBackupList(page, backupButton)
   page.backupsEnd = page:Marker()
   function page.PickBackup(index)
-    page.pickedBackup = index
-    ShowPickedBackup(page)
+    page.backupIndex = index
+    RefreshPickedBackup(page)
   end
-  function page.PickedBackup() return page.pickedBackup end
+  function page.PickedBackup() return page.backupIndex end
   backupButton:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
   page:Loader(function()
     local lines = {}
@@ -465,7 +465,7 @@ local function AddShareAndBackupSections(page, anchor)
     end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
     page.savesNote:SetText(table.concat(lines, "\n"))
-    ShowPickedBackup(page)
+    RefreshPickedBackup(page)
   end)
   return page.backupsEnd
 end
