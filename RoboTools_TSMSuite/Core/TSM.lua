@@ -52,8 +52,9 @@ TSM.parts = { Call = Call } -- (what Core/TSM/Groups.lua, the other half of this
 function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then return itemString end
-  -- (by the item's ID, not Item.Key(link): a pet's link gives nothing here, as it always has. Core.Item is asked
-  -- for when called: Core/Item.lua loads after this file)
+  -- TSM couldn't: the link's own item, by its ID. An item string or a pet's link gives nothing here, as it always
+  -- has (so not Item.Key(link)). Core.Item is asked for when called: Core/Item.lua loads after this file.
+  if type(link) ~= "string" or link:find("^[ip]:") then return nil end
   return Core.Item.Key(Core.Item.ItemID(link))
 end
 
