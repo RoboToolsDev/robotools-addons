@@ -21,6 +21,11 @@ for _, key in ipairs(DEFAULT_ORDER) do
 end
 local SUGGEST_BOX, SUGGEST_ROW = "actions", "suggest" -- the Suggest box's key, and its checkbox's row
 
+-- A built-in box's checkbox row (M.IsRowShown, M.SectionTip...): its own key, except the Suggest box's
+function M.RowKeyOf(boxKey)
+  return boxKey == SUGGEST_BOX and SUGGEST_ROW or boxKey
+end
+
 -- The order the page last saved (a list of keys), or nil
 local function SavedOrder()
   local saved = M.db and M.db.global
@@ -77,9 +82,8 @@ function M.OrderBoxes(groupKeys)
   return result
 end
 
--- Every box the RT Bags page lists, in order, shown or not: { key, label, rowKey (its checkbox's row in
--- M.SECTION_LIST, nil for a group and Full Inventory), path (a group's), group = true for a top-level TSM group's
--- box }. Reads TSM's groups again first.
+-- Every box the RT Bags page lists, in order, shown or not: { key, label, path (a group's), group = true for a
+-- top-level TSM group's box }. Reads TSM's groups again first.
 ---@return table[]
 function M.PageBoxes()
   local labelOfBox = {}
@@ -91,16 +95,11 @@ function M.PageBoxes()
   local boxes = {}
   for _, key in ipairs(M.OrderBoxes(groupKeys)) do
     local box = { key = key, path = pathOf[key], group = pathOf[key] ~= nil }
-    if key == SUGGEST_BOX then
-      box.rowKey = SUGGEST_ROW
-    elseif key == "all" then
+    if key == "all" then
       box.label = M.AllItemsLabel()
-    elseif labelOfBox[key] then -- (one of the player's own groups)
-      box.label = labelOfBox[key]
-    else
-      box.rowKey = key
+    else -- (one of the player's own groups: its name; a built-in box: its row's name)
+      box.label = labelOfBox[key] or M.RowName(M.RowKeyOf(key))
     end
-    box.label = box.label or M.RowName(box.rowKey)
     boxes[#boxes + 1] = box
   end
   return boxes
@@ -195,10 +194,6 @@ end
 -- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
 -- order, with the same names and the same switch as their checkbox on the RT Bags page, so the
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
--- A view's checkbox row: its own key, except the Suggest box's
-local function RowKeyOf(viewKey)
-  return viewKey == SUGGEST_BOX and SUGGEST_ROW or viewKey
-end
 -- Suggest's parts (Vendor, Disenchant, AH) as its view's children: the rows under it in a group tree, each its own
 -- switch (the RT Bags page's Sections read like the Group Picker's tree)
 local function SuggestParts()
@@ -217,7 +212,7 @@ M.VIEW_ROWS = {
     for _, box in ipairs(M.PageBoxes()) do
       if not box.group then
         -- (Full Inventory has its switch too, like its group's eye)
-        local view = { key = box.key, label = box.label, tip = M.SectionTip(RowKeyOf(box.key)) }
+        local view = { key = box.key, label = box.label, tip = M.SectionTip(M.RowKeyOf(box.key)) }
         if box.key == SUGGEST_BOX then view.children = SuggestParts() end
         rows[#rows + 1], waiting[#waiting + 1] = view, view
       else -- (the views waiting for a group to sit above: this one)
@@ -228,10 +223,10 @@ M.VIEW_ROWS = {
     return rows
   end,
   isOn = function(key)
-    return M.IsRowShown(RowKeyOf(key))
+    return M.IsRowShown(M.RowKeyOf(key))
   end,
   set = function(key, on)
-    M.SetRowShown(RowKeyOf(key), on)
+    M.SetRowShown(M.RowKeyOf(key), on)
     M.SectionsChanged()
   end,
   place = function(key, beside, below)

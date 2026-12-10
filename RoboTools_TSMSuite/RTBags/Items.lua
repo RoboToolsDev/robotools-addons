@@ -15,8 +15,8 @@ function M.ClearCache()
   Core.Suggest.Clear()
 end
 
--- Whether an item's group is `path` or a group inside it, in any letter case (the file system's own check is exact;
--- a group's eye is saved under its lowercase name, so the match here is by lowercase too)
+-- Whether an item's group is `path` or a group inside it, in any letter case as it always has been (the file
+-- system's own check is exact, so both names are lowered first)
 local function InPath(group, path)
   return group ~= nil and Core.FileSystem.IsUnder(group:lower(), path:lower())
 end

@@ -301,7 +301,7 @@ end
 -- Points the Groups button's arrow (button.arrow, beside button.name), so it reads as open / shut: shut, it points
 -- out to the side the sidebar opens on ("◀ Groups" when that's the left); open, it points back at the bags
 -- ("Groups ▶").
-local function NameGroupsButton(button)
+local function PlaceGroupsArrow(button)
   local groupPanel = UI.groupPanel
   local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
   local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
@@ -311,7 +311,7 @@ local function NameGroupsButton(button)
   -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
   -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name.
   -- It's anchored to the name's own middle, not the button's, so its height is the name's whichever side
-  -- it's on (tied to the button it sat level when open and too low when shut)
+  -- it's on (anchored to the button's middle, it sat level when open and too low when shut)
   local edgeOffset = GROUPS_WIDTH / 2 - GROUPS_ARROW_EDGE - Theme.SIZE.icon / 2
   button.arrow:ClearAllPoints()
   button.arrow:SetPoint("CENTER", button.name, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
@@ -340,12 +340,12 @@ function View:CreateGroupsButton()
   Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
   button.name = groupsName
   button.arrow = button:CreateTexture(nil, "OVERLAY") -- (a filled arrow; its height is always the name's)
-  NameGroupsButton(button)
-  button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
+  PlaceGroupsArrow(button)
+  button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", PlaceGroupsArrow))
   button:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function(clicked)
     local groupPanel = UI.groupPanel
     if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
-    NameGroupsButton(clicked)
+    PlaceGroupsArrow(clicked)
     view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
   end))
   UI.AddTip(button, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..

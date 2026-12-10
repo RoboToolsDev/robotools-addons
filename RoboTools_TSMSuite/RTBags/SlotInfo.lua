@@ -1,5 +1,5 @@
 -- RT Bags: facts about slots and the bank (new loot, unusable items, a bag's icon, money, bank tabs)
--- (RTBags.lua is the module; this is part of it).
+-- (RTBags.lua is the module; this is part of it, logic only).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags

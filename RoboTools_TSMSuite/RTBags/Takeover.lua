@@ -157,7 +157,7 @@ local function OfferSections()
   M.SectionsChanged = SectionsChanged -- (only from here on: while another bag addon has the bags, it does nothing)
   -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
-  -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
+  -- (the built-in rows as one flat list: offered too, though no window reads it today; the trees use the views)
   UI.SetSectionList(M.SECTION_LIST)
   -- ...and the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order
   UI.SetViewRows(M.VIEW_ROWS)
