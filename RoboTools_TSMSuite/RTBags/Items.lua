@@ -1,5 +1,5 @@
 -- RT Bags: matching items to sections, their order, the bag IDs and the scan, arranging squares and search
--- (RTBags.lua is the module; this is part of it).
+-- (RTBags.lua is the module; this is part of it, logic only).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
@@ -57,7 +57,7 @@ local function Matches(section, item)
   return false
 end
 
--- The key of the section an item goes in, or nil (only in All items)
+-- The key of the section an item goes in, or nil (only in Full Inventory)
 function M.SectionOf(item)
   for _, section in ipairs(M.CheckOrder()) do
     if Matches(section, item) then return section.key end
@@ -267,7 +267,7 @@ function M.IsSpecialBag(bag)
   return M.IsReagentBag(bag) or M.BagFamily(bag) ~= 0
 end
 
--- Every bag you carry as the game describes it, as text for a bug report (/robotools dev bags): its size, the
+-- Every bag you carry as the game describes it, as text for a bug report (/rts debug bags): its size, the
 -- bag item, each way the game says what it holds, and what the tidy makes of it (0 = takes anything,
 -- M.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
 function M.BagReport()
@@ -311,8 +311,8 @@ function M.Scan(bank)
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1, setSlots)
-        -- (equipment: in one of the character's sets, or marked Equipment by hand: Core.EquipmentList)
-        -- (...or sitting in DNS > Equipment, and a quest item or key that sits in DNS > Quest / Keys: ADR 0017)
+        -- The sections match on these three fields, so what else puts an item in Equipment, Quest or Keys is added
+        -- here: marked Equipment by hand (Core.EquipmentList), or sitting in the TSM group that has that job
         local role = Core.DNSGroup.ItemRole(item.itemString)
         item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
         item.isQuest = item.isQuest or role == "quest"
@@ -334,7 +334,7 @@ end
 -- The order inside each section: { [section key] = { "bag:slot", ... } }. Sorting rebuilds it; otherwise
 -- items keep their spots, items that left are dropped and new ones go at the end of their section (nothing
 -- moves under the cursor).
--- All items (state.allOrder = { "bag:slot", ... }, every slot): sorting puts the items first in the same
+-- Full Inventory (state.allOrder = { "bag:slot", ... }, every slot): sorting puts the items first in the same
 -- order as the sections use, then the empty slots. Between sorts every square keeps its spot: a sold item
 -- leaves an empty square where it was, and loot shows up in its slot's square.
 -- `state` is the window's own (bags and bank each keep theirs): { order, allOrder }.

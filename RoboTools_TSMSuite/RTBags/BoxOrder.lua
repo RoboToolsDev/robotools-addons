@@ -1,5 +1,5 @@
--- RT Bags: the order of the boxes (RTBags.lua is the module; this is part of it, logic only). One order everywhere
--- (ADR 0020, Robot 2026-12-08): every TSM group's box (Equipment, Quest and Keys included) sits where TSM's numbered
+-- RT Bags: the order of the boxes (RTBags.lua is the module; this is part of it, logic only). One order everywhere:
+-- every TSM group's box (Equipment, Quest and Keys included) sits where TSM's numbered
 -- order puts it, so a drag in the Group Picker, on the RT Bags page or in /tsm moves it in the bags too. The boxes
 -- that are no TSM group (Suggest, Other, Junk, Full Inventory, and Equipment / Quest / Keys before their groups are
 -- built) can be dragged too: each is saved as "right after the box above it" (global.boxOrder, the whole order as the
@@ -191,16 +191,16 @@ function M.CanPlaceGroup(path, beside, below)
   return Core.Order.CanMove(path, beside, below) and true or false
 end
 
--- The boxes that have no TSM group behind them (the shape not built yet, ADR 0022, or a group of it deleted), offered
+-- The boxes that have no TSM group behind them (RoboTools' own groups not built yet, or one of them deleted), offered
 -- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
--- order, with the same names and the same switch as their checkbox on the RT Bags page (ADR 0020 option A), so the
+-- order, with the same names and the same switch as their checkbox on the RT Bags page, so the
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
 -- A view's checkbox row: its own key, except the Suggest box's
 local function RowKeyOf(viewKey)
   return viewKey == SUGGEST_BOX and SUGGEST_ROW or viewKey
 end
 -- Suggest's parts (Vendor, Disenchant, AH) as its view's children: the rows under it in a group tree, each its own
--- switch (Robot after UAT 1zb r9: the RT Bags page's Sections read like the Group Picker)
+-- switch (the RT Bags page's Sections read like the Group Picker's tree)
 local function SuggestParts()
   local parts = {}
   for _, row in ipairs(M.SECTION_LIST.rows()) do

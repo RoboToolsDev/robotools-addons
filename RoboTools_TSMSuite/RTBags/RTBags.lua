@@ -1,48 +1,55 @@
--- RT Bags (RoboTools: TSM Enhancement Suite module; key and folder RTBags): your bags (and your bank, in the same
--- window design) with quick-access sections on top (your DNS groups, Equipment, the AH / Disenchant / Vendor
--- flags, ...) and an "All items" grid below that always shows every slot in its real bag spot, so nothing
--- shifts when you sell or loot. Items shown in an open section above are dimmed in All items; fold a section
--- (click its header) and its items show normally down there again.
+-- RT Bags (RoboTools: TSM Enhancement Suite module; key and folder RTBags): your bags, and your bank in the same
+-- window design. On top, a box per thing to look at: each TSM group whose eye is on, Equipment, Quest, Keys, Suggest
+-- (what the flags say to vendor, disenchant or auction), Other and Junk. Below them Full Inventory: every slot in
+-- its real bag spot, so nothing shifts when you sell or loot. Items shown in an open box above are dimmed in Full
+-- Inventory; fold a box (click its header) and its items show normally down there again.
 -- It's only a view: items never move in your real bags, so sorting is instant. Blizzard's own item buttons
 -- (ContainerFrameItemButtonTemplate) do the clicking, so using, selling, mail attach, splitting and dragging
 -- work like the default bags (an item shown twice has two buttons for the same slot; both work).
 -- The one thing that does move real items is the Sort button's tidy (Tidy.lua): stacks combine, special bags
 -- fill first, then one bag at a time.
--- Files: RTBags.lua (settings, sections, order), Tidy.lua (the Sort button's tidy of the real bags), Window.lua
--- (the window, taking over B), Options.lua (its page).
+-- Files, in load order. Logic: RTBags.lua (this one: saved settings, other bag addons, start-up), BoxOrder.lua (the
+-- order of the boxes), Sections.lua (the sections, the boxes, each group's eye), Items.lua (the scan, which section
+-- an item goes in, the order of the squares), SlotInfo.lua (facts about a slot, gold, bank tabs), Tidy.lua (the Sort
+-- button's tidy of the real bags). UI: Window.lua, Layout.lua, Frame.lua and Takeover.lua (the two windows, taking
+-- over B), Options.lua (its page).
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
 -- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags until the RT rename, the root
--- migration 2 in Suite.lua moves it)
---   schema = 6 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
+-- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags before the modules were
+-- renamed, the root migration 2 in Suite.lua moves it)
+--   schema = 8 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
 --     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names;
---     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once: ADR 0022)
---   global.shown = { [TSM group path, lowercase] = true / false }: the eyes the player flipped (the eye on
---     each group in a group tree: on = that group is a section in your bags). Missing = that group's default:
---     on for a group inside DNS, off for any other.
---   global.hidden = { [built-in section key] = true }: built-in sections that are turned off (missing =
---     none). A turned-off section matches nothing and isn't shown. Equipment's and DNS's are their groups'
---     eyes; the others have a row with an eye under the groups in the sidebar (M.SECTION_LIST).
---   global.names = { [built-in section key, or "actions" for the Suggest box] = name }: the player's names
---     for those rows (missing = its own name)
+--     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once)
+--   global.shown = { [a TSM group's path without its order numbers, lowercase] = true / false }: the eyes the
+--     player flipped (the eye on each group in a group tree: on = that group is a section in your bags). Missing =
+--     that group's default: on for a kept group (Do Not Sell), off for any other.
+--   global.knownGroups = { [the same key] = true }: the groups the bags have seen, so one made later starts shown
+--   global.hidden = { [built-in section key, or "all" for Full Inventory] = true }: the built-in boxes that are
+--     turned off (missing = none). A section turned off still claims its items: they show nowhere in the bags.
+--     Each has a checkbox on the RT Bags page; where a TSM group has that job, the group's eye is the same setting.
+--   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
+--     BoxOrder.lua)
+--   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
+--     The Suggest box reads "actions", its row "suggest". No window has a name box today; a saved name still shows.
 --   global.layoutBefore = { customSections, containers, order, labels, nextId }: the layout from before
 --     schema 3, kept as it was. Nothing reads it.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
 --   global.tidy = false when "Sorting also tidies your real bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
---   global.collapsed = { [unit key] = true / false }: sections folded (true) or opened (false) by clicking
---     their header (bags); global.bankCollapsed the same for the bank. A new player starts with FOLDED.
+--   global.collapsed = { [unit key] = true / false }: boxes folded (true) or opened (false) by clicking their
+--     header (bags); global.bankCollapsed the same for the bank. Nothing saved for a box: global.foldNew decides.
 --   global.bankPoint = { point, x, y }: where the bank window was dragged
+--   global.sizes = { [window frame name] = { width, height } }: a window's size once its corner grip was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
 --   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
 --     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
---     Tidy.lua). /robotools dev bags reset empties it.
+--     Tidy.lua). /rts debug bags reset empties it.
 --   global.foldNew = true on a new install: a box nothing is saved for starts folded, except Suggest (false for anyone
 --     who had the bags before; a box the player folded or opened is saved, so it wins). Sections.lua.
 --   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, at login
@@ -105,15 +112,15 @@ local M = Core:NewModule("RTBags", {
       end
       global.customSections, global.containers, global.order, global.labels, global.nextId = nil, nil, nil, nil, nil
     end,
-    -- 4: a new install starts with Other on after all (Robot's call, 2026-12-03). Anyone whose settings were
-    -- already here keeps Other as they had it.
+    -- 4: a new install starts with Other on after all. Anyone whose settings were already here keeps Other as
+    -- they had it.
     [4] = function(saved, startedAt)
       if (startedAt or 0) > 0 then return end
       local global = saved.global
       if type(global) == "table" and type(global.hidden) == "table" then global.hidden.other = nil end
     end,
-    -- 5: Robot changed his mind (2026-12-03): a new install starts with Other off again (Full Inventory already
-    -- shows those items). Other now sits inside Suggest; anyone whose settings were already here keeps it as is.
+    -- 5: ...and off again: a new install starts with Other off (Full Inventory already shows those items). Anyone
+    -- whose settings were already here keeps it as is.
     [5] = function(saved, startedAt)
       if (startedAt or 0) > 0 then return end
       saved.global = saved.global or {}
@@ -132,15 +139,15 @@ local M = Core:NewModule("RTBags", {
         end
       end
     end,
-    -- 7: a new install starts with every box folded except Suggest (Robot, UAT 1zb r3). Anyone whose settings were
+    -- 7: a new install starts with every box folded except Suggest, the one you act on. Anyone whose settings were
     -- already here keeps their bags as they are (foldNew off).
     [7] = function(saved, startedAt)
       if (startedAt or 0) == 0 then return end
       saved.global = saved.global or {}
       saved.global.foldNew = false
     end,
-    -- 8: Junk starts off (Robot 2026-12-08, ADR 0022), for a new install and once for everyone who had it on. It can
-    -- be turned back on on the RT Bags page or with Junk's eye in the Group Picker.
+    -- 8: Junk starts off, for a new install and once for everyone who had it on. It can be turned back on on the
+    -- RT Bags page or with Junk's eye in the Group Picker.
     [8] = function(saved)
       saved.global = saved.global or {}
       if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
