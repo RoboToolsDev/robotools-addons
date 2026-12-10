@@ -106,9 +106,9 @@ local function GateFrame(page)
   gateFrame.no = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
   for _, button in ipairs({ gateFrame.yes, gateFrame.no }) do button:SetHeight(GATE_BUTTON_HEIGHT) end
   -- (each button answers the step it was drawn for: the step's own onYes / onNo, then every open page follows)
-  local function Answer(answer, context)
+  local function Answer(handlerName, context)
     local step = gateFrame.step
-    if step and step[answer] then Core.SafeCall(step.module, context, step[answer]) end
+    if step and step[handlerName] then Core.SafeCall(step.module, context, step[handlerName]) end
     ReloadOpenPages()
     Options.ShowSetupHome()
   end
@@ -176,7 +176,7 @@ local function ShowChecks(gateFrame, step)
     gateFrame.checksTitle:SetText(checksTitle)
     gateFrame.checksTitle:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -GATE_CHECK_GAP)
     above = gateFrame.checksTitle
-    checksHeight = GATE_CHECK_GAP + (tonumber(gateFrame.checksTitle:GetStringHeight()) or 0)
+    checksHeight = GATE_CHECK_GAP + TextHeight(gateFrame.checksTitle)
   end
   gateFrame.checksTitle:SetShown(checksTitle ~= nil)
   for index, entry in ipairs(entries) do

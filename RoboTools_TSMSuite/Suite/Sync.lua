@@ -16,8 +16,9 @@
 --   - /rts sync: the same Sync from chat.
 -- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
 --
--- Three places here read the RT Group Picker's own table (ns.RTGroupPicker): its "this reload keeps what's waiting"
--- flag, whether it is on, and whether its sidebar is open. The rest of the Suite never reaches into a module.
+-- Four places here use the RT Group Picker's own table (ns.RTGroupPicker), for three things: its "this reload
+-- keeps what's waiting" flag (set by Sync, read by the reload hook), whether it is on (/rts sync), and whether its
+-- sidebar is open (the watcher). The rest of the Suite never reaches into a module.
 
 local _, ns = ...
 local Core = ns.Core

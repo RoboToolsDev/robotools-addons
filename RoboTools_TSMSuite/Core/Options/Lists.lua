@@ -353,8 +353,8 @@ local function AvailableRow(list, index)
   return row
 end
 
--- Shows one item on the list's index-th row: its name (as text, or in its box), which controls it has, its note
-local function ShowItem(list, index, item)
+-- The list's index-th row shows `item`: its name (as text, or in its box), which controls it has, its note
+local function RefreshRow(list, index, item)
   local row = ListRow(list, index)
   row.key, row.label, row.removeTip = item.key, item.label, item.removeTip
   row.text:SetText(item.label)
@@ -387,7 +387,7 @@ end
 local function Refresh(list)
   local opts, rowHeight = list.opts, list.rowHeight
   local items = opts.items()
-  for index, item in ipairs(items) do ShowItem(list, index, item) end
+  for index, item in ipairs(items) do RefreshRow(list, index, item) end
   for index = #items + 1, #list.rows do list.rows[index]:Hide() end
   local height = #items * rowHeight
   local available = opts.available and opts.available() or {}

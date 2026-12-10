@@ -72,7 +72,7 @@ end
 
 -- ============================================================================
 -- The Suite's page (parent of every module's page), section by section. Each part adds its section under
--- `anchor` and returns the anchor for what comes next.
+-- `anchor` and returns the anchor for what comes next (Help is the last one and returns nothing).
 -- ============================================================================
 
 -- Getting started: one row per module setup step (modules that are on), a button and Done / To do; a step still
