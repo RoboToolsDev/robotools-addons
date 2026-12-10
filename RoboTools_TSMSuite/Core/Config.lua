@@ -27,7 +27,18 @@ Config.OLD_SOURCES = {
   vendor = "zvendornow",
 }
 
--- What each of those sources suggests, in words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box), in
+-- The sources the three flags are worked out from: the net from selling on the AH, from disenchanting and from
+-- vendoring, the bar the AH has to clear over the vendor price, and the vendor price (TSM's own source; RT Setup
+-- adds the other four). Core.TSM reads them for the Suggest (TSM.FlagInputs), and RT Tooltip offers them as lines.
+Config.NET_SOURCES = {
+  ahNet = "ahnet",
+  deNet = "denet",
+  vendorNet = "vendornet",
+  vendorFloor = "vendorfloor",
+  vendorSell = "vendorsell",
+}
+
+-- What each of the flags suggests, in words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box), in
 -- the order they're listed; NO_SUGGESTION when none of them says 1
 Config.SUGGESTION_ORDER = { "ah", "de", "vendor" }
 Config.SUGGESTIONS = {
