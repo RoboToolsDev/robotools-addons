@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2026-12-10
+
+**RoboTools TSM Suite 2.1.1**
 
 **Action required:** restart the game after updating. A /reload isn't enough this time. 2.1.1 is a small fix release for two things you may have run into in combat and in your bags.
 
