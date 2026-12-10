@@ -25,11 +25,11 @@ end
 
 M.bags = M.NewView({
   key = "bags", title = "RT Bags", frameName = "RoboTools_RTBagsWindow",
-  pointKey = "point", defaultPoint = { "RIGHT", -70, -18 },
+  pointKey = "point", defaultPoint = { "RIGHT", -34, -83 },
 })
 M.bank = M.NewView({
   key = "bank", title = "RT Bank", frameName = "RoboTools_RTBagsBankWindow", bank = true,
-  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 155, -92 }, onClose = EndBankVisit,
+  pointKey = "bankPoint", defaultPoint = { "TOPLEFT", 28, -158 }, onClose = EndBankVisit,
 })
 M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitBoxes
 

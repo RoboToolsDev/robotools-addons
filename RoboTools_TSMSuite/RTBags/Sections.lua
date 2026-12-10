@@ -563,11 +563,18 @@ local function CollapsedTable(viewKey)
   return M.db.global[setting]
 end
 
+-- The boxes a new install starts with folded, per window: what you keep (Equipment, Quest, Keys; in the bank Other
+-- too). What you act on starts open: Suggest, Other in the bags, Full Inventory and your own groups' boxes.
+local FOLDED_AT_START = {
+  bags = { gear = true, quest = true, keys = true },
+  bank = { gear = true, quest = true, keys = true, dns = true },
+}
+
 function M.IsCollapsed(unitKey, viewKey)
   local saved = CollapsedTable(viewKey)[unitKey]
   if saved ~= nil then return saved == true end
-  -- (a new install: everything folded but Suggest, which is the one you act on)
-  return M.db.global.foldNew == true and unitKey ~= SUGGEST.key
+  -- (a new install: global.foldNew. Anyone who had the bags before schema 7 keeps every unsaved box open.)
+  return M.db.global.foldNew == true and FOLDED_AT_START[viewKey == "bank" and "bank" or "bags"][unitKey] == true
 end
 
 -- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections

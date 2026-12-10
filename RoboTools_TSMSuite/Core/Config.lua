@@ -100,7 +100,7 @@ Config.SETTINGS_BUTTONS = {
 }
 
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
-Config.PANEL_OPACITY = 0.9
+Config.PANEL_OPACITY = 1
 
 -- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
 -- to type, and less important details
@@ -114,11 +114,11 @@ Config.CHAT = {
 -- RT Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
 -- not part of a TSM theme: the player can change any line's color on its page.
 Config.LINE_COLORS = {
-  vendorBuy = { 0, 0.957, 0.827 },     -- teal
+  vendorBuy = { 0.957, 0.871, 0 },     -- yellow
   vendorSell = { 0.31, 0.969, 0.129 }, -- green
   ah = { 0.969, 0.388, 0 },            -- orange (Suggest: Post Auction)
-  de = { 0.886, 0, 0.969 },            -- magenta (Suggest: Disenchant)
-  vendor = { 0.969, 0.89, 0 },         -- yellow (Suggest: Vendor Item)
+  de = { 0.459, 0.016, 0.494 },        -- purple (Suggest: Disenchant)
+  vendor = { 0.31, 0.969, 0.129 },     -- green, like Vendor Sell (Suggest: Vendor Item)
 }
 
 -- Where bug reports go (the error report and the Suite page point here)
