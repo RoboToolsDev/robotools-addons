@@ -52,8 +52,9 @@ local TSM = Core.TSM
 --   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
 --     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
 --     Tidy.lua). /rts debug bags reset empties it.
---   global.foldNew = true on a new install: a box nothing is saved for starts folded, except Suggest (false for anyone
---     who had the bags before; a box the player folded or opened is saved, so it wins). Sections.lua.
+--   global.foldNew = true on a new install: a box nothing is saved for starts folded when it's one of the kept ones
+--     (Equipment, Quest, Keys; Sections.lua's FOLDED_AT_START), open otherwise (false for anyone who had the bags
+--     before schema 7: every unsaved box open; a box the player folded or opened is saved, so it wins).
 --   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, at login
 --     or in the setup); RT Bags never asks about it again (its page's Turn off button still can). Options.lua.
 -- ============================================================================

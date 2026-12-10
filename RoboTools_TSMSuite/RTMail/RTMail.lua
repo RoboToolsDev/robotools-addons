@@ -68,8 +68,8 @@ end
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
---   schema = 8 (8: mail targets as rows; 2: v1.7 profiles follow realm + faction; 3: v1.8.2;
---     4: v2.0 panel settings;
+--   schema = 9 (9: a new install's panel starts shut; 8: mail targets as rows;
+--     2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
 -- ============================================================================
@@ -212,15 +212,23 @@ local migrations = {
       end
     end
   end,
+  -- 9: on a new install the panel beside the mailbox starts shut (its tab opens it). Migrations 4 and 6 leave a
+  -- new install's panel open, so the default alone never reached it. Anyone who had RT Mail keeps theirs as it is.
+  [9] = function(saved, startedAt)
+    if (startedAt or 0) ~= 0 then return end
+    saved.global = saved.global or {}
+    if type(saved.global.panel) ~= "table" then saved.global.panel = {} end
+    saved.global.panel.collapsed = true
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   description = "Mails flagged bag items to your Banker and Disenchanter, one click per mail.",
-  schema = 8,
+  schema = 9,
   migrations = migrations,
   defaults = {
-    global = { panel = { collapsed = false, tab = "ah" } },
+    global = { panel = { collapsed = true, tab = "ah" } },
     profile = DEFAULT_PROFILE,
   },
 })

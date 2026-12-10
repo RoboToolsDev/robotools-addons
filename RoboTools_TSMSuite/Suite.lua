@@ -112,7 +112,7 @@ local S = Core:NewModule("Suite", {
     end,
   },
   defaults = {
-    global = { enabled = {}, minimap = { hide = false }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
+    global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
       windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false },
     profile = {},

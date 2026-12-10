@@ -50,15 +50,16 @@ local function DefaultSuggestionLine(key)
   return Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
 end
 
--- The guide's custom sources, grouped: vendor prices, AH prices, market activity, best action, then the
--- extras (off). Each is Line(source, label, format, on, hideZero, color).
+-- The guide's sources, grouped: vendor prices, AH prices, market activity, best action, then the extras (off).
+-- A value TSM has a source of its own for is read from that source (dbminbuyout, dbnumauctions...), never from a
+-- custom source that only copies it. Each is Line(source, label, format, on, hideZero, color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
   Line("dbminbuyout", "Min Buyout", "gold", true),
   Line("mktavgprice", "Market Avg", "trend", true),
-  Line("totlistings", "Listings", "number", true, false),
-  Line("regiondailysold", "Sold per Day", "number", true),
+  Line("dbnumauctions", "Current Listings", "number", true),
+  Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
   DefaultSuggestionLine("ah"),
   DefaultSuggestionLine("de"),
@@ -73,7 +74,7 @@ local DEFAULT_LINES = {
   Line("minpostprice", "Min Post", "gold", false),
   Line("normalpostprice", "Normal Post", "gold", false),
   Line("maxpostprice", "Max Post", "gold", false),
-  Line("regionsaleprice", "Region Sale Avg", "gold", false),
+  Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
 }
 
 -- The suggestion lines as the defaults have them: what M.LinesForCopy adds for a suggestion when the player's own
