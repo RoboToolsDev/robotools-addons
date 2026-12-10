@@ -173,11 +173,12 @@ end
 S.IsOptional, S.IsOn, S.HostOf, S.PartsOf = IsOptional, IsOn, HostOf, PartsOf
 
 -- Turning a module off turns its parts off too; turning it on brings them back on (each can be unticked after)
-local function SetOn(M, on) -- on = nothing saved (an and/or one-liner can't give false-or-nil here)
-  if on then S.db.global.enabled[M.name] = nil else S.db.global.enabled[M.name] = false end
-  for _, part in ipairs(PartsOf(M)) do
-    if on then S.db.global.enabled[part.name] = nil else S.db.global.enabled[part.name] = false end
-  end
+local function SetOn(M, on)
+  local saved = S.db.global.enabled
+  local value = nil -- (on = nothing saved)
+  if not on then value = false end
+  saved[M.name] = value
+  for _, part in ipairs(PartsOf(M)) do saved[part.name] = value end
 end
 S.SetOn = SetOn -- (the first-run setup's "which parts do you want on?" step)
 
@@ -281,7 +282,7 @@ local function OpenErrorLog(rest)
   Core.Errors.Clear()
   S:Print("Error log cleared.")
 end
-S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section has a button for it, Suite/Options.lua)
+S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section and the Debug page each have a button for it)
 S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 

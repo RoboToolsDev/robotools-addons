@@ -314,10 +314,10 @@ local function LineRow(index)
     end
     return entries
   end
-  local formatDropdown, refreshFormat, dropdownOffset = Options.Dropdown(row, 110, "", row.FormatList,
+  local formatDropdown, refreshFormat = Options.Dropdown(row, 110, "", row.FormatList,
     function(format) return row.line ~= nil and row.line.format == format end,
     row.PickFormat)
-  formatDropdown:SetPoint("LEFT", sourceText, "RIGHT", 6 + dropdownOffset, 0)
+  formatDropdown:SetPoint("LEFT", sourceText, "RIGHT", 6, 0)
   row.format, row.refreshFormat = formatDropdown, refreshFormat
 
   local colorSwatch = Options.ColorSwatch(row, M,

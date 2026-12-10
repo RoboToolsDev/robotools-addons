@@ -304,7 +304,7 @@ local function AddShareAndBackupSections(page, anchor)
     "A profile you pick in TSM after that stays. Pick here again to move everyone back.\n" ..
     "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")
   -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
-  local profileDropdown, refreshProfile, profileOffset =Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
+  local profileDropdown, refreshProfile = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
     function()
       local entries = { { text = PROFILE_OFF, value = "" } }
       for _, name in ipairs(M.TSMProfiles()) do entries[#entries + 1] = { text = name, value = name } end
@@ -322,7 +322,7 @@ local function AddShareAndBackupSections(page, anchor)
       end
       page:Reload()
     end))
-  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8 + profileOffset, 0)
+  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
   page.profileLabel, page.profilePick = profileLabel, profileDropdown
   page:Loader(refreshProfile)
 
@@ -369,7 +369,7 @@ local function AddShareAndBackupSections(page, anchor)
   -- full line (name, date, TSM version) shows underneath.
   local pickedIndex = 1 -- which of the saves is picked; a new backup lands at 1
   local function Saves() return M.db.global.saves end
-  local backupDropdown, refreshBackupDropdown, dropdownOffset = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
+  local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local entries = {}
       for index, save in ipairs(Saves()) do
@@ -386,7 +386,7 @@ local function AddShareAndBackupSections(page, anchor)
   local backupLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   backupLabel:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -16)
   backupLabel:SetText("Saved backups")
-  backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8 + dropdownOffset, 0)
+  backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8, 0)
   page.backupLabel = backupLabel
   -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
   local BACKUP_ACTIONS = {

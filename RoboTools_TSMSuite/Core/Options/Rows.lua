@@ -390,15 +390,14 @@ end
 -- Delete). A long list scrolls.
 -- getList() gives the entries each time the list opens: plain names, or { text = shown, value = handed to
 -- isSelected / onPick } when two entries can share a name (backups). Values are compared with ==.
--- Returns the frame, a function that refreshes it (after the list or the choice changed) and the x offset to
--- line it up with labels (always 0 now: kept so the call sites stay as they are).
+-- Returns the frame and a function that refreshes it (after the list or the choice changed).
 ---@param parent Frame
 ---@param width number
 ---@param placeholder string
 ---@param getList fun(): (string|{ text: string, value: any })[]
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
----@return Frame dropdown, fun() refresh, number xOffset
+---@return Frame dropdown, fun() refresh
 function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
   local function Items()
     local items = {}
@@ -421,7 +420,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
   end
   local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = onPick,
     placeholder = placeholder, context = "picking from a settings list" })
-  return dropdown, function() dropdown:Refresh() end, 0
+  return dropdown, function() dropdown:Refresh() end
 end
 
 -- The profile section, laid out like the Ace3 profile panel most addons use: one column,
@@ -509,27 +508,27 @@ function Page:ProfileSection(anchor, intro)
   page.newProfileBox = newBox
 
   local activeLabel = Label(newLabel, "Set active profile", -30)
-  local activeDropdown, refreshActive, dropdownOffset = Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local activeDropdown, refreshActive = Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():ListProfiles() end,
     function(name) return name == db():GetProfileName() end,
     function(name) Safe(page, "switching profiles", function() db():UseProfile(name); Done() end) end)
-  activeDropdown:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", dropdownOffset, -4)
+  activeDropdown:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", 0, -4)
 
   -- Copy From
   local copyLabel = Label(activeLabel, "Copy From", -40)
   page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDropdown, refreshCopy =Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local copyDropdown, refreshCopy = Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
     function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, db():GetProfileName(), name) end)
-  copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", dropdownOffset, -4)
+  copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", 0, -4)
 
   -- Delete a Profile
   local deleteLabel = Label(copyLabel, "Delete a Profile", -40)
   page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local deleteDropdown, refreshDelete =Options.Dropdown(panel, CONTROLS_WIDTH, "",
+  local deleteDropdown, refreshDelete = Options.Dropdown(panel, CONTROLS_WIDTH, "",
     function() return db():OtherProfiles() end, nil,
     function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
-  deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", dropdownOffset, -4)
+  deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -4)
 
   -- Reset Profile, last: it's the one that undoes a profile's settings, so it sits away from the everyday controls
   local resetButton = Options.SmallButton(panel, "Reset Profile", 200)

@@ -222,7 +222,6 @@ function Options.RegisterLink(name)
   if Settings and Settings.RegisterCanvasLayoutCategory then
     local category = Settings.RegisterCanvasLayoutCategory(frame, name)
     Settings.RegisterAddOnCategory(category)
-    Options.linkCategory = category
   elseif InterfaceOptions_AddCategory then
     InterfaceOptions_AddCategory(frame)
   end

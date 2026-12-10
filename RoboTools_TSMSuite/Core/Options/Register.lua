@@ -31,13 +31,11 @@ function Options.RegisterChildren(first, restHeading)
     return tostring(a.outer.name):lower() < tostring(b.outer.name):lower()
   end)
   Options.childrenRegistered = true
-  Options.childOrder = {}
   for _, page in ipairs(pages) do
     if restHeading and not (first and first(page)) then
       page.listHeading, restHeading = restHeading, nil -- (only the first of the rest carries it)
     end
     page:RegisterNow()
-    Options.childOrder[#Options.childOrder + 1] = page.outer.name
   end
   Options.pendingChildren = {}
 end
