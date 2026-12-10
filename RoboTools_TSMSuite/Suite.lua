@@ -1,8 +1,9 @@
 -- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
 -- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/).
--- This file is the Suite itself: its options page (module on/off + settings shared by every module), the
--- Profiles page, the minimap button, /rts and the first-login welcome. It loads before the modules, so it's
--- the first module the core sets up at login.
+-- This file is the Suite itself: its saved settings (and where the core's shared pieces keep theirs), which modules
+-- are on, /rts, the minimap button and login. It loads before the modules, so it's the first module the core sets
+-- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the first-run setup
+-- and the welcome), Debug.lua (debug mode), Sync.lua (the sync with TSM).
 
 local _, ns = ...
 local Core = ns.Core
@@ -57,7 +58,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     after the next login (once; the setup's own reopen wins)
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the old hand-set DNS list (Core.DoNotSell), emptied into TSM's DNS group
---     by Core.FileSystem.Upgrade (ADR 0014). A new key with a default needs no schema bump.
+--     by Core.FileSystem.Upgrade. A new key with a default needs no schema bump.
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). Same: no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
@@ -142,8 +143,8 @@ local function IsOptional(M)
   return M ~= S and not M.spec.alwaysOn and not Core.IsHidden(M)
 end
 
--- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT Bags,
--- Robot after UAT 1zb r8): it's listed right under it, and it's off whenever that one is
+-- A module that only works inside another one (spec.partOf = that module's name; RT Group Picker docks on RT
+-- Bags): it's listed right under it, and it's off whenever that one is
 ---@param M RoboTools.Module
 ---@return RoboTools.Module|nil
 local function HostOf(M)
@@ -215,7 +216,9 @@ end
 --     onNo = fn() (optional: what its No also does, after the skip is saved),
 --     checks = fn() -> checkboxes, checksTitle = fn() -> their heading, footer = fn() -> a line under the buttons
 --     (Options.SetGate has the shapes),
---     page = fn() -> the page that shows its settings during this step (the one it sends you to) })
+--     page = fn() -> the page that shows its settings during this step (the one it sends you to),
+--     home = fn() -> the page the settings window shows while this step is up (left out: `page`, else the module's
+--     own page, else the Suite's) })
 -- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
 S.setupGateSteps = {}
 function S.AddSetupGateStep(M, step)
@@ -224,9 +227,9 @@ function S.AddSetupGateStep(M, step)
   table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
 end
 
--- What running the setup again clears (Robot, UAT 1w): a module says, at load time, what it wipes (text = a line the
--- "Run the setup again?" question shows, so nothing is cleared unannounced) and how (fn, run when the player
--- answers Run it again; it keeps a copy of what it clears). The first setup never clears anything.
+-- What running the setup again clears: a module says, at load time, what it wipes (text = a line the "Run the
+-- setup again?" question shows, so nothing is cleared unannounced) and how (fn, run when the player answers Run it
+-- again; it keeps a copy of what it clears). The first setup never clears anything.
 S.setupResets = {}
 function S.AddSetupReset(M, text, fn)
   S.setupResets[#S.setupResets + 1] = { module = M, text = text, fn = fn }
@@ -239,7 +242,7 @@ function S.SetMinimapAction(M, label, fn)
 end
 
 -- Troubleshooting tools: /rts debug <name> [rest], kept out of the normal help list and only run while debug mode is
--- on (/rts debug on). They used to be /rts dev <name>.
+-- on (/rts debug on).
 function S.AddDebugCommand(name, M, help, fn)
   S.debugCommands[name] = { module = M, help = help, fn = fn }
   S.debugOrder[#S.debugOrder + 1] = name
@@ -370,8 +373,6 @@ local function CreateMinimapButton()
   minimapButtons = iconLibrary
 end
 
--- (The Suite's settings pages are in Suite/Options.lua: S.CreateOptions, S.CreateOffPage, S.AddPageSection.)
-
 -- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
 -- child pages for the ones that are off; the welcome on a new install
 local function AfterModules()
@@ -407,5 +408,3 @@ function S:OnEnable()
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
   if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end
 end
-
--- (The first-run setup, /rts setup and the welcome are in Suite/Setup.lua.)

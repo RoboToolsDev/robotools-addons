@@ -13,11 +13,11 @@ local Page, Safe = Options.Page, Options.Safe
 --   Options.SetGate(currentStep): currentStep() -> nil when there's nothing to ask, else { title,
 --     text = fn() -> the step's words, yes = its button, no = the other (false = none), onYes / onNo =
 --     fn() (inside the click, so onYes may reload), page = a page that shows its settings anyway (the one
---     the step sends you to), module, checks = fn() -> { { label, isOn, set = fn(on), enabled = false (grayed,
---     can't be clicked) }, ... } (a list of checkboxes drawn between the text and the buttons, each saving as it's
---     clicked, all in one column: no indent, Robot after UAT 1zb r9; the step is drawn again after a click, so one
---     box can change another and the text), checksTitle = fn() -> a heading over the checkboxes or nil,
---     footer = fn() -> a line under the buttons or nil }
+--     the step sends you to), home = the page the settings window shows while the step is up, module,
+--     checks = fn() -> { { label, isOn, set = fn(on), enabled = false (grayed, can't be clicked) }, ... } (a list
+--     of checkboxes drawn between the text and the buttons, each saving as it's clicked, all in one column with no
+--     indent; the step is drawn again after a click, so one box can change another and the text),
+--     checksTitle = fn() -> a heading over the checkboxes or nil, footer = fn() -> a line under the buttons or nil }
 -- ============================================================================
 
 Options.gate = nil
@@ -46,10 +46,10 @@ local function ReloadOpenPages()
 end
 Options.ReloadOpenPages = ReloadOpenPages -- (a page's own "Done" button for a setup step calls it)
 
--- The settings window follows the setup (Robot after UAT 1zb r10): it shows the page of the part the step that's up
--- belongs to (step.home), so the list on the left has that part picked and its settings wait under the step's
--- message; once the setup is over (finished, or ended with its Cancel), the Suite's own page, the top of the list.
--- Nothing happens while the window is shut.
+-- The settings window follows the setup: it shows the page of the part the step that's up belongs to (step.home),
+-- so the list on the left has that part picked and its settings wait under the step's message; once the setup is
+-- over (finished, or ended with its Cancel), the Suite's own page, the top of the list. Nothing happens while the
+-- window is shut.
 function Options.ShowSetupHome()
   if not Options.ShownPageName() then return end
   local home = Options.SetupHome() or Options.windowPages[1]
@@ -89,7 +89,7 @@ local function GateFrame(page)
   gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.text:SetJustifyH("LEFT")
   gateFrame.text:SetSpacing(3)
-  -- (yellow only on the title, Robot after UAT 1zb r10 N3 and r11 N5: the rest is plain text, set in ShowGate)
+  -- (gold only on the title, set in ShowGate: the rest of a step is plain text)
   gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "dim")
   gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   gateFrame.pickOne:SetText(GATE_PICK_ONE)
