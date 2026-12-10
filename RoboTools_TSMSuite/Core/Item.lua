@@ -15,14 +15,6 @@ local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where th
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
--- Whether an addon is loaded (by its folder name; the client's C_AddOns, or the older global)
----@param name string
----@return boolean
-function Item.IsAddOnLoaded(name)
-  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
-  return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
-end
-
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
 ---@return number
 function Item.ReagentBagCount()
@@ -45,7 +37,7 @@ function Item.BagSlots()
   local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
   local bags = {}
   for bag = 0, Item.LastBag() do bags[#bags + 1] = bag end
-  if keyring then bags[#bags + 1] = keyring end -- (UAT 1zb r2 8a: keys sit there, and the keys group was empty)
+  if keyring then bags[#bags + 1] = keyring end -- (keys sit there, not in a bag)
   for _, bag in ipairs(bags) do
     for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
       local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -418,7 +410,7 @@ function Item.IsWearable(itemString)
   return not NO_EQUIP_SLOT[info.equipLoc]
 end
 
--- Whether an item is junk (rtjunk, ADR 0005): quality Poor (grey) only. quality = what the bag slot already says,
+-- Whether an item is junk (the rtjunk flag): quality Poor (grey) only. quality = what the bag slot already says,
 -- when the caller has it (a scan; -1 or nil = not known); else the game's item info (nil while the game hasn't
 -- loaded it: not junk yet).
 ---@param itemString string|nil

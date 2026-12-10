@@ -166,7 +166,7 @@ function Core.Guard(owner, context, fn)
 end
 
 -- ============================================================================
--- Debug mode (Robot 2026-12-05): /rts debug on unlocks the troubleshooting tools (/rts debug <name>) and the
+-- Debug mode: /rts debug on unlocks the troubleshooting tools (/rts debug <name>) and the
 -- dev tooltip (/rts dtt on). Two saved switches, account-wide, kept in the Suite's settings: the Suite hands the
 -- core where they live (Core.UseDebugStore), so this file never reaches into a module.
 -- ============================================================================

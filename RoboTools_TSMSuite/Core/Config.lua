@@ -12,8 +12,9 @@ Core.Config = Config
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
 -- The RoboTools flags: TSM custom sources (RT Setup adds them) that each give a value above 0 for an item to
--- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: every
--- module asks Core.TSM (TSM.Flags, TSM.FlagSource), which also knows the names below.
+-- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: what to do
+-- with an item is Core.Suggest's answer, and Core.TSM knows which name TSM has a flag under (TSM.FlagSource,
+-- TSM.FlagKey).
 Config.SOURCES = {
   ah = "rtauction",
   de = "rtdisenchant",
@@ -49,12 +50,13 @@ Config.SUGGESTIONS = {
 Config.SUGGEST_PREFIX = "Suggest: "
 Config.NO_SUGGESTION = "No Suggestion"
 
--- The guide's "do not sell" TSM group: kept out of mail (RT Mail) and shown on its own (RT Bags)
+-- The TSM group an older setup keeps its Do Not Sell items in: it gets Do Not Sell once (Core.FileSystem.Upgrade),
+-- and it's RT Mail's default Do Not Mail group
 Config.DNS_GROUP = "DNS"
 
--- The DNS flag (Do Not Sell): an RT Item Flag that beats every other one. It's a per-item list the Suite keeps
--- (Core.DoNotSell), never a TSM source. The TSM group DNS (Config.DNS_GROUP) mirrors it so TSM skips these items
--- too. DNS is the one name an RT flag and a TSM group share.
+-- The DNS flag (Do Not Sell): the keep that beats every other flag. An item is DNS by the game's own limits (no
+-- vendor price and soulbound) or by its group (Core.FileSystem.DNSFrom); it's never a TSM source and never set on an
+-- item by hand. DNS is the one name an RT flag and a TSM group share.
 Config.DNS_FLAG = "rtdns"
 Config.DNS_NAME = "DNS"
 Config.DNS_TIP = "Do Not Sell"
@@ -62,16 +64,16 @@ Config.DNS_TIP = "Do Not Sell"
 -- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
 Config.EQUIPMENT_NAME = "Equipment"
 
--- A kept item is DNS = 1 and says its subtype (Core.Suggest's `sub`, ADR 0016): "Suggest: DNS > Equipment" ...
+-- A kept item says DNS and its subtype (Core.Suggest's `sub`): "Suggest: DNS > Equipment" ...
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
--- Each kept kind's icon: RT Bags' mark on an equipment set item, and the RT Group Picker's kind column (Robot, UAT 1zb
--- r8 N7: "that same equipment icon that we're already using in RT Bags")
+-- Each kept kind's icon: RT Bags' mark on an equipment set item, and the same icon in the RT Group Picker's kind
+-- column
 Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
   key = "Interface\\Icons\\INV_Misc_Key_03" }
--- Every group's type (Robot, UAT 1zb r10 6a): the icon in the RT Group Picker's Group Type column and on an RT Bags
--- box's heading, and the name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = a group
--- RoboTools has no job for (Other, and the player's own groups); an X = a group of theirs set to Do Not Sell. atlas:
--- used when the game has it (the bags' junk coin), else icon.
+-- Every group's type: the icon in the RT Group Picker's Group Type column and on an RT Bags box's heading, and the
+-- name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = a group RoboTools has no job
+-- for (Other, and the player's own groups); an X = a group of theirs set to Do Not Sell. atlas: used when the game
+-- has it (the bags' junk coin), else icon.
 local COIN, QUESTION = "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_QuestionMark"
 Config.GROUP_TYPES = {
   equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
@@ -84,7 +86,7 @@ Config.GROUP_TYPES = {
   junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
   inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
   other = { name = "Other", icon = QUESTION },
-  own = { name = "No group type", icon = QUESTION }, -- (Robot's words, UAT 1zb r11 N9)
+  own = { name = "No group type", icon = QUESTION },
   dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
 -- The type icons are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through

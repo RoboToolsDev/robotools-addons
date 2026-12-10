@@ -1,5 +1,5 @@
--- RoboToolsCore, back end: the order of TSM's groups (ADR 0020). TSM sorts its own group list A to Z and we can't
--- reorder it, so a group's name carries its place: `010 - Equipment`, three digits, gaps of 10 (Robot 2026-12-07),
+-- RoboToolsCore, back end: the order of TSM's groups. TSM sorts its own group list A to Z and we can't
+-- reorder it, so a group's name carries its place: `010 - Equipment`, three digits, gaps of 10,
 -- per level, so one move or insert rewrites one name. Everything in the Suite shows and matches the plain name
 -- (`Equipment`); only TSM's own windows and the saved path keep the number. This file is the one place that knows
 -- the shape, so nothing else parses a name.

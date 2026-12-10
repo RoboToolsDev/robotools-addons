@@ -1,10 +1,10 @@
--- RoboToolsCore, back end: mail targets (ADR 0015). A mail target is a row: a character and a list of picks,
+-- RoboToolsCore, back end: mail targets. A mail target is a row: a character and a list of picks,
 -- each pick an RT flag (Auction, Disenchant, Vendor) or a group or subgroup. This file answers "which row does this
 -- item go to", so RT Mail, the tooltip and the Suggest ask one place and can't disagree. The rows are saved where the
 -- Suite or a module says (MailTargets.UseStore); nothing in here reads a module.
 --
 -- The rules, in order:
---   1. Blizzard first. An item the game says can't be mailed or moved (bound: ADR 0014) is never a target, and neither
+--   1. Blizzard first. An item the game says can't be mailed or moved (it's bound) is never a target, and neither
 --      is one the Suggest keeps (Do Not Sell, equipment, a quest item, a key), unless the caller asks to include those
 --      (RT Mail does, to show them in a tab's Do Not Send).
 --   2. A row with no picks asks nothing. (One with picks but no character yet still collects its items, so its tab
@@ -92,7 +92,7 @@ end
 -- Whether one pick claims an item, from the item's record (Core.FileSystem.Stat)
 local function PickMatches(pick, record)
   if type(pick.group) == "string" then
-    -- (by plain path: a group numbered in TSM, ADR 0020, is still the group the player picked)
+    -- (by plain path: a group numbered in TSM is still the group the player picked)
     return record.folder ~= nil
       and Core.FileSystem.IsUnder(Core.Order.PlainPath(record.folder):lower(), Core.Order.PlainPath(pick.group):lower())
   end

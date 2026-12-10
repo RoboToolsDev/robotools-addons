@@ -48,7 +48,7 @@ end
 ---@param action string
 ---@param state string
 function Keybinds.Press(action, state)
-  heldSince[action] = state == "down" and (GetTime and GetTime() or 0) or nil
+  heldSince[action] = state == "down" and Core.Now() or nil
   if onChange[action] then
     Core.SafeCall(owners[action], "using a key binding", onChange[action])
   end
