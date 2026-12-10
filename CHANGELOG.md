@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Suite**
+- Fixed an "Interface action failed because of an AddOn" error when a right-click menu or popup was open in combat.
+
+**RT Bags**
+- The Cancel button at the bottom of your bags is now clickable all the way across. The gold hover was sitting on top of it.
+
 ## 2026-12-09
 
 **RoboTools TSM Suite 2.1**

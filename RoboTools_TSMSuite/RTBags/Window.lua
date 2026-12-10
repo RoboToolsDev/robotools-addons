@@ -38,7 +38,6 @@ local GROUPS_WIDTH = 92 -- the Groups button (the bags window): its name in the 
 local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on its side
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
-local GOLD_WIDTH = 220 -- the hover area around your gold, bottom right
 local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
@@ -583,7 +582,7 @@ M.windowParts = {
   searchTop = SEARCH_TOP, topBand = TOP_BAND, bottomBand = BOTTOM_BAND, unitPad = UNIT_PAD, unitGap = UNIT_GAP,
   headerIndent = HEADER_INDENT, headingGap = HEADING_GAP, buyWidth = BUY_WIDTH, sortWidth = SORT_WIDTH,
   groupsWidth = GROUPS_WIDTH, groupsArrowEdge = GROUPS_ARROW_EDGE, groupsLabelLift = GROUPS_LABEL_LIFT,
-  dockName = DOCK_NAME, goldWidth = GOLD_WIDTH, stripPad = STRIP_PAD, startHeight = START_HEIGHT,
+  dockName = DOCK_NAME, stripPad = STRIP_PAD, startHeight = START_HEIGHT,
   minHeight = MIN_HEIGHT, maxScreenShare = MAX_SCREEN_SHARE, fallbackScreenHeight = FALLBACK_SCREEN_HEIGHT,
   fallbackMaxHeight = FALLBACK_MAX_HEIGHT, sortingAlpha = SORTING_ALPHA, darkAlpha = DARK_ALPHA,
   resizeMinColumns = RESIZE_MIN_COLUMNS, widthBase = WIDTH_BASE, bagSlotArea = BAG_SLOT_AREA,
