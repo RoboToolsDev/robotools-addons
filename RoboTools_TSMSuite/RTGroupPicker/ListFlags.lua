@@ -87,10 +87,9 @@ local function IsInGroup(itemString)
   return Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString))
 end
 
--- The flags the sidebar's rows and buttons work on, by the key a row carries (`listFlag`): the name the player
--- reads, whether an item is on it, whether it's in that flag's group already (inGroup: no menu entry for it), and
--- how to add it or toggle it.
+-- The flags the sidebar's item menu offers, by key: the name the player reads, whether an item is on it, whether
+-- it's in that flag's group already (inGroup: no menu entry for it), and how to toggle it.
 M.LIST_FLAGS = {
   equipment = { name = Config.EQUIPMENT_NAME, has = IsMarked, inGroup = IsInGroup,
-    add = function(...) return M.AddToEquipment(...) end, toggle = function(...) return M.ToggleEquipment(...) end },
+    toggle = function(...) return M.ToggleEquipment(...) end },
 }

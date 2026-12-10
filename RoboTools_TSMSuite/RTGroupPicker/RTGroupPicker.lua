@@ -106,10 +106,6 @@ M.NewGroup = TSM.AddWaitingGroup
 -- How many new groups are waiting for the reload
 M.NewGroupCount = TSM.WaitingNewGroupCount
 
--- Whether a group could be moved inside another (or to the top level, toParent = ""), and the path it would
--- have then. Nothing is changed. Returns the new path, or nil + why not.
-M.CheckGroupMove = TSM.CheckGroupMove
-
 -- Moves a group, and everything in it, inside another group (or to the top level, toParent = ""). It waits for
 -- the reload like every other change. Returns the group's new path, or nil + why not.
 M.MoveGroup = TSM.MoveWaitingGroup
@@ -131,15 +127,13 @@ function M.GroupsAbove(path)
   return above
 end
 
--- The folder at `path` and every folder under it (RT folders and TSM groups), as shown now
+-- The group at `path` and every group under it, as shown now
 ---@param path string
 ---@return string[]
 function M.GroupsUnder(path)
   local found = {}
   for _, groupPath in ipairs(Core.FileSystem.FolderPaths()) do
-    if type(groupPath) == "string" and M.MovedGroupPath(groupPath, path, "") ~= groupPath then
-      found[#found + 1] = groupPath
-    end
+    if Core.FileSystem.IsUnder(groupPath, path) then found[#found + 1] = groupPath end
   end
   return found
 end
@@ -166,17 +160,13 @@ function M.ItemString(link)
   return TSM.ItemString(link)
 end
 
--- TSM's items table for the active profile, or nil + why not (said in plain words)
-function M.ItemsTable()
-  return TSM.ProfileTable("groupItems")
+-- Whether TSM's group data is there to move items in (TSM is loaded and a profile is active): true, or false + why
+-- not, in plain words
+---@return boolean canMove, string|nil why
+function M.CanMoveItems()
+  local items, why = TSM.ProfileTable("groupItems")
+  return items ~= nil, why
 end
-
--- The key an item is grouped under in TSM's table: its own string, or its base item's (TSM groups every
--- variant of a base item that's grouped). nil when it isn't grouped.
-M.StoredKey = TSM.StoredItemKey
-
--- The key a new (ungrouped) item gets, the way TSM's Groups page adds items (the core knows the rule)
-M.NewKey = TSM.NewItemKey
 
 -- The item's group right now (moves TSM hasn't loaded yet count: they're in the same table)
 function M.CurrentGroup(itemString)
@@ -226,6 +216,10 @@ M.PendingMove = TSM.WaitingMove
 -- The move
 -- ============================================================================
 
+-- What the picker and the sidebar say when an item is taken out of a group it isn't in (so it never reads like a
+-- click that did nothing); %s = the item's link
+M.NO_GROUP_LINE = "%s is in no group already."
+
 local lastWarning, lastWarningAt = nil, 0
 local WARN_REPEAT_SECONDS = 10
 
@@ -266,7 +260,7 @@ end
 ---@param link string|nil the item's link, for the chat line and the after-reload message
 ---@return boolean
 function M.TakeOut(itemString, link)
-  if not M.ItemsTable() then
+  if not M.CanMoveItems() then
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
   end

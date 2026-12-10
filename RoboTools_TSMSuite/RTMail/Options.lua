@@ -103,7 +103,12 @@ local function CheckAlt(status, row)
   end
 end
 
--- From M:OnEnable (Settings.lua)
+-- A pick's key in a line's picks list: "flag:ah" for an RT flag, "group:Sell`Mats" for a group
+local function PickKey(pick)
+  return pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))
+end
+
+-- From M:OnEnable (RTMail.lua)
 function M.CreateOptions()
   page = Options.NewPage(M, {
     parent = S.page,
@@ -206,7 +211,7 @@ function M.CreateOptions()
       isOn = function(key)
         local row = RowAt()
         for _, pick in ipairs(row and row.picks or {}) do
-          if key == (pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))) then return true end
+          if key == PickKey(pick) then return true end
         end
         return false
       end,
@@ -215,10 +220,7 @@ function M.CreateOptions()
         if not row then return end
         row.picks = row.picks or {}
         for index = #row.picks, 1, -1 do
-          local pick = row.picks[index]
-          if key == (pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))) then
-            table.remove(row.picks, index)
-          end
+          if key == PickKey(row.picks[index]) then table.remove(row.picks, index) end
         end
         if on then
           local kind, value = key:match("^(%a+):(.+)$")
