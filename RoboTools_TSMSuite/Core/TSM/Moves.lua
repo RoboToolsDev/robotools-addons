@@ -364,7 +364,7 @@ end
 -- New groups and group moves
 -- ============================================================================
 
-local GONE, NO_NAME = Core.Config.WHY_GROUP_GONE, Core.Config.WHY_NO_GROUP_NAME
+local GONE, PARENT_GONE = Core.Config.WHY_GROUP_GONE, Core.Config.WHY_PARENT_GONE
 
 -- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
 -- (the top level)
@@ -388,7 +388,7 @@ function TSM.AddWaitingGroup(name, parent)
     level = strtrim(level)
     if level ~= "" then levels[#levels + 1] = level end
   end
-  if #levels == parentDepth then return nil, NO_NAME end
+  if #levels == parentDepth then return nil, TSM.WHY_NO_GROUP_NAME end
   local path = table.concat(levels, TSM.GROUP_SEPARATOR)
   -- (TSM's own separator can't be part of a name: it would be read as another level)
   if #TSM.GroupLevels(path) ~= #levels then return nil, "A group's name can't have a ` in it." end
@@ -410,9 +410,9 @@ end
 function TSM.CheckGroupMove(from, toParent)
   if not TSM.GroupExists(from) then return nil, GONE end
   if type(toParent) ~= "string" or (toParent ~= "" and not TSM.GroupExists(toParent)) then
-    return nil, Core.Config.WHY_PARENT_GONE
+    return nil, PARENT_GONE
   end
-  if TSM.IsUnder(toParent, from) then return nil, Core.Config.WHY_INSIDE_ITSELF end
+  if TSM.IsUnder(toParent, from) then return nil, TSM.WHY_INSIDE_ITSELF end
   if toParent == TSM.ParentGroup(from) then return nil, "It's already there." end
   local levels = TSM.GroupLevels(from)
   local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])
@@ -447,7 +447,7 @@ end
 function TSM.RenameWaitingGroup(from, name, exact)
   if not TSM.GroupExists(from) then return nil, GONE end
   name = strtrim(type(name) == "string" and name or "")
-  if name == "" then return nil, NO_NAME end
+  if name == "" then return nil, TSM.WHY_NO_GROUP_NAME end
   if name:find(TSM.GROUP_SEPARATOR, 1, true) or name:find(NAME_SEPARATOR, 1, true) then
     return nil, "A group's name can't have a ` or a > in it."
   end

@@ -66,7 +66,9 @@ local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App i
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
   "then restart WoW."
-M.PREFERRED = Core.Config.PREFERRED_SETUP -- what the built-in setup (Data.lua) is called everywhere
+-- What the built-in setup (Data.lua) is called everywhere: the core's value under the module's name, so the UI
+-- files ask the module
+M.PREFERRED = Core.Config.PREFERRED_SETUP
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
 M.REQUIRED = { sources = true, groups = true, items = true, operations = true } -- no Apply / Restore without these
 M.FIELD_NAMES = {

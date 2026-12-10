@@ -6,7 +6,7 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
-local Reinherit, ByDepth = TSM.parts.Groups.Reinherit, TSM.parts.Groups.ByDepth
+local Reinherit, ByDepth = TSM.parts.Groups.Reinherit, TSM.ByDepth
 
 -- The kinds of TSM operations a group can have (TSM's modules that take operations)
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }

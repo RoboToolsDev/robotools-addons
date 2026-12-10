@@ -216,6 +216,10 @@ TSM.KEYS = {
 -- Why something that needs TSM's saved data wasn't done: there is no TSM, or it can't say which profile is active
 TSM.WHY_NO_TSM = "TradeSkillMaster isn't loaded."
 TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
+-- Why a group couldn't be made, renamed or moved, for the two reasons a waiting change and the write itself both
+-- return (Core/TSM/Moves.lua checks when the player asks, Core/TSM/Groups.lua again when it is written)
+TSM.WHY_NO_GROUP_NAME = "A group needs a name."
+TSM.WHY_INSIDE_ITSELF = "A group can't go inside itself."
 
 -- TSM's saved-data table, or nil when TSM isn't loaded
 ---@return table|nil

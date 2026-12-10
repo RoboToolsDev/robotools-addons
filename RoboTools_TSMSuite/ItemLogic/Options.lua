@@ -9,8 +9,7 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, "Read the logic behind every RoboTools flag, and write your own, in Python.",
-    nil, -8)
+  local anchor = page:Text(page.title, M.spec.description, nil, -8)
   local open = Options.SmallButton(page.panel, "Open Flag Editor", 200)
   open:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   open:SetScript("OnClick", Core.Guard(M, "opening the Flag Editor", function() M.Open() end))

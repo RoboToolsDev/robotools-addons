@@ -87,7 +87,7 @@ end
 
 -- The path of the group that has that job (a role of the shape: "equipment", "suggest", "key"...), or nil when
 -- there's none
----@param role string
+---@param role string|nil
 ---@return string|nil
 function DNSGroup.PathOf(role)
   if role == nil then return nil end -- (no job asked for: without this, the first group that has none would match)
