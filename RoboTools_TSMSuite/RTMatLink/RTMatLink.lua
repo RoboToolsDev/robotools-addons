@@ -205,7 +205,7 @@ end
 -- only a problem or a split message gets a chat line.
 -- ============================================================================
 
--- The multi-part message being clicked through: its parts, which craft and mode it's for ("r:123:queued"),
+-- The multi-part message being clicked through: its parts, which craft and mode it's for ("r:123:queued:3"),
 -- and how many parts have gone into the chat box so far
 local pendingParts, pendingKey, pendingIndex = nil, nil, 0
 

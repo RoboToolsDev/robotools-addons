@@ -298,7 +298,7 @@ local function OpenBatch()
   local store = Store()
   if not store then return nil, Core.Config.WHY_NOT_LOADED end
   local profile = TSM.Profile()
-  if not profile then return nil, "TSM didn't say which profile is active. Nothing was changed." end
+  if not profile then return nil, TSM.WHY_NO_PROFILE .. " Nothing was changed." end
   if WaitingTotal(store) > 0 then
     if store.profile and store.profile ~= profile then
       return nil, ("%d group changes are still waiting in your TSM profile \"%s\". Sync or Cancel "

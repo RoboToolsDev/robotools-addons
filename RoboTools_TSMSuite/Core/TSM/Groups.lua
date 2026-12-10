@@ -272,9 +272,9 @@ end
 ---@return table|nil saved, string|nil why
 function TSM.ProfileTable(name, profile)
   local db = TSM.DB()
-  if not db then return nil, TSM.NOT_LOADED end
+  if not db then return nil, TSM.WHY_NO_TSM end
   local key = TSM.ProfileKey(TSM.KEYS[name], profile)
-  if not key then return nil, "TSM didn't say which profile is active." end
+  if not key then return nil, TSM.WHY_NO_PROFILE end
   local saved = db[key]
   if type(saved) ~= "table" then
     return nil, ("TSM's saved groups aren't where this version expects them (built for TSM %s). "
@@ -453,11 +453,12 @@ function TSM.DeleteGroup(path, keepItems, profile)
   return true
 end
 
--- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply and Restore, and the shape
--- RT Setup's Apply builds; the one write path for groups besides the waiting moves, Core/TSM/Moves.lua).
--- part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`, never removing yours;
--- merge = false makes the part exactly `value`. The part has to be there already and be a table (TSM.WriteSaved's
--- rules). true, or false + why (plain words, the way RT Setup's report says what it skipped).
+-- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply and Restore, and the core's
+-- DNSGroup.BuildInto, which that Apply asks for; the one write path for groups besides the waiting moves,
+-- Core/TSM/Moves.lua). part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`,
+-- never removing yours; merge = false makes the part exactly `value`. The part has to be there already and be a
+-- table (TSM.WriteSaved's rules). true, or false + why (plain words, the way RT Setup's report says what it
+-- skipped).
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param part string "groups" or "groupItems"
 ---@param value table
@@ -467,8 +468,8 @@ function TSM.WriteGroupData(profile, part, value, merge)
   if (part ~= "groups" and part ~= "groupItems") or type(value) ~= "table" then
     return false, "that isn't groups or group items"
   end
-  if not TSM.DB() then return false, TSM.NOT_LOADED end
+  if not TSM.DB() then return false, TSM.WHY_NO_TSM end
   local key = TSM.ProfileKey(TSM.KEYS[part], profile)
-  if not key then return false, "TSM didn't say which profile is active." end
+  if not key then return false, TSM.WHY_NO_PROFILE end
   return TSM.WriteSaved(key, value, merge)
 end

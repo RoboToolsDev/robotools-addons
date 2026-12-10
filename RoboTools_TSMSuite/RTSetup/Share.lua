@@ -12,7 +12,8 @@ local Core, M = ns.Core, ns.RTSetup
 -- in a paste; strings from 1.3.0 / 1.3.1 have none and still import.
 -- Imported strings come from other people, so they're never run as code: a strict parser reads only
 -- tables, strings, numbers and true / false, with size and depth limits, and the result is checked part by
--- part before anything is shown or written. Only the allow-listed settings can ever be written (see Write).
+-- part before anything is shown or written. Only the allow-listed settings can ever be written (Clean below, and
+-- Write in Saves.lua).
 -- (The checksum is no lock: anyone can work one out. The parser and the allow-list are what keep a made-up
 -- string from doing harm.)
 -- What the player is told when a string is refused never describes the format.

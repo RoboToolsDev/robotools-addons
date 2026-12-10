@@ -32,7 +32,7 @@ end
 local function CraftName(craft)
   local name = craft.item and TSM.ItemName(craft.item)
   if name then return name end
-  local spellID = tonumber(craft.recipe:match("^r:(%d+)"))
+  local spellID = TSM.RecipeSpellID(craft.recipe)
   local info = spellID and C_TradeSkillUI and C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(spellID)
   return (type(info) == "table" and info.name) or (spellID and C_Spell and C_Spell.GetSpellName
     and C_Spell.GetSpellName(spellID)) or nil

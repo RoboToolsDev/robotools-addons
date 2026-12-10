@@ -39,6 +39,9 @@ local lineRows, sourceRows = {}, {} -- the row frames of the two lists, reused
 M.lineRows, M.sourceRows = lineRows, sourceRows -- (the rows, for anything outside this file that looks at them)
 local Refresh
 
+-- The editor's working copy (nil until the page opens)
+function M.Draft() return draft end
+
 -- Something in the editor changed: save it now
 local function Changed()
   if draft and editorRow and editorRow.IsDirty() then
@@ -587,7 +590,6 @@ function M.CreateOptions()
     end,
   }
   page:Add(editor, editorRow)
-  M.Draft = function() return draft end
 
   page:Register()
 end
