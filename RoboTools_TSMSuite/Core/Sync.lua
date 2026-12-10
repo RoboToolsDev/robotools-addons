@@ -272,11 +272,6 @@ local function PlainOf(path)
   return Order.PlainPath(path):lower()
 end
 
--- How many levels deep a path is (a top-level group: 1)
-local function Depth(path)
-  return select(2, path:gsub(SEPARATOR, "")) + 1
-end
-
 -- The groups whose own operations came or went since the snapshot `old`, sorted: only groups that were there before
 -- (under their old path when TSM renamed them; renamed = the { from, to } pairs Sync.Diff matched)
 local function OperationChanges(old, now, renamed)
@@ -314,10 +309,7 @@ function Sync.Diff(profile)
   for path in pairs(old.paths) do if not now.paths[path] then removed[#removed + 1] = path end end
   for path in pairs(now.paths) do if not old.paths[path] then added[#added + 1] = path end end
   -- (parents first, so a renamed group's own groups are matched through it)
-  table.sort(removed, function(a, b)
-    if Depth(a) ~= Depth(b) then return Depth(a) < Depth(b) end
-    return a < b
-  end)
+  table.sort(removed, TSM.ByDepth)
   table.sort(added)
   local changes, taken, renamed = {}, {}, {}
   local function Through(path)

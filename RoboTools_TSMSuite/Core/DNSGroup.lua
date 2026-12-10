@@ -90,6 +90,7 @@ end
 ---@param role string
 ---@return string|nil
 function DNSGroup.PathOf(role)
+  if role == nil then return nil end -- (no job asked for: without this, the first group that has none would match)
   for _, path in ipairs(FileSystem.FolderPaths()) do
     if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == role then return path end
   end
