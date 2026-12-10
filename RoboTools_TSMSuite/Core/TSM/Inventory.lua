@@ -1,5 +1,5 @@
--- RoboToolsCore, back end: what TSM knows you own. Like TSM.lua, it reads TSM's saved data (the keys are in
--- TSM.KEYS); nothing else in the Suite does that.
+-- RoboToolsCore, back end: what TSM knows you own. Like every file in Core/TSM/, it reads TSM's saved data (the keys
+-- are in TSM.KEYS).
 
 local _, ns = ...
 local Core = ns.Core

@@ -1,17 +1,19 @@
--- RoboToolsCore, back end: the waiting group moves, the one path every change to TSM's groups goes through
--- (RT Group Picker asks, RT Setup asks; nothing else writes into TSM's groups). TSM_API can read groups but not
--- change them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads
--- it when it loads, so the change waits for Sync (a reload or logout without it cancels the changes,
--- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's overlay).
+-- RoboToolsCore, back end: the waiting group moves, the one path a change to TSM's groups made in a RoboTools
+-- window goes through (an item moved, a group made, moved, renamed or deleted, Do Not Sell turned on or off). RT
+-- Setup's Apply and Restore are the other writer: whole parts at once (TSM.WriteGroupData), after cancelling what
+-- waits here. TSM_API can read groups but not change them, so a change is written where TSM keeps them, in the saved
+-- data of a TSM profile. TSM only reads it when it loads, so the change waits for Sync (a reload or logout without it
+-- cancels the changes, TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's
+-- overlay).
 --
 -- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
--- groups, renamed or deleted, groups whose operations go (Do Not Sell, ADR 0013). Each batch belongs to ONE TSM
+-- groups, renamed or deleted, groups whose operations go or come back (Do Not Sell). Each batch belongs to ONE TSM
 -- profile (the one TSM was on when its first change was made). Its writes and its Cancel go to that profile's
 -- tables, and the Suite shows it only while TSM is on that profile. The first change of a batch takes a backup of
 -- the player's TSM setup (the core offers the hook, TSM.SetBackupMaker; RT Setup supplies it): no backup, no change.
 -- This file: the batch, its reads and the changes. Core/TSM/MovesWrite.lua: writing it, Cancel, and login.
 --
--- Where the batch is saved is the Suite's call (TSM.UseMovesStore, the FlagList.UseStore pattern); the table
+-- Where the batch is saved is the Suite's call (Core.UseMovesStore, the FlagList.UseStore pattern); the table
 -- holds:
 --   profile      the TSM profile the waiting batch belongs to (nil = nothing waiting)
 --   pending      { [item key in TSM's items table] = { to = group path or false (ungrouped), from = group path or
@@ -20,17 +22,17 @@
 --   groupMoves   { { from = path, to = new path }, ... } oldest first; to = false deletes the group (and the groups in
 --                it; their items go up a level)
 --   dnsChanges   { [group path] = rev }: groups whose Do Not Sell changed since TSM last heard (on or off); every
---                  write makes TSM's operations match Do Not Sell for every group (ADR 0013), these just say a
---                  change is waiting
+--                  write makes TSM's operations match Do Not Sell for every group (TSM.SyncGroupOperations), these
+--                  just say a change is waiting
 --   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
 --                  across sessions, so turning Do Not Sell off gives them back
 --   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
---                  that RoboTools gave operations of their own (ADR 0021); they aren't the player's own, so Do Not
---                  Sell can take them away again (a new key with no default: no schema bump)
+--                  that RoboTools gave operations of their own; they aren't the player's own, so Do Not Sell can
+--                  take them away again (a new key with no default: no schema bump)
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, and lastProfile, the profile they were
 --                made in. Still saved at every write, read by nothing: the Undo they were kept for has no button
---   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Confirm &
---                    Reload), until the next login says so once (TSM.TakeCancelledOnExit)
+--   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Sync), until
+--                    the next login says so once (TSM.TakeCancelledOnExit)
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -64,8 +66,8 @@ function TSM.OnWaitingChanged(fn)
 end
 
 -- The core's file system offers whether a group is Do Not Sell (its own setting or one above it), and whether its
--- answer is an "off" set inside a Do Not Sell group (it gets operations, ADR 0021); every write makes TSM's
--- operations match it
+-- answer is an "off" set inside a Do Not Sell group (that group gets operations of its own); every write makes
+-- TSM's operations match it
 ---@param fn fun(path: string): boolean, boolean
 function TSM.SetDNSCheck(fn)
   dnsCheck = fn
@@ -127,8 +129,8 @@ TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTota
   IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end,
   WantsOperations = function(path) return dnsCheck ~= nil and select(2, dnsCheck(path)) and true or false end }
 
--- Whether the operations a group sets of its own are ones RoboTools gave it (ADR 0021: set to not Do Not Sell
--- inside a Do Not Sell group), not the player's: Do Not Sell can still take those away
+-- Whether the operations a group sets of its own are ones RoboTools gave it (it was set to not Do Not Sell inside
+-- a Do Not Sell group), not the player's: Do Not Sell can still take those away
 ---@param path string
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return boolean
@@ -361,6 +363,13 @@ end
 -- New groups and group moves
 -- ============================================================================
 
+local GONE = "That group isn't there any more."
+
+-- Whether there's a group at `path` as shown now (one waiting to be made counts, one waiting to be deleted doesn't)
+local function IsThere(path)
+  return type(path) == "string" and path ~= "" and TSM.GroupExists(path)
+end
+
 -- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
 -- (the top level)
 ---@param parent string|nil
@@ -403,9 +412,7 @@ end
 ---@param toParent string the group it would go inside, "" for the top level
 ---@return string|nil path, string|nil why
 function TSM.CheckGroupMove(from, toParent)
-  if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
-    return nil, "That group isn't there any more."
-  end
+  if not IsThere(from) then return nil, GONE end
   if type(toParent) ~= "string" or (toParent ~= "" and not TSM.GroupExists(toParent)) then
     return nil, "The group it was going into isn't there any more."
   end
@@ -442,16 +449,14 @@ end
 ---@param exact boolean|nil name is the whole level as TSM should have it, number included (the sync numbering groups)
 ---@return string|nil path, string|nil why
 function TSM.RenameWaitingGroup(from, name, exact)
-  if type(from) ~= "string" or from == "" or not TSM.GroupExists(from) then
-    return nil, "That group isn't there any more."
-  end
+  if not IsThere(from) then return nil, GONE end
   name = strtrim(type(name) == "string" and name or "")
   if name == "" then return nil, "A group needs a name." end
   if name:find(TSM.GROUP_SEPARATOR, 1, true) or name:find(NAME_SEPARATOR, 1, true) then
     return nil, "A group's name can't have a ` or a > in it."
   end
   local parent = TSM.ParentGroup(from)
-  -- (a numbered group keeps its number: the player renames the plain name, ADR 0020)
+  -- (a numbered group keeps its number: the player renames the plain name)
   local levels = TSM.GroupLevels(from)
   local number = Core.Order.NumberOf(levels[#levels])
   if number and not exact then name = Core.Order.WithNumber(name, number) end
@@ -473,9 +478,7 @@ end
 ---@param path string the group's path as shown now
 ---@return boolean deleted, string|nil why
 function TSM.DeleteWaitingGroup(path)
-  if type(path) ~= "string" or path == "" or not TSM.GroupExists(path) then
-    return false, "That group isn't there any more."
-  end
+  if not IsThere(path) then return false, GONE end
   local store, whyNot = OpenBatch()
   if not store then return false, whyNot end
   store.groupMoves[#store.groupMoves + 1] = { from = path, to = false }
@@ -483,16 +486,14 @@ function TSM.DeleteWaitingGroup(path)
   return true
 end
 
--- A group's Do Not Sell was turned on or off (ADR 0013): a waiting change, so the next write makes TSM's
--- operations match (on: they come off it and the groups in it, kept to give back; off: what was kept comes back).
+-- A group's Do Not Sell was turned on or off: a waiting change, so the next write makes TSM's operations match
+-- (on: they come off it and the groups in it, kept to give back; off: what was kept comes back).
 -- Turned back before the write, nothing waits any more. Returns true, or false + why not (backup, another
 -- profile's batch).
 ---@param path string the group's path as shown now
 ---@return boolean changed, string|nil why
 function TSM.MarkDNSChanged(path)
-  if type(path) ~= "string" or path == "" or not TSM.GroupExists(path) then
-    return false, "That group isn't there any more."
-  end
+  if not IsThere(path) then return false, GONE end
   local shown = ShownStore()
   local waiting = DNSChangeOf(shown, path)
   if waiting then

@@ -1,5 +1,8 @@
--- RoboToolsCore, back end: every TSM call and every read / write of TSM's saved data. Nothing else in the Suite
--- touches TSM_API or TradeSkillMasterDB. (The game's own item, bag, money and chat helpers: Core/Item.lua.)
+-- RoboToolsCore, back end: TSM. Every TSM_API call and every mention of TradeSkillMasterDB is in this file and the
+-- files of Core/TSM/ (the groups, the waiting moves, operations, inventory, the Crafting window's frames); nothing
+-- else in the Suite names either. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own table: RT
+-- Setup's Apply and Restore write whole parts into it, everyone else outside only reads it. (The game's own item,
+-- bag, money and chat helpers: Core/Item.lua.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -180,8 +183,9 @@ function TSM.PriceSources()
 end
 
 -- ============================================================================
--- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read (or, for Group
--- Picker and RT Setup, written) here. Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
+-- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here, or written (each
+-- write says who asks for it and what comes first). Every key lives in TSM.KEYS, so a TSM update that moves one is
+-- one edit.
 -- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
 -- ============================================================================
 
@@ -251,7 +255,8 @@ function TSM.Global(name)
   return db and db[TSM.GlobalKey(TSM.KEYS[name] or name)]
 end
 
--- The active TSM profile's name, or nil
+-- The active TSM profile's name, or nil. (Asked directly, not through Call: this is read all the time, and a TSM
+-- that can't say is an answer here, nothing for the error log.)
 ---@return string|nil
 function TSM.Profile()
   if not (TSM_API and TSM_API.GetActiveProfile) then return nil end
