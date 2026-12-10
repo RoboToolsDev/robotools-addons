@@ -183,23 +183,33 @@ function Theme.TSMTheme()
   return THEMES.default, "default"
 end
 
--- The palette is only rebuilt when the theme's ramps change: paletteSignature = the ramps it was built from
-local palette, paletteSignature
+-- The palette is only rebuilt when the theme's ramps change. builtFrom = the six numbers it was built from: the
+-- hue and chroma of the neutral, primary and secondary ramps.
+local palette
+local builtFrom = {}
+
+-- Whether the palette was built from these ramps. Every color read asks, so it makes nothing: six comparisons.
+local function IsBuiltFrom(ramps)
+  local neutral, primary, secondary = ramps.neutral, ramps.primary, ramps.secondary
+  return neutral[HUE] == builtFrom[1] and neutral[CHROMA] == builtFrom[2]
+    and primary[HUE] == builtFrom[3] and primary[CHROMA] == builtFrom[4]
+    and secondary[HUE] == builtFrom[5] and secondary[CHROMA] == builtFrom[6]
+end
 
 -- { role = { r, g, b } (0-1) } for the active TSM theme
 ---@return table<RoboTools.ColorRole, number[]>
 function Theme.Palette()
   local ramps = Theme.TSMTheme()
-  local signature = table.concat({ ramps.neutral[HUE], ramps.neutral[CHROMA], ramps.primary[HUE],
-    ramps.primary[CHROMA], ramps.secondary[HUE], ramps.secondary[CHROMA] }, ",")
-  if signature ~= paletteSignature then
+  if not IsBuiltFrom(ramps) then
     palette = {}
     for role, token in pairs(ROLES) do
       local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
       local r, g, b = Theme.ToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
       palette[role] = { r / 255, g / 255, b / 255 }
     end
-    paletteSignature = signature
+    builtFrom[1], builtFrom[2] = ramps.neutral[HUE], ramps.neutral[CHROMA]
+    builtFrom[3], builtFrom[4] = ramps.primary[HUE], ramps.primary[CHROMA]
+    builtFrom[5], builtFrom[6] = ramps.secondary[HUE], ramps.secondary[CHROMA]
   end
   return palette
 end
@@ -268,7 +278,7 @@ Theme.SIZE = {
 -- TSM's use the player's Window background setting instead (UI.Opacity).
 Theme.POPUP_ALPHA = 0.97
 
--- How dark the wash is over a window while a confirm popup asks about it (UI.ShowDim). Robot tunes it in game.
+-- How dark the wash is over a window while a confirm popup asks about it (UI.ShowDim). Tuned by eye in the game.
 Theme.DIM_ALPHA = 0.6
 
 -- TSM's media folder: its fonts and icon sheet are used from there, never copied
