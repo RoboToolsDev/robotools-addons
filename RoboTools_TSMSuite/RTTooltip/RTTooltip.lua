@@ -348,11 +348,9 @@ end
 -- Auction; a grey item reads Vendor Item (rtjunk). What the Suggest takes away goes; what it adds shows in the spot
 -- of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
 -- the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
--- facts = what the game says about this copy: { inSet, isQuest, isKey }. Returns the lines and the Suggest.
-function M.LinesForCopy(priced, itemString, isBound, facts)
-  facts = facts or {}
-  local suggest = Core.Suggest.For({ itemString = itemString, isBound = isBound, inSet = facts.inSet,
-    isQuest = facts.isQuest, isKey = facts.isKey })
+-- facts = what the game says about this copy (Core.Item.SlotFacts). Returns the lines and the Suggest.
+function M.LinesForCopy(priced, itemString, facts)
+  local suggest = Core.Suggest.For(itemString, facts)
   local says = suggest.isKept and {} or suggest.says
   local flagged = {}
   for _, entry in ipairs(priced) do

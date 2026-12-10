@@ -491,7 +491,7 @@ function FileSystem.Stat(itemString, facts)
     isQuest = facts.isQuest and true or false, isKey = facts.isKey and true or false,
     info = Item.Info(itemString) or {},
   }
-  record.suggest = Core.Suggest.For({ itemString = itemString, itemID = facts.itemID, isBound = record.isBound,
+  record.suggest = Core.Suggest.For(itemString, { itemID = facts.itemID, isBound = record.isBound,
     inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, fresh = facts.fresh })
   return record
 end

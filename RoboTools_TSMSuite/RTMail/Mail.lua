@@ -92,17 +92,14 @@ function M.Scan()
             -- The Suggest decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
             -- core's rule turns a DE flag on something that can't be disenchanted into AH (the Banker's tab).
             -- Bound items never get here, so isBound is false. Asked fresh: a scan is a click's worth of work.
-            local classID = Item.ClassID(link)
-            local suggest = Core.Suggest.For({ itemString = itemString, isBound = false, fresh = true,
-              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
-              isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) })
+            local facts = Item.SlotFacts(link, bag, slot, false, setSlots)
+            facts.fresh = true
+            local suggest = Core.Suggest.For(itemString, facts)
             local says = suggest.says
             -- Which row gets it (Core.MailTargets, ADR 0015): the more specific pick wins, one row per item. Asked
             -- even for a held-back item, so it still shows in that tab's Do Not Send.
             local flagged, kinds = {}, {}
-            local rowIndex = Core.MailTargets.For(itemString, { isBound = false, fresh = true,
-              inSet = setSlots[bag] ~= nil and setSlots[bag][slot] == true,
-              isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) }, true)
+            local rowIndex = Core.MailTargets.For(itemString, facts, true)
             local row = rowIndex and Core.MailTargets.Rows()[rowIndex]
             if row and row.key then
               flagged[row.key] = true
