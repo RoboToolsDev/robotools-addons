@@ -1,66 +1,79 @@
-name: Report a bug
-description: Something in RoboTools: TSM Enhancement Suite isn't working right.
+name: "Report a bug"
+description: "Something in RoboTools isn't working right, or shows an error."
 title: "Bug: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Thanks for reporting! The error log, your steps and a screenshot are the most helpful things you can add.
+      value: "Thanks for reporting! Your steps, the `/rts errors` log and a screenshot are the most helpful things you can add."
   - type: dropdown
     id: addon
     attributes:
-      label: Which part?
+      label: "Which part?"
       options:
-        - RT Mail (Group Mail Fix)
-        - RT Mat Link (Craft Links)
-        - RT Tooltip (Price Tooltip)
-        - RT Bags (RoboTools Bags)
-        - RT Group Picker (Group Picker)
-        - RT Setup (Quick Setup)
-        - The Suite itself (options, minimap button, /rts)
-        - Not sure
+        - "RT Bags"
+        - "RT Tooltip"
+        - "RT Mail"
+        - "RT Mat Link"
+        - "RT Group Picker"
+        - "RT Setup (/rts setup)"
+        - "The Suite itself (settings window, minimap button, /rts)"
+        - "Not sure"
     validations:
       required: true
   - type: input
     id: suite_version
     attributes:
-      label: RoboTools: TSM Enhancement Suite version
-      description: Shown in the CurseForge app. The /rts errors log below includes it too.
-      placeholder: e.g. 1.5.0
+      label: "RoboTools version"
+      description: "Shown in the CurseForge app. The `/rts errors` log includes it too."
+      placeholder: "e.g. 2.1.1"
     validations:
       required: true
   - type: input
     id: tsm_version
     attributes:
-      label: TSM version
-      description: Shown in the CurseForge app or the TSM Desktop App.
-      placeholder: e.g. 4.15.3
-  - type: textarea
-    id: steps
-    attributes:
-      label: Steps to make it happen
-      description: What you clicked or typed, in order, starting from login if you can.
-      placeholder: |
-        1. Open the mailbox on my bank alt
-        2. Click Send on the Mail to AH alt tab
-        3. ...
-    validations:
-      required: true
+      label: "TSM version"
+      description: "Shown in the CurseForge app or the TSM Desktop App."
+      placeholder: "e.g. 4.15.3"
   - type: textarea
     id: what
     attributes:
-      label: What happened?
-      description: What you expected, and what happened instead. Does it happen every time?
+      label: "What happened?"
+      description: "What you expected, and what happened instead."
     validations:
       required: true
   - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to make it happen"
+      description: "What you clicked or typed, in order."
+      placeholder: |
+        1. Open the mailbox on my bank alt
+        2. Click Send AH
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: how_often
+    attributes:
+      label: "Does it happen every time?"
+      options:
+        - "Every time"
+        - "Sometimes"
+        - "Only once so far"
+  - type: textarea
     id: error
     attributes:
-      label: Error log
-      description: Type /rts errors in game, press Ctrl+A then Ctrl+C in the window that opens, and paste it here. Paste any red Lua error text too.
+      label: "Error log"
+      description: "Type `/rts errors` in game, press Ctrl+A then Ctrl+C in the window that opens, and paste it here. Paste any red Lua error text too."
       render: text
   - type: textarea
     id: screenshots
     attributes:
-      label: Screenshots
-      description: Drag images in here.
+      label: "Screenshots"
+      description: "Drag images in here. Tip: `/rts dev on` adds a dev tooltip (hold Ctrl+Alt over a RoboTools element) so a screenshot shows what it's using."
+  - type: input
+    id: realm
+    attributes:
+      label: "Realm and character (optional)"
+      description: "Only if it seems to matter, like a bug on one alt but not another."
