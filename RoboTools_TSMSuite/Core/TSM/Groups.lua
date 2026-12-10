@@ -301,7 +301,7 @@ end
 ---@param opts { profile: string|nil, blockOperations: string[]|nil }|nil
 ---@return boolean ok, string|nil why
 function TSM.CreateGroup(path, opts)
-  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, Core.Config.WHY_NO_GROUP_NAME end
+  if type(path) ~= "string" or #TSM.GroupLevels(path) == 0 then return false, TSM.WHY_NO_GROUP_NAME end
   opts = opts or {}
   local groups, why = TSM.ProfileTable("groups", opts.profile)
   if not groups then return false, why end
@@ -348,8 +348,9 @@ function TSM.NewItemKey(itemString)
   return itemString
 end
 
--- Sorts group paths from the top level down (a group before the groups in it), a-z within a level: the order for
--- table.sort wherever parents have to come first (re-inheriting operations here, the sync matching renamed groups)
+-- Sorts group paths from the top level down (a group before the groups in it), then by the path's own text: the order
+-- for table.sort wherever parents have to come first (re-inheriting operations here, giving groups their operations
+-- in Core/TSM/Operations.lua, the sync matching renamed groups)
 ---@param a string
 ---@param b string
 ---@return boolean
@@ -377,7 +378,7 @@ local function Reinherit(groups, paths)
     end
   end
 end
-TSM.parts.Groups = { Reinherit = Reinherit, ByDepth = ByDepth } -- (what Core/TSM/Operations.lua takes at its top)
+TSM.parts.Groups = { Reinherit = Reinherit } -- (what Core/TSM/Operations.lua takes at its top)
 
 -- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
 -- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
@@ -404,7 +405,7 @@ function TSM.MoveGroup(from, to, keepItems, profile)
   if parent ~= "" and type(groups[parent]) ~= "table" then
     return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
   end
-  if IsUnder(to, from) then return false, Core.Config.WHY_INSIDE_ITSELF end
+  if IsUnder(to, from) then return false, TSM.WHY_INSIDE_ITSELF end
   -- Every group that moves, and the path it takes (all checked before the first one is touched)
   local changes, newPaths = {}, {}
   for path in pairs(groups) do

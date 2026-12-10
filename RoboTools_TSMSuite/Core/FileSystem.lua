@@ -30,6 +30,7 @@ local FileSystem = {}
 Core.FileSystem = FileSystem
 
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
+local PARENT_GONE = Core.Config.WHY_PARENT_GONE
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
@@ -214,7 +215,7 @@ end
 function FileSystem.NewFolder(name, parent)
   parent = parent or ""
   if parent ~= "" and not FileSystem.Exists(parent) then
-    return nil, Core.Config.WHY_PARENT_GONE
+    return nil, PARENT_GONE
   end
   local path, why = TSM.AddWaitingGroup(name, parent)
   if path then Changed() end
