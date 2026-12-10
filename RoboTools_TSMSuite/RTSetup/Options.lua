@@ -290,10 +290,9 @@ local function AddPreferredSection(page, anchor)
   return applyButton
 end
 
--- After the Preferred settings: TSM profile (one for every character), Share (export / import a setup, each in
--- its own window, and the backups under them)
-local function AddShareAndBackupSections(page, anchor)
-  -- TSM profile: the one every character on the account uses (Apply sets it; picking one switches you now)
+-- The Suite page's "TSM profile" section: the profile every character on the account uses (Apply sets it; picking
+-- one here switches you now). Returns its label, which the next section sits under.
+local function AddProfileSection(page, anchor)
   anchor = page:Header(anchor, "TSM profile")
   local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
@@ -324,10 +323,14 @@ local function AddShareAndBackupSections(page, anchor)
   profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
   page.profileLabel, page.profilePick = profileLabel, profileDropdown
   page:Loader(refreshProfile)
+  return profileLabel
+end
 
-  -- Share
-  -- (-24: room for the dropdown, which is taller than its label)
-  anchor = page:Header(profileLabel, "Share and backups", -24)
+-- "Share and backups", first part: Export and Import, each in a window of its own (nothing about them stays on the
+-- page). Returns the Export button, which the backups sit under.
+local function AddShareButtons(page, anchor)
+  -- (-24: room for the profile dropdown above, which is taller than its label)
+  anchor = page:Header(anchor, "Share and backups", -24)
   local exportButton = Options.SmallButton(page.panel, "Export my setup", 160)
   exportButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
   Options.AddTip(exportButton, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)
@@ -345,9 +348,14 @@ local function AddShareAndBackupSections(page, anchor)
   Options.AddTip(importButton, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
     "before applying.", M)
   page.exportButton, page.importButton = exportButton, importButton
-  -- (export and import each open their own window; nothing about them stays on the page)
+  return exportButton
+end
 
-  -- Backups (part of the Share section: UAT 1t, Robot)
+local function Saves() return M.db.global.saves end
+
+-- The backups share the section with Export and Import. First their note (TSM updated since the last backup, or
+-- none yet) and "Back up my setup now". Returns the button.
+local function AddBackupButton(page, exportButton)
   local backupsNote = page:Text(exportButton, "", nil, -14)
   page.savesNote = backupsNote
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
@@ -364,10 +372,20 @@ local function AddShareAndBackupSections(page, anchor)
     page:Reload()
   end))
   page.backupButton = backupButton
-  -- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its
-  -- full line (name, date, TSM version) shows underneath.
-  local pickedIndex = 1 -- which of the saves is picked; a new backup lands at 1
-  local function Saves() return M.db.global.saves end
+  return backupButton
+end
+
+-- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
+local BACKUP_ACTIONS = {
+  { key = "restore", label = "Restore", popup = "ROBOTOOLS_RTSETUP_RESTORE" },
+  { key = "rename", label = "Rename", popup = "ROBOTOOLS_RTSETUP_RENAME" },
+  { key = "delete", label = "Delete", popup = "ROBOTOOLS_RTSETUP_DELETE" },
+}
+
+-- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its full line
+-- (name, date, TSM version) shows underneath. page.pickedBackup = which of the saves is picked.
+local function AddBackupList(page, backupButton)
+  page.pickedBackup = 1 -- (a new backup lands at 1)
   local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local entries = {}
@@ -379,7 +397,7 @@ local function AddShareAndBackupSections(page, anchor)
       end
       return entries
     end,
-    function(index) return index == pickedIndex end,
+    function(index) return index == page.pickedBackup end,
     function(index) page.PickBackup(index) end)
   -- (labelled, so it's clear the dropdown holds your saved backups to restore)
   local backupLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -387,18 +405,12 @@ local function AddShareAndBackupSections(page, anchor)
   backupLabel:SetText("Saved backups")
   backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8, 0)
   page.backupLabel = backupLabel
-  -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
-  local BACKUP_ACTIONS = {
-    { key = "restore", label = "Restore", popup = "ROBOTOOLS_RTSETUP_RESTORE" },
-    { key = "rename", label = "Rename", popup = "ROBOTOOLS_RTSETUP_RENAME" },
-    { key = "delete", label = "Delete", popup = "ROBOTOOLS_RTSETUP_DELETE" },
-  }
   local actionButtons, leftNeighbor = {}, backupDropdown -- (each button sits right of the one before it)
   for _, action in ipairs(BACKUP_ACTIONS) do
     local button = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
-      local save = Saves()[pickedIndex]
+      local save = Saves()[page.pickedBackup]
       if save then UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
@@ -408,26 +420,39 @@ local function AddShareAndBackupSections(page, anchor)
   pickedLine:SetWidth(600)
   pickedLine:SetJustifyH("LEFT")
   page.backupPick, page.backupButtons, page.backupLine = backupDropdown, actionButtons, pickedLine
-  local sectionEnd = page:Marker() -- (ShowPicked puts it under the section's last shown thing)
-  local function ShowPicked()
-    local saves = Saves()
-    pickedIndex = math.max(1, math.min(pickedIndex, #saves))
-    local save = saves[pickedIndex]
-    local hasBackup = save ~= nil
-    backupDropdown:SetShown(hasBackup)
-    backupLabel:SetShown(hasBackup)
-    for _, button in pairs(actionButtons) do button:SetShown(hasBackup) end
-    pickedLine:SetShown(hasBackup)
-    pickedLine:SetText(save and BackupLine(save, true) or "")
-    refreshBackupDropdown()
-    sectionEnd:ClearAllPoints()
-    sectionEnd:SetPoint("TOPLEFT", save and pickedLine or backupButton, "BOTTOMLEFT", 0, 0)
-  end
+  page.refreshBackupPick = refreshBackupDropdown
+end
+
+-- Shows the picked backup: the dropdown, its label, the three buttons and the line under them, or none of them when
+-- there is no backup. page.backupsEnd (where the section ends) goes under the last thing shown.
+local function ShowPickedBackup(page)
+  local saves = Saves()
+  page.pickedBackup = math.max(1, math.min(page.pickedBackup, #saves))
+  local save = saves[page.pickedBackup]
+  local hasBackup = save ~= nil
+  page.backupPick:SetShown(hasBackup)
+  page.backupLabel:SetShown(hasBackup)
+  for _, button in pairs(page.backupButtons) do button:SetShown(hasBackup) end
+  page.backupLine:SetShown(hasBackup)
+  page.backupLine:SetText(save and BackupLine(save, true) or "")
+  page.refreshBackupPick()
+  page.backupsEnd:ClearAllPoints()
+  page.backupsEnd:SetPoint("TOPLEFT", save and page.backupLine or page.backupButton, "BOTTOMLEFT", 0, 0)
+end
+
+-- After the Preferred settings on the Suite's page: TSM profile (one for every character), then Share and backups
+-- (export / import a setup, each in its own window, and the backups under them). Returns where the section ends.
+local function AddShareAndBackupSections(page, anchor)
+  local profileLabel = AddProfileSection(page, anchor)
+  local exportButton = AddShareButtons(page, profileLabel)
+  local backupButton = AddBackupButton(page, exportButton)
+  AddBackupList(page, backupButton)
+  page.backupsEnd = page:Marker()
   function page.PickBackup(index)
-    pickedIndex = index
-    ShowPicked()
+    page.pickedBackup = index
+    ShowPickedBackup(page)
   end
-  function page.PickedBackup() return pickedIndex end
+  function page.PickedBackup() return page.pickedBackup end
   backupButton:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
   page:Loader(function()
     local lines = {}
@@ -437,10 +462,10 @@ local function AddShareAndBackupSections(page, anchor)
         :format(versionAtLastBackup)
     end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
-    backupsNote:SetText(table.concat(lines, "\n"))
-    ShowPicked()
+    page.savesNote:SetText(table.concat(lines, "\n"))
+    ShowPickedBackup(page)
   end)
-  return sectionEnd
+  return page.backupsEnd
 end
 
 S.AddPageSection("start", M, AddPreferredSection)
