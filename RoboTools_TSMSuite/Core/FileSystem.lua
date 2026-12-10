@@ -64,6 +64,7 @@ local function Store()
   if type(saved.attrs) ~= "table" then saved.attrs = {} end
   return saved
 end
+FileSystem.parts = { Store = Store, Changed = Changed } -- (what Core/FileSystem/Upgrade.lua takes at its top)
 
 -- A small table the file system keeps beside its attributes for a core piece of its own (Core.DNSGroup keeps what it
 -- has offered and built here), made when first asked. nil until the Suite's settings are ready.
@@ -281,6 +282,23 @@ function FileSystem.FolderAttr(path, name)
   return nil
 end
 
+-- Saves one attribute of a group as it is (a group left with no attribute isn't kept in the table)
+local function SaveAttr(store, path, name, value)
+  local attrs = store.attrs[path] or {}
+  attrs[name] = value
+  store.attrs[path] = next(attrs) and attrs or nil
+end
+
+-- Saves a group's attribute with no check and nothing queued, for a group TSM gets in the same write (the shape
+-- written straight into a profile: the group is there after the reload). Everything else uses SetFolderAttr.
+---@param path string
+---@param name string
+---@param value any
+function FileSystem.SaveFolderAttr(path, name, value)
+  local store = Store()
+  if store then SaveAttr(store, path, name, value) end
+end
+
 -- Sets (or clears, value nil / false) a group's attribute. Do Not Sell has three states (ADR 0021): true (on), false
 -- (off, inside a Do Not Sell group) and nil (not set: the group above answers). A Do Not Sell change is also a
 -- waiting change (backup first): at Sync TSM's operations come off the group and the groups in it, or
@@ -298,9 +316,7 @@ function FileSystem.SetFolderAttr(path, name, value)
     local _, why = TSM.MarkDNSChanged(path)
     if why then return false, why end
   end
-  local attrs = store.attrs[path] or {}
-  attrs[name] = value
-  store.attrs[path] = next(attrs) and attrs or nil
+  SaveAttr(store, path, name, value)
   Changed()
   return true
 end
@@ -517,76 +533,4 @@ function FileSystem.Get(itemString, name, facts)
     return info and info[INFO_NAMES[lower]]
   end
   return TSM.PriceValue(name, itemString)
-end
-
--- ============================================================================
--- Upgrade: what an earlier build saved (called at login, after the last session's moves are TSM's)
--- ============================================================================
-
--- Turns an earlier build's RoboTools-only folders into waiting new groups and their items into waiting moves
--- (Robot 2026-12-06: one kind of group), gives TSM's top-level DNS group the Do Not Sell attribute once, and moves
--- every item on the old hand-set DNS list (Core.DoNotSell, ADR 0014) into that group (made, waiting, when TSM has
--- none) unless it's DNS already; an item TSM has in a DNS group comes off the old list for good. A
--- folder TSM has as a group by now (a Sync wrote it) is forgotten, and so is an item already in it;
--- the rest waits again at every login until then (a reload without Sync cancels them). Returns how many
--- groups and item moves wait because of it.
--- (Upgrade's DNS part) Each item on the old DNS list: off the list once TSM has it in a DNS group, else a waiting
--- move into TSM's top-level DNS group. Returns how many changes wait because of it.
-local function UpgradeDNSList(store, dnsGroup)
-  local old, queued = Core.DoNotSell, 0
-  if old.Count() == 0 then return 0 end
-  if not TSM.GroupExists(dnsGroup) then
-    if not TSM.AddWaitingGroup(dnsGroup, "") then return 0 end
-    queued = queued + 1
-    store.attrs[dnsGroup] = store.attrs[dnsGroup] or {}
-    store.attrs[dnsGroup][FileSystem.DNS_ATTR] = true
-  end
-  for _, key in ipairs(old.Keys()) do
-    local saved = TSM.CurrentGroup(key)
-    if saved and FileSystem.InheritedAttr(saved, FileSystem.DNS_ATTR) == true then
-      old.Remove(key)
-    elseif TSM.AssignGroup(key, dnsGroup) then
-      queued = queued + 1
-    end
-  end
-  return queued
-end
-
----@return integer folders the old folders' waiting groups and moves
----@return integer dns the old DNS list's waiting changes
-function FileSystem.Upgrade()
-  local store = Store()
-  if not store then return 0 end
-  local dnsGroup = Core.Config.DNS_GROUP
-  if not store.dnsGroupMarked and TSM.GroupExists(dnsGroup) then
-    store.attrs[dnsGroup] = store.attrs[dnsGroup] or {}
-    store.attrs[dnsGroup][FileSystem.DNS_ATTR] = true
-    store.dnsGroupMarked = true
-  end
-  local folders = type(store.folders) == "table" and store.folders or {}
-  local files = type(store.files) == "table" and store.files or {}
-  local paths, queued = {}, 0
-  for path in pairs(folders) do paths[#paths + 1] = path end
-  table.sort(paths) -- (a folder before the ones in it)
-  local wasThere = {} -- (checked before any is made: right after login nothing else waits)
-  for _, path in ipairs(paths) do wasThere[path] = TSM.GroupExists(path) end
-  for _, path in ipairs(paths) do
-    if wasThere[path] then
-      folders[path] = nil
-    elseif TSM.AddWaitingGroup(TSM.FormatGroup(path), "") then
-      queued = queued + 1
-    end
-  end
-  for key, path in pairs(files) do
-    if type(path) ~= "string" or TSM.CurrentGroup(key) == path then
-      files[key] = nil
-    elseif TSM.GroupExists(path) and TSM.AssignGroup(key, path) then
-      queued = queued + 1
-    end
-  end
-  store.folders = next(folders) and folders or nil
-  store.files = next(files) and files or nil
-  local dnsQueued = UpgradeDNSList(store, dnsGroup)
-  if queued + dnsQueued > 0 then Changed() end
-  return queued, dnsQueued
 end

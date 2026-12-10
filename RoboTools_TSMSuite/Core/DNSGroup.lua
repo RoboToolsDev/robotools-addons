@@ -33,8 +33,6 @@ DNSGroup.SHAPE = {
 }
 local BLANK_NAMES = { suggest = "Suggest", vendor = "Vendor", de = "Disenchant", ah = "AH", other = "Other",
   junk = "Junk", inventory = "Full Inventory" }
--- (the game's item classes: Quest and Key have groups of their own)
-local CLASS_QUEST, CLASS_KEY = 12, 13
 
 -- What's been offered and built: { profiles = { [TSM profile] = "waiting" (queued, not written yet) or "built" },
 -- declined = { [TSM profile] = true } (an older build's "Not now" to the shape; ADR 0024 offers it anyway) }
@@ -111,8 +109,8 @@ end
 -- item by its class; nil for any other kept item (it stays where it is, ADR 0021)
 local function RoleFor(sub, classID)
   if IS_ROLE[sub or ""] then return sub end
-  if classID == CLASS_QUEST then return "quest" end
-  if classID == CLASS_KEY then return "key" end
+  if Item.IsQuestItem(nil, nil, classID) then return "quest" end -- (no slot to ask: by its class alone)
+  if Item.IsKey(nil, classID) then return "key" end
   return nil
 end
 
@@ -390,7 +388,6 @@ function DNSGroup.BuildInto(profile)
   if not groups then return nil, why end
   local items, whyItems = TSM.ProfileTable("groupItems", profile)
   if not items then return nil, whyItems end
-  local attrs = FileSystem.Section("attrs") -- (the attributes by group path: these groups exist after the reload)
   local pathOf, counts, failed = {}, { groups = 0, items = 0 }, nil
   local function Find(parent, name)
     for path in pairs(groups) do
@@ -414,19 +411,22 @@ function DNSGroup.BuildInto(profile)
       if not made then failed = whyNot return end
       counts.groups = counts.groups + 1
     end
-    attrs[path] = attrs[path] or {}
-    attrs[path][FileSystem.ROLE_ATTR] = role
-    if kept then attrs[path][FileSystem.DNS_ATTR] = true end
+    -- (saved as they are: the group is in TSM after the reload, so there is nothing to check or queue)
+    FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
+    if kept then FileSystem.SaveFolderAttr(path, FileSystem.DNS_ATTR, true) end
     pathOf[role] = path
   end)
   if failed then return nil, failed end
   local isFree = function(itemString) return TSM.StoredItemKey(itemString, items) == nil end
+  local moved = {}
   for _, entry in ipairs(DNSGroup.Candidates(isFree).items) do
     if pathOf[entry.role] then
-      items[entry.itemString] = pathOf[entry.role]
+      moved[entry.itemString] = pathOf[entry.role]
       counts.items = counts.items + 1
     end
   end
+  local written, whyNot = TSM.WriteGroupData(profile, "groupItems", moved, true)
+  if not written then return nil, whyNot end
   section.profiles[profile] = "built"
   return counts
 end
