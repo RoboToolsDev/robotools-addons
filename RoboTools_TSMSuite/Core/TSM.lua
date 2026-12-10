@@ -52,10 +52,9 @@ TSM.parts = { Call = Call } -- (what Core/TSM/Groups.lua, the other half of this
 function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then return itemString end
-  -- TSM couldn't: the link's own item, by its ID. An item string or a pet's link gives nothing here, as it always
-  -- has (so not Item.Key(link)). Core.Item is asked for when called: Core/Item.lua loads after this file.
-  if type(link) ~= "string" or link:find("^[ip]:") then return nil end
-  return Core.Item.Key(Core.Item.ItemID(link))
+  -- TSM couldn't: the link's own item, by its ID. Only a link answers here (an item string or a pet's link gives
+  -- nothing, as it always has). Core.Item is asked for when called: Core/Item.lua loads after this file.
+  return Core.Item.Key(Core.Item.LinkItemID(link))
 end
 
 -- What a price source (or any custom price string) gives for an item, in copper, or nil
@@ -384,6 +383,17 @@ end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
+-- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under `key` (a TSM.KEYS
+-- text); nil for any other key
+local function CharacterOf(savedKey, key)
+  local suffix = "@" .. key
+  if type(savedKey) == "string" and savedKey:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
+    and savedKey:sub(-#suffix) == suffix then
+    return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1)
+  end
+end
+TSM.parts.CharacterOf = CharacterOf -- (Core/TSM/Inventory.lua reads per-character keys too)
+
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it
 -- differently.
@@ -393,11 +403,11 @@ function TSM.CharacterGold(realmFaction)
   local characters = {}
   local db = TSM.DB()
   if not db or type(realmFaction) ~= "string" then return characters end
-  local suffix = " - " .. realmFaction .. "@" .. TSM.KEYS.money
+  local realmSuffix = " - " .. realmFaction
   for key, copper in pairs(db) do
-    if type(key) == "string" and type(copper) == "number" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
-      and key:sub(-#suffix) == suffix then
-      characters[#characters + 1] = { name = key:sub(#CHARACTER_PREFIX + 1, -#suffix - 1), copper = copper }
+    local nameAndRealm = type(copper) == "number" and CharacterOf(key, TSM.KEYS.money)
+    if nameAndRealm and nameAndRealm:sub(-#realmSuffix) == realmSuffix then
+      characters[#characters + 1] = { name = nameAndRealm:sub(1, -#realmSuffix - 1), copper = copper }
     end
   end
   table.sort(characters, function(a, b)
@@ -435,12 +445,11 @@ function TSM.Characters(realmFaction)
     foundData = true
     for nameAndRealm in pairs(owners) do Add(nameAndRealm) end
   end
-  local moneySuffix = "@" .. TSM.KEYS.money -- (every character's gold: "s@<name> - <realm + faction>@...")
   for key in pairs(db) do
-    if type(key) == "string" and key:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
-      and key:sub(-#moneySuffix) == moneySuffix then
+    local nameAndRealm = CharacterOf(key, TSM.KEYS.money) -- (every character TSM has seen has its gold saved)
+    if nameAndRealm then
       foundData = true
-      Add(key:sub(#CHARACTER_PREFIX + 1, -#moneySuffix - 1))
+      Add(nameAndRealm)
     end
   end
   return foundData and characters or nil
@@ -462,13 +471,6 @@ function TSM.Money(copper)
   local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
   if ok and type(text) == "string" then return text end
   return Core.Item.PlainMoney(copper)
-end
-
--- "i:9292" from "i:9292::1:12750" (pets: "p:123"): the base item a variant belongs to
----@param itemString string|nil
----@return string|nil
-function TSM.BaseItemString(itemString)
-  return type(itemString) == "string" and itemString:match("^([ip]:%d+)") or nil
 end
 
 local function ReadQueue(list)

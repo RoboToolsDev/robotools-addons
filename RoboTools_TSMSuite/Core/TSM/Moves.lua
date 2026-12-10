@@ -431,9 +431,7 @@ function TSM.CheckGroupMove(from, toParent)
   if type(toParent) ~= "string" or (toParent ~= "" and not TSM.GroupExists(toParent)) then
     return nil, "The group it was going into isn't there any more."
   end
-  if toParent == from or toParent:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then
-    return nil, "A group can't go inside itself."
-  end
+  if TSM.IsUnder(toParent, from) then return nil, "A group can't go inside itself." end
   if toParent == TSM.ParentGroup(from) then return nil, "It's already there." end
   local levels = TSM.GroupLevels(from)
   local path = toParent == "" and levels[#levels] or (toParent .. TSM.GROUP_SEPARATOR .. levels[#levels])

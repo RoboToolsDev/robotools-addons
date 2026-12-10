@@ -7,6 +7,17 @@ local Core = ns.Core
 local TSM = Core.TSM
 local Call = TSM.parts.Call
 
+TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path (typed here only)
+
+-- Whether `path` is the group `group` or one inside it
+---@param path string|nil
+---@param group string
+---@return boolean
+function TSM.IsUnder(path, group)
+  return type(path) == "string" and (path == group or path:sub(1, #group + 1) == group .. TSM.GROUP_SEPARATOR)
+end
+local IsUnder = TSM.IsUnder
+
 -- Group moves TSM hasn't loaded yet (RT Group Picker's, waiting for a reload): { [the item's key in TSM's items
 -- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
 -- the tooltip and the mailbox show an item in its new group the moment it's moved.
@@ -56,11 +67,6 @@ end
 -- group is deleted). TSM still has the old paths until it reloads; inside the Suite every path TSM gives is shown
 -- under its new name right away (TSM.GroupPath, TSM.GroupPaths), and a deleted group is gone.
 local waitingMoves = {}
-
--- Whether `path` is the group `group` or one inside it
-local function IsUnder(path, group)
-  return type(path) == "string" and (path == group or path:sub(1, #group + 1) == group .. TSM.GROUP_SEPARATOR)
-end
 
 -- Where an ITEM's group path goes when the group `from` is moved to `to`: the group itself, and every group under
 -- it, take the new path ("Sell`Mats" under "Sell" moved to "DNS`Sell" is "DNS`Sell`Mats"). to = false: `from` is
@@ -142,7 +148,7 @@ function TSM.GroupPath(itemString)
   if not overlay then return path end
   -- A move of the base item moves every variant that follows it (TSM groups a variant with its base item
   -- unless the variant has a group of its own)
-  local base = next(waitingGroups) and TSM.BaseItemString(itemString)
+  local base = next(waitingGroups) and Core.Item.Key(itemString)
   if base and base ~= itemString and waitingGroups[base] ~= nil then
     local okBase, basePath = Call("GetGroupPathByItem", base)
     if (okBase and basePath or nil) == path then return waitingGroups[base] or nil end
@@ -214,8 +220,6 @@ function TSM.GroupExists(path, anyCase)
   end
   return false
 end
-
-TSM.GROUP_SEPARATOR = "`" -- what TSM puts between the levels of a group path
 
 -- A group path's levels: "Farming`DNS" -> { "Farming", "DNS" }
 ---@param path string|nil
@@ -319,13 +323,14 @@ function TSM.CreateGroup(path, opts)
 end
 
 -- The key an item is grouped under in TSM's items table (`items`: TSM.ProfileTable("groupItems")): its own
--- string, or its base item's (TSM groups every variant of a base item that's grouped). nil when it isn't grouped.
+-- string, or its base item's (Core.Item.Key: TSM groups every variant of a base item that's grouped). nil when it
+-- isn't grouped.
 ---@param itemString string
 ---@param items table<string, string>
 ---@return string|nil
 function TSM.StoredItemKey(itemString, items)
   if items[itemString] then return itemString end
-  local base = TSM.BaseItemString(itemString)
+  local base = Core.Item.Key(itemString)
   if base and items[base] then return base end
 end
 
@@ -336,7 +341,7 @@ end
 ---@return string
 function TSM.NewItemKey(itemString)
   local mode = TSM.Global("ungroupedMode") or "specific"
-  if mode == "base" or mode == "level" then return TSM.BaseItemString(itemString) or itemString end
+  if mode == "base" or mode == "level" then return Core.Item.Key(itemString) or itemString end
   return itemString
 end
 
@@ -387,9 +392,7 @@ function TSM.MoveGroup(from, to, keepItems, profile)
   if parent ~= "" and type(groups[parent]) ~= "table" then
     return false, ("TSM doesn't have the group %s it was moved into."):format(TSM.FormatGroup(parent))
   end
-  if to == from or to:sub(1, #from + 1) == from .. TSM.GROUP_SEPARATOR then
-    return false, "A group can't go inside itself."
-  end
+  if IsUnder(to, from) then return false, "A group can't go inside itself." end
   -- Every group that moves, and the path it takes (all checked before the first one is touched)
   local changes, newPaths = {}, {}
   for path in pairs(groups) do
@@ -459,7 +462,7 @@ end
 local function Branch(groups, path)
   local paths = {}
   for groupPath in pairs(groups) do
-    if type(groupPath) == "string" and IsUnder(groupPath, path) then paths[#paths + 1] = groupPath end
+    if IsUnder(groupPath, path) then paths[#paths + 1] = groupPath end
   end
   return paths
 end

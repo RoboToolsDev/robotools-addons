@@ -178,9 +178,6 @@ function M.ItemsTable()
   return TSM.ProfileTable("groupItems")
 end
 
--- "i:9292" from "i:9292::1:12750" (pets: "p:123")
-M.BaseString = TSM.BaseItemString
-
 -- The key an item is grouped under in TSM's table: its own string, or its base item's (TSM groups every
 -- variant of a base item that's grouped). nil when it isn't grouped.
 M.StoredKey = TSM.StoredItemKey

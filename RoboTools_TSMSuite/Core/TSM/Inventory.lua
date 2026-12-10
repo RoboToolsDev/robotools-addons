@@ -4,6 +4,7 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
+local CharacterOf = TSM.parts.CharacterOf
 
 -- Every item your characters have, as TSM counted them when each last played: bags, bank, mailbox and
 -- auctions, and the warband bank. { [item string] = true }. Empty when TSM's data isn't there.
@@ -19,12 +20,9 @@ function TSM.OwnedItems()
   end
   AddAll(db[TSM.GlobalKey(TSM.KEYS.warbankQuantity)])
   for key, quantities in pairs(db) do
-    -- ("s@<name> - <realm + faction>@internalData@bagQuantity": one table per place, per character)
-    local place = type(key) == "string" and key:sub(1, 2) == "s@" and key:match("@(internalData@%a+Quantity)$")
-    if place then
-      for _, kept in ipairs(TSM.KEYS.characterQuantities) do
-        if place == kept then AddAll(quantities) end
-      end
+    -- (one table per place, per character: a character's bags, bank, mail and auctions)
+    for _, place in ipairs(TSM.KEYS.characterQuantities) do
+      if CharacterOf(key, place) then AddAll(quantities) end
     end
   end
   return owned

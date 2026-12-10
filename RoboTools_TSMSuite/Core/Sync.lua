@@ -247,9 +247,12 @@ end
 -- What TSM changed
 -- ============================================================================
 
+local SEPARATOR = TSM.GROUP_SEPARATOR
+local PARENT_AND_LAST = "^(.*)" .. SEPARATOR .. "([^" .. SEPARATOR .. "]*)$"
+
 -- A path's parent and its last level, split
 local function Split(path)
-  local parent, last = path:match("^(.*)`([^`]*)$")
+  local parent, last = path:match(PARENT_AND_LAST)
   if parent then return parent, last end
   return "", path
 end
@@ -259,8 +262,9 @@ local function PlainOf(path)
   return Order.PlainPath(path):lower()
 end
 
+-- How many levels deep a path is (a top-level group: 1)
 local function Depth(path)
-  return select(2, path:gsub("`", "")) + 1
+  return select(2, path:gsub(SEPARATOR, "")) + 1
 end
 
 -- The changes made in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }: what "added",

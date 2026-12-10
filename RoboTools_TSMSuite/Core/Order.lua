@@ -10,7 +10,6 @@ local Core = ns.Core
 local Order = {}
 Core.Order = Order
 
-local SEPARATOR = "`" -- TSM's group path separator
 local PREFIX = "^(%d%d%d) %- (.+)$" -- a number, then " - ", then at least one character of the name
 Order.GAP, Order.FIRST, Order.MAX = 10, 10, 999 -- a step between neighbours, the first number, the last one
 
@@ -45,9 +44,10 @@ end
 ---@return string
 function Order.PlainPath(path)
   if type(path) ~= "string" then return "" end
+  local separator = Core.TSM.GROUP_SEPARATOR -- (asked for when called: Core/TSM/Groups.lua loads after this file)
   local levels = {}
-  for level in (path .. SEPARATOR):gmatch("(.-)" .. SEPARATOR) do levels[#levels + 1] = Order.PlainName(level) end
-  return table.concat(levels, SEPARATOR)
+  for level in (path .. separator):gmatch("(.-)" .. separator) do levels[#levels + 1] = Order.PlainName(level) end
+  return table.concat(levels, separator)
 end
 
 -- Whether level `a` sorts before level `b`: numbered names first, by number; then the ones with no number, A to Z by
