@@ -77,8 +77,8 @@ function TSM.BranchHasOperations(path, profile)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return nil, why end
   if type(groups[path]) ~= "table" then return nil, "TSM doesn't have that group yet" end
-  for groupPath in pairs(groups) do
-    if TSM.IsUnder(groupPath, path) and TSM.GroupHasOperations(groupPath, profile) then return true end
+  for groupPath, operations in pairs(groups) do
+    if TSM.IsUnder(groupPath, path) and HasAnyOperation(operations) then return true end
   end
   return false
 end
