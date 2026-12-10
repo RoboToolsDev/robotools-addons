@@ -49,14 +49,6 @@ function TSM.GroupTree(paths)
   return root.children
 end
 
--- true when path is node's own group or one of its subgroups
----@param node table a TSM.GroupTree node
----@param path string|nil
----@return boolean
-function TSM.GroupContains(node, path)
-  return TSM.IsUnder(path, node.path)
-end
-
 -- The rows a group list shows: the tree without collapsed groups' subgroups, indented by depth; or, while
 -- searching, every group whose name matches, flat with its full path (like TSM's own group tree).
 ---@param tree table[] from TSM.GroupTree

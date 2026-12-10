@@ -4,7 +4,7 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI = Core.UI
-local RefreshButton = M.windowParts.RefreshButton
+local RefreshButton, BUTTON_AREAS = M.windowParts.RefreshButton, M.windowParts.buttonAreas
 local Money = M.Money
 local SlotKey, ButtonKey = M.SlotKey, M.ButtonKey
 
@@ -123,7 +123,7 @@ end
 -- in either window)
 local function EachButton(bag, slot, fn)
   for _, view in pairs(M.views) do
-    for _, area in ipairs({ "top", "all" }) do
+    for _, area in ipairs(BUTTON_AREAS) do
       local button = view.buttons[ButtonKey(area, SlotKey(bag, slot))]
       if button and button:IsShown() then fn(button) end
     end
@@ -248,16 +248,11 @@ function M.EnableBags()
   end, "updating your equipment sets")
   M:RegisterEvent("SPELLS_CHANGED", function()
     -- learned (or dropped) Enchanting: soulbound DE items move between Disenchant and Vendor
-    if M.CanDisenchant() == M.couldDisenchant then return end
-    for _, view in pairs(M.views) do
-      if view:IsOpen() then view:Refresh(false) end
-    end
+    if M.CanDisenchant() ~= M.couldDisenchant then M.RefreshAll(false) end
   end, "checking whether you can disenchant")
   M:RegisterEvent("PLAYER_LEVEL_UP", function()
     M.ForgetUnusable() -- items that needed a higher level may be usable now
-    for _, view in pairs(M.views) do
-      if view:IsOpen() then view:Refresh(false) end
-    end
+    M.RefreshAll(false)
   end, "checking which gear you can use")
   M:RegisterEvent("PLAYER_MONEY", function()
     for _, view in pairs(M.views) do

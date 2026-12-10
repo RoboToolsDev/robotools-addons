@@ -10,12 +10,18 @@ local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
 local SECTIONS_WIDTH = 400 -- the Sections tree (its scrollbar room included: it never scrolls, the page does)
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
 
--- Turning another bag addon off: asks first, then reloads right away (inside the popup's click: UI.Reload with
--- nothing, see UI.Reload)
+local COULD_NOT_TURN_OFF = "Couldn't turn it off here."
+
+-- Turns another bag addon off and reloads right away (inside the click that asked for it: UI.Reload with nothing,
+-- see UI.Reload)
+local function TurnOffAndReload(name)
+  if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print(COULD_NOT_TURN_OFF) end
+end
+
+-- The page's Turn off button asks first
 Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?\n\nRT Bags takes over " ..
-  "your bags. You can turn it back on in the AddOns list.", function(_, name)
-    if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
-  end, { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
+  "your bags. You can turn it back on in the AddOns list.", function(_, name) TurnOffAndReload(name) end,
+  { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
 -- The same question at login and in the first-run setup (Robot 2026-12-07: warn, and offer to turn it off)
 local ASK_TITLE = "Another bag add-on is on."
@@ -29,10 +35,6 @@ end
 local function KeepOtherBagAddon(name)
   M.db.global.keptBagAddons[name] = true
   M:Print(("%s stays on, and RT Bags stays out of the way. To turn it off later: /rts opt, RT Bags."):format(name))
-end
-
-local function TurnOffAndReload(name)
-  if M.TurnOffOtherBagAddon(name) then Core.UI.Reload() else M:Print("Couldn't turn it off here.") end
 end
 
 -- At login, once the welcome and the setup are behind the player (the setup asks it as a step instead)
@@ -70,7 +72,7 @@ S.AddSetupReloadPart(M, {
     local name = OtherAddonToTurnOff()
     if not name then return false end
     if M.TurnOffOtherBagAddon(name) then return true end
-    M:Print("Couldn't turn it off here.")
+    M:Print(COULD_NOT_TURN_OFF)
     return false
   end,
 })

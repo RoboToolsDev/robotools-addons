@@ -14,6 +14,12 @@ local Core, M = ns.Core, ns.RTBags
 -- Keys", so Junk and Full Inventory sit right above Keys, below the player's groups.
 local GROUPS = "*groups*"
 local DEFAULT_ORDER = { "gear", "actions", "dns", "quest", GROUPS, "junk", "all", "keys" }
+-- The built-in boxes: each floats (sits where the player put it) until a top-level TSM group has its job
+local IS_BUILT_IN = {}
+for _, key in ipairs(DEFAULT_ORDER) do
+  if key ~= GROUPS then IS_BUILT_IN[key] = true end
+end
+local SUGGEST_BOX, SUGGEST_ROW = "actions", "suggest" -- the Suggest box's key, and its checkbox's row
 
 -- The order the page last saved (a list of keys), or nil
 local function SavedOrder()
@@ -28,19 +34,16 @@ local function IndexOf(list, key)
   end
 end
 
--- The boxes in order. groupKeys = the TSM groups' boxes in TSM's order (they keep that order among themselves);
--- floatingKeys = the boxes that aren't a top-level TSM group, each put right after the box it follows in the saved
--- order (or the default), skipping any that aren't there. Returns the full list of keys.
+-- The boxes in order. groupKeys = the TSM groups' boxes in TSM's order (they keep that order among themselves). Every
+-- built-in box that isn't one of them floats: it goes right after the box it follows in the saved order (or the
+-- default), skipping any that aren't there. Returns the full list of keys.
 ---@param groupKeys string[]
----@param floatingKeys string[]
 ---@return string[]
-function M.OrderBoxes(groupKeys, floatingKeys)
+function M.OrderBoxes(groupKeys)
   local result, isGroup, placed = {}, {}, {}
   for _, key in ipairs(groupKeys) do
     result[#result + 1], isGroup[key], placed[key] = key, true, true
   end
-  local floating = {}
-  for _, key in ipairs(floatingKeys) do floating[key] = true end
   local function InsertAfter(anchor, key)
     local after = anchor and IndexOf(result, anchor) or 0
     table.insert(result, after + 1, key)
@@ -65,46 +68,35 @@ function M.OrderBoxes(groupKeys, floatingKeys)
     end
     InsertAfter(nil, key)
   end
-  local saved = SavedOrder()
-  for _, list in ipairs({ saved or DEFAULT_ORDER, DEFAULT_ORDER }) do
+  -- (the saved order first; a built-in box it doesn't name takes its default place)
+  for _, list in ipairs({ SavedOrder() or DEFAULT_ORDER, DEFAULT_ORDER }) do
     for _, key in ipairs(list) do
-      if floating[key] and not placed[key] then Place(key, list) end
+      if IS_BUILT_IN[key] and not placed[key] then Place(key, list) end
     end
-  end
-  for _, key in ipairs(floatingKeys) do -- (one neither list knows: at the end)
-    if not placed[key] then result[#result + 1], placed[key] = key, true end
   end
   return result
 end
 
 -- Every box the RT Bags page lists, in order, shown or not: { key, label, rowKey (its checkbox's row in
--- M.SECTION_LIST, nil for a group and Full Inventory), list ("parts", "role", "group" or nil: what the list next to
--- its checkbox holds), path and subs (a group's), group = true for a top-level TSM group's box }. Reads TSM's groups
--- again first.
+-- M.SECTION_LIST, nil for a group and Full Inventory), path (a group's), group = true for a top-level TSM group's
+-- box }. Reads TSM's groups again first.
 ---@return table[]
 function M.PageBoxes()
-  local groupRows = M.GroupRows() -- (reads the tree again)
-  local rowOfBox = {}
-  for _, row in ipairs(groupRows) do rowOfBox[M.BoxKey(row.path)] = row end
+  local labelOfBox = {}
+  for _, row in ipairs(M.GroupRows()) do labelOfBox[M.BoxKey(row.path)] = row.label end -- (reads the tree again)
   local groupKeys, pathOf = {}, {}
   for _, top in ipairs(M.TopBoxKeys()) do
     groupKeys[#groupKeys + 1], pathOf[top.key] = top.key, top.path
   end
-  local floatingKeys = {}
-  for _, key in ipairs({ "gear", "actions", "dns", "quest", "junk", "all", "keys" }) do
-    if not pathOf[key] then floatingKeys[#floatingKeys + 1] = key end
-  end
   local boxes = {}
-  for _, key in ipairs(M.OrderBoxes(groupKeys, floatingKeys)) do
+  for _, key in ipairs(M.OrderBoxes(groupKeys)) do
     local box = { key = key, path = pathOf[key], group = pathOf[key] ~= nil }
-    if key == "actions" then
-      box.rowKey, box.list = "suggest", "parts"
+    if key == SUGGEST_BOX then
+      box.rowKey = SUGGEST_ROW
     elseif key == "all" then
       box.label = M.AllItemsLabel()
-    elseif M.ROLE_SECTIONS[key] then
-      box.rowKey, box.list = key, "role"
-    elseif rowOfBox[key] then
-      box.label, box.subs, box.list = rowOfBox[key].label, rowOfBox[key].subs, "group"
+    elseif labelOfBox[key] then -- (one of the player's own groups)
+      box.label = labelOfBox[key]
     else
       box.rowKey = key
     end
@@ -203,13 +195,16 @@ end
 -- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
 -- order, with the same names and the same switch as their checkbox on the RT Bags page (ADR 0020 option A), so the
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
-local rowKeyOf = { actions = "suggest" } -- a view's checkbox row (read again with every list of views)
+-- A view's checkbox row: its own key, except the Suggest box's
+local function RowKeyOf(viewKey)
+  return viewKey == SUGGEST_BOX and SUGGEST_ROW or viewKey
+end
 -- Suggest's parts (Vendor, Disenchant, AH) as its view's children: the rows under it in a group tree, each its own
 -- switch (Robot after UAT 1zb r9: the RT Bags page's Sections read like the Group Picker)
 local function SuggestParts()
   local parts = {}
   for _, row in ipairs(M.SECTION_LIST.rows()) do
-    if row.parent == "suggest" then
+    if row.parent == SUGGEST_ROW then
       parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key) }
     end
   end
@@ -221,10 +216,9 @@ M.VIEW_ROWS = {
     local rows, waiting = {}, {}
     for _, box in ipairs(M.PageBoxes()) do
       if not box.group then
-        rowKeyOf[box.key] = box.rowKey or box.key
-        -- (Full Inventory has its switch too, like its group's eye: Robot after UAT 1zb r8 N4 and N5)
-        local view = { key = box.key, label = box.label, tip = M.SectionTip(box.rowKey or box.key) }
-        if box.list == "parts" then view.children = SuggestParts() end
+        -- (Full Inventory has its switch too, like its group's eye)
+        local view = { key = box.key, label = box.label, tip = M.SectionTip(RowKeyOf(box.key)) }
+        if box.key == SUGGEST_BOX then view.children = SuggestParts() end
         rows[#rows + 1], waiting[#waiting + 1] = view, view
       else -- (the views waiting for a group to sit above: this one)
         for _, view in ipairs(waiting) do view.before = box.path end
@@ -234,10 +228,10 @@ M.VIEW_ROWS = {
     return rows
   end,
   isOn = function(key)
-    return M.IsRowShown(rowKeyOf[key] or key)
+    return M.IsRowShown(RowKeyOf(key))
   end,
   set = function(key, on)
-    M.SetRowShown(rowKeyOf[key] or key, on)
+    M.SetRowShown(RowKeyOf(key), on)
     M.SectionsChanged()
   end,
   place = function(key, beside, below)

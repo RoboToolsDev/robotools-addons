@@ -15,6 +15,12 @@ local LINK_CHAT_LIMIT = 1000 -- raw bytes a message with links may use, where th
 local COPPER_PER_SILVER, COPPER_PER_GOLD = 100, 10000
 local DEFAULT_BAG_SLOTS = 4 -- bags 1-4 next to the backpack (bag 0), where the client doesn't say
 
+-- The game's item classes (Enum.ItemClass), as Item.ClassID returns them. Typed here only.
+Item.CLASS = { consumable = 0, container = 1, weapon = 2, gem = 3, armor = 4, reagent = 5, projectile = 6,
+  tradeGoods = 7, itemEnhancement = 8, recipe = 9, quiver = 11, quest = 12, key = 13, miscellaneous = 15, glyph = 16,
+  battlePet = 17, profession = 19 }
+local CLASS = Item.CLASS
+
 -- How many reagent bags this client has (WoW Forever: 1; older clients: 0)
 ---@return number
 function Item.ReagentBagCount()
@@ -234,7 +240,6 @@ end
 -- price counts every way to destroy an item, transforming too, so an enchanting mat that turns into three
 -- lesser ones gets a disenchant value and a DE flag it can't use. Unknown (the game hasn't loaded it) counts
 -- as yes, so nothing changes until it can tell.
-local CLASS_WEAPON, CLASS_ARMOR = 2, 4 -- Enum.ItemClass
 local MIN_DISENCHANT_QUALITY = 2 -- Enum.ItemQuality.Uncommon
 local QUALITY_RETURN = 3 -- GetItemInfo's quality return
 ---@param item string|number an item string ("i:123..."), link or ID
@@ -243,7 +248,7 @@ function Item.CanBeDisenchanted(item)
   local itemID = Item.ItemID(item)
   local classID = itemID and Item.ClassID(itemID)
   if classID == nil then return true end
-  if classID ~= CLASS_WEAPON and classID ~= CLASS_ARMOR then return false end
+  if classID ~= CLASS.weapon and classID ~= CLASS.armor then return false end
   local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(itemID)
   if quality == nil and GetItemInfo then quality = select(QUALITY_RETURN, GetItemInfo(itemID)) end
   return quality == nil or quality >= MIN_DISENCHANT_QUALITY
@@ -378,8 +383,7 @@ function Item.IsInEquipmentSet(itemID)
   return setItemIDs[itemID] == true
 end
 
--- The game's item class and subclass of an item link or ID (nil while the client hasn't loaded it)
-local CLASS_QUEST, CLASS_KEY = 12, 13 -- Enum.ItemClass.Questitem, Enum.ItemClass.Key
+-- The game's item class (one of Item.CLASS) and subclass of an item link or ID (nil while the client hasn't loaded it)
 ---@param item string|number a link or an item ID
 ---@return number|nil classID, number|nil subclassID
 function Item.ClassID(item)
@@ -395,7 +399,7 @@ end
 ---@param classID number|nil
 ---@return boolean
 function Item.IsQuestItem(bag, slot, classID)
-  if classID == CLASS_QUEST then return true end
+  if classID == CLASS.quest then return true end
   if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
     local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
     return type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
@@ -408,7 +412,7 @@ end
 ---@param classID number|nil
 ---@return boolean
 function Item.IsKey(bag, classID)
-  if classID == CLASS_KEY then return true end
+  if classID == CLASS.key then return true end
   return Enum ~= nil and Enum.BagIndex ~= nil and Enum.BagIndex.Keyring ~= nil and bag == Enum.BagIndex.Keyring
 end
 

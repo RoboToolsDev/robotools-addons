@@ -44,12 +44,12 @@ local Now, SlotKey, BagAndSlot = Core.Now, M.SlotKey, M.BagAndSlot
 -- Reading the bags
 -- ============================================================================
 
--- What decides where an item can go: { max = its max stack, reagent = whether the reagent bag takes it,
+-- What decides where an item can go, its fit: { max = its max stack, reagent = whether the reagent bag takes it,
 -- family = its bag family (a bit per kind of special bag it fits) }. Remembered per item ID once the game
 -- knows the item.
 local UNKNOWN_ITEM = { max = 1, reagent = false, family = 0 } -- until then: treated as fitting nowhere special
 local knownItems = {}
-local function ItemFacts(itemID, link)
+local function FitOf(itemID, link)
   local known = knownItems[itemID]
   if known then return known end
   if not (C_Item and C_Item.GetItemInfo) then return UNKNOWN_ITEM end
@@ -122,9 +122,9 @@ function M.TidyState(where)
         local info = C_Container.GetContainerItemInfo(bag, slot)
         if info and info.hyperlink then
           local itemID = info.itemID or Core.Item.ItemID(info.hyperlink) or 0
-          local facts = ItemFacts(itemID, info.hyperlink)
-          state.items[SlotKey(bag, slot)] = { id = itemID, count = info.stackCount or 1, max = facts.max,
-            reagent = facts.reagent, family = facts.family, locked = info.isLocked and true or false }
+          local fit = FitOf(itemID, info.hyperlink)
+          state.items[SlotKey(bag, slot)] = { id = itemID, count = info.stackCount or 1, max = fit.max,
+            reagent = fit.reagent, family = fit.family, locked = info.isLocked and true or false }
         end
       end
     end
@@ -331,7 +331,7 @@ local function Send(fromKey, toKey)
   if not CursorIsHolding() then return false end
   C_Container.PickupContainerItem(BagAndSlot(toKey))
   if CursorIsHolding() then
-    ClearCursor()
+    Core.Item.ClearCursor()
     return false
   end
   return true
@@ -347,11 +347,6 @@ local function Block(move, gameRefused)
   elseif move.kind == "pack" and gameRefused then
     RememberRefusingBag((BagAndSlot(move.to)))
   end
-end
-
--- Whether a pack move's bag refused one already (the moves planned before that, into it, aren't sent)
-local function IsRefusedBag(slotKey)
-  return IsRefusingBag((BagAndSlot(slotKey)))
 end
 
 -- What's in a slot, as text ("<item ID>x<count>", "" when it's empty): two looks that differ mean it changed
@@ -428,8 +423,9 @@ local function Look()
       -- (what both slots hold before the move, to tell later whether it landed)
       move.fromBefore, move.toBefore = SlotSignature(state, move.from), SlotSignature(state, move.to)
       move.toCountBefore = CountAt(state, move.to)
-      if move.kind == "pack" and IsRefusedBag(move.to) then
-        refusedAny = true -- (that bag refused one of this pass already: the next plan leaves it out)
+      if move.kind == "pack" and IsRefusingBag((BagAndSlot(move.to))) then
+        refusedAny = true -- (that bag refused one of this pass already: the next plan leaves it out, so the moves
+        -- planned into it before that aren't sent)
       elseif Send(move.from, move.to) then
         sent[#sent + 1] = move
       else
