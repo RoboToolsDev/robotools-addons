@@ -149,7 +149,8 @@ local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' re
   "after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
 
 -- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's Accept,
--- the setup step's Yes): the reload comes straight away with nothing hidden first (see UI.Reload).
+-- the setup step's Yes): the reload is asked for right after the apply, and this file hides nothing first (see
+-- UI.Reload). The apply itself cancels any waiting group changes, and that redraws their footers in other windows.
 local function ApplyAndReload(apply)
   local ok, why = apply()
   if ok then

@@ -350,11 +350,12 @@ local function SuggestionLine(key)
 end
 
 -- The lines for the copy being hovered, after the core's Suggest (Core.Suggest.For: the answer RT Bags, RT Mail and
--- RT Group Picker go by, and the one home of its rules). TSM's flags are by the item; the Suggest is by the copy
--- (soulbound, in an equipment set, kept in a Do Not Sell group, junk), so a flag line TSM lit can be wrong for this
--- copy. Something you keep shows none of the flag lines. What the Suggest takes away goes; what it adds shows in the
--- spot of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
--- the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
+-- RT Group Picker go by, and the one home of its rules). TSM's flags only know the item. The Suggest also knows what
+-- you keep (a Do Not Sell group, equipment, a key, a quest item), junk, and this copy (soulbound, in an equipment
+-- set), so a flag line TSM lit can be wrong here. Something you keep shows none of the flag lines. What the Suggest
+-- takes away goes; what it adds shows in the spot of the first line it took away, else where your own line for it
+-- sits, else at the end (your line for it, else the default one). priced = M.BuildLines(...); it's cached, so a
+-- changed list is a new one.
 -- facts = what the game says about this copy (Core.Item.SlotFacts). Returns the lines and the Suggest.
 function M.LinesForCopy(priced, itemString, facts)
   local suggest = Core.Suggest.For(itemString, facts)
