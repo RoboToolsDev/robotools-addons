@@ -1,0 +1,50 @@
+name: "Suggest an idea or give feedback"
+description: "A new feature, a change to how something works, or feedback on wording, tooltips or looks."
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Got an idea or something that bugs you? We read every one. If something is broken or shows an error, use **Report a bug** instead."
+  - type: dropdown
+    id: kind
+    attributes:
+      label: "What kind?"
+      options:
+        - "New feature"
+        - "Change how something works"
+        - "Wording, tooltip or looks"
+    validations:
+      required: true
+  - type: dropdown
+    id: addon
+    attributes:
+      label: "Which part?"
+      options:
+        - "RT Bags"
+        - "RT Tooltip"
+        - "RT Mail"
+        - "RT Mat Link"
+        - "RT Group Picker"
+        - "RT Setup (/rts setup)"
+        - "The Suite itself (settings window, minimap button, /rts)"
+        - "Something new"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "Your idea"
+      description: "What should it do, or what should change? A sentence or two is plenty."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: "Why would it help?"
+      description: "What's annoying or slow right now, or how you'd use it."
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: "Screenshots (optional)"
+      description: "Drag images in here, like the tooltip or window you mean."

@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Download the latest version
-    url: https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite
-    about: Update to the newest version on CurseForge before reporting.
+  - name: "Download the latest version"
+    url: "https://www.curseforge.com/wow/addons/robotools-tsm-enhancement-suite"
+    about: "Update to the newest version on CurseForge before reporting. Your bug may already be fixed."
+  - name: "Setup guide"
+    url: "https://github.com/RoboToolsDev/robotools-addons#setup"
+    about: "How to open the settings window and run /rts setup."
