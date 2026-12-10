@@ -49,8 +49,8 @@ M.couldDisenchant = true
 -- own section is turned off.
 local function SuggestOf(item)
   if not item.suggest then
-    -- (a scanned item carries the facts the Suggest reads: itemID, isBound, inSet, isQuest, isKey, quality)
-    item.suggest = Core.Suggest.For(item.itemString, item)
+    item.suggest = Core.Suggest.For(item.itemString, { itemID = item.itemID, isBound = item.isBound,
+      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey, quality = item.quality })
   end
   return item.suggest
 end

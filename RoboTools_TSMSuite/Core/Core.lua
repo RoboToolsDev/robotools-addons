@@ -1,9 +1,9 @@
 -- RoboToolsCore: modules, saved settings (profiles), events, realm helpers.
--- The core's files load in the TOC's order, back end first: this file, Config.lua (shared values), Errors.lua (error
--- capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the game's item, bag, money and chat helpers),
--- then the files that answer questions about an item (FileSystem.lua: its group and record; Suggest.lua: what to do
--- with it). Front end after that: Theme.lua (colors, fonts, sizes), UI.lua and the UI folder (tooltip + widgets),
--- Options.lua and the Options folder (settings pages).
+-- The core's files load in the TOC's order (the TOC is the full list), back end first. The main ones: this file,
+-- Config.lua (shared values), Errors.lua (error capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the
+-- game's item, bag, money and chat helpers), then the files that answer questions about an item (FileSystem.lua: its
+-- group and record; Suggest.lua: what to do with it). Front end after that: Theme.lua (colors, fonts, sizes), UI.lua
+-- and the UI folder (tooltip + widgets), Options.lua and the Options folder (settings pages).
 --
 -- Rules that keep modules easy to edit on their own:
 --   * A module lives in its own folder and only talks to the core and its own M.db, never to

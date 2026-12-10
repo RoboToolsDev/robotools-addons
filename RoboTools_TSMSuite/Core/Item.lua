@@ -79,7 +79,7 @@ end
 -- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
 -- bindType, expansionID }, or nil when it isn't an item or the game hasn't loaded it yet (the name and the rest come
 -- once it has; the class and where it's worn come at once).
----@param item string|nil an item string or a link
+---@param item string|number|nil an item string, a link or the game's item ID
 ---@return table|nil
 function Item.Info(item)
   local itemID = Item.ItemID(item)
@@ -126,7 +126,9 @@ end
 ---@param item number|string
 ---@return number|string|nil icon a texture the game can show
 function Item.Icon(item)
-  item = Item.ItemID(item) or item
+  -- (only an item string becomes its ID: a link goes to the game as it is, which knows that copy's own look)
+  local itemID = type(item) == "string" and item:match("^i:(%d+)")
+  if itemID then item = tonumber(itemID) end
   if C_Item and C_Item.GetItemIconByID then return C_Item.GetItemIconByID(item) end
   if GetItemIcon then return GetItemIcon(item) end
 end
@@ -425,7 +427,7 @@ function Item.IsJunk(itemString, quality)
 end
 
 -- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
--- Core.MailTargets.For take. Worked out here and nowhere else, so every window asks about an item with the same
+-- Core.MailTargets.For take. The one place the game is asked for them, so every window starts from the same
 -- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isQuest, isKey }.
 -- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
 -- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
