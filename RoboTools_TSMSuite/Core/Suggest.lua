@@ -6,9 +6,10 @@
 --      (Core.FileSystem.IsDNS). Then equipment (an equipment set, the player's Equipment list or group), a key, a
 --      quest item. No flag undoes a keep.
 --   2. Junk: a grey item is vendored, without waiting on price data.
---   3. The RoboTools flags (vendor, disenchant, AH), worked out from TSM's net values (Suggest.FlagsFromInputs),
---      then the core's rule for a flag an item can't use (Core.Item.Suggestions).
--- A key, a quest item and junk are read from the game: nothing turns them off and nothing marks them by hand.
+--   3. The RoboTools flags (vendor, disenchant, AH), worked out from TSM's net values (Suggest.FlagsFromInputs; the
+--      flag sources themselves where TSM lacks those), then the core's rule for a flag an item can't use
+--      (Core.Item.Suggestions).
+-- A key, a quest item and junk are read from the game: nothing turns them off.
 -- TSM only supplies the prices. When the pricing moves into the Suite, it moves in behind this file and nothing that
 -- asks has to change.
 
