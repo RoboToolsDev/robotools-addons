@@ -294,10 +294,40 @@ local function IsInside(frame, ancestor)
   return false
 end
 
----@param opts table
----@return table panel { win, body, toggle, Layout, Dock }
-function UI.SidePanel(opts)
-  local panel = { opts = opts }
+-- Like TSM's windows: 6px rounded corners and no outline. While open, the toggle is a tab joined to
+-- the window's top-right (those corners square, so they read as one shape) in the same background;
+-- collapsed it sits inside the strip with no background of its own.
+local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
+-- (the same, mirrored, for a panel docked on the left: its tab is on its left edge)
+local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
+
+-- A mouse press anywhere while a side panel shows. SetToplevel only counts a click on the panel's own empty space,
+-- not on its buttons and lists, and never one on the window it's docked on: so a click on any part of either brings
+-- both in front.
+local function RaiseOnClick(panel)
+  local win, target = panel.win, panel.target
+  if not target then return end
+  local clicked = MouseTopFrame()
+  if not clicked then return end
+  if IsInside(clicked, win) then
+    target:Raise() -- (the window it's docked on comes up with it, then the panel above that)
+  elseif not IsInside(clicked, target) then
+    return
+  end
+  UI.BringToFront(target)
+  -- (the click's own raise (SetToplevel on whichever window it landed on) runs after this event and can lift
+  -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the RT Mail
+  -- panel. So once more a frame later, after it)
+  if C_Timer and C_Timer.After then
+    C_Timer.After(0, Core.Guard(panel.opts.module, "bringing a side panel and its window to the front", function()
+      if panel.target == target and win:IsShown() then UI.BringToFront(target) end
+    end))
+  end
+end
+
+-- The panel's window (panel.win) and, filling it, its body (panel.body: everything but the collapse button)
+local function AddPanelWindow(panel)
+  local opts = panel.opts
   local win = CreateFrame("Frame", opts.frameName, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
   win:EnableMouse(true) -- don't click through to the world
@@ -313,76 +343,105 @@ function UI.SidePanel(opts)
     }
   end, opts.name)
   win:HookScript("OnShow", function() UI.BringToFront(win) end)
-  -- (SetToplevel only counts a click on the panel's own empty space, not on its buttons and lists, and never one
-  -- on the window it's docked on: so while it shows, a click on any part of either brings both in front)
   win:HookScript("OnShow", function()
-    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function()
-      local target = panel.target
-      if not target then return end
-      local clicked = MouseTopFrame()
-      if not clicked then return end
-      if IsInside(clicked, win) then
-        target:Raise() -- (the window it's docked on comes up with it, then the panel above that)
-      elseif not IsInside(clicked, target) then
-        return
-      end
-      UI.BringToFront(target)
-      -- (the click's own raise (SetToplevel on whichever window it landed on) runs after this event and can lift
-      -- that window back over the other: the bags over the groups sidebar, the TSM mail window over the RT Mail
-      -- panel. So once more a frame later, after it)
-      if C_Timer and C_Timer.After then
-        C_Timer.After(0, Core.Guard(opts.module, "bringing a side panel and its window to the front", function()
-          if panel.target == target and win:IsShown() then UI.BringToFront(target) end
-        end))
-      end
-    end, "bringing a side panel and its window to the front")
+    Core.RegisterEvent(win, "GLOBAL_MOUSE_DOWN", function() RaiseOnClick(panel) end,
+      "bringing a side panel and its window to the front")
   end)
   win:HookScript("OnHide", function() Core.UnregisterEvent(win, "GLOBAL_MOUSE_DOWN") end)
-  local body = CreateFrame("Frame", nil, win) -- everything but the collapse button
+  local body = CreateFrame("Frame", nil, win)
   body:SetAllPoints()
   panel.win, panel.body = win, body
+end
 
-  -- Like TSM's windows: 6px rounded corners and no outline. While open, the toggle is a tab joined to
-  -- the window's top-right (those corners square, so they read as one shape) in the same background;
-  -- collapsed it sits inside the strip with no background of its own.
-  local JOIN_WINDOW, JOIN_TAB = { TOPRIGHT = true }, { TOPLEFT = true, BOTTOMLEFT = true }
-  -- (the same, mirrored, for a panel docked on the left: its tab is on its left edge)
-  local JOIN_WINDOW_LEFT, JOIN_TAB_LEFT = { TOPLEFT = true }, { TOPRIGHT = true, BOTTOMRIGHT = true }
-  -- (on the body, so it goes when the panel collapses to its strip)
-  panel.grip = UI.ForwardGrip(body, function() return panel.target end,
-    { module = opts.module, context = "resizing TSM's window" })
-
-  function panel:Layout()
-    local collapsed, onLeft = opts.collapsed(), panel.onLeft
-    UI.ApplyCollapsed(win, body, panel.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
-    -- Square corners where the tab joins it, and (opts.flush) along the whole edge that touches the window
-    -- it's docked on, so the two read as one
-    panel.toggle:SetShown(not opts.hideToggle)
-    local square = nil
-    if not collapsed then
-      square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
-      if opts.flush then
-        -- (hung past the bottom of a shorter window, its own bottom corner on that edge stays round)
-        square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
-        if not panel.isTaller then square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true end
-      end
-    end
-    UI.WindowBox(win, square)
-    -- ...and the window it's docked on squares its corners on that edge too, while the panel is open on it
-    if opts.flush and panel.target then
-      local joined = nil
-      if not collapsed and win:IsShown() then
-        local side = panel.onLeft and "LEFT" or "RIGHT"
-        joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
-      end
-      UI.JoinCorners(panel.target, joined)
-    end
-    UI.Box(panel.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
-      onLeft and JOIN_TAB_LEFT or JOIN_TAB)
-    panel.grip:Refresh()
+-- Hangs the panel on its target: following the target's height, or at its own least height on a target
+-- that's shorter than its content needs (opts.minHeight)
+local function Fit(panel)
+  local opts, target = panel.opts, panel.target
+  if not target then return end
+  local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
+  local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
+  UI.DockRight(panel.win, target, panel.onLeft, opts.flush, ownHeight)
+  local isTaller = ownHeight ~= nil
+  if isTaller ~= (panel.isTaller or false) then
+    panel.isTaller = isTaller
+    panel:Layout() -- (its bottom corner on the seam: round when it hangs past the window, else square)
   end
+end
 
-  panel.toggle = UI.CollapseToggle(win,
+-- What a side panel can do: UI.SidePanel copies these onto each one it makes
+local SidePanel = {}
+
+-- Re-applies the collapsed state and the opacity
+function SidePanel:Layout()
+  local opts, win = self.opts, self.win
+  local collapsed, onLeft = opts.collapsed(), self.onLeft
+  UI.ApplyCollapsed(win, self.body, self.toggle, collapsed, opts.width, opts.stripWidth or DEFAULT_STRIP_WIDTH, onLeft)
+  -- Square corners where the tab joins it, and (opts.flush) along the whole edge that touches the window
+  -- it's docked on, so the two read as one
+  self.toggle:SetShown(not opts.hideToggle)
+  local square = nil
+  if not collapsed then
+    square = opts.hideToggle and {} or Core.Copy(onLeft and JOIN_WINDOW_LEFT or JOIN_WINDOW)
+    if opts.flush then
+      -- (hung past the bottom of a shorter window, its own bottom corner on that edge stays round)
+      square[onLeft and "TOPRIGHT" or "TOPLEFT"] = true
+      if not self.isTaller then square[onLeft and "BOTTOMRIGHT" or "BOTTOMLEFT"] = true end
+    end
+  end
+  UI.WindowBox(win, square)
+  -- ...and the window it's docked on squares its corners on that edge too, while the panel is open on it
+  if opts.flush and self.target then
+    local joined = nil
+    if not collapsed and win:IsShown() then
+      local side = onLeft and "LEFT" or "RIGHT"
+      joined = { ["TOP" .. side] = true, ["BOTTOM" .. side] = true }
+    end
+    UI.JoinCorners(self.target, joined)
+  end
+  UI.Box(self.toggle, collapsed and 0 or UI.Opacity(), "background", false, SIZE.windowRadius,
+    onLeft and JOIN_TAB_LEFT or JOIN_TAB)
+  self.grip:Refresh()
+end
+
+-- Back above its target, after the target was raised (see UI.BringToFront)
+function SidePanel:Restack()
+  if self.target and self.win:IsShown() then Fit(self) end
+end
+
+-- Shows the panel on target's right edge, or its left one (onLeft); no target hides it
+---@param target Frame|nil
+---@param onLeft boolean|nil
+function SidePanel:Dock(target, onLeft)
+  local opts, win = self.opts, self.win
+  if opts.flush and self.target and self.target ~= target then UI.JoinCorners(self.target, nil) end
+  self.target, self.onLeft = target, onLeft and true or false
+  if target then
+    Theme.Refresh() -- picks up a theme switched in TSM since the last time
+    Fit(self)
+    if opts.minHeight and not self.watchedTargets[target] and target.HookScript then
+      self.watchedTargets[target] = true
+      target:HookScript("OnSizeChanged", Core.Guard(opts.module, "fitting its side panel", function()
+        if self.target == target and win:IsShown() then Fit(self) end
+      end))
+    end
+    win:Show()
+    self:Layout()
+  else
+    win:Hide()
+  end
+end
+
+---@param opts table
+---@return table panel { win, body, toggle, grip, Layout, Dock }
+function UI.SidePanel(opts)
+  -- (watchedTargets: the targets whose resizes re-fit the panel)
+  local panel = { opts = opts, watchedTargets = setmetatable({}, { __mode = "k" }) }
+  for name, method in pairs(SidePanel) do panel[name] = method end
+  AddPanelWindow(panel)
+  -- (on the body, so it goes when the panel collapses to its strip)
+  panel.grip = UI.ForwardGrip(panel.body, function() return panel.target end,
+    { module = opts.module, context = "resizing TSM's window" })
+  panel.toggle = UI.CollapseToggle(panel.win,
     function() return (opts.collapsed() and "Expand %s Panel" or "Collapse %s Panel"):format(opts.name) end,
     function()
       opts.setCollapsed(not opts.collapsed())
@@ -393,47 +452,6 @@ function UI.SidePanel(opts)
   if opts.openOptions then
     panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module, opts.name .. "'s page")
   end
-
-  -- Hangs the panel on its target: following the target's height, or at its own least height on a target
-  -- that's shorter than its content needs (opts.minHeight)
-  local watchedTargets = setmetatable({}, { __mode = "k" }) -- targets whose resizes re-fit the panel
-  local function Fit()
-    local target = panel.target
-    if not target then return end
-    local targetHeight = tonumber(target.GetHeight and target:GetHeight()) or 0
-    local ownHeight = opts.minHeight and targetHeight < opts.minHeight and opts.minHeight or nil
-    UI.DockRight(win, target, panel.onLeft, opts.flush, ownHeight)
-    local isTaller = ownHeight ~= nil
-    if isTaller ~= (panel.isTaller or false) then
-      panel.isTaller = isTaller
-      panel:Layout() -- (its bottom corner on the seam: round when it hangs past the window, else square)
-    end
-  end
-
-  -- Back above its target, after the target was raised (see UI.BringToFront)
-  function panel:Restack()
-    if panel.target and win:IsShown() then Fit() end
-  end
-
-  function panel:Dock(target, onLeft)
-    if opts.flush and panel.target and panel.target ~= target then UI.JoinCorners(panel.target, nil) end
-    panel.target, panel.onLeft = target, onLeft and true or false
-    if target then
-      Theme.Refresh() -- picks up a theme switched in TSM since the last time
-      Fit()
-      if opts.minHeight and not watchedTargets[target] and target.HookScript then
-        watchedTargets[target] = true
-        target:HookScript("OnSizeChanged", Core.Guard(opts.module, "fitting its side panel", function()
-          if panel.target == target and win:IsShown() then Fit() end
-        end))
-      end
-      win:Show()
-      panel:Layout()
-    else
-      win:Hide()
-    end
-  end
-
   sidePanels[#sidePanels + 1] = panel
   panel:Layout()
   return panel
