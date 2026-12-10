@@ -39,8 +39,8 @@ local TSM = Core.TSM
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
 --   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
 --     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
---   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups, group
---   moves and the Undo offer are the Suite's too: Core/TSM/Moves.lua.)
+--   (The DNS flag's list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups and group
+--   moves are the Suite's too: Core/TSM/Moves.lua.)
 -- ============================================================================
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names

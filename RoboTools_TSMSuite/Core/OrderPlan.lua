@@ -183,7 +183,7 @@ end
 local function Reordered(path, beside, below)
   if type(path) ~= "string" or type(beside) ~= "string" then return nil, "Nothing to move." end
   local siblings, place, parent = SiblingsOf(path)
-  if not place then return nil, "That group isn't there any more." end
+  if not place then return nil, Core.Config.WHY_GROUP_GONE end
   if beside == path then return nil end
   if FileSystem.Parent(beside) ~= parent then return nil, "A group only moves among the groups beside it." end
   local order = {}
@@ -194,7 +194,7 @@ local function Reordered(path, beside, below)
   for index, other in ipairs(order) do
     if other == beside then target = below and index + 1 or index end
   end
-  if not target then return nil, "That group isn't there any more." end
+  if not target then return nil, Core.Config.WHY_GROUP_GONE end
   table.insert(order, target, path)
   if target == place then return nil end -- (where it already is)
   return order, target

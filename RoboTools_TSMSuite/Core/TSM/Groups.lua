@@ -1,6 +1,6 @@
 -- RoboToolsCore, back end: TSM's groups, the second half of Core/TSM.lua: reading them (with the changes waiting
--- for a reload laid over what TSM has), and making, moving and deleting them in TSM's saved data. Like every file in
--- Core/TSM/, it works on TSM's saved data; nothing outside Core/TSM.lua and this folder does.
+-- for a reload laid over what TSM has), and making, moving and deleting them in TSM's saved data. (Who else may
+-- touch TSM's saved data is in Core/TSM.lua's header.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -208,12 +208,13 @@ function TSM.RawGroupPaths(profile)
   return paths
 end
 
--- Whether TSM has a group at this path (anyCase = true: whatever its letter case)
----@param path string
+-- Whether there's a group at this path as shown now: one waiting to be made counts, one waiting to be deleted
+-- doesn't (anyCase = true: whatever its letter case). Base Group ("") is never one: TSM doesn't list it either.
+---@param path string|nil
 ---@param anyCase boolean|nil
 ---@return boolean
 function TSM.GroupExists(path, anyCase)
-  if type(path) ~= "string" then return false end
+  if type(path) ~= "string" or path == "" then return false end
   for _, existing in ipairs(TSM.GroupPaths()) do
     if existing == path then return true end
     if anyCase and type(existing) == "string" and existing:lower() == path:lower() then return true end
