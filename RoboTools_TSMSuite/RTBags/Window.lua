@@ -129,7 +129,7 @@ local function CallGlobal(name, ...)
   if type(fn) == "function" then return fn(...) end
 end
 
-local SlotKey, BagAndSlot = M.SlotKey, M.BagAndSlot -- "bag:slot" for a bag slot, and back
+local SlotKey = M.SlotKey -- "bag:slot" for a bag slot
 
 -- ============================================================================
 -- Item buttons: shared look and fill (empty slots too: drop an item on one to put it there)
@@ -170,6 +170,7 @@ end
 -- The same slot can have one of each. A bank bag slot (area BAG_SLOT_AREA) is keyed like "top": its
 -- container isn't a bag you can open, so it can't clash.
 local BAG_SLOT_AREA = "bagslot"
+local BUTTON_AREAS = { "top", "all" } -- the two areas a bag slot can have a button in
 local function ButtonKey(area, slotKey)
   return area == "all" and ("a:" .. slotKey) or slotKey
 end
@@ -306,7 +307,7 @@ end
 -- Gold (the bottom right of both windows)
 -- ============================================================================
 
-local MoneyText, Money = M.MoneyText, M.Money
+local MoneyText = M.MoneyText
 
 -- Every character's gold on this realm + faction: names in the text color (yours in gold), then the total
 local function GoldTooltip(tooltip)
@@ -433,7 +434,7 @@ function View:Button(area, bag, slot)
   button:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(hovered)
     if not hovered.rtNewGlow then return end
     if C_NewItems and C_NewItems.RemoveNewItem then C_NewItems.RemoveNewItem(hovered.bag, hovered.slot) end
-    for _, twinArea in ipairs({ "top", "all" }) do
+    for _, twinArea in ipairs(BUTTON_AREAS) do
       local twin = view.buttons[ButtonKey(twinArea, hovered.slotKey)]
       if twin then SetNewGlow(twin, false) end
     end
@@ -465,7 +466,6 @@ end
 -- action only available to the Blizzard UI"), so right-clicking a potion or scroll did nothing. Bags can't
 -- change size in combat, so making them all up front covers every slot (Baganator does the same). Returns
 -- false in combat: the caller tries again once it ends.
-local BUTTON_AREAS = { "top", "all" }
 function View:CreateAllButtons()
   if InCombatLockdown and InCombatLockdown() then return false end
   if not self.win then self:CreateWindow() end
@@ -572,5 +572,6 @@ M.windowParts = {
   minHeight = MIN_HEIGHT, maxScreenShare = MAX_SCREEN_SHARE, fallbackScreenHeight = FALLBACK_SCREEN_HEIGHT,
   fallbackMaxHeight = FALLBACK_MAX_HEIGHT, sortingAlpha = SORTING_ALPHA, darkAlpha = DARK_ALPHA,
   resizeMinColumns = RESIZE_MIN_COLUMNS, widthBase = WIDTH_BASE, bagSlotArea = BAG_SLOT_AREA,
+  buttonAreas = BUTTON_AREAS,
 }
 

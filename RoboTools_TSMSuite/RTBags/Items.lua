@@ -15,17 +15,6 @@ function M.ClearCache()
   Core.Suggest.Clear()
 end
 
--- Whether any level of a group path is one of these group names (any letter case)
-local function InGroups(path, groupNames)
-  if not path then return false end
-  for _, level in ipairs(TSM.PlainLevels(path)) do
-    for _, groupName in ipairs(groupNames) do
-      if level:lower() == groupName:lower() then return true end
-    end
-  end
-  return false
-end
-
 -- Whether a group path is `path` itself or one of its subgroups (TSM puts ` between levels). Any letter case.
 local function InPath(group, path)
   if not group then return false end
@@ -33,13 +22,12 @@ local function InPath(group, path)
   return group == path or group:sub(1, #path + 1) == path .. TSM.GROUP_SEPARATOR
 end
 
--- Blizzard's item class IDs (Enum.ItemClass) this module names
-local CLASS_CONTAINER, CLASS_WEAPON, CLASS_ARMOR, CLASS_QUIVER, CLASS_QUEST, CLASS_KEY = 1, 2, 4, 11, 12, 13
+local CLASS = Item.CLASS -- the game's item classes
 local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subclasses are soul, herb, ... bags
 
 -- Whether this character can disenchant (the core's check). Read each time the bags are arranged and kept in
 -- M.couldDisenchant (what it said at the last arrange), so learning Enchanting shows up right away.
-M.CanDisenchant = Core.Item.CanDisenchant
+M.CanDisenchant = Item.CanDisenchant
 M.couldDisenchant = true
 
 -- The core's Suggest for an item (Core.Suggest), asked once per item per arrange (item.Suggest): what the flags
@@ -62,7 +50,6 @@ local function Matches(section, item)
   if section.quest and item.isQuest then return true end
   if section.sets and item.inSet then return true end
   if section.path and InPath(item.group, section.path) then return true end
-  if section.groups and InGroups(item.group, section.groups) then return true end
   if section.grouped and item.group then return true end
   if section.flag then
     local suggest = SuggestOf(item)
@@ -106,7 +93,7 @@ function M.ItemDevFields(scan, button)
   local suggest = SuggestOf(item)
   Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))
   local says = {}
-  for _, flagKey in ipairs({ "ah", "de", "vendor" }) do
+  for _, flagKey in ipairs(Core.Config.SUGGESTION_ORDER) do
     if suggest.says[flagKey] then says[#says + 1] = flagKey end
   end
   Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")
@@ -163,27 +150,27 @@ end
 -- Item types: the order inside a section
 -- ============================================================================
 
--- Blizzard item class IDs (Enum.ItemClass) in the order they're shown
+-- The game's item classes in the order they're shown (an item's rank; two classes with one rank mix)
 local CLASS_ORDER = {
-  [CLASS_WEAPON] = 1,
-  [CLASS_ARMOR] = 2,
-  [0] = 3, -- Consumable (food, potions, flasks...)
-  [3] = 4, -- Gem
-  [8] = 5, -- Item Enhancement
-  [7] = 6, -- Trade Goods
-  [5] = 7, -- Reagent
-  [19] = 7, -- Profession
-  [9] = 8, -- Recipe
-  [16] = 9, -- Glyph
-  [1] = 10, -- Container
-  [6] = 11, -- Projectile
-  [11] = 11, -- Quiver
-  [CLASS_QUEST] = 12,
-  [CLASS_KEY] = 13,
-  [15] = 14, -- Miscellaneous
-  [17] = 15, -- Battle Pet
+  [CLASS.weapon] = 1,
+  [CLASS.armor] = 2,
+  [CLASS.consumable] = 3, -- (food, potions, flasks...)
+  [CLASS.gem] = 4,
+  [CLASS.itemEnhancement] = 5,
+  [CLASS.tradeGoods] = 6,
+  [CLASS.reagent] = 7,
+  [CLASS.profession] = 7,
+  [CLASS.recipe] = 8,
+  [CLASS.glyph] = 9,
+  [CLASS.container] = 10,
+  [CLASS.projectile] = 11,
+  [CLASS.quiver] = 11,
+  [CLASS.quest] = 12,
+  [CLASS.key] = 13,
+  [CLASS.miscellaneous] = 14,
+  [CLASS.battlePet] = 15,
 }
-M.CLASS_ORDER = CLASS_ORDER
+local LAST_RANK = 99 -- an item whose class the game hasn't said yet, or one not listed: after the rest
 
 -- Whether item a goes before item b inside a section: by item type (rank), then subtype, the better quality
 -- first, name, and the bigger stack first
@@ -255,7 +242,8 @@ local function ItemFromSlot(bag, slot, info, order, setSlots)
     itemID = info.itemID or facts.itemID or 0,
     count = info.stackCount or 1, quality = info.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
-    classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or 99, subclassID = facts.subclassID or 0,
+    classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
+    subclassID = facts.subclassID or 0,
     isBound = facts.isBound, inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey,
     -- (its folder: an RT folder or its TSM group, a waiting move counted already; the core's file system knows)
     group = itemString and Core.FileSystem.FolderOf(itemString) or nil,
@@ -297,12 +285,9 @@ function M.BagFamily(bag)
   -- (an item that is a bag reports the family of what it holds)
   local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItem)
   if type(family) == "number" and family ~= 0 then return family end
-  if C_Item.GetItemInfoInstant then
-    -- (its 6th and 7th returns are the item's class and subclass IDs)
-    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(bagItem)
-    if classID == CLASS_QUIVER or (classID == CLASS_CONTAINER and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
-      return M.UNKNOWN_FAMILY
-    end
+  local classID, subclassID = Item.ClassID(bagItem)
+  if classID == CLASS.quiver or (classID == CLASS.container and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
+    return M.UNKNOWN_FAMILY
   end
   return 0
 end
@@ -332,10 +317,7 @@ function M.BagReport()
     local itemFamily, classID, subclassID
     if bagItemID and C_Item then
       itemFamily = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItemID)
-      if C_Item.GetItemInfoInstant then
-        -- (its 6th and 7th returns are the item's class and subclass IDs)
-        classID, subclassID = select(6, C_Item.GetItemInfoInstant(bagItemID))
-      end
+      classID, subclassID = Item.ClassID(bagItemID)
     end
     lines[#lines + 1] = ("bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | " ..
       "tidy reads %s"):format(bag, size, tostring(bagItemID), tostring(bagName), tostring(slotsFamily),

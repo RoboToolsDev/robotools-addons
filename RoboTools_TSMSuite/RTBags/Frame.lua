@@ -52,16 +52,21 @@ function View:RefreshTopRow()
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
 end
 
+-- The tallest a window that sizes itself gets: MAX_SCREEN_SHARE of the screen's height (past that its sections
+-- scroll)
+local function MaxHeight()
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  return type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+end
+
 -- The least height this window has now: MIN_HEIGHT, or while the groups sidebar is open the height the sidebar
--- needs (bundle 1e: on shorter bags it hung lower than the window), never past what the screen allows
+-- needs (on shorter bags it would hang lower than the window), never past what the screen allows
 function View:LeastHeight()
   local groupPanel = UI.groupPanel
   if self.spec.bank or not (groupPanel and groupPanel.minHeight and groupPanel.isOpen and groupPanel.isOpen()) then
     return MIN_HEIGHT
   end
-  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-  local maxHeight = type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
-  return math.max(math.min(groupPanel.minHeight, maxHeight), MIN_HEIGHT)
+  return math.max(math.min(groupPanel.minHeight, MaxHeight()), MIN_HEIGHT)
 end
 
 -- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
@@ -87,8 +92,7 @@ end
 -- Sets the window's height to what's showing (the blocks as folded or open now): as tall as the content, at least
 -- the least height, at most 80% of the screen (past that the sections scroll). Width and the top edge stay put.
 function View:FitHeight(blocks)
-  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-  local maxHeight = type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  local maxHeight = MaxHeight()
   local least = self:LeastHeight()
   local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + BOTTOM_BAND
   self.win:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
@@ -113,10 +117,6 @@ function View:Refresh(sort, fit)
   local savedSize = fit and self:SavedSize()
   if savedSize then self:SetWindowColumns(M.ColumnsFor(savedSize.width)) end
   local order = M.Arrange(self, scan, sort)
-  -- (as tall as the screen lets a window that sizes itself be: 80% of it)
-  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-  local maxHeight = screenHeight * MAX_SCREEN_SHARE
-  if type(maxHeight) ~= "number" then maxHeight = FALLBACK_MAX_HEIGHT end
   local blocks = self:Blocks(order)
   -- Default size (Robot 2026-12-09): about 3:4, taller than wide. The width is picked for Full Inventory's squares
   -- first (the fewest blank filler squares in its last row, in a shape near 3:4), then the height is what is
@@ -132,7 +132,7 @@ function View:Refresh(sort, fit)
         return TOP_BAND + view:PlanLayout(planned).height + BOTTOM_BAND
       end
     end
-    self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), maxHeight))
+    self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), MaxHeight()))
   end
   local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)

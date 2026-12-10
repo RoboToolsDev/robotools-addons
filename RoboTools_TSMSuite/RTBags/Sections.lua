@@ -38,8 +38,7 @@ local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 -- Whether a group's items are kept (DNS = 1: Do Not Sell on it or above it, or no TSM operation anywhere in it): such a
 -- group starts shown, as a box of its own. The category groups the first-post build makes are Do Not Sell.
 local function GroupIsKept(path)
-  local FileSystem = Core.FileSystem
-  return (FileSystem.IsDNSGroup(path))
+  return (Core.FileSystem.IsDNSGroup(path)) -- (its first answer only)
 end
 -- The built-in section (or box) a group with a job (Core.DNSGroup: the shape, ADR 0022) stands for: its eye and that
 -- section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group isn't a second box.
@@ -225,10 +224,8 @@ local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
 local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
 -- The built-in sections that stand for a group with a job in Core.DNSGroup, and which job each one is
 local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
-M.ROLE_SECTIONS = ROLE_OF_SECTION -- (the sections that have a TSM group behind them)
 
 local units, unitByKey, unitOfSection = {}, {}, {}
-M.unitOfSection = unitOfSection
 
 local function RebuildUnits()
   units = {}
@@ -288,13 +285,7 @@ local function RebuildUnits()
   -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
   local groupKeys = {}
   for _, top in ipairs(M.TopBoxKeys()) do groupKeys[#groupKeys + 1] = top.key end
-  local isGroupKey = {}
-  for _, key in ipairs(groupKeys) do isGroupKey[key] = true end
-  local floatingKeys = {}
-  for _, key in ipairs({ "gear", SUGGEST.key, "dns", "quest", "junk", ALL_ITEMS.key, "keys" }) do
-    if not isGroupKey[key] then floatingKeys[#floatingKeys + 1] = key end
-  end
-  for _, key in ipairs(M.OrderBoxes(groupKeys, floatingKeys)) do
+  for _, key in ipairs(M.OrderBoxes(groupKeys)) do
     if key == SUGGEST.key then
       Add(suggest)
     elseif boxByTopGroup[key] then
@@ -368,52 +359,18 @@ function M.GroupsChanged()
   return true
 end
 
--- The settings page's group rows (Robot 2026-12-07): one per top-level TSM group, in TSM's order, except Equipment,
--- Quest and Keys (their rows are the built-in ones). Each holds its path, its name and every group under it (path,
--- label under the top-level group) for the subgroup dropdown. The tree is read again first.
----@return table[] rows { path, label, subs = { { path, label }, ... } }
+-- The player's own top-level TSM groups, in TSM's order, as { path, label = its plain name }: every top-level group
+-- except the ones with a job (Equipment, Quest, Keys...: those are built-in boxes). The tree is read again first.
+---@return table[] rows { path, label }
 function M.GroupRows()
   M.GroupsChanged()
   local rows = {}
   for _, node in ipairs(groupTree) do
     if not RoleSection(node.path) then
-      local row = { path = node.path, label = TSM.PlainLevels(node.path)[1] or node.path, subs = {} }
-      M.CollectSubgroups(node, row.subs, 1)
-      rows[#rows + 1] = row
+      rows[#rows + 1] = { path = node.path, label = TSM.PlainLevels(node.path)[1] or node.path }
     end
   end
   return rows
-end
-
--- Every group under `node`, folded away or not, as { path, label } with the label from the level under `depth`
--- (the node's own depth: 1 for a top-level group)
-function M.CollectSubgroups(node, subs, depth)
-  for _, child in ipairs(node.children or {}) do
-    subs[#subs + 1] = { path = child.path, label = table.concat(TSM.PlainLevels(child.path), " > ", depth + 1) }
-    M.CollectSubgroups(child, subs, depth)
-  end
-end
-
--- The groups under a built-in section's own TSM group (Equipment, Quest, Keys: ADR 0017), for the list next to its
--- checkbox on the settings page. Empty when the section has no group (yet) or nothing under it.
----@param key string a section row's key ("gear", "quest", "keys")
----@return table[] subs { path, label }
-function M.RoleGroupSubs(key)
-  local subs = {}
-  local role = ROLE_OF_SECTION[key]
-  local path = role and Core.DNSGroup.PathOf(role)
-  if not path then return subs end
-  M.GroupsChanged()
-  local function Find(nodes)
-    for _, node in ipairs(nodes) do
-      if node.path == path then return node end
-      local found = Find(node.children or {})
-      if found then return found end
-    end
-  end
-  local node = Find(groupTree)
-  if node then M.CollectSubgroups(node, subs, #TSM.GroupLevels(path)) end
-  return subs
 end
 
 -- Flips a TSM group's eye: on = that group is a section in the bags. Saved only when it isn't the group's
@@ -446,11 +403,8 @@ function M.SetGroupBranchShown(path, on)
   if type(path) ~= "string" then return end
   on = on and true or false
   SaveGroupShown(path, on)
-  local parent = { path = path }
   for _, other in ipairs(Core.FileSystem.FolderPaths()) do
-    if type(other) == "string" and other ~= path and TSM.GroupContains(parent, other) then
-      SaveGroupShown(other, on)
-    end
+    if other ~= path and Core.FileSystem.IsUnder(other, path) then SaveGroupShown(other, on) end
   end
   if not M.GroupsChanged() then M.Rebuild() end
 end
@@ -467,8 +421,9 @@ end
 -- off too. "suggest" is only a parent: it has no section of its own.
 local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
   { key = "ah", indent = true }, "dns", "quest", "junk", "keys" }
-local CHILDREN = { suggest = { "vendor", "de", "ah" } }
-local CHILD_OF = { vendor = "suggest", de = "suggest", ah = "suggest" }
+local CHILDREN = { suggest = SUGGEST_PART_KEYS }
+local CHILD_OF = {}
+for _, key in ipairs(SUGGEST_PART_KEYS) do CHILD_OF[key] = "suggest" end
 -- A row that says what fills it, shown dim after its name
 local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick the items" }
 -- The rows whose items the player picks (by hand-set flag: Core.DoNotSell, Core.EquipmentList); the Equipment row is
@@ -487,9 +442,6 @@ function M.IsRowShown(key)
   end
   return not Hidden()[key]
 end
-
--- The rows that are the Suggest's views (no TSM group behind them)
-local SUGGEST_ROW = { suggest = true, vendor = true, de = true, ah = true }
 
 -- What a section holds, for its checkbox's hover tip on the RT Bags page
 local SECTION_TIPS = {
@@ -512,7 +464,7 @@ local SECTION_TIPS = {
 function M.SectionTip(key)
   if key == "junk" or key == "all" then return SECTION_TIPS[key] end
   local tip = (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
-  if SUGGEST_ROW[key] then -- (its TSM group is blank: ADR 0022)
+  if key == "suggest" or CHILD_OF[key] then -- (Suggest and its parts: views, with no items in their TSM group)
     tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."
   end
   return tip

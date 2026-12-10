@@ -13,7 +13,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Item = Core.TSM, Core.Item
+local TSM = Core.TSM
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags until the RT rename, the root
@@ -53,12 +53,6 @@ local TSM, Item = Core.TSM, Core.Item
 local OLD_FLAGS_CONTAINER = { key = "actions", label = "AH / Disenchant / Vendor", parts = { "vendor", "ah", "de" } }
 local OLD_FLAGS_ORDER = { "ah", "de", "vendor" } -- how 1.4.0 drew them (kept for players who had it)
 local OLD_FOLDED, OLD_BANK_FOLDED = { gear = true, dns = true, quest = true, keys = true }, { quest = true }
-
--- What a new player starts with folded: the sections you look in now and then, so the window opens on what
--- you act on (your DNS groups, the flag sections and All items). Saved as true = folded, false = opened by
--- the player.
-local FOLDED = {} -- (nothing starts folded: Quest and Keys are parts of DNS's box now, ADR 0017)
-local BANK_FOLDED = {}
 
 -- What migration 6 renames (frozen: migrations never change): the windows' old frame names, which keyed global.sizes
 local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTSMBank = "RoboTools_RTBagsBankWindow" }
@@ -155,7 +149,8 @@ local M = Core:NewModule("RTBags", {
   },
   profiles = false,
   -- (global.sizes[window name] = { width, height }: a window's size once it's resized with its corner grip)
-  defaults = { global = { autoSort = "open", collapsed = FOLDED, bankCollapsed = BANK_FOLDED, sizes = {},
+  -- (collapsed / bankCollapsed start empty: global.foldNew says what a box nothing is saved for starts as)
+  defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {}, sizes = {},
     keptBagAddons = {}, foldNew = true },
     profile = {} },
 })
