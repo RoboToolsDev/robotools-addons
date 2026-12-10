@@ -211,8 +211,8 @@ end
 -- no group claims; Junk; Full Inventory) each right after the box the player put it under. The default is Equipment,
 -- Suggest, Other, Quest, the player's groups, Junk, Full Inventory, Keys. A top-level group's box holds its sections
 -- side by side under one header that folds them all.
--- Equipment, Quest and Keys are TSM groups once Sync has made them; one the player dragged inside another top-level
--- group is a part of that group's box instead.
+-- Equipment, Quest and Keys are TSM groups once RoboTools' own groups are built (RT Setup or Sync builds them); one
+-- the player dragged inside another top-level group is a part of that group's box instead.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
 -- with a header of its own }; Full Inventory is { key, label, all = true }.
 -- ============================================================================
@@ -442,8 +442,8 @@ M.GROUP_TOGGLE = {
 
 -- ============================================================================
 -- The built-in rows: the parts of the window that aren't plain TSM groups, each with a switch, a name and a hover
--- tip. The RT Bags page's tree and the Group Picker show them as views (M.VIEW_ROWS, BoxOrder.lua) or, once Sync has
--- made the TSM group for one, as that group's row: its eye and the row's switch are one setting. M.SECTION_LIST is
+-- tip. The RT Bags page's tree and the Group Picker show them as views (M.VIEW_ROWS, BoxOrder.lua) or, once the TSM
+-- group for one is built, as that group's row: its eye and the row's switch are one setting. M.SECTION_LIST is
 -- the same rows as one flat list, offered through the core; no window reads that offer today.
 -- ============================================================================
 
