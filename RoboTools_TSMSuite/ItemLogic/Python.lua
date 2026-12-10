@@ -11,7 +11,7 @@ local NEGATION_PRECEDENCE = Lang.parts.negationPrecedence
 -- check(a, x, y) is "x if a > 0 else y". TSM's money literals stay (1c); 90%x shows as 0.9 * x.
 -- ============================================================================
 
-local Python = { name = "Python", width = 72 }
+local Python = { width = 72 } -- (width: the longest line the view writes before it breaks one into several)
 Lang.Python = Python
 
 -- The comparison chain of an if-function: { { left, operator, right, value }, ... }, else node (or nil)
@@ -522,6 +522,4 @@ function Python.CellText(result, uvars, rename)
   if not ok then error(text, 0) end
   return text
 end
-
-Lang.LANGUAGES = { Python }
 
