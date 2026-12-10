@@ -29,8 +29,7 @@ local TSM, Item = Core.TSM, Core.Item
 local FileSystem = {}
 Core.FileSystem = FileSystem
 
-local NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
-local GONE = "That group isn't there any more."
+local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 FileSystem.DNS_ATTR = "dns" -- the Do Not Sell attribute's name
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
@@ -143,7 +142,7 @@ end
 ---@param anyCase boolean|nil
 ---@return boolean
 function FileSystem.Exists(path, anyCase)
-  return type(path) == "string" and path ~= "" and TSM.GroupExists(path, anyCase)
+  return TSM.GroupExists(path, anyCase)
 end
 
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes in TSM's order,

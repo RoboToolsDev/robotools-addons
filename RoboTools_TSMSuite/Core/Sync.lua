@@ -33,16 +33,13 @@ function Core.UseSyncStore(get)
   getStore = get
 end
 
--- What is saved: { [TSM profile] = its snapshot, ["numbering:<profile>"] = the numbering choice,
--- ["syncing:<profile>"] = true while one of our own reloads is under way }, or nil until the Suite's settings load
+-- What is saved, each entry under its profile's name (TSM.ProfileName): { [profile] = its snapshot,
+-- ["numbering:<profile>"] = the numbering choice, ["syncing:<profile>"] = true while one of our own reloads is under
+-- way } (and an older build's ["declined:<profile>"], which Sync.Save clears), or nil until the Suite's settings load
 local function Store()
   return getStore and getStore()
 end
-
--- The name a profile's entries are saved under (the active profile's when none is given)
-local function ProfileName(profile)
-  return profile or TSM.Profile() or ""
-end
+local ProfileName = TSM.ProfileName
 
 -- A source of data (a stream) says what it can be the authority for. kinds = a list of Sync.KINDS (every kind when
 -- left out); the higher priority wins a conflict. Registering a name again replaces it.

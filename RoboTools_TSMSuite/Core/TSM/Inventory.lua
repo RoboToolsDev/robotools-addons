@@ -1,5 +1,4 @@
--- RoboToolsCore, back end: what TSM knows you own. Like every file in Core/TSM/, it reads TSM's saved data (the keys
--- are in TSM.KEYS).
+-- RoboToolsCore, back end: what TSM knows you own, read from TSM's saved data (the keys are in TSM.KEYS).
 
 local _, ns = ...
 local Core = ns.Core
@@ -21,9 +20,7 @@ function TSM.OwnedItems()
   AddAll(db[TSM.GlobalKey(TSM.KEYS.warbankQuantity)])
   for key, quantities in pairs(db) do
     -- (one table per place, per character: a character's bags, bank, mail and auctions)
-    for _, place in ipairs(TSM.KEYS.characterQuantities) do
-      if CharacterOf(key, place) then AddAll(quantities) end
-    end
+    if CharacterOf(key, unpack(TSM.KEYS.characterQuantities)) then AddAll(quantities) end
   end
   return owned
 end

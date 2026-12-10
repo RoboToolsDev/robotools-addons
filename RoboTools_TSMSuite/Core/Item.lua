@@ -56,8 +56,8 @@ end
 
 -- An item's key: the one key the Suite files an item under, its base item string: "i:9292" for the item string
 -- "i:9292::1:12750", a link to it or the game's item ID 9292; "p:123" for a pet. Every variant of an item is the same
--- file. nil when it isn't an item. This, Item.ItemID and Item.LinkItemID are the only places that take an item string
--- or a link apart.
+-- file. nil when it isn't an item. This, Item.ItemID and Item.LinkItemID are the core's only places that take an
+-- item string or a link apart.
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return string|nil
 function Item.Key(item)

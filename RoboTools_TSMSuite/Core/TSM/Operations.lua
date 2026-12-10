@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: TSM's operations on a group. Two jobs: what a group has (the reads), and making every
--- group's operations match Do Not Sell at each write (TSM.SyncGroupOperations). Like every file in Core/TSM/, it works
--- on TSM's saved data (the keys are in TSM.KEYS). A group's saved operations already include what it takes from the
--- group above (TSM copies them down), so a group "has operations" when any kind lists one.
+-- group's operations match Do Not Sell at each write (TSM.SyncGroupOperations). Both work on TSM's saved data (the
+-- keys are in TSM.KEYS). A group's saved operations already include what it takes from the group above (TSM copies
+-- them down), so a group "has operations" when any kind lists one.
 
 local _, ns = ...
 local Core = ns.Core

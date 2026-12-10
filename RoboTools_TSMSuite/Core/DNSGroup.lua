@@ -17,7 +17,7 @@ local TSM, Item, FileSystem, Config = Core.TSM, Core.Item, Core.FileSystem, Core
 local DNSGroup = {}
 Core.DNSGroup = DNSGroup
 
-local NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
+local NOT_LOADED = Config.WHY_NOT_LOADED
 
 -- The kept-item groups (their items are kept), in the order they're made
 DNSGroup.ROLES = { "equipment", "quest", "key" }
@@ -49,10 +49,7 @@ local function Section()
   return section
 end
 
--- The name the profile in use is saved under ("" when TSM can't say which one is active)
-local function ProfileName()
-  return TSM.Profile() or ""
-end
+local ProfileName = TSM.ProfileName -- (the name the profile in use is saved under)
 
 -- "waiting", "built", or nil (never built for the TSM profile in use)
 ---@return string|nil

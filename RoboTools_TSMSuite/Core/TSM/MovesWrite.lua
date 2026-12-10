@@ -87,7 +87,7 @@ function TSM.WriteGroupChanges()
     WriteNewGroupsMadeAt(index)
   end
   if #moves > 0 then
-    -- (saved for an Undo that has no button any more, emptied when a delete was written; nothing reads them)
+    -- (the list an Undo read before it was taken out, emptied when a delete was written; nothing reads them now)
     store.lastMoves = wroteDelete and {} or written
     store.lastProfile = profile
   end
@@ -155,8 +155,9 @@ end
 
 -- At login the moves of the last session are TSM's (it loads them as it starts): nothing waits any more, and
 -- the item moves are kept to be checked once, VerifyMoves. The new groups, group moves, deletes and DNS changes
--- are gone (written as the last session ended; the Undo offer stays). Safe to call more than once: only the first
--- call does it. Returns whether item moves are waiting to be checked.
+-- are gone (written as the last session ended; lastMoves stays as it was saved). Safe to call more than once: only
+-- the first call does it. Returns whether there is a line to say after login (item moves to check, or changes the
+-- last exit cancelled).
 ---@return boolean
 function TSM.StartMoves()
   if started then return toVerify ~= nil end

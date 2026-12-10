@@ -1,8 +1,8 @@
--- RoboToolsCore, back end: TSM. Every TSM_API call and every mention of TradeSkillMasterDB is in this file and the
--- files of Core/TSM/ (the groups, the waiting moves, operations, inventory, the Crafting window's frames); nothing
--- else in the Suite names either. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own table: RT
--- Setup's Apply and Restore write whole parts into it, everyone else outside only reads it. (The game's own item,
--- bag, money and chat helpers: Core/Item.lua.)
+-- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/TSM/ (the groups, the
+-- waiting moves, operations, inventory, the Crafting window's frames), and no code outside them names TSM_API or
+-- TradeSkillMasterDB. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own table: RT Setup's Apply and
+-- Restore write into it (a whole part, or entries merged into one); the other code outside only reads it. (The
+-- game's own item, bag, money and chat helpers: Core/Item.lua.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -47,7 +47,9 @@ local function Call(name, ...)
   end
   return unpack(results, 1, table.maxn(results))
 end
-TSM.parts = { Call = Call } -- (what Core/TSM/Groups.lua, the other half of this file, takes: it lists it at its top)
+-- What the files of Core/TSM/ share with each other (each takes what it needs at its top; more is added below and
+-- by Groups.lua and Moves.lua)
+TSM.parts = { Call = Call }
 
 -- TSM's item string for a link, or "i:<id>" if TSM can't make one
 ---@param link string an item link
@@ -264,6 +266,14 @@ function TSM.Profile()
   return ok and type(profile) == "string" and profile or nil
 end
 
+-- The name a TSM profile goes by as a key in the Suite's own saved tables (the sync's snapshots, the shape's state):
+-- the one given, else the active profile's, else "" when TSM can't say which is active
+---@param profile string|nil
+---@return string
+function TSM.ProfileName(profile)
+  return profile or TSM.Profile() or ""
+end
+
 -- Every TSM profile's name (TSM profiles are account-wide), or {} when TSM can't say
 ---@return string[]
 function TSM.Profiles()
@@ -388,13 +398,13 @@ end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
--- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under `key` (a TSM.KEYS
--- text); nil for any other key
-local function CharacterOf(savedKey, key)
-  local suffix = "@" .. key
-  if type(savedKey) == "string" and savedKey:sub(1, #CHARACTER_PREFIX) == CHARACTER_PREFIX
-    and savedKey:sub(-#suffix) == suffix then
-    return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1)
+-- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under one of the keys
+-- given (TSM.KEYS texts); nil for any other key. (Most saved keys aren't a character's: those cost one check.)
+local function CharacterOf(savedKey, ...)
+  if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then return nil end
+  for index = 1, select("#", ...) do
+    local suffix = "@" .. select(index, ...)
+    if savedKey:sub(-#suffix) == suffix then return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1) end
   end
 end
 TSM.parts.CharacterOf = CharacterOf -- (Core/TSM/Inventory.lua reads per-character keys too)
