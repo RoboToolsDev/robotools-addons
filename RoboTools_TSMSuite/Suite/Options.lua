@@ -32,13 +32,18 @@ local function AddModuleSections(page, slot, anchor)
   return anchor
 end
 
--- Whether module on / off changes wait for a reload: shows / hides the Reload UI button on every page
-function S.RefreshReloadNeeded()
-  local changed = false
+-- Whether a module was turned on or off since login: the change waits for a reload (M.enabled is what's running)
+---@return boolean
+function S.NeedsReload()
   for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and IsOn(M) ~= M.enabled then changed = true end
+    if IsOptional(M) and IsOn(M) ~= M.enabled then return true end
   end
-  Options.SetReloadNeeded(changed)
+  return false
+end
+
+-- Shows / hides the Reload UI button on every page, by whether a module on / off change waits for a reload
+function S.RefreshReloadNeeded()
+  Options.SetReloadNeeded(S.NeedsReload())
 end
 
 -- Every module's own page gets an Enable checkbox on the left, under its title and description (the page

@@ -127,18 +127,18 @@ function M.CreateOptions()
   -- The dropdown shows each mode's label on screen and hands back its key ("open" / "button")
   local sortModes = {}
   for index, mode in ipairs(M.SORT_MODES) do sortModes[index] = { text = M.SORT_LABELS[mode], value = mode } end
-  local sortDropdown, refreshSortDropdown, dropdownOffset
+  local sortDropdown, refreshSortDropdown
   local function PickSort(mode)
     Core.SafeCall(M, "saving when your bags sort", function()
       if M.SORT_LABELS[mode] then M.db.global.autoSort = mode end
       refreshSortDropdown()
     end)
   end
-  sortDropdown, refreshSortDropdown, dropdownOffset = Options.Dropdown(page.panel, 260, "",
+  sortDropdown, refreshSortDropdown = Options.Dropdown(page.panel, 260, "",
     function() return sortModes end,
     function(mode) return M.SortMode() == mode end,
     PickSort)
-  sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", dropdownOffset, -6)
+  sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
   page:Loader(refreshSortDropdown)
   local afterSort = page:Marker(anchor, 0, -36) -- (under the dropdown)

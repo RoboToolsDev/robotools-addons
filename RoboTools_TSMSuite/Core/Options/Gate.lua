@@ -56,10 +56,17 @@ function Options.ShowSetupHome()
   if home and home.Open then home:Open() end
 end
 
--- The page the setup's current step belongs to, or nil when no step is up
-function Options.SetupHome()
+-- The step that's up, as the Suite describes it (Options.SetGate), or nil when there's nothing to ask
+local function CurrentStep()
   local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
-  return type(step) == "table" and step.home or nil
+  return type(step) == "table" and step or nil
+end
+
+-- The page the setup's current step belongs to, or nil when no step is up
+---@return RoboTools.Page|nil
+function Options.SetupHome()
+  local step = CurrentStep()
+  return step and step.home or nil
 end
 
 -- The question on one page, made the first time it's needed
@@ -78,13 +85,13 @@ local function GateFrame(page)
   gateFrame.title:SetJustifyH("CENTER")
   -- (the text block is centered on the page; its lines stay left-aligned, so a list reads as a list)
   gateFrame.text = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "text")
-  gateFrame.text:SetPoint("TOP", gateFrame.title, "BOTTOM", 0, -18)
+  gateFrame.text:SetPoint("TOP", gateFrame.title, "BOTTOM", 0, -GATE_TITLE_GAP)
   gateFrame.text:SetWidth(GATE_TEXT_WIDTH)
   gateFrame.text:SetJustifyH("LEFT")
   gateFrame.text:SetSpacing(3)
   -- (yellow only on the title, Robot after UAT 1zb r10 N3 and r11 N5: the rest is plain text, set in ShowGate)
   gateFrame.pickOne = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "dim")
-  gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -22)
+  gateFrame.pickOne:SetPoint("TOP", gateFrame.text, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   gateFrame.pickOne:SetText(GATE_PICK_ONE)
   -- (the heading over the checkboxes, and the line under the buttons: placed in ShowGate, when the step has them)
   gateFrame.checksTitle = Core.Theme.Text(gateFrame:CreateFontString(nil, "ARTWORK"), "text")
@@ -98,19 +105,15 @@ local function GateFrame(page)
   gateFrame.yes = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
   gateFrame.no = Options.SmallButton(gateFrame, "", GATE_BUTTON_MIN_WIDTH)
   for _, button in ipairs({ gateFrame.yes, gateFrame.no }) do button:SetHeight(GATE_BUTTON_HEIGHT) end
-  -- (each button answers the step it was drawn for)
-  gateFrame.yes:SetScript("OnClick", function(button)
-    local step = button:GetParent().step
-    if step and step.onYes then Core.SafeCall(step.module, "going on with the setup", step.onYes) end
+  -- (each button answers the step it was drawn for: the step's own onYes / onNo, then every open page follows)
+  local function Answer(answer, context)
+    local step = gateFrame.step
+    if step and step[answer] then Core.SafeCall(step.module, context, step[answer]) end
     ReloadOpenPages()
     Options.ShowSetupHome()
-  end)
-  gateFrame.no:SetScript("OnClick", function(button)
-    local step = button:GetParent().step
-    if step and step.onNo then Core.SafeCall(step.module, "skipping a setup step", step.onNo) end
-    ReloadOpenPages()
-    Options.ShowSetupHome()
-  end)
+  end
+  gateFrame.yes:SetScript("OnClick", function() Answer("onYes", "going on with the setup") end)
+  gateFrame.no:SetScript("OnClick", function() Answer("onNo", "skipping a setup step") end)
   gateFrame.checkRows = {}
   page.gateFrame = gateFrame
   return gateFrame
@@ -141,8 +144,8 @@ end
 -- Shows the setup step that's up in place of the page's settings (not on the page that step sends you to).
 -- Returns whether it did.
 local function ShowGate(page)
-  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
-  if type(step) ~= "table" or step.page == page then
+  local step = CurrentStep()
+  if not step or step.page == page then
     if page.gateFrame then page.gateFrame:Hide() end
     page.scroll:Show()
     return false
@@ -199,15 +202,15 @@ local function ShowGate(page)
   end
   for index = #entries + 1, #gateFrame.checkRows do gateFrame.checkRows[index]:Hide() end
   gateFrame.pickOne:ClearAllPoints()
-  gateFrame.pickOne:SetPoint("TOP", above, "BOTTOM", 0, -22)
+  gateFrame.pickOne:SetPoint("TOP", above, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   local below = hasNo and gateFrame.pickOne or above
   gateFrame.yes:ClearAllPoints()
   gateFrame.no:ClearAllPoints()
   if hasNo then
-    gateFrame.yes:SetPoint("TOPRIGHT", below, "BOTTOM", -GATE_BUTTON_GAP / 2, -14)
-    gateFrame.no:SetPoint("TOPLEFT", below, "BOTTOM", GATE_BUTTON_GAP / 2, -14)
+    gateFrame.yes:SetPoint("TOPRIGHT", below, "BOTTOM", -GATE_BUTTON_GAP / 2, -GATE_BUTTONS_GAP)
+    gateFrame.no:SetPoint("TOPLEFT", below, "BOTTOM", GATE_BUTTON_GAP / 2, -GATE_BUTTONS_GAP)
   else
-    gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -22)
+    gateFrame.yes:SetPoint("TOP", below, "BOTTOM", 0, -GATE_PICK_ONE_GAP)
   end
   -- The line under the buttons (the Preferred step: your setup is backed up first)
   local footer = step.footer and Core.SafeCall(step.module, "showing a setup step", step.footer) or nil
@@ -223,9 +226,6 @@ local function ShowGate(page)
     end
   end
   gateFrame.footer:SetShown(footer ~= nil)
-  -- (plain buttons like every other page's, Robot after UAT 1zb r11 N5: neither answer is pushed on the player)
-  Options.Glow(gateFrame.yes, false)
-  Options.Glow(gateFrame.no, false)
   -- The block is as tall as what's in it: title, text, the "pick one" line (when shown), the buttons
   local function TextHeight(fontString)
     return tonumber(fontString.GetStringHeight and fontString:GetStringHeight()) or 0

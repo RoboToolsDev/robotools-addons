@@ -267,7 +267,6 @@ function Options.ReorderList(page, anchor, opts)
   if opts.availableTitle then
     list.addTitle = Core.Theme.Text(list:CreateFontString(nil, "ARTWORK"), "dim")
     list.addTitle:SetText(opts.availableTitle)
-    list.addTitle:SetTextColor(Options.RGB("dim"))
     list.addTitle:Hide()
   end
 

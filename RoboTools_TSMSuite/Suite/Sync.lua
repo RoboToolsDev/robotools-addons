@@ -25,10 +25,6 @@ local S = ns.Suite
 local TITLE = "RT and TSM are out of sync!"
 S.SYNC_TITLE = TITLE
 
-local function ProfileName()
-  return TSM.Profile() or ""
-end
-
 -- Whether RoboTools' groups are in TSM on this profile (Equipment is there): only then does a Sync reload number what
 -- it made or moved
 local function IsManaged()
@@ -87,7 +83,7 @@ local function DoSync()
       local _, why = Core.DNSGroup.Build()
       if why then S:Print(("Couldn't queue every change: %s"):format(why)) end
     end
-    Core.Sync.MarkSyncing(ProfileName())
+    Core.Sync.MarkSyncing(TSM.ProfileName())
   end)
 end
 
@@ -127,7 +123,7 @@ S.lastSyncChanges = {}
 -- snapshot, nothing to read.
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
-  local profile = ProfileName()
+  local profile = TSM.ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
     Core.Sync.Save(profile)
@@ -189,8 +185,8 @@ UI.OnReload(function()
   local picker = ns.RTGroupPicker
   if not (picker and picker.isReloading) then return end
   if IsManaged() then
-    local plan = Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(ProfileName()) ~= "accepted" })
+    local plan = Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(TSM.ProfileName()) ~= "accepted" })
     if #plan.renames > 0 then Core.Order.Apply(plan) end
   end
-  if TSM.WaitingCount() > 0 then Core.Sync.MarkSyncing(ProfileName()) end
+  if TSM.WaitingCount() > 0 then Core.Sync.MarkSyncing(TSM.ProfileName()) end
 end)

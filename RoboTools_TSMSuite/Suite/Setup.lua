@@ -95,10 +95,7 @@ function S.ApplySetupReloadParts()
       needed = true
     end
   end
-  for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and IsOn(M) ~= M.enabled then needed = true end
-  end
-  return needed
+  return needed or S.NeedsReload()
 end
 
 -- Step 1 (Robot, UAT 1t): which parts of the Suite to turn on. One checkbox per optional module, all on to start (a
