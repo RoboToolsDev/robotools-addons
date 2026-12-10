@@ -371,22 +371,8 @@ end
 local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8x8" -- the game's plain white square, for thin outlines
 local UNUSABLE_GLOW_SCALE = 1.8 -- the glow around an unusable item, as a multiple of its square
 
--- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
--- first time it's needed
-function View:Button(area, bag, slot)
-  local slotKey = SlotKey(bag, slot)
-  local key = ButtonKey(area, slotKey)
-  local button = self.buttons[key]
-  if button then return button end
-  button = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
-  button:SetID(slot)
-  button:SetSize(SLOT_SIZE, SLOT_SIZE)
-  button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
-  button.rtBank = self.spec.bank or false
-  AddSlotSquare(button)
-  -- An empty slot in a special bag: that bag's icon, faint and grey, so you can tell which bag it is
-  button.rtBagIcon = AddHintIcon(button)
-  -- A thin outline in TSM's accent color, shown on search matches
+-- A thin outline in TSM's accent color, shown on search matches (button.rtOutline)
+local function AddSearchOutline(button)
   local outline = CreateFrame("Frame", nil, button, UI.BACKDROP_TEMPLATE)
   outline:SetPoint("TOPLEFT", -2, 2)
   outline:SetPoint("BOTTOMRIGHT", 2, -2)
@@ -395,8 +381,12 @@ function View:Button(area, bag, slot)
   end
   outline:Hide()
   button.rtOutline = outline
-  -- Items you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
-  -- tinted) and a see-through layer over the icon. One frame above the item, so it all shows / hides together.
+end
+
+-- Items you can't use, in TSM's red: an outline, a soft glow around the square (the game's button glow,
+-- tinted) and a see-through layer over the icon. One frame above the item (button.rtUnusable), so it all shows /
+-- hides together.
+local function AddUnusableMarks(button)
   local unusable = CreateFrame("Frame", nil, button, UI.BACKDROP_TEMPLATE)
   unusable:SetAllPoints()
   if unusable.SetBackdrop then
@@ -412,9 +402,12 @@ function View:Button(area, bag, slot)
   unusable.tint:SetPoint("BOTTOMRIGHT", -2, 2)
   unusable:Hide()
   button.rtUnusable = unusable
-  -- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
-  -- bag's empty slot) in the bottom-right corner, on a thin edge in the theme's background so it stands off
-  -- the item. (That's where a stack's count goes, but set items are gear: they don't stack.)
+end
+
+-- An item from one of your equipment sets: a small grey shield (greyed like the bag icon on a special
+-- bag's empty slot) in the bottom-right corner, on a thin edge in the theme's background so it stands off
+-- the item (button.rtSetMark). That's where a stack's count goes, but set items are gear: they don't stack.
+local function AddSetMark(button)
   local setMark = CreateFrame("Frame", nil, button)
   setMark:SetSize(SET_MARK_SIZE, SET_MARK_SIZE)
   setMark:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -429,6 +422,43 @@ function View:Button(area, bag, slot)
   setMark:SetAlpha(SET_MARK_ALPHA) -- (the whole mark, edge included, so the item shows through it)
   setMark:Hide()
   button.rtSetMark = setMark
+end
+
+-- An open bank bag slot says what it's for (with a bag in it, the game shows the bag's own tooltip).
+-- The tooltip hangs off a little frame of its own, not the item button: while an item button owns the
+-- tooltip, the game re-runs the button's own tooltip code every 0.2s, which hides it again on an empty slot.
+local function AddBagSlotTip(button)
+  local tipOwner = CreateFrame("Frame", nil, button)
+  tipOwner:SetAllPoints()
+  button.rtTipOwner = tipOwner
+  button:HookScript("OnEnter", function(hovered)
+    if not hovered.rtEmpty then return end
+    Core.Tooltip.Show(tipOwner, function(tooltip)
+      tooltip:AddLine("Bank bag slot", Theme.Color("accent"))
+      Core.Tooltip.AddWrapped(tooltip, "Drop a bag here to add its slots to your bank.")
+    end, { module = M, context = "explaining a bank bag slot" })
+  end)
+  button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+end
+
+-- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
+-- first time it's needed
+function View:Button(area, bag, slot)
+  local slotKey = SlotKey(bag, slot)
+  local key = ButtonKey(area, slotKey)
+  local button = self.buttons[key]
+  if button then return button end
+  button = CreateFrame("ItemButton", nil, self:Holder(bag), "ContainerFrameItemButtonTemplate")
+  button:SetID(slot)
+  button:SetSize(SLOT_SIZE, SLOT_SIZE)
+  button.bag, button.slot, button.key, button.slotKey, button.area = bag, slot, key, slotKey, area
+  button.rtBank = self.spec.bank or false
+  AddSlotSquare(button)
+  -- An empty slot in a special bag: that bag's icon, faint and grey, so you can tell which bag it is
+  button.rtBagIcon = AddHintIcon(button)
+  AddSearchOutline(button)
+  AddUnusableMarks(button)
+  AddSetMark(button)
   -- Hovering a new item: it's seen, the glow goes (from both of the slot's buttons)
   local view = self
   button:HookScript("OnEnter", Core.Guard(M, "clearing a new item's glow", function(hovered)
@@ -439,22 +469,7 @@ function View:Button(area, bag, slot)
       if twin then SetNewGlow(twin, false) end
     end
   end))
-  -- An open bank bag slot says what it's for (with a bag in it, the game shows the bag's own tooltip).
-  -- The tooltip hangs off a little frame of its own, not the item button: while an item button owns the
-  -- tooltip, the game re-runs the button's own tooltip code every 0.2s, which hides it again on an empty slot.
-  if area == BAG_SLOT_AREA then
-    local tipOwner = CreateFrame("Frame", nil, button)
-    tipOwner:SetAllPoints()
-    button.rtTipOwner = tipOwner
-    button:HookScript("OnEnter", function(hovered)
-      if not hovered.rtEmpty then return end
-      Core.Tooltip.Show(tipOwner, function(tooltip)
-        tooltip:AddLine("Bank bag slot", Theme.Color("accent"))
-        Core.Tooltip.AddWrapped(tooltip, "Drop a bag here to add its slots to your bank.")
-      end, { module = M, context = "explaining a bank bag slot" })
-    end)
-    button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-  end
+  if area == BAG_SLOT_AREA then AddBagSlotTip(button) end
   -- The dev tooltip (Ctrl+Alt over it, with debug mode and /rts dtt on): what the bags know about this slot
   UI.AddDevInfo(button, "bag item", M, function(hovered) return M.ItemDevFields(view.scan, hovered) end)
   self.buttons[key] = button

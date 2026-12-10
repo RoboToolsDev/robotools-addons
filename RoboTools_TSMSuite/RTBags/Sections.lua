@@ -409,6 +409,37 @@ function M.SetGroupBranchShown(path, on)
   if not M.GroupsChanged() then M.Rebuild() end
 end
 
+-- After the sections changed (a group tree's eye, a checkbox on the settings page): redraw what shows them, the page's
+-- checkboxes and every tree's eyes included, which are one setting (Takeover.lua sets this)
+function M.SectionsChanged() end
+
+-- The eye on each group in a group tree (RT Group Picker's): on = that group is a section in your bags. Off:
+-- its items fold into the nearest group above it that's on (the deepest one wins).
+M.GROUP_TOGGLE = {
+  module = M,
+  title = "Show in your bags",
+  tip = "On: this group gets its own section in RT Bags.\n" ..
+    "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
+    "It turns the groups under it the same way; each can still be switched on its own after.",
+  isOn = function(path) return M.IsGroupShown(path) end,
+  -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
+  tipFor = function(path)
+    local key = RoleSection(path)
+    if key == "actions" then key = "suggest" end
+    return key and M.SectionTip(key) or nil
+  end,
+  -- (every group has its eye, Full Inventory too: one click does the same on every row)
+  hasEye = function() return true end,
+  set = function(path, on)
+    M.SetGroupShown(path, on)
+    M.SectionsChanged()
+  end,
+  setBranch = function(path, on)
+    M.SetGroupBranchShown(path, on)
+    M.SectionsChanged()
+  end,
+}
+
 -- ============================================================================
 -- The parts of the window that aren't plain TSM groups, each a row with a checkbox and a name of its own on the RT Bags
 -- page (M.SECTION_LIST, offered through the core), so everything the bags show is managed in one place. Equipment,
