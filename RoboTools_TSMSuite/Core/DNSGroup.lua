@@ -247,8 +247,14 @@ end
 function DNSGroup.Missing()
   local section, missing = Section(), {}
   local skipped = section and type(section.skipped) == "table" and section.skipped[TSM.Profile() or ""] or {}
+  -- (one read of the groups for the whole shape; DNSGroup.PathOf would list them again for every job)
+  local hasJob = {}
+  for _, path in ipairs(FileSystem.FolderPaths()) do
+    local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
+    if role ~= nil then hasJob[role] = true end
+  end
   EachShapeGroup(function(role)
-    if not DNSGroup.PathOf(role) and not skipped[role] then missing[#missing + 1] = role end
+    if not hasJob[role] and not skipped[role] then missing[#missing + 1] = role end
   end)
   return missing
 end
