@@ -4,8 +4,6 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local Options = Core.Options
 
-local GOLD = Options.Code("key") -- a color code: the key words in the how-to lines show in gold (closed with "|r")
-
 -- From M:OnEnable (RTMatLink.lua)
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
@@ -13,6 +11,8 @@ function M.CreateOptions()
 
   local anchor = page:Text(page.title, "Shift-click a craft line to put its mats in your chat box.", nil, -8)
   anchor = page:Header(anchor, "How to use it")
+  -- (a color code from the player's TSM theme, read as the page is built: the key words below show in gold)
+  local GOLD = Options.Code("key")
   local howTo = page:Text(anchor,
     "- Open a profession in " .. GOLD .. "TSM's Crafting window|r.\n" ..
     "- " .. GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.\n" ..
