@@ -141,27 +141,30 @@ ns.Suite.AddDebugCommand("bags", M,
     UI.OpenCopyWindow("RT Bags: bag report", M.BagReport())
   end)
 
-function M.EnableBags()
-  M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: ask to turn it off (Options.lua), or say so
-    -- once, so B doing nothing makes sense
-    if not M.AskAboutOtherBagAddon(M.otherAddon) then
-      M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
-    end
-    return
-  end
-  -- The sections changed (a group tree's eye, a checkbox on the settings page): the open windows catch up, and so
-  -- does everything that shows the setting (the page's checkboxes, every tree's eyes)
-  function M.SectionsChanged()
-    M.RefreshAll(true)
-    UI.GroupToggleChanged()
-  end
+-- ============================================================================
+-- Start up: M.EnableBags, in the parts it runs top to bottom
+-- ============================================================================
+
+-- The sections changed (a group tree's eye, a checkbox on the settings page): the open windows catch up, and so
+-- does everything that shows the setting (the page's checkboxes, every tree's eyes)
+local function SectionsChanged()
+  M.RefreshAll(true)
+  UI.GroupToggleChanged()
+end
+
+-- What other windows get from the bags, through the core
+local function OfferSections()
+  M.SectionsChanged = SectionsChanged -- (only from here on: while another bag addon has the bags, it does nothing)
   -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   -- ...and the rows for what isn't a group (Suggest and its flags, Quest, Keys, Other), under the groups
   UI.SetSectionList(M.SECTION_LIST)
   -- ...and the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order
   UI.SetViewRows(M.VIEW_ROWS)
+end
+
+-- B, the bag buttons and everything else that opens or shuts the game's bags open or shut ours
+local function TakeOverBagKeys()
   HideDefaultBags()
   if BankFrame and BankFrame.SetAlpha then BankFrame:SetAlpha(0) end
   ToggleAllBags = Core.Guard(M, "opening your bags", ToggleOnce)
@@ -174,14 +177,14 @@ function M.EnableBags()
   Hook("OpenAllBags", function() RequestBags("open") end)
   Hook("CloseAllBags", function() RequestBags("shut") end) -- (Esc runs this too, so one Esc closes the bags)
   Hook("OpenBackpack", function() if not FromAllBags() then RequestBags("open") end end)
+end
 
-  -- Every bag slot's buttons, made out of combat (View:CreateAllButtons): at login, whenever the bags change
-  -- (a new bag), and when combat ends if it couldn't then
-  local function CreateBagButtons() M.bags:CreateAllButtons() end
-  M:RegisterEvent("PLAYER_ENTERING_WORLD", CreateBagButtons, "getting your bag slots ready")
-  M:RegisterEvent("PLAYER_REGEN_ENABLED", CreateBagButtons, "getting your bag slots ready after combat")
+-- Every bag slot's buttons, made out of combat (View:CreateAllButtons): at login, whenever the bags change
+-- (a new bag), and when combat ends if it couldn't then
+local function CreateBagButtons() M.bags:CreateAllButtons() end
 
-  -- The banker: our bank window and the bags open together, and close together
+-- The banker: our bank window and the bags open together, and close together
+local function ListenForBank()
   M:RegisterEvent("BANKFRAME_OPENED", function()
     M.atBank = true
     if C_Timer then
@@ -211,7 +214,10 @@ function M.EnableBags()
   M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
   M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
+end
 
+-- The bags themselves: what's in them changed, an item locked or unlocked, the game refused a move, a cooldown began
+local function ListenForBags()
   M:RegisterEvent("BAG_UPDATE_DELAYED", function()
     CreateBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
     -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
@@ -241,6 +247,10 @@ function M.EnableBags()
       end
     end
   end, "updating item cooldowns")
+end
+
+-- The character: what changes on it and shows in the bags (equipment sets, Enchanting, level, gold)
+local function ListenForCharacter()
   M:RegisterEvent("EQUIPMENT_SETS_CHANGED", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then view:Refresh(true) else view.dirty = true end
@@ -262,4 +272,22 @@ function M.EnableBags()
       end
     end
   end, "updating your gold")
+end
+
+function M.EnableBags()
+  M.otherAddon = M.OtherBagAddon()
+  if M.otherAddon then -- another bag addon owns the bags and the bank: ask to turn it off (Options.lua), or say so
+    -- once, so B doing nothing makes sense
+    if not M.AskAboutOtherBagAddon(M.otherAddon) then
+      M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+    end
+    return
+  end
+  OfferSections()
+  TakeOverBagKeys()
+  M:RegisterEvent("PLAYER_ENTERING_WORLD", CreateBagButtons, "getting your bag slots ready")
+  M:RegisterEvent("PLAYER_REGEN_ENABLED", CreateBagButtons, "getting your bag slots ready after combat")
+  ListenForBank()
+  ListenForBags()
+  ListenForCharacter()
 end

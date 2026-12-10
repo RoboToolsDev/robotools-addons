@@ -298,6 +298,60 @@ function View:CreateBuySlot()
   self.win.buySlot = buySlot
 end
 
+-- Points the Groups button's arrow (button.arrow, beside button.name), so it reads as open / shut: shut, it points
+-- out to the side the sidebar opens on ("◀ Groups" when that's the left); open, it points back at the bags
+-- ("Groups ▶").
+local function NameGroupsButton(button)
+  local groupPanel = UI.groupPanel
+  local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
+  local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
+  if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
+  local pointsLeft = opensLeft ~= isOpen
+  UI.SetIcon(button.arrow, pointsLeft and "caretLeft" or "caretRight", "text")
+  -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
+  -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name.
+  -- It's anchored to the name's own middle, not the button's, so its height is the name's whichever side
+  -- it's on (tied to the button it sat level when open and too low when shut)
+  local edgeOffset = GROUPS_WIDTH / 2 - GROUPS_ARROW_EDGE - Theme.SIZE.icon / 2
+  button.arrow:ClearAllPoints()
+  button.arrow:SetPoint("CENTER", button.name, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
+end
+
+-- Groups (the bags window only), at the left end of the top row, on the side its sidebar opens: the sidebar
+-- another part of the Suite offers for your TSM groups (RT Group Picker's: move items between groups, pick what
+-- shows here). Not there while nothing offers one (View:RefreshTopRow).
+function View:CreateGroupsButton()
+  local win, view = self.win, self
+  local button = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
+  win.groups = button
+  UI.AddDevInfo(button, "button", M, function()
+    local groupPanel = UI.groupPanel
+    local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
+    return { { "Sidebar open", tostring(isOpen and true or false) } }
+  end, "Groups")
+  button:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
+  -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
+  -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)
+  local groupsName = button:CreateFontString(nil, "OVERLAY")
+  Theme.Text(groupsName, "title")
+  groupsName:SetPoint("CENTER", button, "CENTER", 0, GROUPS_LABEL_LIFT)
+  groupsName:SetText("Groups")
+  groupsName:SetTextColor(Theme.Color("text"))
+  Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
+  button.name = groupsName
+  button.arrow = button:CreateTexture(nil, "OVERLAY") -- (a filled arrow; its height is always the name's)
+  NameGroupsButton(button)
+  button:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
+  button:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function(clicked)
+    local groupPanel = UI.groupPanel
+    if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
+    NameGroupsButton(clicked)
+    view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
+  end))
+  UI.AddTip(button, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
+    "to put it there, and click a group's eye to show it as a section here.", M)
+end
+
 function View:CreateTopRow()
   local win, view = self.win, self
   -- The open strip on top: just the window's name, centered (grab anywhere on it to drag the window)
@@ -310,57 +364,7 @@ function View:CreateTopRow()
   win.settings = UI.SettingsButton(win, "roboTools", { height = ROW_HEIGHT, module = M, page = "RT Bags' page",
     context = "opening RT Bags' settings", onClick = function() M.OpenOptions() end })
   win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
-  -- Groups (the bags window only), at the left end of the row, on the side its sidebar opens: the sidebar
-  -- another part of the Suite offers for your TSM groups (RT Group Picker's: move items between groups, pick what
-  -- shows here). Not there while nothing offers one.
-  if not self.spec.bank then
-    win.groups = UI.Button(win, GROUPS_WIDTH, ROW_HEIGHT)
-    UI.AddDevInfo(win.groups, "button", M, function()
-      local groupPanel = UI.groupPanel
-      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
-      return { { "Sidebar open", tostring(isOpen and true or false) } }
-    end, "Groups")
-    win.groups:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
-    -- (the name is a text of its own, not the button's: a button puts its own text back in the middle when its
-    -- state changes, which undid the lift. The button's text stays empty; its spot is set once, here)
-    local groupsName = win.groups:CreateFontString(nil, "OVERLAY")
-    Theme.Text(groupsName, "title")
-    groupsName:SetPoint("CENTER", win.groups, "CENTER", 0, GROUPS_LABEL_LIFT)
-    groupsName:SetText("Groups")
-    groupsName:SetTextColor(Theme.Color("text"))
-    Theme.OnRefresh(function() groupsName:SetTextColor(Theme.Color("text")) end)
-    win.groups.name = groupsName
-    -- A filled arrow beside the name, so it reads as open / shut: shut, it points out to the side the sidebar
-    -- opens on ("◀ Groups" when that's the left); open, it points back at the bags ("Groups ▶"). Its height is
-    -- always the name's (see NameGroupsButton)
-    local arrow = win.groups:CreateTexture(nil, "OVERLAY")
-    win.groups.arrow = arrow
-    local function NameGroupsButton()
-      local groupPanel = UI.groupPanel
-      local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
-      local opensLeft = true -- (where the screen has room: the bags sit on the right unless they were moved)
-      if groupPanel and groupPanel.isOnLeft then opensLeft = groupPanel.isOnLeft() and true or false end
-      local pointsLeft = opensLeft ~= isOpen
-      UI.SetIcon(arrow, pointsLeft and "caretLeft" or "caretRight", "text")
-      -- The name is never moved here (it keeps the middle of the button, set once when the button was made);
-      -- only the arrow jumps, to the button's left or right edge, so nothing about it can nudge the name.
-      -- It's anchored to the name's own middle, not the button's, so its height is the name's whichever side
-      -- it's on (bundle 1g step 5: level when open, too low when shut, with both tied to the button)
-      local edgeOffset = GROUPS_WIDTH / 2 - GROUPS_ARROW_EDGE - Theme.SIZE.icon / 2
-      arrow:ClearAllPoints()
-      arrow:SetPoint("CENTER", groupsName, "CENTER", pointsLeft and -edgeOffset or edgeOffset, 0)
-    end
-    NameGroupsButton()
-    win.groups:HookScript("OnShow", Core.Guard(M, "naming the Groups button", NameGroupsButton))
-    win.groups:SetScript("OnClick", Core.Guard(M, "opening the groups sidebar", function()
-      local groupPanel = UI.groupPanel
-      if groupPanel then Core.SafeCall(groupPanel.module, "opening the groups sidebar", groupPanel.toggle) end
-      NameGroupsButton()
-      self:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
-    end))
-    UI.AddTip(win.groups, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
-      "to put it there, and click a group's eye to show it as a section here.", M)
-  end
+  if not self.spec.bank then self:CreateGroupsButton() end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
@@ -388,27 +392,10 @@ function View:CreateTopRow()
   self:RefreshTopRow()
 end
 
-function View:CreateWindow()
-  local view, name = self, self.spec.frameName
-  local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  self.win = win
-  win:SetSize(self.width, START_HEIGHT)
-  win:SetFrameStrata("MEDIUM")
-  win:SetToplevel(true)
-  win:SetClampedToScreen(true)
-  win:EnableMouse(true)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(dragged)
-    dragged:StopMovingOrSizing()
-    view:SavePoint()
-  end))
-  win:Hide()
-  UI.CloseOnEscape(name)
-
-  -- The corner grip: whole columns wide, any height (the sections scroll). Not in combat: the item squares
-  -- are the game's own buttons, and the window can't change size around them then.
+-- The corner grip: whole columns wide, any height (the sections scroll). Not in combat: the item squares
+-- are the game's own buttons, and the window can't change size around them then.
+function View:CreateGrip()
+  local view, win, name = self, self.win, self.spec.frameName
   local function CanResize() return not (InCombatLockdown and InCombatLockdown()) end
   win.grip = UI.ResizeGrip(win, { module = M, context = "resizing your bags",
     tip = "Drag to resize (whole columns)",
@@ -432,19 +419,22 @@ function View:CreateWindow()
       view:Refresh(false, true)
     end,
   })
+end
 
-  self:CreateTopRow()
+-- The bank's bag slot strip sits on the window's top-left corner (View:LayoutBagStrip fills and shows it)
+function View:CreateBagStrip()
+  local win = self.win
+  local strip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
+  strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, 0)
+  strip:EnableMouse(true) -- don't click through to the world between the squares
+  strip:Hide()
+  win.bagStrip = strip
+  self:CreateBuySlot()
+end
 
-  -- The bank's bag slot strip sits on the window's top-left corner (View:LayoutBagStrip fills and shows it)
-  if self.spec.bank then
-    local strip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-    strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, 0)
-    strip:EnableMouse(true) -- don't click through to the world between the squares
-    strip:Hide()
-    win.bagStrip = strip
-    self:CreateBuySlot()
-  end
-
+-- The middle of the window, which scrolls (the boxes and their squares), and the cover over it while a Sort runs
+function View:CreateScroll()
+  local win = self.win
   win.scroll, win.child = UI.ScrollList(win, self.contentWidth)
   win.scroll:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP_BAND)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_BAND)
@@ -454,9 +444,12 @@ function View:CreateWindow()
   win.busy:SetFrameStrata("HIGH") -- (the window and its squares are MEDIUM)
   win.busy:EnableMouse(true)
   win.busy:Hide()
+end
 
-  -- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
-  -- gold (hover: every character's on this realm + faction)
+-- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
+-- gold (hover: every character's on this realm + faction)
+function View:CreateBottomRow()
+  local win = self.win
   local foot = CreateFrame("Frame", nil, win)
   foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, BOTTOM_EDGE)
   foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE)
@@ -478,7 +471,31 @@ function View:CreateWindow()
   end)
   goldArea:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   win.goldTile = goldArea
+end
 
+function View:CreateWindow()
+  local view, name = self, self.spec.frameName
+  local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
+  self.win = win
+  win:SetSize(self.width, START_HEIGHT)
+  win:SetFrameStrata("MEDIUM")
+  win:SetToplevel(true)
+  win:SetClampedToScreen(true)
+  win:EnableMouse(true)
+  win:SetMovable(true)
+  win:RegisterForDrag("LeftButton")
+  win:SetScript("OnDragStart", win.StartMoving)
+  win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(dragged)
+    dragged:StopMovingOrSizing()
+    view:SavePoint()
+  end))
+  win:Hide()
+  UI.CloseOnEscape(name)
+  self:CreateGrip()
+  self:CreateTopRow()
+  if self.spec.bank then self:CreateBagStrip() end
+  self:CreateScroll()
+  self:CreateBottomRow()
   -- Closing (X, Esc, walking away): the search clears and new items' glow goes
   win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
   Theme.OnRefresh(function()

@@ -92,13 +92,15 @@ S.AddSetupGateStep(M, {
   onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
 })
 
-function M.CreateOptions()
-  local page = Options.NewPage(M, { parent = S.page })
-  M.optionsPage = page
+-- ============================================================================
+-- The page: M.CreateOptions, in the parts it adds top to bottom. Each takes what it hangs under and returns what
+-- the next one hangs under.
+-- ============================================================================
 
-  -- Another bag addon on: why nothing happens, and one button that turns it off for every character (asks, then
-  -- reloads). Folded to nothing when there's none, so the page starts right under it.
-  -- (what the module is, like every other page: a short line under the title)
+-- What the module is (a short line under the title, like every other page), then, with another bag addon on: why
+-- nothing happens, and one button that turns it off for every character (asks, then reloads). Folded to nothing
+-- when there's none, so the first section starts right under it.
+local function AddOtherAddonNote(page)
   local description = page:Text(page.title, "Your bags and bank in sections by what to do with each item, with " ..
     "every slot in its place below.", nil, -8)
   local status = page:Text(description, "", "header", -8)
@@ -121,9 +123,12 @@ function M.CreateOptions()
     turnOff:SetShown(canTurnOff)
     turnOff:SetHeight(canTurnOff and TURN_OFF_HEIGHT or 1) -- (folded away, the sections below move up)
   end)
+  return turnOff
+end
 
-  -- Sort (saves right away)
-  local anchor = page:Header(turnOff, "Sort", -10)
+-- Sort (saves right away): when the bags sort themselves, and whether a sort also tidies the real bags
+local function AddSortSection(page, anchor)
+  anchor = page:Header(anchor, "Sort", -10)
   page:TipOver(anchor, "Sort", "When your bags sort themselves. The Sort button always works. Nothing ever sorts " ..
     "while the bags are open, so nothing moves under your cursor.")
   -- The dropdown shows each mode's label on screen and hands back its key ("open" / "button")
@@ -156,8 +161,11 @@ function M.CreateOptions()
     "one bag at a time. At the banker, your bank too.\n" ..
     "Off: a sort only orders what the window shows.", "global.tidy (nothing saved = on)")
   page.tidyCheck = anchor.check
+  return anchor
+end
 
-  -- Look (saves right away)
+-- Look (saves right away)
+local function AddLookSection(page, anchor)
   anchor = page:Header(anchor, "Look")
   anchor = page:CheckRow(anchor, "Highlight newly looted items",
     function() return M.db.global.newItemGlow ~= false end,
@@ -167,12 +175,15 @@ function M.CreateOptions()
     function() M.RefreshAll(false) end,
     "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
-  -- Sections: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker (Robot
-  -- after UAT 1zb r9): the TSM groups (Equipment, Quest and Keys included) with their subgroups under them, and the
-  -- boxes that are no group (Suggest with Vendor, Disenchant and AH under it, Other, Junk, Full Inventory, and a
-  -- default box whose group was deleted or not made yet: gray, its checkbox still works, ADR 0020). A row's checkbox is
-  -- its eye in the Group Picker (one setting); a row dropped on the edge of one beside it goes there, and a group moves
-  -- in TSM too.
+  return anchor
+end
+
+-- Sections: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker's: the TSM
+-- groups (Equipment, Quest and Keys included) with their subgroups under them, and the boxes that are no group
+-- (Suggest with Vendor, Disenchant and AH under it, Other, Junk, Full Inventory, and a default box whose group was
+-- deleted or not made yet: gray, its checkbox still works). A row's checkbox is its eye in the Group Picker (one
+-- setting); a row dropped on the edge of one beside it goes there, and a group moves in TSM too.
+local function AddSectionsTree(page, anchor)
   anchor = page:Header(anchor, "Sections")
   page:TipOver(anchor, "Sections", "Everything your bags show, in their order. Tick a row to show it in your bags. " ..
     "Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM too (a " ..
@@ -202,10 +213,19 @@ function M.CreateOptions()
     reading = false
   end)
   -- (a group moved, waiting for Sync: the rows follow the waiting order now, like the bags and the Group
-  -- Picker, not after the reload; UAT 1zb r8 step 8d)
+  -- Picker, not after the reload)
   function M.GroupsMoved()
     if reading or not (page.panel and page.panel:IsVisible()) then return end
     page:Reload()
   end
+end
+
+function M.CreateOptions()
+  local page = Options.NewPage(M, { parent = S.page })
+  M.optionsPage = page
+  local anchor = AddOtherAddonNote(page)
+  anchor = AddSortSection(page, anchor)
+  anchor = AddLookSection(page, anchor)
+  AddSectionsTree(page, anchor)
   page:Register()
 end
