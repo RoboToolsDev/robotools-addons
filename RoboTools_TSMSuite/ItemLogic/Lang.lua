@@ -294,8 +294,8 @@ end
 
 Lang.Trim = Trim
 
--- What Python.lua (the Python view, the second half of the language layer) takes from this file; it lists them at
--- its top, under these names
+-- What the language layer's other two files (Python.lua, the Python view; Compile.lua, reading Python back) take
+-- from this one; each lists what it uses at its top, under these names
 Lang.parts = {
   ArgumentCountText = ArgumentCountText, IsItemParam = IsItemParam, Money = Money,
   negationPrecedence = NEGATION_PRECEDENCE,
