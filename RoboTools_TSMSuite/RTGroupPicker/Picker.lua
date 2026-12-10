@@ -166,21 +166,8 @@ local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorte
 -- picker.owner (the item's button) and picker.current (the item's group path now, nil = none).
 local picker
 
-local function CreatePicker()
-  picker = CreateFrame("Frame", PICKER_NAME, UIParent, UI.BACKDROP_TEMPLATE)
-  M.picker = picker
-  picker:SetFrameStrata("DIALOG")
-  picker:SetClampedToScreen(true)
-  picker:EnableMouse(true)
-  -- Drag it anywhere by its edges or top line (it opens by the item again next time)
-  picker:SetMovable(true)
-  picker:RegisterForDrag("LeftButton")
-  picker:SetScript("OnDragStart", picker.StartMoving)
-  picker:SetScript("OnDragStop", picker.StopMovingOrSizing)
-  picker:SetWidth(PICKER_WIDTH)
-  picker:Hide()
-  UI.PopupBox(picker)
-
+-- The item's line across the top: its icon, its name and the close X, and under the name its TSM group
+local function AddPickerItemLine()
   picker.icon = picker:CreateTexture(nil, "ARTWORK")
   picker.icon:SetSize(PICKER_ICON_SIZE, PICKER_ICON_SIZE)
   picker.icon:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -PICKER_EDGE)
@@ -198,8 +185,11 @@ local function CreatePicker()
   picker.group:SetPoint("RIGHT", picker, "RIGHT", -PICKER_EDGE, 0)
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)
+end
 
-  -- The buttons' row: Ungroup (Do Not Sell comes from Blizzard or the item's group, ADR 0014: no button for it)
+-- The row under the tree: Ungroup, across the picker. (No Do Not Sell button: an item gets that from Blizzard or
+-- from its group.)
+local function AddUngroupButton()
   picker.ungroup = UI.Button(picker, PICKER_WIDTH - 2 * PICKER_EDGE)
   picker.ungroup:SetText("Ungroup")
   picker.ungroup:SetPoint("BOTTOMLEFT", picker, "BOTTOMLEFT", PICKER_EDGE, PICKER_EDGE)
@@ -211,9 +201,11 @@ local function CreatePicker()
   function picker.LayoutButtons(width)
     picker.ungroup:SetWidth(width - 2 * PICKER_EDGE)
   end
+end
 
-  -- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
-  -- (groupToggle: each group's eye, when another part of the Suite offers one: RT Bags' sections)
+-- The search box and your groups: the core's TSM group tree. The picker is as tall as what the tree shows.
+-- (groupToggle: each group's eye, when another part of the Suite offers one: RT Bags' sections)
+local function AddPickerTree()
   local tree = UI.GroupTree(picker, { width = PICKER_WIDTH - 2 * PICKER_EDGE, module = M,
     context = "moving an item to a TSM group", openLevels = OPEN_LEVELS, groupToggle = true,
     onOpenTSMGroups = function() M.ClosePicker() end, -- (TSM's window takes over; the picker would sit on it)
@@ -228,9 +220,11 @@ local function CreatePicker()
   -- (the tree and its parts under the picker's own names too: picker.list is the tree)
   picker.list, picker.search, picker.rowPool = tree, tree.search, tree.rowPool
   picker.empty, picker.scroll, picker.child = tree.empty, tree.scroll, tree.child
+end
 
-  -- The grip: a new width, and the most the group list grows to (the picker stays as tall as what it shows).
-  -- The Ungroup row counts as always there, so the list's room doesn't jump when the item leaves its group.
+-- The grip: a new width, and the most the group list grows to (the picker stays as tall as what it shows).
+-- The Ungroup row counts as always there, so the list's room doesn't jump when the item leaves its group.
+local function AddPickerGrip()
   local frameRoom = SEARCH_TOP + UNGROUP_ROOM + PICKER_EDGE -- the picker's height around its tree
   function picker.ApplySize(width, height)
     -- (never taller than the screen: more groups than fit scroll inside it)
@@ -241,12 +235,32 @@ local function CreatePicker()
     picker:SetWidth(width)
     picker.shownWidth = width
     picker.LayoutButtons(width)
-    tree:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
+    picker.list:Resize(width - 2 * PICKER_EDGE, height - frameRoom)
   end
   picker.grip = UI.SavedSizeGrip(picker, PICKER_NAME, { module = M, context = "resizing the group picker",
     sizes = function() return M.db.global.sizes end, apply = picker.ApplySize,
     minWidth = PICKER_MIN_WIDTH, minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
     defaultWidth = PICKER_WIDTH, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
+end
+
+local function CreatePicker()
+  picker = CreateFrame("Frame", PICKER_NAME, UIParent, UI.BACKDROP_TEMPLATE)
+  M.picker = picker
+  picker:SetFrameStrata("DIALOG")
+  picker:SetClampedToScreen(true)
+  picker:EnableMouse(true)
+  -- Drag it anywhere by its edges or top line (it opens by the item again next time)
+  picker:SetMovable(true)
+  picker:RegisterForDrag("LeftButton")
+  picker:SetScript("OnDragStart", picker.StartMoving)
+  picker:SetScript("OnDragStop", picker.StopMovingOrSizing)
+  picker:SetWidth(PICKER_WIDTH)
+  picker:Hide()
+  UI.PopupBox(picker)
+  AddPickerItemLine()
+  AddUngroupButton()
+  AddPickerTree()
+  AddPickerGrip()
 
   picker:SetScript("OnHide", function()
     M:UnregisterEvent("GLOBAL_MOUSE_DOWN")

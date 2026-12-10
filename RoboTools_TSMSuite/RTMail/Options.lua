@@ -108,20 +108,14 @@ local function PickKey(pick)
   return pick.flag and ("flag:" .. pick.flag) or ("group:" .. tostring(pick.group))
 end
 
--- From M:OnEnable (RTMail.lua)
-function M.CreateOptions()
-  page = Options.NewPage(M, {
-    parent = S.page,
-    onChange = function() M.Refresh() end,
-  })
-  M.optionsPage = page
+-- The saved row a line of the page shows (nil past the last one)
+local function RowAt(slot)
+  return Core.MailTargets.Rows()[slot]
+end
 
-  local description = page:Text(page.title, "A mailbox window with a tab for your Banker and one for your " ..
-    "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.", nil, -8)
-  page:TipOver(description, "RT Mail", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
-    "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
-
-  -- First-time setup line, right under the description so a new user sees it first
+-- The first-time setup line, right under the description so a new user sees it first, and the Done button. Returns
+-- the line: the next section hangs under it.
+local function AddSetupBanner(description)
   local setupBanner = page:Text(description, "", "header", -8)
   -- ...and, while the setup is on this step, a button to go on once every line is set
   -- (it sits under the last line, placed again every time the page loads, and flashes like the other buttons that
@@ -145,12 +139,16 @@ function M.CreateOptions()
     doneButton:SetShown(showDone)
     Options.Glow(doneButton, showDone)
   end)
+  return setupBanner
+end
 
-  -- Who gets the mail (ADR 0015): one line per character, the characters first and the picks under each. Each line
-  -- is a tab on the mail window. A new blank line shows up once the last one is filled in.
-  local anchor = page:Header(setupBanner, "Who gets the mail")
+-- The top of "Who gets the mail": the section's header, which profile the lines belong to, the ask-first checkbox
+-- and the table's heading row. One line per character follows (AddTargetRow): each is a tab on the mail window.
+-- Returns the heading row's left cell: the first line hangs under it.
+local function AddWhoHeader(anchor)
+  anchor = page:Header(anchor, "Who gets the mail")
   -- Which profile these lines belong to (picked on the Profiles page, shared by every module): in this section, as
-  -- they're the settings that follow it (Robot, UAT 1x)
+  -- they're the settings that follow it
   local profileLine = page:Text(anchor, "", "header", -8)
   page:Loader(function()
     M.DropMissingDoNotMail() -- (before the Do Not Mail box fills in)
@@ -173,97 +171,123 @@ function M.CreateOptions()
   headRight:SetPoint("TOPLEFT", headLeft, "TOPLEFT",
     TARGET_LABEL_WIDTH + 8 + TARGET_CHARACTER_WIDTH + TARGET_COLUMN_GAP, 0)
   headRight:SetText("Gets mail from which source?")
-  anchor = headLeft
-  page.targetRows = {}
-  for slot = 1, MAX_TARGET_ROWS do
-    local function RowAt() return Core.MailTargets.Rows()[slot] end
-    -- the character: pick one of yours from the arrow, or type a name (red if it isn't one of yours)
-    anchor = page:EditRow(anchor, "Character",
-      function() local row = RowAt() return row and row.name or "" end,
-      function(name)
-        local row = RowAt()
-        if row then row.name = strtrim(name or "") end
-        M.NormalizeTargets()
-        page:Reload()
-      end,
-      function(status) CheckAlt(status, RowAt()) end,
-      "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
-        "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
-        "add it), or type a name. Each line is a tab at the mailbox.",
-      M.OwnCharacters, "profile.targets[" .. slot .. "].name",
-      { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true, pickHint = CHARACTER_HINT })
-    local characterRow = page.rows[#page.rows]
-    local label = anchor
-    -- what that character gets: RT flags and your groups, any number of them
-    local gets = Core.UI.Dropdown(page.panel, { width = GETS_WIDTH, module = M, multi = true,
-      placeholder = "Pick what they get", context = "picking what a character gets",
-      items = function()
-        local items = { { heading = "RT flags" } }
-        for _, flag in ipairs(Core.MailTargets.FLAGS) do
-          items[#items + 1] = { key = "flag:" .. flag, label = Core.MailTargets.FLAG_LABELS[flag] }
-        end
-        items[#items + 1] = { heading = "Groups" }
-        for _, choice in ipairs(M.GroupChoices()) do
-          items[#items + 1] = { key = "group:" .. choice.path, label = choice.label }
-        end
-        return items
-      end,
-      isOn = function(key)
-        local row = RowAt()
-        for _, pick in ipairs(row and row.picks or {}) do
-          if key == PickKey(pick) then return true end
-        end
-        return false
-      end,
-      set = function(key, on)
-        local row = RowAt()
-        if not row then return end
-        row.picks = row.picks or {}
-        for index = #row.picks, 1, -1 do
-          if key == PickKey(row.picks[index]) then table.remove(row.picks, index) end
-        end
-        if on then
-          local kind, value = key:match("^(%a+):(.+)$")
-          row.picks[#row.picks + 1] = kind == "flag" and { flag = value } or { group = value }
-        end
-        M.NormalizeTargets()
-        M.Refresh()
-        page:Reload()
-      end,
-      summary = function()
-        local row = RowAt()
-        local names = {}
-        for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
-        return table.concat(names, ", ")
-      end })
-    -- (one line: the character's box, then its picks)
-    gets:SetPoint("LEFT", characterRow.box, "RIGHT", TARGET_COLUMN_GAP, 0)
-    -- a thin line between lines, like the table's cell edges
-    local rule = page.panel:CreateTexture(nil, "ARTWORK")
-    rule:SetColorTexture(Core.Theme.Color("border"))
-    rule:SetHeight(1)
-    rule:SetPoint("TOPLEFT", characterRow.box, "BOTTOMLEFT", -8, -TARGET_RULE_GAP)
-    rule:SetWidth(TARGET_CHARACTER_WIDTH + TARGET_COLUMN_GAP + GETS_WIDTH + 16)
-    Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
-      "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
-      "won't let you mail never show up.", M)
-    -- (the next line starts under this one's label: every line keeps the same left edge, with room for the note)
-    anchor = page:Marker(label, 0, -TARGET_ROW_ROOM)
-    page:Loader(function()
-      -- One empty line to add another character, only after the last one is set (UAT 1v): nothing shows past the
-      -- first line that has no character yet
-      local shown = RowAt() ~= nil
-      for earlier = 1, slot - 1 do
-        local before = Core.MailTargets.Rows()[earlier]
-        if before and (before.name or "") == "" then shown = false end
+  return headLeft
+end
+
+-- What a line's character gets: a list of the RT flags and your groups, any number of them ticked
+local function CreatePicksList(slot)
+  return Core.UI.Dropdown(page.panel, { width = GETS_WIDTH, module = M, multi = true,
+    placeholder = "Pick what they get", context = "picking what a character gets",
+    items = function()
+      local items = { { heading = "RT flags" } }
+      for _, flag in ipairs(Core.MailTargets.FLAGS) do
+        items[#items + 1] = { key = "flag:" .. flag, label = Core.MailTargets.FLAG_LABELS[flag] }
       end
-      characterRow.SetShown(shown)
-      gets:SetShown(shown)
-      rule:SetShown(shown)
-      if shown then gets:Refresh() end
-    end)
-    page.targetRows[slot] = { character = characterRow, gets = gets, label = label, spacer = anchor }
-  end
+      items[#items + 1] = { heading = "Groups" }
+      for _, choice in ipairs(M.GroupChoices()) do
+        items[#items + 1] = { key = "group:" .. choice.path, label = choice.label }
+      end
+      return items
+    end,
+    isOn = function(key)
+      local row = RowAt(slot)
+      for _, pick in ipairs(row and row.picks or {}) do
+        if key == PickKey(pick) then return true end
+      end
+      return false
+    end,
+    set = function(key, on)
+      local row = RowAt(slot)
+      if not row then return end
+      row.picks = row.picks or {}
+      for index = #row.picks, 1, -1 do
+        if key == PickKey(row.picks[index]) then table.remove(row.picks, index) end
+      end
+      if on then
+        local kind, value = key:match("^(%a+):(.+)$")
+        row.picks[#row.picks + 1] = kind == "flag" and { flag = value } or { group = value }
+      end
+      M.NormalizeTargets()
+      M.Refresh()
+      page:Reload()
+    end,
+    summary = function()
+      local row = RowAt(slot)
+      local names = {}
+      for _, pick in ipairs(row and row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
+      return table.concat(names, ", ")
+    end })
+end
+
+-- One line of the table: the character's box, its picks list beside it and a thin line under both. Returns the
+-- anchor the next line hangs under.
+local function AddTargetRow(slot, anchor)
+  -- the character: pick one of yours from the arrow, or type a name (red if it isn't one of yours)
+  anchor = page:EditRow(anchor, "Character",
+    function() local row = RowAt(slot) return row and row.name or "" end,
+    function(name)
+      local row = RowAt(slot)
+      if row then row.name = strtrim(name or "") end
+      M.NormalizeTargets()
+      page:Reload()
+    end,
+    function(status) CheckAlt(status, RowAt(slot)) end,
+    "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
+      "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
+      "add it), or type a name. Each line is a tab at the mailbox.",
+    M.OwnCharacters, "profile.targets[" .. slot .. "].name",
+    { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true, pickHint = CHARACTER_HINT })
+  local characterRow = page.rows[#page.rows]
+  local label = anchor
+  -- what that character gets: RT flags and your groups, any number of them
+  local gets = CreatePicksList(slot)
+  -- (one line: the character's box, then its picks)
+  gets:SetPoint("LEFT", characterRow.box, "RIGHT", TARGET_COLUMN_GAP, 0)
+  -- a thin line between lines, like the table's cell edges
+  local rule = page.panel:CreateTexture(nil, "ARTWORK")
+  rule:SetColorTexture(Core.Theme.Color("border"))
+  rule:SetHeight(1)
+  rule:SetPoint("TOPLEFT", characterRow.box, "BOTTOMLEFT", -8, -TARGET_RULE_GAP)
+  rule:SetWidth(TARGET_CHARACTER_WIDTH + TARGET_COLUMN_GAP + GETS_WIDTH + 16)
+  Options.AddTip(gets, "What they get", "Tick the RT flags and groups this character gets. An item goes to one " ..
+    "line only: the most specific pick wins (a subgroup beats a group, a group beats a flag). Items the game " ..
+    "won't let you mail never show up.", M)
+  -- (the next line starts under this one's label: every line keeps the same left edge, with room for the note)
+  anchor = page:Marker(label, 0, -TARGET_ROW_ROOM)
+  page:Loader(function()
+    -- One empty line to add another character, only after the last one is set: nothing shows past the first line
+    -- that has no character yet
+    local shown = RowAt(slot) ~= nil
+    for earlier = 1, slot - 1 do
+      local before = Core.MailTargets.Rows()[earlier]
+      if before and (before.name or "") == "" then shown = false end
+    end
+    characterRow.SetShown(shown)
+    gets:SetShown(shown)
+    rule:SetShown(shown)
+    if shown then gets:Refresh() end
+  end)
+  page.targetRows[slot] = { character = characterRow, gets = gets, label = label, spacer = anchor }
+  return anchor
+end
+
+-- From M:OnEnable (RTMail.lua)
+function M.CreateOptions()
+  page = Options.NewPage(M, {
+    parent = S.page,
+    onChange = function() M.Refresh() end,
+  })
+  M.optionsPage = page
+
+  local description = page:Text(page.title, "A mailbox window with a tab for your Banker and one for your " ..
+    "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.", nil, -8)
+  page:TipOver(description, "RT Mail", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
+    "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
+
+  local anchor = AddWhoHeader(AddSetupBanner(description))
+  -- (a new blank line shows up once the last one is filled in)
+  page.targetRows = {}
+  for slot = 1, MAX_TARGET_ROWS do anchor = AddTargetRow(slot, anchor) end
 
   -- The Done button goes under the last line that shows (placed after the lines' own loaders have run)
   page:Loader(function()
@@ -271,11 +295,11 @@ function M.CreateOptions()
     for slot = 1, MAX_TARGET_ROWS do
       if page.targetRows[slot].gets:IsShown() then last = slot end
     end
-    doneButton:ClearAllPoints()
-    doneButton:SetPoint("TOPLEFT", page.targetRows[last].spacer, "BOTTOMLEFT", 0, -6)
+    page.doneButton:ClearAllPoints()
+    page.doneButton:SetPoint("TOPLEFT", page.targetRows[last].spacer, "BOTTOMLEFT", 0, -6)
   end)
 
-  -- (Never mail and the RoboTools flags sections are gone: UAT 1t. Do Not Mail groups, Skip ungrouped and Keep items
-  -- to vendor keep their saved values and defaults; Do Not Sell groups already hold items back.)
+  -- (The page has no box for the Do Not Mail groups, Skip ungrouped or the vendor hold: each keeps its saved value,
+  -- or its default. Do Not Sell groups already hold items back.)
   page:Register()
 end
