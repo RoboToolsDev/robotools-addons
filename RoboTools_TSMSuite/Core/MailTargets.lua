@@ -99,15 +99,13 @@ local function PickMatches(pick, record)
   return pick.flag ~= nil and record.suggest.says[pick.flag] == true
 end
 
--- The row an item goes to: its index, the pick that claimed it, and the item's record; or nil when it goes to no
--- one (can't be mailed, kept, or nothing claims it). facts = what only the bag slot knows, as for
--- Core.FileSystem.Stat ({ isBound, inSet, isQuest, isKey, itemID }).
----@param itemString string
----@param facts table|nil
+-- The row an item goes to, for a caller that has the item's record already (Core.FileSystem.Stat): its index and the
+-- pick that claimed it, or nil when it goes to no one (can't be mailed, kept, or nothing claims it). A bag scan reads
+-- the record once and asks with it, so the item's Suggest is worked out once.
+---@param record table the item's record, from Core.FileSystem.Stat
 ---@param includeKept boolean|nil also answer for a kept item (a held-back item still belongs to a tab's Do Not Send)
----@return integer|nil index, table|nil pick, table|nil record
-function MailTargets.For(itemString, facts, includeKept)
-  local record = Core.FileSystem.Stat(itemString, facts)
+---@return integer|nil index, table|nil pick
+function MailTargets.ForRecord(record, includeKept)
   if record.isBound then return nil end
   if (record.isDNS or record.suggest.isKept) and not includeKept then return nil end
   local bestIndex, bestPick, bestRank
@@ -119,6 +117,18 @@ function MailTargets.For(itemString, facts, includeKept)
       end
     end
   end
-  if not bestIndex then return nil end
-  return bestIndex, bestPick, record
+  return bestIndex, bestPick
+end
+
+-- The row an item goes to: its index, the pick that claimed it, and the item's record; or nil when it goes to no
+-- one. facts = what only the bag slot knows, as for Core.FileSystem.Stat ({ isBound, inSet, isQuest, isKey, itemID }).
+---@param itemString string
+---@param facts table|nil
+---@param includeKept boolean|nil as for MailTargets.ForRecord
+---@return integer|nil index, table|nil pick, table|nil record
+function MailTargets.For(itemString, facts, includeKept)
+  local record = Core.FileSystem.Stat(itemString, facts)
+  local index, pick = MailTargets.ForRecord(record, includeKept)
+  if not index then return nil end
+  return index, pick, record
 end
