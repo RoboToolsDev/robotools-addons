@@ -16,6 +16,7 @@ Core\Errors.lua
 Core\Keybinds.lua
 Core\Order.lua
 Core\TSM.lua
+Core\TSM\SavedData.lua
 Core\TSM\Groups.lua
 Core\TSM\GroupTree.lua
 Core\TSM\Moves.lua

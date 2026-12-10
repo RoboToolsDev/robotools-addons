@@ -272,7 +272,7 @@ end
 ---@return table|nil saved, string|nil why
 function TSM.ProfileTable(name, profile)
   local db = TSM.DB()
-  if not db then return nil, "TradeSkillMaster isn't loaded." end
+  if not db then return nil, TSM.NOT_LOADED end
   local key = TSM.ProfileKey(TSM.KEYS[name], profile)
   if not key then return nil, "TSM didn't say which profile is active." end
   local saved = db[key]
@@ -453,11 +453,11 @@ function TSM.DeleteGroup(path, keepItems, profile)
   return true
 end
 
--- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply, Restore and Add item
--- groups; the one write path besides the waiting moves, Core/TSM/Moves.lua). part = "groups" or "groupItems".
--- merge = true adds and replaces the entries in `value`, never removing yours; merge = false makes the part exactly
--- `value`. The part has to be there already and be the same kind of value. true, or false + why (plain words,
--- the way RT Setup's report says what it skipped).
+-- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply and Restore, and the shape
+-- RT Setup's Apply builds; the one write path for groups besides the waiting moves, Core/TSM/Moves.lua).
+-- part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`, never removing yours;
+-- merge = false makes the part exactly `value`. The part has to be there already and be a table (TSM.WriteSaved's
+-- rules). true, or false + why (plain words, the way RT Setup's report says what it skipped).
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param part string "groups" or "groupItems"
 ---@param value table
@@ -467,20 +467,8 @@ function TSM.WriteGroupData(profile, part, value, merge)
   if (part ~= "groups" and part ~= "groupItems") or type(value) ~= "table" then
     return false, "that isn't groups or group items"
   end
-  local db = TSM.DB()
-  if not db then return false, "TradeSkillMaster isn't loaded." end
+  if not TSM.DB() then return false, TSM.NOT_LOADED end
   local key = TSM.ProfileKey(TSM.KEYS[part], profile)
   if not key then return false, "TSM didn't say which profile is active." end
-  local current = db[key]
-  if merge then
-    if type(current) ~= "table" then return false, "this TSM keeps it differently" end
-    for entryKey, entry in pairs(value) do
-      current[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
-    end
-    return true
-  end
-  if current == nil then return false, "this TSM doesn't have it" end
-  if type(current) ~= "table" then return false, "this TSM keeps it differently" end
-  db[key] = Core.Copy(value)
-  return true
+  return TSM.WriteSaved(key, value, merge)
 end

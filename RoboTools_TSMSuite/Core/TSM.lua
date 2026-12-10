@@ -1,8 +1,9 @@
--- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/TSM/ (the groups, the
--- waiting moves, operations, inventory, the Crafting window's frames), and no code outside them names TSM_API or
--- TradeSkillMasterDB. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own table: RT Setup's Apply and
--- Restore write into it (a whole part, or entries merged into one); the other code outside only reads it. (The
--- game's own item, bag, money and chat helpers: Core/Item.lua.)
+-- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/TSM/ (the saved-data
+-- writes, the groups, the waiting moves, operations, inventory, the Crafting window's frames), and no code outside
+-- them names TSM_API or TradeSkillMasterDB. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own
+-- table: code outside only reads it, and changes it through a function of theirs (RT Setup's Apply and Restore:
+-- TSM.WriteSaved, TSM.MergeOperations, TSM.WriteGroupData). (The game's own item, bag, money and chat helpers:
+-- Core/Item.lua.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -185,9 +186,9 @@ function TSM.PriceSources()
 end
 
 -- ============================================================================
--- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here, or written (each
--- write says who asks for it and what comes first). Every key lives in TSM.KEYS, so a TSM update that moves one is
--- one edit.
+-- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here; the writes are in
+-- Core/TSM/SavedData.lua, and the groups' in Core/TSM/Groups.lua. Every key lives in TSM.KEYS, so a TSM update that
+-- moves one is one edit.
 -- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
 -- ============================================================================
 
@@ -210,7 +211,11 @@ TSM.KEYS = {
   scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
                                                       --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
+  version = "_version",                               -- top level: the layout's number (TSM.DBVersion)
 }
+
+-- Why something TSM's saved data is needed for wasn't done
+TSM.NOT_LOADED = "TradeSkillMaster isn't loaded."
 
 -- TSM's saved-data table, or nil when TSM isn't loaded
 ---@return table|nil
@@ -218,18 +223,12 @@ function TSM.DB()
   return type(TradeSkillMasterDB) == "table" and TradeSkillMasterDB or nil
 end
 
--- Adds a key TSM's saved data doesn't have yet (a new TSM profile's part). While the game runs, TSM locks that
--- table against new keys ("Attempting to modify a protected table"); changing a key that's there is fine. TSM
--- reads its saved data only when it loads, so the reload that follows picks it up. A key that's there is left as
--- it is. true when it was added
----@param key string
----@param value any
----@return boolean
-function TSM.AddSavedKey(key, value)
+-- The number of TSM's saved-data layout, which TSM raises when it changes where it keeps things (nil when TSM isn't
+-- loaded)
+---@return number|nil
+function TSM.DBVersion()
   local db = TSM.DB()
-  if not db or type(key) ~= "string" or rawget(db, key) ~= nil then return false end
-  rawset(db, key, value)
-  return true
+  return db and tonumber(db[TSM.KEYS.version]) or nil
 end
 
 -- "g@ @<key>": an account-wide key
@@ -284,32 +283,6 @@ function TSM.Profiles()
     if type(name) == "string" then names[#names + 1] = name end
   end
   return Core.SortNames(names)
-end
-
--- Makes a TSM profile. TSM_API can switch profiles but not make one, so the name goes on TSM's saved list of
--- profiles; TSM gives a listed profile its default for every setting it's missing when it next loads (after a
--- reload), and from then on it's a profile like any other. true (also when it's there already), or false + why
----@param name string
----@return boolean ok, string|nil why
-function TSM.CreateProfile(name)
-  local db = TSM.DB()
-  if not db then return false, "TradeSkillMaster isn't loaded." end
-  -- (TSM's own rule for a profile's name: some text without the @ its saved keys are split by)
-  if type(name) ~= "string" or name == "" or name:find("@", 1, true) then
-    return false, "That isn't a name TSM takes for a profile."
-  end
-  if name == TSM.Profile() then return true end -- (the profile TSM is on is there, whatever its list looks like)
-  local scopeKeys = db[TSM.KEYS.scopeKeys]
-  local profiles = type(scopeKeys) == "table" and scopeKeys.profile
-  if type(profiles) ~= "table" then
-    return false, ("TSM's saved profiles aren't where this version expects them (built for TSM %s). "
-      .. "Nothing was changed."):format(TSM.BUILT_FOR)
-  end
-  for _, existing in ipairs(profiles) do
-    if existing == name then return true end
-  end
-  profiles[#profiles + 1] = name
-  return true
 end
 
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
