@@ -139,7 +139,7 @@ function UI.ShowDim(window)
   local wash = dim.frame
   wash.fill:SetColorTexture(0, 0, 0, Theme.DIM_ALPHA)
   -- (a strata of its own above every window of ours, under the popup's: a click on the window, which raises it, or a
-  -- side panel docking and restacking, can't lift anything over the wash; UAT 1zb r8 steps 10a and 16a)
+  -- side panel docking and restacking, can't lift anything over the wash)
   wash:SetFrameStrata(DIM_STRATA)
   local level = tonumber(window:GetFrameLevel()) or 1
   wash:SetFrameLevel(math.min(level + DIM_LEVEL_LIFT, MAX_FRAME_LEVEL))
@@ -190,8 +190,10 @@ end
 -- frame, or a function that gives one; see UI.PlaceOn), dim = false (a popup that only tells something: the
 -- window it's about isn't darkened), atTop = true (with no window, stay at the top of the screen, not
 -- mid-screen), title = the line on top ("RoboTools"), devFields = fn(popup) -> { { name, value }, ... } (more lines
--- for the dev tooltip: the detail a player doesn't need in the text) }. window may also be a list of windows: the
--- popup centers over the shown ones together and darkens every one of them (one lock over both).
+-- for the dev tooltip: the detail a player doesn't need in the text), onCancel = fn(popup, data) when it is
+-- answered no or closed with Esc, clickOnly = true (Esc doesn't answer it: a no that undoes and reloads takes a
+-- click) }. window may also be a list of windows: the popup centers over the shown ones together and darkens every
+-- one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
@@ -218,11 +220,10 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     hasEditBox = opts.editBox or nil, window = opts.window, atTop = opts.atTop, dim = opts.dim,
     title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
-    clickOnly = opts.clickOnly, -- (Esc doesn't answer it: a no that undoes and reloads takes a click, ADR 0023)
+    clickOnly = opts.clickOnly,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
-    -- opts.onCancel: runs when the popup is answered no, or closed with Esc
     OnCancel = opts.onCancel and function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", opts.onCancel, popup, data)
     end or nil,
