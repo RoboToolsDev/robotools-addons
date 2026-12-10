@@ -463,22 +463,10 @@ end
 -- The page
 -- ============================================================================
 
--- From M:OnEnable (RTTooltip.lua)
-function M.CreateOptions()
-  page = Options.NewPage(M, { parent = S.page })
-  M.optionsPage = page
+-- The Heading section, below the Show section's two rows: the block's heading text and its color. Returns its
+-- header, which the line editor sits under.
+local function AddHeadingSection(anchor, showHeight)
   local panel = page.panel
-
-  local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
-    "them into order.", nil, -8)
-  page:TipOver(anchor, "RT Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
-    "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
-
-  -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
-  anchor = page:Header(anchor, "Show")
-  local refreshShowKeys, showHeight = M.CreateShowSection(page, anchor, function() return draft end, Changed)
-
-  -- Heading: text + color (below the Show section's two rows)
   local headingLabel = page:Header(anchor, "Heading", -(showHeight + SHOW_SECTION_MARGIN))
   local headingBox = UI.TextBox(panel, 200, nil, M)
   UI.SetDevName(headingBox, "Tooltip heading")
@@ -499,9 +487,23 @@ function M.CreateOptions()
     end)
   headingSwatch:SetPoint("LEFT", headingBox, "RIGHT", 10, 0)
   M.headingSwatch = headingSwatch
+  return headingLabel
+end
 
-  -- The line editor
-  editor = CreateFrame("Frame", nil, panel)
+-- Puts the lines and the heading back to the defaults (the Reset button's popup asks first: it saves right away)
+function M.ResetEditor()
+  draft.lines = M.CopyLines(M.DEFAULT_LINES)
+  draft.heading, draft.headingColor = M.HEADING, nil
+  M.headingBox:SetText(M.HEADING)
+  M.headingSwatch.Refresh()
+  Refresh()
+  Changed()
+end
+
+-- The line editor, under the Heading section: "Your lines" with its Reset button, then "Add sources" with its
+-- search box. Refresh makes the rows of both lists as they're needed.
+local function CreateEditor(headingLabel)
+  editor = CreateFrame("Frame", nil, page.panel)
   editor:SetSize(EDITOR_WIDTH, EDITOR_START_HEIGHT)
   -- (-44: below the heading's box)
   editor:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -44 - Options.SECTION_SPACE)
@@ -513,15 +515,6 @@ function M.CreateOptions()
   local resetButton = Options.SmallButton(editor, "Reset to defaults", 150)
   resetButton:SetPoint("LEFT", linesHeader, "RIGHT", 16, 0)
   resetButton:SetScript("OnClick", function() UI.ShowConfirm("ROBOTOOLS_RTTOOLTIP_RESET") end)
-  -- (asks first: it saves right away)
-  function M.ResetEditor()
-    draft.lines = M.CopyLines(M.DEFAULT_LINES)
-    draft.heading, draft.headingColor = M.HEADING, nil
-    headingBox:SetText(M.HEADING)
-    headingSwatch.Refresh()
-    Refresh()
-    Changed()
-  end
   M.resetButton = resetButton
   editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
@@ -547,7 +540,22 @@ function M.CreateOptions()
   editor.noSources:SetText("No sources found.")
   CreateDragFrames()
   M.dragFrame = dragFrame
+end
 
+-- From M:OnEnable (RTTooltip.lua)
+function M.CreateOptions()
+  page = Options.NewPage(M, { parent = S.page })
+  M.optionsPage = page
+  local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
+    "them into order.", nil, -8)
+  page:TipOver(anchor, "RT Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
+    "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
+  -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
+  anchor = page:Header(anchor, "Show")
+  local refreshShowKeys, showHeight = M.CreateShowSection(page, anchor, function() return draft end, Changed)
+  CreateEditor(AddHeadingSection(anchor, showHeight))
+  -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit
+  -- compare it with them and save it
   editorRow = {
     Load = function()
       EndDrag()
@@ -556,9 +564,9 @@ function M.CreateOptions()
       linesAtOpen = M.CopyLines(M.Lines())
       refreshShowKeys()
       sources, sourceExists = M.AllSources(), {}
-      headingBox:SetText(draft.heading)
-      headingBox:SetCursorPosition(0)
-      headingSwatch.Refresh()
+      M.headingBox:SetText(draft.heading)
+      M.headingBox:SetCursorPosition(0)
+      M.headingSwatch.Refresh()
       Refresh()
     end,
     IsDirty = function()
