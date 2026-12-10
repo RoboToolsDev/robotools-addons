@@ -17,6 +17,8 @@ local SIZE = Theme.SIZE
 -- vertical = true: a column instead (a side list): every tab as wide as the bar, one under the other, and the
 -- bar is as tall as they are; anchor the bar's top-left and give it a width. A tab with `heading` (text) gets
 -- that label on its own line above it, to start a group of tabs.
+-- bar.buttons = the tabs' buttons, bar.selected = the open tab's key, bar.shownTabs = the shown tabs' keys (nil =
+-- all); bar.module, bar.onSelect and bar.vertical are what it was made with.
 local TAB_GAP = 2 -- between two tabs
 local TAB_TEXT_INSET = 4 -- a tab's name stays this far in from each edge
 -- a side list's buttons are roomier: 15% taller (and in the next font size up), with air between them
@@ -24,6 +26,146 @@ local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
 local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: this far in from the button's edge
 local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
+
+-- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
+local function NewTab(bar, index, tab)
+  local module, vertical = bar.module, bar.vertical
+  local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
+  button.tab = tab
+  button.key = tab.key
+  button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
+  button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
+    vertical and "title" or "header")
+  if vertical then
+    button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
+    button.text:SetJustifyH("LEFT")
+  else
+    button.text:SetPoint("CENTER", 0, 0)
+  end
+  button.text:SetText(tab.label)
+  if vertical and tab.heading then
+    button.heading = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
+    button.heading:SetJustifyH("LEFT")
+    button.heading:SetText(tab.heading)
+  end
+  button:SetScript("OnClick", function(self)
+    Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
+  end)
+  button:SetScript("OnEnter", function(self)
+    if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
+    local tip = self.tab.tip
+    if tip then
+      Tooltip.Show(self, function(tooltip)
+        Tooltip.AddWrapped(tooltip, type(tip) == "function" and tip() or tip)
+      end, { module = module })
+    end
+  end)
+  button:SetScript("OnLeave", function()
+    bar:Select(bar.selected)
+    Tooltip.Hide()
+  end)
+  UI.AddDevInfo(button, "tab", module, function()
+    return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
+  end, tab.label)
+  bar.buttons[index] = button
+end
+
+-- A side list: every shown tab as wide as the bar, one under the other, a heading over the ones that have one; the
+-- bar is as tall as they are
+local function PlaceTabsInColumn(bar, shownButtons)
+  local y = 0 -- how far down the next thing goes
+  for index, button in ipairs(shownButtons) do
+    if button.heading then
+      if index > 1 then y = y + LIST_HEADING_GAP end
+      button.heading:ClearAllPoints()
+      button.heading:SetPoint("TOPLEFT", bar, "TOPLEFT", LIST_TEXT_INSET, -y)
+      button.heading:Show()
+      y = y + LIST_HEADING_HEIGHT
+    end
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -y)
+    button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -y)
+    y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
+  end
+  local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
+  if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
+end
+
+-- A row of tabs: the shown ones share the bar's width evenly, TAB_GAP apart
+local function PlaceTabsInRow(bar, shownButtons)
+  local barWidth, tabCount = bar:GetWidth(), #shownButtons
+  if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
+  local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
+  for index, button in ipairs(shownButtons) do
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
+    button:SetWidth(tabWidth)
+    -- A long name ("Charactername: Auction") ends in ... inside its own tab instead of running over the next one
+    -- (its tooltip says the rest)
+    button.text:SetWidth(math.max(tabWidth - 2 * TAB_TEXT_INSET, 1))
+    button.text:SetWordWrap(false)
+  end
+end
+
+-- Shows the tabs bar.shownTabs names (nil = all) and lays them out
+local function PlaceTabs(bar)
+  local shownButtons = {}
+  for _, button in ipairs(bar.buttons) do
+    local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
+    button:SetShown(isShown)
+    if button.heading and not isShown then button.heading:Hide() end
+    if isShown then shownButtons[#shownButtons + 1] = button end
+  end
+  if bar.vertical then PlaceTabsInColumn(bar, shownButtons) else PlaceTabsInRow(bar, shownButtons) end
+end
+
+-- What a tab bar can do: UI.TabBar copies these onto each one it makes
+local TabBar = {}
+
+-- A new list of tabs (same shape as the one the bar was made with): the buttons are reused, new ones created, and
+-- the ones left over hide. Call bar:Select afterwards.
+---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
+function TabBar:SetTabs(newTabs)
+  for index, tab in ipairs(newTabs) do
+    local button = self.buttons[index]
+    if button then
+      button.tab, button.key = tab, tab.key
+      button.text:SetText(tab.label)
+    else
+      NewTab(self, index, tab)
+    end
+  end
+  for index = #newTabs + 1, #self.buttons do
+    self.buttons[index].key = nil
+    self.buttons[index].tab = { label = "" }
+  end
+  local keys = {}
+  for _, tab in ipairs(newTabs) do keys[tab.key] = true end
+  self.shownTabs = keys
+  PlaceTabs(self)
+end
+
+---@param shownKeys table<string, boolean>|nil
+function TabBar:SetShownTabs(shownKeys)
+  self.shownTabs = shownKeys
+  PlaceTabs(self)
+end
+
+-- Shows which tab is open, without calling onSelect
+---@param key string|nil
+function TabBar:Select(key)
+  PlaceTabs(self) -- in case the bar got its width before OnSizeChanged was hooked
+  self.selected = key
+  for _, button in ipairs(self.buttons) do
+    local open = button.key == key
+    button.selected = open
+    -- open tab: brighter box with a gold border and gold text; the others dim
+    UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
+      open and "accent" or "border")
+    button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
+  end
+end
+
 ---@param parent Frame
 ---@param tabs { key: string, label: string, tip: string|(fun(): string)|nil, heading: string|nil }[]
 ---@param onSelect fun(key: string)
@@ -33,133 +175,10 @@ local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's b
 function UI.TabBar(parent, tabs, onSelect, module, vertical)
   local bar = CreateFrame("Frame", nil, parent)
   bar:SetHeight(SIZE.button)
-  bar.buttons = {}
-  -- One tab's button (created again for a new list: bar:SetTabs reuses the buttons it has and creates more as needed)
-  local function CreateButton(index, tab)
-    local button = CreateFrame("Button", nil, bar, UI.BACKDROP_TEMPLATE)
-    button.tab = tab
-    button.key = tab.key
-    button:SetHeight(vertical and LIST_TAB_HEIGHT or SIZE.button)
-    button.text = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"),
-      vertical and "title" or "header")
-    if vertical then
-      button.text:SetPoint("LEFT", button, "LEFT", LIST_TEXT_INSET, 0)
-      button.text:SetJustifyH("LEFT")
-    else
-      button.text:SetPoint("CENTER", 0, 0)
-    end
-    button.text:SetText(tab.label)
-    if vertical and tab.heading then
-      button.heading = Theme.Text(bar:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall"), "dim")
-      button.heading:SetJustifyH("LEFT")
-      button.heading:SetText(tab.heading)
-    end
-    button:SetScript("OnClick", function(self)
-      Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", onSelect, self.key)
-    end)
-    button:SetScript("OnEnter", function(self)
-      if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
-      local tip = self.tab.tip
-      if tip then
-        Tooltip.Show(self, function(tooltip)
-          Tooltip.AddWrapped(tooltip, type(tip) == "function" and tip() or tip)
-        end, { module = module })
-      end
-    end)
-    button:SetScript("OnLeave", function()
-      bar:Select(bar.selected)
-      Tooltip.Hide()
-    end)
-    UI.AddDevInfo(button, "tab", module, function()
-      return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
-    end, tab.label)
-    bar.buttons[index] = button
-  end
-  for index, tab in ipairs(tabs) do CreateButton(index, tab) end
-  -- The shown tabs share the bar's width evenly, TAB_GAP apart (bar.shownTabs = their keys; nil = all)
-  local function PlaceTabs()
-    local shownButtons = {}
-    for _, button in ipairs(bar.buttons) do
-      local isShown = bar.shownTabs == nil or bar.shownTabs[button.key] == true
-      button:SetShown(isShown)
-      if button.heading and not isShown then button.heading:Hide() end
-      if isShown then shownButtons[#shownButtons + 1] = button end
-    end
-    if vertical then
-      local y = 0 -- how far down the next thing goes
-      for index, button in ipairs(shownButtons) do
-        if button.heading then
-          if index > 1 then y = y + LIST_HEADING_GAP end
-          button.heading:ClearAllPoints()
-          button.heading:SetPoint("TOPLEFT", bar, "TOPLEFT", LIST_TEXT_INSET, -y)
-          button.heading:Show()
-          y = y + LIST_HEADING_HEIGHT
-        end
-        button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -y)
-        button:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -y)
-        y = y + LIST_TAB_HEIGHT + LIST_TAB_GAP
-      end
-      local wanted = math.max(LIST_TAB_HEIGHT, y - LIST_TAB_GAP)
-      if bar:GetHeight() ~= wanted then bar:SetHeight(wanted) end
-      return
-    end
-    local barWidth, tabCount = bar:GetWidth(), #shownButtons
-    if type(barWidth) ~= "number" or barWidth <= 0 or tabCount == 0 then return end
-    local tabWidth = (barWidth - (tabCount - 1) * TAB_GAP) / tabCount
-    for index, button in ipairs(shownButtons) do
-      button:ClearAllPoints()
-      button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
-      button:SetWidth(tabWidth)
-      -- A long name ("Charactername: Auction") ends in ... inside its own tab instead of running over the next one
-      -- (its tooltip says the rest)
-      button.text:SetWidth(math.max(tabWidth - 2 * TAB_TEXT_INSET, 1))
-      button.text:SetWordWrap(false)
-    end
-  end
+  bar.buttons, bar.module, bar.onSelect, bar.vertical = {}, module, onSelect, vertical
+  for name, method in pairs(TabBar) do bar[name] = method end
+  for index, tab in ipairs(tabs) do NewTab(bar, index, tab) end
   bar:SetScript("OnSizeChanged", PlaceTabs)
-
-  -- A new list of tabs (same shape as the one the bar was made with): the buttons are reused, new ones created, and
-  -- the ones left over hide. Call bar:Select afterwards.
-  ---@param newTabs { key: string, label: string, tip: string|(fun(): string)|nil }[]
-  function bar:SetTabs(newTabs)
-    for index, tab in ipairs(newTabs) do
-      local button = self.buttons[index]
-      if button then
-        button.tab, button.key = tab, tab.key
-        button.text:SetText(tab.label)
-      else
-        CreateButton(index, tab)
-      end
-    end
-    for index = #newTabs + 1, #self.buttons do
-      self.buttons[index].key = nil
-      self.buttons[index].tab = { label = "" }
-    end
-    local keys = {}
-    for _, tab in ipairs(newTabs) do keys[tab.key] = true end
-    self.shownTabs = keys
-    PlaceTabs()
-  end
-
-  ---@param shownKeys table<string, boolean>|nil
-  function bar:SetShownTabs(shownKeys)
-    self.shownTabs = shownKeys
-    PlaceTabs()
-  end
-
-  function bar:Select(key)
-    PlaceTabs() -- in case the bar got its width before OnSizeChanged was hooked
-    self.selected = key
-    for _, button in ipairs(self.buttons) do
-      local open = button.key == key
-      button.selected = open
-      -- open tab: brighter box with a gold border and gold text; the others dim
-      UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
-        open and "accent" or "border")
-      button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
-    end
-  end
   Theme.OnRefresh(function() if bar.selected then bar:Select(bar.selected) end end)
   return bar
 end
