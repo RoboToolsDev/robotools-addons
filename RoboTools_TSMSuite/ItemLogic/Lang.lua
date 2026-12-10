@@ -125,7 +125,6 @@ end
 local function IsItemParam(name)
   return name == "baseitem" or name:match("^[ip]:[%d:%-]+$") ~= nil or name:match("^item:[%d:%-]+$") ~= nil
 end
-Lang.IsItemParam = IsItemParam
 
 -- tree, or nil + message + position (character in the string)
 function Lang.Parse(text)

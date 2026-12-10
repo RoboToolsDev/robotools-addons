@@ -27,7 +27,6 @@ local ANYTHING = "%S" -- a cell with anything but spaces in it
 
 local win
 local selected -- the source on screen (its name), or nil
-local runForCell -- the cell text the last Run was for
 
 -- The text colors in Run's output and the list, from the theme
 local function Gold() return Theme.Code("accent") end
@@ -47,7 +46,6 @@ end
 -- ============================================================================
 
 local listRows = {}
-M.listRows = listRows
 
 local function ListRowFor(index)
   if listRows[index] then return listRows[index] end
@@ -68,7 +66,7 @@ local function ListRowFor(index)
   return row
 end
 
-local function DrawList()
+local function RefreshList()
   local filter = (win.search:GetText() or ""):lower()
   local listing = M.Listing()
   local entries = {}
@@ -187,7 +185,6 @@ function M.RunCell()
   if not (win and selected) then return end
   local cell = win.cell:GetText() or ""
   M.SetCell(selected, cell)
-  runForCell = cell
   win.run = nil
   if not cell:find(ANYTHING) then -- a new source, nothing written yet
     win.output:SetText(Dim() .. "Write the formula on the last line (name = value lines above it become " ..
@@ -209,7 +206,7 @@ function M.RunCell()
   M.FitButtons()
 end
 
-local function DrawSource(name)
+local function RefreshSource(name)
   win.empty:Hide()
   win.pane:Show()
   local badge = M.IsDefault(name) and (Dim() .. "  default, read-only|r")
@@ -346,13 +343,13 @@ local function CreateWindow()
 
   -- Left: search, the list, + New
   win.search = UI.SearchBox(win, { hint = "Search sources", module = M, context = "searching sources",
-    onChange = function() DrawList() end })
+    onChange = function() RefreshList() end })
   win.search:SetPoint("TOPLEFT", win.listBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
   win.search:SetWidth(LIST_WIDTH)
   win.search:SetScript("OnEscapePressed", function(self)
     self:SetSearch("")
     self:ClearFocus()
-    DrawList()
+    RefreshList()
   end)
   win.new = SmallButton(win, "+ New source", LIST_WIDTH)
   win.new:SetPoint("BOTTOMLEFT", win.listBox, "BOTTOMLEFT", BOX_PAD, BOX_PAD)
@@ -410,7 +407,7 @@ local function CreateWindow()
   win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
     M.Revert(selected)
     win.cellFor = nil
-    M.Redraw()
+    M.Refresh()
   end))
   UI.AddTip(win.revert, "Revert", "Puts the cell back to what TSM has (a new source goes back to empty, a copy " ..
     "to what it was copied from).", M)
@@ -527,7 +524,7 @@ local function CreateWindow()
 end
 
 -- Draws the window again for what's picked (the list, then the cell and its run)
-function M.Redraw()
+function M.Refresh()
   if not (win and win:IsShown()) then return end
   local listing = M.Listing()
   local known = false
@@ -537,9 +534,9 @@ function M.Redraw()
     end
   end
   if not known then selected = nil end
-  DrawList()
+  RefreshList()
   if selected then
-    DrawSource(selected)
+    RefreshSource(selected)
   else
     win.pane:Hide()
     win.empty:Show()
@@ -570,12 +567,12 @@ function M.Open(name)
     selected = listing.defaults[1] or listing.yours[1]
   end
   win:Show()
-  M.Redraw()
+  M.Refresh()
 end
 
 -- Picks a source (nil = none) and redraws
 function M.Select(name)
   selected = name
   if win then win.cellFor = nil end
-  M.Redraw()
+  M.Refresh()
 end

@@ -344,7 +344,7 @@ function M.SetTestItem(link)
   else
     M.db.global.testItem = nil
   end
-  if M.Redraw then M.Redraw() end
+  if M.Refresh then M.Refresh() end
 end
 
 -- ============================================================================
