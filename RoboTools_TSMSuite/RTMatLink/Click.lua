@@ -10,17 +10,14 @@ local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local UI = Core.UI
 
 local catcher -- the see-through button over the queue line under the mouse (UI.ClickCatcher)
+-- Whether TSM's Crafting window is open (the game's own profession window doesn't count: it keeps its own
+-- Shift-click)
 local tsmCraftingShown = false
 local probing = false -- /rts debug matlink: say in chat what a Shift-click sees
 local lastSeen -- the probe's last report from the queue list, so it speaks only when that changes
 
 local function Probe(text)
   if probing then M:Print("[probe] " .. text:gsub("|", "||")) end
-end
-
--- TSM's Crafting window is open (the game's own profession window doesn't count: it keeps its own Shift-click)
-local function ProfessionWindowOpen()
-  return tsmCraftingShown
 end
 
 -- The spell ID in a recipe's chat link, or nil when the link isn't a recipe's
@@ -33,8 +30,8 @@ end
 local function OnLinkInserted(link)
   local spellID = RecipeLinkSpellID(link)
   Probe(("linked %s (recipe %s, Shift %s, TSM Crafting window %s)"):format(tostring(link), tostring(spellID),
-    tostring(IsShiftKeyDown()), tostring(ProfessionWindowOpen())))
-  if spellID and IsShiftKeyDown() and ProfessionWindowOpen() and M.LinkMatsOn() then M.LinkRecipe(spellID, link) end
+    tostring(IsShiftKeyDown()), tostring(tsmCraftingShown)))
+  if spellID and IsShiftKeyDown() and tsmCraftingShown and M.LinkMatsOn() then M.LinkRecipe(spellID, link) end
 end
 
 -- Every frame while TSM's Crafting window shows: while Shift is held, the catcher sits on the queue line under

@@ -49,21 +49,16 @@ local function FindQueued(recipe)
   end
 end
 
--- The spell ID in a recipe string ("r:123" -> 123), or nil
-local function RecipeSpellID(recipe)
-  return tonumber(recipe:match("^r:(%d+)"))
-end
-
 -- The queued craft for a recipe's spell ID (TSM's recipe string can carry more after the ID), or nil
 local function FindQueuedSpell(spellID)
   for _, craft in ipairs(TSM.Queue()) do
-    if RecipeSpellID(craft.recipe) == spellID then return craft end
+    if TSM.RecipeSpellID(craft.recipe) == spellID then return craft end
   end
 end
 
 -- The recipe's spell name (used for enchants, which have no crafted item)
 local function RecipeName(recipe)
-  local spellID = RecipeSpellID(recipe)
+  local spellID = TSM.RecipeSpellID(recipe)
   return spellID and ((C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
     or (GetSpellInfo and GetSpellInfo(spellID)))
 end
@@ -75,16 +70,11 @@ local function RecipeItem(spellID)
   return Item.Key(type(output) == "table" and tonumber(output.itemID) or nil)
 end
 
--- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false). TSM takes one
--- callback per name, so every watcher shares the one.
-local craftingWatchers = {}
+-- TSM's Crafting window: fn(shown, frame) runs when it opens (true, the frame) and closes (false). Click.lua is
+-- the one watcher (TSM takes one callback per name).
 function M.WatchCraftingWindow(fn)
-  craftingWatchers[#craftingWatchers + 1] = fn
-  if #craftingWatchers > 1 then return end
   local ok, err = TSM.RegisterUICallback("CRAFTING", "RoboToolsSuite:RTMatLink",
-    Core.Guard(M, "opening or closing with TSM's Crafting window", function(shown, frame)
-      for _, watcher in ipairs(craftingWatchers) do watcher(shown, frame) end
-    end))
+    Core.Guard(M, "opening or closing with TSM's Crafting window", fn))
   if not ok then M:Print("Couldn't attach to TSM's Crafting window: " .. tostring(err)) end
 end
 
@@ -109,7 +99,7 @@ local seenRecipeLinks = {}
 -- A recipe's clickable chat link ("[Tailoring: Brightcloth Cloak]"), so whoever reads the line can open the recipe
 -- and see you really craft it; nil when the game can't make one
 local function RecipeChatLink(recipe)
-  local spellID = RecipeSpellID(recipe)
+  local spellID = TSM.RecipeSpellID(recipe)
   if not spellID then return end
   if seenRecipeLinks[spellID] then return seenRecipeLinks[spellID] end
   local link = C_TradeSkillUI and C_TradeSkillUI.GetRecipeLink and C_TradeSkillUI.GetRecipeLink(spellID)
@@ -267,7 +257,7 @@ end
 function M.LinkRecipe(spellID, link)
   if type(link) == "string" and link ~= "" then seenRecipeLinks[spellID] = link end
   local queued = FindQueuedSpell(spellID)
-  local craft = queued or { recipe = "r:" .. spellID, item = RecipeItem(spellID), quantity = 1 }
+  local craft = queued or { recipe = TSM.RecipeString(spellID), item = RecipeItem(spellID), quantity = 1 }
   NextPart(craft, true, craft.recipe .. ":1x")
 end
 

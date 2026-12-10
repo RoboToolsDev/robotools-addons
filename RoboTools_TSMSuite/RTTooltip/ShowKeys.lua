@@ -42,8 +42,7 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
     tip = "Gold lines price the whole stack (their label ends in \" x20\") while this key is held. Shift " ..
       "unless you change it. Always: every stack shows its total, and a single item's price is never shown." })
   M.showRow, M.stackRow = showRow, stackRow
-  M.showDropdown, M.PickShow = showRow.dropdown, showRow.Pick
-  M.stackDropdown, M.PickStack = stackRow.dropdown, stackRow.Pick
+  M.PickShow, M.PickStack = showRow.Pick, stackRow.Pick
 
   local height = FIRST_ROW_GAP + Options.KeyRowHeight(false) + STACK_ROW_GAP + Options.KeyRowHeight(true)
   return function()

@@ -45,6 +45,12 @@ local LINE_COLORS = Core.Config.LINE_COLORS
 -- extras (off). Each is Line(source, label, format, on, hideZero, color).
 local SOURCES, SUGGESTIONS, SUGGEST = Core.Config.SOURCES, Core.Config.SUGGESTIONS, Core.Config.SUGGEST_PREFIX
 local NET_SOURCES = Core.Config.NET_SOURCES
+
+-- A suggestion's line as the defaults have it: the flag's source, "Suggest: <what>", in that flag's color
+local function DefaultSuggestionLine(key)
+  return Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
+end
+
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -53,9 +59,9 @@ local DEFAULT_LINES = {
   Line("totlistings", "Listings", "number", true, false),
   Line("regiondailysold", "Sold per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
-  Line(SOURCES.ah, SUGGEST .. SUGGESTIONS.ah, "flag", true, true, LINE_COLORS.ah),
-  Line(SOURCES.de, SUGGEST .. SUGGESTIONS.de, "flag", true, true, LINE_COLORS.de),
-  Line(SOURCES.vendor, SUGGEST .. SUGGESTIONS.vendor, "flag", true, true, LINE_COLORS.vendor),
+  DefaultSuggestionLine("ah"),
+  DefaultSuggestionLine("de"),
+  DefaultSuggestionLine("vendor"),
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line(NET_SOURCES.ahNet, "AH Net", "gold", false),
@@ -73,7 +79,7 @@ local DEFAULT_LINES = {
 -- player's own list has no line for that suggestion
 local DEFAULT_SUGGESTION_LINES = {}
 for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
-  DEFAULT_SUGGESTION_LINES[key] = Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
+  DEFAULT_SUGGESTION_LINES[key] = DefaultSuggestionLine(key)
 end
 
 local M = Core:NewModule("RTTooltip", {
