@@ -21,6 +21,15 @@ Lang.FUNCTIONS = {
 }
 -- Comparisons: TSM name -> the operator it tests
 Lang.COMPARE = { iflte = "<=", iflt = "<", ifgte = ">=", ifgt = ">", ifeq = "==" }
+-- A variable: a custom source whose name starts with this ("uvarsaleratemin"). Every assignment in a cell becomes
+-- one, and a cell shows it without the prefix where that can't be mistaken for something else.
+Lang.UVAR_PREFIX = "uvar"
+
+-- Whether a name is a variable's
+function Lang.IsUvar(name)
+  return type(name) == "string" and name:sub(1, #Lang.UVAR_PREFIX) == Lang.UVAR_PREFIX
+end
+
 -- How strongly each operator binds (higher = first)
 local PRECEDENCE = { ["+"] = 1, ["-"] = 1, ["*"] = 2, ["/"] = 2, ["%"] = 2, ["^"] = 3 }
 local NEGATION_PRECEDENCE = 4 -- a leading minus binds tighter than any of them

@@ -194,8 +194,8 @@ end
 -- Anything TSM can't do is refused with its line number.
 -- ============================================================================
 
-local PYTHON_COMPARE = { [">="] = "ifgte", [">"] = "ifgt", ["<="] = "iflte", ["<"] = "iflt", ["=="] = "ifeq" }
-local UVAR_PREFIX = "uvar" -- what TSM-side names of a cell's assignments start with
+local PYTHON_COMPARE = {} -- a Python comparison -> TSM's function for it (">=" -> "ifgte")
+for functionName, operator in pairs(Lang.COMPARE) do PYTHON_COMPARE[operator] = functionName end
 
 -- Python names as TSM names: lowercase letters only (underscores dropped). nil + why when it can't be one.
 function Lang.TSMName(name)
@@ -210,7 +210,7 @@ end
 function Lang.UvarName(name)
   local tsmName, why = Lang.TSMName(name)
   if not tsmName then return nil, why end
-  if tsmName:sub(1, #UVAR_PREFIX) ~= UVAR_PREFIX then tsmName = UVAR_PREFIX .. tsmName end
+  if not Lang.IsUvar(tsmName) then tsmName = Lang.UVAR_PREFIX .. tsmName end
   return tsmName
 end
 
