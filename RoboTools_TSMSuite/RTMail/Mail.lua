@@ -28,9 +28,9 @@ local function SlotInfo(bag, slot)
 end
 
 -- False, "dnm", group if the item is in a Do Not Mail group (or a subgroup of one);
--- false, "ungrouped" if it's in no group while "Skip ungrouped items" is on.
-local function PassesGroupRules(itemString, profile)
-  local path = Core.FileSystem.FolderOf(itemString) -- (an RT folder or a TSM group)
+-- false, "ungrouped" if it's in no group while "Skip ungrouped items" is on. path = the item's group (its record's
+-- folder), nil when it's in none.
+local function PassesGroupRules(path, profile)
   if not path then
     if profile.skipUngrouped then return false, "ungrouped" end
     return true
@@ -89,17 +89,19 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- The Suggest decides what the item is: Keep (DNS, an equipment set) beats every flag, and the
-            -- core's rule turns a DE flag on something that can't be disenchanted into AH (the Banker's tab).
-            -- Bound items never get here, so isBound is false. Asked fresh: a scan is a click's worth of work.
+            -- The item's record, read once (Core.FileSystem.Stat): its Suggest decides what the item is. Keep (DNS,
+            -- an equipment set) beats every flag, and the core's rule turns a DE flag on something that can't be
+            -- disenchanted into AH (the Banker's tab). Bound items never get here, so isBound is false. Asked
+            -- fresh: a scan is a click's worth of work.
             local facts = Item.SlotFacts(link, bag, slot, false, setSlots)
             facts.fresh = true
-            local suggest = Core.Suggest.For(itemString, facts)
+            local record = Core.FileSystem.Stat(itemString, facts)
+            local suggest = record.suggest
             local says = suggest.says
-            -- Which row gets it (Core.MailTargets, ADR 0015): the more specific pick wins, one row per item. Asked
-            -- even for a held-back item, so it still shows in that tab's Do Not Send.
+            -- Which row gets it (Core.MailTargets): the more specific pick wins, one row per item. Asked even for
+            -- a held-back item, so it still shows in that tab's Do Not Send.
             local flagged, kinds = {}, {}
-            local rowIndex = Core.MailTargets.For(itemString, facts, true)
+            local rowIndex = Core.MailTargets.ForRecord(record, true)
             local row = rowIndex and Core.MailTargets.Rows()[rowIndex]
             if row and row.key then
               flagged[row.key] = true
@@ -120,7 +122,7 @@ function M.Scan()
               elseif toVendor then
                 why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
               else -- group rules only checked for flagged items
-                local passes, reason, matchedGroup = PassesGroupRules(itemString, profile)
+                local passes, reason, matchedGroup = PassesGroupRules(record.folder, profile)
                 if not passes then why, group = reason, matchedGroup end
               end
               entries[#entries + 1] = { bag = bag, slot = slot, link = link, count = count or 1,
