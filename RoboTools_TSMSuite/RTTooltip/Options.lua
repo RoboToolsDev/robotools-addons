@@ -1,6 +1,6 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
--- - and + move a row between the two lists (like RT Mail); drag a row by its grip (far right) to
+-- - and + move a row between the two lists; drag a row by its grip (far right) to
 -- reorder it, or drag it between the lists. Every edit saves right away (the editor's working copy, `draft`,
 -- is stored on each change).
 --

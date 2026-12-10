@@ -2,8 +2,9 @@
 -- your TSM custom sources, in your order, with readable labels and formats. TSM's own tooltip can only list
 -- custom sources a-z by their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
 -- Values only come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals.
--- Files: RTTooltip.lua (this: settings, the lines, values and formats; no frames), Tooltip.lua (draws the
--- block on item tooltips), Options.lua (its page).
+-- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Tooltip.lua (turns the values into
+-- text and draws the block on item tooltips), Options.lua (its page: the line editor), ShowKeys.lua (the page's
+-- Show section).
 
 local _, ns = ...
 local Core = ns.Core
@@ -348,12 +349,11 @@ local function SuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
--- The lines for the copy being hovered, after the core's Suggest (Core.Suggest, the one RT Bags, RT Mail and
--- RT Group Picker go by): something you keep (the DNS flag, an equipment set) shows no suggestion at all; a DE flag
--- on something that can't be disenchanted (an enchanting mat) reads Post Auction, or Vendor Item when soulbound; a
--- soulbound DE item on a character without Enchanting reads Vendor Item; a soulbound item never reads Post
--- Auction; a grey item reads Vendor Item (rtjunk). What the Suggest takes away goes; what it adds shows in the spot
--- of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
+-- The lines for the copy being hovered, after the core's Suggest (Core.Suggest.For: the answer RT Bags, RT Mail and
+-- RT Group Picker go by, and the one home of its rules). TSM's flags are by the item; the Suggest is by the copy
+-- (soulbound, in an equipment set, kept in a Do Not Sell group, junk), so a flag line TSM lit can be wrong for this
+-- copy. Something you keep shows none of the flag lines. What the Suggest takes away goes; what it adds shows in the
+-- spot of the first line it took away, else where your own line for it sits, else at the end (your line for it, else
 -- the default one). priced = M.BuildLines(...); it's cached, so a changed list is a new one.
 -- facts = what the game says about this copy (Core.Item.SlotFacts). Returns the lines and the Suggest.
 function M.LinesForCopy(priced, itemString, facts)
@@ -397,8 +397,8 @@ function M.ItemString(link)
   return TSM.ItemString(link)
 end
 
--- The Group line's text: the item's folder ("Sell > Mats": a TSM group, the DNS group too, or an RT folder), or
--- "Ungrouped" when it's in none
+-- The Group line's text: the item's group as the core's file system has it ("Sell > Mats", a move still waiting for
+-- Sync counted), or "Ungrouped" when it's in none
 ---@param itemString string
 ---@return string
 function M.GroupText(itemString)

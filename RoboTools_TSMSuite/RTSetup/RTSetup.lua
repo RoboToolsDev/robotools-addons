@@ -27,7 +27,7 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
---   global.catalogApplied: left by "Add item groups to TSM" before 2.x; ignored since the catalog went (ADR 0021)
+--   global.catalogApplied: left by "Add item groups to TSM", a button 1.x had; nothing reads it
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
@@ -391,7 +391,7 @@ function M.Preview(snapshot, profile)
     end
   end
   table.sort(changes.operations.replaced)
-  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's Put would write)
+  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's TSM.WriteSaved takes)
   for setting, value in pairs(theirs.settings or {}) do
     local tsmKey = M.SETTING_NAMES[setting] and M.Key(setting)
     local myValue = tsmKey and db[tsmKey]
@@ -459,8 +459,8 @@ M.setupParts = { MergedGroup = MergedGroup, PreparePreferredProfile = PreparePre
 -- Start up
 -- ============================================================================
 
--- (Its Apply sits right under Getting started on the Suite page, so it has no setup step of its own; /rts setup
--- is the Suite's first-run setup again, which asks for it)
+-- (No page and no command of its own: its Apply sits under Getting started on the Suite's page, and the Suite's
+-- first-run setup, /rts setup, asks for it as its first step. Both are in Options.lua.)
 
 function M:OnEnable()
   -- Last session's group moves are TSM's now, whether or not RT Group Picker is on (it's safe to ask twice)

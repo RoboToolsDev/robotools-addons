@@ -194,8 +194,8 @@ local function AddBlock(tooltip, data)
     table.insert(rows, noSuggestionAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
-  -- Something you keep is DNS = 1 and says its subtype as its one Suggest line, in place of any other (ADR 0016:
-  -- "Suggest: DNS > Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
+  -- Something you keep says what it's kept as, as its one Suggest line in place of any other ("Suggest: DNS >
+  -- Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
   if suggest.isKept then
     rows[#rows + 1] = { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
       color = M.DefaultTextColor() }

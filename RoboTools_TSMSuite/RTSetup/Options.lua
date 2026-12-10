@@ -1,7 +1,8 @@
 -- RT Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
--- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses),
--- Share (export / import a setup) and Backups
--- (a dropdown of them, with Restore / Rename / Delete). Apply and Restore ask first, then reload the UI.
+-- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses), and
+-- Share and backups (export / import a setup, each in its own window; a dropdown of your backups with Restore /
+-- Rename / Delete). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
+-- TSM's App Helper, and the first step of the Suite's first-run setup ("Use the Preferred settings?").
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -125,7 +126,8 @@ function M.DropText()
   if not setup or not M.Check() then return "" end
   local lines = {}
   for _, entry in ipairs(Core.GroupRefs.Missing(M.GroupPathsAfter(setup, M.TargetProfile()))) do
-    -- (the old top-level DNS group isn't in the Preferred shape, ADR 0022: a list naming it isn't told it's "lost")
+    -- (the old top-level DNS group isn't one of the groups the Preferred profile gets: a list naming it isn't told
+    -- it's "lost")
     local names = {}
     for _, name in ipairs(entry.names) do
       if name:lower() ~= Core.Config.DNS_GROUP:lower() then names[#names + 1] = name end
@@ -138,7 +140,7 @@ function M.DropText()
 end
 
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
--- (ADR 0022: the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
+-- (the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
 local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' recommended pricing and posting " ..
   "rules and the " ..
   "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
@@ -470,22 +472,21 @@ end
 
 S.AddPageSection("start", M, AddPreferredSection)
 
--- Getting started step on the Suite page: done once TSM's App Helper is loaded (alpha call T25 N2). The button shows
--- where to get it, in a window you can copy from.
+-- Getting started step on the Suite page: done once TSM's App Helper is loaded. The button shows where to get it,
+-- in a window you can copy from.
 S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
   UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
 end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
--- First-run setup, step 1: the first thing a new player sees on the settings pages. One Yes (Robot, UAT 1zb r7: the
--- second confirm asked again what this step had just asked): this step says what changes and what other modules drop,
--- and Yes backs up, applies and reloads; No ends the setup, and everything shows as it always did.
--- One screen, one reload (Robot after UAT 1zb r8): the step also holds the bag choice (RT Bags and its RT Group
--- Picker, the Suite's checkboxes) and what rides the reload (another bag add-on turned off, RT Bags' part), and both
--- buttons do it: Use preferred settings applies and reloads; Skip reloads too when a bag choice or a module turned on
--- or off needs it.
--- Its order, top to bottom (Robot after UAT 1zb r9): the title, what the settings do, the heading over the bag choice
--- (another bag add-on goes off in the reload), the two boxes, the buttons, then the backup line under them.
+-- First-run setup, step 1: the first thing a new player sees on the settings pages. It asks once: the step itself
+-- says what changes and what other modules drop, and Yes backs up, applies and reloads (a second confirm would only
+-- ask again what this step just asked); No ends the setup, and everything shows as it always did.
+-- One screen, one reload: the step also holds the bag choice (RT Bags and its RT Group Picker, the Suite's
+-- checkboxes) and what rides the reload (another bag add-on turned off, RT Bags' part), and both buttons do it: Use
+-- preferred settings applies and reloads; Skip reloads too when a bag choice or a module turned on or off needs it.
+-- Its order, top to bottom: the title, what the settings do, the heading over the bag choice (another bag add-on
+-- goes off in the reload), the two boxes, the buttons, then the backup line under them.
 -- Not asked when TSM isn't there to apply them to, or there is nothing left to apply (TSM already holds them).
 S.AddSetupGateStep(M, {
   key = "preferred", order = 1, endsSetup = true, reloads = true,
@@ -496,7 +497,7 @@ S.AddSetupGateStep(M, {
     return (replay or not M.db.global.applied) and (M.Check()) == true and M.HasChanges()
   end,
   text = function()
-    -- (short, Robot UAT 1zb r7: what Yes does, what it changes when TSM has a setup of yours, and the way back)
+    -- (kept short: what Yes does, what it changes when TSM has a setup of yours, and the way back)
     local changes = M.IsCleanTSM() and "" or ("\n\n" .. M.PreviewText())
     return ("Use preferred settings puts RoboTools' recommended TSM settings in a new TSM profile, \"%s\": price " ..
       "sources, operations and the groups your bags show, with the items RoboTools keeps in Equipment, Quest and " ..

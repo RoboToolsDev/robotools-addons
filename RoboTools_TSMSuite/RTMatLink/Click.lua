@@ -1,7 +1,7 @@
 -- RT Mat Link: Shift-click on a craft line puts its mats in the chat box (you press Enter).
 -- A recipe line in TSM's Crafting window links the recipe into chat as always; right after, this swaps that link for
 -- the recipe's link plus its mats (one craft). The game's own profession window is left alone: its Shift-click links
--- the recipe, like always (Robot, UAT 1zb r10). A queue line in TSM's Crafting window would
+-- the recipe, like always. A queue line in TSM's Crafting window would
 -- start the craft, so while Shift is held a see-through button sits on the queue line under the mouse and takes the
 -- click instead (the queued amount). What goes in the chat box comes from RTMatLink.lua.
 
