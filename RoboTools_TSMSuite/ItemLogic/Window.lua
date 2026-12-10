@@ -1,32 +1,25 @@
--- Flag Editor: the window. Left: search, the RoboTools defaults (read-only) and your own sources, + New.
--- Right: the picked source as a notebook cell (Python): Run, Copy to my own, Copy as TSM, a test item, and Run's
--- output (the value, what it saves, variable changes, each line's value), then Save & Reload, Delete and Undo last
--- save along the bottom (each asks first in a popup on this window). Built from the core's UI; every
--- question about TSM goes to the module's logic (ItemLogic.lua).
+-- Flag Editor: the window, what it shows and what a click does. Left: search, the RoboTools defaults (read-only)
+-- and your own sources, + New. Right: the picked source as a notebook cell (Python): Run, Copy to my own, Copy as
+-- TSM, a test item, and Run's output (the value, what it saves, variable changes, each line's value), then Save &
+-- Reload, Delete and Undo last save along the bottom (each asks first in a popup on this window). Frame.lua makes
+-- the frames; every question about TSM goes to the module's logic (ItemLogic.lua, Edit.lua).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.ItemLogic
 local UI, Theme, Item = Core.UI, Core.Theme, Core.Item
-local SIZE = Theme.SIZE
 
-local WINDOW_NAME = "RoboToolsItemLogic"
-local WINDOW_WIDTH, WINDOW_HEIGHT = 900, 600
-local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 720, 480
-local EDGE = 12 -- the window's edge to what's in it
-local LIST_WIDTH = 200
-local BOX_PAD = 8 -- in from a box's outline to what's in it
-local BOX_GAP = 8 -- between the list's box and the pane's box
-local BODY_TOP = 36 -- the window's top edge to the boxes (under the title)
-local LIST_BOX_WIDTH = LIST_WIDTH + 2 * BOX_PAD
 local LIST_ROW_HEIGHT, CODE_ROW_HEIGHT, CODE_INDENT = 20, 17, 14
-local CELL_HEIGHT = 190
 local VALUE_WIDTH = 220 -- the room each line's value gets on the right
-local TEST_SLOT_SIZE = 26
 local DIMMED_ALPHA = 0.4 -- a branch TSM didn't take
 local ANYTHING = "%S" -- a cell with anything but spaces in it
 
-local win
+local win -- the window (Frame.lua's M.CreateWindow makes it the first time it opens)
 local selected -- the source on screen (its name), or nil
+
+-- The source on screen, for the window's buttons and keys
+function M.Selected()
+  return selected
+end
 
 -- The text colors in Run's output and the list, from the theme
 local function Gold() return Theme.Code("accent") end
@@ -66,7 +59,8 @@ local function ListRowFor(index)
   return row
 end
 
-local function RefreshList()
+-- Draws the list again: the two groups, with only the names the search box's text is in
+function M.RefreshList()
   local filter = (win.search:GetText() or ""):lower()
   local listing = M.Listing()
   local entries = {}
@@ -206,6 +200,18 @@ function M.RunCell()
   M.FitButtons()
 end
 
+-- The player typed in the cell (or pressed Tab there): a default is read-only, so typing puts it back; anything
+-- else is kept for the session and waits for a Run
+function M.CellEdited()
+  if M.IsDefault(selected) then
+    win.cell:SetText(M.Cell(selected))
+    return
+  end
+  M.SetCell(selected, win.cell:GetText())
+  win.output:SetText(Dim() .. "Edited: Run to see the result.|r")
+  win.save:SetEnabled(true) -- (Save runs it first, and says why when TSM won't take it)
+end
+
 local function RefreshSource(name)
   win.empty:Hide()
   win.pane:Show()
@@ -298,230 +304,8 @@ function M.FitButtons()
 end
 
 -- ============================================================================
--- The window
+-- Opening the window, picking a source, drawing it again
 -- ============================================================================
-
-local function SmallButton(parent, text, width)
-  local button = UI.Button(parent, width)
-  button:SetText(text)
-  return button
-end
-
-local function CreateWindow()
-  win = CreateFrame("Frame", WINDOW_NAME, UIParent, UI.BACKDROP_TEMPLATE)
-  M.win = win
-  win:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
-  win:SetPoint("CENTER")
-  win:SetFrameStrata("DIALOG")
-  win:SetClampedToScreen(true)
-  win:EnableMouse(true)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
-  win:Hide()
-  UI.WindowBox(win)
-  UI.CloseOnEscape(WINDOW_NAME)
-
-  win.close = UI.CloseButton(win, function() win:Hide() end, M, "closing the Flag Editor")
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
-  win.title:SetText("Flag Editor")
-
-  -- Two boxes with the theme's outline hold the two halves, like the settings window's: the list down the left,
-  -- the picked source on the right. (Made before what goes in them, so they sit behind it.)
-  win.listBox = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  win.listBox:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -BODY_TOP)
-  win.listBox:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
-  win.listBox:SetWidth(LIST_BOX_WIDTH)
-  UI.SectionBox(win.listBox)
-  win.paneBox = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  win.paneBox:SetPoint("TOPLEFT", win.listBox, "TOPRIGHT", BOX_GAP, 0)
-  win.paneBox:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
-  UI.SectionBox(win.paneBox)
-
-  -- Left: search, the list, + New
-  win.search = UI.SearchBox(win, { hint = "Search sources", module = M, context = "searching sources",
-    onChange = function() RefreshList() end })
-  win.search:SetPoint("TOPLEFT", win.listBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
-  win.search:SetWidth(LIST_WIDTH)
-  win.search:SetScript("OnEscapePressed", function(self)
-    self:SetSearch("")
-    self:ClearFocus()
-    RefreshList()
-  end)
-  win.new = SmallButton(win, "+ New source", LIST_WIDTH)
-  win.new:SetPoint("BOTTOMLEFT", win.listBox, "BOTTOMLEFT", BOX_PAD, BOX_PAD)
-  win.newPopup = UI.TextPopup("RoboToolsItemLogicNew", { module = M, context = "starting a new source",
-    window = function() return win end })
-  win.new:SetScript("OnClick", Core.Guard(M, "starting a new source", function()
-    win.newPopup:Ask("New source: a name, letters only", "", function(text)
-      local name, why = M.NewSource(text)
-      if not name then
-        M:Print(why)
-        return
-      end
-      M.Select(name)
-    end)
-  end))
-  win.listScroll, win.listChild = UI.ScrollList(win, UI.ListWidth(LIST_WIDTH))
-  win.listScroll:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 0, -6)
-  win.listScroll:SetPoint("BOTTOMRIGHT", win.new, "TOPRIGHT", -SIZE.gutter, 6)
-
-  -- Right: nothing picked, or the notebook
-  local paneLeft = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- (where the pane starts, at the default width)
-  win.empty = Theme.Text(win.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
-  win.empty:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
-  win.empty:SetText("Pick a source on the left.")
-  local pane = CreateFrame("Frame", nil, win)
-  win.pane = pane
-  pane:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
-  pane:SetPoint("BOTTOMRIGHT", win.paneBox, "BOTTOMRIGHT", -BOX_PAD, BOX_PAD)
-  win.sourceName = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "header")
-  win.sourceName:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -4)
-  win.copyTSM = SmallButton(pane, "Copy as TSM", 100)
-  win.copyTSM:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
-  win.copyTSM:SetScript("OnClick", Core.Guard(M, "copying a source", function()
-    local text = win.run and win.run.text or M.Sources()[selected] or ""
-    UI.OpenCopyWindow(selected, text)
-  end))
-  UI.AddTip(win.copyTSM, "Copy as TSM", "The source as TSM's own one-line text, to paste into TSM.", M)
-  win.copyOwn = SmallButton(pane, "Copy to my own", 120)
-  win.copyOwn:SetPoint("RIGHT", win.copyTSM, "LEFT", -6, 0)
-  win.copyOwn:SetScript("OnClick", Core.Guard(M, "copying a source to your own", function()
-    local name, why = M.Copy(selected)
-    if not name then
-      M:Print(why)
-      return
-    end
-    M.Select(name)
-  end))
-  UI.AddTip(win.copyOwn, "Copy to my own", "Makes a source of yours with the same logic. Defaults never change: " ..
-    "change your copy instead.", M)
-  win.runButton = SmallButton(pane, "Run", 64)
-  win.runButton:SetPoint("RIGHT", win.copyOwn, "LEFT", -6, 0)
-  win.runButton:SetScript("OnClick", Core.Guard(M, "running a cell", function() M.RunCell() end))
-  win.revert = SmallButton(pane, "Revert", 64)
-  win.revert:SetPoint("RIGHT", win.runButton, "LEFT", -6, 0)
-  win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
-    M.Revert(selected)
-    win.cellFor = nil
-    M.Refresh()
-  end))
-  UI.AddTip(win.revert, "Revert", "Puts the cell back to what TSM has (a new source goes back to empty, a copy " ..
-    "to what it was copied from).", M)
-
-  -- The cell: a multi-line Python box. The box itself is what scrolls (a multi-line box only draws and grows
-  -- with its text as the scroll frame's own child).
-  local cellFrame = CreateFrame("Frame", nil, pane, UI.BACKDROP_TEMPLATE)
-  cellFrame:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -30)
-  cellFrame:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, -30)
-  cellFrame:SetHeight(CELL_HEIGHT)
-  UI.InputBox(cellFrame)
-  local cellScroll = UI.ScrollList(cellFrame, 1)
-  cellScroll:SetPoint("TOPLEFT", cellFrame, "TOPLEFT", SIZE.pad, -6)
-  cellScroll:SetPoint("BOTTOMRIGHT", cellFrame, "BOTTOMRIGHT", -SIZE.gutter, 6)
-  local cell = CreateFrame("EditBox", nil, cellScroll)
-  cell:SetMultiLine(true)
-  cell:SetAutoFocus(false)
-  cell:SetMaxLetters(0)
-  cell:SetFontObject(Theme.Font("text"))
-  local function PaintCell() cell:SetTextColor(Theme.Color("text")) end
-  Theme.OnRefresh(PaintCell)
-  PaintCell()
-  cell:SetWidth(WINDOW_WIDTH - paneLeft - EDGE - BOX_PAD - SIZE.gutter - SIZE.pad)
-  cellScroll:SetScrollChild(cell)
-  cellScroll:HookScript("OnSizeChanged", function(_, width)
-    if type(width) == "number" and width > 0 then cell:SetWidth(width) end
-  end)
-  cell:SetScript("OnSizeChanged", function(self)
-    cellScroll.contentHeight = self:GetHeight() or 0
-    UI.FitScrollBar(cellScroll)
-  end)
-  cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local function Edited(self)
-    if M.IsDefault(selected) then -- a default is read-only: typing puts it back
-      self:SetText(M.Cell(selected))
-      return
-    end
-    M.SetCell(selected, self:GetText())
-    win.output:SetText(Dim() .. "Edited: Run to see the result.|r")
-    win.save:SetEnabled(true) -- (Save runs it first, and says why when TSM won't take it)
-  end
-  cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(self, typedByPlayer)
-    if typedByPlayer and selected then Edited(self) end
-  end))
-  -- Tab indents 4 spaces, like a Python editor (instead of leaving the box)
-  cell:SetScript("OnTabPressed", Core.Guard(M, "indenting a cell", function(self)
-    if selected and not M.IsDefault(selected) then
-      self:Insert("    ")
-      Edited(self)
-    end
-  end))
-  cellFrame:EnableMouse(true)
-  cellFrame:SetScript("OnMouseDown", function() cell:SetFocus() end)
-  win.cell, win.cellFrame = cell, cellFrame
-
-  -- Test item: shift-click one, drop one on the slot, or clear it
-  local slot = CreateFrame("Button", nil, pane, UI.BACKDROP_TEMPLATE)
-  win.testSlot = slot
-  slot:SetSize(TEST_SLOT_SIZE, TEST_SLOT_SIZE)
-  slot:SetPoint("TOPLEFT", cellFrame, "BOTTOMLEFT", 0, -10)
-  UI.InputBox(slot)
-  win.testIcon = slot:CreateTexture(nil, "ARTWORK")
-  win.testIcon:SetPoint("TOPLEFT", 3, -3)
-  win.testIcon:SetPoint("BOTTOMRIGHT", -3, 3)
-  local function Drop()
-    local link = Item.CursorLink()
-    if link then
-      M.SetTestItem(link)
-      Item.ClearCursor()
-    end
-  end
-  slot:SetScript("OnReceiveDrag", Core.Guard(M, "picking a test item", Drop))
-  slot:SetScript("OnClick", Core.Guard(M, "picking a test item", Drop))
-  win.testText = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.testText:SetPoint("LEFT", slot, "RIGHT", 8, 0)
-  win.clearTest = SmallButton(pane, "Clear", 60)
-  win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
-  win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
-
-  -- The bottom row: what writes into TSM. Each asks first, saying what changes, and keeps a backup.
-  win.save = SmallButton(pane, "Save & Reload", 110)
-  win.save:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
-  win.save:SetScript("OnClick", Core.Guard(M, "saving a source", function() M.AskSave() end))
-  UI.AddTip(win.save, "Save & Reload", "Writes this source (and any variable it adds or changes) into TSM, then " ..
-    "reloads. It asks first, and Undo last save puts it back.", M)
-  win.delete = SmallButton(pane, "Delete", 70)
-  win.delete:SetPoint("LEFT", win.save, "RIGHT", 6, 0)
-  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete() end))
-  UI.AddTip(win.delete, "Delete", "Takes this source out of TSM (a new one that was never saved is just dropped). " ..
-    "Not for a default, or a source others read.", M)
-  win.undo = SmallButton(pane, "Undo last save", 120)
-  win.undo:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
-  win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last save", function() M.AskUndo() end))
-  UI.AddTip(win.undo, "Undo last save", "Puts back what the last Save or Delete changed in TSM, then reloads. " ..
-    "Again goes one further back.", M)
-
-  -- Run's output, then each line's value
-  win.output = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.output:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -10)
-  win.output:SetPoint("RIGHT", pane, "RIGHT", 0, 0)
-  win.output:SetJustifyH("LEFT")
-  win.output:SetWordWrap(true)
-  win.codeScroll, win.codeChild = UI.ScrollList(pane, 1)
-  win.codeScroll:SetPoint("TOPLEFT", win.output, "BOTTOMLEFT", 0, -8)
-  win.codeScroll:SetPoint("BOTTOMRIGHT", win.undo, "TOPRIGHT", -SIZE.gutter, 8)
-  win.codeScroll:HookScript("OnSizeChanged", function(_, width)
-    if type(width) == "number" and width > 0 then win.codeChild:SetWidth(width) end
-  end)
-
-  CreatePopups()
-  win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Flag Editor",
-    sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
-    defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
-end
 
 -- Draws the window again for what's picked (the list, then the cell and its run)
 function M.Refresh()
@@ -534,7 +318,7 @@ function M.Refresh()
     end
   end
   if not known then selected = nil end
-  RefreshList()
+  M.RefreshList()
   if selected then
     RefreshSource(selected)
   else
@@ -560,7 +344,10 @@ end
 
 -- Opens the window, on a source when name is one TSM has (or a new one of yours)
 function M.Open(name)
-  if not win then CreateWindow() end
+  if not win then
+    win = M.CreateWindow()
+    CreatePopups()
+  end
   Theme.Refresh()
   if name and name ~= "" and (M.Sources()[name] or M.drafts[name]) then selected = name end
   if not selected then -- nothing asked for: the first default flag, else your first source

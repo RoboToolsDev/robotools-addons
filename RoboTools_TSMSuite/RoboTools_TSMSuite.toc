@@ -94,6 +94,7 @@ ItemLogic\Compile.lua
 ItemLogic\ItemLogic.lua
 ItemLogic\Edit.lua
 ItemLogic\Window.lua
+ItemLogic\Frame.lua
 ItemLogic\Options.lua
 RTBags\RTBags.lua
 RTBags\BoxOrder.lua
