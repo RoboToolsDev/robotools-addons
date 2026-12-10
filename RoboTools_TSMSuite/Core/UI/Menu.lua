@@ -47,21 +47,25 @@ function ReleaseEsc()
   menu.escBound, menu.escRelease = false, false
 end
 
+-- Esc, through the hidden button: shuts the menu; with no menu up (a binding left behind in combat), Esc does what
+-- it always does
+local function OnEscButton()
+  if menu and menu:IsShown() then
+    Shut()
+    return
+  end
+  ReleaseEsc()
+  if CloseSpecialWindows and CloseSpecialWindows() then return end
+  if ToggleGameMenu then ToggleGameMenu() end
+end
+
 local function BindEsc()
   if menu.escBound or not (SetOverrideBindingClick and CreateFrame) then return end
   if InCombatLockdown and InCombatLockdown() then return end
   if not escButton then
     escButton = CreateFrame("Button", ESC_BUTTON, UIParent)
-    escButton:SetScript("OnClick", Core.Guard(menu.module, "closing a menu", function()
-      if menu and menu:IsShown() then
-        Shut()
-        return
-      end
-      -- (a binding left behind in combat, and no menu: Esc does what it always does)
-      ReleaseEsc()
-      if CloseSpecialWindows and CloseSpecialWindows() then return end
-      if ToggleGameMenu then ToggleGameMenu() end
-    end))
+    -- (an error is logged for the module whose menu is open now: the one button outlives every menu)
+    escButton:SetScript("OnClick", function() Core.SafeCall(menu.module, "closing a menu", OnEscButton) end)
   end
   SetOverrideBindingClick(menu, true, "ESCAPE", ESC_BUTTON)
   menu.escBound = true

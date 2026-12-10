@@ -39,15 +39,7 @@ function UI.TextPopup(name, opts)
   dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
   dialog.title:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
   dialog.title:SetJustifyH("LEFT")
-  local box = CreateFrame("EditBox", nil, dialog, UI.BACKDROP_TEMPLATE)
-  box:SetHeight(SIZE.tsmRow)
-  box:SetAutoFocus(false)
-  UI.InputBox(box)
-  local font = Theme.Font("text")
-  if font then box:SetFontObject(font) end
-  local function PaintText() box:SetTextColor(Theme.Color("text")) end
-  Theme.OnRefresh(PaintText)
-  PaintText()
+  local box = UI.TextBox(dialog, nil, SIZE.tsmRow, opts.module)
   box:SetTextInsets(8, 8, 0, 0)
   box:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE + SIZE.button + 8)
   box:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
@@ -134,7 +126,7 @@ function UI.TextWindow(name, opts)
     if self.grip then savedWidth, savedHeight = self.grip:SavedSize() end
     return {
       { "Read only", tostring(opts.readOnly and true or false) },
-      { "Size it opens at", savedWidth and ("%dx%d"):format(savedWidth + 0.5, savedHeight + 0.5) or "unknown" },
+      { "Size it opens at", savedWidth and UI.SizeText(savedWidth, savedHeight) or "unknown" },
     }
   end, function(self) return self.title and self.title:GetText() end)
 

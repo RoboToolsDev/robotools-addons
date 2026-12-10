@@ -19,15 +19,16 @@ function UI.SetGroupToggle(toggle)
 end
 
 -- What shows an eye (a group tree, the RT Bags page's checkboxes) asks to hear when one changes anywhere, so every
--- place that shows the one setting redraws at once (UAT 1zb r2 9b); whoever changes one calls UI.GroupToggleChanged.
-UI.groupToggleListeners = {}
+-- place that shows the one setting redraws at once; whoever changes one calls UI.GroupToggleChanged.
+local groupToggleListeners = {}
 ---@param fn fun()
 function UI.OnGroupToggleChanged(fn)
-  UI.groupToggleListeners[#UI.groupToggleListeners + 1] = fn
+  groupToggleListeners[#groupToggleListeners + 1] = fn
 end
 function UI.GroupToggleChanged()
-  for _, fn in ipairs(UI.groupToggleListeners) do Core.SafeCall(nil, "redrawing a group's switch", fn) end
+  for _, fn in ipairs(groupToggleListeners) do Core.SafeCall(nil, "redrawing a group's switch", fn) end
 end
+
 -- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
 -- window can have a button for it without the two calling each other.
 -- UI.SetGroupPanel({ toggle = fn() opens or folds it, isOpen = fn() -> whether it's open now,

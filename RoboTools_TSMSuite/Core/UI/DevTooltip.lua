@@ -51,6 +51,14 @@ function UI.FrameName(frame)
   if type(name) == "string" and name ~= "" then return name end
 end
 
+-- A size as the dev tooltip writes it, in whole pixels ("280x420")
+---@param width number
+---@param height number
+---@return string
+function UI.SizeText(width, height)
+  return ("%dx%d"):format(width + 0.5, height + 0.5)
+end
+
 -- Registers a frame for the dev tooltip. kind = what it is in words ("bag item", "button"); module = its owner
 -- (M, for the owner line and error messages); fields = fn(frame) -> { { name, value }, ... } (optional); name = what to
 -- call it when the frame's own text doesn't say (a button whose label is a text of its own, a text box's row label).
@@ -137,7 +145,7 @@ local function FieldsOf(frame, tag)
   if frame.IsShown then Add("Shown", tostring(frame:IsShown() and true or false)) end
   if frame.IsEnabled then Add("Enabled", tostring(frame:IsEnabled() and true or false)) end
   local width, height = frame.GetWidth and tonumber(frame:GetWidth()), frame.GetHeight and tonumber(frame:GetHeight())
-  if width and height then Add("Size", ("%dx%d"):format(width + 0.5, height + 0.5)) end
+  if width and height then Add("Size", UI.SizeText(width, height)) end
   if tag.fields and not tag.failed then
     local own = Core.SafeCall(tag.module or "RT Dev Tooltip", "reading an element's fields for the dev tooltip",
       tag.fields, frame)

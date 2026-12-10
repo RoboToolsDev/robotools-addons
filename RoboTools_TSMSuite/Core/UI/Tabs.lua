@@ -136,7 +136,6 @@ function UI.TabBar(parent, tabs, onSelect, module, vertical)
       self.buttons[index].key = nil
       self.buttons[index].tab = { label = "" }
     end
-    self.shownTabs = nil
     local keys = {}
     for _, tab in ipairs(newTabs) do keys[tab.key] = true end
     self.shownTabs = keys

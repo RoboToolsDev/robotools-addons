@@ -95,7 +95,7 @@ function TSM.CollapsedGroups(tree, current, openLevels)
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        local startsOpen = depth < (openLevels or 0) or TSM.GroupContains(node, current)
+        local startsOpen = depth < (openLevels or 0) or TSM.IsUnder(current, node.path)
         if not startsOpen then collapsed[node.path] = true end
         Walk(node.children, depth + 1)
       end

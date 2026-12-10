@@ -212,13 +212,22 @@ function Theme.Color(role)
   return color[1], color[2], color[3]
 end
 
--- r, g, b (0-1) for a role, or "positive" / "negative" (TSM's green / red, the same in every theme)
+-- The colors that are the same in every theme, by the name Theme.RGB takes
+local FIXED_COLORS = { positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING }
+
+-- r, g, b (0-1) for a role, or "positive" / "negative" / "warning" (TSM's green and red and our amber, the same in
+-- every theme)
 ---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"
 ---@return number r, number g, number b
 function Theme.RGB(role)
-  local fixed = ({ positive = Theme.POSITIVE, negative = Theme.NEGATIVE, warning = Theme.WARNING })[role]
+  local fixed = FIXED_COLORS[role]
   if fixed then return fixed[1] / 255, fixed[2] / 255, fixed[3] / 255 end
   return Theme.Color(role)
+end
+
+-- One color channel (0-1) as a whole number from 0 to 255
+local function ChannelToByte(channel)
+  return math.max(0, math.min(255, math.floor(channel * 255 + 0.5)))
 end
 
 -- "|cffRRGGBB" for r, g, b from 0 to 1 (the one place a color becomes a text color code); close it with "|r"
@@ -227,8 +236,7 @@ end
 ---@param b number
 ---@return string
 function Theme.HexCode(r, g, b)
-  local function ToByte(channel) return math.max(0, math.min(255, math.floor(channel * 255 + 0.5))) end
-  return ("|cff%02x%02x%02x"):format(ToByte(r), ToByte(g), ToByte(b))
+  return ("|cff%02x%02x%02x"):format(ChannelToByte(r), ChannelToByte(g), ChannelToByte(b))
 end
 
 -- "|cffRRGGBB" for a role (see Theme.RGB), to color part of a line of text; close it with "|r"

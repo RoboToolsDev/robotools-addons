@@ -187,8 +187,7 @@ function UI.Dropdown(parent, opts)
       local context = opts.context or "reading a list's choices"
       local on = Core.SafeCall(opts.module, context, opts.isOn, key) and true or false
       Core.SafeCall(opts.module, opts.context or "picking from a list", opts.set, key, not on)
-      self:Refresh()
-      if menu:IsShown() then Populate() end
+      self:Refresh() -- (the open list too)
       return
     end
     menu:Hide()

@@ -26,10 +26,15 @@ local function OfferOf(node)
   return node.offer or UI.viewRows
 end
 
--- A view's node: { isView = true, viewKey, name, path ("view:<key>", never a TSM group's), children (its parts' nodes),
--- fixed, tip, offer, parentView (a part's: its view's key) }
+-- A view row's path in the tree: never a TSM group's (the open and shut groups are kept by path)
+local function ViewPath(key)
+  return "view:" .. key
+end
+
+-- A view's node: { isView = true, viewKey, name, path (ViewPath), children (its parts' nodes), fixed, tip, offer,
+-- parentView (a part's: its view's key) }
 local function ViewNode(view, offer, parentKey)
-  local node = { isView = true, viewKey = view.key, name = tostring(view.label or view.key), path = "view:" .. view.key,
+  local node = { isView = true, viewKey = view.key, name = tostring(view.label or view.key), path = ViewPath(view.key),
     children = {}, fixed = view.fixed, tip = view.tip, offer = offer, parentView = parentKey }
   for _, part in ipairs(type(view.children) == "table" and view.children or {}) do
     if type(part.key) == "string" then node.children[#node.children + 1] = ViewNode(part, offer, view.key) end
@@ -73,7 +78,7 @@ end
 function UI.ShutViewRows(collapsed, offer)
   for _, view in ipairs(OfferedRows(offer or UI.viewRows)) do
     if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
-      collapsed["view:" .. view.key] = true
+      collapsed[ViewPath(view.key)] = true
     end
   end
 end
