@@ -5,7 +5,6 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM = Core.TSM
 
 local FlagList = {}
 Core.FlagList = FlagList
@@ -44,7 +43,7 @@ function FlagList.New(description)
   ---@return string|nil
   function list.Key(itemString)
     if type(itemString) ~= "string" then return nil end
-    return Core.Item.Key(itemString) or itemString -- (the item's one key, ADR 0012)
+    return Core.Item.Key(itemString) or itemString
   end
 
   ---@param itemString string|nil

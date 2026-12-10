@@ -1,7 +1,7 @@
--- RoboToolsCore, back end: numbering TSM's groups (ADR 0020). `Order.Plan` works out which groups would be renamed to
+-- RoboToolsCore, back end: numbering TSM's groups. `Order.Plan` works out which groups would be renamed to
 -- carry their place (`010 - Equipment`) and nothing else: it never deletes, never merges and never writes.
 -- `Order.Apply` queues those renames as waiting changes (Core.FileSystem: backup first, kept only by Sync).
--- The default order of the top level (the shape, ADR 0022): Equipment, Suggest, Other, Quest, the player's own groups
+-- The default order of the top level: Equipment, Suggest, Other, Quest, the player's own groups
 -- (A to Z among themselves; item class groups an earlier build made count as theirs), Junk, Full Inventory, Keys. Below
 -- the top level a group keeps the order it has (the numbered ones by number, then A to Z; Suggest's parts in theirs:
 -- Vendor, Disenchant, AH), so one move or one new group changes one name when a gap is left.
@@ -11,23 +11,23 @@ local Core = ns.Core
 local TSM, FileSystem, Order = Core.TSM, Core.FileSystem, Core.Order
 
 local OWN_RANK = 5 -- the rank of a top-level group with no job: the player's own
-local MADE_RANK = 99 -- a group with no job just made in a RoboTools window: after the last group (UAT 1zb r11 step 12)
+local MADE_RANK = 99 -- a group with no job just made in a RoboTools window: after the last group
 -- Where a group with a job goes by default: the top level's, then Suggest's parts (ranked among themselves). Only a
--- group with no number yet is placed by this (ADR 0020: TSM's numbers are the order).
+-- group with no number yet is placed by this: once a group has a number, TSM's numbers are the order.
 local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8,
   vendor = 1, de = 2, ah = 3 }
 
 -- Where a group goes by its job. A top-level group with none is the player's own (an item class group an earlier
--- build made counts as theirs, ADR 0021); below the top level one with none keeps its place (0).
+-- build made counts as theirs); below the top level one with none keeps its place (0).
 ---@param path string
 ---@param isTop boolean
----@return integer rank, integer sub
+---@return integer rank
 local function RoleRank(path, isTop)
   local rank = RANK_OF_ROLE[FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""]
-  if rank then return rank, 0 end
+  if rank then return rank end
   -- (one the player just made here, waiting for the reload: it goes where the Picker shows it, after the last group)
-  if TSM.IsGroupWaiting(path) then return MADE_RANK, 0 end
-  return isTop and OWN_RANK or 0, 0
+  if TSM.IsGroupWaiting(path) then return MADE_RANK end
+  return isTop and OWN_RANK or 0
 end
 
 local function LastLevel(path)
@@ -78,12 +78,12 @@ local function AssignNumbers(levels)
   return assigned
 end
 
--- One level's groups in the order they should have (the skipped ones left out). TSM's numbers are the order (ADR 0020
--- amended 2026-12-08, UAT 1zb r5): the numbered groups keep their places, by number, so a drag in RoboTools or a
+-- One level's groups in the order they should have (the skipped ones left out). TSM's numbers are the order: the
+-- numbered groups keep their places, by number, so a drag in RoboTools or a
 -- renumber in /tsm is never undone. Only a group with no number yet is placed by its job: right after the last group
 -- whose job comes before or with its own (Equipment, Quest, the player's own, Keys), so a fresh profile still gets
 -- the default order and a new group of the player's lands after their others.
----@param entries table[] { path, level, rank, sub, skipped }
+---@param entries table[] { path, level, rank, skipped }
 ---@return table[]
 local function OrderLevel(entries)
   local numbered, loose = {}, {}
@@ -95,14 +95,13 @@ local function OrderLevel(entries)
   table.sort(numbered, function(a, b) return Order.Compare(a.level, b.level) end)
   table.sort(loose, function(a, b)
     if a.rank ~= b.rank then return a.rank < b.rank end
-    if a.sub ~= b.sub then return a.sub < b.sub end
     return Order.Compare(a.level, b.level)
   end)
   local result = numbered
   for _, entry in ipairs(loose) do
     local place = 0
     for index, placed in ipairs(result) do
-      if placed.rank < entry.rank or (placed.rank == entry.rank and placed.sub <= entry.sub) then place = index end
+      if placed.rank <= entry.rank then place = index end
     end
     table.insert(result, place + 1, entry)
   end
@@ -115,7 +114,7 @@ end
 -- applied in order. opts.skipOwn = true: the player said No to numbering their own groups, so those (and everything
 -- in them) are left as they are. A group just made in a RoboTools window (waiting for the reload) is never skipped
 -- and goes after the last group of its level: the reload that makes it numbers it there, so the check after that
--- reload finds nothing to rename (UAT 1zb r11 step 12).
+-- reload finds nothing to rename.
 ---@param opts { skipOwn: boolean|nil }|nil
 ---@return table plan
 function Order.Plan(opts)
@@ -134,8 +133,8 @@ function Order.Plan(opts)
   local function PlanLevel(parent, parentNow)
     local entries = {}
     for _, path in ipairs(children[parent] or {}) do
-      local rank, sub = RoleRank(path, parent == "")
-      entries[#entries + 1] = { path = path, level = LastLevel(path), rank = rank, sub = sub,
+      local rank = RoleRank(path, parent == "")
+      entries[#entries + 1] = { path = path, level = LastLevel(path), rank = rank,
         skipped = opts.skipOwn and parent == "" and rank == OWN_RANK, made = rank == MADE_RANK }
     end
     local planned = OrderLevel(entries)
@@ -162,7 +161,7 @@ end
 -- group takes a number in the gap at its new place, so one drag is one rename while there's room. With no gap the
 -- level is numbered again up to the moved group; siblings after it that have no number (the player said No to
 -- numbering theirs) stay as they are, since they sort after every numbered one anyway. Any group moves, Equipment,
--- Quest and Keys included (Robot 2026-12-08): the new order is TSM's, and the picker and the bags follow it (ADR 0020).
+-- Quest and Keys included: the new order is TSM's, and the picker and the bags follow it.
 -- ============================================================================
 
 -- The group's siblings (itself included) in the order they're shown, and where it is among them

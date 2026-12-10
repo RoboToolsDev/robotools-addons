@@ -1,7 +1,9 @@
 -- RoboToolsCore: modules, saved settings (profiles), events, realm helpers.
--- The core's files, in load order. Back end: Core.lua (this), Config.lua (shared values), Errors.lua (error
--- capture), TSM.lua (every TSM call), Item.lua (item, bag, money and chat helpers). Front end: Theme.lua
--- (colors, fonts, sizes), UI.lua (tooltip + widgets), Options.lua (settings pages).
+-- The core's files load in the TOC's order, back end first: this file, Config.lua (shared values), Errors.lua (error
+-- capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the game's item, bag, money and chat helpers),
+-- then the files that answer questions about an item (FileSystem.lua: its group and record; Suggest.lua: what to do
+-- with it). Front end after that: Theme.lua (colors, fonts, sizes), UI.lua and the UI folder (tooltip + widgets),
+-- Options.lua and the Options folder (settings pages).
 --
 -- Rules that keep modules easy to edit on their own:
 --   * A module lives in its own folder and only talks to the core and its own M.db, never to
@@ -81,10 +83,18 @@ function Core.Meta(field, addon)
   return getMetadata and getMetadata(addon or ADDON_NAME, field) or nil
 end
 
--- This addon's version ("1.3.0"), or "?"
+-- This addon's version ("2.1.0"), or "?"
 ---@return string
 function Core.Version()
   return Core.Meta("Version") or "?"
+end
+
+-- Whether an addon is loaded (by its folder name; the client's C_AddOns, or the older global)
+---@param name string
+---@return boolean
+function Core.IsAddOnLoaded(name)
+  local isAddOnLoaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
 end
 
 -- ============================================================================
@@ -229,9 +239,9 @@ function Core:NewModule(name, spec)
   return M
 end
 
--- A module that isn't for players yet (spec.devOnly = true: RT Item Flags, Robot on the v2.0.1-alpha call) runs only
--- in the dev copy, whose TOC loads a start-up file first that sets ns.devStart (Suite/Debug.lua). Anywhere else
--- it's as if it weren't there: the Suite keeps it off, with no settings page, module checkbox or /rts command.
+-- A module that isn't for players yet (spec.devOnly = true) runs only in the dev copy, whose TOC loads a start-up
+-- file first that sets ns.devStart (Suite/Debug.lua). Anywhere else it's as if it weren't there: the Suite keeps it
+-- off, with no settings page, module checkbox or /rts command.
 ---@param M RoboTools.Module
 ---@return boolean
 function Core.IsHidden(M)

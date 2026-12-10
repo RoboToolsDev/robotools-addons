@@ -68,7 +68,7 @@ M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house 
 
 -- Whether TSM's App Helper is loaded (no App Helper: no AH prices, so no real Suggest; alpha call T25 N2)
 function M.HasAppHelper()
-  return Core.Item.IsAddOnLoaded(APP_HELPER)
+  return Core.IsAddOnLoaded(APP_HELPER)
 end
 M.PREFERRED = "RoboTools Preferred TSM Settings" -- what the built-in setup (Data.lua) is called everywhere
 M.FIELDS = { "sources", "sourceFormats", "groups", "items", "operations", "gatheringSources" }
