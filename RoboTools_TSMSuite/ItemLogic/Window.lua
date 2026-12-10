@@ -1,8 +1,9 @@
 -- Flag Editor: the window, what it shows and what a click does. Left: search, the RoboTools defaults (read-only)
 -- and your own sources, + New. Right: the picked source as a notebook cell (Python): Run, Copy to my own, Copy as
 -- TSM, a test item, and Run's output (the value, what it saves, variable changes, each line's value), then Save &
--- Reload, Delete and Undo last save along the bottom (each asks first in a popup on this window). Frame.lua makes
--- the frames; every question about TSM goes to the module's logic (ItemLogic.lua, Edit.lua).
+-- Reload, Delete and Undo last save along the bottom (each asks first in a popup on this window). Frame.lua builds
+-- the window once; the rows of the list and of Run's lines are made here, as they are needed. Every question
+-- about TSM goes to the module's logic (ItemLogic.lua, Edit.lua).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.ItemLogic
@@ -13,11 +14,11 @@ local VALUE_WIDTH = 220 -- the room each line's value gets on the right
 local DIMMED_ALPHA = 0.4 -- a branch TSM didn't take
 local ANYTHING = "%S" -- a cell with anything but spaces in it
 
-local win -- the window (Frame.lua's M.CreateWindow makes it the first time it opens)
+local win -- the window: M.win, which Frame.lua's M.CreateWindow makes the first time it opens (M.Open)
 local selected -- the source on screen (its name), or nil
 
--- The source on screen, for the window's buttons and keys
-function M.Selected()
+-- The source on screen (its name, or nil), for the window's buttons and keys
+function M.SelectedSource()
   return selected
 end
 
@@ -59,10 +60,11 @@ local function ListRowFor(index)
   return row
 end
 
--- Draws the list again: the two groups, with only the names the search box's text is in
-function M.RefreshList()
+-- Draws the list again: the two groups, with only the names the search box's text is in. listing = M.Listing()'s
+-- answer when the caller has just asked for it (left out, it is asked for here)
+function M.RefreshList(listing)
   local filter = (win.search:GetText() or ""):lower()
-  local listing = M.Listing()
+  listing = listing or M.Listing()
   local entries = {}
   local function AddGroup(title, names, markNew)
     local shown = {}
@@ -184,7 +186,7 @@ function M.RunCell()
     win.output:SetText(Dim() .. "Write the formula on the last line (name = value lines above it become " ..
       "variables), then Run.|r")
     ShowLines({})
-    M.FitButtons()
+    M.RefreshButtons()
     return
   end
   local _, itemString = M.TestItem()
@@ -197,12 +199,12 @@ function M.RunCell()
     win.output:SetText(RunText(run))
     ShowLines(run.lines)
   end
-  M.FitButtons()
+  M.RefreshButtons()
 end
 
 -- The player typed in the cell (or pressed Tab there): a default is read-only, so typing puts it back; anything
 -- else is kept for the session and waits for a Run
-function M.CellEdited()
+function M.OnCellEdited()
   if M.IsDefault(selected) then
     win.cell:SetText(M.Cell(selected))
     return
@@ -246,7 +248,8 @@ local function WriteThen(write)
   end
 end
 
-local function CreatePopups()
+-- (registering a popup makes no frame: the core makes one when a popup is first shown)
+local function RegisterPopups()
   local window = function() return win end
   UI.Confirm(SAVE_POPUP, "Save to TSM?\n\n%s\n\n" .. KEPT_LINE,
     WriteThen(function(data) return M.Save(data.name, data.run) end),
@@ -297,7 +300,7 @@ function M.AskUndo()
 end
 
 -- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)
-function M.FitButtons()
+function M.RefreshButtons()
   win.save:SetEnabled(selected ~= nil and M.SavePlan(selected, win.run) ~= nil)
   win.delete:SetEnabled(selected ~= nil and M.CanDelete(selected) == true)
   win.undo:SetEnabled(M.LastBackup() ~= nil)
@@ -318,7 +321,7 @@ function M.Refresh()
     end
   end
   if not known then selected = nil end
-  M.RefreshList()
+  M.RefreshList(listing)
   if selected then
     RefreshSource(selected)
   else
@@ -344,10 +347,11 @@ end
 
 -- Opens the window, on a source when name is one TSM has (or a new one of yours)
 function M.Open(name)
-  if not win then
-    win = M.CreateWindow()
-    CreatePopups()
+  if not M.win then
+    M.CreateWindow()
+    RegisterPopups()
   end
+  win = M.win
   Theme.Refresh()
   if name and name ~= "" and (M.Sources()[name] or M.drafts[name]) then selected = name end
   if not selected then -- nothing asked for: the first default flag, else your first source

@@ -18,23 +18,6 @@ local ArgumentCountText, IsItemParam, Money = Lang.parts.ArgumentCountText, Lang
 local PYTHON_COMPARE = {} -- a Python comparison -> TSM's function for it (">=" -> "ifgte")
 for functionName, operator in pairs(Lang.COMPARE) do PYTHON_COMPARE[operator] = functionName end
 
--- Python names as TSM names: lowercase letters only (underscores dropped). nil + why when it can't be one.
-function Lang.TSMName(name)
-  local tsmName = name:lower():gsub("_", "")
-  if not tsmName:match("^[a-z]+$") then
-    return nil, ("\"%s\": TSM names can only use letters (a-z)"):format(name)
-  end
-  return tsmName
-end
-
--- The uvar a cell assignment makes: "saleratemin" -> "uvarsaleratemin" (already "uvar..." stays)
-function Lang.UvarName(name)
-  local tsmName, why = Lang.TSMName(name)
-  if not tsmName then return nil, why end
-  if not Lang.IsUvar(tsmName) then tsmName = Lang.UVAR_PREFIX .. tsmName end
-  return tsmName
-end
-
 -- Splits a cell's text into tokens: { kind = "nl" / "num" / "money" / "str" / "name" / "if" / "else" / "None" /
 -- "op" / "=" / "(" / ")" / ",", value, raw, line }. Throws { message, line } on anything not supported.
 local function PythonTokens(text)
@@ -115,18 +98,23 @@ local function PythonTokens(text)
   return tokens
 end
 
--- The compiler reads the tokens with one function per rule of the grammar, weakest rule first:
---   cell        = { assignment } formula            (Statements, Assignment)
+-- The compiler reads the tokens with one function per rule of the grammar, each named for its rule:
+--   statements  = { assignment | blank line } condition { blank line }
+--   assignment  = name "=" condition
 --   condition   = sum [ "if" sum OP sum "else" ( "None" | condition ) ]
 --   sum         = product { ("+" | "-") product }
 --   product     = unary { ("*" | "/") unary }
 --   unary       = "-" unary | power
 --   power       = atom [ "**" unary ]
---   atom        = number | money | name | name "(" arguments ")" | "(" condition ")"
--- Every rule takes the `parser`, reads its tokens, moves parser.index on and returns a tree node, or throws
--- { message, line }. parser = { tokens, index (the next token), line (of the statement being read, for an error
--- with no token of its own), resolve (Python.Compile's), assigned = { [name, as a TSM name] = its uvar } for the
--- names assigned earlier in the cell, defining = { plain, uvar } while an assignment's right side is read }.
+--   atom        = number | money | name | call | "(" condition ")"
+--   call        = name "(" argument { "," argument } ")"
+--   argument    = "i:123" in quotes | baseitem | condition
+-- (Inside parentheses a line break is only a space: the tokenizer leaves it out.)
+-- Every rule takes the `parser`, reads its tokens and moves parser.index on, or throws { message, line }. From
+-- Condition down a rule returns a tree node; Assignment adds a uvar to the result; Statements returns the result.
+-- parser = { tokens, index (the next token), line (of the statement being read, for an error with no token of its
+-- own), resolve (Python.Compile's), assigned = { [name, as a TSM name] = its uvar } for the names assigned earlier
+-- in the cell, defining = { plain, uvar } while an assignment's right side is read }.
 
 local function Peek(parser, ahead)
   return parser.tokens[parser.index + (ahead or 0)]
@@ -172,7 +160,8 @@ local function SourceName(parser, token)
   return resolved
 end
 
-local Condition, Unary -- (the grammar loops back: an argument or a parenthesis holds a whole condition)
+-- (the grammar loops back: an argument or a parenthesis holds a whole condition, and a power's exponent is a unary)
+local Condition, Unary
 
 -- One argument of a call: an item in quotes ("i:123"), baseitem, or any formula
 local function Argument(parser)
