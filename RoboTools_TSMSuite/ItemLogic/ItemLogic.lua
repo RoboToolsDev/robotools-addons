@@ -5,8 +5,8 @@
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
 -- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
 -- Files: Lang.lua, Python.lua and Compile.lua (the language layer), this file (the defaults, values, the test item)
--- and Edit.lua (names, cells, Run, saving and undo), which never make frames, Window.lua (the window), Options.lua
--- (its settings page).
+-- and Edit.lua (names, cells, Run, saving and undo), which never make frames, Window.lua (what the window shows
+-- and does) and Frame.lua (its frames), Options.lua (its settings page).
 
 local _, ns = ...
 local Core = ns.Core
