@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## 2026-12-10 (evening)
+
+**RoboTools TSM Suite 2.1.2**
+
+**Action required:** restart the game after updating. A /reload isn't enough this time. 2.1.2 is a quick follow-up to 2.1.1: same fixes, plus new settings out of the box (our preferred TSM settings, the tooltip's default lines, and where your windows start).
+
+**Suite**
+- RoboTools Preferred TSM Settings are updated: a full set of RT Default operations, and the custom sources that only copied a TSM price are gone. The Apply button on the Suite page glows when there's something new for you (your setup is backed up first).
+- New installs start with the window background at 100% and the minimap button off. Turn it on in /rts opt; the RT gear on our windows opens the settings too.
+
+**RT Tooltip**
+- Default lines now include Current Listings and Avg Sold Per Day, with new colors for Vendor Buy, Suggest: Disenchant and Suggest: Vendor Item. If you never changed your lines you get them automatically, and Reset to defaults gets you there too.
+
+**RT Bags**
+- Equipment, Quest and Keys start folded; Suggest, Other, Full Inventory and your own groups start open (only where you haven't folded or opened one yourself).
+- Your bags and bank open in a new spot until you drag them.
+
+**RT Mail**
+- The panel next to your mailbox starts closed on a new install. Click its tab to open it.
+
+**Bug Fixes**
+- **Suite:** Right-click menus and popups no longer throw "Interface action failed because of an AddOn" when you press keys in combat.
+- **RT Bags:** The Cancel button at the bottom of your bags is now clickable all the way across. The gold tooltip was sitting on top of it.
 
 ## 2026-12-10
 
