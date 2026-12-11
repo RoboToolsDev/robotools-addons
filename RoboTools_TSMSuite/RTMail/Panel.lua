@@ -32,9 +32,14 @@ local TSM_STUCK_AFTER_SECONDS = 1.5
 local TSM_STUCK_FOR_SECONDS = 1
 local mailShownAt -- when the mailbox opened (Core.Now)
 local stuckSince -- when the stuck look started (nil = not stuck right now)
--- This visit's stuck inbox: nil = none seen, "asked" = the popup asked while it was up, "askedAgain" = and
--- again once it was closed
-local stuckAsked
+-- This visit's stuck inbox: nil = none seen, "said" = chat said so while it was up, "saidAgain" = and again once
+-- it was closed
+local stuckSaid
+-- What chat says about it (never a popup: nothing of ours pops up on its own): while Blizzard's inbox is up, and
+-- once it's closed, since from then on that mailbox opens nothing and the reload has to be obvious
+local STUCK_LINE = "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead. Type /reload " ..
+  "to bring TSM's mail back. (It happens when one Esc closes the game's Options and TSM's mail together.)"
+local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
 
 -- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
 -- Options and TSM's mail window together leaves TSM thinking the mail is still open. At the next mailbox it
@@ -57,16 +62,6 @@ UI.Confirm(NOT_YOURS_POPUP, "The character you're attempting to send Mail to is 
   "account. Are you sure you want to send this?\n\nTo: %s", function(_, kind)
     if kind then M.SendBatch(kind) end
   end, { accept = SEND_LABEL or "Send", module = M, context = "sending a mail to a character that isn't yours",
-    window = function() return win end, dim = false })
-
--- TSM's mail got stuck (TSMMailStuckLook above): a popup of its own says so and offers the reload (Accept
--- reloads right away, inside that click). Asked while Blizzard's inbox is up, and again once it's closed (from
--- then on that mailbox opens nothing, so the reload has to be obvious), with one chat line the first time.
-local TSM_STUCK_POPUP = "ROBOTOOLS_RTMAIL_TSM_MAIL_STUCK"
-UI.Confirm(TSM_STUCK_POPUP, "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead." ..
-  "\n\nReload UI now to bring TSM's mail back?\n\n(It happens when one Esc closes the game's Options and TSM's " ..
-  "mail together. Close Options first to avoid it.)", function() UI.Reload() end,
-  { accept = "Reload UI", cancel = "Not now", module = M, context = "reloading to fix TSM's stuck mail",
     window = function() return win end, dim = false })
 
 -- The scan gives one entry per stack; the lists show one line per item:
@@ -455,17 +450,16 @@ local function WatchMailWindow()
   -- (the same watch notices TSM's mail getting stuck)
   if TSMMailStuckLook() then
     stuckSince = stuckSince or Core.Now()
-    if not stuckAsked and Core.Now() - stuckSince >= TSM_STUCK_FOR_SECONDS then
-      stuckAsked = "asked"
-      M:Print("TSM's mail window might be stuck (a TSM bug). If the mailbox won't open, /reload fixes it.")
-      UI.ShowConfirm(TSM_STUCK_POPUP)
+    if not stuckSaid and Core.Now() - stuckSince >= TSM_STUCK_FOR_SECONDS then
+      stuckSaid = "said"
+      M:Print(STUCK_LINE)
     end
   else
     stuckSince = nil
-    -- That stuck inbox was closed: from now on this mailbox opens nothing, so ask once more
-    if stuckAsked == "asked" and not MailFrame:IsVisible() then
-      stuckAsked = "askedAgain"
-      UI.ShowConfirm(TSM_STUCK_POPUP)
+    -- That stuck inbox was closed: from now on this mailbox opens nothing, so say it once more
+    if stuckSaid == "said" and not MailFrame:IsVisible() then
+      stuckSaid = "saidAgain"
+      M:Print(STUCK_AGAIN_LINE)
     end
   end
 end
@@ -493,7 +487,7 @@ function M.EnablePanel()
     if not panel then CreatePanel() end
     M.DropMissingDoNotMail() -- (before the first scan, so a gone group isn't counted)
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
-    currentAnchor, mailShownAt, stuckSince, stuckAsked = false, Core.Now(), nil, nil
+    currentAnchor, mailShownAt, stuckSince, stuckSaid = false, Core.Now(), nil, nil
     dockWatcher:Show()
     WatchMailWindow() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
     -- bag changes only matter while the mailbox is open
@@ -502,8 +496,7 @@ function M.EnablePanel()
   end, "opening the mailbox window")
 
   M:RegisterEvent("MAIL_CLOSED", function()
-    mailOpen, M.pending, mailShownAt, stuckSince, stuckAsked = false, false, nil, nil, nil
-    UI.HideConfirm(TSM_STUCK_POPUP) -- (walked away: the question goes too)
+    mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
     M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
     if dockWatcher then dockWatcher:Hide() end
