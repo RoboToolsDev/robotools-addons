@@ -425,7 +425,7 @@ function View:CreateBagStrip()
   local win = self.win
   local strip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
   strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, 0)
-  strip:EnableMouse(true) -- don't click through to the world between the squares
+  UI.AddWindowMouse(strip, M) -- don't click through to the world between the squares
   strip:Hide()
   win.bagStrip = strip
   self:CreateBuySlot()
@@ -466,11 +466,11 @@ function View:CreateBottomRow()
   local goldArea = CreateFrame("Frame", nil, foot)
   goldArea:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
   goldArea:SetPoint("BOTTOMLEFT", win.money, "LEFT", 0, -ROW_HEIGHT / 2)
-  goldArea:EnableMouse(true)
   goldArea:SetScript("OnEnter", function(hovered)
     Core.Tooltip.Show(hovered, GoldTooltip, { module = M, context = "showing your gold" })
   end)
   goldArea:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  UI.AddWindowMouse(goldArea, M) -- (part of the window's empty bottom row, with a hover tip of its own)
   win.goldTile = goldArea
 end
 
@@ -482,7 +482,7 @@ function View:CreateWindow()
   win:SetFrameStrata("MEDIUM")
   win:SetToplevel(true)
   win:SetClampedToScreen(true)
-  win:EnableMouse(true)
+  UI.AddWindowMouse(win, M)
   win:SetMovable(true)
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)

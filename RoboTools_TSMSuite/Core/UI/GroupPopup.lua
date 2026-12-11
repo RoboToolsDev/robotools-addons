@@ -22,7 +22,7 @@ function UI.GroupPopup(name, opts)
   local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
   popup:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
   popup:SetClampedToScreen(true)
-  popup:EnableMouse(true)
+  UI.AddWindowMouse(popup, opts.module)
   popup:SetWidth(width)
   popup:Hide()
   UI.PopupBox(popup)

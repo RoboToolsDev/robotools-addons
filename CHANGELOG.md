@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Bug Fixes**
+- **RT Bags:** Keybinds on your middle and side mouse buttons now work while your cursor is over an empty part of the window, and right-clicking empty space puts a picked-up item back. Every RoboTools window got the same fix.
 - **RT Group Picker:** Opening your bags in combat no longer throws errors from the Groups sidebar the first time it shows.
 - **RT Group Picker:** A group's sync mark now goes gray when a change is waiting in any of its subgroups, not just the group itself, so you can find it with the group folded. The Items column counts subgroups too.
 
