@@ -77,15 +77,34 @@ local function SetUpWindow(frame)
   PassButtons(frame)
 end
 
+local RefreshRightPass
+
+-- While the right button passes through, the waiting spell is looked for again every WATCH_SECONDS, so the button
+-- is taken back that soon after the spell is cast or cancelled, whatever the game tells or doesn't: a right-click
+-- that goes through a window with nothing waiting would act on what is behind it. (UI.spellWatch: shown = looking.)
+local WATCH_SECONDS = 0.1
+
+local function SetWatching(isOn)
+  if not UI.spellWatch then
+    if not isOn then return end
+    UI.spellWatch = CreateFrame("Frame", nil, UIParent)
+    UI.Throttle(UI.spellWatch, WATCH_SECONDS, function() RefreshRightPass() end, nil,
+      "looking for a spell that waits for its target")
+  end
+  UI.spellWatch:SetShown(isOn)
+end
+
 -- Reads whether a spell waits for its target and, when that changed, tells every window. combatStarts = this is
 -- PLAYER_REGEN_DISABLED, the last moment a change is allowed: the right button is taken back whatever waits, so no
 -- right-click can reach the world through a window for the length of a fight.
-local function RefreshRightPass(combatStarts)
+---@param combatStarts boolean|nil
+function RefreshRightPass(combatStarts)
   local passes = not combatStarts and SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
   if passes == rightPasses then return end
   if not combatStarts and InCombatLockdown and InCombatLockdown() then return end
   rightPasses = passes
   for index = 1, #windowFrames do PassButtons(windowFrames[index]) end
+  SetWatching(passes)
 end
 
 -- (the game tells of a spell that starts or stops waiting with CURRENT_SPELL_CAST_CHANGED; a window also looks for
