@@ -330,7 +330,7 @@ local function AddPanelWindow(panel)
   local opts = panel.opts
   local win = CreateFrame("Frame", opts.frameName, UIParent, UI.BACKDROP_TEMPLATE)
   win:SetWidth(opts.width)
-  win:EnableMouse(true) -- don't click through to the world
+  UI.AddWindowMouse(win, opts.module) -- don't click through to the world
   win:SetToplevel(true) -- a click on it brings it to the front, like the bags' window (they can overlap)
   win:Hide()
   UI.AddDevInfo(win, "side panel", opts.module, function()

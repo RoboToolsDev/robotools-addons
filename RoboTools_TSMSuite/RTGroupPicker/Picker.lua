@@ -246,7 +246,7 @@ local function CreatePicker()
   M.picker = picker
   picker:SetFrameStrata("DIALOG")
   picker:SetClampedToScreen(true)
-  picker:EnableMouse(true)
+  UI.AddWindowMouse(picker, M)
   -- Drag it anywhere by its edges or top line (it opens by the item again next time)
   picker:SetMovable(true)
   picker:RegisterForDrag("LeftButton")

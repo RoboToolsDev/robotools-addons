@@ -292,10 +292,10 @@ function UI.GroupTree(parent, opts)
   if opts.fitRows then tree.scroll:EnableMouseWheel(false) end
   -- (a right-click on the list where there's no row: the list's own menu, opts.emptyMenu)
   if opts.emptyMenu then
-    tree.scroll:EnableMouse(true)
     tree.scroll:SetScript("OnMouseUp", Core.Guard(module, "opening the group list's menu", function(self, mouseButton)
       if mouseButton == "RightButton" then tree.OpenEmptyMenu(self) end
     end))
+    UI.AddWindowMouse(tree.scroll, module) -- (after the script above: it hooks the same one)
   end
   tree.empty = Theme.Text(tree.child:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   tree.empty:SetPoint("TOPLEFT", tree.child, "TOPLEFT", 4, -6)

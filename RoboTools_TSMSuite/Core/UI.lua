@@ -4,6 +4,7 @@
 -- through Core.SafeCall (Errors.lua), so errors land in the log.
 -- Files, in load order (they all add to the one `Core.UI`):
 --   UI.lua (this: the tooltip, boxes and the named looks, the button, the icon table),
+--   UI/Mouse.lua (the mouse on a window's background, and on a small frame that only wants its hover tip),
 --   UI/DevTooltip.lua (the dev tooltip, and the tag every builder gives its frames),
 --   UI/Grips.lua (resize grips, split handle),
 --   UI/Controls.lua (an icon's tint, text box, checkbox, slider, search box, scroll lists, list rows),
@@ -173,40 +174,6 @@ function UI.CloseOnEscapeAlone(frame, onEscape)
       self:SetPropagateKeyboardInput(true)
     end
   end)
-end
-
--- UI.PassMouseThrough(frame): for a small frame that sits on a row only for a hover tip of its own (a group row's
--- type icon). It takes the mouse for that tip and hands every click and the hover on to the row under it. Out of
--- combat only: the game blocks SetPropagateMouseClicks and SetPropagateMouseMotion in combat, so each row first made
--- mid-fight threw both and its icon kept the mouse to itself until a reload. A frame made in combat leaves the mouse
--- alone instead (the row under it gets everything, only the frame's own tip waits) and is set up when combat ends.
--- Call it after the frame's scripts are set, so the mouse stays off behind them.
-local passThroughWaiting = {} -- the frames made in combat, waiting for it to end
-
-local function SetPassThrough(frame)
-  frame:EnableMouse(true)
-  if frame.SetPropagateMouseClicks then frame:SetPropagateMouseClicks(true) end
-  if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(true) end
-end
-
--- (registered as the file loads, like the keyboards above: never while the core hands the event out)
-if not Core.otherCopy then
-  Core.RegisterEvent(passThroughWaiting, "PLAYER_REGEN_ENABLED", function()
-    for index = #passThroughWaiting, 1, -1 do
-      SetPassThrough(passThroughWaiting[index])
-      passThroughWaiting[index] = nil
-    end
-  end, "giving the rows made in combat their hover tips")
-end
-
----@param frame Frame
-function UI.PassMouseThrough(frame)
-  if InCombatLockdown and InCombatLockdown() then
-    frame:EnableMouse(false)
-    passThroughWaiting[#passThroughWaiting + 1] = frame
-    return
-  end
-  SetPassThrough(frame)
 end
 
 -- A click anywhere else hides frame: while it shows, a mouse press that isn't over it hides it. Nor over
