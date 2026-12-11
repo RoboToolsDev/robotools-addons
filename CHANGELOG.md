@@ -5,6 +5,7 @@
 **Suite**
 - Type /rts and a module's name to open its settings: /rts bags, /rts mail, /rts matlink, /rts tooltip, /rts grouppicker. The RT Mail readout that used to be /rts mail is now /rts status, and B still opens your bags.
 - **RT Bags:** No more popup at login when another bag addon (like Baganator) is on. You get one chat line instead, and /rts bags opens the page with a button to turn it off.
+- **RT Mail:** When TSM's mail window gets stuck (a TSM bug), chat now tells you to type /reload instead of a popup taking over your screen.
 
 **Bug Fixes**
 - **RT Bags:** Adding, moving or removing an item from a group in TSM now shows in your bags within a second. Before, the item sat in its old section (and kept its old Suggest) until something else redrew the window.
