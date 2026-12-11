@@ -1,4 +1,5 @@
--- RT Mail: options page (a child of the Suite's page), its step in the first-time setup, /rts mail.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it), its step in the first-time setup,
+-- /rts status.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -18,7 +19,7 @@ local TARGET_CHARACTER_WIDTH = 180 -- the character box (Core.Options.Rows' cont
 local page
 
 -- ============================================================================
--- Status (/rts mail, minimap right-click)
+-- Status (/rts status, minimap right-click; /rts mail opens the page, like every module's word)
 -- ============================================================================
 
 -- "rtdisenchant" or "rtdisenchant (missing)", for chat
@@ -39,8 +40,7 @@ local function PrintStatus()
   M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
 end
 
-S.AddCommand("mail", M, "RT Mail: who gets your mail (Banker, Disenchanter), flags and rules", PrintStatus)
-S.AddCommand("status", M, "RT Mail: the same as /rts mail", PrintStatus, true)
+S.AddCommand("status", M, "RT Mail: who gets your mail (Banker, Disenchanter), flags and rules", PrintStatus)
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: done once this realm + faction's profile has an alt

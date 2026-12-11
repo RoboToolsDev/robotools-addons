@@ -55,8 +55,9 @@ local TSM = Core.TSM
 --   global.foldNew = true on a new install: a box nothing is saved for starts folded when it's one of the kept ones
 --     (Equipment, Quest, Keys; Sections.lua's FOLDED_AT_START), open otherwise (false for anyone who had the bags
 --     before schema 7: every unsaved box open; a box the player folded or opened is saved, so it wins).
---   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, at login
---     or in the setup); RT Bags never asks about it again (its page's Turn off button still can). Options.lua.
+--   global.keptBagAddons = { [addon name] = true }: another bag addon the player chose to keep (Keep it, in the
+--     setup, or at login in builds before the login popup was dropped); RT Bags never asks about it again and says
+--     nothing at login (its page's Turn off button still can). Options.lua, Takeover.lua.
 -- ============================================================================
 
 -- What migration 2 worked with (frozen: migrations never change). The flag container was saved then.
@@ -224,7 +225,8 @@ end
 
 M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
 
--- Whether RT Bags asks to turn that addon off (at login or in the setup): one it can turn off, not kept before
+-- Whether RT Bags asks to turn that addon off (in the setup) and names it at login: one it can turn off, not kept
+-- before
 ---@param name string|nil
 ---@return boolean
 function M.ShouldAskToTurnOff(name)
@@ -244,8 +246,6 @@ end
 -- ============================================================================
 -- Start up
 -- ============================================================================
-
-ns.Suite.AddCommand("bags", M, "RT Bags: open or close your bags", function() M.Toggle() end)
 
 function M:OnEnable()
   M.CreateOptions()
