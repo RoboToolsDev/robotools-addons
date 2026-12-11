@@ -8,7 +8,8 @@
 --    says TSM. Nothing asks it yet (an edit made in TSM simply wins); it is here so nothing ever asks "is it TSM?".
 -- 2. What TSM changed. A snapshot of each TSM profile's groups (saved, Core.UseSyncStore) is compared with TSM's
 --    groups now (`Sync.Diff`), so a group renamed in TSM keeps its identity (the same number, else the same items)
---    and its attributes move with it. The snapshot is for that only, never for undoing.
+--    and its attributes move with it, and an item put in, moved or taken out in TSM is read too (the group's items
+--    changed), so the views redraw. The snapshot is for that only, never for undoing.
 -- 3. The one Sync. The Suite offers what Sync and Cancel do and the footer's line (Suite/Sync.lua); the RT Group
 --    Picker's footer and RT Bags' bottom row show them through here.
 
@@ -80,9 +81,31 @@ local function ItemNumber(itemString)
   return tonumber(tostring(itemString):match("%d+")) or #tostring(itemString)
 end
 
+local NO_MOVES = {}
+
+-- Runs fn(itemString, path) for every item TSM has in a group. A RoboTools item move that waits for Sync is written
+-- into the same table at once (Core/TSM/Moves.lua), so an item with one is read as the group TSM last had it in
+-- (its `from`): our own edits never read as TSM's. false when TSM's items aren't there.
+local function EachItemInTSM(profile, fn)
+  local items = TSM.ProfileTable("groupItems", profile)
+  if type(items) ~= "table" then return false end
+  -- (what waits belongs to the profile TSM is on)
+  local waiting = ProfileName(profile) == ProfileName() and TSM.WaitingMoves() or NO_MOVES
+  for itemString, path in pairs(items) do
+    local move = waiting[itemString]
+    if move then path = move.from end
+    if path then fn(itemString, path) end
+  end
+  for itemString, move in pairs(waiting) do -- (taken out of its group here: gone from TSM's table meanwhile)
+    if move.from and items[itemString] == nil then fn(itemString, move.from) end
+  end
+  return true
+end
+
 -- What TSM's groups are now: every group's path (as TSM has it, numbers and all), which have operations of their own,
 -- and each group's own items as a short `signature` (count and sum: the same items give the same one; a rename with
--- no number is matched by it). nil + why when TSM's data isn't there.
+-- no number is matched by it, and a different one says the group's items changed in TSM). nil + why when TSM's data
+-- isn't there.
 ---@param profile string|nil
 ---@return table|nil snapshot { paths = { [path] = true }, own = { [path] = true }, signature = { [path] = string } }
 ---@return string|nil why
@@ -95,31 +118,31 @@ function Sync.Capture(profile)
     if TSM.GroupHasOwnOperations(path, profile) == true then snapshot.own[path] = true end
   end
   local counts, sums = {}, {}
-  for itemString, path in pairs(TSM.ProfileTable("groupItems", profile) or {}) do
+  EachItemInTSM(profile, function(itemString, path)
     if snapshot.paths[path] then
       counts[path] = (counts[path] or 0) + 1
       sums[path] = ((sums[path] or 0) + ItemNumber(itemString) % 99991) % 2147483647
     end
-  end
+  end)
   for path, count in pairs(counts) do snapshot.signature[path] = count .. ":" .. sums[path] end
   return snapshot
 end
 
 -- A short fingerprint of TSM's groups and which group each item is in, cheap enough to read every second: it changes
--- when the player changes either in TSM (the Suite's watcher while an RT window is open, Suite/Sync.lua). nil when
--- TSM's data isn't there.
+-- when the player changes either in TSM (the Suite's watcher while an RT window is open, Suite/Sync.lua), and not
+-- when an item is moved in a RoboTools window (EachItemInTSM). nil when TSM's data isn't there.
 ---@param profile string|nil
 ---@return string|nil
 function Sync.Fingerprint(profile)
   local paths = TSM.RawGroupPaths(profile)
-  local items = TSM.ProfileTable("groupItems", profile)
-  if not paths or type(items) ~= "table" then return nil end
+  if not paths then return nil end
   local pathHash, count, sum = {}, 0, 0
   for index, path in ipairs(paths) do pathHash[path] = index + 1 end
-  for itemString, path in pairs(items) do
+  local read = EachItemInTSM(profile, function(itemString, path)
     count = count + 1
     sum = (sum + (ItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
-  end
+  end)
+  if not read then return nil end
   return table.concat(paths, "/") .. "|" .. count .. "|" .. sum
 end
 
@@ -272,30 +295,47 @@ local function PlainOf(path)
   return Order.PlainPath(path):lower()
 end
 
+-- The path a group of today had in the snapshot `old` (its old one when TSM renamed it or a group above it; renamed =
+-- the { from, to } pairs Sync.Diff matched), or nil for a group that wasn't there before
+local function PathBefore(old, renamed, path)
+  if old.paths[path] then return path end
+  for _, rename in ipairs(renamed) do
+    local back = TSM.MovePath(path, rename.to, rename.from)
+    if back and back ~= path and old.paths[back] then return back end
+  end
+end
+
 -- The groups whose own operations came or went since the snapshot `old`, sorted: only groups that were there before
--- (under their old path when TSM renamed them; renamed = the { from, to } pairs Sync.Diff matched)
 local function OperationChanges(old, now, renamed)
   local oldOwn = type(old.own) == "table" and old.own or {}
-  local function Before(path)
-    if old.paths[path] then return path end
-    for _, rename in ipairs(renamed) do
-      local back = TSM.MovePath(path, rename.to, rename.from)
-      if back and back ~= path and old.paths[back] then return back end
-    end
-  end
   local operated = {}
   for path in pairs(now.paths) do
-    local was = Before(path)
+    local was = PathBefore(old, renamed, path)
     if was and (now.own[path] == true) ~= (oldOwn[was] == true) then operated[#operated + 1] = path end
   end
   table.sort(operated)
   return operated
 end
 
+-- The groups whose own items changed in TSM since the snapshot `old` (one came, left or was swapped: its signature
+-- differs), sorted: only groups that were there before. An item moved between two groups lists both. {} for a
+-- snapshot an older build saved without signatures.
+local function ItemChanges(old, now, renamed)
+  local changed = {}
+  if type(old.signature) ~= "table" then return changed end
+  for path in pairs(now.paths) do
+    local was = PathBefore(old, renamed, path)
+    if was and old.signature[was] ~= now.signature[path] then changed[#changed + 1] = path end
+  end
+  table.sort(changed)
+  return changed
+end
+
 -- The changes made in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }: what "added",
 -- "deleted", "renumbered" (the number changed, the name didn't), "renamed" (the same group by its number, else by its
 -- items; the groups in it come along and aren't listed), "operations" (own operations came or went: it flips Do Not
--- Sell; gained = they came). {} when the profile has no snapshot yet (the caller saves one).
+-- Sell; gained = they came), "items" (the group `from`, under its name now, has other items of its own than it had:
+-- nothing to carry, the views redraw). {} when the profile has no snapshot yet (the caller saves one).
 ---@param profile string|nil
 ---@return table[] changes
 ---@return string|nil why
@@ -359,6 +399,9 @@ function Sync.Diff(profile)
   end
   for _, path in ipairs(OperationChanges(old, now, renamed)) do
     changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "operations", from = path, gained = now.own[path] == true }
+  end
+  for _, path in ipairs(ItemChanges(old, now, renamed)) do
+    changes[#changes + 1] = { side = Sync.TSM_SOURCE, what = "items", from = path }
   end
   return changes
 end
