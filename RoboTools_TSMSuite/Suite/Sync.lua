@@ -2,8 +2,9 @@
 -- are the disk, RoboTools' windows are views of them, and TSM wins.
 --
 -- - An edit made in TSM is saved. A check point (login, the bags opening, the settings window opening, and the
---   watcher while any RoboTools window is open) reads what TSM changed since the last snapshot (Core.Sync.Diff), lets a
---   renamed group keep its attributes, saves the new snapshot and redraws the views. Nothing is asked.
+--   watcher while any RoboTools window is open) reads what TSM changed since the last snapshot (Core.Sync.Diff: its
+--   groups, and which items each one holds), lets a renamed group keep its attributes, saves the new snapshot and
+--   redraws the views. Nothing is asked.
 -- - Only RoboTools' own edits wait (a move, new group, rename, delete or Do Not Sell made in a RoboTools window). While
 --   one does, or one of RoboTools' groups needs repairing (missing, or a blank one holding items), the RT Group
 --   Picker's footer (RT Bags' bottom row with the Picker shut) shows "RT and TSM are out of sync!", a count per
@@ -120,9 +121,10 @@ S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTo
 S.lastSyncChanges = {}
 
 -- A check point: reads what changed in TSM since the last snapshot. A renamed group keeps its attributes,
--- the new snapshot is saved, the views redraw, and the footers look again (a repair may be due, or done). Nothing is
--- asked. After one of our own reloads (Sync, RT Setup's Apply or restore) TSM's groups are what we wrote: the new
--- snapshot, nothing to read.
+-- the new snapshot is saved, the views redraw (after any change: an item put in, moved or taken out of a group in TSM
+-- is one, so it shows in its new section with its new Suggest), and the footers look again (a repair may be due, or
+-- done). Nothing is asked. After one of our own reloads (Sync, RT Setup's Apply or restore) TSM's groups are what we
+-- wrote: the new snapshot, nothing to read.
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
   local profile = TSM.ProfileName()
@@ -151,7 +153,7 @@ Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 
 -- Live views: while any RoboTools window is open (RT Bags, the Group Picker, the settings window), the Suite
 -- reads TSM's fingerprint once a second (Core.Sync.Fingerprint); a change is a check point at once. RoboTools' own
--- edits don't trip it: they wait for Sync, and TSM's data only changes at that reload.
+-- edits don't trip it: they wait for Sync, and the fingerprint reads an item moved here as where TSM last had it.
 local WATCH_EVERY = 1
 local watch = { elapsed = 0 }
 

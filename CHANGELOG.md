@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Bug Fixes**
+- **RT Bags:** Adding, moving or removing an item from a group in TSM now shows in your bags within a second. Before, the item sat in its old section (and kept its old Suggest) until something else redrew the window.
 - **RT Bags:** Right-clicking an empty part of the window now cancels a spell waiting on your cursor (like Disenchant) and puts a picked-up item back, same as right-clicking the world. Keybinds on your middle and side mouse buttons work over the window's empty space too. Every RoboTools window got the same fix.
 - **RT Group Picker:** Opening your bags in combat no longer throws errors from the Groups sidebar the first time it shows.
 - **RT Group Picker:** A group's sync mark now goes gray when a change is waiting in any of its subgroups, not just the group itself, so you can find it with the group folded. The Items column counts subgroups too.
