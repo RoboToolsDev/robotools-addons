@@ -252,6 +252,20 @@ function TSM.GroupHasWaiting(path)
   return false
 end
 
+-- The groups (as shown now) a waiting change took a group out of: a group in them was deleted, or moved or renamed
+-- away. { [group path] = true }. Nothing of their own waits (TSM.GroupHasWaiting says no), but a change waits in
+-- their branch, and the group it was made on may not be there to show it (FileSystem.Tree's sync mark).
+---@return table<string, boolean>
+function TSM.WaitingLeftParents()
+  local store, left = ShownStore(), {}
+  for index, move in ipairs(store and store.groupMoves or {}) do
+    -- (the move's own path is in the names the moves before it gave; the ones after it give today's)
+    local parent = TSM.MovedGroupPath(TSM.ParentGroup(move.from), store.groupMoves, index)
+    if parent and parent ~= "" then left[parent] = true end
+  end
+  return left
+end
+
 -- The group an item is in as it's shown now: the path saved for it, under the names the waiting group moves
 -- give. (An item put in a group after a move already has the new name; one saved before the move has the old.)
 ---@param key string the item's key in TSM's items table

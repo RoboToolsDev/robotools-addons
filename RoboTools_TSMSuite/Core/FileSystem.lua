@@ -148,7 +148,8 @@ end
 
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes in TSM's order,
 -- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
--- it or any group under it waits for Sync; ownSynced = the group alone) and itemCount (its items in TSM, its
+-- it or its branch waits for Sync, a subgroup deleted or moved away included; ownSynced = the group alone) and
+-- itemCount (its items in TSM, its
 -- subgroups' included; ownItemCount = the group alone). withFiles: each group's
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
@@ -158,7 +159,7 @@ end
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
-  local tree, counts = TSM.GroupTree(), TSM.GroupItemCounts()
+  local tree, counts, left = TSM.GroupTree(), TSM.GroupItemCounts(), TSM.WaitingLeftParents()
   local files = {} -- [group path] = its file nodes
   if withFiles then
     local items = TSM.OwnedItems()
@@ -186,10 +187,11 @@ function FileSystem.Tree(withFiles)
       node.inferredDNS = isDNS and inferredOnly
       node.isDNS = isDNS
       node.ownSynced, node.ownItemCount = FileSystem.IsSynced(node.path), counts[node.path] or 0
-      node.synced, node.itemCount = node.ownSynced, node.ownItemCount
       -- (like a folder: a change waiting anywhere under a group grays its mark, and its count is its whole branch.
       -- Its subgroups are done already and are all its children here; an item's own waiting move already shows in
-      -- the group it moves into or out of)
+      -- the group it moves into or out of; a subgroup deleted or moved away is no child any more, so the group it
+      -- left is asked for)
+      node.synced, node.itemCount = node.ownSynced and not left[node.path], node.ownItemCount
       for _, group in ipairs(node.children) do
         node.synced = node.synced and group.synced
         node.itemCount = node.itemCount + group.itemCount
