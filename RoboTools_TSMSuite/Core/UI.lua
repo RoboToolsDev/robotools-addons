@@ -175,6 +175,40 @@ function UI.CloseOnEscapeAlone(frame, onEscape)
   end)
 end
 
+-- UI.PassMouseThrough(frame): for a small frame that sits on a row only for a hover tip of its own (a group row's
+-- type icon). It takes the mouse for that tip and hands every click and the hover on to the row under it. Out of
+-- combat only: the game blocks SetPropagateMouseClicks and SetPropagateMouseMotion in combat, so each row first made
+-- mid-fight threw both and its icon kept the mouse to itself until a reload. A frame made in combat leaves the mouse
+-- alone instead (the row under it gets everything, only the frame's own tip waits) and is set up when combat ends.
+-- Call it after the frame's scripts are set, so the mouse stays off behind them.
+local passThroughWaiting = {} -- the frames made in combat, waiting for it to end
+
+local function SetPassThrough(frame)
+  frame:EnableMouse(true)
+  if frame.SetPropagateMouseClicks then frame:SetPropagateMouseClicks(true) end
+  if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(true) end
+end
+
+-- (registered as the file loads, like the keyboards above: never while the core hands the event out)
+if not Core.otherCopy then
+  Core.RegisterEvent(passThroughWaiting, "PLAYER_REGEN_ENABLED", function()
+    for index = #passThroughWaiting, 1, -1 do
+      SetPassThrough(passThroughWaiting[index])
+      passThroughWaiting[index] = nil
+    end
+  end, "giving the rows made in combat their hover tips")
+end
+
+---@param frame Frame
+function UI.PassMouseThrough(frame)
+  if InCombatLockdown and InCombatLockdown() then
+    frame:EnableMouse(false)
+    passThroughWaiting[#passThroughWaiting + 1] = frame
+    return
+  end
+  SetPassThrough(frame)
+end
+
 -- A click anywhere else hides frame: while it shows, a mouse press that isn't over it hides it. Nor over
 -- `opener`, the button that opens it (that one closes it itself); opener may be a function that gives it.
 -- (The click that opened it was already down, so only the next one elsewhere counts.)

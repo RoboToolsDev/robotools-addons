@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Bug Fixes**
+- **RT Group Picker:** Opening your bags in combat no longer throws errors from the Groups sidebar the first time it shows.
+
 ## 2026-12-10 (evening)
 
 **RoboTools TSM Suite 2.1.2**
