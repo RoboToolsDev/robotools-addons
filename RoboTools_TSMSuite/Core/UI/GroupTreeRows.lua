@@ -328,9 +328,6 @@ local function AddColumns(tree, row)
   -- (the type icon sits in a frame of its own for its hover; clicks, drops and the row's hover go on to the row)
   row.kind = CreateFrame("Frame", nil, row)
   row.kind:SetHeight(ROW_HEIGHT)
-  row.kind:EnableMouse(true)
-  if row.kind.SetPropagateMouseClicks then row.kind:SetPropagateMouseClicks(true) end
-  if row.kind.SetPropagateMouseMotion then row.kind:SetPropagateMouseMotion(true) end
   row.kind:SetScript("OnReceiveDrag", function()
     local onDrop = row:GetScript("OnReceiveDrag")
     if onDrop then onDrop(row) end
@@ -339,6 +336,7 @@ local function AddColumns(tree, row)
   row.kind.icon:SetSize(KIND_ICON, KIND_ICON)
   row.kind.icon:SetPoint("CENTER")
   UI.AddGroupTypeTip(row.kind, tree.opts.module)
+  UI.PassMouseThrough(row.kind) -- (last: a row made in combat keeps the mouse off its icon until combat ends)
   PlaceColumns(row, row.count, row.sync, row.kind)
 end
 
