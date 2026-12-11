@@ -148,7 +148,8 @@ end
 
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes in TSM's order,
 -- each with what its columns show: isDNS (its own Do Not Sell or a group's above it), ownDNS, synced (nothing about
--- it waits for Sync) and itemCount (its own items in TSM, not its subgroups'). withFiles: each group's
+-- it or any group under it waits for Sync; ownSynced = the group alone) and itemCount (its items in TSM, its
+-- subgroups' included; ownItemCount = the group alone). withFiles: each group's
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
@@ -184,8 +185,16 @@ function FileSystem.Tree(withFiles)
       local isDNS, _, inferredOnly = FileSystem.IsDNSGroup(node.path)
       node.inferredDNS = isDNS and inferredOnly
       node.isDNS = isDNS
-      node.synced = FileSystem.IsSynced(node.path)
-      node.itemCount, node.kind = counts[node.path] or 0, FileSystem.KindOf and FileSystem.KindOf(node.path)
+      node.ownSynced, node.ownItemCount = FileSystem.IsSynced(node.path), counts[node.path] or 0
+      node.synced, node.itemCount = node.ownSynced, node.ownItemCount
+      -- (like a folder: a change waiting anywhere under a group grays its mark, and its count is its whole branch.
+      -- Its subgroups are done already and are all its children here; an item's own waiting move already shows in
+      -- the group it moves into or out of)
+      for _, group in ipairs(node.children) do
+        node.synced = node.synced and group.synced
+        node.itemCount = node.itemCount + group.itemCount
+      end
+      node.kind = FileSystem.KindOf and FileSystem.KindOf(node.path)
       node.groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(node.path)
       local list = files[node.path]
       if list then
@@ -198,6 +207,19 @@ function FileSystem.Tree(withFiles)
   end
   Decorate(tree)
   return tree
+end
+
+-- One group's node of that tree (its groups only, no items), or nil when there's no group at this path
+---@param path string
+---@return table|nil node
+function FileSystem.TreeNode(path)
+  local function Find(nodes)
+    for _, node in ipairs(nodes) do
+      local found = node.path == path and node or Find(node.children)
+      if found then return found end
+    end
+  end
+  return Find(FileSystem.Tree())
 end
 
 -- Whether TSM has everything the Suite shows for this group (nothing about it waits for Sync)

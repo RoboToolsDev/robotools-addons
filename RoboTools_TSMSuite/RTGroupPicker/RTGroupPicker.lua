@@ -303,6 +303,20 @@ local function DNSWords(isDNS, from, ownPath, offFrom)
   return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
 end
 
+-- A group's item count in words, for Properties: its whole branch (what the Items column shows), split into its
+-- own and its subgroups' when it has subgroups
+local function ItemCountWords(node)
+  local own, all = node.ownItemCount or 0, node.itemCount or 0
+  if #(node.children or {}) == 0 then return ("Items: %d"):format(all) end
+  return ("Items: %d (%d in this group, %d in its subgroups)"):format(all, own, all - own)
+end
+
+-- Whether TSM has a group as shown, in words, for Properties: the sync mark's answer, and whose change waits
+local function SyncedWords(node)
+  if node.ownSynced == false then return "No, a change waits for Sync" end
+  return node.synced == false and "No, a change in a subgroup waits for Sync" or "Yes"
+end
+
 -- A group's Properties, one "Name: value" line each. inBags = the bags' switch in words (the sidebar reads it).
 ---@param path string
 ---@param inBags string|nil
@@ -310,13 +324,18 @@ end
 function M.GroupProperties(path, inBags)
   local FileSystem = Core.FileSystem
   local dns, from, offFrom = FileSystem.DNSSetting(path)
+  local node = FileSystem.TreeNode(path)
+  if not node then -- (a path the tree hasn't got, like a group a waiting delete just took: its own answers)
+    local own = TSM.GroupItemCounts()[path] or 0
+    node = { ownSynced = FileSystem.IsSynced(path), ownItemCount = own, itemCount = own }
+  end
   local lines = {
     "Name: " .. FileSystem.Name(path),
     "Path: " .. M.FormatPath(path),
     "Do Not Sell: " .. DNSWords(dns, from, path, offFrom),
     "In bags: " .. (inBags or "RT Bags is off"),
-    ("Items: %d (in this group, not its subgroups)"):format(TSM.GroupItemCounts()[path] or 0),
-    "Synced with TSM: " .. (FileSystem.IsSynced(path) and "Yes" or "No, a change waits for Sync"),
+    ItemCountWords(node),
+    "Synced with TSM: " .. SyncedWords(node),
   }
   return table.concat(lines, "\n")
 end
