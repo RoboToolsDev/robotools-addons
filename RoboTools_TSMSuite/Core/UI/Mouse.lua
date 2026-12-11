@@ -50,18 +50,53 @@ end
 -- UI.AddWindowMouse(frame, module): the mouse on a window's own background, in place of a bare EnableMouse(true).
 -- Every window, side panel and the empty strips inside them call it, so they all answer the mouse the same way:
 --   * a left-click stops at the window: nothing behind it is clicked, and the window can be dragged;
---   * a right-click on its empty space puts a picked-up item back in its slot, like a right-click on the world.
---     (A spell waiting for its target, like Disenchant, stays: the game keeps SpellStopTargeting for its own code,
---     and an addon that calls it only gets "Interface action failed because of an AddOn".)
+--   * a right-click on its empty space puts a picked-up item back in its slot, like a right-click on the world;
 --   * the middle and side buttons go on through the window, so a key binding on one still fires over it (the game
---     runs a mouse-button binding only when no frame took the click). On a client without SetPassThroughButtons
---     they stop at the window, as before.
+--     runs a mouse-button binding only when no frame took the click);
+--   * while a spell waits for its target (Disenchant on the cursor), the right button goes through too, so the
+--     right-click lands on the world and the game cancels the spell, as it does there. The window can't cancel it
+--     itself: the game keeps SpellStopTargeting for its own code, and an addon that calls it only gets "Interface
+--     action failed because of an AddOn".
+-- On a client without SetPassThroughButtons every button stops at the window, as before. In combat nothing can
+-- change (see above): the right button is taken back as combat starts and a spell that waits in a fight stays.
 -- A cover that is there to block every click (the wash behind a popup, the bags' cover while a Sort runs), a menu
 -- and a control keep the bare EnableMouse(true).
-local PASS_THROUGH_BUTTONS = { "MiddleButton", "Button4", "Button5" }
+local SIDE_BUTTONS = { "MiddleButton", "Button4", "Button5" }
+local SIDE_AND_RIGHT_BUTTONS = { "MiddleButton", "Button4", "Button5", "RightButton" }
+local windowFrames = {} -- every frame set up by UI.AddWindowMouse
+local rightPasses = false -- a spell waits for its target, so the windows let the right button through
 
-local function PassSideButtons(frame)
-  if frame.SetPassThroughButtons then frame:SetPassThroughButtons(unpack(PASS_THROUGH_BUTTONS)) end
+local function PassButtons(frame)
+  if frame.SetPassThroughButtons then
+    frame:SetPassThroughButtons(unpack(rightPasses and SIDE_AND_RIGHT_BUTTONS or SIDE_BUTTONS))
+  end
+end
+
+local function SetUpWindow(frame)
+  windowFrames[#windowFrames + 1] = frame
+  PassButtons(frame)
+end
+
+-- Reads whether a spell waits for its target and, when that changed, tells every window. combatStarts = this is
+-- PLAYER_REGEN_DISABLED, the last moment a change is allowed: the right button is taken back whatever waits, so no
+-- right-click can reach the world through a window for the length of a fight.
+local function RefreshRightPass(combatStarts)
+  local passes = not combatStarts and SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
+  if passes == rightPasses then return end
+  if not combatStarts and InCombatLockdown and InCombatLockdown() then return end
+  rightPasses = passes
+  for index = 1, #windowFrames do PassButtons(windowFrames[index]) end
+end
+
+-- (the game tells of a spell that starts or stops waiting with CURRENT_SPELL_CAST_CHANGED; a window also looks for
+-- itself as the mouse comes onto its empty space, in case the game told nothing)
+if not Core.otherCopy then
+  Core.RegisterEvent(windowFrames, "CURRENT_SPELL_CAST_CHANGED", function() RefreshRightPass() end,
+    "letting a right-click through the windows while a spell waits for its target")
+  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_DISABLED", function() RefreshRightPass(true) end,
+    "taking the right-click back from the windows for combat")
+  Core.RegisterEvent(windowFrames, "PLAYER_REGEN_ENABLED", function() RefreshRightPass() end,
+    "letting a right-click through the windows after combat")
 end
 
 local function DropCursor(_, mouseButton)
@@ -73,5 +108,8 @@ end
 function UI.AddWindowMouse(frame, module)
   frame:EnableMouse(true)
   frame:HookScript("OnMouseUp", Core.Guard(module, "putting a held item back", DropCursor))
-  SetUpOutOfCombat(frame, PassSideButtons)
+  frame:HookScript("OnEnter", Core.Guard(module, "looking for a spell that waits for its target", function()
+    RefreshRightPass()
+  end))
+  SetUpOutOfCombat(frame, SetUpWindow)
 end
