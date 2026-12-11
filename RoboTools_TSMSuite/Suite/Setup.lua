@@ -298,14 +298,6 @@ UI.OnReload(function()
   if S.db then S.db.global.reopenPage = Options.ShownPageName() end
 end)
 
--- Whether the first-run setup is behind the player (welcomed, and finished or ended): a module's own login
--- question waits until then, so it never lands on top of the welcome or the setup
----@return boolean
-function S.IsSetupOver()
-  local saved = S.db and S.db.global
-  return saved ~= nil and saved.welcomed == true and saved.setupDone ~= false
-end
-
 -- The settings window is open, whichever way it got there (/rts opt, the minimap button, the welcome's Set up): the
 -- welcome has done its job (it's only the door in), so it's answered and never comes back at login or after a reload
 function S.WelcomeAnswered()

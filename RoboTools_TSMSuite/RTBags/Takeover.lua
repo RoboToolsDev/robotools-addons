@@ -8,6 +8,10 @@ local RefreshButton, BUTTON_AREAS = M.windowParts.RefreshButton, M.windowParts.b
 local Money = M.Money
 local SlotKey, ButtonKey = M.SlotKey, M.ButtonKey
 
+-- The login line while another bag addon has the bags (%s = its name); /rts bags opens the page with its Turn off
+-- button
+local OTHER_ADDON_LINE = "%s is on, so RT Bags stays out of the way. Type /rts bags to turn it off."
+
 -- ============================================================================
 -- The two windows
 -- ============================================================================
@@ -36,7 +40,6 @@ M.buttons, M.headers, M.unitBoxes = M.bags.buttons, M.bags.headers, M.bags.unitB
 -- The bags window, by name (the rest of the module, the options page and the tests use these)
 function M.Open() M.bags:Open() end
 function M.Close() M.bags:Close() end
-function M.Toggle() M.bags:Toggle() end
 function M.IsOpen() return M.bags:IsOpen() end
 function M.Refresh(sort, fit) M.bags:Refresh(sort, fit) end
 function M.SetSearch(text) if M.bags.win then M.bags:SetSearch(text) end end
@@ -276,10 +279,14 @@ end
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: ask to turn it off (Options.lua), or say so
-    -- once, so B doing nothing makes sense
-    if not M.AskAboutOtherBagAddon(M.otherAddon) then
-      M:Print(M.OtherBagAddonNote() .. " Its settings page has a button for that: /rts opt.")
+  if M.otherAddon then -- another bag addon owns the bags and the bank: one chat line says so (never a popup), so B
+    -- opening the other one makes sense, until the player picks: turns it off on the page, or unticks RT Bags. One
+    -- they chose to keep in the setup gets no line.
+    local other = M.otherAddon
+    if not M.CanTurnOff(other) then
+      M:Print(M.OtherBagAddonNote()) -- (ElvUI's bags: its own setting is the switch)
+    elseif M.ShouldAskToTurnOff(other) then
+      M:Print(OTHER_ADDON_LINE:format(other))
     end
     return
   end

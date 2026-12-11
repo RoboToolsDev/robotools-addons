@@ -4,7 +4,7 @@
 -- Was the standalone TSM Group Mail Fix addon (1.x - 2.2.0).
 --
 -- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Mail.lua (bag scan + sending),
--- Panel.lua (mailbox side panel), Options.lua (options page, /rts mail, the setup's step).
+-- Panel.lua (mailbox side panel), Options.lua (options page, /rts status, the setup's step).
 
 local _, ns = ...
 local Core = ns.Core

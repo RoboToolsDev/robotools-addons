@@ -251,6 +251,10 @@ end
 -- Why a module isn't running this session, or nil if it is
 local function OffMessage(M)
   if M.enabled then return end
+  local host = HostOf(M)
+  if host and not host.enabled then -- (its own box doesn't matter while the module it's a part of is off)
+    return ("%s is off while %s is off. Turn %s on first: /rts opt."):format(M.title, host.title, host.title)
+  end
   return ("%s is turned off. /rts opt to turn it on."):format(M.title)
 end
 S.OffMessage = OffMessage
@@ -259,10 +263,35 @@ S.OffMessage = OffMessage
 local function PrintHelpLine(name, help) print(("  %s/rts %s|r - %s"):format(Options.Code("key"), name, help)) end
 S.PrintHelpLine = PrintHelpLine -- (Suite/Debug.lua lists the debug tools with it)
 
+-- /rts <module>: every module with a settings page of its own (a CreateOptions) answers to its name on screen
+-- without "RT " and spaces ("RT Mat Link" -> "matlink"), so a module added later gets its word with no code of its
+-- own. A command of the same name wins.
+local function ModuleWord(M) return (M.title:gsub("^RT ", ""):gsub("%s", ""):lower()) end
+local function PageModules() -- (in load order; never the Suite itself, nor a module hidden from this build)
+  local found = {}
+  for _, M in ipairs(Core.moduleOrder) do
+    if M ~= S and M.CreateOptions and not Core.IsHidden(M) then found[#found + 1] = M end
+  end
+  return found
+end
+local function ModuleByWord(word)
+  for _, M in ipairs(PageModules()) do
+    if ModuleWord(M) == word then return M end
+  end
+end
+-- Every module word, in load order ({ "mail", "matlink", ... }): the help line and the tests read it
+---@return string[]
+function S.ModuleWords()
+  local words = {}
+  for _, M in ipairs(PageModules()) do words[#words + 1] = ModuleWord(M) end
+  return words
+end
+
 -- The modules' commands in the order they load, then the Suite's own (errors, setup) at the bottom
 local function PrintHelp()
   S:Print(("v%s. Commands:"):format(Core.Version()))
   PrintHelpLine("opt", "open the options")
+  PrintHelpLine("<module>", "open that module's settings: " .. table.concat(S.ModuleWords(), ", "))
   for _, ownCommands in ipairs({ false, true }) do
     for _, name in ipairs(S.commandOrder) do
       if (S.commands[name].module == S) == ownCommands then PrintHelpLine(name, S.commands[name].help) end
@@ -289,7 +318,8 @@ S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section and the Debug pa
 S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
--- "/rts <name> <rest>" runs that command with `rest` (/robotools is the long name for /rts, and works the same)
+-- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word
+-- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
   name = (name or ""):lower()
@@ -299,7 +329,16 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   end
   local command = S.commands[name]
   if not command then
-    PrintHelp()
+    local M = ModuleByWord(name)
+    local page = M and (M.enabled and M.optionsPage or M.offPage) -- (a turned-off module's page is its off page,
+    -- which says why and has its Enable box)
+    if not M then
+      PrintHelp()
+    elseif page then
+      Core.SafeCall(M, "opening its settings", function() page:Open() end)
+    else
+      S:Print(OffMessage(M) or ("%s has no settings page yet."):format(M.title))
+    end
     return
   end
   local offMessage = OffMessage(command.module)
