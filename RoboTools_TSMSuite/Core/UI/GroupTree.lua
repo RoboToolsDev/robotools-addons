@@ -41,8 +41,8 @@ local SIZE = Theme.SIZE
 --   emptyMenu = fn() -> entries: a right-click on the list's empty room opens these (New group, ...),
 --   fill = true: the list always takes all the room it's given (so that empty room is the list's own),
 --   columns = true: a heading line over the list, and on each row (from its node) the Group Type icon (groupType;
---     its hover says Do Not Sell when isDNS), Items (itemCount, a group's own) and the sync mark (green while
---     synced, gray while a change waits),
+--     its hover says Do Not Sell when isDNS), Items (itemCount, its subgroups' included) and the sync mark (green
+--     while synced, gray while a change waits in it or in a group under it),
 --   onPickFile = fn(node) a click on a file's row, fileMenu = fn(node) -> entries its right-click menu,
 --   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on),
 --   viewRows = true: the views a module offers (UI.SetViewRows) sit among the top-level groups

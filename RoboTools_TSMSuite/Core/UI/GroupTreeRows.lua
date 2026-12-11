@@ -314,6 +314,11 @@ local function RowFields(tree, row)
     { "Open", tostring(not tree.collapsed[node.path]) },
     { "Marked as current", tostring(row.check:IsShown() and true or false) },
   }
+  -- (a tree with columns: what the Items column and the sync mark add up, the group alone and its whole branch)
+  if node.itemCount then
+    fields[#fields + 1] = { "Items", ("%d (%d its own)"):format(node.itemCount, node.ownItemCount or 0) }
+    fields[#fields + 1] = { "Synced", ("%s (its own: %s)"):format(tostring(node.synced), tostring(node.ownSynced)) }
+  end
   local own = tree.opts.rowFields and not node.isTopLevel and tree.opts.rowFields(node.path)
   if type(own) == "table" then
     for _, field in ipairs(own) do fields[#fields + 1] = field end
@@ -405,9 +410,10 @@ end
 -- Drawing a row
 -- ============================================================================
 
--- A row's columns (opts.columns): the Group Type icon, Items (a group's own) and the sync mark; none on the "Top
--- level" row. An item's row shows only a kept kind's icon or the X (a ? on every item would only be noise). A
--- view row (a box whose group TSM hasn't got) shows only its sync mark, gray: out of sync until a resync makes it
+-- A row's columns (opts.columns): the Group Type icon, Items and the sync mark (both for the group's whole
+-- branch); none on the "Top level" row. An item's row shows only a kept kind's icon or the X (a ? on every item
+-- would only be noise). A view row (a box whose group TSM hasn't got) shows only its sync mark, gray: out of sync
+-- until a resync makes it
 local function PaintColumns(row, node)
   local shown = not (node.isTopLevel or node.isView)
   row.count:SetShown(shown and not node.isFile)
@@ -484,8 +490,8 @@ local function CreateHeading(tree, height)
   header.kind:SetText("Group Type")
   PlaceColumns(header, header.count, header.sync, header.kind)
   UI.AddTip(header, "Your groups", "Group Type: what the group is for. Point at its icon for the name, and " ..
-    "whether it's Do Not Sell. Items: the items in the group itself (not its subgroups). The circle arrow is " ..
-    "green while TSM has the group as shown, gray while a change waits for Sync.", module)
+    "whether it's Do Not Sell. Items: the items in the group and its subgroups. The circle arrow is " ..
+    "green while TSM has the group and its subgroups as shown, gray while a change in it waits for Sync.", module)
   return header
 end
 

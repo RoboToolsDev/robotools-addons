@@ -4,6 +4,7 @@
 
 **Bug Fixes**
 - **RT Group Picker:** Opening your bags in combat no longer throws errors from the Groups sidebar the first time it shows.
+- **RT Group Picker:** A group's sync mark now goes gray when a change is waiting in any of its subgroups, not just the group itself, so you can find it with the group folded. The Items column counts subgroups too.
 
 ## 2026-12-10 (evening)
 
