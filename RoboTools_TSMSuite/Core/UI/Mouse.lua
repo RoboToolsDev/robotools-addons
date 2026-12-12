@@ -79,6 +79,13 @@ end
 
 local RefreshRightPass
 
+-- UI.SpellWaits(): true while a spell waits for its target (Disenchant on the cursor). The one read of it: the
+-- windows' right button (below) and a right-click that would open a menu of ours (the group list's own) ask here.
+---@return boolean
+function UI.SpellWaits()
+  return SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
+end
+
 -- While the right button passes through, the waiting spell is looked for again every WATCH_SECONDS, so the button
 -- is taken back that soon after the spell is cast or cancelled, whatever the game tells or doesn't: a right-click
 -- that goes through a window with nothing waiting would act on what is behind it. (UI.spellWatch: shown = looking.)
@@ -99,7 +106,7 @@ end
 -- right-click can reach the world through a window for the length of a fight.
 ---@param combatStarts boolean|nil
 function RefreshRightPass(combatStarts)
-  local passes = not combatStarts and SpellIsTargeting ~= nil and SpellIsTargeting() and true or false
+  local passes = not combatStarts and UI.SpellWaits()
   if passes == rightPasses then return end
   if not combatStarts and InCombatLockdown and InCombatLockdown() then return end
   rightPasses = passes

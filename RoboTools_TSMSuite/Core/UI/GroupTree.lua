@@ -38,7 +38,8 @@ local SIZE = Theme.SIZE
 --   rowMenu = fn(path) -> { { label, onPick }, ... }: the module's own entries on a group's right-click menu. An
 --     entry { eye = true } is where the eye's Hide / Show in bags goes (else it goes last); Open in TSM Groups
 --     follows unless tsmEntry = false,
---   emptyMenu = fn() -> entries: a right-click on the list's empty room opens these (New group, ...),
+--   emptyMenu = fn() -> entries: a right-click on the list's empty room opens these (New group, ...), except
+--     while a spell waits for its target (UI.SpellWaits),
 --   fill = true: the list always takes all the room it's given (so that empty room is the list's own),
 --   columns = true: a heading line over the list, and on each row (from its node) the Group Type icon (groupType;
 --     its hover says Do Not Sell when isDNS), Items (itemCount, its subgroups' included) and the sync mark (green
@@ -290,10 +291,12 @@ function UI.GroupTree(parent, opts)
   tree.scroll:SetWidth(tree.listWidth)
   -- (a list as tall as its rows never scrolls: the wheel scrolls what it sits in, like a settings page)
   if opts.fitRows then tree.scroll:EnableMouseWheel(false) end
-  -- (a right-click on the list where there's no row: the list's own menu, opts.emptyMenu)
+  -- (a right-click on the list where there's no row: the list's own menu, opts.emptyMenu. Not while a spell waits
+  -- for its target: that right-click is meant for the spell. Out of combat it goes through to the world and never
+  -- lands here; in combat it can't, and the menu would open with Disenchant still on the cursor)
   if opts.emptyMenu then
     tree.scroll:SetScript("OnMouseUp", Core.Guard(module, "opening the group list's menu", function(self, mouseButton)
-      if mouseButton == "RightButton" then tree.OpenEmptyMenu(self) end
+      if mouseButton == "RightButton" and not UI.SpellWaits() then tree.OpenEmptyMenu(self) end
     end))
     UI.AddWindowMouse(tree.scroll, module) -- (after the script above: it hooks the same one)
   end
