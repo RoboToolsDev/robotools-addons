@@ -116,7 +116,7 @@ local function AddPane(win)
     local text = win.run and win.run.text or M.Sources()[selected] or ""
     UI.OpenCopyWindow(selected, text)
   end))
-  UI.AddTip(win.copyTSM, "Copy as TSM", "The source as TSM's own one-line text, to paste into TSM.", M)
+  UI.AddTip(win.copyTSM, { text = "The source as TSM's own one-line text, to paste into TSM.", module = M })
   win.copyOwn = SmallButton(pane, "Copy to my own", 120)
   win.copyOwn:SetPoint("RIGHT", win.copyTSM, "LEFT", -6, 0)
   win.copyOwn:SetScript("OnClick", Core.Guard(M, "copying a source to your own", function()
@@ -127,8 +127,8 @@ local function AddPane(win)
     end
     M.Select(name)
   end))
-  UI.AddTip(win.copyOwn, "Copy to my own", "Makes a source of yours with the same logic. Defaults never change: " ..
-    "change your copy instead.", M)
+  UI.AddTip(win.copyOwn, { text = "Makes a source of yours with the same logic. Defaults never change: " ..
+    "change your copy instead.", module = M })
   win.runButton = SmallButton(pane, "Run", 64)
   win.runButton:SetPoint("RIGHT", win.copyOwn, "LEFT", -6, 0)
   win.runButton:SetScript("OnClick", Core.Guard(M, "running a cell", function() M.RunCell() end))
@@ -139,8 +139,8 @@ local function AddPane(win)
     win.cellFor = nil
     M.Refresh()
   end))
-  UI.AddTip(win.revert, "Revert", "Puts the cell back to what TSM has (a new source goes back to empty, a copy " ..
-    "to what it was copied from).", M)
+  UI.AddTip(win.revert, { text = "Puts the cell back to what TSM has (a new source goes back to empty, a copy " ..
+    "to what it was copied from).", module = M })
 end
 
 -- The cell: a multi-line Python box. The box itself is what scrolls (a multi-line box only draws and grows
@@ -222,18 +222,18 @@ local function AddBottomRow(win)
   win.save = SmallButton(pane, "Save & Reload", 110)
   win.save:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
   win.save:SetScript("OnClick", Core.Guard(M, "saving a source", function() M.AskSave() end))
-  UI.AddTip(win.save, "Save & Reload", "Writes this source (and any variable it adds or changes) into TSM, then " ..
-    "reloads. It asks first, and Undo last save puts it back.", M)
+  UI.AddTip(win.save, { text = "Writes this source (and any variable it adds or changes) into TSM, then " ..
+    "reloads. It asks first, and Undo last save puts it back.", module = M })
   win.delete = SmallButton(pane, "Delete", 70)
   win.delete:SetPoint("LEFT", win.save, "RIGHT", 6, 0)
   win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete() end))
-  UI.AddTip(win.delete, "Delete", "Takes this source out of TSM (a new one that was never saved is just dropped). " ..
-    "Not for a default, or a source others read.", M)
+  UI.AddTip(win.delete, { text = "Takes this source out of TSM (a new one that was never saved is just dropped). " ..
+    "Not for a default, or a source others read.", module = M })
   win.undo = SmallButton(pane, "Undo last save", 120)
   win.undo:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
   win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last save", function() M.AskUndo() end))
-  UI.AddTip(win.undo, "Undo last save", "Puts back what the last Save or Delete changed in TSM, then reloads. " ..
-    "Again goes one further back.", M)
+  UI.AddTip(win.undo, { text = "Puts back what the last Save or Delete changed in TSM, then reloads. " ..
+    "Again goes one further back.", module = M })
 end
 
 -- Run's output, then each line's value (between the test item and the bottom row)

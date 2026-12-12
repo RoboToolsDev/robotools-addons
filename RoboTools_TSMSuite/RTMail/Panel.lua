@@ -152,20 +152,19 @@ local function OnAction(button)
   M.RefreshFromLastScan()
 end
 
--- Item tooltip at the cursor; Do Not Send rows add why it's held back
-local function RowTooltip(row)
-  Tooltip.Show(row, function(tooltip)
-    tooltip:SetHyperlink(row.data.link)
-    local line, section = row.data, row.section
-    if section.list == "held" then
-      tooltip:AddLine(" ")
-      Tooltip.AddWrapped(tooltip, "Not mailed. " .. ReasonText(line), "accent")
-    elseif section.key == "additional" then
-      tooltip:AddLine(" ")
-      Tooltip.AddWrapped(tooltip, "Moved in with + from " .. (SECTION_NAMES[line.why] or "Do Not Send") .. ".",
-        "accent")
-    end
-  end, { module = M, context = "showing an item's tooltip" })
+-- A row's item tip (beside the row, like a bag slot's): the item's own lines; Do Not Send rows add why it's held back
+local function RowItemLines(tooltip, row)
+  local line, section = row.data, row.section
+  if not (line and section) then return end
+  tooltip:SetHyperlink(line.link)
+  if section.list == "held" then
+    tooltip:AddLine(" ")
+    Tooltip.AddWrapped(tooltip, "Not mailed. " .. ReasonText(line), "accent")
+  elseif section.key == "additional" then
+    tooltip:AddLine(" ")
+    Tooltip.AddWrapped(tooltip, "Moved in with + from " .. (SECTION_NAMES[line.why] or "Do Not Send") .. ".",
+      "accent")
+  end
 end
 
 -- Send button tooltip: what this click mails (toSend = every stack waiting in the tab), plus how many of
@@ -206,7 +205,7 @@ local function CreateRow(rowType, child)
     }
   end)
   row.action:SetScript("OnClick", Core.Guard(M, "moving an item with + or -", OnAction))
-  row.onEnter, row.onLeave = RowTooltip, Tooltip.Hide
+  UI.AddTip(row, { kind = "item", lines = RowItemLines, module = M, context = "showing an item's tooltip" })
   return row
 end
 
@@ -383,6 +382,7 @@ local function CreateWindow()
   altText:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0)
   altText:SetJustifyH("LEFT")
   altText:SetWordWrap(false)
+  UI.AddTip(altText, { kind = "reveal", module = M, context = "showing who the mail goes to in full" })
 
   sendButton = UI.Button(body, PANEL_WIDTH - 2 * SIZE.pad)
   sendButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", SIZE.pad, SIZE.pad) -- (at the bottom, under both boxes)
@@ -398,16 +398,13 @@ local function CreateWindow()
     end
     M.SendBatch(kind)
   end))
-  sendButton:HookScript("OnEnter", function(self)
-    Tooltip.Show(self, function(tooltip)
-      local kind = M.OpenKind()
-      local view = M.View()
-      local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
-      tooltip:AddLine("Send " .. kind.label .. " to " .. recipient, Theme.Color("accent"))
-      AddSendPreview(tooltip, view.send[kind.key].all, M.HeldCount(view, kind))
-    end, { module = M, context = "previewing the next mail" })
-  end)
-  sendButton:HookScript("OnLeave", Tooltip.Hide)
+  UI.AddTip(sendButton, { kind = "preview", module = M, context = "previewing the next mail", lines = function(tooltip)
+    local kind = M.OpenKind()
+    local view = M.View()
+    local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
+    tooltip:AddLine("Send " .. kind.label .. " to " .. recipient, Theme.Color("accent"))
+    AddSendPreview(tooltip, view.send[kind.key].all, M.HeldCount(view, kind))
+  end })
 
   -- The two boxes, each folding on its header, sharing the room above the Send button
   sendBox, sendHeader, sendList = CreateBox("Items to Send", "send")

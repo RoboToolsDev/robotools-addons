@@ -94,7 +94,7 @@ local function AddOtherAddonNote(page)
     local other = M.otherAddon or M.OtherBagAddon()
     if M.CanTurnOff(other) then Core.UI.ShowConfirm(TURN_OFF_POPUP, other, nil, other) end
   end))
-  Options.AddTip(turnOff, "Turn it off", "Turns it off for every character on this account, then reloads so " ..
+  Options.AddTip(turnOff, nil,"Turns it off for every character on this account, then reloads so " ..
     "RT Bags takes over. You can turn it back on in the AddOns list.", M)
   page.turnOff = turnOff
   page:Loader(function()

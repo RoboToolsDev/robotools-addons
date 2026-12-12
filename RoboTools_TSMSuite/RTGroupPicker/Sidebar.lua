@@ -414,8 +414,10 @@ local function CreateTree(body)
   panel.noteHit:SetAllPoints(panel.note)
   panel.noteHit:RegisterForClicks("RightButtonUp")
   panel.noteHit:SetScript("OnClick", Core.Guard(M, "letting go of the picked item", function() ClearPanelItem() end))
-  UI.AddTip(panel.noteHit, "Picked item", "Right-click to put it down. It stays in its group: to take it out, " ..
-    "right-click its row and pick Take out of group.", M)
+  -- (it lies over the item's line, which is often cut: the tip's first line is that line in full, the item and its
+  -- group, as a control tip over cut text carries it)
+  UI.AddTip(panel.noteHit, { title = function() return panel.note:GetText() end, text = "Right-click to put it " ..
+    "down. It stays in its group: to take it out, right-click its row and pick Take out of group.", module = M })
   panel.noteHit:Hide()
 end
 

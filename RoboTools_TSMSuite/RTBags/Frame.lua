@@ -231,20 +231,21 @@ end
 -- Buying more bank space. Blizzard's own secure purchase script (this template) does the confirm and the buy.
 local PURCHASE_TEMPLATE = "BankPanelPurchaseButtonScriptTemplate"
 
--- A buy button's tooltip: what it buys, what it costs (red when you can't afford it), and a note
-local function ShowBuyTooltip(owner, title, note)
-  Core.Tooltip.Show(owner, function(tooltip)
-    tooltip:AddLine(title, Theme.Color("accent"))
-    local cost = M.BankTabCost()
-    if cost then
-      if (GetMoney and GetMoney() or 0) >= cost then
-        tooltip:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
-      else
-        tooltip:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
-      end
-    end
-    Core.Tooltip.AddWrapped(tooltip, note, "textDim")
-  end, { module = M, context = "showing what more bank space costs" })
+-- A buy button's cost line (red when you can't afford it)
+local function AddCostLine(tooltip)
+  local cost = M.BankTabCost()
+  if not cost then return end
+  if (GetMoney and GetMoney() or 0) >= cost then
+    tooltip:AddLine("Cost: " .. MoneyText(cost), Theme.RGB("text"))
+  else
+    tooltip:AddLine("Cost: " .. MoneyText(cost) .. " (not enough gold)", Theme.RGB("negative"))
+  end
+end
+
+-- A buy button's tip: what it buys, what it costs, and a note
+local function AddBuyTip(button, title, note)
+  UI.AddTip(button, { title = title, lines = AddCostLine, hint = note, module = M,
+    context = "showing what more bank space costs" })
 end
 
 -- Where bank tabs are real tabs: a Buy tab button on the top row
@@ -256,11 +257,7 @@ function View:CreateBuyButton()
   if not ok or not buyButton then return end
   buyButton:SetAttribute("overrideBankType", bankType) -- (tells Blizzard's script which bank to buy for)
   buyButton:SetText("Buy tab")
-  buyButton:HookScript("OnEnter", function(hovered)
-    ShowBuyTooltip(hovered, "Buy a bank tab", "Asks first. More bank slots, right away.")
-  end)
-  buyButton:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
-  buyButton:HookScript("OnClick", function() Core.Tooltip.Hide() end)
+  AddBuyTip(buyButton, "Buy a bank tab", "Asks first. More bank slots, right away.")
   self.win.buy = buyButton
   buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -4, 0)
 end
@@ -284,15 +281,9 @@ function View:CreateBuySlot()
   -- (a full-size +, though the square is small)
   if buySlot.plus.SetTextScale then buySlot.plus:SetTextScale(1 / SMALL_SCALE) end
   buySlot.plus:SetText("+")
-  buySlot:HookScript("OnEnter", function(hovered)
-    hovered.plus:SetTextColor(Theme.Color("text"))
-    ShowBuyTooltip(hovered, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
-  end)
-  buySlot:HookScript("OnLeave", function(hovered)
-    Theme.Text(hovered.plus, "action")
-    Core.Tooltip.Hide()
-  end)
-  buySlot:HookScript("OnClick", function() Core.Tooltip.Hide() end)
+  buySlot:HookScript("OnEnter", function(hovered) hovered.plus:SetTextColor(Theme.Color("text")) end)
+  buySlot:HookScript("OnLeave", function(hovered) Theme.Text(hovered.plus, "action") end)
+  AddBuyTip(buySlot, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
   buySlot:Hide()
   self.win.buySlot = buySlot
 end
@@ -347,8 +338,8 @@ function View:CreateGroupsButton()
     PlaceGroupsArrow(clicked)
     view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
   end))
-  UI.AddTip(button, "Groups", "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
-    "to put it there, and click a group's eye to show it as a section here.", M)
+  UI.AddTip(button, { text = "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
+    "to put it there, and click a group's eye to show it as a section here.", module = M })
 end
 
 function View:CreateTopRow()
@@ -368,7 +359,7 @@ function View:CreateTopRow()
   win.sort:SetText("Sort")
   win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
-  UI.AddTip(win.sort, "Sort", function()
+  UI.AddTip(win.sort, { module = M, context = "explaining Sort", text = function()
     local whichBags = view.spec.bank and "bank" or "bags"
     if M.TidyOn() then
       return ("Tidies your real %s: stacks of the same item combine, the reagent bag and other special bags " ..
@@ -377,7 +368,7 @@ function View:CreateTopRow()
     end
     return ("Orders each section and Full Inventory by item type. Items don't move in your real %s.")
       :format(whichBags)
-  end, M, "explaining Sort")
+  end })
   if self.spec.bank then self:CreateBuyButton() end
 
   -- Search (the core's TSM-style search box); Esc clears it
@@ -466,11 +457,8 @@ function View:CreateBottomRow()
   local goldArea = CreateFrame("Frame", nil, foot)
   goldArea:SetPoint("TOPRIGHT", foot, "TOPRIGHT", 0, 0)
   goldArea:SetPoint("BOTTOMLEFT", win.money, "LEFT", 0, -ROW_HEIGHT / 2)
-  goldArea:SetScript("OnEnter", function(hovered)
-    Core.Tooltip.Show(hovered, GoldTooltip, { module = M, context = "showing your gold" })
-  end)
-  goldArea:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
   UI.AddWindowMouse(goldArea, M) -- (part of the window's empty bottom row, with a hover tip of its own)
+  UI.AddTip(goldArea, { kind = "preview", lines = GoldTooltip, module = M, context = "showing your gold" })
   win.goldTile = goldArea
 end
 
