@@ -36,9 +36,9 @@ local stuckSince -- when the stuck look started (nil = not stuck right now)
 -- it was closed
 local stuckSaid
 -- What chat says about it (never a popup: nothing of ours pops up on its own): while Blizzard's inbox is up, and
--- once it's closed, since from then on that mailbox opens nothing and the reload has to be obvious
-local STUCK_LINE = "TSM's mail window might be stuck (a TSM bug), so Blizzard's inbox opened instead. Type /reload " ..
-  "to bring TSM's mail back. (It happens when one Esc closes the game's Options and TSM's mail together.)"
+-- once it's closed, since from then on that mailbox opens nothing and the reload has to be obvious. The first
+-- line names no window: in the game the stuck mailbox has also been seen to open none at all.
+local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
 local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
 
 -- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
