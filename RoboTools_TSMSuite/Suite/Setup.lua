@@ -97,6 +97,111 @@ function S.ApplySetupReloadParts()
   return needed or S.NeedsReload()
 end
 
+-- ============================================================================
+-- The setup panel: a draft of every pick, and one Set up click that does what changed, the reload last
+-- ============================================================================
+
+-- Whether a setup is still to do: a new install that hasn't set up yet (the login line points at /rts setup)
+---@return boolean
+function S.SetupPending()
+  return S.db ~= nil and S.db.global.setupDone == false
+end
+
+-- A new draft: every optional module as it is set now, and each row's value as it is now (S.AddSetupRow's fill).
+-- Nothing is saved until Set up.
+---@return table draft { modules = { [module name] = on }, rows = { [row key] = value } }
+function S.FillSetupDraft()
+  local draft = { modules = {}, rows = {} }
+  for _, M in ipairs(S.ModuleList()) do draft.modules[M.name] = IsOn(M) end
+  for _, row in ipairs(S.setupRows) do
+    draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+  end
+  return draft
+end
+
+-- Whether a module is on in the draft: off while its host is; the Suite and always-on modules always
+function S.DraftIsOn(draft, M)
+  if M == S or not IsOptional(M) then return true end
+  local host = HostOf(M)
+  if host and not S.DraftIsOn(draft, host) then return false end
+  return draft.modules[M.name] ~= false
+end
+
+-- A module ticked or unticked in the draft, its parts with it (like S.SetOn: each part can be unticked after)
+function S.SetDraftModule(draft, M, on)
+  draft.modules[M.name] = on and true or false
+  for _, part in ipairs(PartsOf(M)) do draft.modules[part.name] = on and true or false end
+end
+
+-- What Set up would do with this draft, worked out without writing anything: the modules to switch (hosts before
+-- their parts), the rows with something to do, whether a reload is needed (a module switched, or a row says so)
+---@return table plan { modules = { module, ... }, rows = { row, ... }, reload = boolean, empty = boolean }
+function S.SetupPlan(draft)
+  local plan = { modules = {}, rows = {}, reload = false }
+  for _, M in ipairs(S.ModuleList()) do
+    if S.DraftIsOn(draft, M) ~= IsOn(M) then plan.modules[#plan.modules + 1] = M end
+  end
+  if #plan.modules > 0 then plan.reload = true end
+  for _, row in ipairs(S.setupRows) do
+    if S.DraftIsOn(draft, row.module) then
+      local todo = Core.SafeCall(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
+      if type(todo) == "table" then
+        plan.rows[#plan.rows + 1] = row
+        if todo.reload then plan.reload = true end
+      end
+    end
+  end
+  plan.empty = #plan.modules == 0 and #plan.rows == 0
+  return plan
+end
+
+-- The click's work, in order: modules on or off (hosts first), then each row; each step on its own, so one that
+-- fails leaves the others done. Returns what the rows said.
+local function DoSetup(draft, plan)
+  local enabled, lines = S.db.global.enabled, {}
+  for _, M in ipairs(plan.modules) do
+    if S.DraftIsOn(draft, M) then enabled[M.name] = nil else enabled[M.name] = false end
+  end
+  for _, row in ipairs(plan.rows) do
+    local line = Core.SafeCall(row.module, "doing the setup", row.apply, draft.rows[row.key])
+    if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
+  end
+  S.db.global.setupDone = true
+  return lines
+end
+
+-- Set up: writes only what changed and reloads only when that needs it, the reload asked for first (UI.Reload: the
+-- click's work runs after it, so a footer redrawn on the way can't block it). A first setup lands in the game with
+-- the settings shut; a rerun opens them again on the page they were on. Returns "reloading", "saved" (no reload
+-- needed, and the rows' lines are said now), "nothing" (nothing changed: nothing written, the setup is done) or
+-- "combat" (not in a fight: a reload and an add-on switch from a click in combat are unproven).
+---@param draft table from S.FillSetupDraft
+---@return string
+function S.RunSetup(draft)
+  if InCombatLockdown() then return "combat" end
+  local first = S.SetupPending()
+  local plan = S.SetupPlan(draft)
+  if plan.empty then
+    S.db.global.setupDone = true
+    return "nothing"
+  end
+  if not plan.reload then
+    for _, line in ipairs(DoSetup(draft, plan)) do S:Print(line) end
+    return "saved"
+  end
+  S.firstSetupReload = first -- (the reload's listener below then saves no page to open again)
+  UI.Reload(nil, function()
+    S.db.global.setupRan = { first = first, lines = DoSetup(draft, plan) }
+  end)
+  S.firstSetupReload = nil
+  return "reloading"
+end
+
+-- Not now: the setup is no longer pending, and nothing changes
+function S.SkipSetup()
+  S.db.global.setupDone = true
+end
+
 -- Step 1: which parts of the Suite to turn on. One checkbox per optional module, all on to start (a module's parts
 -- right under it: RT Group Picker under RT Bags, off with it); Next goes on to the Preferred TSM Settings, then each
 -- module's own step (a module turned off here has none). A change takes effect at the setup's one reload (the
@@ -293,9 +398,10 @@ function S.ReopenPage()
   if page then page:Open() end
 end
 
--- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours)
+-- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours), except a
+-- new player's first Set up, which lands in the game with the settings shut
 UI.OnReload(function()
-  if S.db then S.db.global.reopenPage = Options.ShownPageName() end
+  if S.db and not S.firstSetupReload then S.db.global.reopenPage = Options.ShownPageName() end
 end)
 
 -- The settings window is open, whichever way it got there (/rts opt, the minimap button, the welcome's Set up): the

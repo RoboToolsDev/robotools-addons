@@ -56,6 +56,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
 --     after the next login (once; the setup's own reopen wins)
+--   global.setupRan = { first = true for a new player's first setup, lines = { what the rows said } }: the setup
+--     panel's Set up reloaded; read once after that reload. A new key with no default: no schema bump.
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the old hand-set DNS list. Left in the file and read by nothing since a
 --     name stopped meaning Do Not Sell (no schema bump; never reuse the key).
@@ -252,6 +254,22 @@ end
 S.setupResets = {}
 function S.AddSetupReset(M, text, fn)
   S.setupResets[#S.setupResets + 1] = { module = M, text = text, fn = fn }
+end
+
+-- The setup panel's rows: what /rts setup's one Set up click does besides turning modules on or off (Suite/Setup.lua
+-- holds the draft and the click). Modules add theirs at load time; the Suite only runs what it was given:
+--   S.AddSetupRow(M, { key (one per row), order (lowest first),
+--     fill = fn() -> the row's value in a new draft: what is in place now, so a rerun clears nothing,
+--     plan = fn(value) -> nil when Set up has nothing to do for that value, else { reload = true when it needs the
+--       reload }. Only reads: it is asked before the reload is, so it never writes,
+--     apply = fn(value) -> nil, or a line to say (inside the click, after the reload is asked for when there is one;
+--       a row that can fail checks in plan first, since a line said here is said after the reload) })
+-- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
+S.setupRows = {}
+function S.AddSetupRow(M, row)
+  row.module = M
+  S.setupRows[#S.setupRows + 1] = row
+  table.sort(S.setupRows, function(a, b) return a.order < b.order end)
 end
 
 -- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
