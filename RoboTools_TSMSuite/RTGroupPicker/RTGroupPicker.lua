@@ -292,11 +292,13 @@ function M.FileTree(keepItem)
   return Waiting(Core.FileSystem.Tree(true))
 end
 
--- Do Not Sell in words, for Properties: whose setting it is (Blizzard's default, its own, or a group's above it)
+-- Do Not Sell in words, for Properties: where the answer comes from (Blizzard's default, the group itself, or a
+-- group above it). offFrom = the group whose waiting Remove Do Not Sell answered (FileSystem.IsDNSGroup's third).
 local function DNSWords(isDNS, from, ownPath, offFrom)
   if offFrom then
-    return offFrom == ownPath and "No (its own: sells inside a Do Not Sell group)"
-      or ("No (from %s)"):format(M.FormatPath(offFrom))
+    if offFrom ~= ownPath then return ("No (from %s)"):format(M.FormatPath(offFrom)) end
+    local inside = Core.FileSystem.IsDNSGroup(Core.FileSystem.Parent(ownPath))
+    return inside and "No (its own: sells inside a Do Not Sell group)" or "No (its own)"
   end
   if not isDNS then return "No" end
   if from == Core.FileSystem.DNS_BLIZZARD then return "Yes (Blizzard: it can't be sold or moved)" end
@@ -323,7 +325,7 @@ end
 ---@return string
 function M.GroupProperties(path, inBags)
   local FileSystem = Core.FileSystem
-  local dns, from, offFrom = FileSystem.DNSSetting(path)
+  local dns, from, offFrom = FileSystem.IsDNSGroup(path)
   local node = FileSystem.TreeNode(path)
   if not node then -- (a path the tree hasn't got, like a group a waiting delete just took: its own answers)
     local own = TSM.GroupItemCounts()[path] or 0
@@ -425,22 +427,23 @@ function M.DeleteFolder(path)
   return deleted
 end
 
--- Whether a group is Do Not Sell by its setting, its own or a group's above it (the deepest one that answers wins,
--- FileSystem.DNSSetting)
+-- Whether a group is Do Not Sell as the windows show it: what TSM will say once the waiting edits are written
+-- (FileSystem.IsDNSGroup: TSM lists no operation for it, or a waiting edit on it or above it answers)
 function M.IsFolderDNS(path)
-  return (Core.FileSystem.DNSSetting(path))
+  return (Core.FileSystem.IsDNSGroup(path))
 end
 
--- Turns Do Not Sell on or off for a group: everything in it (and in the groups under it) is kept, and TSM's
--- operations come off it at Sync (off: they come back). The same answer as the group above saves no
--- setting of its own; off inside a Do Not Sell group is saved as off and gets TSM operations of its own.
--- Says so.
+-- Whether Do Not Sell could be turned on or off for a group, with nothing changed and nothing said (the menu grays
+-- "Remove Do Not Sell" and shows why). Returns true, or false + why not (FileSystem.CanSetDNS).
+function M.CanSetFolderDNS(path, on)
+  return Core.FileSystem.CanSetDNS(path, on and true or false)
+end
+
+-- Turns Do Not Sell on or off for a group: an edit that waits for Sync, shown at once (FileSystem.SetDNS). On:
+-- everything in it and in the groups under it is kept, and TSM's operations come off at Sync. Off: they come back,
+-- for the whole branch. Asking for what the group reads anyway takes its waiting edit back. Says so, or why not.
 function M.SetFolderDNS(path, on)
-  local FileSystem = Core.FileSystem
-  local above = FileSystem.DNSSetting(FileSystem.Parent(path)) and true or false
-  local value = on and true or false
-  if value == above then value = nil end
-  local done, why = FileSystem.SetFolderAttr(path, FileSystem.DNS_ATTR, value)
+  local done, why = Core.FileSystem.SetDNS(path, on and true or false)
   if not done then
     M:Print(why)
     return false

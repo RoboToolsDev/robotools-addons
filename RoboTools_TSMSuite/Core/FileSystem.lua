@@ -31,7 +31,8 @@ Core.FileSystem = FileSystem
 
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 local PARENT_GONE = Core.Config.WHY_PARENT_GONE
-FileSystem.DNS_ATTR = "dns" -- the name Do Not Sell had as a saved attribute (the stand-ins and the upgrade read it)
+local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- (SetFolderAttr's answer for the retired name)
+FileSystem.DNS_ATTR = "dns" -- the name Do Not Sell had as a saved attribute: the two calls that save one refuse it
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
 
@@ -305,7 +306,6 @@ end
 ---@param name string
 ---@return any
 function FileSystem.FolderAttr(path, name)
-  if name == FileSystem.DNS_ATTR then return TSM.DNSEdit(path) end -- (stand-in: FileSystem/DNS.lua, at its end)
   local store = Store()
   local attrs = store and store.attrs[path]
   if attrs then return attrs[name] end
@@ -330,16 +330,14 @@ function FileSystem.SaveFolderAttr(path, name, value)
   if store then SaveAttr(store, path, name, value) end
 end
 
--- Sets (or clears, value nil / false) a group's attribute. Returns true, or false + why not.
+-- Sets (or clears, value nil / false) a group's attribute. Returns true, or false + why not. Do Not Sell isn't
+-- one (FileSystem.SetDNS, FileSystem/DNS.lua: an edit that waits for Sync), so that name is refused.
 ---@param path string
 ---@param name string
 ---@param value any
 ---@return boolean, string|nil
 function FileSystem.SetFolderAttr(path, name, value)
-  if name == FileSystem.DNS_ATTR then -- (stand-in: FileSystem/DNS.lua, at its end)
-    if value == nil then value = (FileSystem.IsDNSGroup(FileSystem.Parent(path))) end
-    return FileSystem.SetDNS(path, value == true)
-  end
+  if name == FileSystem.DNS_ATTR then return false, NOT_AN_ATTR end
   local store = Store()
   if not store then return false, NOT_LOADED end
   if not FileSystem.Exists(path) then return false, GONE end
@@ -355,10 +353,6 @@ end
 ---@param name string
 ---@return any value, string|nil from
 function FileSystem.InheritedAttr(path, name)
-  if name == FileSystem.DNS_ATTR then -- (stand-in: FileSystem/DNS.lua, at its end)
-    local isDNS, from = FileSystem.IsDNSGroup(path)
-    return isDNS or nil, from
-  end
   local store = Store()
   if not store or type(path) ~= "string" or path == "" or not next(store.attrs) then return nil end
   local walk = path

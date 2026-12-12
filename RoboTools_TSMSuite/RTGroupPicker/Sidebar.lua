@@ -293,14 +293,16 @@ local function InBagsWords(path)
 end
 
 -- A group's right-click menu: New subgroup, Rename, Delete, Do Not Sell on or off, Show / Hide in bags (the tree
--- puts the eye's entry where { eye = true } is) and Properties
+-- puts the eye's entry where { eye = true } is) and Properties. Remove Do Not Sell is grayed, with why on its hover,
+-- where no group above has a TSM operation to give.
 local function FolderMenu(path)
   local isDNS = M.IsFolderDNS(path)
+  local can, whyNot = M.CanSetFolderDNS(path, not isDNS)
   return {
     { label = "New subgroup", onPick = function() AskNewFolder(path) end },
     { label = "Rename", onPick = function() AskRename(path) end },
     { label = "Delete", onPick = function() UI.ShowConfirm(DELETE_CONFIRM_NAME, M.FormatPath(path), nil, path) end },
-    { label = isDNS and "Remove Do Not Sell" or "Do Not Sell", onPick = function()
+    { label = isDNS and "Remove Do Not Sell" or "Do Not Sell", disabled = not can, why = whyNot, onPick = function()
       if M.SetFolderDNS(path, not isDNS) then
         RefreshPanelItem()
         ReloadTree()
