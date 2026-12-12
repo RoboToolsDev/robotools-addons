@@ -1,9 +1,10 @@
--- RoboToolsCore, front end: cursor tooltip and UI widgets (boxes, buttons, search box, lists, side panel,
+-- RoboToolsCore, front end: UI widgets (hover tips, boxes, buttons, search box, lists, side panel,
 -- text window, popups). Every module builds its windows from these, with colors, fonts and sizes from
 -- Theme.lua, so they all look and act the same. Clicks, tooltips and window updates in these widgets run
 -- through Core.SafeCall (Errors.lua), so errors land in the log.
 -- Files, in load order (they all add to the one `Core.UI`):
---   UI.lua (this: the tooltip, boxes and the named looks, the button, the icon table),
+--   UI.lua (this: Esc and click-away, boxes and the named looks, the button, the icon table),
+--   UI/Tips.lua (every hover tip: UI.AddTip and the Core.Tooltip engine under it),
 --   UI/Mouse.lua (the mouse on a window's background, and on a small frame that only wants its hover tip),
 --   UI/DevTooltip.lua (the dev tooltip, and the tag every builder gives its frames),
 --   UI/Grips.lua (resize grips, split handle),
@@ -23,76 +24,6 @@
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
-
--- ============================================================================
--- Tooltip at the cursor. Show() remembers the owner and redraws while it still owns
--- GameTooltip: on Shift/Ctrl/Alt changes (modifier = true) and when item info arrives
--- (items = true). The events are only registered while such a tooltip is up.
--- ============================================================================
-
-local Tooltip = {}
-Core.Tooltip = Tooltip
-local shownOwner, shownBuild, shownOptions -- the tooltip that's up: its frame, what draws it, Show's opts
-
-local function DrawTooltip()
-  local module, context, place = shownOptions.module, shownOptions.context or "showing a tooltip", shownOptions.place
-  GameTooltip:SetOwner(shownOwner, place and "ANCHOR_NONE" or "ANCHOR_CURSOR")
-  if place then Core.SafeCall(module, context, place, GameTooltip, shownOwner) end
-  Core.SafeCall(module, context, shownBuild, GameTooltip)
-  GameTooltip:Show()
-end
-
-local function StopTooltipEvents()
-  Core.UnregisterEvent(Tooltip, "MODIFIER_STATE_CHANGED")
-  Core.UnregisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED")
-end
-
-local function OnTooltipEvent()
-  if not shownOwner then return end
-  if not GameTooltip:IsOwned(shownOwner) then
-    shownOwner, shownBuild = nil, nil
-    StopTooltipEvents()
-    return
-  end
-  DrawTooltip()
-end
-
--- build(tooltip) adds the lines; opts = { modifier = true, items = true, module = M (for error messages),
--- context = "previewing a craft's message" (default "showing a tooltip"),
--- place = fn(tooltip, owner) that anchors the tooltip itself (default: at the cursor) }
----@param owner Frame
----@param build fun(tooltip: GameTooltip)
----@param opts table|nil
-function Tooltip.Show(owner, build, opts)
-  shownOwner, shownBuild, shownOptions = owner, build, opts or {}
-  StopTooltipEvents()
-  DrawTooltip()
-  if shownOptions.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
-  if shownOptions.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
-end
-
--- Redraw now (after a click changed what it says), if owner's tooltip is still up
----@param owner Frame
-function Tooltip.Refresh(owner)
-  if shownOwner == owner and GameTooltip:IsOwned(owner) then DrawTooltip() end
-end
-
--- Hides the tooltip, whoever's it is
-function Tooltip.Hide()
-  shownOwner, shownBuild = nil, nil
-  StopTooltipEvents()
-  GameTooltip_Hide()
-end
-
--- A tooltip line that wraps when it's long, in a theme color (default the text color). A short line that
--- never wraps can go straight to tooltip:AddLine(text, Theme.Color(role)).
----@param tooltip GameTooltip
----@param text string
----@param role RoboTools.ColorRole|"positive"|"negative"|"warning"|nil
-function Tooltip.AddWrapped(tooltip, text, role)
-  local r, g, b = Theme.RGB(role or "text")
-  tooltip:AddLine(text, r, g, b, true)
-end
 
 -- ============================================================================
 -- UI widgets
@@ -194,27 +125,7 @@ function UI.HideOnClickAway(frame, opener, context)
   frame:SetScript("OnHide", function() Core.UnregisterEvent(frame, "GLOBAL_MOUSE_DOWN") end)
 end
 
--- A hover tooltip on a frame: title in the theme's gold, text under it in its text color (wrapped). text may
--- be a function, read each time it shows. module = M and context name it in error messages. place (optional) =
--- fn(tooltip, frame) that anchors it, where the cursor's spot would be in the way (see Tooltip.Show).
----@param frame Frame
----@param title string|nil
----@param text string|(fun(): string)|nil
----@param module RoboTools.Module|nil
----@param context string|nil
----@param place fun(tooltip: GameTooltip, owner: Frame)|nil
-function UI.AddTip(frame, title, text, module, context, place)
-  if not (frame and frame.HookScript) then return end
-  if frame.EnableMouse and frame:GetObjectType() == "Frame" then frame:EnableMouse(true) end
-  frame:HookScript("OnEnter", function(self)
-    Tooltip.Show(self, function(tooltip)
-      if title then tooltip:AddLine(title, Theme.Color("accent")) end
-      local body = type(text) == "function" and text() or text
-      if body and body ~= "" then Tooltip.AddWrapped(tooltip, body) end
-    end, { module = module, context = context, place = place })
-  end)
-  frame:HookScript("OnLeave", function() Tooltip.Hide() end)
-end
+-- (hover tips, UI.AddTip, are in UI/Tips.lua)
 
 -- Background opacity for every side panel. The Suite points this at its setting.
 ---@return number alpha 0 to 1
@@ -350,10 +261,12 @@ end
 
 -- The named looks, so every window of a kind matches (use these, not UI.Box with your own numbers):
 -- A window (a side panel, the bags): the player's Window background opacity, no outline, like TSM's windows.
--- square = the corners to keep square where another box joins it.
+-- square = the corners to keep square where another box joins it. A window and a popup mark themselves rtWindow:
+-- a preview tip sits outside that edge.
 ---@param frame Frame
 ---@param square table<string, boolean>|nil
 function UI.WindowBox(frame, square)
+  frame.rtWindow = true
   UI.Box(frame, UI.Opacity(), "background", false, SIZE.windowRadius, square)
   -- (it follows the setting live: a change redraws every window box, open or not)
   if Theme.boxes[frame] then Theme.boxes[frame].followsOpacity = true end
@@ -382,6 +295,7 @@ end
 -- A popup over the game (the group picker, text windows, small info boxes): nearly solid, outlined
 ---@param frame Frame
 function UI.PopupBox(frame)
+  frame.rtWindow = true
   UI.Box(frame, Theme.POPUP_ALPHA, "background", "border", SIZE.windowRadius)
 end
 

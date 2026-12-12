@@ -53,8 +53,7 @@ local function AddWaitingControls(frame)
     Core.Sync.Cancel()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
   end))
-  UI.AddTip(frame.confirm, "Sync", "Writes your changes into TSM (backed up first), then reloads your UI. The only " ..
-    "time RoboTools changes TSM.", M)
+  UI.AddTip(frame.confirm, "Sync", Core.Config.SYNC_TIP, M)
   UI.AddTip(frame.cancel, "Cancel", Core.Config.CANCEL_TIP, M)
   -- A slow gold pulse around Sync while the foot shows, so a waiting reload isn't missed. It only runs while the
   -- frame is shown.

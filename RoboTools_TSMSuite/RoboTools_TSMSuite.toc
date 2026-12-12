@@ -39,6 +39,7 @@ Core\Suggest.lua
 Core\MailTargets.lua
 Core\Theme.lua
 Core\UI.lua
+Core\UI\Tips.lua
 Core\UI\Mouse.lua
 Core\UI\DevTooltip.lua
 Core\UI\Grips.lua
