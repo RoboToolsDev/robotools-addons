@@ -32,20 +32,16 @@ TSM.OnWaitingChanged(function() answers = {} end)
 -- A group's Do Not Sell
 -- ============================================================================
 
--- What TSM's operations say for a group as shown: Do Not Sell when it lists none, and the group that makes it so. A
--- group TSM doesn't have yet (one waiting to be made) will take what the group above it lists, so that one answers
--- for it; a new top-level group takes Base Group's, which is never Do Not Sell.
+-- What TSM's operations say for a group as shown: Do Not Sell when it will list none once the waiting group changes
+-- are written (TSM.WillHaveOperations: a group dragged into a Do Not Sell group takes that group's, none; one waiting
+-- to be made takes what the group above it lists), and the group that makes it so: itself, or for one TSM doesn't
+-- have yet the nearest group above that TSM has.
 local function TSMSays(path)
-  local walk = path
-  while walk ~= "" do
-    local saved = TSM.SavedGroupPath(walk)
-    if saved then
-      if TSM.GroupHasOperations(saved) == false then return true, walk end
-      return false
-    end
-    walk = FileSystem.Parent(walk)
-  end
-  return false
+  if TSM.WillHaveOperations(path) ~= false then return false end
+  local from = path
+  while from ~= "" and not TSM.SavedGroupPath(from) do from = FileSystem.Parent(from) end
+  if from == "" then return false end -- (no group of TSM's in it or above it: nothing to read)
+  return true, from
 end
 
 -- The reading: walking up from the group, the first waiting edit answers. Off: not Do Not Sell, for everything it
