@@ -9,19 +9,19 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 local Store, Changed = FileSystem.parts.Store, FileSystem.parts.Changed
 
 -- Each item on the old Do Not Sell list (Core.DoNotSell): off the list for good once TSM has it in a Do Not Sell
--- group, else a waiting move into TSM's top-level DNS group (made, waiting, when TSM has none). Returns how many
--- changes wait because of it.
+-- group, else a waiting move into TSM's top-level DNS group (made, waiting, with a waiting Do Not Sell edit, when TSM
+-- has none; one the player has is used as it is). Returns how many changes wait because of it.
 local function UpgradeDNSList(dnsGroup)
   local old, queued = Core.DoNotSell, 0
   if old.Count() == 0 then return 0 end
   if not TSM.GroupExists(dnsGroup) then
     if not TSM.AddWaitingGroup(dnsGroup, "") then return 0 end
     queued = queued + 1
-    FileSystem.SaveFolderAttr(dnsGroup, FileSystem.DNS_ATTR, true)
+    if FileSystem.SetDNS(dnsGroup, true) then queued = queued + 1 end
   end
   for _, key in ipairs(old.Keys()) do
     local saved = TSM.CurrentGroup(key)
-    if saved and FileSystem.InheritedAttr(saved, FileSystem.DNS_ATTR) == true then
+    if saved and FileSystem.IsDNSGroup(saved) then
       old.Remove(key)
     elseif TSM.AssignGroup(key, dnsGroup) then
       queued = queued + 1
@@ -31,8 +31,9 @@ local function UpgradeDNSList(dnsGroup)
 end
 
 -- Turns an earlier build's RoboTools-only folders into waiting new groups and their items into waiting moves (there
--- is one kind of group now: TSM's), gives TSM's top-level DNS group the Do Not Sell attribute once, and moves the old
--- Do Not Sell list into that group (UpgradeDNSList). A folder TSM has as a group by now (a Sync wrote it) is
+-- is one kind of group now: TSM's), and moves the old Do Not Sell list into TSM's top-level DNS group
+-- (UpgradeDNSList). Nothing gives a group Do Not Sell for being called DNS any more: it is read from TSM's
+-- operations like any group's. A folder TSM has as a group by now (a Sync wrote it) is
 -- forgotten, and so is an item already in it; the rest waits again at every login until then (a reload without Sync
 -- cancels them).
 ---@return integer folders the old folders' waiting groups and moves
@@ -41,10 +42,6 @@ function FileSystem.Upgrade()
   local store = Store()
   if not store then return 0, 0 end
   local dnsGroup = Core.Config.DNS_GROUP
-  if not store.dnsGroupMarked and TSM.GroupExists(dnsGroup) then
-    FileSystem.SaveFolderAttr(dnsGroup, FileSystem.DNS_ATTR, true)
-    store.dnsGroupMarked = true
-  end
   local folders = type(store.folders) == "table" and store.folders or {}
   local files = type(store.files) == "table" and store.files or {}
   local paths, queued = {}, 0

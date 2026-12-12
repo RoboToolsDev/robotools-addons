@@ -7,7 +7,7 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Store, Changed, WaitingTotal = TSM.parts.Moves.Store, TSM.parts.Moves.Changed, TSM.parts.Moves.WaitingTotal
-local IsDNS, WantsOperations = TSM.parts.Moves.IsDNS, TSM.parts.Moves.WantsOperations
+local DNSEdits = TSM.parts.Moves.DNSEdits
 
 local cancelListeners = {} -- called with the cancelled group moves' path mapper (TSM.OnWaitingCancelled)
 local toVerify -- { moves = { [key] = move }, profile } from the last session, until VerifyMoves says what TSM kept
@@ -28,10 +28,10 @@ end
 -- Writes what's waiting into TSM's saved groups of the batch's profile (the reload or logout is under way: TSM
 -- loads them next), in the order it happened: the groups made when there were no moves yet, the first move (or
 -- delete), the groups made after it, the next move... An item put in a group after a move already has its new path,
--- so that move leaves it. Last, TSM's operations are made to match Do Not Sell for every group (off for a Do Not Sell
--- group and the groups in it, kept; given back to a group that isn't one any more). A change that doesn't fit is
--- skipped and returned as a plain-words line; the rest goes on. (Items were written the moment they were moved:
--- nothing to do for them.) Nothing waiting: nothing is written.
+-- so that move leaves it. Last, the waiting Do Not Sell edits (on: the operations come off the group and the groups
+-- in it, kept; off: they come back). A group with no edit on it or above it keeps its operations exactly as TSM has
+-- them. A change that doesn't fit is skipped and returned as a plain-words line; the rest goes on. (Items were
+-- written the moment they were moved: nothing to do for them.) Nothing waiting: nothing is written.
 ---@return string[] problems
 function TSM.WriteGroupChanges()
   local store = Store()
@@ -91,10 +91,24 @@ function TSM.WriteGroupChanges()
     store.lastMoves = wroteDelete and {} or written
     store.lastProfile = profile
   end
-  -- Last, every group's operations match Do Not Sell (the paths are final now, the ones Do Not Sell is saved under)
-  local ok, why = TSM.SyncGroupOperations(profile, IsDNS, stash, WantsOperations, store.dnsGiven[profile])
+  -- Last, the Do Not Sell edits, under the paths the moves above gave their groups (one a delete took is gone)
+  local edits, groups = {}, TSM.ProfileTable("groups", profile)
+  for path, edit in pairs(DNSEdits(store)) do
+    local final = TSM.MovedGroupPath(path, moves, tonumber(edit.rev) or 0)
+    if final and groups and type(groups[final]) == "table" then
+      edits[final] = edit.on == true
+    elseif final then
+      problems[#problems + 1] = ("Couldn't change Do Not Sell on the group %s: TSM has no such group."):format(
+        TSM.FormatGroup(final))
+    end
+  end
+  local ok, why, notGiven = TSM.SyncGroupOperations(profile, edits, stash, store.dnsGiven[profile])
   if not ok then
-    problems[#problems + 1] = ("Couldn't match TSM's operations to Do Not Sell: %s"):format(tostring(why))
+    problems[#problems + 1] = ("Couldn't write the Do Not Sell changes: %s"):format(tostring(why))
+  end
+  for _, path in ipairs(notGiven or {}) do
+    problems[#problems + 1] = ("Couldn't take Do Not Sell off the group %s: %s"):format(TSM.FormatGroup(path),
+      TSM.WHY_NOTHING_TO_GIVE)
   end
   return problems
 end
@@ -129,7 +143,7 @@ function TSM.CancelWaiting(keep)
     end
   end
   store.pending = kept
-  -- (a kept Do Not Sell edit names its group as TSM has it; one on a new group that's gone now goes too. An older
+  -- (a kept Do Not Sell edit names its group as TSM has it; one on a new group goes with that group. An older
   -- build's edit with no direction, a bare number, stays as it is for the upgrade)
   local moves, keptDNS = store.groupMoves, {}
   local groups = keep and TSM.ProfileTable("groups", store.profile)
@@ -138,7 +152,10 @@ function TSM.CancelWaiting(keep)
       keptDNS[path] = edit
     elseif groups then
       local tsmPath = TSM.UnmovedPath(path, moves, tonumber(edit.rev) or 0)
-      if groups[tsmPath] then keptDNS[tsmPath] = { on = edit.on == true, rev = 0 } end
+      -- (TSM has the group, or it is a new one a kept item move keeps: that item must not land in a group that sells)
+      if groups[tsmPath] or keptGroups[path] ~= nil then
+        keptDNS[groups[tsmPath] and tsmPath or path] = { on = edit.on == true, rev = 0 }
+      end
     end
   end
   store.dnsChanges = keptDNS

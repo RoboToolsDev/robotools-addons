@@ -36,7 +36,7 @@ for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
--- Whether a group's items are kept (Do Not Sell on it or above it, or no TSM operation anywhere in it): such a
+-- Whether a group's items are kept (Do Not Sell: TSM lists no operation for it, or a waiting edit says so): such a
 -- group starts shown, as a box of its own.
 local function GroupIsKept(path)
   return (Core.FileSystem.IsDNSGroup(path)) -- (its first answer only)
@@ -341,12 +341,13 @@ function M.GroupsMoved() end
 -- did, works the sections out again. Called when the bags open or sort, never at login (TSM is still loading
 -- its groups then). Returns whether anything changed. Each group's job counts too: a waiting rename or move tells
 -- the bags before the job (a folder attribute) has moved to the new name, and the bags must redraw once it has, or a
--- dragged Keys keeps its old place until the reload.
+-- dragged Keys keeps its old place until the reload. So does whether it is kept: a group turned Do Not Sell (or back)
+-- gets or loses its box at once, while the edit still waits for Sync.
 function M.GroupsChanged()
   local paths, folders = {}, {}
   for _, path in ipairs(Core.FileSystem.FolderPaths()) do -- (every folder: TSM groups and RT folders)
     if type(path) == "string" then
-      paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "")
+      paths[#paths + 1] = path .. "=" .. (RoleSection(path) or "") .. (GroupIsKept(path) and "=kept" or "")
       folders[#folders + 1] = path
     end
   end
