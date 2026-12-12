@@ -35,8 +35,7 @@ local TSM = Core.TSM
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
 --   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
 --     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
---   (The old hand-set Do Not Sell list is the Suite's, Core.DoNotSell, not saved here. The waiting moves, new groups
---   and group moves are the Suite's too: Core/TSM/Moves.lua.)
+--   (The waiting moves, new groups and group moves are the Suite's: Core/TSM/Moves.lua.)
 -- ============================================================================
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
@@ -505,19 +504,11 @@ function M:OnEnable()
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
   Core.DNSGroup.Reconcile()
   -- An earlier build's RoboTools-only folders become waiting new groups (there is one kind of group now, TSM's)
-  -- ...and the old hand-set DNS list's items go into TSM's DNS group (Do Not Sell is set on groups now)
-  local upgraded, dnsMoved = Core.FileSystem.Upgrade()
+  local upgraded = Core.FileSystem.Upgrade()
   if upgraded > 0 then
     M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
       "Sync, to write them into TSM."):format(
       upgraded, upgraded == 1 and "change is" or "changes are"))
-  end
-  if dnsMoved > 0 then
-    M:Print(("Do Not Sell is set on groups now: %d item%s you marked DNS by hand %s moving into TSM's %s group, so " ..
-      "%s stay%s DNS. Open Groups on your bags, then Sync, to write it into TSM."):format(dnsMoved,
-      dnsMoved == 1 and "" or "s", dnsMoved == 1 and "is" or "are",
-      Core.Config.DNS_GROUP, dnsMoved == 1 and "it" or "they",
-      dnsMoved == 1 and "s" or ""))
   end
   M.EnableDNS()
   M.EnableUI()

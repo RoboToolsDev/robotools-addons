@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: a per-item flag the player sets by hand. The list of items on it is the truth, saved
 -- account-wide in the Suite's settings (the Suite offers where, with list.UseStore; the list is read each time, so
--- a profile or settings reload is picked up). Do Not Sell (Core.DoNotSell) and Equipment (Core.EquipmentList) are two
--- of them; the Flags registry later builds on the same shape.
+-- a profile or settings reload is picked up). Equipment (Core.EquipmentList) is one; the Flags registry later builds
+-- on the same shape.
 
 local _, ns = ...
 local Core = ns.Core

@@ -57,10 +57,10 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
 --     after the next login (once; the setup's own reopen wins)
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
---   global.dns[base item string] = true: the old hand-set DNS list (Core.DoNotSell), emptied into TSM's DNS group
---     by Core.FileSystem.Upgrade. A new key with a default needs no schema bump.
+--   global.dns[base item string] = true: the old hand-set DNS list. Left in the file and read by nothing since a
+--     name stopped meaning Do Not Sell (no schema bump; never reuse the key).
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
---     this list or an equipment set). Same: no schema bump.
+--     this list or an equipment set). A new key with a default needs no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
@@ -114,12 +114,9 @@ local S = Core:NewModule("Suite", {
     end,
     -- 6: every group's saved Do Not Sell setting (attrs[path].dns: true on, false off) moves out of the attributes
     -- into fileSystem.dnsBefore.settings, as it was. Nothing reads it there but the login step (S.UpgradeDNS), which
-    -- needs TSM loaded and a TSM profile, so it can't be done here. A player who comes straight from before 2.0
-    -- (startedAt under 5, the schema 2.0 shipped with) never got 2.x's once-only Do Not Sell on TSM's group named DNS
-    -- (dnsGroupMarked): they get it as a setting like the rest, so that group stays kept. A 2.x player who doesn't
-    -- have the mark gets nothing for the name. The mark itself is read by nothing and goes. A new install has no
-    -- global table yet.
-    [6] = function(saved, startedAt)
+    -- needs TSM loaded and a TSM profile, so it can't be done here. No group gets anything for its name. 2.x's mark
+    -- (dnsGroupMarked) is read by nothing and goes. A new install has no global table yet.
+    [6] = function(saved)
       local global = saved.global
       if type(global) ~= "table" then return end
       if type(global.fileSystem) ~= "table" then global.fileSystem = {} end
@@ -131,16 +128,13 @@ local S = Core:NewModule("Suite", {
           if not next(attrs) then fileSystem.attrs[path] = nil end
         end
       end
-      local dnsGroup = Core.Config.DNS_GROUP
-      local before2 = (tonumber(startedAt) or 0) < 5
-      if before2 and not fileSystem.dnsGroupMarked and settings[dnsGroup] == nil then settings[dnsGroup] = true end
       fileSystem.dnsGroupMarked = nil
       fileSystem.dnsBefore = { settings = settings }
     end,
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, dns = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
+      windowSizes = {}, setupSkipped = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false },
     profile = {},
   },
@@ -149,9 +143,7 @@ ns.Suite = S
 Core.SetProfileOwner(S)
 S.WELCOME_DELAY = WELCOME_DELAY
 
--- The DNS flag's list (Core.DoNotSell) is saved here, account-wide
-Core.DoNotSell.UseStore(function() return S.db and S.db.global.dns end)
--- ...and so is the list of items marked Equipment by hand (Core.EquipmentList)
+-- The list of items marked Equipment by hand (Core.EquipmentList) is saved here, account-wide
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
 -- ...and the waiting group moves (Core/TSM/Moves.lua), tied to the TSM profile they were made in
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
