@@ -89,8 +89,10 @@ local function DoSync()
   end)
 end
 
--- Cancel: RoboTools' waiting edits go, TSM is untouched and nothing reloads; the views show TSM again
+-- Cancel: RoboTools' waiting edits go, TSM is untouched and nothing reloads; the views show TSM again. It is also the
+-- player's answer to a Do Not Sell edit the upgrade from an earlier version queued: that one isn't queued again.
 local function DoCancel()
+  Core.FileSystem.AnswerDNSUpgrade()
   TSM.CancelWaiting()
   Core.FileSystem.Refresh()
 end

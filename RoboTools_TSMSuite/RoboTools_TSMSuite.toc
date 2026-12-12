@@ -32,6 +32,7 @@ Core\EquipmentList.lua
 Core\FileSystem.lua
 Core\FileSystem\DNS.lua
 Core\FileSystem\Upgrade.lua
+Core\FileSystem\DNSUpgrade.lua
 Core\Sync.lua
 Core\DNSGroup.lua
 Core\OrderPlan.lua
