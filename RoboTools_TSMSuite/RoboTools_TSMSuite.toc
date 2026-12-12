@@ -27,7 +27,6 @@ Core\TSM\CraftingWindow.lua
 Core\Item.lua
 Core\GroupRefs.lua
 Core\FlagList.lua
-Core\DoNotSell.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
 Core\FileSystem\DNS.lua
