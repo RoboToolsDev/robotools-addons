@@ -419,8 +419,10 @@ local function CreateRow(tree, index)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
-  -- (a name cut to fit shows in full on a pause; on the row itself, so the row's drag and clicks stay its own)
-  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = module, context = "showing a group's full name" })
+  -- (a name cut to fit shows in full on a pause, but not while a row is dragged over it; on the row itself, so the
+  -- row's drag and clicks stay its own)
+  UI.AddTip(row, { kind = "reveal", reveals = row.text, when = function() return not tree.dragged end,
+    module = module, context = "showing a group's full name" })
   if opts.groupToggle then AddToggle(tree, row) end
   tree.rowPool[index] = row
   return row

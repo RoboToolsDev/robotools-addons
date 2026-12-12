@@ -45,6 +45,7 @@ end
 function Page:TipOver(fontString, title, text, anchor)
   local hoverArea = CreateFrame("Frame", nil, self.panel)
   hoverArea:SetAllPoints(fontString)
+  fontString.rtTipHover = hoverArea -- (as UI.AddTip names a bare text's hover frame)
   local function Title() if title ~= fontString:GetText() then return title end end
   Options.AddTip(hoverArea, Title, text, self.M, anchor)
   return hoverArea
