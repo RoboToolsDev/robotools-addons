@@ -131,7 +131,8 @@ end
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
 TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits }
 
--- Why an off edit can't be made or written: nothing kept for the group, and no group above lists an operation
+-- Why an off edit can't be made: nothing kept for the group, and no group above lists an operation (the grayed
+-- entry's tip; the write's chat line has its own words, in MovesWrite.lua)
 TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Give it one in TSM."
 
 -- Whether the operations a group sets of its own are ones RoboTools gave it (it was set to not Do Not Sell inside

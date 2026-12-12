@@ -98,7 +98,7 @@ function TSM.WriteGroupChanges()
     if final and groups and type(groups[final]) == "table" then
       edits[final] = edit.on == true
     elseif final then
-      problems[#problems + 1] = ("Couldn't change Do Not Sell on the group %s: TSM has no such group."):format(
+      problems[#problems + 1] = ("Couldn't change Do Not Sell on %s: the group isn't in TSM anymore."):format(
         TSM.FormatGroup(final))
     end
   end
@@ -107,8 +107,9 @@ function TSM.WriteGroupChanges()
     problems[#problems + 1] = ("Couldn't write the Do Not Sell changes: %s"):format(tostring(why))
   end
   for _, path in ipairs(notGiven or {}) do
-    problems[#problems + 1] = ("Couldn't take Do Not Sell off the group %s: %s"):format(TSM.FormatGroup(path),
-      TSM.WHY_NOTHING_TO_GIVE)
+    -- (its own words, not TSM.WHY_NOTHING_TO_GIVE: that one is the grayed entry's tip)
+    problems[#problems + 1] = ("Couldn't take Do Not Sell off %s: nothing above it in TSM has an operation to hand"
+      .. " down. Add one to it in TSM."):format(TSM.FormatGroup(path))
   end
   return problems
 end
