@@ -64,8 +64,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
---   global.fileSystem = the Suite's file system (Core/FileSystem.lua says what it holds: the groups' attributes, like
---     Do Not Sell; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
+--   global.fileSystem = the Suite's file system (Core/FileSystem.lua says what it holds: the groups' attributes, a
+--     group's job; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
 --     The core makes its tables as it needs them. A new key with a default: no schema bump (that upgrade needs
 --     TSM loaded, so it runs at login, not as a migration).
 --   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Sync.lua): which groups there were
