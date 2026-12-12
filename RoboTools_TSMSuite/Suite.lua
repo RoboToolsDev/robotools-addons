@@ -75,15 +75,17 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     New keys with defaults: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 5 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--   schema = 6 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
 --     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
---     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key)
+--     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key;
+--     6: Do Not Sell is read from TSM's operations: the settings saved for it per group are set aside in
+--        global.fileSystem.dnsBefore, for the login step that compares them with TSM, S.UpgradeDNS)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 5,
+  schema = 6,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -109,6 +111,28 @@ local S = Core:NewModule("Suite", {
         end
         sizes.RoboToolsQuickSetupImport = nil
       end
+    end,
+    -- 6: every group's saved Do Not Sell setting (attrs[path].dns: true on, false off) moves out of the attributes
+    -- into fileSystem.dnsBefore.settings, as it was. Nothing reads it there but the login step (S.UpgradeDNS), which
+    -- needs TSM loaded and a TSM profile, so it can't be done here. A player who never got 2.x's once-only Do Not
+    -- Sell on TSM's group named DNS (dnsGroupMarked: only someone who skips 2.x) gets it as a setting like the rest,
+    -- so that group stays kept; the mark itself is read by nothing and goes. A new install has no global table yet.
+    [6] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" then return end
+      if type(global.fileSystem) ~= "table" then global.fileSystem = {} end
+      local fileSystem, settings = global.fileSystem, {}
+      for path, attrs in pairs(type(fileSystem.attrs) == "table" and fileSystem.attrs or {}) do
+        if type(attrs) == "table" and attrs.dns ~= nil then
+          settings[path] = attrs.dns == true
+          attrs.dns = nil
+          if not next(attrs) then fileSystem.attrs[path] = nil end
+        end
+      end
+      local dnsGroup = Core.Config.DNS_GROUP
+      if not fileSystem.dnsGroupMarked and settings[dnsGroup] == nil then settings[dnsGroup] = true end
+      fileSystem.dnsGroupMarked = nil
+      fileSystem.dnsBefore = { settings = settings }
     end,
   },
   defaults = {
@@ -412,6 +436,27 @@ local function CreateMinimapButton()
   minimapButtons = iconLibrary
 end
 
+-- The Do Not Sell settings an earlier version saved per group, brought over for the TSM profile in use
+-- (Core/FileSystem/DNSUpgrade.lua has the rule: never a Keep into a sell without the player). Run on the frame after
+-- login and at every check point (a TSM profile switched to later is done the first time it's in use); it does
+-- nothing once every profile is done. The core queues and returns, the Suite says it: one line when changes wait for
+-- Sync, one naming the groups that were set to sell but list no operation in TSM, so they are Do Not Sell now.
+function S.UpgradeDNS()
+  local queued, named = Core.FileSystem.UpgradeDNS()
+  if queued > 0 then
+    local one = queued == 1
+    S:Print(("%d Do Not Sell %s still %s operations in TSM, so %s waiting to be written. Open Groups on your bags, "
+      .. "then Sync."):format(queued, one and "group" or "groups", one and "has" or "have",
+      one and "it is" or "they are"))
+  end
+  if #named > 0 then
+    local one = #named == 1
+    S:Print(("%s %s Do Not Sell now: TSM lists no operation for %s. Give %s one in TSM to sell from %s."):format(
+      table.concat(named, ", "), one and "is" or "are", one and "it" or "them", one and "it" or "them",
+      one and "it" or "them"))
+  end
+end
+
 -- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
 -- child pages for the ones that are off; the welcome on a new install
 local function AfterModules()
@@ -429,6 +474,11 @@ local function AfterModules()
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
   S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
+  -- An earlier version's Do Not Sell settings, on the next frame: by then RT Setup has put this character on the
+  -- account's TSM profile, and the last session's waiting changes are cleared (TSM.StartMoves, in a module's OnEnable)
+  if Core.FileSystem.HasDNSUpgrade() then
+    C_Timer.After(0, Core.Guard(S, "bringing your Do Not Sell groups over from an earlier version", S.UpgradeDNS))
+  end
   -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the welcome and the TSM groups are behind. Only for
   -- a profile RoboTools built its groups in: a player who never did has nothing of ours to put in order.
   if Core.DNSGroup.State() ~= nil then
@@ -443,6 +493,9 @@ function S:OnEnable()
   S.CreateOptions() -- (Suite/Options.lua: the Suite's page, then Profiles)
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
+  -- (registered here, not as the file loads, so it runs after Suite/Sync.lua's own check: that one reads a rename
+  -- made in TSM first and carries what the upgrade holds to the new path)
+  Core.Sync.OnCheck(function() S.UpgradeDNS() end)
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...) S.DevStart(...) end, "starting a dev build in dev mode")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
   if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end

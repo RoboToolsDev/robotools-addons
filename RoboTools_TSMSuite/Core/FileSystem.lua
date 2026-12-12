@@ -15,10 +15,11 @@
 -- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
 --   attrs   = { [group path] = { dnsRole = "equipment" } }  group attributes, under the path as shown (a waiting
 --             rename takes them along at once; a Cancel brings them back, TSM.OnWaitingCancelled). An earlier build
---             also saved `dns` here (true = on, false = off inside a Do Not Sell group): nothing reads or writes it
---             through the calls below any more, it is the upgrade's to set aside
---   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade; dnsGroupMarked: an earlier
---             build's "the group named DNS got its Do Not Sell" mark, read by nothing
+--             also saved `dns` here (true = on, false = off inside a Do Not Sell group): the Suite's settings
+--             upgrade moved those out, into dnsBefore
+--   dnsBefore = those saved Do Not Sell settings, held until each is compared with TSM once per TSM profile
+--             (Core/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
+--   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
 local _, ns = ...
@@ -107,7 +108,10 @@ end
 ---@param to string
 function FileSystem.CarryAttrs(from, to)
   local store = Store()
-  if store and type(from) == "string" and type(to) == "string" and from ~= to then RepathAttrs(store, from, to) end
+  if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
+  RepathAttrs(store, from, to)
+  -- (Core/FileSystem/DNSUpgrade.lua, loaded later: a Do Not Sell setting of an earlier build it still holds follows)
+  if FileSystem.CarryDNSUpgrade then FileSystem.CarryDNSUpgrade(from, to) end
 end
 
 -- TSM's groups changed under us (an edit made in TSM, or a Cancel): what was kept is forgotten and the views redraw

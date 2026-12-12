@@ -121,6 +121,9 @@ function FileSystem.SetDNS(path, on)
     local set, whyNot = TSM.SetDNSEdit(path, on)
     if not set then return false, whyNot end
   end
+  -- (Core/FileSystem/DNSUpgrade.lua, loaded next: Do Not Sell removed here is the player's answer to a setting an
+  -- earlier build saved for this group, so the upgrade stops holding it)
+  if not on and FileSystem.AnswerDNSUpgrade then FileSystem.AnswerDNSUpgrade(path) end
   Changed()
   return true
 end
