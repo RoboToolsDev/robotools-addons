@@ -342,8 +342,25 @@ function FileSystem.SetFolderAttr(path, name, value)
   if not FileSystem.Exists(path) then return false, GONE end
   if value == false and name ~= FileSystem.DNS_ATTR then value = nil end
   if name == FileSystem.DNS_ATTR and FileSystem.FolderAttr(path, name) ~= value then
-    local _, why = TSM.MarkDNSChanged(path)
-    if why then return false, why end
+    -- (the edit carries the answer the group has once this is saved; one that turns a waiting edit back drops it)
+    local before = store.attrs[path] and store.attrs[path][name]
+    SaveAttr(store, path, name, value)
+    dnsAnswers = {}
+    local on = FileSystem.DNSSetting(path) and true or false
+    local waiting = TSM.DNSEdit(path)
+    local why
+    if waiting ~= nil and waiting ~= on then
+      TSM.DropDNSEdit(path)
+    else
+      why = select(2, TSM.SetDNSEdit(path, on))
+    end
+    if why then
+      SaveAttr(store, path, name, before)
+      dnsAnswers = {}
+      return false, why
+    end
+    Changed()
+    return true
   end
   SaveAttr(store, path, name, value)
   Changed()

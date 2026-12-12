@@ -129,12 +129,17 @@ function TSM.CancelWaiting(keep)
     end
   end
   store.pending = kept
-  -- (a kept Do Not Sell change names its group as TSM has it; one on a new group that's gone now goes too)
+  -- (a kept Do Not Sell edit names its group as TSM has it; one on a new group that's gone now goes too. An older
+  -- build's edit with no direction, a bare number, stays as it is for the upgrade)
   local moves, keptDNS = store.groupMoves, {}
   local groups = keep and TSM.ProfileTable("groups", store.profile)
-  for path, rev in pairs(groups and store.dnsChanges or {}) do
-    local tsmPath = TSM.UnmovedPath(path, moves, tonumber(rev) or 0)
-    if groups[tsmPath] then keptDNS[tsmPath] = 0 end
+  for path, edit in pairs(store.dnsChanges) do
+    if type(edit) ~= "table" then
+      keptDNS[path] = edit
+    elseif groups then
+      local tsmPath = TSM.UnmovedPath(path, moves, tonumber(edit.rev) or 0)
+      if groups[tsmPath] then keptDNS[tsmPath] = { on = edit.on == true, rev = 0 } end
+    end
   end
   store.dnsChanges = keptDNS
   store.newGroups = keptGroups -- (the others were never written to TSM: they're just gone)
@@ -167,7 +172,13 @@ function TSM.StartMoves()
   local groupMoves = store.groupMoves
   local pending, profile = store.pending, store.profile
   store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
-  store.dnsChanges = {} -- (written as the last session ended, like the group moves; dnsStash stays)
+  -- (written as the last session ended, like the group moves; dnsStash stays, and so does an older build's edit
+  -- with no direction, for the upgrade)
+  local oldEdits = {}
+  for path, edit in pairs(store.dnsChanges) do
+    if type(edit) ~= "table" then oldEdits[path] = edit end
+  end
+  store.dnsChanges = oldEdits
   cancelledLast, store.cancelledOnExit = tonumber(store.cancelledOnExit) or 0, nil
   if next(pending) then
     -- (a group a group move renamed is in the group it was moved to now)

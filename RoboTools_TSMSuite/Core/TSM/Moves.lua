@@ -21,9 +21,10 @@
 --   newGroups    { [group path] = rev }: groups made but not in TSM yet (written as the UI reloads or the game closes)
 --   groupMoves   { { from = path, to = new path }, ... } oldest first; to = false deletes the group (and the groups in
 --                it; their items go up a level)
---   dnsChanges   { [group path] = rev }: groups whose Do Not Sell changed since TSM last heard (on or off); every
---                  write makes TSM's operations match Do Not Sell for every group (TSM.SyncGroupOperations), these
---                  just say a change is waiting
+--   dnsChanges   { [group path] = { on = true or false, rev = n } }: the waiting Do Not Sell edits, one per group:
+--                  on = its operations come off at the next write, off = they come back. (A bare number is an
+--                  edit an older build saved, with no direction: nothing here counts, reads or clears it; the
+--                  upgrade takes them, TSM.TakeOldDNSChanges)
 --   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
 --                  across sessions, so turning Do Not Sell off gives them back
 --   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
@@ -90,8 +91,17 @@ local function Count(entries)
   return count
 end
 
+-- The waiting Do Not Sell edits of a batch: { [group path] = { on, rev } } (an older build's bare numbers left out)
+local function DNSEdits(store)
+  local edits = {}
+  for path, edit in pairs(store.dnsChanges) do
+    if type(edit) == "table" then edits[path] = edit end
+  end
+  return edits
+end
+
 local function WaitingTotal(store)
-  return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(store.dnsChanges)
+  return Count(store.pending) + Count(store.newGroups) + #store.groupMoves + Count(DNSEdits(store))
 end
 
 -- The saved batch while it applies to the profile TSM is on now (the Suite shows its changes), else nil
@@ -126,7 +136,7 @@ local function Changed()
 end
 
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
-TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal,
+TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits,
   IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end,
   WantsOperations = function(path) return dnsCheck ~= nil and select(2, dnsCheck(path)) and true or false end }
 
@@ -216,19 +226,29 @@ function TSM.IsGroupWaiting(path)
   return false
 end
 
--- The saved path of a waiting Do Not Sell change for the group at `path` (as shown now), or nil
+-- The saved path of the waiting Do Not Sell edit for the group at `path` (as shown now), or nil
 local function DNSChangeOf(store, path)
-  for changedPath, rev in pairs(store and store.dnsChanges or {}) do
-    if TSM.MovedGroupPath(changedPath, store.groupMoves, tonumber(rev) or 0) == path then return changedPath end
+  for changedPath, edit in pairs(store and DNSEdits(store) or {}) do
+    if TSM.MovedGroupPath(changedPath, store.groupMoves, tonumber(edit.rev) or 0) == path then return changedPath end
   end
 end
 
--- Whether the group at `path` (as shown now) has a Do Not Sell change TSM hasn't heard yet (its operations go, or
--- come back, at the next write)
+-- The waiting Do Not Sell edit of the group at `path` (as shown now): true = on (its operations come off at the next
+-- write), false = off (they come back), nil = none waits for this group itself
+---@param path string
+---@return boolean|nil on
+function TSM.DNSEdit(path)
+  local store = ShownStore()
+  local saved = DNSChangeOf(store, path)
+  if saved then return store.dnsChanges[saved].on == true end
+  return nil
+end
+
+-- Whether the group at `path` (as shown now) has a Do Not Sell edit TSM hasn't heard yet
 ---@param path string
 ---@return boolean
 function TSM.IsDNSChangeWaiting(path)
-  return DNSChangeOf(ShownStore(), path) ~= nil
+  return TSM.DNSEdit(path) ~= nil
 end
 
 -- Whether the group at `path` (as shown now) has a change TSM doesn't have yet: it's new, it was moved or renamed
@@ -496,24 +516,57 @@ function TSM.DeleteWaitingGroup(path)
   return true
 end
 
--- A group's Do Not Sell was turned on or off: a waiting change, so the next write makes TSM's operations match
--- (on: they come off it and the groups in it, kept to give back; off: what was kept comes back).
--- Turned back before the write, nothing waits any more. Returns true, or false + why not (backup, another
--- profile's batch).
+-- A group's Do Not Sell edit: on = at the next write its operations come off it and the groups in it (kept, to give
+-- back), off = they come back. One edit per group, and it carries its value, so asking for the same thing twice
+-- leaves the one edit as it is (never a toggle back). Whether the edit is needed at all (TSM may say the same
+-- already) is the file system's call: it drops an edit that isn't with TSM.DropDNSEdit. Returns true, or false + why
+-- not (the group is gone, no backup, another profile's batch).
 ---@param path string the group's path as shown now
----@return boolean changed, string|nil why
-function TSM.MarkDNSChanged(path)
+---@param on boolean
+---@return boolean set, string|nil why
+function TSM.SetDNSEdit(path, on)
   if not TSM.GroupExists(path) then return false, GONE end
+  on = on == true
   local shown = ShownStore()
   local waiting = DNSChangeOf(shown, path)
   if waiting then
-    shown.dnsChanges[waiting] = nil -- (turned back: TSM already matches)
-    Changed()
+    if shown.dnsChanges[waiting].on ~= on then
+      shown.dnsChanges[waiting].on = on
+      Changed()
+    end
     return true
   end
   local store, whyNot = OpenBatch()
   if not store then return false, whyNot end
-  store.dnsChanges[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
+  store.dnsChanges[path] = { on = on, rev = #store.groupMoves } -- (its path is in the names the moves so far gave)
   Changed()
   return true
+end
+
+-- Takes a group's waiting Do Not Sell edit back (TSM says the same already, so nothing has to be written). Returns
+-- whether one was waiting.
+---@param path string the group's path as shown now
+---@return boolean dropped
+function TSM.DropDNSEdit(path)
+  local shown = ShownStore()
+  local waiting = DNSChangeOf(shown, path)
+  if not waiting then return false end
+  shown.dnsChanges[waiting] = nil
+  Changed()
+  return true
+end
+
+-- The Do Not Sell edits an older build left waiting, which have no direction (it saved a bare number): handed over
+-- once and taken out of the batch. The upgrade gives each its direction and queues it again (TSM.SetDNSEdit).
+---@return string[] paths the group paths, sorted
+function TSM.TakeOldDNSChanges()
+  local store, paths = Store(), {}
+  for path, edit in pairs(store and store.dnsChanges or {}) do
+    if type(edit) ~= "table" then
+      paths[#paths + 1] = path
+      store.dnsChanges[path] = nil
+    end
+  end
+  table.sort(paths)
+  return paths
 end
