@@ -311,12 +311,15 @@ local function AfterPause(owner, delay, show)
   CancelPending()
   if not delay or delay <= 0 then return show() end
   local token = pending.token
-  pending.owner = owner
+  pending.owner = owner -- (kept while a reveal is up too, so its frame hiding or the mouse leaving takes it away)
   C_Timer.After(delay, function()
-    if pending.token ~= token then return end
-    pending.owner = nil
-    show()
+    if pending.token == token then show() end
   end)
+end
+
+-- Whether a GameTooltip of ours is up: a control or item tip on the row under a cut line wins over its reveal
+local function IsTipUp()
+  return shownOwner ~= nil and GameTooltip:IsOwned(shownOwner)
 end
 
 local function OnTipEnter(owner)
@@ -329,23 +332,28 @@ local function OnTipEnter(owner)
     if not isReveal then return ShowTip(owner, spec) end
     local text = spec.reveals
     -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested)
-    if text and text:IsVisible() and Core.SafeCall(spec.module, context, IsCut, text) then
+    if text and text:IsVisible() and not IsTipUp() and Core.SafeCall(spec.module, context, IsCut, text) then
       Core.SafeCall(spec.module, context, ShowReveal, text)
     end
   end)
 end
 
-local function OnTipLeave()
+-- Leaving a reveal's text takes only the reveal away: the mouse may still be on its row, whose own tip stays
+local function OnTipLeave(owner)
+  local spec = owner.rtTip
+  if spec and spec.kind == "reveal" then
+    if pending.owner == owner then CancelPending() end
+    return
+  end
   Tooltip.Hide()
 end
 
 -- (the frame going away while its tip is up, or waits, takes the tip with it)
 local function OnTipHide(owner)
   local spec = owner.rtTip
+  if pending.owner == owner then CancelPending() end
   local tipOwner = spec and Read(spec.owner, owner) or owner
-  if pending.owner == owner or (shownOwner and (shownOwner == owner or shownOwner == tipOwner)) then
-    Tooltip.Hide()
-  end
+  if shownOwner and (shownOwner == owner or shownOwner == tipOwner) then Tooltip.Hide() end
 end
 
 -- A bare text can't take the mouse: a small frame over it does, and hands every click and the hover on to what's
@@ -371,8 +379,9 @@ end
 --   delay = seconds before it shows, in place of what the kind says,
 --   modifier = false: no redraw when Shift, Ctrl or Alt changes, items = true: redraw as item info arrives,
 --   module = M, context = what it shows, in plain words (for error messages) }.
--- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec; a reveal asked for where a
--- control tip is already set is left out (the control tip's first line carries the full text).
+-- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec. A control tip wins over a
+-- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
+-- and one on a cut line whose row has its own tip shows nothing while that tip is up.
 -- The old form UI.AddTip(frame, title, text, module, context) still works while callers move over.
 ---@param frame Frame|FontString
 ---@param spec table|string|nil the spec, or (old form) the title
