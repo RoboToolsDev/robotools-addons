@@ -204,7 +204,7 @@ local function EnsureGroup(role, parent, kept)
   local done, why = FileSystem.SetFolderAttr(path, FileSystem.ROLE_ATTR, role)
   if not done then return nil, why end
   if kept then
-    done, why = FileSystem.SetFolderAttr(path, FileSystem.DNS_ATTR, true)
+    done, why = FileSystem.SetDNS(path, true) -- (a waiting edit; none when TSM lists no operation for it already)
     if not done then return nil, why end
   end
   return path
@@ -311,16 +311,16 @@ function FileSystem.KindOf(path)
 end
 
 -- A group's type (Config.GROUP_TYPES' key), or nil for no group: its own job or the job of a group above it (the
--- shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns" when Do Not Sell is
--- set on it or above it (a waiting change counts at once), else "own" (a group of the player's RoboTools has no job
--- for). Only a setting makes it "dns": a group that's Do Not Sell for having no operation stays "own".
+-- shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns" when it is Do Not
+-- Sell (FileSystem.IsDNSGroup: a waiting edit counts at once), else "own" (a group of the player's RoboTools has no
+-- job for).
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.GroupTypeOf(path)
   if type(path) ~= "string" or path == "" then return nil end
   local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
   if type(role) == "string" and Config.GROUP_TYPES[role] and role ~= "dns" and role ~= "own" then return role end
-  if FileSystem.DNSSetting(path) then return "dns" end
+  if FileSystem.IsDNSGroup(path) then return "dns" end
   return "own"
 end
 
@@ -424,9 +424,9 @@ function DNSGroup.BuildInto(profile)
       if not made then failed = whyNot return end
       counts.groups = counts.groups + 1
     end
-    -- (saved as they are: the group is in TSM after the reload, so there is nothing to check or queue)
+    -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one
+    -- is Do Not Sell by what was just written: it lists no operation)
     FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
-    if kept then FileSystem.SaveFolderAttr(path, FileSystem.DNS_ATTR, true) end
     pathOf[role] = path
   end)
   if failed then return nil, failed end

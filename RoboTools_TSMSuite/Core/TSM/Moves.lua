@@ -26,10 +26,12 @@
 --                  edit an older build saved, with no direction: nothing here counts, reads or clears it; the
 --                  upgrade takes them, TSM.TakeOldDNSChanges)
 --   dnsStash     { [TSM profile] = { [group path] = its operations before Do Not Sell took them off } }: kept
---                  across sessions, so turning Do Not Sell off gives them back
+--                  across sessions, so turning Do Not Sell off gives them back; under the path TSM has the group at
 --   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
---                  that RoboTools gave operations of their own; they aren't the player's own, so Do Not Sell can
---                  take them away again (a new key with no default: no schema bump)
+--                  that RoboTools gave operations of their own; they aren't the player's own, so Do Not Sell on a
+--                  group above can take them away again (a new key with no default: no schema bump)
+--                (Both are looked after in Core/TSM/Operations.lua: they follow a group TSM renamed, and a check
+--                  point drops what belongs to a group that is gone or that the player gave operations in TSM)
 --   lastMoves    { { from, to }, ... } the group moves the last reload wrote, and lastProfile, the profile they were
 --                made in. Still saved by every write that had group moves, read by nothing: the Undo they were
 --                kept for is gone
@@ -46,7 +48,6 @@ local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > F
 local getStore -- fn() -> the saved table above, or nil
 local backupMaker -- fn() -> something true when the backup was made
 local changeListeners = {} -- called after the waiting changes changed
-local dnsCheck -- fn(path) -> whether a group is Do Not Sell (the core's file system offers it)
 
 -- The Suite offers where the batch is saved (called once when the Suite loads; Core.UseDebugStore's pattern)
 ---@param get fun(): table|nil
@@ -65,14 +66,6 @@ end
 ---@param fn fun()
 function TSM.OnWaitingChanged(fn)
   changeListeners[#changeListeners + 1] = fn
-end
-
--- The core's file system offers whether a group is Do Not Sell (its own setting or one above it), and whether its
--- answer is an "off" set inside a Do Not Sell group (that group gets operations of its own); every write makes
--- TSM's operations match it
----@param fn fun(path: string): boolean, boolean
-function TSM.SetDNSCheck(fn)
-  dnsCheck = fn
 end
 
 -- The saved batch (its tables made when missing), or nil when the Suite hasn't offered one
@@ -136,9 +129,10 @@ local function Changed()
 end
 
 -- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
-TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits,
-  IsDNS = function(path) return dnsCheck ~= nil and dnsCheck(path) and true or false end,
-  WantsOperations = function(path) return dnsCheck ~= nil and select(2, dnsCheck(path)) and true or false end }
+TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits }
+
+-- Why an off edit can't be made or written: nothing kept for the group, and no group above lists an operation
+TSM.WHY_NOTHING_TO_GIVE = "no group above it has a TSM operation to give it. Give it one in TSM."
 
 -- Whether the operations a group sets of its own are ones RoboTools gave it (it was set to not Do Not Sell inside
 -- a Do Not Sell group), not the player's: Do Not Sell can still take those away

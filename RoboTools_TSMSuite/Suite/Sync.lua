@@ -120,17 +120,20 @@ S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTo
 -- it to see what a check found.
 S.lastSyncChanges = {}
 
--- A check point: reads what changed in TSM since the last snapshot. A renamed group keeps its attributes,
--- the new snapshot is saved, the views redraw (after any change: an item put in, moved or taken out of a group in TSM
--- is one, so it shows in its new section with its new Suggest), and the footers look again (a repair may be due, or
--- done). Nothing is asked. After one of our own reloads (Sync, RT Setup's Apply or restore) TSM's groups are what we
--- wrote: the new snapshot, nothing to read.
+-- A check point: reads what changed in TSM since the last snapshot. A renamed group keeps its attributes and the
+-- operations RoboTools kept for it, the new snapshot is saved, the views redraw (after any change: an item put in,
+-- moved or taken out of a group in TSM is one, so it shows in its new section with its new Suggest), and the footers
+-- look again (a repair may be due, or done). Nothing is asked. After one of our own reloads (Sync, RT Setup's Apply
+-- or restore) TSM's groups are what we wrote: the new snapshot, nothing to read. Either way, what RoboTools keeps for
+-- a group that is gone from TSM, or that got operations there, is dropped (TSM.PruneKept).
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
   local profile = TSM.ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
+  Core.FileSystem.ClearInferred() -- (what TSM lists for a group is read again: Do Not Sell comes from it)
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
     Core.Sync.Save(profile)
+    TSM.PruneKept(profile)
     S.lastSyncChanges = {}
     Core.Sync.FooterChanged()
     return
@@ -139,8 +142,10 @@ function S.CheckSync(reason)
   for _, change in ipairs(changes) do
     if change.what == "renamed" or change.what == "renumbered" then
       Core.FileSystem.CarryAttrs(change.from, change.to)
+      TSM.CarryKept(change.from, change.to, profile)
     end
   end
+  TSM.PruneKept(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
   if #changes > 0 then Core.FileSystem.Refresh() end

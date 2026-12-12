@@ -222,6 +222,24 @@ function TSM.GroupExists(path, anyCase)
   return false
 end
 
+-- The path TSM has the group shown at `path` under: the waiting renames and moves taken back. nil when TSM doesn't
+-- have it: a group waiting to be made, or no group at all. (What TSM lists for a group, its operations, is asked
+-- under this path.)
+---@param path string|nil
+---@return string|nil
+function TSM.SavedGroupPath(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  local saved = path
+  if OverlayOn() then
+    for _, waiting in ipairs(waitingPaths) do
+      if waiting == path then return nil end
+    end
+    saved = TSM.UnmovedPath(path, waitingMoves)
+  end
+  local groups = TSM.ProfileTable("groups")
+  return groups and type(groups[saved]) == "table" and saved or nil
+end
+
 -- A group path's levels: "Farming`DNS" -> { "Farming", "DNS" }
 ---@param path string|nil
 ---@return string[]

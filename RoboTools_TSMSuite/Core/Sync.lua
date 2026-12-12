@@ -103,19 +103,20 @@ local function EachItemInTSM(profile, fn)
 end
 
 -- What TSM's groups are now: every group's path (as TSM has it, numbers and all), which have operations of their own,
--- and each group's own items as a short `signature` (count and sum: the same items give the same one; a rename with
--- no number is matched by it, and a different one says the group's items changed in TSM). nil + why when TSM's data
--- isn't there.
+-- which list no operation at all (`none`: those are Do Not Sell), and each group's own items as a short `signature`
+-- (count and sum: the same items give the same one; a rename with no number is matched by it, and a different one
+-- says the group's items changed in TSM). nil + why when TSM's data isn't there.
 ---@param profile string|nil
----@return table|nil snapshot { paths = { [path] = true }, own = { [path] = true }, signature = { [path] = string } }
+---@return table|nil snapshot { paths, own, none = { [path] = true }, signature = { [path] = string } }
 ---@return string|nil why
 function Sync.Capture(profile)
   local paths, why = TSM.RawGroupPaths(profile)
   if not paths then return nil, why end
-  local snapshot = { paths = {}, own = {}, signature = {} }
+  local snapshot = { paths = {}, own = {}, none = {}, signature = {} }
   for _, path in ipairs(paths) do
     snapshot.paths[path] = true
     if TSM.GroupHasOwnOperations(path, profile) == true then snapshot.own[path] = true end
+    if TSM.GroupHasOperations(path, profile) == false then snapshot.none[path] = true end
   end
   local counts, sums = {}, {}
   EachItemInTSM(profile, function(itemString, path)
@@ -128,22 +129,26 @@ function Sync.Capture(profile)
   return snapshot
 end
 
--- A short fingerprint of TSM's groups and which group each item is in, cheap enough to read every second: it changes
--- when the player changes either in TSM (the Suite's watcher while an RT window is open, Suite/Sync.lua), and not
--- when an item is moved in a RoboTools window (EachItemInTSM). nil when TSM's data isn't there.
+-- A short fingerprint of TSM's groups, which of them list no operation (Do Not Sell) and which group each item is in,
+-- cheap enough to read every second: it changes when the player changes any of those in TSM (the Suite's watcher
+-- while an RT window is open, Suite/Sync.lua), and not when an item is moved in a RoboTools window (EachItemInTSM).
+-- nil when TSM's data isn't there.
 ---@param profile string|nil
 ---@return string|nil
 function Sync.Fingerprint(profile)
   local paths = TSM.RawGroupPaths(profile)
   if not paths then return nil end
-  local pathHash, count, sum = {}, 0, 0
-  for index, path in ipairs(paths) do pathHash[path] = index + 1 end
+  local pathHash, count, sum, none = {}, 0, 0, 0
+  for index, path in ipairs(paths) do
+    pathHash[path] = index + 1
+    if TSM.GroupHasOperations(path, profile) == false then none = (none + (index + 1) * 31) % 2147483647 end
+  end
   local read = EachItemInTSM(profile, function(itemString, path)
     count = count + 1
     sum = (sum + (ItemNumber(itemString) % 99991) * (pathHash[path] or 1)) % 2147483647
   end)
   if not read then return nil end
-  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum
+  return table.concat(paths, "/") .. "|" .. count .. "|" .. sum .. "|" .. none
 end
 
 -- The snapshot saved for a TSM profile, or nil when the sync hasn't seen it yet
@@ -305,13 +310,19 @@ local function PathBefore(old, renamed, path)
   end
 end
 
--- The groups whose own operations came or went since the snapshot `old`, sorted: only groups that were there before
+-- The groups whose own operations came or went since the snapshot `old`, or that went from listing some operation
+-- to none or back (a snapshot an older build saved doesn't say: not compared), sorted: only groups that were there
+-- before
 local function OperationChanges(old, now, renamed)
   local oldOwn = type(old.own) == "table" and old.own or {}
+  local oldNone = type(old.none) == "table" and old.none or nil
   local operated = {}
   for path in pairs(now.paths) do
     local was = PathBefore(old, renamed, path)
-    if was and (now.own[path] == true) ~= (oldOwn[was] == true) then operated[#operated + 1] = path end
+    if was and ((now.own[path] == true) ~= (oldOwn[was] == true)
+        or (oldNone ~= nil and (now.none[path] == true) ~= (oldNone[was] == true))) then
+      operated[#operated + 1] = path
+    end
   end
   table.sort(operated)
   return operated
@@ -333,8 +344,9 @@ end
 
 -- The changes made in TSM since the last snapshot, as { side = "tsm", what, from, to, gained }: what "added",
 -- "deleted", "renumbered" (the number changed, the name didn't), "renamed" (the same group by its number, else by its
--- items; the groups in it come along and aren't listed), "operations" (own operations came or went: it flips Do Not
--- Sell; gained = they came), "items" (the group `from`, under its name now, has other items of its own than it had:
+-- items; the groups in it come along and aren't listed), "operations" (own operations came or went, or the group
+-- went from some operation to none or back: it flips Do Not Sell; gained = own ones came), "items" (the group
+-- `from`, under its name now, has other items of its own than it had:
 -- nothing to carry, the views redraw). {} when the profile has no snapshot yet (the caller saves one).
 ---@param profile string|nil
 ---@return table[] changes

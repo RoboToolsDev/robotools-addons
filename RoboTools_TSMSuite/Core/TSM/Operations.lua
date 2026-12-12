@@ -1,12 +1,14 @@
--- RoboToolsCore, back end: TSM's operations on a group. Two jobs: what a group has (the reads), and making every
--- group's operations match Do Not Sell at each write (TSM.SyncGroupOperations). Both work on TSM's saved data (the
--- keys are in TSM.KEYS). A group's saved operations already include what it takes from the group above (TSM copies
--- them down), so a group "has operations" when any kind lists one.
+-- RoboToolsCore, back end: TSM's operations on a group. Three jobs: what a group has (the reads), writing the
+-- waiting Do Not Sell edits (TSM.SyncGroupOperations), and looking after the operations RoboTools keeps for a group
+-- it took them off. All work on TSM's saved data (the keys are in TSM.KEYS). A group's saved operations already
+-- include what it takes from the group above (TSM copies them down), so a group "has operations" when any kind
+-- lists one. A group that lists none is Do Not Sell: that is the one thing RoboTools reads for it.
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 local Reinherit, ByDepth = TSM.parts.Groups.Reinherit, TSM.ByDepth
+local Store = TSM.parts.Moves.Store
 
 -- The kinds of TSM operations a group can have (TSM's modules that take operations)
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
@@ -84,111 +86,218 @@ function TSM.BranchHasOperations(path, profile)
 end
 
 -- ============================================================================
--- Making them match Do Not Sell
+-- Writing the Do Not Sell edits
 -- ============================================================================
 
--- Every group path under `path` in `groups`, and `path` itself
-local function Branch(groups, path)
-  local paths = {}
-  for groupPath in pairs(groups) do
-    if TSM.IsUnder(groupPath, path) then paths[#paths + 1] = groupPath end
+-- Whether a group's operations set any kind for the group itself
+local function SetsOwn(operations)
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    if SetsOwnKind(operations, kind) then return true end
   end
-  return paths
+  return false
 end
 
--- A group set to not Do Not Sell inside a Do Not Sell group gets operations of its own, because its TSM parent has
--- none to pass down: per kind, the ones it had before (`kept`), else the ones of the nearest group above it that
--- isn't Do Not Sell (Base Group at the top). One whose parent has operations just takes them again (a kind Do Not
--- Sell left set with none goes back to following its parent). given[path] = true marks a group given some.
-local function GiveOperations(groups, path, isOff, kept, given)
-  local operations, parent = groups[path], TSM.ParentGroup(path)
-  if HasAnyOperation(groups[parent]) then
-    for _, kind in ipairs(TSM.OPERATION_KINDS) do
-      local names = operations[kind]
-      if type(names) == "table" and names.override and #names == 0 then operations[kind] = {} end
-    end
-  else
-    local source = parent
-    while source ~= "" and isOff(source) do source = TSM.ParentGroup(source) end
-    local nearest = type(groups[source]) == "table" and groups[source] or {}
-    for _, kind in ipairs(TSM.OPERATION_KINDS) do
-      local names = operations[kind]
-      if not (type(names) == "table" and #names > 0) then
-        local from = type(kept[kind]) == "table" and #kept[kind] > 0 and kept[kind] or nearest[kind]
-        local copy = { override = true }
-        for _, name in ipairs(type(from) == "table" and from or {}) do copy[#copy + 1] = name end
-        operations[kind] = copy
+-- A copy of one kind's operation names (no override flag)
+local function Names(from)
+  local copy = {}
+  for _, name in ipairs(type(from) == "table" and from or {}) do copy[#copy + 1] = name end
+  return copy
+end
+
+-- An off edit's groups get back what was kept for them (`stash`, used up here); one with nothing kept has its kinds
+-- left set with none follow the group above again. Then each takes its parent's for the kinds it doesn't set.
+local function GiveBack(groups, paths, stash)
+  for _, path in ipairs(paths) do
+    local operations = groups[path]
+    if HasAnyOperation(stash[path]) then
+      local back = Core.Copy(stash[path])
+      -- (a kind the group sets itself now is never written over by what was kept before)
+      for _, kind in ipairs(TSM.OPERATION_KINDS) do
+        if SetsOwnKind(operations, kind) then back[kind] = operations[kind] end
+      end
+      groups[path] = back
+    else
+      for _, kind in ipairs(TSM.OPERATION_KINDS) do
+        local names = operations[kind]
+        if type(names) ~= "table" or (names.override and #names == 0) then operations[kind] = {} end
       end
     end
-    given[path] = true
+    stash[path] = nil
   end
-  Reinherit(groups, Branch(groups, path))
+  Reinherit(groups, paths)
 end
 
--- Makes TSM's operations match Do Not Sell for every group of a profile (our groups and TSM's are 1:1, so every write
--- leaves them in step). isOff(path) = true for a Do Not Sell group (or one under one): every kind is set for it with
--- no operations (override), so TSM does nothing with its items, and what it had is kept in `stash` first. A group
--- that isn't Do Not Sell any more gets its kept operations back, then the kinds it doesn't set itself take its
--- parent's again. wantsOperations(path) = true for a group set to not Do Not Sell inside a Do Not Sell group: it gets
--- operations of its own (GiveOperations), marked in `given` so Do Not Sell can take them away again.
--- stash = { [group path] = its operations as they were } and given = { [group path] = true } are the caller's to
--- save; entries for groups TSM doesn't have any more go. TSM shows it after a reload. true, or false + why (in plain
--- words)
+-- The group above passes nothing down, so the group an off edit was made on gets operations of its own: per kind what
+-- was kept for it, else what it listed before the write, else those of the nearest group above that has any (Base
+-- Group at the top). Returns whether it has any now.
+local function GiveOwn(groups, path, kept, before)
+  local source = TSM.ParentGroup(path)
+  while source ~= "" and not HasAnyOperation(groups[source]) do source = TSM.ParentGroup(source) end
+  local nearest = type(groups[source]) == "table" and groups[source] or {}
+  local operations = groups[path]
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    local from
+    for _, candidate in ipairs({ kept[kind] or false, before[kind] or false, nearest[kind] or false }) do
+      if not from and type(candidate) == "table" and #candidate > 0 then from = candidate end
+    end
+    local own = Names(from)
+    own.override = true
+    operations[kind] = own
+  end
+  return HasAnyOperation(operations)
+end
+
+-- Writes the waiting Do Not Sell edits into a profile's groups. edits = { [group path] = true (on) or false (off) },
+-- under the paths TSM has by now. The nearest edit on a group or above it is the one that covers it.
+-- On: the edited group loses every operation, the ones the player set on it in TSM included. A group under it loses
+--   them too, unless it (or a group between) sets a kind itself that is the player's: that one and what is under it
+--   stay as they are. Operations RoboTools gave a group (`given`) aren't the player's. What a group had is kept in
+--   `stash` first.
+-- Off: every group the edit covers gets its kept operations back; a kind left set with none follows the parent
+--   again. The edited group has to end up with operations: where the group above has none to pass down, it gets its
+--   own (GiveOwn). One that has operations under a group that lists none is marked in `given`.
+-- A profile with no edit is left exactly as it is. stash = { [group path] = its operations as they were } and
+-- given = { [group path] = true } are the caller's to save. TSM shows it after a reload. Returns true (+ nil + the
+-- groups an off edit found nothing to give), or false + why (in plain words).
 ---@param profile string|nil the TSM profile (the active one when left out)
----@param isOff fun(path: string): boolean
+---@param edits table<string, boolean>
 ---@param stash table<string, table>
----@param wantsOperations (fun(path: string): boolean)|nil
 ---@param given table<string, boolean>|nil
----@return boolean ok, string|nil why
-function TSM.SyncGroupOperations(profile, isOff, stash, wantsOperations, given)
+---@return boolean ok, string|nil why, string[]|nil notGiven
+function TSM.SyncGroupOperations(profile, edits, stash, given)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
   given = given or {}
-  local restored, keptBefore = {}, {}
-  -- What the player applied in TSM wins: a kind with operations of its own is never taken off. Operations RoboTools
-  -- gave a group (`given`) aren't the player's, so they don't count here.
-  local function IsPlayersKind(operations, kind, path)
-    return not given[path] and SetsOwnKind(operations, kind)
+  if not next(edits) then return true, nil, {} end
+  local function Cover(path)
+    local walk = path
+    while walk ~= "" do
+      if edits[walk] ~= nil then return walk, edits[walk] end
+      walk = TSM.ParentGroup(walk)
+    end
   end
+  -- (the player's own operations on a group under an "on" edit, or on one between: the edit stops there)
+  local function IsShielded(path, editPath)
+    local walk = path
+    while walk ~= editPath and walk ~= "" do
+      if not given[walk] and type(groups[walk]) == "table" and SetsOwn(groups[walk]) then return true end
+      walk = TSM.ParentGroup(walk)
+    end
+    return false
+  end
+  local covered = {} -- [off edit's path] = the groups it covers
   for path, operations in pairs(groups) do
     if type(path) == "string" and path ~= "" and type(operations) == "table" then
-      local hasPlayersKind = false
-      for _, kind in ipairs(TSM.OPERATION_KINDS) do
-        hasPlayersKind = hasPlayersKind or IsPlayersKind(operations, kind, path)
-      end
-      if isOff(path) and not hasPlayersKind then
-        if stash[path] == nil then stash[path] = Core.Copy(operations) end
+      local editPath, on = Cover(path)
+      if on == true and not IsShielded(path, editPath) then
+        if HasAnyOperation(operations) then stash[path] = Core.Copy(operations) end
         given[path] = nil
         for typeName in pairs(operations) do operations[typeName] = { override = true } end
         for _, typeName in ipairs(TSM.OPERATION_KINDS) do operations[typeName] = { override = true } end
-      elseif stash[path] ~= nil then
-        keptBefore[path] = stash[path]
-        local kept = Core.Copy(stash[path])
-        -- (a kind the group sets itself now, whoever gave it, is never written over by what was kept before)
-        for _, kind in ipairs(TSM.OPERATION_KINDS) do
-          if SetsOwnKind(operations, kind) then kept[kind] = operations[kind] end
-        end
-        groups[path] = kept
-        stash[path] = nil
-        restored[#restored + 1] = path
+      elseif on == false then
+        covered[editPath] = covered[editPath] or {}
+        table.insert(covered[editPath], path)
       end
     end
   end
-  for path in pairs(stash) do
-    if type(groups[path]) ~= "table" then stash[path] = nil end
+  local offEdits, notGiven = {}, {}
+  for editPath in pairs(covered) do offEdits[#offEdits + 1] = editPath end
+  table.sort(offEdits, ByDepth)
+  for _, editPath in ipairs(offEdits) do
+    local before = Core.Copy(groups[editPath]) -- (what the edited group lists now)
+    local kept = type(stash[editPath]) == "table" and Core.Copy(stash[editPath]) or {}
+    GiveBack(groups, covered[editPath], stash)
+    if not HasAnyOperation(groups[editPath]) then
+      if not GiveOwn(groups, editPath, kept, before) then notGiven[#notGiven + 1] = editPath end
+      Reinherit(groups, covered[editPath])
+    end
+    -- (operations it has while the group above lists none are there by this edit, not the player's hand in TSM: an
+    -- "on" edit above takes them again)
+    given[editPath] = HasAnyOperation(groups[editPath])
+      and not HasAnyOperation(groups[TSM.ParentGroup(editPath)]) or nil
   end
-  for path in pairs(given) do
-    if type(groups[path]) ~= "table" then given[path] = nil end
-  end
-  Reinherit(groups, restored)
-  local wanting = {}
-  for path, operations in pairs(groups) do
-    if wantsOperations and type(path) == "string" and path ~= "" and type(operations) == "table"
-      and not isOff(path) and wantsOperations(path) then
-      wanting[#wanting + 1] = path
+  for _, kept in ipairs({ stash, given }) do
+    for path in pairs(kept) do
+      if type(groups[path]) ~= "table" then kept[path] = nil end
     end
   end
-  table.sort(wanting, ByDepth)
-  for _, path in ipairs(wanting) do GiveOperations(groups, path, isOff, keptBefore[path] or {}, given) end
-  return true
+  table.sort(notGiven)
+  return true, nil, notGiven
+end
+
+-- ============================================================================
+-- The kept operations (global.moves.dnsStash and dnsGiven, per TSM profile; Core/TSM/Moves.lua says what they hold)
+-- ============================================================================
+
+-- A profile's kept operations and the groups RoboTools gave operations, or nil for each one never saved
+local function Kept(profile)
+  local store = Store()
+  profile = profile or TSM.Profile()
+  if not (store and profile) then return nil, nil end
+  local stash, given = store.dnsStash[profile], store.dnsGiven[profile]
+  return type(stash) == "table" and stash or nil, type(given) == "table" and given or nil
+end
+
+-- Whether RoboTools keeps operations for a group (it took them off for Do Not Sell): an off edit gives those back
+---@param path string the group's path as TSM has it
+---@param profile string|nil
+---@return boolean
+function TSM.HasKeptOperations(path, profile)
+  local stash = Kept(profile)
+  return stash ~= nil and HasAnyOperation(stash[path])
+end
+
+-- Whether a group could be given operations by an off edit: it lists some now, RoboTools keeps some for it, or a
+-- group above it (Base Group included) lists some. false = a TSM with nothing to give it.
+---@param path string|nil the group's path as TSM has it (nil: a group TSM doesn't have yet)
+---@param parent string the group above it, as TSM has it
+---@param profile string|nil
+---@return boolean
+function TSM.CanGiveOperations(path, parent, profile)
+  local groups = TSM.ProfileTable("groups", profile)
+  if not groups then return false end
+  if path and (HasAnyOperation(groups[path]) or TSM.HasKeptOperations(path, profile)) then return true end
+  local walk = parent
+  while true do
+    if HasAnyOperation(groups[walk]) then return true end
+    if walk == "" then return false end
+    walk = TSM.ParentGroup(walk)
+  end
+end
+
+-- A check point's cleanup of what RoboTools keeps for a profile's groups, read against TSM's own table (never the
+-- waiting changes laid over it): the kept operations of a group TSM no longer has go, and so do those of a group TSM
+-- lists operations for again (the player gave it some: theirs now, nothing is merged back later). A group marked as
+-- given operations that is gone, or sets none itself any more, loses the mark. Nothing is removed when the profile's
+-- groups can't be read.
+---@param profile string|nil
+function TSM.PruneKept(profile)
+  local groups = TSM.ProfileTable("groups", profile)
+  if not groups then return end
+  local stash, given = Kept(profile)
+  for path in pairs(stash or {}) do
+    if type(groups[path]) ~= "table" or HasAnyOperation(groups[path]) then stash[path] = nil end
+  end
+  for path in pairs(given or {}) do
+    if type(groups[path]) ~= "table" or not SetsOwn(groups[path]) then given[path] = nil end
+  end
+end
+
+-- A group renamed in TSM keeps what RoboTools kept for it, and the groups in it theirs (the sync matched the old
+-- path to the new)
+---@param from string
+---@param to string
+---@param profile string|nil
+function TSM.CarryKept(from, to, profile)
+  local store = Store()
+  profile = profile or TSM.Profile()
+  if not (store and profile) or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
+  for _, name in ipairs({ "dnsStash", "dnsGiven" }) do
+    local saved = store[name][profile]
+    if type(saved) == "table" then
+      local moved = {}
+      for path, value in pairs(saved) do moved[TSM.MovePath(path, from, to)] = value end
+      store[name][profile] = moved
+    end
+  end
 end
