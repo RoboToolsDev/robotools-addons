@@ -132,6 +132,9 @@ Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
 
 -- What the footer's Cancel says on hover, wherever the footer shows (RT Group Picker's foot, RT Bags' bottom row)
 Config.CANCEL_TIP = "Throws your waiting changes away. TSM stays as it is; no reload."
+-- ...and what its Sync says, wherever it shows
+Config.SYNC_TIP = "Writes your changes into TSM (backed up first), then reloads your UI. The only time RoboTools "
+  .. "changes TSM."
 
 -- What RT Setup's built-in setup is called everywhere (its page, its backups, the Suite page's heading)
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"

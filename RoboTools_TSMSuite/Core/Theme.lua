@@ -280,6 +280,15 @@ Theme.SIZE = {
   windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
 }
 
+-- Hover tips (UI.AddTip): the gap between a tip and what it sits beside, how long the mouse rests on cut text
+-- before its full text shows (seconds), the room inside that box, and how wide it grows before its text wraps
+Theme.TIP = {
+  gap = 4,
+  revealDelay = 0.8,
+  pad = 4,
+  maxWidth = 320,
+}
+
 -- How solid a popup's background is (the picker, text windows, menus, small info boxes). Windows docked to
 -- TSM's use the player's Window background setting instead (UI.Opacity).
 Theme.POPUP_ALPHA = 0.97

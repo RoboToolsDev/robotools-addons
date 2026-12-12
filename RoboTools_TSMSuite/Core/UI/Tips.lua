@@ -1,0 +1,403 @@
+-- RoboToolsCore, front end: hover tips (UI widgets, part of UI.lua). Every hover tip in the Suite is made by
+-- UI.AddTip(frame, spec), so they all act and look the same; Core.Tooltip is the engine under it (the game's
+-- GameTooltip). A spec's kind sets where a tip goes and how soon it shows:
+--   control (buttons, icons, toggles, settings rows): right away, beside the element, on its other side when the
+--     screen edge is near;
+--   reveal (text cut off with "..."): after a short pause (Theme.TIP.revealDelay), the full text right over the cut
+--     one, so it reads as the line growing; only when the text really is cut;
+--   preview (a list of what a click would do: Send, the gold total, the waiting changes): right away, outside the
+--     window's edge, so the window stays in view;
+--   item (an item row): right away, beside the row, with the game's item lines (it redraws as item info arrives).
+-- A click anywhere hides a tip; holding or letting go of Shift, Ctrl or Alt redraws it.
+
+local _, ns = ...
+local Core = ns.Core
+local Theme = Core.Theme
+local UI = Core.UI
+local TIP = Theme.TIP
+
+-- ============================================================================
+-- The engine. Tooltip.Show(owner, build, opts) draws GameTooltip for owner and remembers it, so it can redraw
+-- while owner still owns it: on Shift / Ctrl / Alt changes (opts.modifier) and when item info arrives (opts.items).
+-- Those events, and the click that hides it, are only listened to while a tip is up.
+-- ============================================================================
+
+local Tooltip = {}
+Core.Tooltip = Tooltip
+local shownOwner, shownBuild, shownOptions -- the tip that's up: its frame, what draws it, Show's opts
+local pending = { token = 0 } -- a tip waiting for its pause: its token goes up on every cancel
+local revealFrame -- the one frame every reveal shows in (made the first time one shows)
+
+-- A frame's edges in screen pixels (left, right, top, bottom), or nothing where the game can't say yet (a frame not
+-- laid out, or headless)
+local function ScreenEdges(frame)
+  if not (frame and frame.GetLeft) then return nil end
+  local scale = tonumber(frame.GetEffectiveScale and frame:GetEffectiveScale()) or 1
+  local left, right = tonumber(frame:GetLeft()), tonumber(frame:GetRight())
+  local top, bottom = tonumber(frame:GetTop()), tonumber(frame:GetBottom())
+  if not (left and right and top and bottom) then return nil end
+  return left * scale, right * scale, top * scale, bottom * scale
+end
+
+-- The tip's own size in screen pixels (0 where the game can't say) and its scale
+local function ScreenSize(tooltip)
+  local scale = tonumber(tooltip.GetEffectiveScale and tooltip:GetEffectiveScale()) or 1
+  return (tonumber(tooltip:GetWidth()) or 0) * scale, (tonumber(tooltip:GetHeight()) or 0) * scale, scale
+end
+
+-- Beside target: right of it, or left where the screen's right edge is too near and the left side has room. Its
+-- top lines up with target's top, or its bottom with target's bottom where the screen's bottom is too near.
+local function PlaceBeside(tooltip, target)
+  local width, height, scale = ScreenSize(tooltip)
+  local gap = TIP.gap * scale
+  local left, right, top = ScreenEdges(target)
+  local _, screenRight = ScreenEdges(UIParent)
+  local onLeft = left and screenRight and right + gap + width > screenRight and left - gap - width >= 0
+  local side = (top and top - height < 0) and "BOTTOM" or "TOP"
+  tooltip:ClearAllPoints()
+  if onLeft then
+    tooltip:SetPoint(side .. "RIGHT", target, side .. "LEFT", -TIP.gap, 0)
+  else
+    tooltip:SetPoint(side .. "LEFT", target, side .. "RIGHT", TIP.gap, 0)
+  end
+end
+
+-- The window a frame sits in: the nearest frame up its parents marked rtTipEdge (a part of a window that wants
+-- previews at its own edge) or rtWindow (every window and popup box marks itself)
+local function EdgeFrame(frame)
+  while frame do
+    if frame.rtTipEdge or frame.rtWindow then return frame end
+    frame = frame.GetParent and frame:GetParent() or nil
+  end
+end
+
+-- Whether a box's side is joined to another box (a docked side panel): its corners on that side are square
+local function IsJoined(frame, side)
+  local box = Theme.boxes[frame]
+  local square = box and box.square or {}
+  local joined = frame.rtJoined or {}
+  return square["TOP" .. side] or square["BOTTOM" .. side] or joined["TOP" .. side] or joined["BOTTOM" .. side]
+end
+
+-- Outside the window owner sits in, level with owner: on the window's right, or its left where something is
+-- docked on the right or the screen has no room there. A frame in no window gets the control place.
+local function PlacePreview(tooltip, owner)
+  local edge = EdgeFrame(owner)
+  if not edge then return PlaceBeside(tooltip, owner) end
+  local width, height, scale = ScreenSize(tooltip)
+  local gap = TIP.gap * scale
+  local edgeLeft, edgeRight, edgeTop, edgeBottom = ScreenEdges(edge)
+  local _, screenRight = ScreenEdges(UIParent)
+  local _, _, ownerTop, ownerBottom = ScreenEdges(owner)
+  local roomRight = not (edgeRight and screenRight) or screenRight - edgeRight >= width + gap
+  local roomLeft = not edgeLeft or edgeLeft >= width + gap
+  local onLeft = (IsJoined(edge, "RIGHT") or not roomRight) and roomLeft and not IsJoined(edge, "LEFT")
+  local side, offset = "TOP", 0
+  if ownerTop and edgeTop then
+    offset = (ownerTop - edgeTop) / scale
+    if ownerTop - height < 0 then side, offset = "BOTTOM", (ownerBottom - edgeBottom) / scale end
+  end
+  tooltip:ClearAllPoints()
+  if onLeft then
+    tooltip:SetPoint(side .. "RIGHT", edge, side .. "LEFT", -TIP.gap, offset)
+  else
+    tooltip:SetPoint(side .. "LEFT", edge, side .. "RIGHT", TIP.gap, offset)
+  end
+end
+
+-- Puts the tip where opts.anchor says: "preview", a frame (beside that frame), or beside the owner (the default)
+local function Place(tooltip, owner, anchor)
+  if anchor == "preview" then return PlacePreview(tooltip, owner) end
+  PlaceBeside(tooltip, type(anchor) == "table" and anchor or owner)
+end
+
+-- Draws the tip that's up. False when it has no lines: then nothing shows.
+local function DrawTooltip()
+  local module, context = shownOptions.module, shownOptions.context or "showing a tooltip"
+  local atCursor = shownOptions.anchor == "cursor"
+  GameTooltip:SetOwner(shownOwner, atCursor and "ANCHOR_CURSOR" or "ANCHOR_NONE")
+  Core.SafeCall(module, context, shownBuild, GameTooltip)
+  if tonumber(GameTooltip:NumLines()) == 0 then
+    GameTooltip:Hide()
+    return false
+  end
+  GameTooltip:Show()
+  -- (placed after Show: only then does the game know how big it is)
+  if not atCursor then Core.SafeCall(module, context, Place, GameTooltip, shownOwner, shownOptions.anchor) end
+  return true
+end
+
+local function StopTooltipEvents()
+  Core.UnregisterEvent(Tooltip, "MODIFIER_STATE_CHANGED")
+  Core.UnregisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED")
+  Core.UnregisterEvent(Tooltip, "GLOBAL_MOUSE_DOWN")
+end
+
+-- Stops a tip that waits for its pause, and takes a reveal away
+local function CancelPending()
+  pending.token = pending.token + 1
+  pending.owner = nil
+  if revealFrame then revealFrame:Hide() end
+end
+
+-- A click anywhere hides the tip that's up (ours only: the game may have handed GameTooltip to someone else)
+local function OnClickWhileUp()
+  if shownOwner and not GameTooltip:IsOwned(shownOwner) then shownOwner = nil end
+  if shownOwner or (revealFrame and revealFrame:IsShown()) then
+    Tooltip.Hide()
+  else
+    StopTooltipEvents()
+  end
+end
+
+local function HideOnClick()
+  Core.RegisterEvent(Tooltip, "GLOBAL_MOUSE_DOWN", OnClickWhileUp, "hiding a tooltip on a click")
+end
+
+local function OnTooltipEvent()
+  if not shownOwner then return end
+  if not GameTooltip:IsOwned(shownOwner) then
+    shownOwner, shownBuild = nil, nil
+    StopTooltipEvents()
+    return
+  end
+  if not DrawTooltip() then Tooltip.Hide() end
+end
+
+-- build(tooltip) adds the lines; a tip with no lines shows nothing. opts = { modifier = true, items = true,
+-- module = M (for error messages), context = "previewing a craft's message" (default "showing a tooltip"),
+-- anchor = "preview" | "cursor" | a frame to sit beside (default: beside owner) }.
+-- Every tip of ours is made by UI.AddTip; this is the engine under it.
+---@param owner Frame
+---@param build fun(tooltip: GameTooltip)
+---@param opts table|nil
+function Tooltip.Show(owner, build, opts)
+  CancelPending()
+  shownOwner, shownBuild, shownOptions = owner, build, opts or {}
+  StopTooltipEvents()
+  if not DrawTooltip() then
+    shownOwner, shownBuild = nil, nil
+    return
+  end
+  if shownOptions.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
+  if shownOptions.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
+  HideOnClick()
+end
+
+-- Redraw now (after a click changed what it says), if owner's tooltip is still up
+---@param owner Frame
+function Tooltip.Refresh(owner)
+  if shownOwner == owner and GameTooltip:IsOwned(owner) and not DrawTooltip() then Tooltip.Hide() end
+end
+
+-- Hides the tooltip, whoever's it is, and any reveal or tip still waiting for its pause
+function Tooltip.Hide()
+  shownOwner, shownBuild = nil, nil
+  StopTooltipEvents()
+  CancelPending()
+  GameTooltip_Hide()
+end
+
+-- A tooltip line that wraps when it's long, in a theme color (default the text color). A short line that
+-- never wraps can go straight to tooltip:AddLine(text, Theme.Color(role)).
+---@param tooltip GameTooltip
+---@param text string
+---@param role RoboTools.ColorRole|"positive"|"negative"|"warning"|nil
+function Tooltip.AddWrapped(tooltip, text, role)
+  local r, g, b = Theme.RGB(role or "text")
+  tooltip:AddLine(text, r, g, b, true)
+end
+
+-- ============================================================================
+-- The reveal: the full text of a cut line, in our own box right over it, in its own font and color
+-- ============================================================================
+
+-- Whether text is cut off ("..."): the game says so, or the text needs more room than it has. Where the game can
+-- tell neither, it counts as not cut (so nothing shows).
+local function IsCut(text)
+  if text.IsTruncated then
+    local isTruncated = text:IsTruncated()
+    if type(isTruncated) == "boolean" then return isTruncated end
+  end
+  local needed = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
+  local has = tonumber(text:GetWidth())
+  return needed ~= nil and has ~= nil and needed > has + 0.5
+end
+
+local function RevealFrame()
+  if revealFrame then return revealFrame end
+  local frame = CreateFrame("Frame", "RoboToolsRevealTip", UIParent, UI.BACKDROP_TEMPLATE)
+  frame:SetFrameStrata("TOOLTIP")
+  frame:EnableMouse(false) -- (the mouse stays on the line under it)
+  UI.MenuBox(frame)
+  frame.text = frame:CreateFontString(nil, "OVERLAY")
+  frame.text:SetPoint("TOPLEFT", frame, "TOPLEFT", TIP.pad, -TIP.pad)
+  frame.text:SetWordWrap(true)
+  frame:Hide()
+  revealFrame = frame
+  return frame
+end
+
+-- Shows text's full words over it: lined up on its justify side, as wide as they need up to Theme.TIP.maxWidth
+-- (then they wrap), at the text's own size on screen
+local function ShowReveal(text)
+  local frame = RevealFrame()
+  local label = frame.text
+  local font, size, flags = text:GetFont()
+  if type(font) == "string" then label:SetFont(font, size, flags) end
+  label:SetTextColor(text:GetTextColor())
+  local justify = text.GetJustifyH and text:GetJustifyH()
+  if justify ~= "RIGHT" and justify ~= "CENTER" then justify = "LEFT" end
+  label:SetJustifyH(justify)
+  label:SetText(text:GetText())
+  local width = math.min(tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or TIP.maxWidth,
+    TIP.maxWidth)
+  label:SetWidth(width)
+  local height = tonumber(label:GetStringHeight()) or tonumber(text:GetHeight()) or 0
+  frame:SetSize(width + 2 * TIP.pad, height + 2 * TIP.pad)
+  local textScale = tonumber(text.GetEffectiveScale and text:GetEffectiveScale())
+  local parentScale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale())
+  if textScale and parentScale and parentScale > 0 then frame:SetScale(textScale / parentScale) end
+  local point = "TOP" .. (justify == "CENTER" and "" or justify)
+  local offset = (justify == "LEFT" and -TIP.pad) or (justify == "RIGHT" and TIP.pad) or 0
+  frame:ClearAllPoints()
+  frame:SetPoint(point, text, point, offset, TIP.pad)
+  frame:Show()
+  HideOnClick()
+end
+
+-- ============================================================================
+-- UI.AddTip: the one way to give something a hover tip
+-- ============================================================================
+
+local KIND_ANCHOR = { preview = "preview" } -- (control and item: nil, beside the owner)
+
+-- A value that may be a function of the hovered frame
+local function Read(value, owner)
+  if type(value) == "function" then return value(owner) end
+  return value
+end
+
+-- The words a frame shows itself (a button's text), so a title that only repeats them is left out
+local function OwnText(frame)
+  local own = frame.GetText and frame:GetText()
+  return type(own) == "string" and own or nil
+end
+
+local function BuildLines(tooltip, spec, owner)
+  local title = Read(spec.title, owner)
+  if title and title ~= "" and title ~= OwnText(owner) then tooltip:AddLine(title, Theme.Color("accent")) end
+  local text = Read(spec.text, owner)
+  if text and text ~= "" then Tooltip.AddWrapped(tooltip, text) end
+  if spec.lines then spec.lines(tooltip, owner) end
+  local hint = Read(spec.hint, owner)
+  if hint and hint ~= "" then Tooltip.AddWrapped(tooltip, hint, "textDim") end
+end
+
+-- Shows a control, preview or item tip for the hovered frame
+local function ShowTip(owner, spec)
+  local kind = spec.kind or "control"
+  Tooltip.Show(Read(spec.owner, owner) or owner, function(tooltip) BuildLines(tooltip, spec, owner) end, {
+    module = spec.module,
+    context = spec.context,
+    anchor = spec.anchor or KIND_ANCHOR[kind],
+    modifier = spec.modifier ~= false,
+    items = spec.items or (kind == "item"),
+  })
+end
+
+-- Runs show() after delay seconds, unless something cancels it first (leaving, another tip, a click, hiding)
+local function AfterPause(owner, delay, show)
+  CancelPending()
+  if not delay or delay <= 0 then return show() end
+  local token = pending.token
+  pending.owner = owner
+  C_Timer.After(delay, function()
+    if pending.token ~= token then return end
+    pending.owner = nil
+    show()
+  end)
+end
+
+local function OnTipEnter(owner)
+  local spec = owner.rtTip
+  if not spec then return end
+  local context = spec.context or "showing a tooltip"
+  if spec.when and not Core.SafeCall(spec.module, context, spec.when, owner) then return end
+  local isReveal = spec.kind == "reveal"
+  AfterPause(owner, spec.delay or (isReveal and TIP.revealDelay) or 0, function()
+    if not isReveal then return ShowTip(owner, spec) end
+    local text = spec.reveals
+    -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested)
+    if text and text:IsVisible() and Core.SafeCall(spec.module, context, IsCut, text) then
+      Core.SafeCall(spec.module, context, ShowReveal, text)
+    end
+  end)
+end
+
+local function OnTipLeave()
+  Tooltip.Hide()
+end
+
+-- (the frame going away while its tip is up, or waits, takes the tip with it)
+local function OnTipHide(owner)
+  local spec = owner.rtTip
+  local tipOwner = spec and Read(spec.owner, owner) or owner
+  if pending.owner == owner or (shownOwner and (shownOwner == owner or shownOwner == tipOwner)) then
+    Tooltip.Hide()
+  end
+end
+
+-- A bare text can't take the mouse: a small frame over it does, and hands every click and the hover on to what's
+-- under it (a list row keeps its own highlight)
+local function HoverFrame(text)
+  if text.rtTipHover then return text.rtTipHover, false end
+  local hover = CreateFrame("Frame", nil, text:GetParent())
+  hover:SetAllPoints(text)
+  text.rtTipHover = hover
+  return hover, true
+end
+
+-- A hover tip on frame (a FontString too, for a reveal). spec = {
+--   kind = "control" (default) | "reveal" | "preview" | "item",
+--   title = the gold first line, text = the line under it (wraps), hint = a dim last line (what the clicks do); each
+--     may be fn(frame), read each time it shows. A title that is only the frame's own text is left out.
+--   lines = fn(tooltip, frame): more lines, drawn between text and hint (an item's, a list's),
+--   reveals = the FontString a reveal shows in full (default: frame itself, when it's a FontString),
+--   when = fn(frame): it shows only while this is true,
+--   owner = the frame (or fn(frame) giving the frame) that owns GameTooltip in frame's place: a small child frame on
+--     the game's item buttons, which hide any tooltip they own on an empty slot,
+--   anchor = "preview" | "cursor" | a frame to sit beside, in place of what the kind says,
+--   delay = seconds before it shows, in place of what the kind says,
+--   modifier = false: no redraw when Shift, Ctrl or Alt changes, items = true: redraw as item info arrives,
+--   module = M, context = what it shows, in plain words (for error messages) }.
+-- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec; a reveal asked for where a
+-- control tip is already set is left out (the control tip's first line carries the full text).
+-- The old form UI.AddTip(frame, title, text, module, context) still works while callers move over.
+---@param frame Frame|FontString
+---@param spec table|string|nil the spec, or (old form) the title
+---@param text string|(fun(): string)|nil (old form only) the line under the title
+---@param module RoboTools.Module|nil (old form only)
+---@param context string|nil (old form only)
+function UI.AddTip(frame, spec, text, module, context)
+  if not frame then return end
+  if type(spec) ~= "table" then spec = { title = spec, text = text, module = module, context = context } end
+  local isText = frame.GetObjectType and frame:GetObjectType() == "FontString"
+  if spec.kind == "reveal" then
+    spec.reveals = spec.reveals or (isText and frame) or nil
+  end
+  local owner, isNew = frame, frame.rtTip == nil
+  if isText then owner, isNew = HoverFrame(frame) end
+  if not owner.HookScript then return end
+  if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then return end
+  owner.rtTip = spec
+  if not isNew then return end
+  owner:HookScript("OnEnter", OnTipEnter)
+  owner:HookScript("OnLeave", OnTipLeave)
+  owner:HookScript("OnHide", OnTipHide)
+  if isText then
+    UI.PassMouseThrough(owner)
+  elseif owner.EnableMouse and owner:GetObjectType() == "Frame" then
+    owner:EnableMouse(true)
+  end
+end

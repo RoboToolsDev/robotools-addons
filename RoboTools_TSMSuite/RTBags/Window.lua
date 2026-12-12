@@ -537,7 +537,7 @@ function View:CreateSyncNow()
   -- (its hover like every RoboTools hover: the title, what it does, then the waiting changes as plain lines; the
   -- footer line's own first line, its heading, stays in the footer)
   UI.AddTip(button, "Sync", function()
-    local lines = { "Writes your changes into TSM (backed up first), then reloads your UI." }
+    local lines = { Core.Config.SYNC_TIP }
     local footer = tostring(Core.Sync.FooterLine() or "")
     local first = true
     for line in footer:gmatch("[^\n]+") do
