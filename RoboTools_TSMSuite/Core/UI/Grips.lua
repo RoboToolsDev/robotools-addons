@@ -26,7 +26,7 @@ local SIZE = Theme.SIZE
 local GRIP_SIZE = SIZE.icon -- the grip is just its icon, like TSM's
 local GRIP_LEVELS_ABOVE = 10 -- frame levels above its window, so the window's content never covers it
 local RESIZE_TIP = "Drag to resize" -- the first line of a grip's and a split handle's tip
-local RESET_SIZE_TIP, RESET_SPLIT_TIP = "Right-click: back to the default size.", "Right-click: back to half and half."
+local RESET_SIZE_TIP = "Right-click: back to the default size." -- (a split handle's: Config.SPLIT_TIP)
 
 -- Not while it's being dragged (the mouse can leave it and come back mid-drag)
 local function NotDragging(handle) return not handle.dragging end
@@ -266,7 +266,7 @@ function UI.SplitHandle(parent, opts)
   end))
   handle:SetScript("OnEnter", function() Paint(true) end)
   handle:SetScript("OnLeave", function(self) if not self.dragging then Paint(false) end end)
-  UI.AddTip(handle, { title = RESIZE_TIP, text = RESET_SPLIT_TIP, when = NotDragging, module = module })
+  UI.AddTip(handle, { title = RESIZE_TIP, text = Core.Config.SPLIT_TIP, when = NotDragging, module = module })
   return handle
 end
 

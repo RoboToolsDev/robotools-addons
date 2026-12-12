@@ -397,7 +397,8 @@ end
 --   modifier = false: no redraw when Shift, Ctrl or Alt changes, items = true: redraw as item info arrives,
 --   module = M (or fn(frame) giving it: a shared menu's rows), context = what it shows, in plain words (for error
 --     messages) }.
--- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec. A control tip wins over a
+-- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec (keeping the old one's
+-- reveals unless the new one names its own). A control tip wins over a
 -- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
 -- and one on a cut line whose row has its own tip shows nothing while that tip is up.
 -- The old form UI.AddTip(frame, title, text, module, context) still works while callers move over.
@@ -417,6 +418,8 @@ function UI.AddTip(frame, spec, text, module, context)
   if isText then owner, isNew = HoverFrame(frame) end
   if not owner.HookScript then return end
   if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then return end
+  -- (a tip set over a reveal Core gave the frame, like an item tip on a list row, keeps that cut text's reveal)
+  if owner.rtTip and spec.reveals == nil then spec.reveals = owner.rtTip.reveals end
   owner.rtTip = spec
   if not isNew then return end
   owner:HookScript("OnEnter", OnTipEnter)
