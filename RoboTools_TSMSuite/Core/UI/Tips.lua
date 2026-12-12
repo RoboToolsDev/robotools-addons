@@ -140,10 +140,11 @@ local function CancelPending()
   if revealFrame then revealFrame:Hide() end
 end
 
--- A click anywhere hides the tip that's up (ours only: the game may have handed GameTooltip to someone else)
+-- A click anywhere hides the tip that's up (ours only: the game may have handed GameTooltip to someone else), and
+-- stops a reveal still waiting for its pause
 local function OnClickWhileUp()
   if shownOwner and not GameTooltip:IsOwned(shownOwner) then shownOwner = nil end
-  if shownOwner or (revealFrame and revealFrame:IsShown()) then
+  if shownOwner or pending.owner or (revealFrame and revealFrame:IsShown()) then
     Tooltip.Hide()
   else
     StopTooltipEvents()
@@ -172,13 +173,15 @@ end
 ---@param build fun(tooltip: GameTooltip)
 ---@param opts table|nil
 function Tooltip.Show(owner, build, opts)
-  CancelPending()
   shownOwner, shownBuild, shownOptions = owner, build, opts or {}
   StopTooltipEvents()
+  -- (a tip with nothing to say leaves a waiting reveal alone: a row's empty tip doesn't stop its cut name's)
   if not DrawTooltip() then
     shownOwner, shownBuild = nil, nil
+    if pending.owner or (revealFrame and revealFrame:IsShown()) then HideOnClick() end
     return
   end
+  CancelPending()
   if shownOptions.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
   if shownOptions.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
   HideOnClick()
@@ -298,7 +301,7 @@ end
 local function ShowTip(owner, spec)
   local kind = spec.kind or "control"
   Tooltip.Show(Read(spec.owner, owner) or owner, function(tooltip) BuildLines(tooltip, spec, owner) end, {
-    module = spec.module,
+    module = Read(spec.module, owner),
     context = spec.context,
     anchor = spec.anchor or KIND_ANCHOR[kind],
     modifier = spec.modifier ~= false,
@@ -308,10 +311,12 @@ end
 
 -- Runs show() after delay seconds, unless something cancels it first (leaving, another tip, a click, hiding)
 local function AfterPause(owner, delay, show)
-  CancelPending()
+  -- (a tip with no pause stops what waits only if it shows: Tooltip.Show cancels it then)
   if not delay or delay <= 0 then return show() end
+  CancelPending()
   local token = pending.token
   pending.owner = owner -- (kept while a reveal is up too, so its frame hiding or the mouse leaving takes it away)
+  HideOnClick()
   C_Timer.After(delay, function()
     if pending.token == token then show() end
   end)
@@ -322,18 +327,28 @@ local function IsTipUp()
   return shownOwner ~= nil and GameTooltip:IsOwned(shownOwner)
 end
 
+-- The full text of spec.reveals over it, if it's cut and no tip of ours is up
+local function RevealIfCut(spec, module, context)
+  local text = spec.reveals
+  -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested)
+  if text and text:IsVisible() and not IsTipUp() and Core.SafeCall(module, context, IsCut, text) then
+    Core.SafeCall(module, context, ShowReveal, text)
+  end
+end
+
 local function OnTipEnter(owner)
   local spec = owner.rtTip
   if not spec then return end
-  local context = spec.context or "showing a tooltip"
-  if spec.when and not Core.SafeCall(spec.module, context, spec.when, owner) then return end
+  local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
+  if spec.when and not Core.SafeCall(module, context, spec.when, owner) then return end
   local isReveal = spec.kind == "reveal"
   AfterPause(owner, spec.delay or (isReveal and TIP.revealDelay) or 0, function()
-    if not isReveal then return ShowTip(owner, spec) end
-    local text = spec.reveals
-    -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested)
-    if text and text:IsVisible() and not IsTipUp() and Core.SafeCall(spec.module, context, IsCut, text) then
-      Core.SafeCall(spec.module, context, ShowReveal, text)
+    if isReveal then return RevealIfCut(spec, module, context) end
+    ShowTip(owner, spec)
+    -- (a tip with nothing to say right now, on an element whose text is cut: that text shows in full after the
+    -- reveal's pause, as a reveal would)
+    if spec.reveals and not IsTipUp() then
+      AfterPause(owner, TIP.revealDelay, function() RevealIfCut(spec, module, context) end)
     end
   end)
 end
@@ -371,14 +386,17 @@ end
 --   title = the gold first line, text = the line under it (wraps), hint = a dim last line (what the clicks do); each
 --     may be fn(frame), read each time it shows. A title that is only the frame's own text is left out.
 --   lines = fn(tooltip, frame): more lines, drawn between text and hint (an item's, a list's),
---   reveals = the FontString a reveal shows in full (default: frame itself, when it's a FontString),
+--   reveals = the FontString a reveal shows in full (default: frame itself, when it's a FontString); on another
+--     kind, the frame's own cut text, shown in full after the reveal's pause whenever the tip has nothing to say
+--     (a row or tab whose tip shows only sometimes: one spec, so the tip wins whenever it shows),
 --   when = fn(frame): it shows only while this is true,
 --   owner = the frame (or fn(frame) giving the frame) that owns GameTooltip in frame's place: a small child frame on
 --     the game's item buttons, which hide any tooltip they own on an empty slot,
 --   anchor = "preview" | "cursor" | a frame to sit beside, in place of what the kind says,
 --   delay = seconds before it shows, in place of what the kind says,
 --   modifier = false: no redraw when Shift, Ctrl or Alt changes, items = true: redraw as item info arrives,
---   module = M, context = what it shows, in plain words (for error messages) }.
+--   module = M (or fn(frame) giving it: a shared menu's rows), context = what it shows, in plain words (for error
+--     messages) }.
 -- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec. A control tip wins over a
 -- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
 -- and one on a cut line whose row has its own tip shows nothing while that tip is up.

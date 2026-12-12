@@ -4,7 +4,7 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM, Theme = Core.TSM, Core.Theme
-local UI, Tooltip = Core.UI, Core.Tooltip
+local UI = Core.UI
 local SIZE = Theme.SIZE
 
 -- TSM's window header is 40px tall with its close X centered in it (20px below the top). The toggle is
@@ -12,8 +12,8 @@ local SIZE = Theme.SIZE
 local TOGGLE_WIDTH, TOGGLE_HEIGHT = 18, 40
 
 -- < / > collapse button: bold and white like TSM's close X (gold while hovered). tipText() gives its
--- tooltip line; onClick(self) flips the state; the tooltip follows the new state. module = M, for error
--- messages.
+-- tooltip line (a click hides it; the next hover says the new state); onClick(self) flips the state. module = M,
+-- for error messages.
 ---@param parent Frame
 ---@param tipText fun(): string
 ---@param onClick fun(toggle: Button)
@@ -26,17 +26,11 @@ function UI.CollapseToggle(parent, tipText, onClick, module)
   toggle.glyph:SetPoint("CENTER", toggle, "TOP", 0, -TOGGLE_HEIGHT / 2) -- (in line with TSM's X, gear or not)
   toggle:SetScript("OnClick", function(self)
     Core.SafeCall(module, "collapsing or expanding its window", onClick, self)
-    Tooltip.Refresh(self)
   end)
-  toggle:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("accent"))
-    Tooltip.Show(self, function(tooltip) tooltip:AddLine(tipText(), Theme.Color("accent")) end,
-      { module = module })
-  end)
-  toggle:SetScript("OnLeave", function(self)
-    Theme.Text(self.glyph, "glyph")
-    Tooltip.Hide()
-  end)
+  toggle:SetScript("OnEnter", function(self) self.glyph:SetTextColor(Theme.Color("accent")) end)
+  toggle:SetScript("OnLeave", function(self) Theme.Text(self.glyph, "glyph") end)
+  UI.AddTip(toggle, { title = function() return tipText() end, module = module,
+    context = "showing what the collapse toggle does" })
   UI.AddDevInfo(toggle, "collapse toggle", module, function()
     return { { "Glyph", tostring(toggle.glyph:GetText() or "") } }
   end, function() return tipText() end)

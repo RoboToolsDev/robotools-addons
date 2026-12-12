@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
-local UI, Tooltip = Core.UI, Core.Tooltip
+local UI = Core.UI
 local SIZE = Theme.SIZE
 
 -- ============================================================================
@@ -25,6 +25,11 @@ local SIZE = Theme.SIZE
 
 local GRIP_SIZE = SIZE.icon -- the grip is just its icon, like TSM's
 local GRIP_LEVELS_ABOVE = 10 -- frame levels above its window, so the window's content never covers it
+local RESIZE_TIP = "Drag to resize" -- the first line of a grip's and a split handle's tip
+local RESET_SIZE_TIP, RESET_SPLIT_TIP = "Right-click: back to the default size.", "Right-click: back to half and half."
+
+-- Not while it's being dragged (the mouse can leave it and come back mid-drag)
+local function NotDragging(handle) return not handle.dragging end
 
 -- The table the core's own windows (text windows, group popups) keep their sizes in, by window name; nil
 -- until saved settings are loaded. The Suite points this at its setting.
@@ -33,8 +38,9 @@ function UI.SavedSizes()
   return nil
 end
 
--- The grip itself: TSM's icon, dim until hovered, a tooltip, on top of win in its bottom-right corner
-local function CreateGrip(win, tipLines, module)
+-- The grip itself: TSM's icon, dim until hovered, a tooltip (title, then what else it does), on top of win in its
+-- bottom-right corner
+local function CreateGrip(win, title, text, module)
   local grip = CreateFrame("Button", nil, win)
   grip:SetSize(GRIP_SIZE, GRIP_SIZE)
   grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", 0, 0)
@@ -50,19 +56,9 @@ local function CreateGrip(win, tipLines, module)
   grip.icon = grip:CreateTexture(nil, "OVERLAY")
   grip.icon:SetPoint("CENTER")
   UI.SetIcon(grip.icon, "resize", "textDim")
-  grip:SetScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Theme.Color("text"))
-    if self.dragging then return end
-    Tooltip.Show(self, function(tooltip)
-      for index, line in ipairs(tipLines) do
-        if index == 1 then tooltip:AddLine(line, Theme.Color("accent")) else Tooltip.AddWrapped(tooltip, line) end
-      end
-    end, { module = module })
-  end)
-  grip:SetScript("OnLeave", function(self)
-    self.icon:SetVertexColor(Theme.Color("textDim"))
-    Tooltip.Hide()
-  end)
+  grip:SetScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color("text")) end)
+  grip:SetScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("textDim")) end)
+  UI.AddTip(grip, { title = title, text = text, when = NotDragging, module = module })
   return grip
 end
 
@@ -105,7 +101,7 @@ end
 ---@return Button grip
 function UI.ResizeGrip(win, opts)
   local module = opts.module
-  local grip = CreateGrip(win, { opts.tip or "Drag to resize", "Right-click: back to the default size." }, module)
+  local grip = CreateGrip(win, opts.tip or RESIZE_TIP, RESET_SIZE_TIP, module)
   local minWidth, minHeight = opts.minWidth or 1, opts.minHeight or 1
   local start -- while dragging: { cursorX, cursorY, width, height } at the press
   local lastWidth, lastHeight
@@ -147,8 +143,7 @@ function UI.ResizeGrip(win, opts)
   grip:SetScript("OnMouseDown", function(self, button)
     if button ~= "LeftButton" then return end
     if opts.canResize and not opts.canResize() then return end
-    Tooltip.Hide()
-    PinTopLeft(win)
+    PinTopLeft(win) -- (the press already hid the tip)
     local cursorX, cursorY = CursorIn(win)
     start = { cursorX = cursorX, cursorY = cursorY, width = win:GetWidth(), height = win:GetHeight() }
     lastWidth, lastHeight = nil, nil
@@ -257,7 +252,6 @@ function UI.SplitHandle(parent, opts)
     if button ~= "LeftButton" then return end
     local space = opts.space()
     if not space or space <= 0 then return end
-    Tooltip.Hide()
     local minTop, minBottom = Limits()
     local _, cursorY = CursorIn(self)
     start = { cursorY = cursorY, top = UI.SplitTop(opts.share(), space, minTop, minBottom) }
@@ -270,17 +264,9 @@ function UI.SplitHandle(parent, opts)
     opts.save(nil)
     opts.apply()
   end))
-  handle:SetScript("OnEnter", function(self)
-    Paint(true)
-    Tooltip.Show(self, function(tooltip)
-      tooltip:AddLine("Drag to resize", Theme.Color("accent"))
-      Tooltip.AddWrapped(tooltip, "Right-click: back to half and half.")
-    end, { module = module })
-  end)
-  handle:SetScript("OnLeave", function(self)
-    if not self.dragging then Paint(false) end
-    Tooltip.Hide()
-  end)
+  handle:SetScript("OnEnter", function() Paint(true) end)
+  handle:SetScript("OnLeave", function(self) if not self.dragging then Paint(false) end end)
+  UI.AddTip(handle, { title = RESIZE_TIP, text = RESET_SPLIT_TIP, when = NotDragging, module = module })
   return handle
 end
 
@@ -325,8 +311,8 @@ end
 ---@return Button grip
 function UI.ForwardGrip(win, getTarget, opts)
   local module = opts.module
-  local grip = CreateGrip(win, { "Drag to resize TSM's window",
-    "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot." }, module)
+  local grip = CreateGrip(win, "Drag to resize TSM's window",
+    "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot.", module)
   local context = opts.context or "resizing TSM's window"
   UI.AddDevInfo(grip, "panel resize grip", module, function()
     local target = getTarget()
@@ -344,10 +330,7 @@ function UI.ForwardGrip(win, getTarget, opts)
     local script = corner and corner:GetScript(scriptName)
     if script then script(corner, button) end
   end
-  grip:SetScript("OnMouseDown", Core.Guard(module, context, function(_, button)
-    Tooltip.Hide()
-    Forward("OnMouseDown", button)
-  end))
+  grip:SetScript("OnMouseDown", Core.Guard(module, context, function(_, button) Forward("OnMouseDown", button) end))
   grip:SetScript("OnMouseUp", Core.Guard(module, context, function(_, button) Forward("OnMouseUp", button) end))
   grip:SetScript("OnClick", Core.Guard(module, context, function(_, button) Forward("OnClick", button) end))
   function grip:Refresh()

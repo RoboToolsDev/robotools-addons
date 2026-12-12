@@ -342,6 +342,8 @@ function UI.FoldHeader(parent, opts)
   end))
   header:SetScript("OnEnter", function() header.caret:SetVertexColor(Theme.Color("text")) end)
   header:SetScript("OnLeave", function() header.caret:SetVertexColor(Theme.Color("textDim")) end)
+  UI.AddTip(header, { kind = "reveal", reveals = header.text, module = opts.module,
+    context = "showing a section's full name" })
   header:SetFolded(opts.folded)
   UI.AddDevInfo(header, "fold header", opts.module, function()
     return { { "Folded", tostring(header.isFolded) } }
@@ -406,7 +408,8 @@ end
 
 -- A window's name in the title strip on top of our own windows (SIZE.windowTitle tall): centered between
 -- leftRoom and rightRoom from the frame's edges, on the strip's middle line, one line. Windows docked side by
--- side (the bags and the groups sidebar) both place theirs here, so the names sit on one line.
+-- side (the bags and the groups sidebar) both place theirs here, so the names sit on one line. No reveal: the
+-- names are ours and short, and the strip is where the window is dragged from (a hover frame there could take it).
 UI.WINDOW_TITLE_MIDDLE = SIZE.windowTitle / 2 + 1 -- (1 under the strip's middle: Montserrat sits high)
 ---@param text FontString
 ---@param frame Frame

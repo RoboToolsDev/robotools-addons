@@ -366,7 +366,9 @@ local ROW_ICON_SIZE, ROW_ACTION_SIZE = 16, 18 -- a list row's item icon, and its
 -- opts.action = a GlyphButton on the left (row.action, with row.action.row = row; opts.actionTip(button)
 -- for its tooltip); opts.inset = icon/count distance from the edges (default 0); opts.highlight = the row
 -- lights up in the theme's hover color on mouseover (like TSM's lists); opts.module = M, for error messages.
--- For a tooltip, set row.onEnter(row) / row.onLeave(row) (not SetScript, which would drop the highlight).
+-- row.onEnter(row) / row.onLeave(row) run on hover (not SetScript, which would drop the highlight). Its text, cut
+-- to fit, shows in full on a pause (a reveal on the row); a tip of its own is UI.AddTip on the row with
+-- reveals = row.text, so the cut text still shows whenever that tip has nothing to say.
 ---@param parent Frame
 ---@param width number
 ---@param height number
@@ -403,6 +405,7 @@ function UI.ListRow(parent, width, height, opts)
   row.text:SetPoint("RIGHT", row.count, "LEFT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
+  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = opts.module, context = "showing a row's full text" })
   UI.AddDevInfo(row, "list row", opts.module, function()
     return { { "Text", row.text:GetText() or "" }, { "Count", row.count:GetText() or "" } }
   end)

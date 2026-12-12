@@ -210,12 +210,8 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
       swatch.Refresh()
     end))
   end))
-  swatch:SetScript("OnEnter", function(self)
-    Core.Tooltip.Show(self, function(tooltip)
-      tooltip:AddLine("Click: pick a color. Right-click: default color.", Core.Theme.Color("text"))
-    end, { module = M, context = "showing a color swatch's tip" })
-  end)
-  swatch:SetScript("OnLeave", function() Core.Tooltip.Hide() end)
+  UI.AddTip(swatch, { text = "Click: pick a color. Right-click: default color.", module = M,
+    context = "showing a color swatch's tip" })
   return swatch
 end
 

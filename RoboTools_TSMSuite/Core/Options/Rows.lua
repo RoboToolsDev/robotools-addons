@@ -13,14 +13,17 @@ local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwis
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
 local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
 
--- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold, text
--- in its text color. text may be a function, read each time it shows. M = the page's module, for error messages.
+-- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold (nil for
+-- none: a settings row's tip never repeats its label), text in its text color; either may be a function, read each
+-- time it shows. M = the page's module, for error messages. anchor = the frame it sits beside (default frame): a
+-- settings row's tips sit at the row's end, so they never cover the row's own box.
 ---@param frame Frame
----@param title string
+---@param title string|(fun(): string|nil)|nil
 ---@param text string|(fun(): string)|nil
 ---@param M RoboTools.Module
-function Options.AddTip(frame, title, text, M)
-  UI.AddTip(frame, title, text, M, "showing a setting's tip")
+---@param anchor Frame|nil
+function Options.AddTip(frame, title, text, M, anchor)
+  UI.AddTip(frame, { title = title, text = text, module = M, context = "showing a setting's tip", anchor = anchor })
 end
 
 -- The dev tooltip's lines for a settings row's control (checkbox, text box, slider): the setting's saved key and
@@ -32,15 +35,18 @@ local function TagSetting(control, savedKey, getter)
   end)
 end
 
--- A see-through frame over a font string, so hovering the text shows a tooltip
+-- A see-through frame over a font string, so hovering the text shows a tooltip. A title that only repeats the
+-- text is left out. anchor = the frame the tip sits beside (default: the text).
 ---@param fontString FontString
----@param title string
+---@param title string|nil
 ---@param text string|(fun(): string)|nil
+---@param anchor Frame|nil
 ---@return Frame hoverArea
-function Page:TipOver(fontString, title, text)
+function Page:TipOver(fontString, title, text, anchor)
   local hoverArea = CreateFrame("Frame", nil, self.panel)
   hoverArea:SetAllPoints(fontString)
-  Options.AddTip(hoverArea, title, text, self.M)
+  local function Title() if title ~= fontString:GetText() then return title end end
+  Options.AddTip(hoverArea, Title, text, self.M, anchor)
   return hoverArea
 end
 
@@ -204,7 +210,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     end, page.M, layout and layout.pickHint)
     pickArrow = arrow
     box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
-    if tip then Options.AddTip(arrow, label, tip, page.M) end
+    if tip then Options.AddTip(arrow, nil, tip, page.M, box) end
     refreshPickArrow = function()
       arrow:SetShown(layout and layout.pickHint ~= nil
         or #(Core.SafeCall(page.M, "listing the choices", choices) or {}) > 0)
@@ -246,9 +252,9 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     self:ClearFocus()
   end)
   box:SetScript("OnEditFocusLost", function() row.Commit() end)
-  if tip then
-    page:TipOver(text, label, tip)
-    Options.AddTip(box, label, tip, page.M)
+  if tip then -- (the label's and the box's, both beside the box)
+    page:TipOver(text, nil, tip, box)
+    Options.AddTip(box, nil, tip, page.M)
   end
   return self:Add(text, row)
 end
@@ -281,11 +287,14 @@ function Page:InfoRow(anchor, label, fill, tip)
   status:SetWidth(STATUS_WIDTH)
   status:SetJustifyH("LEFT")
 
+  -- (the row's tip, or else the value in full on a pause when it's cut)
   if tip then
     local hoverArea = CreateFrame("Frame", nil, panel)
     hoverArea:SetPoint("TOPLEFT", text, "TOPLEFT")
     hoverArea:SetPoint("BOTTOMRIGHT", status, "BOTTOMRIGHT")
-    Options.AddTip(hoverArea, label, tip, self.M)
+    UI.AddTip(hoverArea, { text = tip, reveals = value, module = self.M, context = "showing a setting's tip" })
+  else
+    UI.AddTip(value, { kind = "reveal", module = self.M, context = "showing a setting's full value" })
   end
   local page = self
   return self:Add(text, { Load = function() Safe(page, "showing " .. label, fill, value, status) end })
@@ -321,9 +330,9 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   holder.label = text
   local page = self
   local function Load() checkbox:SetChecked(getter()) end
-  if tip then
-    Options.AddTip(checkbox, label, tip, page.M)
-    page:TipOver(text, label, tip)
+  if tip then -- (the box's and the label's, both beside the label: the row's end)
+    local labelArea = page:TipOver(text, nil, tip)
+    Options.AddTip(checkbox, nil, tip, page.M, labelArea)
   end
   checkbox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
@@ -353,7 +362,6 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
   after = after or self.onChange
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
-  if tip then self:TipOver(text, label, tip) end
   text:SetWidth(LABEL_WIDTH)
   text:SetJustifyH("LEFT")
   text:SetText(label)
@@ -365,6 +373,7 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
 
   local percentText = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "header")
   percentText:SetPoint("LEFT", slider, "RIGHT", 10, 0)
+  if tip then self:TipOver(text, nil, tip, percentText) end -- (at the row's end)
   local function ShowPercent(value) percentText:SetText(("%d%%"):format(math.floor(value * 100 + 0.5))) end
 
   local loading, page = false, self -- loading = Load is setting the slider: show it, don't save it
