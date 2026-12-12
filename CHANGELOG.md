@@ -1,17 +1,28 @@
 # Changelog
 
-## Unreleased
+## 2026-12-11
+
+**RoboTools TSM Suite 2.1.3**
+
+**Action required:** restart the game after updating.
+
+Fewer popups, a /rts shortcut to each module's settings, and fixes for right-clicks over our windows and bag and Group Picker refreshes.
 
 **Suite**
-- Type /rts and a module's name to open its settings: /rts bags, /rts mail, /rts matlink, /rts tooltip, /rts grouppicker. The RT Mail readout that used to be /rts mail is now /rts status, and B still opens your bags.
-- **RT Bags:** No more popup at login when another bag addon (like Baganator) is on. You get one chat line instead, and /rts bags opens the page with a button to turn it off.
-- **RT Mail:** When TSM's mail window gets stuck (a TSM bug), chat now tells you to type /reload instead of a popup taking over your screen.
+- Type /rts and a module's name to open its settings: /rts bags, /rts mail, /rts matlink, /rts tooltip, /rts grouppicker. The RT Mail readout that used to be /rts mail is now /rts status.
+
+**RT Bags**
+- No more popup at login when another bag addon (like Baganator) is on. You get one chat line instead, and /rts bags opens the page with a button to turn it off.
+
+**RT Mail**
+- When TSM's mail window gets stuck (a TSM bug), chat tells you to type /reload instead of a popup taking over your screen.
 
 **Bug Fixes**
-- **RT Bags:** Adding, moving or removing an item from a group in TSM now shows in your bags within a second. Before, the item sat in its old section (and kept its old Suggest) until something else redrew the window.
-- **RT Bags:** Right-clicking an empty part of the window now cancels a spell waiting on your cursor (like Disenchant) and puts a picked-up item back, same as right-clicking the world. Keybinds on your middle and side mouse buttons work over the window's empty space too. Every RoboTools window got the same fix.
+- **Suite:** Right-clicking an empty part of any RoboTools window (like your bags) cancels a spell waiting on your cursor, like Disenchant (out of combat), and puts a picked-up item back, same as right-clicking the world.
+- **Suite:** Keybinds on your middle and side mouse buttons now work over our windows too.
+- **RT Bags:** Adding, moving or removing an item from a group in TSM shows in your bags within a second, Suggest included.
 - **RT Group Picker:** Opening your bags in combat no longer throws errors from the Groups sidebar the first time it shows.
-- **RT Group Picker:** A group's sync mark now goes gray when a change is waiting in any of its subgroups, not just the group itself, so you can find it with the group folded. The Items column counts subgroups too.
+- **RT Group Picker:** A group's sync mark goes gray when a change is waiting in any of its subgroups, so you can find it with the group folded. The Items column counts subgroups too.
 
 ## 2026-12-10 (evening)
 
