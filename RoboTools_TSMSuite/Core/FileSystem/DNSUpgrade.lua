@@ -139,17 +139,28 @@ end
 -- The player's own answer to an edit the upgrade queued: taken back, so the setting behind it is no longer held and
 -- the next login doesn't queue it again. path = the group Do Not Sell was just removed from in a RoboTools window
 -- (FileSystem.SetDNS says so itself); left out = every group whose edit waits right now, called by the footer's
--- Cancel before it cancels them. A cancel that isn't the player's (RT Setup's Apply and Restore) doesn't call this,
--- and a group TSM doesn't have yet keeps its setting (its folder comes back at the next login too).
+-- Cancel before it cancels them. An answer for a group covers the groups in it. A cancel that isn't the player's (RT
+-- Setup's Apply and Restore) doesn't call this, and a group TSM doesn't have yet keeps its setting (its folder comes
+-- back at the next login too).
 ---@param path string|nil
 function FileSystem.AnswerDNSUpgrade(path)
   local store, held, profile, entries = HeldInUse()
   if not entries then return end
+  local answered = {}
   if path then
-    if entries[path] == true then entries[path] = nil end
+    if entries[path] == true then answered[1] = path end
   else
     for heldPath, on in pairs(entries) do
-      if TSM.SavedGroupPath(heldPath) and TSM.DNSEdit(heldPath) == on then entries[heldPath] = nil end
+      if TSM.SavedGroupPath(heldPath) and TSM.DNSEdit(heldPath) == on then answered[#answered + 1] = heldPath end
+    end
+  end
+  -- (an answer for a group that was on covers the groups in it that were on too: its edit kept them all, so they had
+  -- none of their own to answer)
+  for _, group in ipairs(answered) do
+    local wasOn = entries[group] == true
+    entries[group] = nil
+    for heldPath, on in pairs(entries) do
+      if wasOn and on == true and TSM.IsUnder(heldPath, group) then entries[heldPath] = nil end
     end
   end
   if not next(entries) then held.profiles[profile] = nil end

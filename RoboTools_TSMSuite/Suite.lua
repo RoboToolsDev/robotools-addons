@@ -114,10 +114,12 @@ local S = Core:NewModule("Suite", {
     end,
     -- 6: every group's saved Do Not Sell setting (attrs[path].dns: true on, false off) moves out of the attributes
     -- into fileSystem.dnsBefore.settings, as it was. Nothing reads it there but the login step (S.UpgradeDNS), which
-    -- needs TSM loaded and a TSM profile, so it can't be done here. A player who never got 2.x's once-only Do Not
-    -- Sell on TSM's group named DNS (dnsGroupMarked: only someone who skips 2.x) gets it as a setting like the rest,
-    -- so that group stays kept; the mark itself is read by nothing and goes. A new install has no global table yet.
-    [6] = function(saved)
+    -- needs TSM loaded and a TSM profile, so it can't be done here. A player who comes straight from before 2.0
+    -- (startedAt under 5, the schema 2.0 shipped with) never got 2.x's once-only Do Not Sell on TSM's group named DNS
+    -- (dnsGroupMarked): they get it as a setting like the rest, so that group stays kept. A 2.x player who doesn't
+    -- have the mark gets nothing for the name. The mark itself is read by nothing and goes. A new install has no
+    -- global table yet.
+    [6] = function(saved, startedAt)
       local global = saved.global
       if type(global) ~= "table" then return end
       if type(global.fileSystem) ~= "table" then global.fileSystem = {} end
@@ -130,7 +132,8 @@ local S = Core:NewModule("Suite", {
         end
       end
       local dnsGroup = Core.Config.DNS_GROUP
-      if not fileSystem.dnsGroupMarked and settings[dnsGroup] == nil then settings[dnsGroup] = true end
+      local before2 = (tonumber(startedAt) or 0) < 5
+      if before2 and not fileSystem.dnsGroupMarked and settings[dnsGroup] == nil then settings[dnsGroup] = true end
       fileSystem.dnsGroupMarked = nil
       fileSystem.dnsBefore = { settings = settings }
     end,
@@ -445,8 +448,8 @@ function S.UpgradeDNS()
   local queued, named = Core.FileSystem.UpgradeDNS()
   if queued > 0 then
     local one = queued == 1
-    S:Print(("%d Do Not Sell %s still %s operations in TSM, so %s waiting to be written. Open Groups on your bags, "
-      .. "then Sync."):format(queued, one and "group" or "groups", one and "has" or "have",
+    S:Print(("%d Do Not Sell %s still %s operations in TSM, so %s waiting to be written: Sync under Groups on "
+      .. "your bags, or /rts sync."):format(queued, one and "group" or "groups", one and "has" or "have",
       one and "it is" or "they are"))
   end
   if #named > 0 then
@@ -475,9 +478,13 @@ local function AfterModules()
   end
   S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
   -- An earlier version's Do Not Sell settings, on the next frame: by then RT Setup has put this character on the
-  -- account's TSM profile, and the last session's waiting changes are cleared (TSM.StartMoves, in a module's OnEnable)
+  -- account's TSM profile, and the last session's waiting changes are cleared (TSM.StartMoves, in a module's OnEnable).
+  -- A whole check point, not the step alone: it reads a rename made in TSM since the last session first, so what is
+  -- held follows its group (S.UpgradeDNS is the check's last listener, S:OnEnable).
   if Core.FileSystem.HasDNSUpgrade() then
-    C_Timer.After(0, Core.Guard(S, "bringing your Do Not Sell groups over from an earlier version", S.UpgradeDNS))
+    C_Timer.After(0, Core.Guard(S, "bringing your Do Not Sell groups over from an earlier version", function()
+      Core.Sync.Check("login")
+    end))
   end
   -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the welcome and the TSM groups are behind. Only for
   -- a profile RoboTools built its groups in: a player who never did has nothing of ours to put in order.
