@@ -64,7 +64,7 @@ function TSM.WriteGroupChanges()
     if move.to == false then
       local ok, why = TSM.DeleteGroup(move.from, newerThanMove, profile)
       if ok then
-        wroteDelete = true -- (its kept operations go with it: the sync below drops what TSM doesn't have)
+        wroteDelete = true -- (its kept operations go with it: the last step below drops what TSM has no more)
       else
         problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(TSM.FormatGroup(move.from),
           tostring(why))

@@ -85,6 +85,35 @@ function TSM.BranchHasOperations(path, profile)
   return false
 end
 
+-- The operation names of one kind the group shown at `path` will list once the waiting group changes are written
+-- (the Do Not Sell edits aside). A group TSM has under that very path: what TSM lists. One a waiting rename or move
+-- gave another path: the kinds it sets itself stay, the others are taken from the group above it again at the write
+-- (TSM.MoveGroup), so that group answers for them. A group waiting to be made will list what the group above does
+-- (TSM.CreateGroup). nil for a kind it doesn't list.
+local function WillList(groups, path, kind)
+  if path == "" then return groups[""] and groups[""][kind] end
+  local saved = TSM.SavedGroupPath(path)
+  if not saved then return WillList(groups, TSM.ParentGroup(path), kind) end
+  local names = groups[saved][kind]
+  if saved == path or type(names) ~= "table" or names.override then return names end
+  return WillList(groups, TSM.ParentGroup(path), kind)
+end
+
+-- Whether the group shown at `path` will list any operation once the waiting group changes are written, the Do Not
+-- Sell edits aside (those are the file system's to lay over this): for a group nothing waits on, what TSM lists now.
+-- false = none of any kind, which is Do Not Sell. nil + why when TSM's data isn't there.
+---@param path string the group's path as shown now
+---@return boolean|nil willHave, string|nil why
+function TSM.WillHaveOperations(path)
+  local groups, why = TSM.ProfileTable("groups")
+  if not groups then return nil, why end
+  for _, kind in ipairs(TSM.OPERATION_KINDS) do
+    local names = WillList(groups, path, kind)
+    if type(names) == "table" and #names > 0 then return true end
+  end
+  return false
+end
+
 -- ============================================================================
 -- Writing the Do Not Sell edits
 -- ============================================================================
@@ -156,8 +185,9 @@ end
 -- Off: every group the edit covers gets its kept operations back; a kind left set with none follows the parent
 --   again. The edited group has to end up with operations: where the group above has none to pass down, it gets its
 --   own (GiveOwn). One that has operations under a group that lists none is marked in `given`.
--- A profile with no edit is left exactly as it is. stash = { [group path] = its operations as they were } and
--- given = { [group path] = true } are the caller's to save. TSM shows it after a reload. Returns true (+ nil + the
+-- A profile with no edit keeps every group's operations exactly as they are.
+-- stash = { [group path] = its operations as they were } and given = { [group path] = true } are the caller's to
+-- save; what they hold for a group TSM has no more goes. TSM shows it after a reload. Returns true (+ nil + the
 -- groups an off edit found nothing to give), or false + why (in plain words).
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@param edits table<string, boolean>
@@ -168,7 +198,18 @@ function TSM.SyncGroupOperations(profile, edits, stash, given)
   local groups, why = TSM.ProfileTable("groups", profile)
   if not groups then return false, why end
   given = given or {}
-  if not next(edits) then return true, nil, {} end
+  -- (what is kept for a group TSM doesn't have any more goes at every write: a delete written just before this)
+  local function DropGone()
+    for _, kept in ipairs({ stash, given }) do
+      for path in pairs(kept) do
+        if type(groups[path]) ~= "table" then kept[path] = nil end
+      end
+    end
+  end
+  if not next(edits) then
+    DropGone()
+    return true, nil, {}
+  end
   local function Cover(path)
     local walk = path
     while walk ~= "" do
@@ -216,11 +257,7 @@ function TSM.SyncGroupOperations(profile, edits, stash, given)
     given[editPath] = HasAnyOperation(groups[editPath])
       and not HasAnyOperation(groups[TSM.ParentGroup(editPath)]) or nil
   end
-  for _, kept in ipairs({ stash, given }) do
-    for path in pairs(kept) do
-      if type(groups[path]) ~= "table" then kept[path] = nil end
-    end
-  end
+  DropGone()
   table.sort(notGiven)
   return true, nil, notGiven
 end
