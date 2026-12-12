@@ -326,6 +326,7 @@ local function ListRow(list, index)
     row.note:SetPoint("RIGHT", row, "RIGHT", -list.rightRoom, 0) -- (a long note stops short of the controls)
     row.note:SetJustifyH("LEFT")
     row.note:SetWordWrap(false)
+    UI.AddTip(row.note, { kind = "reveal", module = M, context = "showing a row's full note" })
   end
   if opts.move then
     row.grip = Options.Grip(row,

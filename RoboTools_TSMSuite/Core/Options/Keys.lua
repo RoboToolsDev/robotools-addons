@@ -104,7 +104,7 @@ function Options.KeyChoiceRow(page, anchor, opts)
     local label = Theme.Text(holder:CreateFontString(nil, "ARTWORK"), "text")
     label:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
     label:SetText(opts.label)
-    if opts.tip then page:TipOver(label, opts.label, opts.tip) end
+    if opts.tip then page:TipOver(label, nil, opts.tip) end
     dropdownTop = -(LABEL_HEIGHT + LABEL_GAP)
   end
   CreateInfoLine(page, holder)

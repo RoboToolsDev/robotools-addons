@@ -9,7 +9,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local UI, Tooltip, Theme = Core.UI, Core.Tooltip, Core.Theme
+local UI = Core.UI
 
 local VIEW_ROW_NOTE = "Not in TSM yet: Sync makes its group. Until then no items go in it."
 
@@ -118,16 +118,15 @@ function UI.PlaceViewRow(node, beside, below)
   Core.SafeCall(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
 end
 
--- A view row's switch tooltip
----@param owner Frame
+-- A view row's switch tip: its title (the view's name), the lines under it (what a view is, then the module's own
+-- line), and the module that offers the view
 ---@param node table
-function UI.ShowViewTip(owner, node)
+---@return string title, string[] lines, RoboTools.Module|nil module
+function UI.ViewTip(node)
   local offer = OfferOf(node)
-  Tooltip.Show(owner, function(tooltip)
-    tooltip:AddLine(node.name, Theme.Color("accent"))
-    Tooltip.AddWrapped(tooltip, VIEW_ROW_NOTE)
-    if type(node.tip) == "string" and node.tip ~= "" then Tooltip.AddWrapped(tooltip, node.tip) end
-  end, { module = offer and offer.module })
+  local lines = { VIEW_ROW_NOTE }
+  if type(node.tip) == "string" and node.tip ~= "" then lines[2] = node.tip end
+  return node.name, lines, offer and offer.module
 end
 
 -- A view row's dev tooltip lines

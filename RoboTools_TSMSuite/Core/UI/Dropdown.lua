@@ -110,6 +110,8 @@ local function MenuRow(dropdown, index)
     if self.isHeading then return end
     dropdown:Pick(self.key)
   end)
+  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = dropdown.opts.module,
+    context = "showing a choice's full name" })
   menu.rows[index] = row
   return row
 end

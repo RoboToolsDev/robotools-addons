@@ -280,6 +280,7 @@ function UI.GroupTree(parent, opts)
     tree.note:SetPoint("RIGHT", tree, "RIGHT", 0, 0)
     tree.note:SetJustifyH("LEFT")
     tree.note:SetWordWrap(false)
+    UI.AddTip(tree.note, { kind = "reveal", module = opts.module, context = "showing a group list's full note" })
   end
   -- The heading line over the list (opts.columns, made with the rows): Name, Group Type, Items and the sync mark
   local headerRoom = opts.columns and HEADER_ROOM or 0

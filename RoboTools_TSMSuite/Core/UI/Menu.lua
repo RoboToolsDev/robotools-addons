@@ -27,16 +27,18 @@ end
 
 local ReleaseEsc -- (below)
 
--- Takes down the hover text of a grayed entry, if one is up
-local function HideWhy()
-  if not menu.whyShown then return end
-  menu.whyShown = nil
-  Core.Tooltip.Hide()
+-- A grayed entry's tip: why it's off (nothing for an entry that's on)
+local function WhyOff(row)
+  if row.disabled then return row.why end
 end
 
--- Shuts the menu
+-- The module whose menu is open (the rows are shared by every menu)
+local function MenuModule()
+  return menu.module
+end
+
+-- Shuts the menu (its rows hiding take a tip of theirs with them)
 local function Shut()
-  HideWhy()
   menu:Hide()
   ReleaseEsc()
   RunOnClose()
@@ -103,19 +105,11 @@ local function MenuRow(index)
   row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self)
-    if not self.disabled then
-      UI.SetHover(self, true)
-    elseif self.why then
-      menu.whyShown = true
-      Core.Tooltip.Show(self, function(tooltip) Core.Tooltip.AddWrapped(tooltip, self.why) end,
-        { module = menu.module, context = "showing why a menu entry is off" })
-    end
-  end)
-  row:SetScript("OnLeave", function(self)
-    UI.SetHover(self, false)
-    HideWhy()
-  end)
+  row:SetScript("OnEnter", function(self) if not self.disabled then UI.SetHover(self, true) end end)
+  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+  -- (a grayed entry says why it's off; any other entry cut to fit shows in full on a pause)
+  UI.AddTip(row, { text = WhyOff, reveals = row.text, module = MenuModule,
+    context = "showing a menu entry's tip" })
   row:SetScript("OnClick", function(self)
     if self.disabled then return end
     Shut()
@@ -164,7 +158,6 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
       }
     end)
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
-    menu:HookScript("OnHide", HideWhy) -- (a click elsewhere hides the menu without Shut: a grayed entry's why goes too)
     menu:HookScript("OnHide", RunOnClose)
     menu:HookScript("OnShow", BindEsc)
     menu:HookScript("OnHide", ReleaseEsc)

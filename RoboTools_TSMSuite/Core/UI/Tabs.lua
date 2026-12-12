@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
-local UI, Tooltip = Core.UI, Core.Tooltip
+local UI = Core.UI
 local SIZE = Theme.SIZE
 
 -- ============================================================================
@@ -26,6 +26,13 @@ local LIST_TAB_HEIGHT, LIST_TAB_GAP = math.floor(SIZE.button * 1.15 + 0.5), 8
 local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: this far in from the button's edge
 local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
+
+-- A tab's tip, if it has one (text or a function giving it)
+local function TabTip(button)
+  local tip = button.tab and button.tab.tip
+  if type(tip) == "function" then return tip() end
+  return tip
+end
 
 -- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
 local function CreateTab(bar, index, tab)
@@ -53,17 +60,10 @@ local function CreateTab(bar, index, tab)
   end)
   button:SetScript("OnEnter", function(self)
     if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
-    local tip = self.tab.tip
-    if tip then
-      Tooltip.Show(self, function(tooltip)
-        Tooltip.AddWrapped(tooltip, type(tip) == "function" and tip() or tip)
-      end, { module = module })
-    end
   end)
-  button:SetScript("OnLeave", function()
-    bar:Select(bar.selected)
-    Tooltip.Hide()
-  end)
+  button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
+  -- (its tip, when the tab has one; else a name cut to fit shows in full on a pause)
+  UI.AddTip(button, { text = TabTip, reveals = button.text, module = module, context = "showing a tab's tip" })
   UI.AddDevInfo(button, "tab", module, function()
     return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
   end, tab.label)
@@ -101,7 +101,7 @@ local function PlaceTabsInRow(bar, shownButtons)
     button:SetPoint("TOPLEFT", bar, "TOPLEFT", (index - 1) * (tabWidth + TAB_GAP), 0)
     button:SetWidth(tabWidth)
     -- A long name ("Charactername: Auction") ends in ... inside its own tab instead of running over the next one
-    -- (its tooltip says the rest)
+    -- (its tip, or else a pause on it, says the rest)
     button.text:SetWidth(math.max(tabWidth - 2 * TAB_TEXT_INSET, 1))
     button.text:SetWordWrap(false)
   end

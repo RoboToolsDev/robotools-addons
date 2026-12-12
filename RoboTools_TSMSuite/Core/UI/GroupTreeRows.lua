@@ -58,15 +58,18 @@ end
 ---@param frame Frame the icon's frame
 ---@param module RoboTools.Module|nil
 function UI.AddGroupTypeTip(frame, module)
-  frame:SetScript("OnEnter", function(self)
-    local info = self.groupType and Core.Config.GROUP_TYPES[self.groupType]
-    if not info then return end
-    Tooltip.Show(self, function(tooltip)
-      tooltip:AddLine(info.name, Theme.Color("accent"))
-      if self.isDNS and self.groupType ~= "dns" then Tooltip.AddWrapped(tooltip, "Do Not Sell") end
-    end, { module = module })
-  end)
-  frame:SetScript("OnLeave", function() Tooltip.Hide() end)
+  UI.AddTip(frame, {
+    title = function(self)
+      local info = self.groupType and Core.Config.GROUP_TYPES[self.groupType]
+      return info and info.name
+    end,
+    text = function(self)
+      if self.isDNS and self.groupType ~= "dns" and Core.Config.GROUP_TYPES[self.groupType] then
+        return Core.Config.DNS_TIP
+      end
+    end,
+    module = module, context = "showing a group type's name",
+  })
 end
 
 -- ============================================================================
@@ -115,17 +118,33 @@ local function FlipGroupEye(tree, path)
   tree:Refresh()
 end
 
--- The switch's tooltip: its title, and what it does for this group (the module's tipFor, else its tip)
-local function ShowToggleTip(tree, owner, node)
+-- The switch's tip: its title, and what it does for this group (the module's tipFor, else its tip); a view row's
+-- says what a view is. Gives the title, the lines under it, and the module that offers the switch.
+local function ToggleTip(tree, node)
+  if node.isView then return UI.ViewTip(node) end
   local toggle = GroupToggle(tree)
-  if node.isView then return UI.ShowViewTip(owner, node) end
-  if not toggle then return end
+  if not toggle then return nil, {}, nil end
   local tip = toggle.tipFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.tipFor, node.path)
   if type(tip) ~= "string" or tip == "" then tip = toggle.tip end
-  Tooltip.Show(owner, function(tooltip)
-    tooltip:AddLine(toggle.title or "", Theme.Color("accent"))
-    if tip then Tooltip.AddWrapped(tooltip, tip) end
-  end, { module = toggle.module })
+  return toggle.title, { tip }, toggle.module
+end
+
+local function AddToggleTip(tree, toggleButton)
+  UI.AddTip(toggleButton, {
+    lines = function(tooltip, self)
+      if not self.row.node then return end
+      local title, lines = ToggleTip(tree, self.row.node)
+      if title and title ~= "" then tooltip:AddLine(title, Theme.Color("accent")) end
+      for _, line in ipairs(lines) do Tooltip.AddWrapped(tooltip, line) end
+    end,
+    module = function(self)
+      local node = self.row.node
+      if node and node.isView then return select(3, UI.ViewTip(node)) end
+      local toggle = GroupToggle(tree)
+      return toggle and toggle.module or tree.opts.module
+    end,
+    context = "explaining a group's switch",
+  })
 end
 
 -- A click on a row's switch. A checkbox flips its own mark before OnClick: the setting follows the mark, and a mark
@@ -170,8 +189,7 @@ local function AddToggle(tree, row)
   row.toggle:SetScript("OnClick", Core.Guard(module, "switching a group", function(self)
     OnToggleClick(tree, self)
   end))
-  row.toggle:SetScript("OnEnter", function(self) ShowToggleTip(tree, self, self.row.node) end)
-  row.toggle:SetScript("OnLeave", function() Tooltip.Hide() end)
+  AddToggleTip(tree, row.toggle)
 end
 
 -- Paints a row's switch on or off
@@ -401,6 +419,8 @@ local function CreateRow(tree, index)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
+  -- (a name cut to fit shows in full on a pause; on the row itself, so the row's drag and clicks stay its own)
+  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = module, context = "showing a group's full name" })
   if opts.groupToggle then AddToggle(tree, row) end
   tree.rowPool[index] = row
   return row
@@ -489,9 +509,10 @@ local function CreateHeading(tree, height)
   header.kind = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.kind:SetText("Group Type")
   PlaceColumns(header, header.count, header.sync, header.kind)
-  UI.AddTip(header, "Your groups", "Group Type: what the group is for. Point at its icon for the name, and " ..
+  UI.AddTip(header, { title = "Your groups", module = module,
+    text = "Group Type: what the group is for. Point at its icon for the name, and " ..
     "whether it's Do Not Sell. Items: the items in the group and its subgroups. The circle arrow is " ..
-    "green while TSM has the group and its subgroups as shown, gray while a change in it waits for Sync.", module)
+    "green while TSM has the group and its subgroups as shown, gray while a change in it waits for Sync." })
   return header
 end
 

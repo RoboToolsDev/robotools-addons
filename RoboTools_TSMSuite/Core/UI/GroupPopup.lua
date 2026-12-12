@@ -42,6 +42,7 @@ function UI.GroupPopup(name, opts)
   popup.title:SetJustifyH("LEFT")
   popup.title:SetWordWrap(false)
   popup.title:SetText(opts.title or "Pick a TSM group")
+  UI.AddTip(popup.title, { kind = "reveal", module = opts.module, context = "showing the group list's full title" })
   local treeTop = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
   popup.tree = UI.GroupTree(popup, {
     width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,

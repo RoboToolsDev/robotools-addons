@@ -5,7 +5,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
-local UI, Tooltip = Core.UI, Core.Tooltip
+local UI = Core.UI
 local SIZE = Theme.SIZE
 
 -- Icons TSM's sheet doesn't have, drawn from solid shapes: a frame SIZE.icon square that takes SetVertexColor like
@@ -70,19 +70,9 @@ function UI.IconButton(parent, size, icon, tip, tipText, module)
     button.icon:SetPoint("CENTER")
     UI.SetIcon(button.icon, icon, restRole)
   end
-  button:HookScript("OnEnter", function(self)
-    self.icon:SetVertexColor(Theme.Color(hoverRole))
-    if tip then
-      Tooltip.Show(self, function(tooltip)
-        tooltip:AddLine(tip, Theme.Color("accent"))
-        if tipText then Tooltip.AddWrapped(tooltip, tipText) end
-      end, { module = module })
-    end
-  end)
-  button:HookScript("OnLeave", function(self)
-    self.icon:SetVertexColor(Theme.Color(restRole))
-    if tip then Tooltip.Hide() end
-  end)
+  button:HookScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color(hoverRole)) end)
+  button:HookScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color(restRole)) end)
+  if tip then UI.AddTip(button, { title = tip, text = tipText, module = module }) end
   UI.AddDevInfo(button, "icon button", module, function()
     return { { "Icon", tostring(icon) }, { "Tip", tostring(tip or "") } }
   end)
@@ -101,8 +91,7 @@ local SETTINGS_BARE_SIZE = 16 -- a bare gear's click area
 --   opts.label = false: a boxed square with just the gear (opts.size, a button's height by default);
 --   opts.bare = true: just the gear, no box (opts.size, 16), for a side panel's tab.
 -- opts = { onClick = fn() (through the error capture), page = the page it opens, in words ("RT Bags' page"),
---   tipText = the tooltip's line under the title (default: "Opens <page>."), module = M, context, height, size,
---   place = where the tooltip goes, as UI.AddTip's }.
+--   tipText = the tooltip's line under the title (default: "Opens <page>."), module = M, context, height, size }.
 ---@param parent Frame
 ---@param target string "roboTools" or "tsm"
 ---@param opts table
@@ -146,7 +135,7 @@ function UI.SettingsButton(parent, target, opts)
   button.target = target
   button:SetScript("OnClick", Core.Guard(module, opts.context or "opening a settings page", opts.onClick))
   local tipText = opts.tipText or (opts.page and ("Opens " .. opts.page .. ".")) or nil
-  UI.AddTip(button, entry.title, tipText, module, nil, opts.place)
+  UI.AddTip(button, { title = entry.title, text = tipText, module = module })
   UI.AddDevInfo(button, "settings button", module, function()
     return { { "Opens", tostring(opts.page or entry.title) }, { "Target", target } }
   end, entry.title)
@@ -170,7 +159,7 @@ function UI.CloseButton(parent, onClose, module, context, size)
 end
 
 -- Small bold text button (+, -) in TSM's gold and font, white while hovered. tipText(button) gives its
--- cursor tooltip. module = M, for error messages.
+-- tooltip. module = M, for error messages.
 ---@param parent Frame
 ---@param size number
 ---@param tipText (fun(button: Button): string)|nil
@@ -181,16 +170,9 @@ function UI.GlyphButton(parent, size, tipText, module)
   button:SetSize(size, size)
   button.glyph = Theme.Text(button:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge"), "action")
   button.glyph:SetPoint("CENTER", 0, 1)
-  button:SetScript("OnEnter", function(self)
-    self.glyph:SetTextColor(Theme.Color("text"))
-    if tipText then
-      Tooltip.Show(self, function(tooltip) Tooltip.AddWrapped(tooltip, tipText(self)) end, { module = module })
-    end
-  end)
-  button:SetScript("OnLeave", function(self)
-    Theme.Text(self.glyph, "action")
-    Tooltip.Hide()
-  end)
+  button:SetScript("OnEnter", function(self) self.glyph:SetTextColor(Theme.Color("text")) end)
+  button:SetScript("OnLeave", function(self) Theme.Text(self.glyph, "action") end)
+  if tipText then UI.AddTip(button, { text = tipText, module = module }) end
   UI.AddDevInfo(button, "glyph button", module, function()
     return { { "Glyph", tostring(button.glyph:GetText() or "") } }
   end, function() return tipText and tipText(button) or button.glyph:GetText() end)
