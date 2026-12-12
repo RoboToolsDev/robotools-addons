@@ -287,6 +287,10 @@ Theme.POPUP_ALPHA = 0.97
 -- How dark the wash is over a window while a confirm popup asks about it (UI.ShowDim). Tuned by eye in the game.
 Theme.DIM_ALPHA = 0.6
 
+-- How faint something that can't be used now is drawn (a disabled button, a grayed menu entry). Dim text alone
+-- wasn't enough: a dead button read as live.
+Theme.DISABLED_ALPHA = 0.45
+
 -- TSM's media folder: its fonts and icon sheet are used from there, never copied
 Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
 

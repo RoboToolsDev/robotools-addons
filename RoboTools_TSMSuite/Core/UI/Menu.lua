@@ -12,6 +12,8 @@ local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 -- { { label = "Open in Flag Editor", onPick = fn() }, ... }. owner = the frame it came from (a press on it doesn't
 -- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
 -- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
+-- An entry that can't be picked now: { label, disabled = true, why = "the reason" }. It is drawn faint, its hover
+-- shows why, and a click on it does nothing (the menu stays open). The row stays a live button, so its hover works.
 local menu -- the one menu every caller shares (made on first use)
 local escButton -- the hidden button Esc is bound to while the menu shows (made on first use)
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
@@ -25,8 +27,16 @@ end
 
 local ReleaseEsc -- (below)
 
+-- Takes down the hover text of a grayed entry, if one is up
+local function HideWhy()
+  if not menu.whyShown then return end
+  menu.whyShown = nil
+  Core.Tooltip.Hide()
+end
+
 -- Shuts the menu
 local function Shut()
+  HideWhy()
   menu:Hide()
   ReleaseEsc()
   RunOnClose()
@@ -93,9 +103,21 @@ local function MenuRow(index)
   row.text:SetPoint("RIGHT", row, "RIGHT", -6, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self) UI.SetHover(self, true) end)
-  row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
+  row:SetScript("OnEnter", function(self)
+    if not self.disabled then
+      UI.SetHover(self, true)
+    elseif self.why then
+      menu.whyShown = true
+      Core.Tooltip.Show(self, function(tooltip) Core.Tooltip.AddWrapped(tooltip, self.why) end,
+        { module = menu.module, context = "showing why a menu entry is off" })
+    end
+  end)
+  row:SetScript("OnLeave", function(self)
+    UI.SetHover(self, false)
+    HideWhy()
+  end)
   row:SetScript("OnClick", function(self)
+    if self.disabled then return end
     Shut()
     Core.SafeCall(menu.module, menu.context, self.onPick)
   end)
@@ -103,9 +125,19 @@ local function MenuRow(index)
   return row
 end
 
+-- One entry onto its row. The rows are shared by every menu, so each open sets all of a row's state again.
+local function FillRow(row, entry)
+  local disabled = entry.disabled == true
+  row.onPick, row.disabled, row.why = entry.onPick, disabled, disabled and entry.why or nil
+  row.text:SetText(entry.label)
+  row.text:SetTextColor(Theme.Color(disabled and "textDim" or "text"))
+  row.text:SetAlpha(disabled and Theme.DISABLED_ALPHA or 1)
+  UI.SetHover(row, false)
+end
+
 -- onClose = fn() once the menu shuts, however it does (a row keeps its lit look while its menu is open).
 ---@param owner Frame
----@param entries table[] { label = string, onPick = fun() }
+---@param entries table[] { label = string, onPick = fun(), disabled = boolean|nil, why = string|nil }
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
 ---@param onClose fun()|nil
@@ -155,8 +187,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
   for index, entry in ipairs(entries) do
     local row = MenuRow(index)
     UI.SetDevOwner(row, module)
-    row.onPick = entry.onPick
-    row.text:SetText(entry.label)
+    FillRow(row, entry)
     row:Show()
   end
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end

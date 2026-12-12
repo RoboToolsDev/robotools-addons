@@ -164,16 +164,3 @@ end
 function FileSystem.IsDNS(itemString, isBound)
   return (FileSystem.DNSFrom(itemString, isBound))
 end
-
--- ============================================================================
--- Stand-ins, until RT Group Picker asks the calls above
--- ============================================================================
-
--- Do Not Sell used to be a saved group attribute, and RT Group Picker still asks for it that way. These keep its
--- calls answering on top of the edits, and go once it asks FileSystem.IsDNSGroup / CanSetDNS / SetDNS itself:
---   FileSystem.DNSSetting(path)                 = FileSystem.IsDNSGroup (the same three answers)
---   FileSystem.SetFolderAttr(path, "dns", v)    = FileSystem.SetDNS; v = nil meant "what the group above reads"
---   FileSystem.FolderAttr(path, "dns")          = the group's own waiting edit (TSM.DNSEdit), nil when none
---   FileSystem.InheritedAttr(path, "dns")       = FileSystem.IsDNSGroup's first two answers
--- (the last three are a line each in Core/FileSystem.lua, where those calls live)
-FileSystem.DNSSetting = FileSystem.IsDNSGroup

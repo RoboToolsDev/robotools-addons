@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**RT Group Picker**
+- Do Not Sell now comes straight from TSM: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Setting it from a group's right-click menu still waits for Sync, and Cancel leaves nothing behind.
+- Remove Do Not Sell is grayed out when no group above has a TSM operation to give back. Hover it to see why.
+
+**Bug Fixes**
+- **Suite:** RoboTools and TSM can no longer disagree about a Do Not Sell group (like after you delete a group in TSM and make it again). What your bags show is what TSM will do.
+- **Suite:** After updating, a group you'd set to Do Not Sell that still has operations in TSM shows up as one waiting change, with a chat line. Sync keeps it Do Not Sell, Cancel lets it sell.
+
 ## 2026-12-11
 
 **RoboTools TSM Suite 2.1.3**
