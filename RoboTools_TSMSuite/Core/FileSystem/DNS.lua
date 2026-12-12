@@ -102,7 +102,8 @@ function FileSystem.CanSetDNS(path, on)
     above = TSM.SavedGroupPath(walk) or ""
   end
   if TSM.CanGiveOperations(saved, above) then return true end
-  return false, ("%s can't be taken off Do Not Sell here: %s"):format(TSM.FormatGroup(path), TSM.WHY_NOTHING_TO_GIVE)
+  return false, ("%s can't be taken off Do Not Sell. %s"):format(TSM.FormatGroup(path),
+    TSM.WHY_NOTHING_TO_GIVE:gsub("^%l", string.upper))
 end
 
 -- Turns Do Not Sell on or off for a group: an edit that waits for Sync (backup first), shown at once. Asking for what
