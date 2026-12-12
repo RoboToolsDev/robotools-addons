@@ -62,11 +62,11 @@ local function PlaceBeside(tooltip, target)
   end
 end
 
--- The window a frame sits in: the nearest frame up its parents marked rtTipEdge (a part of a window that wants
--- previews at its own edge) or rtWindow (every window and popup box marks itself)
+-- The window a frame sits in: the nearest frame up its parents marked rtWindow (every window, side panel and popup
+-- box marks itself)
 local function EdgeFrame(frame)
   while frame do
-    if frame.rtTipEdge or frame.rtWindow then return frame end
+    if frame.rtWindow then return frame end
     frame = frame.GetParent and frame:GetParent() or nil
   end
 end
@@ -175,7 +175,8 @@ end
 function Tooltip.Show(owner, build, opts)
   shownOwner, shownBuild, shownOptions = owner, build, opts or {}
   StopTooltipEvents()
-  -- (a tip with nothing to say leaves a waiting reveal alone: a row's empty tip doesn't stop its cut name's)
+  -- (a tip with nothing to say leaves a waiting reveal alone: a row's empty tip doesn't stop its cut name's. It
+  -- listens for no Shift / Ctrl / Alt either, so a tip that would only appear on a held key doesn't: none does yet)
   if not DrawTooltip() then
     shownOwner, shownBuild = nil, nil
     if pending.owner or (revealFrame and revealFrame:IsShown()) then HideOnClick() end
@@ -401,15 +402,10 @@ end
 -- reveals unless the new one names its own). A control tip wins over a
 -- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
 -- and one on a cut line whose row has its own tip shows nothing while that tip is up.
--- The old form UI.AddTip(frame, title, text, module, context) still works while callers move over.
 ---@param frame Frame|FontString
----@param spec table|string|nil the spec, or (old form) the title
----@param text string|(fun(): string)|nil (old form only) the line under the title
----@param module RoboTools.Module|nil (old form only)
----@param context string|nil (old form only)
-function UI.AddTip(frame, spec, text, module, context)
+---@param spec table
+function UI.AddTip(frame, spec)
   if not frame then return end
-  if type(spec) ~= "table" then spec = { title = spec, text = text, module = module, context = context } end
   local isText = frame.GetObjectType and frame:GetObjectType() == "FontString"
   if spec.kind == "reveal" then
     spec.reveals = spec.reveals or (isText and frame) or nil
