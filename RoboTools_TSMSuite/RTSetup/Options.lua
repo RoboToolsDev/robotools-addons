@@ -300,7 +300,7 @@ local function AddProfileSection(page, anchor)
   local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, "TSM profile", "Every character on your account switches to this TSM profile once, " ..
+  page:TipOver(profileLabel, nil,"Every character on your account switches to this TSM profile once, " ..
     "the next time it logs in, so they all see the same groups and operations.\n" ..
     "A profile you pick in TSM after that stays. Pick here again to move everyone back.\n" ..
     "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")

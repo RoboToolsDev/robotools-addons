@@ -44,18 +44,14 @@ function View:Header(index)
       local sizesItself = not (InCombatLockdown and InCombatLockdown()) and not view:SavedSize()
       view:Refresh(false, sizesItself)
     end))
-    header:SetScript("OnEnter", function(hovered)
-      hovered.caret:SetVertexColor(Theme.Color("text"))
-      if not hovered.tip then return end -- (only a unit that explains itself, like Full Inventory)
-      Core.Tooltip.Show(hovered, function(tooltip)
-        tooltip:AddLine(hovered.tipTitle, Theme.Color("accent"))
-        Core.Tooltip.AddWrapped(tooltip, hovered.tip)
-      end, { module = M, context = "explaining a bag section" })
-    end)
-    header:SetScript("OnLeave", function(hovered)
-      hovered.caret:SetVertexColor(Theme.Color("textDim"))
-      if hovered.tip then Core.Tooltip.Hide() end
-    end)
+    header:HookScript("OnEnter", function(hovered) hovered.caret:SetVertexColor(Theme.Color("text")) end)
+    header:HookScript("OnLeave", function(hovered) hovered.caret:SetVertexColor(Theme.Color("textDim")) end)
+    -- (only a unit that explains itself, like Full Inventory, has a tip; the label beside it is its title)
+    UI.AddTip(header, { text = function(hovered) return hovered.tip end, module = M,
+      context = "explaining a bag section" })
+    -- (the label's own hover frame, so a plain label, which takes no mouse, shows its cut name too; the clicks go
+    -- on to the header)
+    UI.AddTip(header.text, { kind = "reveal", module = M, context = "showing a bag section's full name" })
     self.headers[index] = header
   end
   return header
@@ -262,7 +258,7 @@ function View:Layout(scan, blocks)
     local blockLeft, blockTop = place.left, place.top
     local header = self:Header(blockIndex)
     header.text:SetText(block.label)
-    header.tip, header.tipTitle = block.unit.tip, block.unit.label
+    header.tip = block.unit.tip
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
     header.unitKey = not block.plain and block.unit.key or nil
     header:EnableMouse(not block.plain)

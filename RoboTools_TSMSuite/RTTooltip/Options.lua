@@ -292,6 +292,7 @@ local function LineRow(index)
   sourceText:SetWidth(130)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
+  UI.AddTip(sourceText, { kind = "reveal", module = M, context = "showing a line's full source" })
   row.sourceText = sourceText
 
   -- The format dropdown shows each format's name on screen ("Gold + trend") and hands back its key ("trend")
@@ -375,6 +376,7 @@ local function SourceRow(index)
   description:SetWidth(340)
   description:SetJustifyH("LEFT")
   description:SetWordWrap(false)
+  UI.AddTip(description, { kind = "reveal", module = M, context = "showing a source's full description" })
   row.description = description
   sourceRows[index] = row
   return row
@@ -551,7 +553,7 @@ function M.CreateOptions()
   M.optionsPage = page
   local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
     "them into order.", nil, -8)
-  page:TipOver(anchor, "RT Tooltip", "Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
+  page:TipOver(anchor, nil,"Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
     "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
   -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
   anchor = page:Header(anchor, "Show")

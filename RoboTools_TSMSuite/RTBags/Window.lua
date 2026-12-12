@@ -430,14 +430,9 @@ local function AddBagSlotTip(button)
   local tipOwner = CreateFrame("Frame", nil, button)
   tipOwner:SetAllPoints()
   button.rtTipOwner = tipOwner
-  button:HookScript("OnEnter", function(hovered)
-    if not hovered.rtEmpty then return end
-    Core.Tooltip.Show(tipOwner, function(tooltip)
-      tooltip:AddLine("Bank bag slot", Theme.Color("accent"))
-      Core.Tooltip.AddWrapped(tooltip, "Drop a bag here to add its slots to your bank.")
-    end, { module = M, context = "explaining a bank bag slot" })
-  end)
-  button:HookScript("OnLeave", function() Core.Tooltip.Hide() end)
+  UI.AddTip(button, { title = "Bank bag slot", text = "Drop a bag here to add its slots to your bank.",
+    owner = tipOwner, when = function(hovered) return hovered.rtEmpty end, module = M,
+    context = "explaining a bank bag slot" })
 end
 
 -- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
@@ -534,9 +529,9 @@ function View:CreateSyncNow()
   button:SetText("Sync")
   button:SetPoint("RIGHT", win.foot, "CENTER", -3, 0)
   button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
-  -- (its hover like every RoboTools hover: the title, what it does, then the waiting changes as plain lines; the
-  -- footer line's own first line, its heading, stays in the footer)
-  UI.AddTip(button, "Sync", function()
+  -- (its hover, a preview outside the window: what it does, then the waiting changes as plain lines; the footer
+  -- line's own first line, its heading, stays in the footer)
+  UI.AddTip(button, { kind = "preview", module = M, context = "previewing the waiting changes", text = function()
     local lines = { Core.Config.SYNC_TIP }
     local footer = tostring(Core.Sync.FooterLine() or "")
     local first = true
@@ -545,12 +540,12 @@ function View:CreateSyncNow()
       first = false
     end
     return table.concat(lines, "\n")
-  end, M)
+  end })
   local cancel = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
   cancel:SetText("Cancel")
   cancel:SetPoint("LEFT", win.foot, "CENTER", 3, 0)
   cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
-  UI.AddTip(cancel, "Cancel", Core.Config.CANCEL_TIP, M)
+  UI.AddTip(cancel, { text = Core.Config.CANCEL_TIP, module = M })
   win.syncNow, win.syncCancel = button, cancel
   local function Refresh()
     local groupPanel = UI.groupPanel

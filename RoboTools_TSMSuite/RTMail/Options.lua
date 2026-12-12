@@ -136,7 +136,7 @@ local function AddSetupBanner(description)
     Options.ReloadOpenPages()
     Options.ShowSetupHome()
   end))
-  Options.AddTip(doneButton, "Done", "Set as many lines as you like first, then click this to go on.", M)
+  Options.AddTip(doneButton, nil,"Set as many lines as you like first, then click this to go on.", M)
   page.doneButton = doneButton
   page:Loader(function()
     local settingUp = IsOnMailStep()
@@ -163,7 +163,7 @@ local function AddWhoHeader(anchor)
     M.DropMissingDoNotMail() -- (so a group that's gone isn't kept on the Do Not Mail list)
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
-  page:TipOver(profileLine, "Profile", "These settings belong to this realm and faction's profile. Change it " ..
+  page:TipOver(profileLine, nil,"These settings belong to this realm and faction's profile. Change it " ..
     "on the Profiles page.")
   page.profileLine, page.whoHeader = profileLine, anchor
   anchor = profileLine
@@ -287,7 +287,7 @@ function M.CreateOptions()
 
   local description = page:Text(page.title, "A mailbox window with a tab for your Banker and one for your " ..
     "Disenchanter. Each Send mails up to " .. MAX_ATTACH .. " flagged bag items.", nil, -8)
-  page:TipOver(description, "RT Mail", "-: hold an item back. +: send a held-back one (until a reload).\n" ..
+  page:TipOver(description, nil,"-: hold an item back. +: send a held-back one (until a reload).\n" ..
     "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
 
   local anchor = AddWhoHeader(AddSetupBanner(description))

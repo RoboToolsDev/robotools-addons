@@ -51,8 +51,9 @@ local function ListRowFor(index)
   row.text:SetPoint("RIGHT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:SetScript("OnEnter", function(self) if self.key then UI.SetHover(self, true) end end)
-  row:SetScript("OnLeave", function(self) UI.SetHover(self, self.key == selected) end)
+  row:HookScript("OnEnter", function(self) if self.key then UI.SetHover(self, true) end end)
+  row:HookScript("OnLeave", function(self) UI.SetHover(self, self.key == selected) end)
+  UI.AddTip(row, { kind = "reveal", reveals = row.text, module = M, context = "showing a source's full name" })
   row:SetScript("OnClick", Core.Guard(M, "picking a source", function(self)
     if self.key then M.Select(self.key) end
   end))
@@ -114,6 +115,8 @@ local function CodeRowFor(index)
   row.value:SetWidth(VALUE_WIDTH)
   row.value:SetJustifyH("RIGHT")
   row.value:SetWordWrap(false)
+  UI.AddTip(row.code, { kind = "reveal", module = M, context = "showing a line of the source in full" })
+  UI.AddTip(row.value, { kind = "reveal", module = M, context = "showing a line's full value" })
   codeRows[index] = row
   return row
 end

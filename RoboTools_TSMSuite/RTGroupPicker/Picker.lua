@@ -53,8 +53,8 @@ local function AddWaitingControls(frame)
     Core.Sync.Cancel()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
   end))
-  UI.AddTip(frame.confirm, "Sync", Core.Config.SYNC_TIP, M)
-  UI.AddTip(frame.cancel, "Cancel", Core.Config.CANCEL_TIP, M)
+  UI.AddTip(frame.confirm, { text = Core.Config.SYNC_TIP, module = M })
+  UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = M })
   -- A slow gold pulse around Sync while the foot shows, so a waiting reload isn't missed. It only runs while the
   -- frame is shown.
   local glow = frame:CreateTexture(nil, "BORDER")
@@ -177,12 +177,14 @@ local function AddPickerItemLine()
   picker.title:SetPoint("RIGHT", picker.close, "LEFT", -6, 0)
   picker.title:SetJustifyH("LEFT")
   picker.title:SetWordWrap(false)
+  UI.AddTip(picker.title, { kind = "reveal", module = M, context = "showing the item's full name" })
   -- Its TSM group, small and dim, under the item's name ("Not in a group" when ungrouped)
   picker.group = Theme.Text(picker:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   picker.group:SetPoint("TOPLEFT", picker.title, "BOTTOMLEFT", 0, -3)
   picker.group:SetPoint("RIGHT", picker, "RIGHT", -PICKER_EDGE, 0)
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)
+  UI.AddTip(picker.group, { kind = "reveal", module = M, context = "showing the item's full group" })
 end
 
 -- The row under the tree: Ungroup, across the picker. (No Do Not Sell button: an item gets that from Blizzard or

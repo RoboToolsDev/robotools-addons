@@ -65,7 +65,7 @@ Options.EnableRow = function(page)
     SetOn(M, self:GetChecked() and true or false)
     S.RefreshReloadNeeded()
   end))
-  Options.AddTip(checkbox, "Enable " .. M.title, "Turns this module on or off.\nTakes effect after a reload.", S)
+  Options.AddTip(checkbox, nil,"Turns this module on or off.\nTakes effect after a reload.", S)
   page.enableCheck = checkbox
   page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
