@@ -164,6 +164,7 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
       }
     end)
     UI.HideOnClickAway(menu, function() return menu.owner end, "closing a menu")
+    menu:HookScript("OnHide", HideWhy) -- (a click elsewhere hides the menu without Shut: a grayed entry's why goes too)
     menu:HookScript("OnHide", RunOnClose)
     menu:HookScript("OnShow", BindEsc)
     menu:HookScript("OnHide", ReleaseEsc)

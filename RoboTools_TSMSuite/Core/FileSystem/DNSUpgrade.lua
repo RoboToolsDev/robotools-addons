@@ -77,6 +77,22 @@ local function Settle(store, profile, entries, inUse)
   return queued, named
 end
 
+-- The settings as the Suite's schema 6 set them aside (one list) become one copy per TSM profile, since each profile
+-- is compared on its own. names = TSM's profiles. Returns false while TSM can't list them (the next try does); true
+-- once the copies are there, also when they were there already.
+local function SplitByProfile(held, names)
+  if type(held.settings) ~= "table" then return true end
+  -- (an older build's waiting edits carry no direction; each one's setting, compared after this, is its direction)
+  TSM.TakeOldDNSChanges()
+  if next(held.settings) and #names == 0 then return false end
+  held.profiles = {}
+  for _, profile in ipairs(names) do
+    if next(held.settings) then held.profiles[profile] = Core.Copy(held.settings) end
+  end
+  held.settings = nil
+  return true
+end
+
 -- Whether an earlier build's Do Not Sell settings are still held for any TSM profile (false for a new install, and
 -- once every profile is done: there is nothing for FileSystem.UpgradeDNS to do)
 ---@return boolean
@@ -97,16 +113,7 @@ function FileSystem.UpgradeDNS()
   if type(held) ~= "table" then return 0, {} end
   local names, listed = TSM.Profiles(), {}
   for _, profile in ipairs(names) do listed[profile] = true end
-  if type(held.settings) == "table" then
-    -- (an older build's waiting edits carry no direction; each one's setting, compared below, is its direction)
-    TSM.TakeOldDNSChanges()
-    if next(held.settings) and #names == 0 then return 0, {} end -- (TSM can't list its profiles: the next try does)
-    held.profiles = {}
-    for _, profile in ipairs(names) do
-      if next(held.settings) then held.profiles[profile] = Core.Copy(held.settings) end
-    end
-    held.settings = nil
-  end
+  if not SplitByProfile(held, names) then return 0, {} end
   local profiles = type(held.profiles) == "table" and held.profiles or {}
   local queued, named = 0, {}
   if #names > 0 then
@@ -141,17 +148,21 @@ end
 -- (FileSystem.SetDNS says so itself); left out = every group whose edit waits right now, called by the footer's
 -- Cancel before it cancels them. An answer for a group covers the groups in it. A cancel that isn't the player's (RT
 -- Setup's Apply and Restore) doesn't call this, and a group TSM doesn't have yet keeps its setting (its folder comes
--- back at the next login too).
+-- back at the next login too). The answer is given under the name a group is shown by; what is held is under the
+-- name TSM has, and the two differ while a rename or move made in a RoboTools window waits.
 ---@param path string|nil
 function FileSystem.AnswerDNSUpgrade(path)
   local store, held, profile, entries = HeldInUse()
   if not entries then return end
   local answered = {}
   if path then
-    if entries[path] == true then answered[1] = path end
+    local saved = TSM.SavedGroupPath(path) or path
+    if entries[saved] == true then answered[1] = saved end
   else
-    for heldPath, on in pairs(entries) do
-      if TSM.SavedGroupPath(heldPath) and TSM.DNSEdit(heldPath) == on then answered[#answered + 1] = heldPath end
+    for _, shown in ipairs(TSM.GroupPaths()) do
+      local saved = TSM.SavedGroupPath(shown)
+      local on = saved and entries[saved]
+      if on ~= nil and TSM.DNSEdit(shown) == on then answered[#answered + 1] = saved end
     end
   end
   -- (an answer for a group that was on covers the groups in it that were on too: its edit kept them all, so they had
@@ -169,10 +180,15 @@ end
 
 -- A group renamed in TSM keeps what is held for it, and the groups in it theirs, in the profile in use (the sync
 -- matched the old path to the new; FileSystem.CarryAttrs passes it on). The next look queues the edit under the new
--- path, so a rename made in TSM never reads as "the group is gone".
+-- path, so a rename made in TSM never reads as "the group is gone". A rename made before the first login on this
+-- build is read at that login's check point, while the settings are still one list: each profile gets its copy
+-- first, so only the profile the rename was made in follows it.
 ---@param from string
 ---@param to string
 function FileSystem.CarryDNSUpgrade(from, to)
+  local store = Store()
+  local before = store and store.dnsBefore
+  if type(before) == "table" and not SplitByProfile(before, TSM.Profiles()) then return end
   local _, held, profile, entries = HeldInUse()
   if not entries then return end
   local carried = {}
