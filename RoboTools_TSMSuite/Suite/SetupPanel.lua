@@ -2,9 +2,10 @@
 -- page.
 -- The welcome page is a page of its own, never in the settings window's list: while the setup is open (S.SetupOpen:
 -- pending, or /rts setup this session) the window shows it alone (Options.SetSoloPage), whatever it was opened on. It
--- holds only the essentials: every optional module ticked as it is now, each module's rows under it (S.AddSetupRow's
--- build: the bag add-on note, RT Mail's lines), the rows of the Suite's own modules after them (RoboTools' TSM
--- settings), then Set up and Cancel in the page's footer, where no redraw can move them. Nothing is saved until Set up
+-- holds only the essentials, each part in its own section: Modules (every optional module ticked as it is now, a
+-- module's own rows under it: the bag add-on note), then a section per row that names one (S.AddSetupRow's section:
+-- RT Mail's lines, RoboTools' TSM settings), then Set up and Cancel in the page's footer, where no redraw can move
+-- them. Nothing is saved until Set up
 -- (the draft, Suite/Setup.lua). Once the setup closes, the window opens on the Suite's page as normal.
 
 local _, ns = ...
@@ -20,7 +21,9 @@ local SETUP_BUTTON_WIDTH, STEP_BUTTON_WIDTH = 140, 300
 local FOOTER_GAP = 12 -- between Set up and Cancel, in the page's footer
 local OFF_ALPHA = 0.4 -- a part that can't be ticked while its module is unticked
 local INTRO = "Everything is picked for you. Change what you like, then Set up: one reload."
-local PICKS_HEADER = "Your setup"
+local PICKS_HEADER = "Modules" -- (the first section: the module boxes; the Suite page's section has the same name)
+local SECTION_GAP = 16 + Options.SECTION_SPACE -- above a later section's header, as Page:Header leaves
+local SECTION_ROW_GAP = 8 -- between a section's header and its row, and between its rows
 local COMBAT_LINE = "Set up waits until you're out of combat."
 local NOTHING_LINE = "Nothing to change: you're set."
 
@@ -74,28 +77,66 @@ end
 -- A module's rows that draw on the page (row.build), right under its box (or after the modules, for the Suite's
 -- own and an always-on module's): shown while the module is ticked in the draft and the row doesn't fold itself
 -- away (row.shown). page.setupRowFrames = the drawn rows ({ row, frame }), for Set up's Commit.
+local function AddRow(page, row, items, indent, gap)
+  local M = row.module
+  local frame = Core.SafeCall(M, "drawing its setup row", row.build, page.panel,
+    -- (read without making a draft: a row's widgets may ask as the page is built, with no setup open)
+    function() return S.setupDraft and S.setupDraft.rows[row.key] end,
+    function(value, quiet)
+      S.SetDraftRow(S.SetupDraft(), row.key, value)
+      if not quiet then page:Reload() end
+    end)
+  if type(frame) ~= "table" then return nil end
+  page.setupRowFrames[#page.setupRowFrames + 1] = { row = row, frame = frame }
+  local item = { region = frame, indent = indent, gap = gap,
+    shown = function()
+      return S.DraftIsOn(S.SetupDraft(), M)
+        and (row.shown == nil or Core.SafeCall(M, "checking its setup row", row.shown) and true)
+        or false
+    end,
+    load = function()
+      if frame.Refresh then Core.SafeCall(M, "showing its setup row", frame.Refresh) end
+    end }
+  items[#items + 1] = item
+  return item
+end
+
+-- The rows of M that stay in the Modules section (no row.section), under its box
 local function AddRowsOf(page, M, items)
   for _, row in ipairs(S.setupRows) do
-    if row.module == M and row.build then
-      local frame = Core.SafeCall(row.module, "drawing its setup row", row.build, page.panel,
-        -- (read without making a draft: a row's widgets may ask as the page is built, with no setup open)
-        function() return S.setupDraft and S.setupDraft.rows[row.key] end,
-        function(value, quiet)
-          S.SetDraftRow(S.SetupDraft(), row.key, value)
-          if not quiet then page:Reload() end
-        end)
-      if type(frame) == "table" then
-        page.setupRowFrames[#page.setupRowFrames + 1] = { row = row, frame = frame }
-        items[#items + 1] = { region = frame, indent = IsOptional(M) and ROW_INDENT or 0, gap = 4,
-          shown = function()
-            return S.DraftIsOn(S.SetupDraft(), M)
-              and (row.shown == nil or Core.SafeCall(row.module, "checking its setup row", row.shown) and true)
-              or false
-          end,
-          load = function()
-            if frame.Refresh then Core.SafeCall(row.module, "showing its setup row", frame.Refresh) end
-          end }
+    if row.module == M and row.build and not row.section then
+      AddRow(page, row, items, IsOptional(M) and ROW_INDENT or 0, 4)
+    end
+  end
+end
+
+-- The rows that name a section of their own (row.section: RT Mail's lines, the TSM box), after the modules, in the
+-- rows' order: each section's header, then its rows at the page's edge. A header shows while one of its rows does,
+-- so a section folds away with its module (each part of the setup in its own box).
+local function AddRowSections(page, items)
+  local rowsOf, names = {}, {}
+  for _, row in ipairs(S.setupRows) do
+    if row.build and row.section then
+      if not rowsOf[row.section] then
+        rowsOf[row.section] = {}
+        names[#names + 1] = row.section
       end
+      table.insert(rowsOf[row.section], row)
+    end
+  end
+  for _, name in ipairs(names) do
+    local header = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
+    header:SetText(name)
+    page:AddSection(header)
+    local rowItems = {}
+    items[#items + 1] = { region = header, indent = 0, gap = SECTION_GAP, shown = function()
+      for _, rowItem in ipairs(rowItems) do
+        if rowItem.shown() then return true end
+      end
+      return false
+    end }
+    for _, row in ipairs(rowsOf[name]) do
+      rowItems[#rowItems + 1] = AddRow(page, row, items, 0, SECTION_ROW_GAP)
     end
   end
 end
@@ -159,6 +200,7 @@ function S.CreateWelcomePage()
   for _, M in ipairs(Core.moduleOrder) do
     if not IsOptional(M) then AddRowsOf(page, M, items) end
   end
+  AddRowSections(page, items)
   SetupButtons(page)
   page:Loader(function()
     if not S.SetupOpen() then return end -- (no draft made for a page that is on its way out)

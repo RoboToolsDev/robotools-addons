@@ -255,7 +255,9 @@ end
 --       to put what is typed but not yet saved (no Enter, no click away) into the draft with set(value, true): a
 --       click on a button doesn't take the focus from a box, and no frame may change before the reload. It runs as
 --       the Suite's page is made, before the modules' own OnEnable, and for a module that is off this session too),
---     shown = fn() -> false folds the row away on the panel (optional; what it shows only: plan still decides) })
+--     shown = fn() -> false folds the row away on the panel (optional; what it shows only: plan still decides),
+--     section = "header text" (optional): the row draws in a section of its own on the welcome page, under that
+--       header, with the other rows that name it; left out, it sits under its module's box in Modules })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
 S.setupRows = {}
 function S.AddSetupRow(M, row)

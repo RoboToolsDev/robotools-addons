@@ -10,7 +10,7 @@ local SlotKey, ButtonKey = M.SlotKey, M.ButtonKey
 
 -- The login line while another bag addon has the bags (%s = its name); /rts bags opens the page with its Turn off
 -- button
-local OTHER_ADDON_LINE = "%s is on, so RT Bags stays out of the way. Type /rts bags to turn it off."
+local OTHER_ADDON_LINE = "RT Bags is off because %s is on. Type /rts bags to use RT Bags instead."
 
 -- ============================================================================
 -- The two windows
