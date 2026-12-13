@@ -50,12 +50,11 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
 --   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
---   global.setupDone = true once the first-run setup is over (finished, or No on its first step), false while a
---     new install still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
---   global.setupSkipped[step key] = true: that setup step was skipped
---   global.setupReopen = true: a setup step reloaded the UI; the settings open again after the next login
+--   global.setupDone = true once the setup is over (Set up or Not now on the panel), false while a new install
+--     still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
+--   global.setupSkipped, global.setupReopen: the old setup steps' keys, no longer read (a migration drops them)
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
---     after the next login (once; the setup's own reopen wins)
+--     after the next login (once)
 --   global.setupRan = { first = true for a new player's first setup, lines = { what the rows said } }: the setup
 --     panel's Set up reloaded; read once after that reload. A new key with no default: no schema bump.
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
@@ -227,8 +226,8 @@ function S.AddSetupStep(M, label, isDone, open, order)
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
--- First-run setup: a new install goes through these steps before its settings pages show (each page
--- shows the step that's up instead, Options.SetGate). Modules add theirs at load time:
+-- The old first-run setup's steps: no screen shows them since the setup panel; RT Bags, RT Mail and RT Setup still
+-- add theirs until each becomes a panel row (S.AddSetupRow), then this goes. The shape was:
 --   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
 --     it's still to do (replay = /rts setup is going through it again), title, text = fn(), yes,
 --     no (false = no second button), onYes = fn() (inside the click),
@@ -263,7 +262,10 @@ end
 --     plan = fn(value) -> nil when Set up has nothing to do for that value, else { reload = true when it needs the
 --       reload }. Only reads: it is asked before the reload is, so it never writes,
 --     apply = fn(value) -> nil, or a line to say (inside the click, after the reload is asked for when there is one;
---       a row that can fail checks in plan first, since a line said here is said after the reload) })
+--       a row that can fail checks in plan first, since a line said here is said after the reload),
+--     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on the panel,
+--       drawn once into its own frame, which sets its own height; get() is the draft's value, set(value) picks one
+--       and redraws the panel; frame.Refresh(), if there is one, runs each time the panel loads) })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
 S.setupRows = {}
 function S.AddSetupRow(M, row)
@@ -336,11 +338,10 @@ local function PrintHelp()
   end
 end
 
-local function OpenOptions() -- (during the setup, on the page of the step that's up)
-  local home = S.db and S.db.global.setupDone == false and Options.SetupHome() or S.page
-  if home then home:Open() end
+local function OpenOptions() -- (the Suite's page: the top of the list, and the setup panel's home)
+  if S.page then S.page:Open() end
 end
-S.OpenOptions = OpenOptions -- (Suite/Setup.lua opens the settings on the setup's step)
+S.OpenOptions = OpenOptions -- (Suite/Setup.lua's /rts setup opens the panel with it)
 
 -- The error log as copyable text (Core/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
 local function OpenErrorLog(rest)
@@ -355,7 +356,9 @@ S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section and the Debug pa
 S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
--- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word
+-- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
+-- the setup panel is open (S.SetupOpen) a module word opens the Suite's page with the panel instead (finish or cancel
+-- the setup first). Picking a module in the settings list still opens its page.
 -- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
@@ -371,6 +374,8 @@ S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
     -- which says why and has its Enable box)
     if not M then
       PrintHelp()
+    elseif S.SetupOpen() then
+      Core.SafeCall(S, "opening the setup", OpenOptions)
     elseif page then
       Core.SafeCall(M, "opening its settings", function() page:Open() end)
     else
@@ -481,8 +486,6 @@ local function AfterModules()
   S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
   if not S.db.global.welcomed then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
-  elseif S.db.global.setupReopen then
-    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "going on with the setup", S.ResumeSetup))
   elseif S.db.global.reopenPage then
     C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
