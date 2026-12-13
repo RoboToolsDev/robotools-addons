@@ -67,7 +67,8 @@ local function MailNames()
   return names
 end
 
--- The kinds whose picked name differs from what is set (a name that is the character you're on is never saved)
+-- The kinds whose picked name differs from what is set (a new pick of the character you're on is never saved: the
+-- panel marks it red; one saved before stays)
 local function ChangedKinds(value)
   local changed = {}
   for _, kind in ipairs(M.KINDS) do
@@ -134,7 +135,8 @@ S.AddSetupRow(M, { key = "mail", order = 2,
         self:ClearFocus()
       end)
       box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
-        if Typed() ~= Saved() then Pick(kind.key, Typed()) end
+        -- (the panel closing hides a box that had the focus: nothing to pick then)
+        if S.SetupOpen() and Typed() ~= Saved() then Pick(kind.key, Typed()) end
       end))
       boxes[#boxes + 1] = { kind = kind, box = box, status = status, Typed = Typed, Saved = Saved }
     end
@@ -142,7 +144,8 @@ S.AddSetupRow(M, { key = "mail", order = 2,
       for _, entry in ipairs(boxes) do
         local name = entry.Saved()
         if not entry.box:HasFocus() then entry.box:SetText(name) end
-        if M.IsCurrentCharacter(name) then
+        -- (a name already saved is fine on any character: the names are shared by every character of the realm)
+        if M.IsCurrentCharacter(name) and name ~= (M.GetAlt(entry.kind) or "") then
           Options.SetCheckStatus(entry.status, false, YOURSELF)
         elseif name ~= "" and M.IsOwnCharacter(name) == false then
           Options.SetCheckStatus(entry.status, false, "TSM hasn't seen this character log in")
@@ -176,9 +179,7 @@ end
 -- hasn't played since TSM started), else nothing
 local function CheckAlt(status, row)
   local alt = row and row.name
-  if M.IsCurrentCharacter(alt) then
-    Options.SetCheckStatus(status, false, YOURSELF)
-  elseif alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
+  if alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
     Options.SetCheckStatus(status, false, "TSM hasn't seen this character log in")
   else
     Options.SetCheckStatus(status, true, "")
