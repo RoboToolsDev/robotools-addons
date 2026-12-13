@@ -145,8 +145,8 @@ local function CreateSuitePage()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
 
+  -- (Modules sits low: the welcome page is the quick pick, this page is the toolbox)
   anchor = S.AddGettingStarted(page, anchor)
-  anchor = AddModuleChecks(page, anchor)
   anchor = AddLook(page, anchor)
 
   anchor = page:Group(anchor, "Your TSM setup")
@@ -159,6 +159,7 @@ local function CreateSuitePage()
   anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
+  anchor = AddModuleChecks(page, anchor)
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)

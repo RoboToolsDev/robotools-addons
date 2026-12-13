@@ -34,8 +34,10 @@ local function Names(names)
 end
 
 -- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
--- one
-function M.PreviewText(snapshot)
+-- one. short (the welcome page's box): each line names what it changes, the ones every profile shares say so,
+-- the profile move is one line (left out when every character is on that profile already), and the restore line
+-- comes last
+function M.PreviewText(snapshot, short)
   local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   if not setup then return ERROR_RED .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
@@ -67,14 +69,26 @@ function M.PreviewText(snapshot)
     return ("%d replace%s yours: %s"):format(#replaced, #replaced == 1 and "s" or "", Names(replaced))
   end
   local sources, groups, items, operations = changes.sources, changes.groups, changes.items, changes.operations
-  AddLine(sources.new + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
+  -- (short: custom sources and TSM settings are one set for every profile, so their lines say so)
+  local shared = short and " for every profile" or ""
+  local function SharedLine(count, one, detail)
+    if count == 0 then return end
+    lines[#lines + 1] = "- " .. Plural(count, one) .. shared .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
+  end
+  SharedLine(sources.new + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
   AddLine(groups.new, "new group")
   AddLine(groups.changed, "group", "operations replaced")
   AddLine(items.new + items.moved, "grouped item", items.moved > 0 and (items.moved .. " move") or nil)
   AddLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
-  -- (the gathering order and the source formats each count as one setting)
-  AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
-  if isPreferred then
+  -- (the gathering order and the source formats each count as one setting; short names them)
+  local settingNames = M.SettingNames(changes)
+  SharedLine(#settingNames, "setting", short and #settingNames > 0 and Names(settingNames) or nil)
+  if short then
+    if M.AccountProfile() ~= M.PREFERRED_PROFILE then
+      lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
+    end
+    lines[#lines + 1] = DIM .. "Restore anytime in RoboTools settings.|r"
+  elseif isPreferred then
     -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
     lines[#lines + 1] = DIM .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
       "every character moves to it. Your old profile keeps its groups. Your other sources stay."):format(
@@ -493,16 +507,16 @@ S.AddPageSection("main", M, AddShareAndBackupSections)
 -- ============================================================================
 -- The setup panel's row (/rts setup), after the modules: "Use RoboTools' TSM settings", the Apply above in the
 -- setup's one click. Ticked, Set up backs up, applies and reloads with the rest; unticked, nothing is written to TSM.
--- What it changes is on the panel's face, under the box (the player agrees first): the profile and that every
--- character moves to it, that same-named custom sources and TSM settings are replaced for every profile, the counts
--- when the player's TSM isn't brand new, and what other modules' lists drop. Folded away when TSM isn't there or
--- already holds them. Its value is the box (true / false); the last pick is kept (global.useTSMSettings).
+-- What it changes is on the panel's face, under the box (the player agrees first): the counts when the player's TSM
+-- isn't brand new, each naming what it changes and the shared ones saying every profile has them, the move of every
+-- character to the profile, where to restore the backup, and what other modules' lists drop. Folded away when TSM
+-- isn't there or already holds them. Its value is the box (true / false); the last pick is kept
+-- (global.useTSMSettings).
 -- ============================================================================
 
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
 local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section; the Suite page's group has the same name)
 local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
-local SHARED_LINE = "Custom sources and TSM settings with the same names are replaced (every profile shares them)."
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
   "add your own."
 local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Suggestion until you add your own " ..
@@ -517,7 +531,7 @@ local function SetupChangeText()
     return newer .. ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
       "and settings."):format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
   end
-  return newer .. M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
+  return newer .. M.PreviewText(nil, true) .. M.DropText() .. M.WaitingNote()
 end
 local SETUP_BOX_TIP = ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations " ..
   "and settings, and moves every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)
