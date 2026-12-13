@@ -7,8 +7,8 @@
 --   1. Blizzard first. An item the game says can't be mailed or moved (it's bound) is never a target, and neither
 --      is one the Suggest keeps (Do Not Sell, equipment, a quest item, a key), unless the caller asks to include those
 --      (RT Mail does, to show them in a tab's Do Not Send).
---   2. A row with no picks asks nothing. (One with picks but no character yet still collects its items, so its tab
---      shows what would go once a character is set.)
+--   2. A row with no picks asks nothing. (One with picks but no character yet still claims its items, so no lower
+--      row gets them; it has no tab at the mailbox until a character is set.)
 --   3. One item, one target: of every row's picks that match the item, the most specific wins (a subgroup beats a
 --      group, a group beats a flag); equally specific picks go to the row higher in the list.
 -- Nothing prints.

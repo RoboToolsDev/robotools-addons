@@ -71,6 +71,7 @@ Suite\SetupPanel.lua
 Suite\Debug.lua
 Suite\Sync.lua
 RTMail\RTMail.lua
+RTMail\Lines.lua
 RTMail\Mail.lua
 RTMail\Panel.lua
 RTMail\Options.lua

@@ -69,7 +69,8 @@ local function AddRowsOf(page, M, items)
   for _, row in ipairs(S.setupRows) do
     if row.module == M and row.build then
       local frame = Core.SafeCall(row.module, "drawing its setup row", row.build, page.panel,
-        function() return S.SetupDraft().rows[row.key] end,
+        -- (read without making a draft: a row's widgets may ask as the page is built, with no setup open)
+        function() return S.setupDraft and S.setupDraft.rows[row.key] end,
         function(value, quiet)
           S.SetDraftRow(S.SetupDraft(), row.key, value)
           if not quiet then page:Reload() end
