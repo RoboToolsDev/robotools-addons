@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Suite**
+- Setup is one panel now. Type /rts setup: everything is already picked, one Set up click, one reload. No more welcome popup or step-by-step screens.
+- The panel says what Use RoboTools' TSM settings will change before you click, and backs up your setup first. Untick it and nothing is written to TSM.
+- Another bag addon (like Baganator) goes off in the same reload. Untick RT Bags to keep it.
+- Not now closes it and changes nothing. Running /rts setup again shows your current picks and clears nothing.
+- Login is quieter: all of RoboTools' chat lines come together a few seconds in. Until you set up, it's just one line pointing to /rts setup, and after Set up, one line saying what it did.
+
+**RT Mail**
+- RT Mail starts blank, and nothing makes you pick who gets mail. Each line reads "these groups of items get mailed to this character", on RT Mail's page and in /rts setup.
+- The character list never offers the character you're on.
+- Tabs and the Send button are named for the character (Send Bankalt (5)), and mail subjects for the first pick (TSM Auction).
+
 **RT Group Picker**
 - Do Not Sell now comes straight from TSM: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Setting it from a group's right-click menu still waits for Sync, and Cancel leaves nothing behind.
 - Remove Do Not Sell is grayed out when no group above has a TSM operation to give back. Hover it to see why.
