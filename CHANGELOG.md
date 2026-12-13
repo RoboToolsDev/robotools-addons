@@ -7,6 +7,7 @@
 - The welcome page says what Use RoboTools' TSM settings will change before you click, and backs up your setup first. Untick it and nothing is written to TSM. When you run it again, that box is only ticked if there's a newer version of the settings.
 - Another bag addon (like Baganator) goes off in the same reload. Untick RT Bags to keep it.
 - Cancel closes it and changes nothing. Running /rts setup again starts from your current picks, and your RT Mail lines stay.
+- The Suite's settings page has a new order: your TSM setup first, then Look, your TSM profile and backups, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
 - Login is quieter: all of RoboTools' chat lines come together a few seconds in. Until you set up, it's just one line pointing to /rts setup, and after Set up, one line saying what it did.
 
 **RT Mail**
