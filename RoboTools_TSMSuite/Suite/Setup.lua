@@ -1,6 +1,6 @@
--- The Suite, part of Suite.lua: the setup (/rts setup: one panel on the Suite's page, its draft and its one Set up
--- click) and the login lines (S.AddLoginLine). Loads after Suite.lua; modules add their rows at load time with
--- S.AddSetupRow (defined in Suite.lua). The panel itself is drawn by Suite/SetupPanel.lua.
+-- The Suite, part of Suite.lua: the setup (/rts setup: the welcome page, its draft and its one Set up click) and the
+-- login lines (S.AddLoginLine). Loads after Suite.lua; modules add their rows at load time with S.AddSetupRow
+-- (defined in Suite.lua). The welcome page itself is drawn by Suite/SetupPanel.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -27,7 +27,8 @@ function S.ModuleList()
 end
 
 -- ============================================================================
--- The setup panel: a draft of every pick, and one Set up click that does what changed, the reload last
+-- The setup (its welcome page is the panel): a draft of every pick, and one Set up click that does what changed, the
+-- reload last
 -- ============================================================================
 
 -- Whether a setup is still to do: a new install that hasn't set up yet (the login line points at /rts setup)
@@ -36,9 +37,9 @@ function S.SetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
--- Whether the setup panel is open: a pending setup, or a rerun opened with /rts setup this session, until Set up, Not
--- now or (a rerun only) the settings window closing. While it is, /rts <module> and /rts opt open the Suite's page with
--- the panel.
+-- Whether the setup is open: a pending setup, or a rerun opened with /rts setup this session, until Set up, Cancel
+-- or (a rerun only) the settings window closing. While it is, the settings window shows only the welcome page, so
+-- /rts <module> and /rts opt come back to it.
 ---@return boolean
 function S.SetupOpen()
   return S.SetupPending() or S.setupRerunOpen == true
@@ -92,14 +93,14 @@ function S.CloseSetup()
   S.setupRerunOpen, S.setupDraft = nil, nil
 end
 
--- A rerun closed with Esc or the window's X is cancelled, like Not now (a new player's pending setup stays open)
+-- A rerun closed with Esc or the window's X is cancelled, like Cancel (a new player's pending setup stays open)
 Options.OnWindowClosed(function()
   if S.setupRerunOpen and not S.SetupPending() then S.CloseSetup() end
 end)
 
--- /rts setup (the old "runsetup" still works): the panel on the Suite's page, every pick as it is now, so a rerun
--- clears nothing. A finished setup stays finished until Set up; Not now just closes it. A new player's setup still
--- open keeps its draft (picks made on the panel, then the window closed: typing /rts setup again doesn't drop them).
+-- /rts setup (the old "runsetup" still works): the welcome page, every pick as it is now, so a rerun clears nothing.
+-- A finished setup stays finished until Set up; Cancel just closes it. A new player's setup still open keeps its
+-- draft (picks made on the page, then the window closed: typing /rts setup again doesn't drop them).
 function S.OpenSetup()
   if S.SetupPending() then
     S.setupDraft = S.setupDraft or S.FillSetupDraft()
@@ -108,7 +109,8 @@ function S.OpenSetup()
     S.setupDraft = S.FillSetupDraft()
   end
   OpenOptions()
-  if S.page then S.page:Reload() end -- (the Suite page may be up already: opening it again doesn't redraw it)
+  -- (the welcome page may be up already: opening it again doesn't redraw it)
+  if S.welcomePage then S.welcomePage:Reload() end
 end
 
 -- Whether a module is on in the draft: off while its host is; the Suite and always-on modules always
@@ -130,14 +132,17 @@ function S.SetDraftModule(draft, M, on)
 end
 
 -- What Set up would do with this draft, worked out without writing anything: the modules to switch (hosts before
--- their parts), the rows with something to do, whether a reload is needed (a module switched, or a row says so)
+-- their parts), the rows with something to do, whether a reload is needed (a module that runs this session and
+-- shouldn't, or the other way round: one switched by this draft, or one switched elsewhere that still waits for its
+-- reload, so Set up never says "nothing to change" with a reload still owed; or a row says so)
 ---@return table plan { modules = { module, ... }, rows = { row, ... }, reload = boolean, empty = boolean }
 function S.SetupPlan(draft)
   local plan = { modules = {}, rows = {}, reload = false }
   for _, M in ipairs(S.ModuleList()) do
-    if S.DraftIsOn(draft, M) ~= IsOn(M) then plan.modules[#plan.modules + 1] = M end
+    local on = S.DraftIsOn(draft, M)
+    if on ~= IsOn(M) then plan.modules[#plan.modules + 1] = M end
+    if on ~= (M.enabled == true) then plan.reload = true end
   end
-  if #plan.modules > 0 then plan.reload = true end
   for _, row in ipairs(S.setupRows) do
     if S.DraftIsOn(draft, row.module) then
       local todo = Core.SafeCall(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
@@ -147,7 +152,7 @@ function S.SetupPlan(draft)
       end
     end
   end
-  plan.empty = #plan.modules == 0 and #plan.rows == 0
+  plan.empty = #plan.modules == 0 and #plan.rows == 0 and not plan.reload
   return plan
 end
 
@@ -167,8 +172,8 @@ local function DoSetup(draft, plan)
 end
 
 -- Set up: writes only what changed and reloads only when that needs it, the reload asked for first (UI.Reload: the
--- click's work runs after it, so a footer redrawn on the way can't block it). A first setup lands in the game with
--- the settings shut; a rerun opens them again on the page they were on. Returns "reloading", "saved" (no reload
+-- click's work runs after it, so a footer redrawn on the way can't block it). After the reload the settings open on
+-- the Suite's page (the reload's listener below). Returns "reloading", "saved" (no reload
 -- needed, and the rows' lines are said now), "nothing" (nothing changed: nothing written, the setup is done) or
 -- "combat" (not in a fight: a reload and an add-on switch from a click in combat are unproven).
 ---@param draft table from S.FillSetupDraft
@@ -187,21 +192,19 @@ function S.RunSetup(draft)
     S.CloseSetup()
     return "saved"
   end
-  S.firstSetupReload = first -- (the reload's listener below then saves no page to open again)
   UI.Reload(nil, function()
     S.db.global.setupRan = { first = first, lines = DoSetup(draft, plan) }
   end)
-  S.firstSetupReload = nil
   return "reloading"
 end
 
--- Not now: the setup is no longer pending, nothing changes, and the panel closes
+-- Cancel (was Not now): the setup is no longer pending, nothing changes, and the welcome page closes
 function S.SkipSetup()
   S.db.global.setupDone = true
   S.CloseSetup()
 end
 
-S.AddCommand("setup", S, "set up RoboTools: every module and choice on one panel, one click", S.OpenSetup)
+S.AddCommand("setup", S, "set up RoboTools: the essentials on one page, one click", S.OpenSetup)
 S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
 
 -- ============================================================================
@@ -295,9 +298,13 @@ function S.ReopenPage()
   if page then page:Open() end
 end
 
--- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours), except a
--- new player's first Set up, which lands in the game with the settings shut
+-- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours). The welcome
+-- page reopens as the Suite's page: after Set up's reload the full settings window opens as normal, a first setup's
+-- too.
 UI.OnReload(function()
-  if S.db and not S.firstSetupReload then S.db.global.reopenPage = Options.ShownPageName() end
+  if not S.db then return end
+  local shown = Options.ShownPageName()
+  if shown and S.welcomePage and shown == S.welcomePage.outer.name then shown = S.page and S.page.outer.name end
+  S.db.global.reopenPage = shown
 end)
 

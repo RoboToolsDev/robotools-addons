@@ -427,8 +427,12 @@ function M.DropMissingDoNotMail()
   local default = Core.Config.DNS_GROUP
   if #kept == 0 and TSM.GroupExists(default) then kept[1] = default end
   M.db.profile.dnmGroups = kept
-  M:Print(("Do Not Mail dropped %s: TSM has no group by that name anymore.%s"):format(
-    table.concat(missing, ", "), #kept > 0 and (" Now: " .. table.concat(kept, ", ") .. ".") or ""))
+  -- (only our own default gone, never the player's pick: said to no one. A new player's TSM never had a DNS group,
+  -- so the line was the first thing RT Mail said after the setup)
+  if not (#missing == 1 and missing[1] == default) then
+    M:Print(("Do Not Mail dropped %s: TSM has no group by that name anymore.%s"):format(
+      table.concat(missing, ", "), #kept > 0 and (" Now: " .. table.concat(kept, ", ") .. ".") or ""))
+  end
   return missing
 end
 

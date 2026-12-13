@@ -499,14 +499,17 @@ local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most item
 local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Suggestion until you add your own " ..
   "settings (/rts setup to use RoboTools')."
 
--- What the box does, as the panel shows it under the box
+-- What the box does, as the welcome page shows it under the box: short on a brand-new TSM (the long one read as too
+-- much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
 local function SetupChangeText()
   if M.IsCleanTSM() then
-    return ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations and " ..
-      "settings, and moves every character to it."):format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
+    return ("A new TSM profile, \"%s\", with our sources, groups and settings. Every character moves to it.")
+      :format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
   end
   return M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
 end
+local SETUP_BOX_TIP = ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations " ..
+  "and settings, and moves every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)
 
 -- The box as the panel opens: ticked for a new player's setup; on a rerun only when a
 -- newer version of the Preferred settings is out than the one applied, so a rerun never re-applies them over the
@@ -544,6 +547,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
     local label = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
     label:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
     label:SetText(SETUP_BOX_LABEL)
+    Options.AddTip(checkbox, nil, SETUP_BOX_TIP, M, label)
     local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
     changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", Options.CHECKBOX_ROW + 6, -4)
     changes:SetWidth(SETUP_TEXT_WIDTH - Options.CHECKBOX_ROW - 6)

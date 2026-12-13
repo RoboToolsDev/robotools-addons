@@ -75,7 +75,7 @@ end
 -- `anchor` and returns the anchor for what comes next (Help is the last one and returns nothing).
 -- ============================================================================
 
--- Getting started (the setup panel and the steps) is Suite/SetupPanel.lua's S.AddGettingStarted
+-- Getting started (the steps a new player does once) is Suite/SetupPanel.lua's S.AddGettingStarted
 
 -- Look: the settings every module's windows share
 local function AddLook(page, anchor)
@@ -133,9 +133,8 @@ local function AddHelp(page, anchor)
   end)
 end
 
--- The page, top to bottom: Getting started (the setup panel while it's open, then the steps; folded away
--- otherwise), the modules on and off, Look, your TSM setup (the Preferred TSM Settings), then your TSM profile and
--- backups, then Help.
+-- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), the modules on and off,
+-- Look, your TSM setup (the Preferred TSM Settings), then your TSM profile and backups, then Help.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -189,10 +188,12 @@ local function CreateProfilesPage()
   page:Register()
 end
 
--- The Suite's two pages, made when it starts (S:OnEnable): its own, then Profiles under it
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles under it, and the welcome page (never
+-- listed: the window shows it alone while a setup is open, Suite/SetupPanel.lua)
 function S.CreateOptions()
   CreateSuitePage()
   CreateProfilesPage()
+  S.CreateWelcomePage()
 end
 
 -- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on

@@ -49,18 +49,34 @@ local function TabIndex(page)
   end
 end
 
--- Shows a page in the window (the one before it steps aside)
+-- The page area: beside the page list, or the whole width when a page shows alone (no list: a page not in it)
+---@param alone boolean
+local function PlaceContent(alone)
+  win.pageList:SetShown(not alone)
+  if win.tabBar then win.tabBar:SetShown(not alone) end
+  win.content:ClearAllPoints()
+  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", alone and EDGE or (EDGE + LIST_BOX_WIDTH + BODY_GAP), -BODY_TOP)
+  win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
+end
+
+-- Shows a page in the window (the one before it steps aside). A page that isn't in the list (Options.SetSoloPage's)
+-- shows alone, with the list hidden.
 ---@param page RoboTools.Page
 local function ShowPage(page)
   if win.page and win.page ~= page then win.page.outer:Hide() end
   win.page = page
+  local index = TabIndex(page)
+  PlaceContent(index == nil)
   local outer = page.outer
   outer:SetParent(win.content)
   outer:ClearAllPoints()
   outer:SetAllPoints(win.content)
   outer:Show()
-  win.tabBar:Select(TabIndex(page))
+  if index then win.tabBar:Select(index) end
 end
+
+-- The page the window must show whatever it was opened on, or nil (Options.SetSoloPage)
+local soloPage
 
 -- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules a-z),
 -- in a list down the window's left
@@ -148,7 +164,16 @@ local function OpenWindowNow(page)
   SizeWindow(win.grip:SavedSize())
   win:Show()
   win:Raise()
-  ShowPage(page or first)
+  local solo = soloPage and soloPage()
+  ShowPage(solo or page or first)
+end
+
+-- While fn() returns a page, the window shows only that page, alone, whatever it is opened on (every way in: a
+-- command, the minimap, the game's AddOns button, a module's gear, a page reopened after a reload). fn() returns
+-- nil the rest of the time. One asker (the Suite: the welcome page while a setup is open).
+---@param fn fun(): RoboTools.Page|nil
+function Options.SetSoloPage(fn)
+  soloPage = fn
 end
 
 local openedListeners, closedListeners = {}, {}
