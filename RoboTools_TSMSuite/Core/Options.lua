@@ -241,6 +241,7 @@ local PAGE_WIDTH = 650 -- the scrolling panel every page's content sits on
 Options.PAGE_WIDTH = PAGE_WIDTH -- (the settings window never gets narrower than this plus its side list)
 local PAGE_START_HEIGHT = 1000 -- until the page first opens and Page:FitHeight measures what's on it
 local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI button
+Options.PAGE_FOOTER = PAGE_BOTTOM_ROOM -- (a page's own fixed buttons sit there too: the welcome page's Set up)
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page
 local PICK_ARROW_SIZE = 18 -- the arrow's click area
 local PICK_ROW_HEIGHT, PICK_MAX_ROWS, PICK_EDGE = 20, 15, 4 -- the list's rows, the most it shows, its edge
@@ -344,7 +345,9 @@ end
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
 -- opts.profileText = { copy = ..., reset = ... } overrides the confirm popups' wording,
 -- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
--- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles).
+-- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles),
+-- opts.noReload = no Reload UI button (a page with a reload of its own: the Suite's welcome page).
+-- The footer, under the page's scroll area (Options.PAGE_FOOTER high): page.outer, for buttons a redraw must not move.
 -- Every setting saves right away; there's no Save button.
 ---@param M RoboTools.Module
 ---@param opts table|nil
@@ -370,12 +373,14 @@ function Options.NewPage(M, opts)
   title:SetText(outer.name .. "  " .. Options.Code("dim") .. "v" .. Core.Version() .. "|r")
   page.title = title
 
-  local reloadButton = Options.SmallButton(outer, "Reload UI", 120)
-  reloadButton:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
-  reloadButton:SetScript("OnClick", function() UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end)
-  Options.AddTip(reloadButton, "Reload UI", "Some changes on these pages take effect after a reload.", M)
-  reloadButton:SetShown(Options.reloadNeeded)
-  page.reloadButton = reloadButton
+  if not opts.noReload then
+    local reloadButton = Options.SmallButton(outer, "Reload UI", 120)
+    reloadButton:SetPoint("BOTTOMRIGHT", outer, "BOTTOMRIGHT", -16, 10)
+    reloadButton:SetScript("OnClick", function() UI.ShowConfirm("ROBOTOOLS_RELOAD_UI") end)
+    Options.AddTip(reloadButton, "Reload UI", "Some changes on these pages take effect after a reload.", M)
+    reloadButton:SetShown(Options.reloadNeeded)
+    page.reloadButton = reloadButton
+  end
   Options.pages[#Options.pages + 1] = page
 
   if Options.EnableRow and not opts.noEnable then Options.EnableRow(page) end

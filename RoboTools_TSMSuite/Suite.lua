@@ -230,14 +230,13 @@ end
 
 -- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
 -- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
--- order = where it goes in the list (lowest first). opts (optional) = { panelRow = the key of the setup panel's row
--- that does the same thing (the step hides while the panel shows that row, so it's told once), optional = true for a
--- step nothing asks for (it says Optional, never glows, and alone it doesn't keep Getting started on the page) }.
+-- order = where it goes in the list (lowest first). opts (optional) = { optional = true for a step nothing asks for
+-- (it says Optional, never glows, and alone it doesn't keep Getting started on the page) }.
 S.setupSteps = {}
 function S.AddSetupStep(M, label, isDone, open, order, opts)
   opts = opts or {}
   S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99,
-    panelRow = opts.panelRow, optional = opts.optional == true }
+    optional = opts.optional == true }
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
@@ -329,10 +328,13 @@ local function PrintHelp()
   end
 end
 
-local function OpenOptions() -- (the Suite's page: the top of the list, and the setup panel's home)
-  if S.page then S.page:Open() end
+-- The Suite's page (the top of the list), or the welcome page while a setup is open (the window shows only that
+-- then, whatever it is opened on: Options.SetSoloPage)
+local function OpenOptions()
+  local page = S.SetupOpen and S.SetupOpen() and S.welcomePage or S.page
+  if page then page:Open() end
 end
-S.OpenOptions = OpenOptions -- (Suite/Setup.lua's /rts setup opens the panel with it)
+S.OpenOptions = OpenOptions -- (Suite/Setup.lua's /rts setup opens the welcome page with it)
 
 -- The error log as copyable text (Core/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
 local function OpenErrorLog(rest)
@@ -348,8 +350,7 @@ S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
--- the setup panel is open (S.SetupOpen) a module word opens the Suite's page with the panel instead (finish or cancel
--- the setup first). Picking a module in the settings list still opens its page.
+-- the setup is open (S.SetupOpen) a module word opens the welcome page instead (finish or cancel the setup first).
 -- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
@@ -507,5 +508,6 @@ function S:OnEnable()
   Core.Sync.OnCheck(function() S.UpgradeDNS() end)
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...) S.DevStart(...) end, "starting a dev build in dev mode")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
-  if Core.IsDebugOn() then S:Print("Debug is on. /rts debug off.") end
+  -- (a dev build's own start-up line says debug is on: one line, not two)
+  if Core.IsDebugOn() and not ns.devStart then S:Print("Debug is on. /rts debug off.") end
 end
