@@ -293,7 +293,7 @@ local SETUP_STATUS_WIDTH = 300
 S.AddSetupRow(M, { key = "mail", order = 2,
   fill = function() return M.CopyTargets() end,
   plan = function(value)
-    if type(value) == "table" and not M.SameTargets(value, Core.MailTargets.Rows()) then return {} end
+    if type(value) == "table" and M.TargetsChange(value) then return {} end
   end,
   apply = function(value)
     M.SetTargets(value)
@@ -368,11 +368,16 @@ S.AddSetupRow(M, { key = "mail", order = 2,
       end
       frame:SetHeight(math.max(shownCount, 1) * SETUP_LINE_HEIGHT)
     end
-    -- (at the Set up click: a name typed with no Enter or click away goes in too, with no redraw)
+    -- (at the Set up click: names typed with no Enter or click away go in too, all in one copy, with no redraw: one
+    -- emptied line mustn't move the others before their names are taken)
     function frame.Commit()
-      for _, entry in ipairs(lines) do
-        if entry.box:IsShown() and entry.Typed() ~= entry.Saved() then entry.PickName(entry.Typed(), true) end
+      local copy, changed = M.CopyTargets(Lines()), false
+      for slot, entry in ipairs(lines) do
+        if entry.box:IsShown() and copy[slot] and entry.Typed() ~= entry.Saved() then
+          copy[slot].name, changed = entry.Typed(), true
+        end
       end
+      if changed then set(M.CopyTargets(copy), true) end
     end
     frame.lines = lines
     return frame
