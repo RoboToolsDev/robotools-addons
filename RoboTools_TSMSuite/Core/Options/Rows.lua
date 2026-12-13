@@ -12,6 +12,7 @@ local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwis
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
 local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
+Options.PICK_ARROW_ROOM = PICK_ARROW_ROOM -- (a box of a module's own with Options.PickArrow keeps the same room)
 
 -- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold (nil for
 -- none: a settings row's tip never repeats its label), text in its text color; either may be a function, read each
@@ -169,7 +170,8 @@ end
 
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
 -- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
--- layout = the label and status look; layout.pickHint = a gray line under the pick arrow's choices (Options.PickArrow).
+-- layout = the label and status look; layout.pickHint = a gray line under the pick arrow's choices (Options.PickArrow);
+-- layout.hint = a gray hint in the box while it's empty (UI.SetHint); layout.width = the box's width.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): string
@@ -178,24 +180,26 @@ end
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout { labelWidth: number|nil, statusBelow: boolean|nil, hideLabel: boolean|nil, pickHint: string|nil }|nil
+---@param layout table|nil { labelWidth, statusBelow, hideLabel, pickHint, hint, width } (all optional)
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   text:SetWidth(layout and layout.labelWidth or LABEL_WIDTH)
   text:SetJustifyH("LEFT")
-  text:SetText(layout and layout.hideLabel and "" or label) -- (hideLabel: a list whose columns have a heading row)
+  text:SetText(layout and layout.hideLabel and "" or label) -- (hideLabel: a list whose columns say what they are)
 
-  local box = UI.TextBox(panel, CONTROL_WIDTH, nil, page.M)
+  local boxWidth = layout and layout.width or CONTROL_WIDTH
+  local box = UI.TextBox(panel, boxWidth, nil, page.M)
   UI.SetDevName(box, label)
   TagSetting(box, savedKey, getter)
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
+  if layout and layout.hint then UI.SetHint(box, layout.hint) end
 
   local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   if layout and layout.statusBelow then
     status:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
-    status:SetWidth(CONTROL_WIDTH + STATUS_WIDTH / 2)
+    status:SetWidth(boxWidth + STATUS_WIDTH / 2)
   else
     status:SetPoint("LEFT", box, "RIGHT", 10, 0)
     status:SetWidth(STATUS_WIDTH)
@@ -224,12 +228,14 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     text:SetShown(shown)
     box:SetShown(shown)
     status:SetShown(shown)
+    if box.hint then box.hint:SetShown(shown and (box:GetText() or "") == "") end
     if pickArrow then
       if shown and refreshPickArrow then refreshPickArrow() else pickArrow:SetShown(false) end
     end
   end
   function row.Load()
     box:SetText(getter() or "")
+    if box.RefreshHint then box.RefreshHint() end
     box:SetCursorPosition(0)
     if check then check(status) end
     if refreshPickArrow then refreshPickArrow() end

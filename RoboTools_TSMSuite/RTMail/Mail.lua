@@ -178,10 +178,11 @@ function M.Sort(entries)
   return view
 end
 
--- What a click on this kind's Send button mails: its tab's Items to Send.
--- Always a fresh scan.
+-- What a click on this kind's Send button mails: its tab's Items to Send (none for a kind with no row, like the tab
+-- shown while nobody gets mail). Always a fresh scan.
 function M.Collect(kind)
-  return M.Sort((M.Scan())).send[kind.key].all
+  local tab = M.Sort((M.Scan())).send[kind.key]
+  return tab and tab.all or {}
 end
 
 -- The last full scan, reused by refreshes that don't change the bags or the rules (+ / -, tabs,
@@ -228,12 +229,20 @@ local function ShowSendTab()
   end
 end
 
+-- A mail's subject: "TSM" and what its line picks first ("TSM Auction", "TSM Potions"), so the one who gets it sees
+-- what it is
+local function Subject(kind)
+  local row = M.RowOf(kind)
+  local first = row and row.picks and row.picks[1]
+  return first and ("TSM " .. Core.MailTargets.PickLabel(first)) or "TSM mail"
+end
+
 function M.SendBatch(kind)
   if M.pending then return end
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("No %s set in profile \"%s\". Use the gear on the mailbox panel to set one."):format(
-      kind.role, M.db:GetProfileName()))
+    M:Print(("Nobody gets this mail in profile \"%s\" yet. Set who gets mail with /rts mail."):format(
+      M.db:GetProfileName()))
     return
   end
   if alt:lower() == Core.PlayerFullName():lower() then
@@ -251,7 +260,7 @@ function M.SendBatch(kind)
 
   local toSend = M.Collect(kind) -- one entry per stack (see M.Scan)
   if #toSend == 0 then
-    M:Print("Nothing to send for " .. kind.label .. ".")
+    M:Print("Nothing to send to " .. alt .. ".")
     return
   end
 
@@ -274,7 +283,7 @@ function M.SendBatch(kind)
   -- Never send gold or COD by accident (TSM does the same before its sends)
   SetSendMailMoney(0)
   SetSendMailCOD(0)
-  SendMail(alt, "TSM " .. kind.label, "")
+  SendMail(alt, Subject(kind), "")
   local stacksLeft = #toSend - attached
   M:Print(("Sent %d to %s.%s"):format(attached, alt,
     stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or ""))

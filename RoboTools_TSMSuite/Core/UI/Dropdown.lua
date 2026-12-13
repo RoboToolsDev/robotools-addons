@@ -34,7 +34,8 @@ end
 --   set = fn(key), placeholder = what the box says while nothing is picked;
 --   multi = true: each pick is ticked or unticked and the list stays open, so several can be picked in a row.
 --     isOn = fn(key) says which are ticked, set = fn(key, on) saves one, summary = fn() -> what the box says
---     (else the placeholder).
+--     (else the placeholder);
+--   dimPlaceholder = true: the placeholder shows in gray while nothing is picked (a pick list, not a menu).
 -- An empty list turns the box off. Returns the box; box:Refresh() redraws the shown choice (call it after the
 -- list or the choice changed some other way), box.menu is the list, box:Pick(key) picks. box.opts = the options it
 -- was made with.
@@ -160,17 +161,20 @@ local DropdownMethods = {}
 function DropdownMethods:Refresh()
   local opts = self.opts
   local entries, current = DropdownEntries(opts), Current(self)
-  local shown = opts.placeholder or ""
+  local shown, picked = opts.placeholder or "", false
   if opts.multi then
     -- (a multi-select box says what's picked: opts.summary() -> text, else the placeholder)
     local summary = opts.summary and Core.SafeCall(opts.module, opts.context or "reading a list's choices",
       opts.summary)
-    if type(summary) == "string" and summary ~= "" then shown = summary end
+    if type(summary) == "string" and summary ~= "" then shown, picked = summary, true end
   elseif opts.get then
     for _, entry in ipairs(entries) do
-      if entry.key == current then shown = entry.label end
+      if entry.key == current then shown, picked = entry.label, true end
     end
   end
+  -- (dimPlaceholder: the placeholder in gray, like a text box's hint; a color code, so the box's own repaint on
+  -- hover keeps it)
+  if opts.dimPlaceholder and not picked and shown ~= "" then shown = Theme.Code("textDim") .. shown .. "|r" end
   self:SetText(shown)
   self:SetEnabled(#entries > 0)
   if self.menu:IsShown() then Populate(self) end
