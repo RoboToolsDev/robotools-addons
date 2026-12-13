@@ -38,6 +38,9 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.pickApplied = { [character key] = the pick it was last put on the account profile for }: each
 --     character is moved over once per pick, so a profile the player picks in TSM afterwards stays.
 --     (New keys with no default: no schema bump.)
+--   global.useTSMSettings = the setup panel's "Use RoboTools' TSM settings" box at the last Set up (true / false);
+--     missing = ticked for a new player and for anyone who applied the Preferred settings before, else unticked.
+--     (A new key with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
@@ -61,6 +64,9 @@ M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when 
 M.MAX_SAVES = 5
 M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
 M.MOVES_LABEL = "Before group moves"
+-- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
+---@return boolean
+function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end
 M.REPORT_DELAY = 5 -- seconds after login before the "applied / restored" line (TSM's own login lines come first)
 local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..

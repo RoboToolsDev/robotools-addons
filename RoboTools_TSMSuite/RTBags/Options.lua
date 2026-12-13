@@ -23,57 +23,48 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
   "your bags. You can turn it back on in the AddOns list.", function(_, name) TurnOffAndReload(name) end,
   { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
--- The same question in the first-run setup: it warns, and offers to turn the other one off (at login it's only a
--- chat line, Takeover.lua: nothing of ours pops up on its own)
-local ASK_TITLE = "Another bag add-on is on."
-local function AskText(name)
-  -- (the add-on's name in yellow)
-  return ("%s%s|r is on. You can't use RT Bags with it, so we suggest turning it off.\n\nTurn it off for all your " ..
-    "characters and reload? You can turn it back on in the AddOns list."):format(Options.Code("key"), name)
-end
-
--- Keep it: never asked again about that addon, and no login line about it (the page's Turn off button still can)
-local function KeepOtherBagAddon(name)
-  M.db.global.keptBagAddons[name] = true
-  M:Print(("%s stays on, and RT Bags stays out of the way. To turn it off later: /rts bags."):format(name))
-end
-
--- First-run setup (one screen, one reload): no question of its own. The Preferred step carries
--- the bag choice (RT Bags and RT Group Picker ticked or not) and says in one line that the other bag add-on goes off in
--- its reload, whichever button; RT Bags unticked keeps it.
+-- The setup panel's row under RT Bags' box (/rts setup; at login it's only a chat line, Takeover.lua: nothing of
+-- ours pops up on its own): with another bag add-on on, one line says Set up turns it off in its reload. RT Bags
+-- unticked keeps it (the row is only asked while RT Bags is ticked). ElvUI's bags can't be turned off from here: the
+-- line says where instead. Its value is unused: what it does is read from the game at Set up.
+local NOTE_WIDTH = 460 -- the note line under RT Bags' box on the setup panel
 local function OtherAddonToTurnOff()
   local name = M.otherAddon or M.OtherBagAddon()
   return name and M.ShouldAskToTurnOff(name) and name or nil
 end
-S.AddSetupReloadPart(M, {
-  note = function()
-    local name = OtherAddonToTurnOff()
-    if not name then return nil end
-    return ("%s is on. This reload turns it off so RT Bags can take your bags (untick RT Bags to keep it)."):format(
-      name)
+-- What the note says, or nil when there's nothing to say (no other bag add-on, or one kept before)
+local function SetupNote()
+  local name = OtherAddonToTurnOff()
+  if name then
+    return ("%s goes off in the reload so RT Bags can take your bags. Untick RT Bags to keep it."):format(name)
+  end
+  local other = M.otherAddon or M.OtherBagAddon()
+  if other and not M.CanTurnOff(other) then return M.OtherBagAddonNote() end
+end
+S.AddSetupRow(M, { key = "otherbags", order = 1,
+  fill = function() return OtherAddonToTurnOff() or false end,
+  plan = function()
+    if OtherAddonToTurnOff() then return { reload = true } end
   end,
   apply = function()
     local name = OtherAddonToTurnOff()
-    if not name then return false end
-    if M.TurnOffOtherBagAddon(name) then return true end
-    M:Print(COULD_NOT_TURN_OFF)
-    return false
+    if name and not M.TurnOffOtherBagAddon(name) then return ("%s: %s"):format(name, COULD_NOT_TURN_OFF) end
   end,
-})
-
--- ...and only when the setup won't ask the Preferred step (TSM isn't there, or it already has them), the old question
--- as a step of its own, right after "Which parts do you want on?" (a Yes reloads; the setup opens again on the next
--- step)
-S.AddSetupGateStep(M, {
-  key = "otherbags", order = 0.75, reloads = true,
-  title = ASK_TITLE,
-  yes = "Turn it off and reload", no = "Keep it",
-  isOpen = function()
-    return OtherAddonToTurnOff() ~= nil and not S.WillAskSetupStep("preferred")
+  shown = function() return SetupNote() ~= nil end,
+  build = function(parent)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(NOTE_WIDTH, 1)
+    local note = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+    note:SetWidth(NOTE_WIDTH)
+    note:SetJustifyH("LEFT")
+    note:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    frame.text = note
+    function frame.Refresh()
+      note:SetText(Options.Code("warn") .. (SetupNote() or "") .. "|r")
+      frame:SetHeight(math.max(1, tonumber(note:GetStringHeight()) or 0))
+    end
+    return frame
   end,
-  text = function() return AskText(tostring(M.otherAddon or M.OtherBagAddon())) end,
-  onYes = function() TurnOffAndReload(M.otherAddon or M.OtherBagAddon()) end,
-  onNo = function() KeepOtherBagAddon(M.otherAddon or M.OtherBagAddon()) end,
 })
 
 -- ============================================================================

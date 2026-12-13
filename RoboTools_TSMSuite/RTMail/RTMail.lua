@@ -297,16 +297,24 @@ function M.TSMLoaded()
   return TSM.DB() ~= nil
 end
 
--- Your characters on this realm + faction that TSM knows, a-z (for the page's pick list), and always the one you're
--- on: the game says who that is, even before TSM has saved anything for it (a brand-new player)
-function M.OwnCharacters()
-  local names = TSM.CharacterNames(Core.RealmFaction())
-  local current = Core.PlayerFullName()
-  for _, name in ipairs(names) do
-    if name:lower() == current:lower() then return names end
+-- The characters a mail can go to, for the pick lists (the page's and the setup panel's): yours on this realm +
+-- faction that TSM knows, a-z, never the one you're on (a mail can't go to yourself). Typing any name still works.
+---@return string[]
+function M.TargetChoices()
+  local current = Core.PlayerFullName():lower()
+  local names = {}
+  for _, name in ipairs(TSM.CharacterNames(Core.RealmFaction())) do
+    if name:lower() ~= current then names[#names + 1] = name end
   end
-  names[#names + 1] = current
-  return Core.SortNames(names)
+  return names
+end
+
+-- Whether a name is the character you're on (a "Name-Realm" typed in counts as Name)
+---@param name string|nil
+---@return boolean
+function M.IsCurrentCharacter(name)
+  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
+  return character ~= "" and character:lower() == Core.PlayerFullName():lower()
 end
 
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
@@ -411,23 +419,6 @@ function M.SetDoNotMail(text)
   M.db.profile.dnmGroups = groups
 end
 
--- Running the setup again starts the mail characters over: this profile's character names are
--- cleared (their picks stay) and the old ones are kept as a copy in global.clearedTargets, so nothing is lost for good.
--- Other profiles are never touched.
-function M.ClearTargetNames()
-  local rows, kept = Core.MailTargets.Rows(), {}
-  for _, row in ipairs(rows) do
-    if row.name and row.name ~= "" then
-      kept[#kept + 1] = { key = row.key, name = row.name }
-      row.name = ""
-    end
-  end
-  if #kept == 0 then return end
-  M.db.global.clearedTargets = { profile = M.db:GetProfileName(), at = date("%Y-%m-%d %H:%M"), rows = kept }
-  M.NormalizeTargets()
-  M.Refresh()
-  M:Print("The setup cleared your mail characters (a copy is kept in your saved settings). Set them again below.")
-end
 
 -- Mailbox side panel settings, shared by every profile
 function M.Panel()

@@ -201,7 +201,7 @@ local function SetOn(M, on)
   saved[M.name] = value
   for _, part in ipairs(PartsOf(M)) do saved[part.name] = value end
 end
-S.SetOn = SetOn -- (the first-run setup's "which parts do you want on?" step)
+S.SetOn = SetOn
 
 -- ============================================================================
 -- Commands: /rts (long name /robotools). Modules add theirs with S.AddCommand at load time, so a
@@ -219,40 +219,13 @@ end
 
 -- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
 -- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
--- order = where it goes in the list (lowest first).
+-- order = where it goes in the list (lowest first); panelRow = the key of the setup panel's row that does the same
+-- thing (the step hides while the panel shows that row, so it's told once).
 S.setupSteps = {}
-function S.AddSetupStep(M, label, isDone, open, order)
-  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99 }
+function S.AddSetupStep(M, label, isDone, open, order, panelRow)
+  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99,
+    panelRow = panelRow }
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
-end
-
--- The old first-run setup's steps: no screen shows them since the setup panel; RT Bags, RT Mail and RT Setup still
--- add theirs until each becomes a panel row (S.AddSetupRow), then this goes. The shape was:
---   S.AddSetupGateStep(M, { key (saved when skipped), order (lowest first), isOpen = fn(replay) -> true while
---     it's still to do (replay = /rts setup is going through it again), title, text = fn(), yes,
---     no (false = no second button), onYes = fn() (inside the click),
---     endsSetup = true: its No ends the whole setup (everything shows as it always did),
---     reloads = true: its Yes reloads the UI, so the settings open again after the reload, on the next step,
---     onNo = fn() (optional: what its No also does, after the skip is saved),
---     checks = fn() -> checkboxes, checksTitle = fn() -> their heading, footer = fn() -> a line under the buttons
---     (Options.SetGate has the shapes),
---     page = fn() -> the page that shows its settings during this step (the one it sends you to),
---     home = fn() -> the page the settings window shows while this step is up (left out: `page`, else the module's
---     own page, else the Suite's) })
--- A No skips just that step unless it endsSetup. The Suite's own tour comes last; its "Got it" ends the setup.
-S.setupGateSteps = {}
-function S.AddSetupGateStep(M, step)
-  step.module = M
-  S.setupGateSteps[#S.setupGateSteps + 1] = step
-  table.sort(S.setupGateSteps, function(a, b) return a.order < b.order end)
-end
-
--- What running the setup again clears: a module says, at load time, what it wipes (text = a line the "Run the
--- setup again?" question shows, so nothing is cleared unannounced) and how (fn, run when the player answers Run it
--- again; it keeps a copy of what it clears). The first setup never clears anything.
-S.setupResets = {}
-function S.AddSetupReset(M, text, fn)
-  S.setupResets[#S.setupResets + 1] = { module = M, text = text, fn = fn }
 end
 
 -- The setup panel's rows: what /rts setup's one Set up click does besides turning modules on or off (Suite/Setup.lua
@@ -265,8 +238,12 @@ end
 --       a row that can fail checks in plan first, since a line said here is said after the reload),
 --     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on the panel,
 --       drawn once into its own frame, which sets its own height; get() is the draft's value, set(value) picks one
---       and redraws the panel; frame.Refresh(), if there is one, runs each time the panel loads. It runs as the
---       Suite's page is made, before the modules' own OnEnable, and for a module that is off this session too) })
+--       and redraws the panel, set(value, true) picks one without a redraw; frame.Refresh(), if there is one, runs
+--       each time the panel loads; frame.Commit(), if there is one, runs at the Set up click before anything else,
+--       to put what is typed but not yet saved (no Enter, no click away) into the draft with set(value, true). It
+--       runs as the Suite's page is made, before the modules' own OnEnable, and for a module that is off this
+--       session too),
+--     shown = fn() -> false folds the row away on the panel (optional; what it shows only: plan still decides) })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
 S.setupRows = {}
 function S.AddSetupRow(M, row)
