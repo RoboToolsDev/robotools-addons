@@ -92,7 +92,7 @@ function M.InfoText()
   local text = ("Version %s (TSM %s)"):format(tostring(preferred.date), tostring(preferred.tsmVersion))
   local applied = M.db.global.applied
   if applied then
-    if applied.date ~= preferred.date then
+    if M.NewerThanApplied() then
       text = text .. "\n" .. GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
     else
       text = text .. GOOD .. " - applied|r"
@@ -508,27 +508,25 @@ local function SetupChangeText()
   return M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
 end
 
--- The box's last pick: what it was at the last Set up; before any, ticked for a new player and for someone who
--- applied the Preferred settings before (an upgrader who never did starts unticked)
-local function LastTSMPick()
-  local saved = M.db.global.useTSMSettings
-  if saved ~= nil then return saved and true or false end
-  return M.db.global.applied ~= nil or S.SetupPending()
+-- The box as the panel opens: ticked for a new player's setup; on a rerun only when a
+-- newer version of the Preferred settings is out than the one applied, so a rerun never re-applies them over the
+-- player's own TSM changes unless they tick it (never applied, Not now included: unticked). Nothing is saved for it.
+local function TSMPickAtStart()
+  return S.SetupPending() or M.NewerThanApplied()
 end
 
 S.AddSetupRow(M, { key = "tsm", order = 10,
-  fill = LastTSMPick,
+  fill = TSMPickAtStart,
   plan = function(value)
     local use = value and true or false
     if use and M.CanApplyPreferred() then return { reload = true } end
-    if use ~= LastTSMPick() then return {} end -- (only the pick to keep)
+    if use ~= TSMPickAtStart() then return {} end -- (only the line after the reload to say)
   end,
   -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
   -- isn't said again as a login line), why it couldn't, or that TSM was left as it is (only for someone who never
   -- applied them: one who did still has a Suggest to go on)
   apply = function(value)
     local use = value and true or false
-    M.db.global.useTSMSettings = use
     if not use then return M.db.global.applied == nil and UNTICKED_AFTER_LINE or nil end
     if not M.CanApplyPreferred() then return end
     local ok, why = M.Apply()

@@ -38,9 +38,6 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.pickApplied = { [character key] = the pick it was last put on the account profile for }: each
 --     character is moved over once per pick, so a profile the player picks in TSM afterwards stays.
 --     (New keys with no default: no schema bump.)
---   global.useTSMSettings = the setup panel's "Use RoboTools' TSM settings" box at the last Set up (true / false);
---     missing = ticked for a new player and for anyone who applied the Preferred settings before, else unticked.
---     (A new key with no default: no schema bump.)
 --
 -- A snapshot (Data.lua, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
@@ -67,6 +64,12 @@ M.MOVES_LABEL = "Before group moves"
 -- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
 ---@return boolean
 function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end
+-- Whether a newer version of the Preferred settings is out than the one applied (false when never applied)
+---@return boolean
+function M.NewerThanApplied()
+  local applied, preferred = M.db.global.applied, ns.RTSetupData
+  return type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date
+end
 local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
