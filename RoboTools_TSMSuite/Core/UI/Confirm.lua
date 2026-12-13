@@ -190,7 +190,8 @@ end
 -- onCancel = fn(popup, data) when it is answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't
 -- answer it, for a no that undoes and reloads and so takes a click; not for a popup with a text box, whose box
 -- still answers no on Esc; no popup sets it today), copy = true (a text to copy: the box holds `data`, selected
--- and read-only, the one button closes it, and Ctrl+C copies and closes it) }. window may also be a list of
+-- and read-only, its one button selects it all, an X closes it, and Ctrl+C copies and closes it) }. window may
+-- also be a list of
 -- windows: the popup centers
 -- over the shown ones together and darkens every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
@@ -239,6 +240,30 @@ local function Answer(popup, accepted)
   Release(popup)
 end
 
+-- A copy popup's parts. Its box is read-only: typing puts the text back, selected, and Ctrl+C closes it a frame
+-- later, once the copy is done. Its one button, in the middle, selects the whole text for Ctrl+C (the game keeps
+-- the clipboard to itself); the X, Esc or the copy close it
+local function AddCopyParts(popup, definition, inner)
+  popup.editBox:SetScript("OnTextChanged", function(box, userInput)
+    if not userInput then return end
+    box:SetText(tostring(popup.data or ""))
+    box:HighlightText()
+  end)
+  popup.editBox:SetScript("OnKeyDown", function(_, key)
+    if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
+    C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
+  end)
+  popup.accept:SetPoint("BOTTOM", popup, "BOTTOM", 0, CONFIRM_EDGE)
+  popup.accept:SetScript("OnClick", function()
+    popup.editBox:SetFocus()
+    popup.editBox:SetCursorPosition(0)
+    popup.editBox:HighlightText()
+  end)
+  popup.close = UI.CloseButton(popup, function() Answer(popup, false) end, definition.module, "closing a popup")
+  popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  popup.title:SetWidth(inner - SIZE.button - SIZE.pad)
+end
+
 local function CreatePopup(name, definition)
   local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
   local width = definition.copy and COPY_WIDTH or CONFIRM_WIDTH
@@ -283,28 +308,16 @@ local function CreatePopup(name, definition)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
     popup.editBox:SetScript("OnEnterPressed", function() Answer(popup, true) end)
     popup.editBox:SetScript("OnEscapePressed", function() Answer(popup, false) end)
-    if definition.copy then
-      -- (read-only: typing puts the text back, selected; Ctrl+C closes it a frame later, once the copy is done)
-      popup.editBox:SetScript("OnTextChanged", function(box, userInput)
-        if not userInput then return end
-        box:SetText(tostring(popup.data or ""))
-        box:HighlightText()
-      end)
-      popup.editBox:SetScript("OnKeyDown", function(_, key)
-        if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
-        C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
-      end)
-    end
   end
   local buttonWidth = (CONFIRM_WIDTH - 3 * CONFIRM_EDGE) / 2
   popup.accept = UI.Button(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
-  if definition.copy then -- (its one button, Close, in the middle)
-    popup.accept:SetPoint("BOTTOM", popup, "BOTTOM", 0, CONFIRM_EDGE)
+  if definition.copy then
+    AddCopyParts(popup, definition, inner)
   else
     popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
+    popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   end
-  popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   popup.cancel = UI.Button(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
   popup.cancel:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -CONFIRM_EDGE, CONFIRM_EDGE)
