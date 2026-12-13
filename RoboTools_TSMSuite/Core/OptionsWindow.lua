@@ -129,9 +129,11 @@ local function CreateWindow()
   win.title = Theme.Text(win.titleStrip:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   win.title:SetPoint("LEFT", win.titleStrip, "LEFT", 10, 0)
 
-  -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values)
+  -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values; then
+  -- whoever wanted to know it closed is told, Options.OnWindowClosed)
   win:SetScript("OnHide", function(self)
     if self.page then self.page.outer:Hide() end
+    Options.TellWindowClosed()
   end)
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
     minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
@@ -149,12 +151,24 @@ local function OpenWindowNow(page)
   ShowPage(page or first)
 end
 
-local openedListeners = {}
+local openedListeners, closedListeners = {}, {}
 
 -- Whoever needs to know the settings window was opened (the Suite: the first-login welcome is answered by then)
 ---@param fn fun()
 function Options.OnWindowOpened(fn)
   openedListeners[#openedListeners + 1] = fn
+end
+
+-- Whoever needs to know the settings window closed, by Esc, its X or anything else that hid it (the Suite: a rerun
+-- of the setup closed that way is cancelled)
+---@param fn fun()
+function Options.OnWindowClosed(fn)
+  closedListeners[#closedListeners + 1] = fn
+end
+
+-- Tells them (the window's OnHide)
+function Options.TellWindowClosed()
+  for _, fn in ipairs(closedListeners) do Core.SafeCall(nil, "telling who wanted to know the window closed", fn) end
 end
 
 -- Opens the settings window on a page (the Suite's first page when none is given). Not blocked in combat:

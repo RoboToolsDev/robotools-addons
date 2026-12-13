@@ -105,8 +105,9 @@ function S.SetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
--- Whether the setup panel is open: a pending setup, or a rerun opened with /rts setup this session, until Set up or
--- Not now. While it is, /rts <module> and /rts opt open the Suite's page with the panel.
+-- Whether the setup panel is open: a pending setup, or a rerun opened with /rts setup this session, until Set up, Not
+-- now or (a rerun only) the settings window closing. While it is, /rts <module> and /rts opt open the Suite's page with
+-- the panel.
 ---@return boolean
 function S.SetupOpen()
   return S.SetupPending() or S.setupRerunOpen == true
@@ -159,6 +160,11 @@ end
 function S.CloseSetup()
   S.setupRerunOpen, S.setupDraft = nil, nil
 end
+
+-- A rerun closed with Esc or the window's X is cancelled, like Not now (a new player's pending setup stays open)
+Options.OnWindowClosed(function()
+  if S.setupRerunOpen and not S.SetupPending() then S.CloseSetup() end
+end)
 
 -- /rts setup (the old "runsetup" still works): the panel on the Suite's page, every pick as it is now, so a rerun
 -- clears nothing. A finished setup stays finished until Set up; Not now just closes it.
