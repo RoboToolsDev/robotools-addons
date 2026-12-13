@@ -40,6 +40,11 @@ local stuckSaid
 -- line names no window: in the game the stuck mailbox has also been seen to open none at all.
 local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
 local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
+-- The one tab shown while nobody gets mail on this realm + faction (M.NOBODY): no lists, a button to the page
+local NOBODY_LINE = "Nobody gets mail on this realm yet."
+local SET_WHO_BUTTON = "Set who gets mail"
+local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
+local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- (a tab with no row: read only)
 
 -- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
 -- Options and TSM's mail window together leaves TSM thinking the mail is still open. At the next mailbox it
@@ -111,7 +116,7 @@ local function ReasonText(line)
     reason = "You held it back with -."
   end
   if line.kinds and #line.kinds > 0 then
-    reason = reason .. " Flagged for " .. table.concat(line.kinds, ", ") .. "."
+    reason = reason .. " Its line mails it to " .. table.concat(line.kinds, ", ") .. "."
   end
   return reason
 end
@@ -133,6 +138,7 @@ local function ActionTip(button)
   if section.key == "grouped" then
     return "Send again: back to Grouped Items under " .. table.concat(line.kinds or {}, " and ") .. "."
   end
+  if M.OpenKind().nobody then return NOBODY_TIP end
   return ("Send with %s: move to Additional Items in this tab."):format(M.OpenKind().label)
 end
 
@@ -145,7 +151,7 @@ local function OnAction(button)
     M.SetMove(line.item, section.key == "grouped" and "ignored" or nil)
   elseif section.key == "grouped" then
     M.SetMove(line.item, nil) -- back to its own tab(s)
-  else
+  elseif not M.OpenKind().nobody then -- (with nobody set there's no tab to send it with)
     M.SetMove(line.item, M.OpenKind().key)
   end
   Tooltip.Hide()
@@ -287,16 +293,17 @@ local function CreateBox(title, key)
 end
 
 -- The mailbox tabs: one per row that has someone set (M.ShownKinds), named for the character and its first pick
--- ("Bankalt: Potions"), or "Mail to Banker" until one is set. Its tooltip lists everything the row gets.
+-- ("Bankalt: Potions"), or one "Nobody set" tab. Its tooltip lists everything the row gets.
 local function TabList()
   local list = {}
   for _, kind in ipairs(M.ShownKinds()) do
     list[#list + 1] = { key = kind.key, label = M.TabLabel(kind),
       tip = function()
+        if kind.nobody then return NOBODY_TIP end
         local row = M.RowOf(kind)
         local picks = {}
         for _, pick in ipairs(row and row.picks or {}) do picks[#picks + 1] = Core.MailTargets.PickLabel(pick) end
-        return ("Items for %s (%s).%s"):format(M.GetAlt(kind) or "nobody yet", kind.role,
+        return ("Items for %s.%s"):format(M.GetAlt(kind) or "nobody yet",
           #picks > 0 and ("\nGets: " .. table.concat(picks, ", ") .. ".") or "")
       end }
   end
@@ -308,26 +315,25 @@ function M.RefreshFromLastScan()
   if not mailOpen or not panel then return end
   local view = M.View()
   local kind = M.OpenKind()
-  local tab = view.send[kind.key]
+  local tab = view.send[kind.key] or EMPTY_TAB
   local alt = M.GetAlt(kind)
   -- (one tab per row of someone who gets mail, named for the character and its first pick: M.ShownKinds)
   tabs:SetTabs(TabList())
   tabs:Select(kind.key)
   -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
   local missingFlag = M.MissingFlag(kind)
-  local red = Theme.Code("negative")
   if not alt then
-    altText:SetText(red .. ("No %s set for this realm yet.|r"):format(kind.role))
+    altText:SetText(Theme.Code("textDim") .. NOBODY_LINE .. "|r")
   elseif missingFlag then
-    altText:SetText(red .. ("No TSM source \"%s\". RT Setup adds it.|r"):format(missingFlag))
+    altText:SetText(Theme.Code("negative") .. ("No TSM source \"%s\". RT Setup adds it.|r"):format(missingFlag))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end
   if alt then
     sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
     sendButton:SetEnabled(not M.pending)
-  else -- not set up on this realm + faction yet: the button takes you there
-    sendButton:SetText("Set a " .. kind.role)
+  else -- nobody gets mail on this realm + faction yet: the button takes you to the page
+    sendButton:SetText(SET_WHO_BUTTON)
     sendButton:SetEnabled(true)
   end
   sendList:Set({
@@ -400,10 +406,13 @@ local function CreateWindow()
   end))
   UI.AddTip(sendButton, { kind = "preview", module = M, context = "previewing the next mail", lines = function(tooltip)
     local kind = M.OpenKind()
+    if not M.GetAlt(kind) then
+      tooltip:AddLine(NOBODY_TIP, Theme.Color("accent"))
+      return
+    end
     local view = M.View()
-    local recipient = M.GetAlt(kind) or (Theme.Code("negative") .. "no " .. kind.role .. " set|r")
-    tooltip:AddLine("Send " .. kind.label .. " to " .. recipient, Theme.Color("accent"))
-    AddSendPreview(tooltip, view.send[kind.key].all, M.HeldCount(view, kind))
+    tooltip:AddLine("Send to " .. M.GetAlt(kind), Theme.Color("accent"))
+    AddSendPreview(tooltip, (view.send[kind.key] or EMPTY_TAB).all, M.HeldCount(view, kind))
   end })
 
   -- The two boxes, each folding on its header, sharing the room above the Send button

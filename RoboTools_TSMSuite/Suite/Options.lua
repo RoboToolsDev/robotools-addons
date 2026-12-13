@@ -176,17 +176,16 @@ local function CreateProfilesPage()
     popupPrefix = "ROBOTOOLS",
     profileText = {
       copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like RT Mail's Banker and Disenchanter.",
+        .. "like who gets RT Mail's mail.",
       reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
-        .. "like RT Mail's Banker and Disenchanter.",
+        .. "like who gets RT Mail's mail.",
     },
   })
   S.profilesPage = page
   -- (a new player wondered whether they had to do something here: the first line says they don't)
   local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
     "profile on its own, and your characters there share it.", nil, -8)
-  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like RT Mail's Banker and " ..
-    "Disenchanter.")
+  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like who gets RT Mail's mail.")
   page:Register()
 end
 

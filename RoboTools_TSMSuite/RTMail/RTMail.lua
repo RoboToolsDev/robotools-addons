@@ -10,16 +10,16 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- The words for the first two mail targets, the Banker and the Disenchanter (every other kind is named for its
--- saved row: KindOf, below). key is the row's key, and the RoboTools flag a new profile's row starts with.
--- label = the short name on buttons and in the mail's subject; role = who gets that mail, as players see it on
--- the page and in the tabs (any character works: your main, an alt, another player).
--- heldBoEOnly: this tab's Do Not Send only lists Bind on Equip items, in every section (the disenchanter
--- only ever disenchants BoE gear, so anything else held back is just noise there).
+-- The keys of the two lines 2.x started every profile with (the Auction line and the Disenchant line, then named
+-- Banker and Disenchanter). Only migrations read them, and the tests' M.SetAlt; every line is named for its
+-- character now (KindOf, below).
 local KINDS = {
-  { key = "ah", label = "AH", role = "Banker", job = "posts your auctions" },
-  { key = "de", label = "DE", role = "Disenchanter", job = "disenchants your gear", heldBoEOnly = true },
+  { key = "ah" },
+  { key = "de" },
 }
+
+-- The one tab the mailbox shows while nobody gets mail: no lists, and its button opens the page
+local NOBODY = { key = "nobody", label = "", nobody = true }
 
 -- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
 -- flag marks them too. It can be turned off (profile.flags.vendor = "").
@@ -29,13 +29,11 @@ local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migra
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
 -- ("dnm" is short for Do Not Mail throughout this module: the saved setting is dnmGroups, so the short form
 -- stays wherever it's a key that goes with it)
--- The mail targets: rows of a character and what it gets. A new profile starts with a Banker row (the
--- Auction flag), a Disenchanter row (the Disenchant flag) and one blank row after them. A row keeps its key for good
--- ("ah" and "de" for those two, "t3", "t4"... for the rest), so a tab and a held-back move stay with their row.
+-- The mail targets: rows of a character and what it gets. A new profile starts with one blank row: nobody is made
+-- to pick who gets mail, and nothing is picked for them. A row keeps its key for good ("t3", "t4"...; 2.x's first two
+-- were "ah" and "de"), so a tab and a held-back move stay with their row.
 local function DefaultTargets()
   return {
-    { key = "ah", name = "", picks = { { flag = "ah" } } },
-    { key = "de", name = "", picks = { { flag = "de" } } },
     { name = "", picks = {} },
   }
 end
@@ -68,7 +66,8 @@ end
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
---   schema = 9 (9: a new install's panel starts shut; 8: mail targets as rows;
+--   schema = 10 (10: the preset Auction and Disenchant rows nobody put a character on go; 9: a new install's panel
+--     starts shut; 8: mail targets as rows;
 --     2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
@@ -220,12 +219,33 @@ local migrations = {
     if type(saved.global.panel) ~= "table" then saved.global.panel = {} end
     saved.global.panel.collapsed = true
   end,
+  -- 10: nobody is made to pick who gets mail. The two rows every profile started with (keys "ah" and "de") go when
+  -- nobody put a character on them, whatever is ticked on them (with no character they sent nothing). A row with a
+  -- character keeps everything it has, its picks and its key too; a row the player added is never touched. Each
+  -- profile ends with one blank row.
+  [10] = function(saved)
+    for _, profile in pairs(saved.profiles or {}) do
+      if type(profile) == "table" and type(profile.targets) == "table" then
+        local kept = {}
+        for _, row in ipairs(profile.targets) do
+          local preset = type(row) == "table" and (row.key == "ah" or row.key == "de")
+          local named = type(row) == "table" and type(row.name) == "string" and strtrim(row.name) ~= ""
+          if type(row) == "table" and (named or not preset) then kept[#kept + 1] = row end
+        end
+        local last = kept[#kept]
+        if not (last and (last.name or "") == "" and #(last.picks or {}) == 0) then
+          kept[#kept + 1] = { name = "", picks = {} }
+        end
+        profile.targets = kept
+      end
+    end
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
-  description = "Mails flagged bag items to your Banker and Disenchanter, one click per mail.",
-  schema = 9,
+  description = "Mails bag items to the characters you pick, one click per mail.",
+  schema = 10,
   migrations = migrations,
   defaults = {
     global = { panel = { collapsed = true, tab = "ah" } },
@@ -236,6 +256,7 @@ ns.RTMail = M
 
 M.MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
 M.KINDS = KINDS
+M.NOBODY = NOBODY
 M.VENDOR = VENDOR
 M.IsSetUp = IsSetUp
 
@@ -282,7 +303,7 @@ function M.SetAlt(kind, name)
   name = strtrim(name or "")
   local row = M.RowOf(kind)
   if not row then
-    -- (the legacy Banker or Disenchanter row was removed: a character put on it brings it back with its flag)
+    -- (the tests' way in: the "ah" or "de" row comes back with its flag, as 2.x had it)
     local rows = Core.MailTargets.Rows()
     row = { key = kind.key, name = "", picks = kind.key == "ah" and { { flag = "ah" } }
       or kind.key == "de" and { { flag = "de" } } or {} }
@@ -307,6 +328,79 @@ function M.TargetChoices()
     if name:lower() ~= current then names[#names + 1] = name end
   end
   return names
+end
+
+-- Whether a name is the character you're on (a "Name-Realm" typed in counts as Name)
+---@param name string|nil
+---@return boolean
+function M.IsCurrentCharacter(name)
+  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
+  return character ~= "" and character:lower() == Core.PlayerFullName():lower()
+end
+
+-- ============================================================================
+-- The mail lines as a draft (the setup panel's row): a copy of the rows that the panel edits, compared with the
+-- saved rows and saved in one go at Set up. The saved rows are never edited through a draft.
+-- ============================================================================
+
+-- A copy of some rows: every filled row (its key, character and picks, each pick copied), then one blank row
+---@param rows table[]|nil the rows to copy (nil = the saved ones)
+---@return table[]
+function M.CopyTargets(rows)
+  local copy = {}
+  for _, row in ipairs(rows or Core.MailTargets.Rows()) do
+    if not Core.MailTargets.IsBlank(row) then
+      local picks = {}
+      for _, pick in ipairs(row.picks or {}) do picks[#picks + 1] = { flag = pick.flag, group = pick.group } end
+      copy[#copy + 1] = { key = row.key, name = strtrim(row.name or ""), picks = picks }
+    end
+  end
+  copy[#copy + 1] = { name = "", picks = {} }
+  return copy
+end
+
+-- Whether two lists of rows say the same: the same characters with the same picks, in the same order (blank rows
+-- and keys don't count)
+---@param first table[]
+---@param second table[]
+---@return boolean
+function M.SameTargets(first, second)
+  local a, b = M.CopyTargets(first or {}), M.CopyTargets(second or {})
+  if #a ~= #b then return false end
+  for index, row in ipairs(a) do
+    local other = b[index]
+    if row.name ~= other.name or #row.picks ~= #other.picks then return false end
+    for pickIndex, pick in ipairs(row.picks) do
+      local otherPick = other.picks[pickIndex]
+      if pick.flag ~= otherPick.flag or pick.group ~= otherPick.group then return false end
+    end
+  end
+  return true
+end
+
+-- Saves a draft's rows as the mail targets: a row that came from a saved one keeps its key (so its tab and held-back
+-- moves stay with it), a new one gets the next key
+---@param rows table[]
+function M.SetTargets(rows)
+  M.db.profile.targets = M.CopyTargets(rows)
+  M.NormalizeTargets()
+end
+
+-- One line of chat for what the mail lines are: "Bankalt gets Auction, Potions; Dealt gets Disenchant"
+---@param rows table[]|nil (nil = the saved ones)
+---@return string
+function M.TargetsText(rows)
+  local lines = {}
+  for _, row in ipairs(M.CopyTargets(rows)) do
+    if not Core.MailTargets.IsBlank(row) then
+      local picks = {}
+      for _, pick in ipairs(row.picks) do picks[#picks + 1] = Core.MailTargets.PickLabel(pick) end
+      local gets = #picks > 0 and table.concat(picks, ", ") or "nothing picked yet"
+      lines[#lines + 1] = row.name ~= "" and (row.name .. " gets " .. gets) or (gets .. " (no character yet)")
+    end
+  end
+  if #lines == 0 then return "nobody gets mail" end
+  return table.concat(lines, "; ")
 end
 
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
@@ -357,10 +451,14 @@ function M.CheckFlag(flag)
   return false, err or "Not a valid TSM source"
 end
 
--- The kind's TSM source when TSM doesn't have it (a new player before RT Setup), else nil
+-- The TSM source of the first RT flag the kind's row picks that TSM doesn't have (a new player before RT Setup),
+-- else nil
 function M.MissingFlag(kind)
-  local flag = M.GetFlag(kind)
-  if flag ~= "" and not M.CheckFlag(flag) then return flag end
+  local row = M.RowOf(kind)
+  for _, pick in ipairs(row and row.picks or {}) do
+    local flag = pick.flag and M.GetFlag({ key = pick.flag })
+    if flag and flag ~= "" and not M.CheckFlag(flag) then return flag end
+  end
 end
 
 -- Do Not Mail group names TSM has no group for: { "Name", ... }
@@ -427,19 +525,15 @@ function M.GroupChoices()
   return choices
 end
 
--- A kind is what the scan, the tabs and Send work on: one per row. The first two keep the Banker and Disenchanter
--- words ("AH", "DE"); the others are named for their character.
-local LEGACY_KIND = { ah = KINDS[1], de = KINDS[2] }
-
+-- A kind is what the scan, the tabs and Send work on: one per row, named for its character (label: the Send button
+-- and the mail's subject). heldBoEOnly: a row that picks only Disenchant lists only Bind on Equip items in its Do
+-- Not Send (a disenchanter only ever disenchants BoE gear, so anything else held back is noise there).
 local function KindOf(row)
-  local legacy = LEGACY_KIND[row.key]
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
     if pick.flag ~= "de" then onlyDisenchant = false end
   end
-  return { key = row.key, label = legacy and legacy.label or row.name,
-    role = legacy and legacy.role or "mail target", job = legacy and legacy.job or "gets your mail",
-    heldBoEOnly = onlyDisenchant }
+  return { key = row.key, label = row.name or "", heldBoEOnly = onlyDisenchant }
 end
 
 -- Every row's kind, top to bottom (the blank row at the end has no key yet, so it isn't one)
@@ -451,21 +545,22 @@ function M.Kinds()
   return kinds
 end
 
--- A tab's text: the character and its first pick ("Bankalt: Potions"); "Mail to Banker" while nobody is set
+-- A tab's text: the character and its first pick ("Bankalt: Potions"); "Nobody set" for the tab shown while nobody
+-- gets mail
 function M.TabLabel(kind)
   local row = M.RowOf(kind)
   if row and row.name ~= "" then return Core.MailTargets.TabLabel(row) end
-  return "Mail to " .. kind.role
+  return "Nobody set"
 end
 
--- The kinds that get a tab at the mailbox: the ones with someone set (no empty Disenchanter tab beside a
--- Banker). With nobody set, every kind: each tab offers to set one.
+-- The kinds that get a tab at the mailbox: the ones with someone set. With nobody set, one tab (M.NOBODY) whose button
+-- opens the page: nothing asks the player to set anyone.
 function M.ShownKinds()
-  local shown, kinds = {}, M.Kinds()
-  for _, kind in ipairs(kinds) do
+  local shown = {}
+  for _, kind in ipairs(M.Kinds()) do
     if M.GetAlt(kind) then shown[#shown + 1] = kind end
   end
-  if #shown == 0 then return kinds end
+  if #shown == 0 then return { NOBODY } end
   return shown
 end
 
@@ -475,16 +570,15 @@ function M.OpenKind()
   for _, kind in ipairs(shown) do
     if kind.key == key then return kind end
   end
-  return shown[1] or KINDS[1]
+  return shown[1]
 end
 
 -- ============================================================================
 -- Start up
 -- ============================================================================
 
--- Its page (Options.lua) and the mailbox side panel (Panel.lua). Nothing opens at login: with no Banker or
--- Disenchanter set on a realm + faction, the mailbox window offers a button to set one, so players who never
--- mail aren't interrupted.
+-- Its page (Options.lua) and the mailbox side panel (Panel.lua). Nothing opens at login: with nobody set on a realm +
+-- faction, the mailbox window's one tab has a button to the page, so players who never mail aren't interrupted.
 function M:OnEnable()
   M.CreateOptions()
   M.EnablePanel()

@@ -61,6 +61,25 @@ function UI.TextBox(parent, width, height, module)
   return box
 end
 
+-- A dim hint inside a text box while it's empty ("Search", "Get mailed to..."): it hides as soon as there's text.
+-- box.hint is the hint's text; box.RefreshHint() shows or hides it (it runs on every change of the text; call it
+-- after setting the text from code too, which a test's box doesn't report). inset = where it starts (6 px in).
+---@param box EditBox
+---@param text string
+---@param inset number|nil
+function UI.SetHint(box, text, inset)
+  if not box.hint then
+    box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+    box.hint:SetJustifyH("LEFT")
+    function box.RefreshHint() box.hint:SetShown((box:GetText() or "") == "") end
+    box:HookScript("OnTextChanged", function() box.RefreshHint() end)
+  end
+  box.hint:ClearAllPoints()
+  box.hint:SetPoint("LEFT", box, "LEFT", inset or 6, 0)
+  box.hint:SetText(text)
+  box.RefreshHint()
+end
+
 UI.CHECKBOX_SIZE = SIZE.icon + 4 -- a checkbox's box; TSM's check mark sits in it
 
 -- A checkbox: a small outlined box with TSM's check mark when it's on (:SetChecked / :GetChecked work as
@@ -154,9 +173,6 @@ function UI.SearchBox(parent, opts)
   box.icon = box:CreateTexture(nil, "ARTWORK")
   box.icon:SetPoint("LEFT", box, "LEFT", 6, 0)
   UI.SetIcon(box.icon, "search", "textDim")
-  box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  box.hint:SetPoint("LEFT", box, "LEFT", SEARCH_INSET, 0)
-  box.hint:SetText(opts.hint or "Search")
   local clear = CreateFrame("Button", nil, box)
   clear:SetSize(SIZE.icon + 2, SIZE.icon + 2)
   clear:SetPoint("RIGHT", box, "RIGHT", -6, 0)
@@ -183,6 +199,7 @@ function UI.SearchBox(parent, opts)
     ShowHintOrClear()
     if typedByPlayer then Changed() end
   end)
+  UI.SetHint(box, opts.hint or "Search", SEARCH_INSET) -- (after its own OnTextChanged, which would replace the hint's)
   box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   clear:SetScript("OnClick", function()
     box:SetSearch("")

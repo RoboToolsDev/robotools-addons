@@ -219,10 +219,14 @@ end
 
 -- Getting started: steps a new player does once, listed on the Suite page with a button and Done / To do.
 -- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
--- order = where it goes in the list (lowest first).
+-- order = where it goes in the list (lowest first). opts (optional) = { panelRow = the key of the setup panel's row
+-- that does the same thing (the step hides while the panel shows that row, so it's told once), optional = true for a
+-- step nothing asks for (it says Optional, never glows, and alone it doesn't keep Getting started on the page) }.
 S.setupSteps = {}
-function S.AddSetupStep(M, label, isDone, open, order)
-  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99 }
+function S.AddSetupStep(M, label, isDone, open, order, opts)
+  opts = opts or {}
+  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99,
+    panelRow = opts.panelRow, optional = opts.optional == true }
   table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
 end
 
@@ -236,10 +240,11 @@ end
 --       a row that can fail checks in plan first, since a line said here is said after the reload),
 --     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on the panel,
 --       drawn once into its own frame, which sets its own height; get() is the draft's value, set(value) picks one
---       and redraws the panel; frame.Refresh(), if there is one, runs each time the panel loads. It runs as the
---       Suite's page is made, before the modules' own OnEnable, and for a module that is off this session too. A row
---       with a text box would need its typed text taken at the Set up click: a click on a button doesn't take the
---       focus from a box, and no frame may change before the reload),
+--       and redraws the panel, set(value, true) picks one without a redraw; frame.Refresh(), if there is one, runs
+--       each time the panel loads; frame.Commit(), if there is one, runs at the Set up click before anything else,
+--       to put what is typed but not yet saved (no Enter, no click away) into the draft with set(value, true): a
+--       click on a button doesn't take the focus from a box, and no frame may change before the reload. It runs as
+--       the Suite's page is made, before the modules' own OnEnable, and for a module that is off this session too),
 --     shown = fn() -> false folds the row away on the panel (optional; what it shows only: plan still decides) })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
 S.setupRows = {}
