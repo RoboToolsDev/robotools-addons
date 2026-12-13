@@ -85,6 +85,14 @@ function M.PreviewText(snapshot)
   return table.concat(lines, "\n")
 end
 
+-- A newer version of the Preferred settings is out than the one applied: the line that says so (the Suite page's
+-- version line, and the welcome page's TSM box, which is ticked for that reason). "" when it isn't.
+local function NewerNote()
+  local applied = M.db.global.applied
+  if not (applied and M.NewerThanApplied()) then return "" end
+  return GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
+end
+
 -- Version line for the Preferred settings, plus notes when applied before or TSM differs
 function M.InfoText()
   local preferred = ns.RTSetupData
@@ -93,7 +101,7 @@ function M.InfoText()
   local applied = M.db.global.applied
   if applied then
     if M.NewerThanApplied() then
-      text = text .. "\n" .. GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
+      text = text .. "\n" .. NewerNote()
     else
       text = text .. GOOD .. " - applied|r"
     end
@@ -492,6 +500,7 @@ S.AddPageSection("main", M, AddShareAndBackupSections)
 -- ============================================================================
 
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
+local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section; the Suite page's group has the same name)
 local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
 local SHARED_LINE = "Custom sources and TSM settings with the same names are replaced (every profile shares them)."
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
@@ -502,11 +511,13 @@ local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Su
 -- What the box does, as the welcome page shows it under the box: short on a brand-new TSM (the long one read as too
 -- much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
 local function SetupChangeText()
+  local newer = NewerNote() -- (why the box is ticked on a rerun)
+  if newer ~= "" then newer = newer .. "\n" end
   if M.IsCleanTSM() then
-    return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups and settings.")
-      :format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
+    return newer .. ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
+      "and settings."):format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
   end
-  return M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
+  return newer .. M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
 end
 local SETUP_BOX_TIP = ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations " ..
   "and settings, and moves every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)
@@ -518,7 +529,7 @@ local function TSMPickAtStart()
   return S.SetupPending() or M.NewerThanApplied()
 end
 
-S.AddSetupRow(M, { key = "tsm", order = 10,
+S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
   fill = TSMPickAtStart,
   plan = function(value)
     local use = value and true or false

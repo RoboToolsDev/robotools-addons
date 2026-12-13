@@ -106,7 +106,9 @@ function S.DevStart(_, isInitialLogin)
   if not ns.devStart then return end
   if not (Core.SetDebug(true) and UI.SetDevTooltip(true)) then return end
   if isInitialLogin then Core.Errors.ClearEarlier() end
-  S:Print("Dev build: debug and dev tooltip on" .. (isInitialLogin and ", earlier errors cleared." or "."))
+  -- (the version rides in the line, so a tester reads the build without typing /rts)
+  S:Print(("Dev build: debug and dev tooltip on%s v%s"):format(isInitialLogin and ", earlier errors cleared." or ".",
+    Core.Version()))
 end
 
 -- ============================================================================

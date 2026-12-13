@@ -290,7 +290,7 @@ end
 local SETUP_LINE_HEIGHT = 42 -- a line on the panel: its boxes and the red note under them
 local SETUP_STATUS_WIDTH = 300
 
-S.AddSetupRow(M, { key = "mail", order = 2,
+S.AddSetupRow(M, { key = "mail", order = 2, section = M.title,
   fill = function() return M.CopyTargets() end,
   plan = function(value)
     if type(value) == "table" and M.TargetsChange(value) then return {} end
