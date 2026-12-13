@@ -161,7 +161,8 @@ local function OpenWindowNow(page)
   if win.tabCount ~= #Options.windowPages then BuildTabs() end
   local first = Options.windowPages[1]
   win.title:SetText(first and (first.outer.name .. TITLE_SUFFIX) or "")
-  SizeWindow(win.grip:SavedSize())
+  -- (centered as it opens; already up, it stays where the player put it: Cancel moving on to the Suite page)
+  if not win:IsShown() then SizeWindow(win.grip:SavedSize()) end
   win:Show()
   win:Raise()
   local solo = soloPage and soloPage()
