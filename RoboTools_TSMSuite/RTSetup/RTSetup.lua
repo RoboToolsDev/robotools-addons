@@ -419,14 +419,20 @@ function M.Preview(snapshot, profile)
   return changes
 end
 
--- The readable names of what a preview's settings line counts (M.Preview's changes): each allow-listed setting, the
--- gathering order and the source formats
+-- The readable names of the settings a preview (M.Preview's changes) changes for every profile: each allow-listed
+-- setting and the source formats. The gathering order isn't one of them: TSM keeps it per profile.
 function M.SettingNames(changes)
   local names = {}
   for _, setting in ipairs(changes.settings.changed) do names[#names + 1] = M.SETTING_NAMES[setting] or setting end
-  if changes.gathering then names[#names + 1] = "gathering order" end
   if changes.formats > 0 then names[#names + 1] = "custom source formats" end
   return names
+end
+
+-- Whether TSM keeps a part ("operations", when its store-operations-globally setting is on) once for every
+-- profile, not per profile
+function M.IsSharedPart(field)
+  local key = M.Key(field)
+  return type(key) == "string" and key:sub(1, 2) == "g@"
 end
 
 -- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
