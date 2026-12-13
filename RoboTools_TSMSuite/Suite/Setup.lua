@@ -98,10 +98,15 @@ Options.OnWindowClosed(function()
 end)
 
 -- /rts setup (the old "runsetup" still works): the panel on the Suite's page, every pick as it is now, so a rerun
--- clears nothing. A finished setup stays finished until Set up; Not now just closes it.
+-- clears nothing. A finished setup stays finished until Set up; Not now just closes it. A new player's setup still
+-- open keeps its draft (picks made on the panel, then the window closed: typing /rts setup again doesn't drop them).
 function S.OpenSetup()
-  if not S.SetupPending() then S.setupRerunOpen = true end
-  S.setupDraft = S.FillSetupDraft()
+  if S.SetupPending() then
+    S.setupDraft = S.setupDraft or S.FillSetupDraft()
+  else
+    S.setupRerunOpen = true
+    S.setupDraft = S.FillSetupDraft()
+  end
   OpenOptions()
   if S.page then S.page:Reload() end -- (the Suite page may be up already: opening it again doesn't redraw it)
 end
