@@ -10,6 +10,7 @@ local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.Off
 
 local TITLE = Core.Config.TITLE
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
+local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 
 -- ============================================================================
 -- What the pages share with the modules
@@ -116,16 +117,18 @@ end
 -- selected), the error log and how many errors it holds
 local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
-  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it with the error log below at:")
-  local address = page:Text(anchor, Core.Config.BUG_URL, "header", -4) -- (the page's full width: it never wraps)
+  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
+  anchor:SetWidth(0) -- (as wide as its words, so the link sits right after them)
+  local linkText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
+  linkText:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
+  linkText:SetText(BUG_LINK_TEXT)
   local link = CreateFrame("Button", nil, page.panel)
-  link:SetAllPoints(address)
+  link:SetAllPoints(linkText)
   link:SetScript("OnClick", Core.Guard(S, "showing the bug report address", function()
-    UI.OpenCopyWindow("Report a bug", "https://" .. Core.Config.BUG_URL)
+    UI.OpenCopyWindow("Report a bug (send your error log with it)", "https://" .. Core.Config.BUG_URL)
   end))
-  Options.AddTip(link, nil, "Click to copy the address.", S)
-  page.bugLink = link
-  anchor = address
+  Options.AddTip(link, nil, "Opens the address to copy.", S)
+  page.bugLink, page.bugLinkText = link, linkText
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end))
