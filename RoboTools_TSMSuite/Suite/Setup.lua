@@ -1,6 +1,6 @@
--- The Suite, part of Suite.lua: the first-run setup (the steps a new install goes through, /rts setup, the
--- first-login welcome). Loads after Suite.lua; modules add their steps at load time with S.AddSetupGateStep
--- (defined in Suite.lua).
+-- The Suite, part of Suite.lua: the setup (/rts setup: one panel on the Suite's page, its draft and its one Set up
+-- click; the first-login welcome). Loads after Suite.lua; modules add their rows at load time with S.AddSetupRow
+-- (defined in Suite.lua). The panel itself is drawn by Suite/SetupPanel.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -12,10 +12,8 @@ local HostOf, PartsOf = S.HostOf, S.PartsOf
 local TITLE = Core.Config.TITLE
 
 -- ============================================================================
--- First-run setup: which step is up (Options shows it on every settings page until the setup is over)
+-- The modules in the setup's order
 -- ============================================================================
-
-local TOUR_ORDER = 1000 -- the tour comes after every module's step
 
 -- The optional modules in list order, each one's parts right under it (RT Group Picker under RT Bags)
 ---@return table[] modules
@@ -107,16 +105,67 @@ function S.SetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
+-- Whether the setup panel is open: a pending setup, or a rerun opened with /rts setup this session, until Set up or
+-- Not now. While it is, /rts <module> and /rts opt open the Suite's page with the panel.
+---@return boolean
+function S.SetupOpen()
+  return S.SetupPending() or S.setupRerunOpen == true
+end
+
 -- A new draft: every optional module as it is set now, and each row's value as it is now (S.AddSetupRow's fill).
--- Nothing is saved until Set up.
----@return table draft { modules = { [module name] = on }, rows = { [row key] = value } }
+-- Nothing is saved until Set up. `touched` holds the picks changed on the panel: the others follow what is set now
+-- (S.FreshenSetupDraft), so a module switched on its own page while the panel is open isn't switched back.
+---@return table draft { modules = { [module name] = on }, rows = { [row key] = value }, touched = { modules, rows } }
 function S.FillSetupDraft()
-  local draft = { modules = {}, rows = {} }
+  local draft = { modules = {}, rows = {}, touched = { modules = {}, rows = {} } }
   for _, M in ipairs(S.ModuleList()) do draft.modules[M.name] = IsOn(M) end
   for _, row in ipairs(S.setupRows) do
     draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
   end
   return draft
+end
+
+-- Every pick not changed on the panel, read again from what is set now (the panel does this each time it loads)
+---@param draft table
+function S.FreshenSetupDraft(draft)
+  local touched = draft.touched or { modules = {}, rows = {} }
+  draft.touched = touched
+  for _, M in ipairs(S.ModuleList()) do
+    if not touched.modules[M.name] then draft.modules[M.name] = IsOn(M) end
+  end
+  for _, row in ipairs(S.setupRows) do
+    if not touched.rows[row.key] then
+      draft.rows[row.key] = Core.SafeCall(row.module, "filling in the setup", row.fill)
+    end
+  end
+end
+
+-- The open panel's draft (made the first time it's asked for; kept across the page's redraws until the panel closes)
+---@return table draft
+function S.SetupDraft()
+  S.setupDraft = S.setupDraft or S.FillSetupDraft()
+  return S.setupDraft
+end
+
+-- A row's value picked on the panel
+---@param draft table
+---@param key string the row's key
+function S.SetDraftRow(draft, key, value)
+  draft.rows[key] = value
+  if draft.touched then draft.touched.rows[key] = true end
+end
+
+-- The panel closes: no rerun open, the draft gone (the next /rts setup starts from what is set then)
+function S.CloseSetup()
+  S.setupRerunOpen, S.setupDraft = nil, nil
+end
+
+-- /rts setup (the old "runsetup" still works): the panel on the Suite's page, every pick as it is now, so a rerun
+-- clears nothing. A finished setup stays finished until Set up; Not now just closes it.
+function S.OpenSetup()
+  if not S.SetupPending() then S.setupRerunOpen = true end
+  S.setupDraft = S.FillSetupDraft()
+  OpenOptions()
 end
 
 -- Whether a module is on in the draft: off while its host is; the Suite and always-on modules always
@@ -129,8 +178,12 @@ end
 
 -- A module ticked or unticked in the draft, its parts with it (like S.SetOn: each part can be unticked after)
 function S.SetDraftModule(draft, M, on)
-  draft.modules[M.name] = on and true or false
-  for _, part in ipairs(PartsOf(M)) do draft.modules[part.name] = on and true or false end
+  local changed = PartsOf(M)
+  changed[#changed + 1] = M
+  for _, module in ipairs(changed) do
+    draft.modules[module.name] = on and true or false
+    if draft.touched then draft.touched.modules[module.name] = true end
+  end
 end
 
 -- What Set up would do with this draft, worked out without writing anything: the modules to switch (hosts before
@@ -183,10 +236,12 @@ function S.RunSetup(draft)
   local plan = S.SetupPlan(draft)
   if plan.empty then
     S.db.global.setupDone = true
+    S.CloseSetup()
     return "nothing"
   end
   if not plan.reload then
     for _, line in ipairs(DoSetup(draft, plan)) do S:Print(line) end
+    S.CloseSetup()
     return "saved"
   end
   S.firstSetupReload = first -- (the reload's listener below then saves no page to open again)
@@ -197,97 +252,15 @@ function S.RunSetup(draft)
   return "reloading"
 end
 
--- Not now: the setup is no longer pending, and nothing changes
+-- Not now: the setup is no longer pending, nothing changes, and the panel closes
 function S.SkipSetup()
   S.db.global.setupDone = true
+  S.CloseSetup()
 end
 
--- Step 1: which parts of the Suite to turn on. One checkbox per optional module, all on to start (a module's parts
--- right under it: RT Group Picker under RT Bags, off with it); Next goes on to the Preferred TSM Settings, then each
--- module's own step (a module turned off here has none). A change takes effect at the setup's one reload (the
--- Preferred step's, either button; otherwise the Reload UI button shows).
-S.AddSetupGateStep(S, {
-  key = "modules", order = 0.5, yes = "Next", no = false,
-  title = "Which parts do you want on?",
-  isOpen = function() return true end,
-  text = function()
-    return "Each part of the Suite can be turned on or off. Everything starts on, and you can change any of " ..
-      "it later on the " .. TITLE .. " page, under Modules."
-  end,
-  checks = function() return S.ModuleChecks() end,
-  onYes = function() S.db.global.setupSkipped.modules = true end,
-})
-
--- The tour: one line per module that's on (its own description), where its page is, and Got it
-S.AddSetupGateStep(S, {
-  key = "tour", order = TOUR_ORDER, yes = "Got it", no = false,
-  title = "You're set!",
-  isOpen = function() return true end,
-  text = function()
-    local lines = { "Your settings are in place. Each part of the Suite has its own page in this list, under " ..
-      TITLE .. ":", "" }
-    for _, M in ipairs(Core.moduleOrder) do
-      if IsOptional(M) and IsOn(M) then
-        -- (its description's first line: what it does, not what turning it off does)
-        local whatItDoes = tostring(M.spec.description or ""):match("^[^\n]*")
-        lines[#lines + 1] = ("%s%s|r: %s"):format(Options.Code("key"), M.title, whatItDoes)
-      end
-    end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "This page: your TSM setup, its backups, and each part on or off."
-    lines[#lines + 1] = "Every command: /rts" --(its own line, so the command never wraps in two)
-    return table.concat(lines, "\n")
-  end,
-  onYes = function()
-    S.db.global.setupDone = true
-    -- (a part was turned on or off in the setup: the usual centered, dimmed "Reload UI now?", not just the small
-    -- button at the bottom of the page. Asked fresh, not from the flag the pages last drew, and a frame later so
-    -- the pages have redrawn first)
-    local function AskToReload()
-      S.RefreshReloadNeeded()
-      local changedInSetup = false
-      for _, M in ipairs(Core.moduleOrder) do
-        if IsOptional(M) and S.setupWas and S.setupWas[M.name] ~= nil and S.setupWas[M.name] ~= IsOn(M) then
-          changedInSetup = true
-        end
-      end
-      S.setupWas = nil
-      if Core.IsDebugOn() then
-        S:Print(("Setup is ending: a part was changed in it = %s, the reload flag = %s."):format(
-          tostring(changedInSetup), tostring(Options.reloadNeeded)))
-      end
-      if changedInSetup or Options.reloadNeeded then
-        Options.SetReloadNeeded(true) -- (the button at the bottom of every page shows too)
-        UI.ShowConfirm("ROBOTOOLS_RELOAD_UI")
-      end
-    end
-    if C_Timer and C_Timer.After then C_Timer.After(0, Core.Guard(S, "asking to reload after the setup", AskToReload))
-    else AskToReload() end
-  end,
-})
-
--- /rts setup on a setup that's already finished asks first, so a stray command doesn't walk anyone through it
--- again: Run it again goes on to the steps, Cancel leaves the setup done. A setup still going just shows its step.
-S.AddSetupGateStep(S, {
-  key = "rerun", order = 0, endsSetup = true,
-  title = "Run the setup again?",
-  yes = "Run it again", no = "Cancel",
-  isOpen = function() return S.askToRerun == true end,
-  text = function()
-    local text = "You've been through the setup already. Running it again asks the same questions: which parts " ..
-      "to turn on, the Preferred TSM Settings (if there's anything left to apply), then the steps from each part " ..
-      "of the Suite."
-    for _, reset in ipairs(S.setupResets) do text = text .. "\n\n" .. reset.text end
-    return text .. "\n\nNothing else changes until you answer them."
-  end,
-  onYes = function()
-    S.askToRerun = nil
-    -- (clearing happens now, on the answer, not when the command is typed)
-    for _, reset in ipairs(S.setupResets) do Core.SafeCall(reset.module, "clearing for the setup", reset.fn) end
-  end,
-})
-
--- Whether a step is still to be asked: its module is on, it wasn't skipped, and it says it's open
+-- The old setup steps' registry (S.AddSetupGateStep) has no screen any more: RT Bags still asks it below until its
+-- step becomes a panel row. Whether a step is still to be asked: its module is on, it wasn't skipped, and it says it's
+-- open
 local function IsAsked(step, saved)
   local isOn = step.module == S or IsOn(step.module)
   return isOn and not saved.setupSkipped[step.key]
@@ -307,63 +280,8 @@ function S.WillAskSetupStep(key)
   return false
 end
 
--- The page a step belongs to, which the settings window shows while it's up (Options.ShowSetupHome): its own home, else
--- the page it sends you to, else its module's page, else the Suite's (the Suite's own steps, and RT Setup's, whose
--- settings are on the Suite's page)
-local function HomeOf(step, page)
-  local home = step.home and Core.SafeCall(step.module, "finding a setup step's page", step.home) or page
-  if not home and step.module ~= S then home = step.module.optionsPage end
-  for _, listed in ipairs(Options.windowPages) do
-    if listed == home then return home end
-  end
-  return S.page
-end
-
--- The step to show now, in the shape Options.SetGate takes, or nil once the setup is over
-local function CurrentSetupStep()
-  local saved = S.db and S.db.global
-  if not saved or saved.setupDone ~= false then return nil end
-  for _, step in ipairs(S.setupGateSteps) do
-    if IsAsked(step, saved) then
-      local page = step.page and Core.SafeCall(step.module, "finding a setup step's page", step.page) or nil
-      return {
-        title = step.title, text = step.text, yes = step.yes, no = step.no, module = step.module, checks = step.checks,
-        checksTitle = step.checksTitle, footer = step.footer,
-        page = page,
-        home = HomeOf(step, page),
-        onYes = function()
-          -- (a Yes that reloads: the settings open again after it, on the next step)
-          if step.reloads then saved.setupReopen = true end
-          step.onYes()
-        end,
-        onNo = function()
-          if step.endsSetup then saved.setupDone = true else saved.setupSkipped[step.key] = true end
-          if step.onNo then step.onNo() end
-        end,
-      }
-    end
-  end
-end
-Options.SetGate(CurrentSetupStep)
-
--- /rts setup (the old "runsetup" still works): go through the setup again; anyone can, it's how a player gets
--- back to it. Until the next reload, steps are asked with replay = true (step 1 shows even when it was applied,
--- as long as there is something left to apply). A finished setup asks first (the "rerun" step above).
--- A setup that isn't finished (a new install that never answered, or one left half way) starts at the Welcome page
--- again, like a first login; Set up goes on to the steps.
-local function RunSetupAgain()
-  local saved = S.db.global
-  S.askToRerun = saved.setupDone == true
-  saved.setupDone, saved.setupSkipped, S.setupReplay = false, {}, true
-  if S.askToRerun then
-    OpenOptions()
-  else
-    UI.ShowConfirm("ROBOTOOLS_WELCOME")
-  end
-end
-S.AddCommand("setup", S, "run the first-run setup again (its first step can re-apply the Preferred settings, " ..
-  "backup first)", RunSetupAgain)
-S.AddCommand("runsetup", S, "run the first-run setup again", RunSetupAgain, true)
+S.AddCommand("setup", S, "set up RoboTools: every module and choice on one panel, one click", S.OpenSetup)
+S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
 
 -- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
 function S.MarkSetup()
@@ -375,21 +293,13 @@ end
 -- /rts dev on, a crash) until it's answered, Set up or Later, and then never at login again. Set up opens our own
 -- settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (no popup in the
 -- middle of a fight).
-UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? It takes a minute: a few " ..
-  "quick questions, then you're done.", function()
+UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? Everything is picked for you: " ..
+  "one click.", function()
     S.db.global.welcomed = true
     OpenOptions()
   end,
   { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false,
     onCancel = function() S.db.global.welcomed = true end })
-
--- After a setup step's reload: the settings window opens again, on the next step (once; it's ours, so even
--- in combat)
-function S.ResumeSetup()
-  if not S.db.global.setupReopen then return end
-  S.db.global.setupReopen = nil
-  if S.db.global.setupDone == false then OpenOptions() end
-end
 
 -- After one of our reloads that ran while the settings showed a page (UI.Reload): that page opens again (once)
 function S.ReopenPage()

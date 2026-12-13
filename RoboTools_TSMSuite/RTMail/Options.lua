@@ -134,7 +134,6 @@ local function AddSetupBanner(description)
     mailStepOpened = false
     S.db.global.setupSkipped.mail = true
     Options.ReloadOpenPages()
-    Options.ShowSetupHome()
   end))
   Options.AddTip(doneButton, nil,"Set as many lines as you like first, then click this to go on.", M)
   page.doneButton = doneButton

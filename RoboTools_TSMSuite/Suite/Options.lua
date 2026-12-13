@@ -75,34 +75,7 @@ end
 -- `anchor` and returns the anchor for what comes next (Help is the last one and returns nothing).
 -- ============================================================================
 
--- Getting started: one row per module setup step (modules that are on), a button and Done / To do; a step still
--- to do glows. page.setupRows = the rows.
-local function AddGettingStarted(page, anchor)
-  anchor = page:Header(anchor, "Getting started")
-  local stepRows = {}
-  for _, step in ipairs(S.setupSteps) do
-    -- (the Suite page is built before the other modules start, so ask the on / off setting itself)
-    if IsOn(step.module) then
-      local button = Options.SmallButton(page.panel, step.label, 300)
-      button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-      button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
-      local mark = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text") -- "Done" / "To do"
-      mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
-      stepRows[#stepRows + 1] = { step = step, button = button, mark = mark }
-      anchor = button
-    end
-  end
-  page.setupRows = stepRows
-  page:Loader(function()
-    for _, stepRow in ipairs(stepRows) do
-      local step = stepRow.step
-      local done = Core.SafeCall(step.module, "checking a setup step", step.isDone)
-      stepRow.mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
-      Options.Glow(stepRow.button, not done)
-    end
-  end)
-  return anchor
-end
+-- Getting started (the setup panel and the steps) is Suite/SetupPanel.lua's S.AddGettingStarted
 
 -- Look: the settings every module's windows share
 local function AddLook(page, anchor)
@@ -160,9 +133,9 @@ local function AddHelp(page, anchor)
   end)
 end
 
--- The page, top to bottom, is the order a new player goes in: the Preferred TSM Settings, then the setup steps
--- (Banker and Disenchanter), then Look, then the rest of your TSM setup (profile, share and backups), then the
--- modules on and off, then Help.
+-- The page, top to bottom: Getting started (the setup panel while it's open, then the steps; folded away
+-- otherwise), the modules on and off, Look, your TSM setup (the Preferred TSM Settings), then your TSM profile and
+-- backups, then Help.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -173,14 +146,13 @@ local function CreateSuitePage()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
 
+  anchor = S.AddGettingStarted(page, anchor)
+  anchor = AddModuleChecks(page, anchor)
+  anchor = AddLook(page, anchor)
+
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, "start", anchor)
-  anchor = page:EndGroup(anchor)
-
-  anchor = page:Group(anchor, TITLE)
-  anchor = AddGettingStarted(page, anchor)
-  anchor = AddLook(page, anchor)
   anchor = page:EndGroup(anchor)
 
   -- (everything in this group changes TSM itself: the TSM profile, share and backups, from RT Setup)
@@ -188,7 +160,6 @@ local function CreateSuitePage()
   anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
-  anchor = AddModuleChecks(page, anchor)
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
