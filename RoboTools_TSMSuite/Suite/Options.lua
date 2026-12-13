@@ -17,8 +17,8 @@ local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens 
 -- ============================================================================
 
 -- Sections other modules put on the Suite's page (RT Setup's Preferred settings, Share, Backups).
--- Both slots sit in the "Your TSM setup" group: slot = "start" (inside its RoboTools Preferred TSM Settings
--- section) or "main" (sections of their own after it, each starting with page:Header);
+-- slot = "start" (inside the "Your TSM setup" group's RoboTools Preferred TSM Settings section) or "main"
+-- (sections of their own, each starting with page:Header, in the "Your TSM profile and backups" group);
 -- build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
 S.pageSections = { start = {}, main = {} }
 function S.AddPageSection(slot, M, build)
@@ -119,11 +119,13 @@ local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
   anchor:SetWidth(0) -- (as wide as its words, so the link sits right after them)
-  local linkText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
+  -- (the line's own font, in gold, so the two sit on one baseline)
+  local linkText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   linkText:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
-  linkText:SetText(BUG_LINK_TEXT)
+  linkText:SetText(Options.Code("key") .. BUG_LINK_TEXT .. "|r")
   local link = CreateFrame("Button", nil, page.panel)
   link:SetAllPoints(linkText)
+  UI.SetDevName(link, BUG_LINK_TEXT)
   link:SetScript("OnClick", Core.Guard(S, "showing the bug report address", function()
     UI.OpenCopyWindow("Report a bug (send your error log with it)", "https://" .. Core.Config.BUG_URL)
   end))

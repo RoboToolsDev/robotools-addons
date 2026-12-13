@@ -79,10 +79,18 @@ function M.PreviewText(snapshot, short)
   AddLine(groups.new, "new group")
   AddLine(groups.changed, "group", "operations replaced")
   AddLine(items.new + items.moved, "grouped item", items.moved > 0 and (items.moved .. " move") or nil)
-  AddLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
-  -- (the gathering order and the source formats each count as one setting; short names them)
-  local settingNames = M.SettingNames(changes)
-  SharedLine(#settingNames, "setting", short and #settingNames > 0 and Names(settingNames) or nil)
+  -- (operations are one set for every profile too when TSM stores them globally)
+  local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
+  OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
+  if short then
+    -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)
+    local settingNames = M.SettingNames(changes)
+    SharedLine(#settingNames, "setting", #settingNames > 0 and Names(settingNames) or nil)
+    AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
+  else
+    -- (the gathering order and the source formats each count as one setting)
+    AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
+  end
   if short then
     if M.AccountProfile() ~= M.PREFERRED_PROFILE then
       lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
