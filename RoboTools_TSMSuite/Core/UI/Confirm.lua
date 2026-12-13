@@ -198,6 +198,7 @@ end
 -- ============================================================================
 
 local CONFIRM_WIDTH = 380
+local COPY_WIDTH = 480 -- a copy popup: wide enough for a whole web address in its box
 local CONFIRM_EDGE = 14 -- the popup's edge to what's in it; also the gap between its two buttons
 local CONFIRM_GAP = 10 -- between its title, text, box and buttons
 local CONFIRM_TITLE_HEIGHT = 16
@@ -240,7 +241,8 @@ end
 
 local function CreatePopup(name, definition)
   local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  popup:SetWidth(CONFIRM_WIDTH)
+  local width = definition.copy and COPY_WIDTH or CONFIRM_WIDTH
+  popup:SetWidth(width)
   popup:SetFrameStrata("FULLSCREEN_DIALOG")
   popup:EnableMouse(true)
   popup:Hide()
@@ -265,7 +267,7 @@ local function CreatePopup(name, definition)
     end
     return fields
   end, function(self) return self.title and self.title:GetText() end)
-  local inner = CONFIRM_WIDTH - 2 * CONFIRM_EDGE
+  local inner = width - 2 * CONFIRM_EDGE
   popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)
   popup.title:SetWidth(inner)
@@ -297,7 +299,11 @@ local function CreatePopup(name, definition)
   local buttonWidth = (CONFIRM_WIDTH - 3 * CONFIRM_EDGE) / 2
   popup.accept = UI.Button(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
-  popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
+  if definition.copy then -- (its one button, Close, in the middle)
+    popup.accept:SetPoint("BOTTOM", popup, "BOTTOM", 0, CONFIRM_EDGE)
+  else
+    popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
+  end
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   popup.cancel = UI.Button(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
@@ -346,7 +352,10 @@ local function Show(name, textArg1, textArg2, data)
   popup:Show()
   popup:Raise() -- (over the wash, which can sit in the same strata)
   if popup.editBox then popup.editBox:SetFocus() end
-  if definition.copy then popup.editBox:HighlightText() end
+  if definition.copy then
+    popup.editBox:SetCursorPosition(0) -- (the address shows from its start)
+    popup.editBox:HighlightText()
+  end
 end
 
 -- Shows a confirm popup made by UI.Confirm: text args fill its %s, data goes to onAccept
