@@ -225,10 +225,12 @@ function M.Restore(index)
   return true
 end
 
--- After the reload: one line saying what was done, naming anything skipped
-function M.SayReport()
+-- After the reload: one line saying what was done, naming anything skipped (a login line, or the setup's line when
+-- Set up did the Apply). Taken once: the report is cleared. nil when there's nothing to say.
+---@return string|nil
+function M.TakeReportLine()
   local report = M.db.global.report
-  if type(report) ~= "table" then return end
+  if type(report) ~= "table" then return nil end
   M.db.global.report = nil
   local line = (report.what == "restored" and "Restored \"%s\"." or "Applied %s."):format(tostring(report.label))
   if type(report.skipped) == "table" and #report.skipped > 0 then
@@ -239,7 +241,7 @@ function M.SayReport()
     end
     line = line .. " Skipped: " .. table.concat(parts, ", ") .. "."
   end
-  M:Print(line)
+  return line
 end
 
 -- ============================================================================
@@ -325,9 +327,13 @@ function M.KeepAccountProfile(quiet)
     return "failed"
   end
   picksApplied[character] = pick
-  if not quiet then
-    M:Print(("Switched TSM to profile \"%s\", same as your other characters."):format(accountProfile))
-  end
+  if not quiet then M:Print(M.SwitchedLine()) end
   return "switched"
+end
+
+-- The line for a character moved over to the account's TSM profile
+---@return string
+function M.SwitchedLine()
+  return ("Switched TSM to profile \"%s\", same as your other characters."):format(tostring(M.AccountProfile()))
 end
 

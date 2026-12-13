@@ -279,15 +279,15 @@ end
 
 function M.EnableBags()
   M.otherAddon = M.OtherBagAddon()
-  if M.otherAddon then -- another bag addon owns the bags and the bank: one chat line says so (never a popup), so B
+  if M.otherAddon then -- another bag addon owns the bags and the bank: one login line says so (never a popup), so B
     -- opening the other one makes sense, until the player picks: turns it off on the page, or unticks RT Bags. One
-    -- they chose to keep in the setup gets no line.
+    -- they chose to keep in the setup gets no line. (The Suite says it with the other login lines, or holds it
+    -- while the setup is pending: the setup panel names it then.)
     local other = M.otherAddon
-    if not M.CanTurnOff(other) then
-      M:Print(M.OtherBagAddonNote()) -- (ElvUI's bags: its own setting is the switch)
-    elseif M.ShouldAskToTurnOff(other) then
-      M:Print(OTHER_ADDON_LINE:format(other))
-    end
+    ns.Suite.AddLoginLine(M, "naming the other bag add-on", function()
+      if not M.CanTurnOff(other) then return M.OtherBagAddonNote() end -- (ElvUI's bags: its own setting is the switch)
+      if M.ShouldAskToTurnOff(other) then return OTHER_ADDON_LINE:format(other) end
+    end)
     return
   end
   OfferSections()

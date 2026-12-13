@@ -75,7 +75,6 @@ local M = Core:NewModule("RTGroupPicker", {
 })
 ns.RTGroupPicker = M
 
-M.VERIFY_DELAY = 4 -- seconds after login before checking what TSM picked up (TSM loads its groups first)
 
 -- Picker.lua redraws the waiting changes (the sidebar's footer) here; called whenever they change
 function M.PendingChanged() end
@@ -452,22 +451,25 @@ function M.SetFolderDNS(path, on)
   return true
 end
 
--- After the reload: one line saying what TSM picked up
+-- After the reload: what TSM picked up, and what a plain reload cancelled (login lines: the Suite says them)
+---@return table lines
 function M.Verify()
+  local lines = {}
   local cancelled = TSM.TakeCancelledOnExit()
   if cancelled > 0 then
-    M:Print(("Your reload came without Sync, so %d waiting group %s %s cancelled."):format(
-      cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were"))
+    lines[#lines + 1] = ("Your reload came without Sync, so %d waiting group %s %s cancelled."):format(
+      cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were")
   end
   local kept, dropped = TSM.VerifyMoves()
-  if not kept then return end
+  if not kept then return lines end
   if kept > 0 then
-    M:Print(("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves"))
+    lines[#lines + 1] = ("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves")
   end
   if #dropped > 0 then
-    M:Print(("TSM didn't keep %d (its group was renamed or deleted before the reload): %s"):format(
-      #dropped, table.concat(dropped, ", ")))
+    lines[#lines + 1] = ("TSM didn't keep %d (its group was renamed or deleted before the reload): %s"):format(
+      #dropped, table.concat(dropped, ", "))
   end
+  return lines
 end
 
 -- Undoes every waiting move: each item goes back to the group it was in before (or out of groups if it wasn't in
@@ -496,19 +498,19 @@ function M:OnEnable()
   -- session's are written the same way, as the UI reloads or the game closes.
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
   -- The moves from before the reload / logout aren't waiting any more (TSM loads them as it starts), so the
-  -- footer never comes back with them. TSM loads its groups during login; give it a moment, then say what it
-  -- picked up.
-  if TSM.StartMoves() then
-    C_Timer.After(M.VERIFY_DELAY, Core.Guard(M, "checking the group moves TSM picked up", M.Verify))
-  end
+  -- footer never comes back with them. TSM loads its groups during login; the check runs with the login lines (a
+  -- few seconds in, said by the Suite), and says what it picked up.
+  local S = ns.Suite
+  if TSM.StartMoves() then S.AddLoginLine(M, "checking the group moves TSM picked up", M.Verify) end
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
   Core.DNSGroup.Reconcile()
   -- An earlier build's RoboTools-only folders become waiting new groups (there is one kind of group now, TSM's)
   local upgraded = Core.FileSystem.Upgrade()
   if upgraded > 0 then
-    M:Print(("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
-      "Sync, to write them into TSM."):format(
-      upgraded, upgraded == 1 and "change is" or "changes are"))
+    S.AddLoginLine(M, "saying your RoboTools folders are TSM groups now", function()
+      return ("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
+        "Sync, to write them into TSM."):format(upgraded, upgraded == 1 and "change is" or "changes are")
+    end)
   end
   M.EnableDNS()
   M.EnableUI()
