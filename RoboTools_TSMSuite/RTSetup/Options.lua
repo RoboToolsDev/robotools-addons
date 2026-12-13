@@ -496,6 +496,8 @@ local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
 local SHARED_LINE = "Custom sources and TSM settings with the same names are replaced (every profile shares them)."
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
   "add your own."
+local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Suggestion until you add your own " ..
+  "settings (/rts setup to use RoboTools')."
 
 -- What the box does, as the panel shows it under the box
 local function SetupChangeText()
@@ -521,13 +523,17 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
     if use and M.CanApplyPreferred() then return { reload = true } end
     if use ~= LastTSMPick() then return {} end -- (only the pick to keep)
   end,
+  -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
+  -- isn't said again as a login line), why it couldn't, or that TSM was left as it is
   apply = function(value)
     local use = value and true or false
     M.db.global.useTSMSettings = use
-    if not (use and M.CanApplyPreferred()) then return end
+    if not use then return UNTICKED_AFTER_LINE end
+    if not M.CanApplyPreferred() then return end
     local ok, why = M.Apply()
     if not ok then return why end
     Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
+    return M.TakeReportLine()
   end,
   shown = M.CanApplyPreferred,
   build = function(parent, get, set)

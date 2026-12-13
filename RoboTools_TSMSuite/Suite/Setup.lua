@@ -1,6 +1,6 @@
 -- The Suite, part of Suite.lua: the setup (/rts setup: one panel on the Suite's page, its draft and its one Set up
--- click; the first-login welcome). Loads after Suite.lua; modules add their rows at load time with S.AddSetupRow
--- (defined in Suite.lua). The panel itself is drawn by Suite/SetupPanel.lua.
+-- click) and the login lines (S.AddLoginLine). Loads after Suite.lua; modules add their rows at load time with
+-- S.AddSetupRow (defined in Suite.lua). The panel itself is drawn by Suite/SetupPanel.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -8,8 +8,6 @@ local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
 local IsOptional, IsOn, OpenOptions = S.IsOptional, S.IsOn, S.OpenOptions
 local HostOf, PartsOf = S.HostOf, S.PartsOf
-
-local TITLE = Core.Config.TITLE
 
 -- ============================================================================
 -- The modules in the setup's order
@@ -180,7 +178,7 @@ function S.RunSetup(draft)
     return "nothing"
   end
   if not plan.reload then
-    for _, line in ipairs(DoSetup(draft, plan)) do S:Print(line) end
+    S:Print(S.SetupLine(first, DoSetup(draft, plan)))
     S.CloseSetup()
     return "saved"
   end
@@ -207,17 +205,72 @@ function S.MarkSetup()
   if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
 end
 
--- A new install's first login: one popup offering to set things up. It comes back at every login (a /reload from
--- /rts dev on, a crash) until it's answered, Set up or Later, and then never at login again. Set up opens our own
--- settings window. Waits for the login screen to settle (WELCOME_DELAY) and for combat to end (no popup in the
--- middle of a fight).
-UI.Confirm("ROBOTOOLS_WELCOME", "Welcome to " .. TITLE .. "!\n\nSet it up now? Everything is picked for you: " ..
-  "one click.", function()
-    S.db.global.welcomed = true
-    OpenOptions()
-  end,
-  { accept = "Set up", cancel = "Later", module = S, context = "opening the setup", atTop = true, dim = false,
-    onCancel = function() S.db.global.welcomed = true end })
+-- ============================================================================
+-- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
+-- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet but for
+-- one line of the Suite's: while the setup is pending ("Type /rts setup ..."), and the one right after Set up's
+-- reload (what the setup did). On those the modules' lines aren't asked for, so a line kept in saved settings waits
+-- for the next login, and one worked out each login (another bag add-on, App Helper missing) comes then anyway.
+-- Not through here: the core's own lines (a second copy, settings from a newer version: no Suite to ask) and the
+-- dev lines (debug on, a dev build's start, the measure tool).
+-- ============================================================================
+
+S.LOGIN_LINES_DELAY = 5 -- seconds after login before our lines (TSM loads its groups and says its own first)
+-- (each line goes out under the Suite's name, so it never names the Suite again)
+local SETUP_LINE = "Type /rts setup to set it all up in one click."
+local FIRST_SETUP_LINE = "You're all set. Every setting: /rts opt."
+local RERUN_SETUP_LINE = "Setup done."
+
+S.loginLines = {}
+
+-- A module's line at login: say() returns a line, a list of lines or nil, and is asked once, at the time the
+-- lines are said (call this from M:OnEnable, so a module that's off says nothing). context = what it does, for the
+-- error log.
+---@param M table the module
+---@param context string
+---@param say function
+function S.AddLoginLine(M, context, say)
+  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say }
+end
+
+-- What Set up did, in one line: the first setup's or a rerun's, then whatever the rows said
+---@param first boolean a new player's first setup
+---@param lines table|nil what the rows said
+---@return string
+function S.SetupLine(first, lines)
+  local parts = { first and FIRST_SETUP_LINE or RERUN_SETUP_LINE }
+  for _, line in ipairs(type(lines) == "table" and lines or {}) do
+    if type(line) == "string" and line ~= "" then parts[#parts + 1] = line end
+  end
+  return table.concat(parts, " ")
+end
+
+-- Every module's lines, in the order they were added, each asked on its own (one that breaks stops nothing else)
+local function SayModuleLines()
+  for _, entry in ipairs(S.loginLines) do
+    local said = Core.SafeCall(entry.module, entry.context, entry.say)
+    if type(said) == "string" then said = { said } end
+    for _, line in ipairs(type(said) == "table" and said or {}) do
+      if type(line) == "string" and line ~= "" then entry.module:Print(line) end
+    end
+  end
+end
+
+-- At login (after every module's OnEnable): the setup's line after its reload (read and cleared now, so it's said
+-- once), else the pending setup's line, else the modules' lines
+function S.StartLoginLines()
+  local ran = S.db.global.setupRan
+  S.db.global.setupRan = nil
+  C_Timer.After(S.LOGIN_LINES_DELAY, Core.Guard(S, "saying what RoboTools found at login", function()
+    if type(ran) == "table" then
+      S:Print(S.SetupLine(ran.first == true, ran.lines))
+    elseif S.SetupPending() then
+      S:Print(SETUP_LINE)
+    else
+      SayModuleLines()
+    end
+  end))
+end
 
 -- After one of our reloads that ran while the settings showed a page (UI.Reload): that page opens again (once)
 function S.ReopenPage()
@@ -232,22 +285,3 @@ UI.OnReload(function()
   if S.db and not S.firstSetupReload then S.db.global.reopenPage = Options.ShownPageName() end
 end)
 
--- The settings window is open, whichever way it got there (/rts opt, the minimap button, the welcome's Set up): the
--- welcome has done its job (it's only the door in), so it's answered and never comes back at login or after a reload
-function S.WelcomeAnswered()
-  local saved = S.db and S.db.global
-  if not saved or saved.welcomed then return end
-  saved.welcomed = true
-  UI.HideConfirm("ROBOTOOLS_WELCOME")
-end
-Options.OnWindowOpened(S.WelcomeAnswered)
-
-function S.Welcome()
-  if S.db.global.welcomed then return end
-  if InCombatLockdown() then
-    S:RegisterEvent("PLAYER_REGEN_ENABLED", S.Welcome, "welcoming a new player after combat")
-    return
-  end
-  S:UnregisterEvent("PLAYER_REGEN_ENABLED")
-  UI.ShowConfirm("ROBOTOOLS_WELCOME") -- ("welcomed" is saved when it's answered, not when it shows)
-end

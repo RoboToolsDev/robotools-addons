@@ -66,11 +66,9 @@ end
 
 -- Centers a popup on the window it belongs to (UI.PopupOwner), or on the screen when there's none. A list of windows:
 -- centered over the area the shown ones cover together.
--- atTop = true: with no window to belong to, it stays where it is (the caller put it at the top) so it stands out.
 ---@param frame Frame
 ---@param window Frame|fun(): Frame|nil|nil
----@param atTop boolean|nil
-function UI.PlaceOn(frame, window, atTop)
+function UI.PlaceOn(frame, window)
   if not (frame and frame.SetPoint) then return end
   if IsWindowList(window) then
     -- (a list: centered over every one of them that's shown, so it sits over the windows the player is using)
@@ -83,7 +81,6 @@ function UI.PlaceOn(frame, window, atTop)
     window = nil
   end
   local owner = UI.PopupOwner(window)
-  if atTop and not owner then return end
   frame:ClearAllPoints()
   frame:SetPoint("CENTER", owner or UIParent, "CENTER", 0, 0)
 end
@@ -188,13 +185,12 @@ end
 -- ("Accept"), cancel = its other button ("Cancel"), editBox = true (a text box: popup.editBox), module = M,
 -- context = what accepting does, in plain words ("deleting a backup"), window = the window it's asked from (a
 -- frame, or a function that gives one; see UI.PlaceOn), dim = false (a popup that only tells something: the
--- window it's about isn't darkened), atTop = true (with no window, stay at the top of the screen, not
--- mid-screen), title = the line on top ("RoboTools"), devFields = fn(popup) -> { { name, value }, ... } (more lines
--- for the dev tooltip: the detail a player doesn't need in the text), onCancel = fn(popup, data) when it is
--- answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't answer it, for a no that undoes and
--- reloads and so takes a click; not for a popup with a text box, whose box still answers no on Esc; no popup sets
--- it today) }. window may also be a list of windows: the popup centers over the shown ones together and darkens
--- every one of them (one lock over both).
+-- window it's about isn't darkened), title = the line on top ("RoboTools"), devFields = fn(popup) ->
+-- { { name, value }, ... } (more lines for the dev tooltip: the detail a player doesn't need in the text),
+-- onCancel = fn(popup, data) when it is answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't
+-- answer it, for a no that undoes and reloads and so takes a click; not for a popup with a text box, whose box
+-- still answers no on Esc; no popup sets it today) }. window may also be a list of windows: the popup centers
+-- over the shown ones together and darkens every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
@@ -203,7 +199,6 @@ local CONFIRM_WIDTH = 380
 local CONFIRM_EDGE = 14 -- the popup's edge to what's in it; also the gap between its two buttons
 local CONFIRM_GAP = 10 -- between its title, text, box and buttons
 local CONFIRM_TITLE_HEIGHT = 16
-local CONFIRM_AT_TOP = 160 -- how far under the screen's top a popup with no window opens (the welcome)
 local DEFAULT_TITLE = "RoboTools"
 
 local confirms = {} -- name -> the definition
@@ -219,7 +214,7 @@ function UI.Confirm(name, text, onAccept, opts)
   if Core.otherCopy then return {} end -- (a second copy of the Suite leaves the first copy's popups alone)
   confirms[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
-    hasEditBox = opts.editBox or nil, window = opts.window, atTop = opts.atTop, dim = opts.dim,
+    hasEditBox = opts.editBox or nil, window = opts.window, dim = opts.dim,
     title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
     clickOnly = opts.clickOnly,
     OnAccept = function(popup, data)
@@ -327,9 +322,7 @@ local function Show(name, textArg1, textArg2, data)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
   if popup.editBox then popup.editBox:SetText("") end
   Fit(popup, definition)
-  popup:ClearAllPoints()
-  popup:SetPoint("TOP", UIParent, "TOP", 0, -CONFIRM_AT_TOP)
-  UI.PlaceOn(popup, definition.window, definition.atTop)
+  UI.PlaceOn(popup, definition.window)
   if definition.dim ~= false then
     local windows = WindowsToDim(definition.window)
     for _, window in ipairs(windows) do UI.ShowDim(window) end

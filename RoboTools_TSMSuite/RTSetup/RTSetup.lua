@@ -67,7 +67,6 @@ M.MOVES_LABEL = "Before group moves"
 -- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
 ---@return boolean
 function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end
-M.REPORT_DELAY = 5 -- seconds after login before the "applied / restored" line (TSM's own login lines come first)
 local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
@@ -474,16 +473,23 @@ function M:OnEnable()
   -- Last session's group moves are TSM's now, whether or not RT Group Picker is on (it's safe to ask twice)
   TSM.StartMoves()
   M.AdoptAccountProfile()
-  -- (next frame: TSM finishes its own login first, then it's switched before you open anything)
+  -- (next frame: TSM finishes its own login first, then it's switched before you open anything; the switch is said
+  -- with the login lines, a failed one at once)
+  local switched = false
   if M.AccountProfile() then
-    C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", M.KeepAccountProfile))
-  end
-  if M.db.global.report then
-    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying what RT Setup did", M.SayReport))
-  end
-  if not M.HasAppHelper() then -- (every login until it's there: without it the Suggest can't work)
-    C_Timer.After(M.REPORT_DELAY, Core.Guard(M, "saying TSM's App Helper is missing", function()
-      M:Print(Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r")
+    C_Timer.After(0, Core.Guard(M, "switching TSM to your account's profile", function()
+      switched = M.KeepAccountProfile(true) == "switched"
     end))
   end
+  -- The login lines (the Suite says them together, or holds them while the setup is pending): what the last Apply
+  -- or Restore did, the profile switch, and every login until it's there, App Helper missing (the Suggest can't
+  -- work without it)
+  local S = ns.Suite
+  S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
+  S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
+    if switched then return M.SwitchedLine() end
+  end)
+  S.AddLoginLine(M, "saying TSM's App Helper is missing", function()
+    if not M.HasAppHelper() then return Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r" end
+  end)
 end

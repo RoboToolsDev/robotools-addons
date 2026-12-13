@@ -2,8 +2,8 @@
 -- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/).
 -- This file is the Suite itself: its saved settings (and where the core's shared pieces keep theirs), which modules
 -- are on, /rts, the minimap button and login. It loads before the modules, so it's the first module the core sets
--- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the first-run setup
--- and the welcome), Debug.lua (debug mode), Sync.lua (the sync with TSM).
+-- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the setup panel's
+-- logic and the login lines), Debug.lua (debug mode), Sync.lua (the sync with TSM).
 
 local _, ns = ...
 local Core = ns.Core
@@ -12,7 +12,7 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
-local WELCOME_DELAY = 3 -- seconds after login before the first-login welcome (the login screen settles first)
+local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
 
 -- RoboTools_TSMSuiteDB = { schema = 2, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
@@ -49,7 +49,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
---   global.welcomed = true once the first-login welcome was shown (or for anyone who had the Suite before it)
+--   global.welcomed = true for anyone who had the Suite before the setup panel (the first-login welcome they
+--     answered is gone); read only to mark them set up (S.MarkSetup)
 --   global.setupDone = true once the setup is over (Set up or Not now on the panel), false while a new install
 --     still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
 --   global.setupSkipped, global.setupReopen: the old setup steps' keys, no longer read (a migration drops them)
@@ -142,7 +143,7 @@ local S = Core:NewModule("Suite", {
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
-S.WELCOME_DELAY = WELCOME_DELAY
+S.LOGIN_DELAY = LOGIN_DELAY
 
 -- The list of items marked Equipment by hand (Core.EquipmentList) is saved here, account-wide
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
@@ -456,7 +457,7 @@ function S.UpgradeDNS()
 end
 
 -- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
--- child pages for the ones that are off; the welcome on a new install
+-- child pages for the ones that are off; the settings again after one of our reloads; the login lines
 local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then S.CreateOffPage(M) end
@@ -464,12 +465,11 @@ local function AfterModules()
   -- Every page is made: under RoboTools: TSM Enhancement Suite, Profiles first, then the modules a-z
   Options.RegisterChildren(function(page) return page == S.profilesPage end, "Module Options")
   S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
-  if not S.db.global.welcomed then
-    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "welcoming a new player", S.Welcome))
-  elseif S.db.global.reopenPage then
-    C_Timer.After(S.WELCOME_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
+  if S.db.global.reopenPage then
+    C_Timer.After(S.LOGIN_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))
   end
-  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once, whichever way it went)
+  S.reopenPage, S.db.global.reopenPage = S.db.global.reopenPage, nil -- (once)
+  S.StartLoginLines() -- (Suite/Setup.lua: the modules' lines, or the setup's one line)
   -- An earlier version's Do Not Sell settings, on the next frame: by then RT Setup has put this character on the
   -- account's TSM profile, and the last session's waiting changes are cleared (TSM.StartMoves, in a module's OnEnable).
   -- A whole check point, not the step alone: it reads a rename made in TSM since the last session first, so what is
@@ -479,10 +479,10 @@ local function AfterModules()
       Core.Sync.Check("login")
     end))
   end
-  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the welcome and the TSM groups are behind. Only for
-  -- a profile RoboTools built its groups in: a player who never did has nothing of ours to put in order.
+  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the TSM groups have loaded. Only for a profile
+  -- RoboTools built its groups in: a player who never did has nothing of ours to put in order.
   if Core.DNSGroup.State() ~= nil then
-    C_Timer.After(S.WELCOME_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
+    C_Timer.After(S.LOGIN_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
       Core.Sync.Check("login")
     end))
   end
