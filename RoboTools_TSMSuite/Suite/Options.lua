@@ -12,10 +12,10 @@ local TITLE = Core.Config.TITLE
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
--- (centered on the settings window, which it dims; Select All selects the address, Ctrl+C copies it and closes it)
-UI.Confirm(BUG_LINK_POPUP, "Press Ctrl+C to copy it; that closes this. Send your error log with it.", function() end, {
-  copy = true, accept = "Select All", title = "Report a Bug: Link to GitHub", module = S,
-  context = "closing the bug link",
+-- (centered on the settings window, which it dims; Ctrl+C copies the address and closes it, as do Esc and the X)
+local BUG_LINK_LINE = "Copy the Bug Report URL below. Send your error log with it (/rts errors)."
+UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
+  copy = true, title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
 })
 
 -- ============================================================================

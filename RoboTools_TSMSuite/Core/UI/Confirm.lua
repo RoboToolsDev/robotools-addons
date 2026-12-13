@@ -190,7 +190,7 @@ end
 -- onCancel = fn(popup, data) when it is answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't
 -- answer it, for a no that undoes and reloads and so takes a click; not for a popup with a text box, whose box
 -- still answers no on Esc; no popup sets it today), copy = true (a text to copy: the box holds `data`, selected
--- and read-only, its one button selects it all, an X closes it, and Ctrl+C copies and closes it) }. window may
+-- and read-only, no buttons, an X closes it, and Ctrl+C copies and closes it) }. window may
 -- also be a list of
 -- windows: the popup centers
 -- over the shown ones together and darkens every one of them (one lock over both).
@@ -241,9 +241,11 @@ local function Answer(popup, accepted)
 end
 
 -- A copy popup's parts. Its box is read-only: typing puts the text back, selected, and Ctrl+C closes it a frame
--- later, once the copy is done. Its one button, in the middle, selects the whole text for Ctrl+C (the game keeps
--- the clipboard to itself); the X, Esc or the copy close it
+-- later, once the copy is done. No buttons (the game keeps the clipboard to itself, so none could copy): the box
+-- sits at the bottom, and the X, Esc or the copy close it
 local function AddCopyParts(popup, definition, inner)
+  popup.editBox:ClearAllPoints()
+  popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
   popup.editBox:SetScript("OnTextChanged", function(box, userInput)
     if not userInput then return end
     box:SetText(tostring(popup.data or ""))
@@ -252,12 +254,6 @@ local function AddCopyParts(popup, definition, inner)
   popup.editBox:SetScript("OnKeyDown", function(_, key)
     if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
     C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
-  end)
-  popup.accept:SetPoint("BOTTOM", popup, "BOTTOM", 0, CONFIRM_EDGE)
-  popup.accept:SetScript("OnClick", function()
-    popup.editBox:SetFocus()
-    popup.editBox:SetCursorPosition(0)
-    popup.editBox:HighlightText()
   end)
   popup.close = UI.CloseButton(popup, function() Answer(popup, false) end, definition.module, "closing a popup")
   popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
@@ -280,7 +276,8 @@ local function CreatePopup(name, definition)
     end
     local fields = {
       { "Question", self.body and self.body:GetText() or "" },
-      { "Buttons", ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
+      { "Buttons", shown.copy and "none (the X closes it)"
+        or ("%s / %s"):format(tostring(shown.button1), tostring(shown.button2)) },
       { "Dimming", #dimmed > 0 and table.concat(dimmed, ", ") or "nothing" },
       { "Has a text box", tostring(shown.hasEditBox and true or false) },
     }
@@ -312,12 +309,9 @@ local function CreatePopup(name, definition)
   local buttonWidth = (CONFIRM_WIDTH - 3 * CONFIRM_EDGE) / 2
   popup.accept = UI.Button(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
-  if definition.copy then
-    AddCopyParts(popup, definition, inner)
-  else
-    popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
-    popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
-  end
+  popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
+  popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
+  if definition.copy then AddCopyParts(popup, definition, inner) end
   popup.cancel = UI.Button(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
   popup.cancel:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -CONFIRM_EDGE, CONFIRM_EDGE)
@@ -335,11 +329,11 @@ local function CreatePopup(name, definition)
   return popup
 end
 
--- Fits the popup's height to its text (and box), the title above and the buttons below
+-- Fits the popup's height to its text (and box), the title above and the buttons below (a copy popup: its box last)
 local function Fit(popup, definition)
   local bodyHeight = tonumber(popup.body:GetStringHeight()) or 0
   local height = 2 * CONFIRM_EDGE + CONFIRM_TITLE_HEIGHT + CONFIRM_GAP + bodyHeight + CONFIRM_GAP + SIZE.button
-  if definition.hasEditBox then height = height + CONFIRM_GAP + SIZE.button end
+  if definition.hasEditBox and not definition.copy then height = height + CONFIRM_GAP + SIZE.button end
   popup:SetHeight(height)
 end
 
@@ -354,7 +348,8 @@ local function Show(name, textArg1, textArg2, data)
   popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
   if popup.editBox then popup.editBox:SetText(definition.copy and tostring(data or "") or "") end
-  popup.cancel:SetShown(not definition.copy) -- (a text to copy has one button, Close)
+  popup.accept:SetShown(not definition.copy) -- (a text to copy has no buttons: the X closes it)
+  popup.cancel:SetShown(not definition.copy)
   Fit(popup, definition)
   UI.PlaceOn(popup, definition.window)
   if definition.dim ~= false then
