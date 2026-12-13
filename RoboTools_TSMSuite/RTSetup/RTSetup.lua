@@ -481,15 +481,15 @@ function M:OnEnable()
       switched = M.KeepAccountProfile(true) == "switched"
     end))
   end
-  -- The login lines (the Suite says them together, or holds them while the setup is pending): what the last Apply
-  -- or Restore did, the profile switch, and every login until it's there, App Helper missing (the Suggest can't
-  -- work without it)
+  -- The login lines (the Suite says them together): what the last Apply or Restore did (news), the profile switch
+  -- (left out right after Set up's reload: its line says what the Apply did, and the panel said every character
+  -- moves), and every login until it's there, App Helper missing (a repeat: the Suggest can't work without it)
   local S = ns.Suite
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)
   S.AddLoginLine(M, "saying this character moved to your account's TSM profile", function()
     if switched then return M.SwitchedLine() end
-  end)
+  end, true)
   S.AddLoginLine(M, "saying TSM's App Helper is missing", function()
     if not M.HasAppHelper() then return Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r" end
-  end)
+  end, true)
 end

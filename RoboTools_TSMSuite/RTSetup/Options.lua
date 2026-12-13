@@ -524,11 +524,12 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
     if use ~= LastTSMPick() then return {} end -- (only the pick to keep)
   end,
   -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
-  -- isn't said again as a login line), why it couldn't, or that TSM was left as it is
+  -- isn't said again as a login line), why it couldn't, or that TSM was left as it is (only for someone who never
+  -- applied them: one who did still has a Suggest to go on)
   apply = function(value)
     local use = value and true or false
     M.db.global.useTSMSettings = use
-    if not use then return UNTICKED_AFTER_LINE end
+    if not use then return M.db.global.applied == nil and UNTICKED_AFTER_LINE or nil end
     if not M.CanApplyPreferred() then return end
     local ok, why = M.Apply()
     if not ok then return why end

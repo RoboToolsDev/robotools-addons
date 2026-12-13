@@ -207,68 +207,85 @@ end
 
 -- ============================================================================
 -- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
--- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet but for
--- one line of the Suite's: while the setup is pending ("Type /rts setup ..."), and the one right after Set up's
--- reload (what the setup did). On those the modules' lines aren't asked for, so a line kept in saved settings waits
--- for the next login, and one worked out each login (another bag add-on, App Helper missing) comes then anyway.
--- Not through here: the core's own lines (a second copy, settings from a newer version: no Suite to ask) and the
--- dev lines (debug on, a dev build's start, the measure tool).
+-- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet: while
+-- the setup is pending ("Type /rts setup ..." is said; the panel shows the rest) and right after Set up's reload
+-- (its one line, what the setup did). On those, a line added with skipWhenQuiet isn't asked for:
+--   a repeat, said at every login until the player acts (another bag add-on, App Helper missing): it comes at the
+--     next login anyway;
+--   a line the setup's own line covers (this character moved to the profile Set up's Apply made).
+-- Every other line is news, said once (what an Apply did, what a reload cancelled): asked and said at every login,
+-- the quiet ones too, so it's never said a login late about the wrong reload.
+-- Not through here: the core's own lines (a second copy, settings from a newer version: no Suite to ask), the
+-- Do Not Sell upgrade's lines (said by the sync check that does it, login or not), a profile switch that failed
+-- (said at once), and the dev lines (debug on, a dev build's start, the measure tool).
 -- ============================================================================
 
-S.LOGIN_LINES_DELAY = 5 -- seconds after login before our lines (TSM loads its groups and says its own first)
+-- seconds after login before our lines: TSM loads its groups and says its own first; before the login sync check
+-- (S.LOGIN_DELAY + 2), so what TSM picked up is said before anything compares with it
+S.LOGIN_LINES_DELAY = 4
 -- (each line goes out under the Suite's name, so it never names the Suite again)
 local SETUP_LINE = "Type /rts setup to set it all up in one click."
-local FIRST_SETUP_LINE = "You're all set. Every setting: /rts opt."
-local RERUN_SETUP_LINE = "Setup done."
+local SETUP_DONE_LINE = "Setup done."
+local SETTINGS_LINE = "Every setting: /rts opt." -- (after a first setup: where the rest is)
 
 S.loginLines = {}
 
--- A module's line at login: say() returns a line, a list of lines or nil, and is asked once, at the time the
--- lines are said (call this from M:OnEnable, so a module that's off says nothing). context = what it does, for the
--- error log.
+-- A module's line at login: say() returns a line, a list of lines or nil, and is asked at the time the lines are
+-- said (call this from M:OnEnable, so a module that's off says nothing). context = what it does, for the error
+-- log. skipWhenQuiet = true: not asked on the two quiet logins (a repeat, or a line the setup's own line covers);
+-- left out, it's news (said once, on any login).
 ---@param M table the module
 ---@param context string
 ---@param say function
-function S.AddLoginLine(M, context, say)
-  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say }
+---@param skipWhenQuiet boolean|nil
+function S.AddLoginLine(M, context, say, skipWhenQuiet)
+  S.loginLines[#S.loginLines + 1] = { module = M, context = context, say = say,
+    skipWhenQuiet = skipWhenQuiet == true }
 end
 
--- What Set up did, in one line: the first setup's or a rerun's, then whatever the rows said
+-- What Set up did, in one line: "Setup done.", whatever the rows said (what the Apply did, or why it couldn't, or
+-- that TSM was left as it is), and after a first setup where the rest of the settings are
 ---@param first boolean a new player's first setup
 ---@param lines table|nil what the rows said
 ---@return string
 function S.SetupLine(first, lines)
-  local parts = { first and FIRST_SETUP_LINE or RERUN_SETUP_LINE }
+  local parts = { SETUP_DONE_LINE }
   for _, line in ipairs(type(lines) == "table" and lines or {}) do
     if type(line) == "string" and line ~= "" then parts[#parts + 1] = line end
   end
+  if first then parts[#parts + 1] = SETTINGS_LINE end
   return table.concat(parts, " ")
 end
 
--- Every module's lines, in the order they were added, each asked on its own (one that breaks stops nothing else)
-local function SayModuleLines()
+-- The modules' lines, in the order they were added, each asked on its own (one that breaks stops nothing else);
+-- quiet = the skipWhenQuiet ones aren't asked
+local function SayModuleLines(quiet)
   for _, entry in ipairs(S.loginLines) do
-    local said = Core.SafeCall(entry.module, entry.context, entry.say)
-    if type(said) == "string" then said = { said } end
-    for _, line in ipairs(type(said) == "table" and said or {}) do
-      if type(line) == "string" and line ~= "" then entry.module:Print(line) end
+    if not (quiet and entry.skipWhenQuiet) then
+      local said = Core.SafeCall(entry.module, entry.context, entry.say)
+      if type(said) == "string" then said = { said } end
+      for _, line in ipairs(type(said) == "table" and said or {}) do
+        if type(line) == "string" and line ~= "" then entry.module:Print(line) end
+      end
     end
   end
 end
 
 -- At login (after every module's OnEnable): the setup's line after its reload (read and cleared now, so it's said
--- once), else the pending setup's line, else the modules' lines
+-- once), else the pending setup's line, then the modules' lines (on those two logins, only their news)
 function S.StartLoginLines()
   local ran = S.db.global.setupRan
   S.db.global.setupRan = nil
   C_Timer.After(S.LOGIN_LINES_DELAY, Core.Guard(S, "saying what RoboTools found at login", function()
+    local quiet = true
     if type(ran) == "table" then
       S:Print(S.SetupLine(ran.first == true, ran.lines))
     elseif S.SetupPending() then
       S:Print(SETUP_LINE)
     else
-      SayModuleLines()
+      quiet = false
     end
+    SayModuleLines(quiet)
   end))
 end
 
