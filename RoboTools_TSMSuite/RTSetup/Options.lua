@@ -2,7 +2,7 @@
 -- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses), and
 -- Share and backups (export / import a setup, each in its own window; a dropdown of your backups with Restore /
 -- Rename / Delete). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper, and the first step of the Suite's first-run setup ("Use the Preferred settings?").
+-- TSM's App Helper, and the setup panel's "Use RoboTools' TSM settings" row.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -76,8 +76,9 @@ function M.PreviewText(snapshot)
   AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
   if isPreferred then
     -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
-    lines[#lines + 1] = DIM .. ("The groups and operations go into a TSM profile of their own, \"%s\". The " ..
-      "profile you're on now isn't changed. Your other sources stay."):format(M.PREFERRED_PROFILE) .. "|r"
+    lines[#lines + 1] = DIM .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
+      "every character moves to it. Your old profile keeps its groups. Your other sources stay."):format(
+      M.PREFERRED_PROFILE) .. "|r"
   else
     lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
   end
@@ -144,12 +145,12 @@ end
 local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' recommended pricing and posting " ..
   "rules and the " ..
   "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
-  "character to it.\n\nThe profile you're on now stays as it is: pick it again under TSM profile on this page to " ..
-  "go back.\n\nCustom sources and TSM settings with the same names are replaced (every profile shares them), " ..
-  "after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
+  "character to it.\n\nThe profile you're on now keeps its groups and operations: pick it again under TSM profile " ..
+  "on this page to go back.\n\nCustom sources and TSM settings with the same names are replaced (every profile " ..
+  "shares them), after a backup.\n\nYour UI will reload."):format(M.PREFERRED_PROFILE)
 
--- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's Accept,
--- the setup step's Yes): the reload is asked for right after the apply, and this file hides nothing first (see
+-- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's
+-- Accept): the reload is asked for right after the apply, and this file hides nothing first (see
 -- UI.Reload). The apply itself cancels any waiting group changes, and that redraws their footers in other windows.
 local function ApplyAndReload(apply)
   local ok, why = apply()
@@ -274,7 +275,8 @@ local function AddPreferredSection(page, anchor)
   local info = page:Text(anchor, "", nil, -8)
   page:TipOver(info, M.PREFERRED, ("The custom sources, groups, operations and settings " ..
     "RoboTools recommends, in one click. The groups and operations go into a TSM profile of their own, \"%s\", " ..
-    "so the profile you're on now isn't changed. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
+    "and every character moves to it; the profile you're on now keeps its groups. Custom sources and TSM settings " ..
+    "are shared by every profile. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local preview = page:Text(info, "", nil, -6)
   local applyButton = Options.SmallButton(page.panel, "Apply " .. M.PREFERRED, 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
@@ -480,46 +482,77 @@ S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, functi
 end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)
 
--- First-run setup, step 1: the first thing a new player sees on the settings pages. It asks once: the step itself
--- says what changes and what other modules drop, and Yes backs up, applies and reloads (a second confirm would only
--- ask again what this step just asked); No ends the setup, and everything shows as it always did.
--- One screen, one reload: the step also holds the bag choice (RT Bags and its RT Group Picker, the Suite's
--- checkboxes) and what rides the reload (another bag add-on turned off, RT Bags' part), and both buttons do it: Use
--- preferred settings applies and reloads; Skip reloads too when a bag choice or a module turned on or off needs it.
--- Its order, top to bottom: the title, what the settings do, the heading over the bag choice (another bag add-on
--- goes off in the reload), the two boxes, the buttons, then the backup line under them.
--- Not asked when TSM isn't there to apply them to, or there is nothing left to apply (TSM already holds them).
-S.AddSetupGateStep(M, {
-  key = "preferred", order = 1, endsSetup = true, reloads = true,
-  title = "Use the " .. M.PREFERRED .. "?",
-  yes = "Use preferred settings", no = "Skip",
-  checks = function() return S.ModuleChecks(true) end,
-  isOpen = function(replay)
-    return (replay or not M.db.global.applied) and (M.Check()) == true and M.HasChanges()
+-- ============================================================================
+-- The setup panel's row (/rts setup), after the modules: "Use RoboTools' TSM settings", the Apply above in the
+-- setup's one click. Ticked, Set up backs up, applies and reloads with the rest; unticked, nothing is written to TSM.
+-- What it changes is on the panel's face, under the box (the player agrees first): the profile and that every
+-- character moves to it, that same-named custom sources and TSM settings are replaced for every profile, the counts
+-- when the player's TSM isn't brand new, and what other modules' lists drop. Folded away when TSM isn't there or
+-- already holds them. Its value is the box (true / false); the last pick is kept (global.useTSMSettings).
+-- ============================================================================
+
+local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
+local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
+local SHARED_LINE = "Custom sources and TSM settings with the same names are replaced (every profile shares them)."
+local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
+  "add your own."
+
+-- What the box does, as the panel shows it under the box
+local function SetupChangeText()
+  if M.IsCleanTSM() then
+    return ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations and " ..
+      "settings, and moves every character to it."):format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
+  end
+  return M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()
+end
+
+-- The box's last pick: what it was at the last Set up; before any, ticked for a new player and for someone who
+-- applied the Preferred settings before (an upgrader who never did starts unticked)
+local function LastTSMPick()
+  local saved = M.db.global.useTSMSettings
+  if saved ~= nil then return saved and true or false end
+  return M.db.global.applied ~= nil or S.SetupPending()
+end
+
+S.AddSetupRow(M, { key = "tsm", order = 10,
+  fill = LastTSMPick,
+  plan = function(value)
+    local use = value and true or false
+    if use and M.CanApplyPreferred() then return { reload = true } end
+    if use ~= LastTSMPick() then return {} end -- (only the pick to keep)
   end,
-  text = function()
-    -- (kept short: what Yes does, what it changes when TSM has a setup of yours, and the way back)
-    local changes = M.IsCleanTSM() and "" or ("\n\n" .. M.PreviewText())
-    return ("Use preferred settings puts RoboTools' recommended TSM settings in a new TSM profile, \"%s\": price " ..
-      "sources, operations and the groups your bags show, with the items RoboTools keeps in Equipment, Quest and " ..
-      "Keys. Every character goes on it.\nSkip keeps your TSM as it is.\nEither way, your UI reloads once with " ..
-      "your bag choice below."):format(M.PREFERRED_PROFILE) .. changes ..
-      M.DropText() .. M.WaitingNote()
+  apply = function(value)
+    local use = value and true or false
+    M.db.global.useTSMSettings = use
+    if not (use and M.CanApplyPreferred()) then return end
+    local ok, why = M.Apply()
+    if not ok then return why end
+    Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
   end,
-  checksTitle = function() return S.SetupReloadNotes() end,
-  footer = function()
-    return "Your setup is backed up first, and the profile you're on now isn't changed.\nGo back " ..
-      "anytime on the " .. Core.Config.TITLE .. " page."
-  end,
-  onYes = function()
-    ApplyAndReload(function()
-      local ok, why = M.Apply()
-      if ok then S.ApplySetupReloadParts() end -- (the bag choice rides the same reload)
-      return ok, why
-    end)
-  end,
-  onNo = function()
-    -- (the bag choice and any module turned on or off still need the one reload; nothing else is written)
-    if S.ApplySetupReloadParts() then UI.Reload() end
+  shown = M.CanApplyPreferred,
+  build = function(parent, get, set)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
+    local checkbox = UI.Checkbox(frame, nil, M)
+    UI.SetDevName(checkbox, "Set up " .. SETUP_BOX_LABEL)
+    checkbox:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    local label = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+    label:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
+    label:SetText(SETUP_BOX_LABEL)
+    local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+    changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", Options.CHECKBOX_ROW + 6, -4)
+    changes:SetWidth(SETUP_TEXT_WIDTH - Options.CHECKBOX_ROW - 6)
+    changes:SetJustifyH("LEFT")
+    checkbox:SetScript("OnClick", Core.Guard(M, "picking the TSM settings in the setup", function(self)
+      set(self:GetChecked() and true or false)
+    end))
+    function frame.Refresh()
+      local use = get() and true or false
+      checkbox:SetChecked(use)
+      changes:SetText(use and SetupChangeText() or (DIM .. UNTICKED_LINE .. "|r"))
+      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (tonumber(changes:GetStringHeight()) or 0))
+    end
+    frame.box, frame.changes = checkbox, changes
+    return frame
   end,
 })

@@ -1,5 +1,5 @@
--- RT Mail: options page (a child of the Suite's page; /rts mail opens it), its step in the first-time setup,
--- /rts status.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it), its row on the setup panel (the Banker
+-- and Disenchanter), /rts status.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -43,44 +43,124 @@ end
 S.AddCommand("status", M, "RT Mail: who gets your mail (Banker, Disenchanter), flags and rules", PrintStatus)
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
--- Getting started step on the Suite page: done once this realm + faction's profile has an alt
+-- Getting started step on the Suite page: done once this realm + faction's profile has an alt (hidden while the
+-- setup panel shows the row below, which sets the same two names)
 S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
-  function() if page then page:Open() end end, 2)
+  function() if page then page:Open() end end, 2, "mail")
 
--- First-run setup, step 2: who gets the mail. The button opens this page, the one page that shows its
--- settings during this step; the step stays up until its "Done" button is pressed there (ending it at the first
--- character left no way to set a second line from the setup).
-local MAIL_STEP_TITLE = "Who gets your mail?"
-local mailStepOpened = false
-S.AddSetupGateStep(M, {
-  key = "mail", order = 2,
-  title = MAIL_STEP_TITLE,
-  yes = "Open RT Mail settings", no = "Skip",
-  isOpen = function() return mailStepOpened or not M.IsSetUp(M.db.profile) end,
-  text = function()
-    return "RT Mail mails your flagged items in one click: auction items to your Banker, gear to " ..
-      "disenchant to your Disenchanter.\n\nSet them on RT Mail's page: pick one of your characters or " ..
-      "type a name. Any character works, even your main."
-  end,
-  onYes = function()
-    mailStepOpened = true
-    if page then page:Open() end
-  end,
-  -- (its page shows its settings once Open RT Mail settings is clicked; before that the step's message sits over it,
-  -- with RT Mail picked in the list)
-  page = function() return mailStepOpened and page or nil end,
-  home = function() return page end,
-})
+-- ============================================================================
+-- The setup panel's row under RT Mail's box (/rts setup): the Banker and the Disenchanter, each a box with a pick
+-- list (your characters, never the one you're on) or a typed name; both optional. Its value is
+-- { ah = name, de = name } ("" = not set); Set up saves the ones that changed, no reload.
+-- ============================================================================
 
--- Running the setup again clears this profile's mail characters (asked about up front, a copy kept)
-S.AddSetupReset(M, "RT Mail's characters (this profile only) are cleared so you can set them again. A copy is kept.",
-  function() M.ClearTargetNames() end)
+local SETUP_LABEL_WIDTH = 100 -- "Disenchanter" before its box on the panel
+local SETUP_STATUS_WIDTH = 220 -- the red note beside a box
+local SETUP_LINE_HEIGHT = 26
+local PICK_ARROW_ROOM = 22 -- the pick arrow inside the box's right end
+local YOURSELF = "That's the character you're on"
 
--- Whether the setup is on this step right now (the page then offers a Done button)
-local function IsOnMailStep()
-  local step = Options.gate and Core.SafeCall(nil, "checking the setup", Options.gate)
-  return type(step) == "table" and step.title == MAIL_STEP_TITLE
+-- The names as they are now, by kind key
+local function MailNames()
+  local names = {}
+  for _, kind in ipairs(M.KINDS) do names[kind.key] = M.GetAlt(kind) or "" end
+  return names
 end
+
+-- The kinds whose picked name differs from what is set (a name that is the character you're on is never saved)
+local function ChangedKinds(value)
+  local changed = {}
+  for _, kind in ipairs(M.KINDS) do
+    local name = strtrim(type(value) == "table" and value[kind.key] or "")
+    if name ~= (M.GetAlt(kind) or "") and not M.IsCurrentCharacter(name) then changed[#changed + 1] = kind end
+  end
+  return changed
+end
+
+S.AddSetupRow(M, { key = "mail", order = 2,
+  fill = MailNames,
+  plan = function(value)
+    if #ChangedKinds(value) > 0 then return {} end
+  end,
+  apply = function(value)
+    local said = {}
+    for _, kind in ipairs(ChangedKinds(value)) do
+      local name = strtrim(value[kind.key] or "")
+      M.SetAlt(kind, name)
+      said[#said + 1] = ("%s: %s"):format(kind.role, name ~= "" and name or "not set")
+    end
+    M.Refresh()
+    return "RT Mail: " .. table.concat(said, ", ") .. "."
+  end,
+  build = function(parent, get, set)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(SETUP_LABEL_WIDTH + TARGET_CHARACTER_WIDTH + SETUP_STATUS_WIDTH + 16,
+      SETUP_LINE_HEIGHT * #M.KINDS)
+    local boxes = {}
+    -- (a copy of the draft's names with one changed: the draft's own table is never edited in place)
+    local function Pick(key, name, quiet)
+      local value = {}
+      for kindKey, name in pairs(get() or {}) do value[kindKey] = name end
+      value[key] = strtrim(name or "")
+      set(value, quiet)
+    end
+    for index, kind in ipairs(M.KINDS) do
+      local label = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+      label:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(index - 1) * SETUP_LINE_HEIGHT - 4)
+      label:SetWidth(SETUP_LABEL_WIDTH)
+      label:SetJustifyH("LEFT")
+      label:SetText(kind.role)
+      local box = Core.UI.TextBox(frame, TARGET_CHARACTER_WIDTH, nil, M)
+      Core.UI.SetDevName(box, "Set up " .. kind.role)
+      box:SetPoint("LEFT", label, "RIGHT", 8, 0)
+      box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
+      local status = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+      status:SetPoint("LEFT", box, "RIGHT", 10, 0)
+      status:SetWidth(SETUP_STATUS_WIDTH)
+      status:SetJustifyH("LEFT")
+      Options.PickArrow(box, M.TargetChoices, function(choice)
+        box:SetText(choice)
+        Pick(kind.key, choice)
+      end, M, CHARACTER_HINT)
+      Options.AddTip(box, nil, ("Who gets your %s mail (%s). Pick one of your characters or type a name. " ..
+        "Optional: leave it empty to set it later on RT Mail's page."):format(kind.label, kind.job), M)
+      local function Typed() return strtrim(box:GetText() or "") end
+      local function Saved() return strtrim((get() or {})[kind.key] or "") end
+      box:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus() -- (focus lost saves it)
+      end)
+      box:SetScript("OnEscapePressed", function(self)
+        self:SetText(Saved())
+        self:ClearFocus()
+      end)
+      box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
+        if Typed() ~= Saved() then Pick(kind.key, Typed()) end
+      end))
+      boxes[#boxes + 1] = { kind = kind, box = box, status = status, Typed = Typed, Saved = Saved }
+    end
+    function frame.Refresh()
+      for _, entry in ipairs(boxes) do
+        local name = entry.Saved()
+        if not entry.box:HasFocus() then entry.box:SetText(name) end
+        if M.IsCurrentCharacter(name) then
+          Options.SetCheckStatus(entry.status, false, YOURSELF)
+        elseif name ~= "" and M.IsOwnCharacter(name) == false then
+          Options.SetCheckStatus(entry.status, false, "TSM hasn't seen this character log in")
+        else
+          Options.SetCheckStatus(entry.status, true, "")
+        end
+      end
+    end
+    -- (at the Set up click: a name typed with no Enter or click away goes in too, with no redraw)
+    function frame.Commit()
+      for _, entry in ipairs(boxes) do
+        if entry.Typed() ~= entry.Saved() then Pick(entry.kind.key, entry.Typed(), true) end
+      end
+    end
+    frame.boxes = boxes
+    return frame
+  end,
+})
 
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
@@ -96,7 +176,9 @@ end
 -- hasn't played since TSM started), else nothing
 local function CheckAlt(status, row)
   local alt = row and row.name
-  if alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
+  if M.IsCurrentCharacter(alt) then
+    Options.SetCheckStatus(status, false, YOURSELF)
+  elseif alt and alt ~= "" and M.IsOwnCharacter(alt) == false then
     Options.SetCheckStatus(status, false, "TSM hasn't seen this character log in")
   else
     Options.SetCheckStatus(status, true, "")
@@ -122,30 +204,13 @@ local function RowAt(slot)
   return Core.MailTargets.Rows()[slot]
 end
 
--- The first-time setup line, right under the description so a new user sees it first, and the Done button. Returns
--- the line: the next section hangs under it.
+-- A line right under the description while no one gets mail yet, so a new user sees it first. Returns the line: the
+-- next section hangs under it.
 local function AddSetupBanner(description)
   local setupBanner = page:Text(description, "", "header", -8)
-  -- ...and, while the setup is on this step, a button to go on once every line is set
-  -- (it sits under the last line, placed again every time the page loads, and flashes like the other buttons that
-  -- ask to be clicked)
-  local doneButton = Options.SmallButton(page.panel, "Done, go on with the setup", 240)
-  doneButton:SetScript("OnClick", Core.Guard(M, "going on with the setup", function()
-    mailStepOpened = false
-    S.db.global.setupSkipped.mail = true
-    Options.ReloadOpenPages()
-  end))
-  Options.AddTip(doneButton, nil,"Set as many lines as you like first, then click this to go on.", M)
-  page.doneButton = doneButton
   page:Loader(function()
-    local settingUp = IsOnMailStep()
-    setupBanner:SetText(settingUp and ("Set who gets your mail for %s below, then click Done."):format(
-      Core.RealmFaction()) or (M.IsSetUp(M.db.profile) and "" or
-      ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction())))
-    -- (only once a first character is picked: before that there's nothing to be done with)
-    local showDone = settingUp and M.IsSetUp(M.db.profile)
-    doneButton:SetShown(showDone)
-    Options.Glow(doneButton, showDone)
+    setupBanner:SetText(M.IsSetUp(M.db.profile) and "" or
+      ("Set your Banker and Disenchanter for %s below."):format(Core.RealmFaction()))
   end)
   return setupBanner
 end
@@ -237,10 +302,10 @@ local function AddTargetRow(slot, anchor)
       page:Reload()
     end,
     function(status) CheckAlt(status, RowAt(slot)) end,
-    "The character who gets this mail. Any character works: your main, an alt or another player. Pick one of " ..
-      "yours from the arrow (the ones TSM has seen log in on this realm: log in on another character once to " ..
-      "add it), or type a name. Each line is a tab at the mailbox.",
-    M.OwnCharacters, "profile.targets[" .. slot .. "].name",
+    "The character who gets this mail. Any character but the one you're on: your main, an alt or another " ..
+      "player. Pick one of yours from the arrow (the ones TSM has seen log in on this realm: log in on another " ..
+      "character once to add it), or type a name. Each line is a tab at the mailbox.",
+    M.TargetChoices, "profile.targets[" .. slot .. "].name",
     { labelWidth = TARGET_LABEL_WIDTH, statusBelow = true, hideLabel = true, pickHint = CHARACTER_HINT })
   local characterRow = page.rows[#page.rows]
   local label = anchor
@@ -293,16 +358,6 @@ function M.CreateOptions()
   -- (a new blank line shows up once the last one is filled in)
   page.targetRows = {}
   for slot = 1, MAX_TARGET_ROWS do anchor = AddTargetRow(slot, anchor) end
-
-  -- The Done button goes under the last line that shows (placed after the lines' own loaders have run)
-  page:Loader(function()
-    local last = 1
-    for slot = 1, MAX_TARGET_ROWS do
-      if page.targetRows[slot].gets:IsShown() then last = slot end
-    end
-    page.doneButton:ClearAllPoints()
-    page.doneButton:SetPoint("TOPLEFT", page.targetRows[last].spacer, "BOTTOMLEFT", 0, -6)
-  end)
 
   -- (The page has no box for the Do Not Mail groups, Skip ungrouped or the vendor hold: each keeps its saved value,
   -- or its default. Do Not Sell groups already hold items back.)

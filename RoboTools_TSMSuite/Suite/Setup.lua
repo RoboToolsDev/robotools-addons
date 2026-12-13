@@ -28,73 +28,6 @@ function S.ModuleList()
   return list
 end
 
--- A setup step's module checkboxes (Options.SetGate's checks): every optional module, or only the ones that have parts
--- and their parts (withPartsOnly: RT Bags and RT Group Picker, the bag choice on the Preferred step). A part sits
--- right under its module, in the same column (no indent), and can't be ticked while that one is off.
----@param withPartsOnly boolean|nil
----@return table[]
-function S.ModuleChecks(withPartsOnly)
-  local entries = {}
-  for _, M in ipairs(S.ModuleList()) do
-    local host = HostOf(M)
-    if not withPartsOnly or host or #PartsOf(M) > 0 then
-      entries[#entries + 1] = { label = tostring(M.title), isOn = IsOn(M),
-        enabled = host == nil or IsOn(host),
-        set = function(on)
-          -- (what it was when the setup first touched it: the end of the setup asks to reload if any part differs)
-          S.setupWas = S.setupWas or {}
-          local touched = PartsOf(M)
-          touched[#touched + 1] = M
-          for _, changed in ipairs(touched) do
-            if S.setupWas[changed.name] == nil then S.setupWas[changed.name] = IsOn(changed) end
-          end
-          S.SetOn(M, on)
-          S.RefreshReloadNeeded()
-        end }
-    end
-  end
-  return entries
-end
-
--- What the setup's one reload carries besides its own step's work (the setup reloads once, on the Preferred step,
--- whichever button). A module offers a part at load time: note = fn() -> a line for the step's text or nil,
--- apply = fn() -> whether it changed something that needs the reload (run inside the click, right before it: RT Bags
--- turns another bag add-on off).
-S.setupReloadParts = {}
----@param M table the module
----@param part { note: fun(): string|nil, apply: fun(): boolean }
-function S.AddSetupReloadPart(M, part)
-  part.module = M
-  S.setupReloadParts[#S.setupReloadParts + 1] = part
-end
-
--- The parts' lines, one under the other ("" when none has one): the Preferred step's heading over its bag choice
--- ("Baganator is on..." sits right over the RT Bags and RT Group Picker boxes)
----@return string
-function S.SetupReloadNotes()
-  local lines = {}
-  for _, part in ipairs(S.setupReloadParts) do
-    local line = (part.module == S or IsOn(part.module))
-      and Core.SafeCall(part.module, "saying what the setup's reload does", part.note)
-    if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
-  end
-  return table.concat(lines, "\n")
-end
-
--- Runs every part (inside the click); returns whether the setup needs its reload, for them or for a module turned on
--- or off in it
----@return boolean
-function S.ApplySetupReloadParts()
-  local needed = false
-  for _, part in ipairs(S.setupReloadParts) do
-    if (part.module == S or IsOn(part.module))
-        and Core.SafeCall(part.module, "doing the setup's reload work", part.apply) == true then
-      needed = true
-    end
-  end
-  return needed or S.NeedsReload()
-end
-
 -- ============================================================================
 -- The setup panel: a draft of every pick, and one Set up click that does what changed, the reload last
 -- ============================================================================
@@ -263,28 +196,6 @@ end
 function S.SkipSetup()
   S.db.global.setupDone = true
   S.CloseSetup()
-end
-
--- The old setup steps' registry (S.AddSetupGateStep) has no screen any more: RT Bags still asks it below until its
--- step becomes a panel row. Whether a step is still to be asked: its module is on, it wasn't skipped, and it says it's
--- open
-local function IsAsked(step, saved)
-  local isOn = step.module == S or IsOn(step.module)
-  return isOn and not saved.setupSkipped[step.key]
-    and Core.SafeCall(step.module, "checking a setup step", step.isOpen, S.setupReplay == true) and true or false
-end
-
--- Whether the setup will still ask the step with this key (a module's step that stands in for another one when that
--- one isn't asked: RT Bags' own bag add-on question, when the Preferred step won't carry it)
----@param key string
----@return boolean
-function S.WillAskSetupStep(key)
-  local saved = S.db and S.db.global
-  if not saved or saved.setupDone ~= false then return false end
-  for _, step in ipairs(S.setupGateSteps) do
-    if step.key == key then return IsAsked(step, saved) end
-  end
-  return false
 end
 
 S.AddCommand("setup", S, "set up RoboTools: every module and choice on one panel, one click", S.OpenSetup)
