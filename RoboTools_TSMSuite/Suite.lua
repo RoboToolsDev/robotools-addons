@@ -265,7 +265,8 @@ end
 --       a row that can fail checks in plan first, since a line said here is said after the reload),
 --     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on the panel,
 --       drawn once into its own frame, which sets its own height; get() is the draft's value, set(value) picks one
---       and redraws the panel; frame.Refresh(), if there is one, runs each time the panel loads) })
+--       and redraws the panel; frame.Refresh(), if there is one, runs each time the panel loads. It runs as the
+--       Suite's page is made, before the modules' own OnEnable, and for a module that is off this session too) })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always).
 S.setupRows = {}
 function S.AddSetupRow(M, row)

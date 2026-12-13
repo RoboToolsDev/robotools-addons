@@ -166,6 +166,7 @@ function S.OpenSetup()
   if not S.SetupPending() then S.setupRerunOpen = true end
   S.setupDraft = S.FillSetupDraft()
   OpenOptions()
+  if S.page then S.page:Reload() end -- (the Suite page may be up already: opening it again doesn't redraw it)
 end
 
 -- Whether a module is on in the draft: off while its host is; the Suite and always-on modules always

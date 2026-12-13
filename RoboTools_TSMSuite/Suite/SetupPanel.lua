@@ -52,7 +52,7 @@ local function ModuleCheck(page, M, items)
     S.SetDraftModule(S.SetupDraft(), M, self:GetChecked() and true or false)
     page:Reload()
   end))
-  items[#items + 1] = { region = holder, indent = 0, gap = 2, shown = S.SetupOpen, load = function(draft)
+  items[#items + 1] = { region = holder, indent = 0, gap = 2, panel = true, shown = S.SetupOpen, load = function(draft)
     local host = HostOf(M)
     local enabled = host == nil or S.DraftIsOn(draft, host)
     checkbox:SetChecked(S.DraftIsOn(draft, M))
@@ -74,7 +74,7 @@ local function AddRowsOf(page, M, items)
           page:Reload()
         end)
       if type(frame) == "table" then
-        items[#items + 1] = { region = frame, indent = IsOptional(M) and ROW_INDENT or 0, gap = 4,
+        items[#items + 1] = { region = frame, indent = IsOptional(M) and ROW_INDENT or 0, gap = 4, panel = true,
           shown = function() return S.SetupOpen() and S.DraftIsOn(S.SetupDraft(), M) end,
           load = function()
             if frame.Refresh then Core.SafeCall(row.module, "showing its setup row", frame.Refresh) end
@@ -110,13 +110,14 @@ local function SetupButtons(page, items)
     page:Reload()
   end))
   page.setUpButton, page.notNowButton = setUp, notNow
-  items[#items + 1] = { region = holder, indent = 0, gap = 12, shown = S.SetupOpen, load = function()
+  items[#items + 1] = { region = holder, indent = 0, gap = 12, panel = true, shown = S.SetupOpen, load = function()
     if setUp.SetEnabled then setUp:SetEnabled(not InCombatLockdown()) end
   end }
 end
 
 -- A Getting started step (S.AddSetupStep): a button and Done / To do; a step still to do glows. Only for a module
--- that is on (the page is built before the other modules start, so it asks the on / off setting itself).
+-- that is on (the page is built before the other modules start, so it asks the on / off setting itself); shown
+-- while it is still to do, or while the setup is open.
 local function StepRow(page, step, items)
   local holder = CreateFrame("Frame", nil, page.panel)
   holder:SetSize(STEP_BUTTON_WIDTH + 100, Options.BUTTON_HEIGHT)
@@ -125,12 +126,16 @@ local function StepRow(page, step, items)
   button:SetScript("OnClick", Core.Guard(step.module, "opening a setup step", function() step.open() end))
   local mark = Core.Theme.Text(holder:CreateFontString(nil, "ARTWORK"), "text") -- "Done" / "To do"
   mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
-  items[#items + 1] = { region = holder, indent = 0, gap = 8, load = function()
-    local done = Core.SafeCall(step.module, "checking a setup step", step.isDone)
-    mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
-    Options.Glow(button, not done)
-  end }
-  return { step = step, button = button, mark = mark }
+  local stepRow = { step = step, button = button, mark = mark }
+  items[#items + 1] = { region = holder, indent = 0, gap = 8,
+    shown = function() return S.SetupOpen() or not stepRow.done end,
+    load = function()
+      local done = Core.SafeCall(step.module, "checking a setup step", step.isDone) and true or false
+      stepRow.done = done
+      mark:SetText(done and (Options.Code("good") .. "Done|r") or (Options.Code("dim") .. "To do|r"))
+      Options.Glow(button, not done)
+    end }
+  return stepRow
 end
 
 -- Getting started, under `anchor` (the page's description). Returns the anchor the next section hangs under: a
@@ -157,16 +162,16 @@ function S.AddGettingStarted(page, anchor)
   for _, step in ipairs(S.setupSteps) do
     if IsOn(step.module) then page.stepRows[#page.stepRows + 1] = StepRow(page, step, items) end
   end
-  local stepsShown = #page.stepRows > 0
   local finish = page:Marker(nil)
   page:Loader(function()
     local open = S.SetupOpen()
     if open then S.FreshenSetupDraft(S.SetupDraft()) end
     local draft = open and S.SetupDraft() or nil
     for _, item in ipairs(items) do
-      if item.load and (draft or item.shown == nil) then item.load(draft) end
+      if item.load and (draft or not item.panel) then item.load(draft) end
     end
-    local shown = open or stepsShown
+    local shown = open
+    for _, stepRow in ipairs(page.stepRows) do shown = shown or not stepRow.done end
     header:SetShown(shown)
     finish:ClearAllPoints()
     if shown then
