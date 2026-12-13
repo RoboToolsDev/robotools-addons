@@ -112,11 +112,21 @@ local function AddModuleChecks(page, anchor)
   return anchor
 end
 
--- Help: the commands, where to report a bug, the error log and how many errors it holds
+-- Help: the commands, where to report a bug (a click opens the address in the copy window: a page's text can't be
+-- selected), the error log and how many errors it holds
 local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
-  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it at " ..
-    Core.Config.BUG_URL .. " with the error log below.")
+  anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug? Report it with the error log below at:")
+  local address = page:Text(anchor, Core.Config.BUG_URL, "header", -4)
+  address:SetWidth((tonumber(address:GetStringWidth()) or 0) + 4)
+  local link = CreateFrame("Button", nil, page.panel)
+  link:SetAllPoints(address)
+  link:SetScript("OnClick", Core.Guard(S, "showing the bug report address", function()
+    UI.OpenCopyWindow("Report a bug", "https://" .. Core.Config.BUG_URL)
+  end))
+  Options.AddTip(link, nil, "Click to copy the address.", S)
+  page.bugLink = link
+  anchor = address
   local errorsButton = Options.SmallButton(page.panel, "Show error log", 160)
   errorsButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end))
@@ -133,8 +143,9 @@ local function AddHelp(page, anchor)
   end)
 end
 
--- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), the modules on and off,
--- Look, your TSM setup (the Preferred TSM Settings), then your TSM profile and backups, then Help.
+-- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), your TSM setup (the
+-- Preferred TSM Settings), Look, your TSM profile and backups, the modules on and off, then Help. Modules sits low:
+-- the welcome page is the quick pick, this page is the toolbox.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -145,14 +156,14 @@ local function CreateSuitePage()
   local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
     nil, -8)
 
-  -- (Modules sits low: the welcome page is the quick pick, this page is the toolbox)
   anchor = S.AddGettingStarted(page, anchor)
-  anchor = AddLook(page, anchor)
 
   anchor = page:Group(anchor, "Your TSM setup")
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, "start", anchor)
   anchor = page:EndGroup(anchor)
+
+  anchor = AddLook(page, anchor)
 
   -- (everything in this group changes TSM itself: the TSM profile, share and backups, from RT Setup)
   anchor = page:Group(anchor, "Your TSM profile and backups")
