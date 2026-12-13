@@ -49,11 +49,10 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
---   global.welcomed = true for anyone who had the Suite before the setup panel (the first-login welcome they
---     answered is gone); read only to mark them set up (S.MarkSetup)
 --   global.setupDone = true once the setup is over (Set up or Not now on the panel), false while a new install
---     still has it to do; set to true at load for anyone who had the Suite before it (welcomed)
---   global.setupSkipped, global.setupReopen: the old setup steps' keys, no longer read (a migration drops them)
+--     still has it to do (the login line points at /rts setup)
+--   global.welcomed, global.setupSkipped, global.setupReopen: the welcome popup's and the old setup steps' keys,
+--     dropped by schema 7. Never reuse them.
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
 --     after the next login (once)
 --   global.setupRan = { first = true for a new player's first setup, lines = { what the rows said } }: the setup
@@ -77,17 +76,19 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     New keys with defaults: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 6 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--   schema = 7 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
 --     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
 --     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key;
 --     6: Do Not Sell is read from TSM's operations: the settings saved for it per group are set aside in
---        global.fileSystem.dnsBefore, for the login step that compares them with TSM, S.UpgradeDNS)
+--        global.fileSystem.dnsBefore, for the login step that compares them with TSM, S.UpgradeDNS;
+--     7: the setup is one panel: setupDone from welcomed where it's missing; drops welcomed, setupSkipped and
+--        setupReopen)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 6,
+  schema = 7,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -133,10 +134,19 @@ local S = Core:NewModule("Suite", {
       fileSystem.dnsGroupMarked = nil
       fileSystem.dnsBefore = { settings = settings }
     end,
+    -- 7: the welcome popup and the setup steps are gone. A setup still open in the old steps (setupDone false: a new
+    -- install mid-way, or a rerun left unfinished) stays to do, now as the one panel; a file with no setupDone yet
+    -- (before 1.6) is set up if it answered the welcome. A new install has no global table yet (defaults: to do).
+    [7] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" then return end
+      if global.setupDone == nil then global.setupDone = global.welcomed == true end
+      global.welcomed, global.setupSkipped, global.setupReopen = nil, nil, nil
+    end,
   },
   defaults = {
-    global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, welcomed = false,
-      windowSizes = {}, setupSkipped = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
+    global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
+      windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false },
     profile = {},
   },
@@ -489,7 +499,6 @@ local function AfterModules()
 end
 
 function S:OnEnable()
-  S.MarkSetup() -- (Suite/Setup.lua)
   S.CreateOptions() -- (Suite/Options.lua: the Suite's page, then Profiles)
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")
