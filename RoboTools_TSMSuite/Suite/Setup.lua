@@ -199,12 +199,6 @@ end
 S.AddCommand("setup", S, "set up RoboTools: every module and choice on one panel, one click", S.OpenSetup)
 S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
 
--- At load: anyone who had the Suite before (already welcomed) never gets the setup; a new install has it to do
-function S.MarkSetup()
-  local saved = S.db.global
-  if saved.setupDone == nil then saved.setupDone = saved.welcomed and true or false end
-end
-
 -- ============================================================================
 -- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
 -- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet: while
