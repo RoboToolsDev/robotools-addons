@@ -309,14 +309,6 @@ function M.TargetChoices()
   return names
 end
 
--- Whether a name is the character you're on (a "Name-Realm" typed in counts as Name)
----@param name string|nil
----@return boolean
-function M.IsCurrentCharacter(name)
-  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
-  return character ~= "" and character:lower() == Core.PlayerFullName():lower()
-end
-
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
 -- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
 function M.IsOwnCharacter(name)

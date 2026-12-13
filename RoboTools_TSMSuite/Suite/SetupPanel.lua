@@ -64,15 +64,15 @@ end
 
 -- A module's rows that draw on the panel (row.build), right under its box (or after the modules, for the Suite's
 -- own and an always-on module's): shown while the module is ticked in the draft and the row doesn't fold itself
--- away (row.shown). page.setupRowFrames = the frames, for Set up's Commit.
+-- away (row.shown). page.setupRowFrames = the drawn rows ({ row, frame }).
 local function AddRowsOf(page, M, items)
   for _, row in ipairs(S.setupRows) do
     if row.module == M and row.build then
       local frame = Core.SafeCall(row.module, "drawing its setup row", row.build, page.panel,
         function() return S.SetupDraft().rows[row.key] end,
-        function(value, quiet)
+        function(value)
           S.SetDraftRow(S.SetupDraft(), row.key, value)
-          if not quiet then page:Reload() end
+          page:Reload()
         end)
       if type(frame) == "table" then
         page.setupRowFrames[#page.setupRowFrames + 1] = { row = row, frame = frame }
@@ -104,10 +104,6 @@ local function SetupButtons(page, items)
   Options.AddTip(notNow, nil, "Changes nothing. /rts setup brings this back.", S)
   setUp:SetScript("OnClick", Core.Guard(S, "running the setup", function()
     local draft = S.SetupDraft()
-    -- (what is typed but not saved yet goes in first: a click on a button doesn't take the focus from a box)
-    for _, entry in ipairs(page.setupRowFrames) do
-      if entry.frame.Commit then Core.SafeCall(entry.row.module, "taking what was typed", entry.frame.Commit) end
-    end
     S.FreshenSetupDraft(draft) -- (a module switched elsewhere since the panel last drew: no frame touched)
     local result = S.RunSetup(draft)
     if result == "reloading" then return end
@@ -127,7 +123,7 @@ end
 
 -- A Getting started step (S.AddSetupStep): a button and Done / To do; a step still to do glows. Only for a module
 -- that is on (the page is built before the other modules start, so it asks the on / off setting itself); shown
--- while it is still to do, or while the setup is open, unless the panel shows a row that does the same (panelRow)
+-- while it is still to do, or while the setup is open.
 local function StepRow(page, step, items)
   local holder = CreateFrame("Frame", nil, page.panel)
   holder:SetSize(STEP_BUTTON_WIDTH + 100, Options.BUTTON_HEIGHT)
@@ -138,10 +134,7 @@ local function StepRow(page, step, items)
   mark:SetPoint("LEFT", button, "RIGHT", 8, 0)
   local stepRow = { step = step, button = button, mark = mark }
   items[#items + 1] = { region = holder, indent = 0, gap = 8,
-    shown = function()
-      if not S.SetupOpen() then return not stepRow.done end
-      return not (step.panelRow and S.DraftIsOn(S.SetupDraft(), step.module))
-    end,
+    shown = function() return S.SetupOpen() or not stepRow.done end,
     load = function()
       local done = Core.SafeCall(step.module, "checking a setup step", step.isDone) and true or false
       stepRow.done = done

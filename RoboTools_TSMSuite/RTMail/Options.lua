@@ -1,5 +1,4 @@
--- RT Mail: options page (a child of the Suite's page; /rts mail opens it), its row on the setup panel (the Banker
--- and Disenchanter), /rts status.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it), /rts status.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -43,127 +42,10 @@ end
 S.AddCommand("status", M, "RT Mail: who gets your mail (Banker, Disenchanter), flags and rules", PrintStatus)
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
--- Getting started step on the Suite page: done once this realm + faction's profile has an alt (hidden while the
--- setup panel shows the row below, which sets the same two names)
+-- Getting started step on the Suite page: done once this realm + faction's profile has an alt. (No row on the setup
+-- panel: nobody is made to pick who gets mail to start.)
 S.AddSetupStep(M, "Set your Banker and Disenchanter", function() return M.IsSetUp(M.db.profile) end,
-  function() if page then page:Open() end end, 2, "mail")
-
--- ============================================================================
--- The setup panel's row under RT Mail's box (/rts setup): the Banker and the Disenchanter, each a box with a pick
--- list (your characters, never the one you're on) or a typed name; both optional. Its value is
--- { ah = name, de = name } ("" = not set); Set up saves the ones that changed, no reload.
--- ============================================================================
-
-local SETUP_LABEL_WIDTH = 100 -- "Disenchanter" before its box on the panel
-local SETUP_STATUS_WIDTH = 220 -- the red note beside a box
-local SETUP_LINE_HEIGHT = 26
-local PICK_ARROW_ROOM = 22 -- the pick arrow inside the box's right end
-local YOURSELF = "That's the character you're on"
-
--- The names as they are now, by kind key
-local function MailNames()
-  local names = {}
-  for _, kind in ipairs(M.KINDS) do names[kind.key] = M.GetAlt(kind) or "" end
-  return names
-end
-
--- The kinds whose picked name differs from what is set (a new pick of the character you're on is never saved: the
--- panel marks it red; one saved before stays)
-local function ChangedKinds(value)
-  local changed = {}
-  for _, kind in ipairs(M.KINDS) do
-    local name = strtrim(type(value) == "table" and value[kind.key] or "")
-    if name ~= (M.GetAlt(kind) or "") and not M.IsCurrentCharacter(name) then changed[#changed + 1] = kind end
-  end
-  return changed
-end
-
-S.AddSetupRow(M, { key = "mail", order = 2,
-  fill = MailNames,
-  plan = function(value)
-    if #ChangedKinds(value) > 0 then return {} end
-  end,
-  apply = function(value)
-    local said = {}
-    for _, kind in ipairs(ChangedKinds(value)) do
-      local name = strtrim(value[kind.key] or "")
-      M.SetAlt(kind, name)
-      said[#said + 1] = ("%s: %s"):format(kind.role, name ~= "" and name or "not set")
-    end
-    M.Refresh()
-    return "RT Mail: " .. table.concat(said, ", ") .. "."
-  end,
-  build = function(parent, get, set)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(SETUP_LABEL_WIDTH + TARGET_CHARACTER_WIDTH + SETUP_STATUS_WIDTH + 16,
-      SETUP_LINE_HEIGHT * #M.KINDS)
-    local boxes = {}
-    -- (a copy of the draft's names with one changed: the draft's own table is never edited in place)
-    local function Pick(key, name, quiet)
-      local value = {}
-      for kindKey, name in pairs(get() or {}) do value[kindKey] = name end
-      value[key] = strtrim(name or "")
-      set(value, quiet)
-    end
-    for index, kind in ipairs(M.KINDS) do
-      local label = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-      label:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -(index - 1) * SETUP_LINE_HEIGHT - 4)
-      label:SetWidth(SETUP_LABEL_WIDTH)
-      label:SetJustifyH("LEFT")
-      label:SetText(kind.role)
-      local box = Core.UI.TextBox(frame, TARGET_CHARACTER_WIDTH, nil, M)
-      Core.UI.SetDevName(box, "Set up " .. kind.role)
-      box:SetPoint("LEFT", label, "RIGHT", 8, 0)
-      box:SetTextInsets(6, PICK_ARROW_ROOM, 0, 0)
-      local status = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-      status:SetPoint("LEFT", box, "RIGHT", 10, 0)
-      status:SetWidth(SETUP_STATUS_WIDTH)
-      status:SetJustifyH("LEFT")
-      Options.PickArrow(box, M.TargetChoices, function(choice)
-        box:SetText(choice)
-        Pick(kind.key, choice)
-      end, M, CHARACTER_HINT)
-      Options.AddTip(box, nil, ("Who gets your %s mail (%s). Pick one of your characters or type a name. " ..
-        "Optional: leave it empty to set it later on RT Mail's page."):format(kind.label, kind.job), M)
-      local function Typed() return strtrim(box:GetText() or "") end
-      local function Saved() return strtrim((get() or {})[kind.key] or "") end
-      box:SetScript("OnEnterPressed", function(self)
-        self:ClearFocus() -- (focus lost saves it)
-      end)
-      box:SetScript("OnEscapePressed", function(self)
-        self:SetText(Saved())
-        self:ClearFocus()
-      end)
-      box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
-        -- (the panel closing hides a box that had the focus: nothing to pick then)
-        if S.SetupOpen() and Typed() ~= Saved() then Pick(kind.key, Typed()) end
-      end))
-      boxes[#boxes + 1] = { kind = kind, box = box, status = status, Typed = Typed, Saved = Saved }
-    end
-    function frame.Refresh()
-      for _, entry in ipairs(boxes) do
-        local name = entry.Saved()
-        if not entry.box:HasFocus() then entry.box:SetText(name) end
-        -- (a name already saved is fine on any character: the names are shared by every character of the realm)
-        if M.IsCurrentCharacter(name) and name ~= (M.GetAlt(entry.kind) or "") then
-          Options.SetCheckStatus(entry.status, false, YOURSELF)
-        elseif name ~= "" and M.IsOwnCharacter(name) == false then
-          Options.SetCheckStatus(entry.status, false, "TSM hasn't seen this character log in")
-        else
-          Options.SetCheckStatus(entry.status, true, "")
-        end
-      end
-    end
-    -- (at the Set up click: a name typed with no Enter or click away goes in too, with no redraw)
-    function frame.Commit()
-      for _, entry in ipairs(boxes) do
-        if entry.Typed() ~= entry.Saved() then Pick(entry.kind.key, entry.Typed(), true) end
-      end
-    end
-    frame.boxes = boxes
-    return frame
-  end,
-})
+  function() if page then page:Open() end end, 2)
 
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
 function M:OnProfileChanged()
