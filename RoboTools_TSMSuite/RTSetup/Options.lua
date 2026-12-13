@@ -503,7 +503,7 @@ local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Su
 -- much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
 local function SetupChangeText()
   if M.IsCleanTSM() then
-    return ("A new TSM profile, \"%s\", with our sources, groups and settings. Every character moves to it.")
+    return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups and settings.")
       :format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
   end
   return M.PreviewText() .. "\n" .. DIM .. SHARED_LINE .. "|r" .. M.DropText() .. M.WaitingNote()

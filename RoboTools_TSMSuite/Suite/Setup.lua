@@ -204,7 +204,7 @@ function S.SkipSetup()
   S.CloseSetup()
 end
 
-S.AddCommand("setup", S, "set up RoboTools: the essentials on one page, one click", S.OpenSetup)
+S.AddCommand("setup", S, "run the quick setup", S.OpenSetup)
 S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
 
 -- ============================================================================
@@ -226,7 +226,7 @@ S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
 -- (S.LOGIN_DELAY + 2), so what TSM picked up is said before anything compares with it
 S.LOGIN_LINES_DELAY = 4
 -- (each line goes out under the Suite's name, so it never names the Suite again)
-local SETUP_LINE = "Type /rts setup to set it all up in one click."
+local SETUP_LINE = "Type /rts setup to run the quick setup."
 local SETUP_DONE_LINE = "Setup done."
 local SETTINGS_LINE = "Every setting: /rts opt." -- (after a first setup: where the rest is)
 
