@@ -189,7 +189,9 @@ end
 -- { { name, value }, ... } (more lines for the dev tooltip: the detail a player doesn't need in the text),
 -- onCancel = fn(popup, data) when it is answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't
 -- answer it, for a no that undoes and reloads and so takes a click; not for a popup with a text box, whose box
--- still answers no on Esc; no popup sets it today) }. window may also be a list of windows: the popup centers
+-- still answers no on Esc; no popup sets it today), copy = true (a text to copy: the box holds `data`, selected
+-- and read-only, the one button closes it, and Ctrl+C copies and closes it) }. window may also be a list of
+-- windows: the popup centers
 -- over the shown ones together and darkens every one of them (one lock over both).
 -- It opens centered on the window it's asked from and darkens that window, so the eye is already there.
 -- Esc closes the popup first; the next Esc closes the window.
@@ -214,7 +216,7 @@ function UI.Confirm(name, text, onAccept, opts)
   if Core.otherCopy then return {} end -- (a second copy of the Suite leaves the first copy's popups alone)
   confirms[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
-    hasEditBox = opts.editBox or nil, window = opts.window, dim = opts.dim,
+    hasEditBox = (opts.editBox or opts.copy) or nil, copy = opts.copy, window = opts.window, dim = opts.dim,
     title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
     clickOnly = opts.clickOnly,
     OnAccept = function(popup, data)
@@ -279,6 +281,18 @@ local function CreatePopup(name, definition)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
     popup.editBox:SetScript("OnEnterPressed", function() Answer(popup, true) end)
     popup.editBox:SetScript("OnEscapePressed", function() Answer(popup, false) end)
+    if definition.copy then
+      -- (read-only: typing puts the text back, selected; Ctrl+C closes it a frame later, once the copy is done)
+      popup.editBox:SetScript("OnTextChanged", function(box, userInput)
+        if not userInput then return end
+        box:SetText(tostring(popup.data or ""))
+        box:HighlightText()
+      end)
+      popup.editBox:SetScript("OnKeyDown", function(_, key)
+        if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
+        C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
+      end)
+    end
   end
   local buttonWidth = (CONFIRM_WIDTH - 3 * CONFIRM_EDGE) / 2
   popup.accept = UI.Button(popup, buttonWidth)
@@ -320,7 +334,8 @@ local function Show(name, textArg1, textArg2, data)
   popup.accept:SetText(definition.button1)
   popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
-  if popup.editBox then popup.editBox:SetText("") end
+  if popup.editBox then popup.editBox:SetText(definition.copy and tostring(data or "") or "") end
+  popup.cancel:SetShown(not definition.copy) -- (a text to copy has one button, Close)
   Fit(popup, definition)
   UI.PlaceOn(popup, definition.window)
   if definition.dim ~= false then
@@ -331,6 +346,7 @@ local function Show(name, textArg1, textArg2, data)
   popup:Show()
   popup:Raise() -- (over the wash, which can sit in the same strata)
   if popup.editBox then popup.editBox:SetFocus() end
+  if definition.copy then popup.editBox:HighlightText() end
 end
 
 -- Shows a confirm popup made by UI.Confirm: text args fill its %s, data goes to onAccept

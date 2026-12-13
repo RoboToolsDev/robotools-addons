@@ -11,6 +11,11 @@ local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.Off
 local TITLE = Core.Config.TITLE
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
+local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
+-- (centered on the settings window, which it dims; Ctrl+C copies the address and closes it)
+UI.Confirm(BUG_LINK_POPUP, "Ctrl+C copies it and closes this. Send your error log with it.", function() end, {
+  copy = true, accept = "Close", title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
+})
 
 -- ============================================================================
 -- What the pages share with the modules
@@ -127,7 +132,7 @@ local function AddHelp(page, anchor)
   link:SetAllPoints(linkText)
   UI.SetDevName(link, BUG_LINK_TEXT)
   link:SetScript("OnClick", Core.Guard(S, "showing the bug report address", function()
-    UI.OpenCopyWindow("Report a bug (send your error log with it)", "https://" .. Core.Config.BUG_URL)
+    UI.ShowConfirm(BUG_LINK_POPUP, nil, nil, "https://" .. Core.Config.BUG_URL)
   end))
   Options.AddTip(link, nil, "Opens the address to copy.", S)
   page.bugLink, page.bugLinkText = link, linkText
