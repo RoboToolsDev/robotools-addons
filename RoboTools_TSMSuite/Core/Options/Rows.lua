@@ -1,5 +1,5 @@
 -- RoboToolsCore, front end: options pages, part of Options.lua: a page's rows (tips, text, headers and groups,
--- edit / info / check / slider rows, dropdown, the profile section).
+-- edit / info / check / slider rows, dropdown; the profile section is Options/Profiles.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -311,13 +311,15 @@ local CHECKBOX_ROW = UI.CHECKBOX_SIZE + 4 -- a checkbox row's height: the box an
 Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module page is the same height)
 
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
--- box and its label. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+-- box and its label: a text, or { toggles = "<thing>", text = a line under it (or a function) } for the tip every
+-- checkbox is moving to: "Enable <thing>" / "Disable <thing>" by the box's state (Options.ToggleTitle), sitting on
+-- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): boolean
 ---@param setter fun(on: boolean)
 ---@param after (fun())|nil
----@param tip string|(fun(): string)|nil
+---@param tip string|(fun(): string)|{ toggles: string, text: string|(fun(): string)|nil }|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return Frame holder
 function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
@@ -337,7 +339,16 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   holder.label = text
   local page = self
   local function Load() checkbox:SetChecked(getter()) end
-  if tip then -- (the box's and the label's, both beside the label: the row's end)
+  if type(tip) == "table" then
+    -- (the flipping tip: "Enable <thing>" / "Disable <thing>" by the box's state, tip.text under it; it sits on
+    -- the box, so it never covers the labels beside it)
+    local function Title() return Options.ToggleTitle(tip.toggles, getter()) end
+    Options.AddTip(checkbox, Title, tip.text, page.M)
+    local labelArea = CreateFrame("Frame", nil, panel) -- (the label's hover shows the same tip, on the box)
+    labelArea:SetAllPoints(text)
+    text.rtTipHover = labelArea
+    Options.AddTip(labelArea, Title, tip.text, page.M, checkbox)
+  elseif tip then -- (the box's and the label's, both beside the label: the row's end)
     local labelArea = page:TipOver(text, nil, tip)
     Options.AddTip(checkbox, nil, tip, page.M, labelArea)
   end
@@ -439,155 +450,5 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
   return dropdown, function() dropdown:Refresh() end
 end
 
--- ============================================================================
--- The profile section (Page:ProfileSection) and its parts. The profiles are M.db's: the Suite's, shared by every
--- module.
--- ============================================================================
-
-local PROFILE_CONTROLS_WIDTH = 400 -- the name box and the three dropdowns
-
--- After a profile was switched, copied, reset or deleted: the page shows it, and the module catches up
-local function ProfileChanged(page)
-  page:Reload()
-  page.onChange()
-end
-
--- The three questions the section asks before it copies, resets or deletes; `prefix` names them
--- (<prefix>_COPY_PROFILE ...), opts.profileText may reword the first two
-local function AddProfileConfirms(page, prefix)
-  local M = page.M
-  local texts = page.opts.profileText or {}
-  UI.Confirm(prefix .. "_COPY_PROFILE",
-    texts.copy or "Copy every setting from \"%s\" into \"%s\"? This replaces its settings.",
-    function(_, source)
-      local target = M.db:GetProfileName()
-      M.db:CopyProfile(source)
-      M:Print(("Copied \"%s\" into \"%s\"."):format(source, target))
-      ProfileChanged(page)
-    end, { module = M, context = "copying a profile" })
-  UI.Confirm(prefix .. "_RESET_PROFILE", texts.reset or "Reset profile \"%s\" to the defaults?",
-    function(_, name)
-      M.db:ResetProfile(name)
-      M:Print(("Reset profile \"%s\" to the defaults."):format(name))
-      ProfileChanged(page)
-    end, { accept = OKAY or "Okay", module = M, context = "resetting a profile" })
-  UI.Confirm(prefix .. "_DELETE_PROFILE",
-    "Delete profile \"%s\"? Anything using it goes back to its own realm - faction profile.",
-    function(_, name)
-      if M.db:DeleteProfile(name) then
-        M:Print("Deleted profile \"" .. name .. "\". Now using \"" .. M.db:GetProfileName() .. "\".")
-      end
-      ProfileChanged(page)
-    end, { accept = DELETE or "Delete", module = M, context = "deleting a profile" })
-end
-
--- A gold label under `above`, `gap` below it (a negative number)
-local function ProfileLabel(page, above, text, gap)
-  local label = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "header")
-  label:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, gap)
-  label:SetText(text)
-  return label
-end
-
--- The box under the "New" label: Enter makes a profile of that name and switches to it (or switches to the one
--- that has the name already); Esc empties the box
-local function AddNewProfileBox(page, newLabel)
-  local M = page.M
-  local newBox = UI.TextBox(page.panel, PROFILE_CONTROLS_WIDTH, nil, M)
-  UI.SetDevName(newBox, "New profile")
-  newBox:SetPoint("TOPLEFT", newLabel, "BOTTOMLEFT", 0, -4)
-  newBox:SetScript("OnEnterPressed", function(self)
-    local name = strtrim(self:GetText() or "")
-    self:SetText("")
-    self:ClearFocus()
-    if name == "" then return end
-    Safe(page, "switching profiles", function()
-      if M.db:HasProfile(name) then
-        M:Print("Switched to existing profile \"" .. name .. "\".")
-      else
-        M:Print("Created profile \"" .. name .. "\". " .. Core.RealmFaction() .. " now uses it.")
-      end
-      M.db:UseProfile(name)
-      ProfileChanged(page)
-    end)
-  end)
-  newBox:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
-  page.newProfileBox = newBox
-end
-
--- The profile section, laid out like the Ace3 profile panel most addons use: one column, a short label above each
--- control, help in tooltips. Top to bottom: the current profile (hover: how profiles work), New, Set active,
--- Copy From, Delete, and Reset Profile last. Copy, Delete and Reset ask first.
--- intro = an extra sentence for the description. Starts its own boxed section ("Profile"), like every setting.
----@param anchor RoboTools.Anchor
----@param intro string|nil
----@return RoboTools.Anchor
-function Page:ProfileSection(anchor, intro)
-  local page, M, panel = self, self.M, self.panel
-  local prefix = self.opts.popupPrefix or ("ROBOTOOLS_" .. M.name:upper())
-  AddProfileConfirms(page, prefix)
-
-  local profileHeader = self:Header(anchor, "Profile")
-  local currentText = self:Text(profileHeader, "", nil, -10)
-  self:TipOver(currentText, "Profiles", function()
-    return ("Each realm and faction gets its own profile, shared by your characters there (you're on %s)."):
-      format(Core.RealmFaction()) .. (intro and (" " .. intro) or "")
-  end)
-  page.profileText = currentText
-
-  local newLabel = ProfileLabel(page, currentText, "New", -12)
-  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
-  AddNewProfileBox(page, newLabel)
-
-  local activeLabel = ProfileLabel(page, newLabel, "Set active profile", -30)
-  local activeDropdown, refreshActive = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
-    function() return M.db:ListProfiles() end,
-    function(name) return name == M.db:GetProfileName() end,
-    function(name)
-      Safe(page, "switching profiles", function()
-        M.db:UseProfile(name)
-        ProfileChanged(page)
-      end)
-    end)
-  activeDropdown:SetPoint("TOPLEFT", activeLabel, "BOTTOMLEFT", 0, -4)
-
-  local copyLabel = ProfileLabel(page, activeLabel, "Copy From", -40)
-  page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
-  local copyDropdown, refreshCopy = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
-    function() return M.db:OtherProfiles() end, nil,
-    function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, M.db:GetProfileName(), name) end)
-  copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", 0, -4)
-
-  local deleteLabel = ProfileLabel(page, copyLabel, "Delete a Profile", -40)
-  page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
-  local deleteDropdown, refreshDelete = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
-    function() return M.db:OtherProfiles() end, nil,
-    function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
-  deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -4)
-
-  -- Reset Profile, last: it's the one that undoes a profile's settings, so it sits away from the everyday controls
-  local resetButton = Options.SmallButton(panel, "Reset Profile", 200)
-  resetButton:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -42)
-  resetButton:SetScript("OnClick", function()
-    local name = M.db:GetProfileName()
-    UI.ShowConfirm(prefix .. "_RESET_PROFILE", name, nil, name)
-  end)
-  Options.AddTip(resetButton, "Reset Profile", "Puts the active profile back to its defaults. Asks first.", M)
-  local sectionEnd = self:Marker(resetButton, 0, -8) -- (under the last control)
-
-  -- Copy From / Delete labels go grey when there's nothing to pick, like Ace3
-  local function SetLabelEnabled(label, enabled)
-    label:SetTextColor(Options.RGB(enabled and "key" or "dim"))
-  end
-  self:Loader(function()
-    currentText:SetText(("Current Profile: %s%s|r"):format(Options.Code("key"), M.db:GetProfileName()))
-    refreshActive()
-    refreshCopy()
-    refreshDelete()
-    local hasOthers = #M.db:OtherProfiles() > 0
-    SetLabelEnabled(copyLabel, hasOthers)
-    SetLabelEnabled(deleteLabel, hasOthers)
-  end)
-  return sectionEnd
-end
+-- (The profile section, Page:ProfileSection, is Options/Profiles.lua's.)
 

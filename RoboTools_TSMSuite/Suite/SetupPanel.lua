@@ -58,8 +58,9 @@ local function ModuleCheck(page, M, items)
   label:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   label:SetText(M.title)
   holder.box, holder.nameText, holder.module = checkbox, label, M
-  -- (its tip: the first line of what it does)
-  Options.AddTip(checkbox, nil, tostring(M.spec.description or ""):match("^[^\n]*"), S, label)
+  -- (its tip, on the box: "Disable <module>" / "Enable <module>" by its tick, the module's one line under it)
+  Options.AddTip(checkbox, function() return Options.ToggleTitle(M.title, checkbox:GetChecked()) end,
+    function() return Options.ModuleLine(M) end, S)
   checkbox:SetScript("OnClick", Core.Guard(S, "picking a module in the setup", function(self)
     S.SetDraftModule(S.SetupDraft(), M, self:GetChecked() and true or false)
     page:Reload()

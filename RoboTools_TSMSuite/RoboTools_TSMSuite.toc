@@ -62,6 +62,7 @@ Core\UI\Tabs.lua
 Core\Options.lua
 Core\Options\Gate.lua
 Core\Options\Rows.lua
+Core\Options\Profiles.lua
 Core\Options\Lists.lua
 Core\Options\Keys.lua
 Core\Options\Register.lua
