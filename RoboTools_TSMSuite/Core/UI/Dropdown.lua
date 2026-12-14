@@ -35,7 +35,9 @@ end
 --   multi = true: each pick is ticked or unticked and the list stays open, so several can be picked in a row.
 --     isOn = fn(key) says which are ticked, set = fn(key, on) saves one, summary = fn() -> what the box says
 --     (else the placeholder);
---   dimPlaceholder = true: the placeholder shows in gray while nothing is picked (a pick list, not a menu).
+--   dimPlaceholder = true: the placeholder shows in gray while nothing is picked (a pick list, not a menu);
+--   textRole = the text role of the box's own words (default a button's, "title"): "text" matches a UI.TextBox
+--     beside it.
 -- An empty list turns the box off. Returns the box; box:Refresh() redraws the shown choice (call it after the
 -- list or the choice changed some other way), box.menu is the list, box:Pick(key) picks. box.opts = the options it
 -- was made with.
@@ -237,6 +239,7 @@ function UI.Dropdown(parent, opts)
   dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
   dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)
   dropdown.label:SetJustifyH("LEFT")
+  if opts.textRole then Theme.Text(dropdown.label, opts.textRole) end
   dropdown.caret = dropdown:CreateTexture(nil, "ARTWORK")
   dropdown.caret:SetPoint("RIGHT", dropdown, "RIGHT", -6, 0)
   UI.SetIcon(dropdown.caret, "caretDown", "textDim")
