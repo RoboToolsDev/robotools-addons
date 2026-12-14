@@ -28,7 +28,7 @@
 
 **RT Bags**
 - The page has one Look and Feel section (Sort, Also tidy your real WoW bags, Highlight newly looted items), and Sections is now Item Groups. Each checkbox says Show in bags or Hide in bags.
-- No Suggestion gets its own checkbox, under Suggest in Item Groups and in the Group Picker. It starts off on a new install. It shows (RT) and its own Group Type like RoboTools' other groups.
+- No Suggestion gets its own checkbox, under Suggest in Item Groups and in the Group Picker. It starts off on a new install. It shows (RT) like RoboTools' other groups, and a question mark as its Group Type.
 - RoboTools' own boxes in your bags show (RT) after their name.
 - Look and Feel has a checkbox for each mark RT Bags puts on your items: Highlight items you can't use, Dim items whose group is open and Mark Equipment items. All start on, so your bags look the same until you change them.
 
@@ -40,6 +40,7 @@
 **RT Group Picker**
 - Do Not Sell now comes straight from TSM: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Setting it from a group's right-click menu still waits for Sync, and Cancel leaves nothing behind.
 - Remove Do Not Sell is grayed out when no group above has a TSM operation to give back. Hover it to see why.
+- Hover a group name that's cut off with "..." and the full name shows right over it, where the dots are.
 
 **Bug Fixes**
 - **Suite:** RoboTools and TSM can no longer disagree about a Do Not Sell group (like after you delete a group in TSM and make it again). What your bags show is what TSM will do.

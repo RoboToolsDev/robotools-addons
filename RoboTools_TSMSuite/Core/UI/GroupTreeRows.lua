@@ -389,9 +389,9 @@ local function CreateRow(tree, index)
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
   -- (the name's hover: only a default RT group has one, "Default RT Item Group" and what opts.nameTip says of it,
-  -- under its full name when that is cut, since this tip keeps the reveal away. On any other row, a name cut to fit
-  -- shows in full on a pause. Neither while a row is dragged over it. On the row itself, so the row's drag and
-  -- clicks stay its own.)
+  -- under its full name when that is cut, since this tip keeps the reveal away; then it sits over the cut name, where
+  -- the dots are. On any other row, a name cut to fit shows in full on a pause. Neither while a row
+  -- is dragged over it. On the row itself, so the row's drag and clicks stay its own.)
   UI.AddTip(row, {
     title = function(self)
       if not self.isRTDefault then return nil end
@@ -403,6 +403,7 @@ local function CreateRow(tree, index)
       local line = opts.nameTip and Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node)
       if type(line) == "string" and line ~= "" then Tooltip.AddWrapped(tooltip, line) end -- (a view's too)
     end,
+    over = function(self) if self.isRTDefault and UI.IsCut(self.text) then return self.text end end,
     reveals = row.text, when = function() return not tree.dragged end,
     module = module, context = "showing a group's name" })
   if opts.groupToggle then AddToggle(tree, row) end
