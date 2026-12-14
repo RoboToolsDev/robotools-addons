@@ -69,12 +69,6 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
   end, stackRow
 end
 
--- The words every swatch on the page shows on hover
-function M.TipSwatch(swatch)
-  UI.AddTip(swatch, { text = "Select a color. Right-click to reset to default color.", module = M,
-    context = "showing a color swatch's tip" })
-end
-
 -- A source's hover: "From: <who>" and its line (M.SourceOrigin), and its full name when the row cuts it.
 -- sourceOf() = the source's key, tsmLabel, whether it's one of your custom sources, and whether TSM doesn't have
 -- it (then only a source the table knows says where it's from), read as the hover shows.
@@ -125,7 +119,6 @@ local function AddHeadingSection(page, anchor, draftOf, changed)
       changed()
     end)
   headingSwatch:SetPoint("LEFT", headingBox, "RIGHT", 10, 0)
-  M.TipSwatch(headingSwatch)
   M.headingSwatch = headingSwatch
   return headingLabel
 end

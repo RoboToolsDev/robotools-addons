@@ -145,26 +145,6 @@ end
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
   "current setup is backed up first.\n\nYour UI will reload."
--- The end of what Apply asks about the Preferred settings: the lists other modules keep (RT Mail's Do Not Mail
--- groups) that name a group the Preferred profile won't have, as they'll drop it ("\n\n" + one line each, or
--- nothing). The real drop happens by itself after the reload, when TSM is on that profile (Core.GroupRefs).
-function M.DropText()
-  local setup = M.UpgradeSnapshot(ns.RTSetupData)
-  if not setup or not M.Check() then return "" end
-  local lines = {}
-  for _, entry in ipairs(Core.GroupRefs.Missing(M.GroupPathsAfter(setup, M.TargetProfile()))) do
-    -- (the old top-level DNS group isn't one of the groups the Preferred profile gets: a list naming it isn't told
-    -- it's "lost")
-    local names = {}
-    for _, name in ipairs(entry.names) do
-      if name:lower() ~= Core.Config.DNS_GROUP:lower() then names[#names + 1] = name end
-    end
-    if #names > 0 then
-      lines[#lines + 1] = ("%s will drop: %s (TSM won't have a group by that name)."):format(entry.label, Names(names))
-    end
-  end
-  return #lines > 0 and ("\n\n" .. table.concat(lines, "\n")) or ""
-end
 
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
 -- (the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
@@ -199,8 +179,8 @@ local function CreatePopups()
       ApplyAndReload(function() return apply(popup, data) end)
     end
   end
-  -- (the %s is M.DropText(): what other modules' group lists lose, or nothing)
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s%s",
+  -- (the %s is M.WaitingNote(): the group changes Apply cancels, or nothing)
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s",
     ApplyThen(function() return M.Apply() end),
     { module = M, context = "applying the " .. M.PREFERRED })
   Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s",
@@ -307,7 +287,7 @@ local function AddPreferredSection(page, anchor)
   local applyButton = Options.SmallButton(page.panel, "Apply " .. M.PREFERRED, 290)
   applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
-    UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.DropText(), M.WaitingNote())
+    UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY", M.WaitingNote())
   end))
   page.applyButton, page.info, page.preview = applyButton, info, preview
   page:Loader(function()
@@ -517,9 +497,9 @@ local function SetupChangeText()
   if newer ~= "" then newer = newer .. "\n" end
   if M.IsCleanTSM() then
     return newer .. ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
-      "and settings."):format(M.PREFERRED_PROFILE) .. M.DropText() .. M.WaitingNote()
+      "and settings."):format(M.PREFERRED_PROFILE) .. M.WaitingNote()
   end
-  return newer .. M.PreviewText(nil, true) .. M.DropText() .. M.WaitingNote()
+  return newer .. M.PreviewText(nil, true) .. M.WaitingNote()
 end
 local SETUP_BOX_TIP = ("Makes a TSM profile, \"%s\", with RoboTools' recommended custom sources, groups, operations " ..
   "and settings, and moves every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)

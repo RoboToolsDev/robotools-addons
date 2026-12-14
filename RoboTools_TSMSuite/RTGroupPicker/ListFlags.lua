@@ -13,7 +13,8 @@ local function IsMarked(itemString)
   return EquipmentList.Has(itemString) or Core.DNSGroup.ItemRole(itemString) == "equipment"
 end
 
--- Marks an item Equipment (rtequipment): it counts as equipment, is kept, and never mailed or suggested for the AH.
+-- Marks an item Equipment (rtequipment): it counts as equipment, is kept, and never suggested for the AH (RT Mail
+-- mails it only when a mail line picks its group).
 -- Only an item you can wear (it has an equip slot) can be: anything else gets a line pointing to Do Not Sell. With
 -- the groups built (Core.DNSGroup), the item moves into the Equipment group (a waiting move, written by Sync);
 -- without them it goes on the Equipment list and keeps its TSM group. Returns true when it's marked now.
@@ -39,8 +40,8 @@ function M.AddToEquipment(itemString, link)
     return true
   end
   EquipmentList.Add(itemString)
-  M:Print(("%s is %s now: RoboTools keeps it (never mailed, never suggested for the AH, the vendor or " ..
-    "disenchanting). It stays in its TSM group."):format(name, Config.EQUIPMENT_NAME))
+  M:Print(("%s is %s now: RoboTools keeps it (never suggested for the AH, the vendor or disenchanting). It " ..
+    "stays in its TSM group."):format(name, Config.EQUIPMENT_NAME))
   return true
 end
 

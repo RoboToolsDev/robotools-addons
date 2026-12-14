@@ -88,18 +88,16 @@ function M.Scan()
             local facts = Item.SlotFacts(link, bag, slot, false, setSlots)
             facts.fresh = true
             local record = Core.FileSystem.Stat(itemString, facts)
-            local suggest = record.suggest
             local info = Item.Info(itemString)
             -- Blizzard first: an item the game binds the moment you have it (bind on pickup, a quest item) can never
             -- be mailed, even where the slot doesn't say bound. Grey items by their quality, kept or not (a kept
             -- item's Suggest isn't junk, but the switch is about grey items).
             local mailable = not (info and Item.BindsOnPickup(info.bindType))
             if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
-              -- Which line takes it (Core.MailTargets): the more specific pick wins, one line per item. A kept item
-              -- (Do Not Sell, equipment, a quest item, a key) says Keep, so no RT flag pick takes it: only a pick of
-              -- its group does. A line with nobody on it takes nothing (it has no tab to send from).
-              local rowIndex, pick = Core.MailTargets.ForRecord(record, true)
-              if pick and pick.flag and suggest.isKept then rowIndex = nil end
+              -- Which line takes it (Core.MailTargets): the more specific pick wins, one line per item; a kept item
+              -- (Do Not Sell, equipment, a quest item, a key) is taken only by a pick of its group. A line with
+              -- nobody on it takes nothing (it has no tab to send from).
+              local rowIndex = Core.MailTargets.ForRecord(record)
               local row = rowIndex and rows[rowIndex]
               local flagged, kinds, why, group = {}, NO_KINDS, nil, nil
               if row and row.key and (row.name or "") ~= "" then

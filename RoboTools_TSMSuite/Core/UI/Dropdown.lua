@@ -239,6 +239,7 @@ function UI.Dropdown(parent, opts)
   dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
   dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)
   dropdown.label:SetJustifyH("LEFT")
+  dropdown.label:SetWordWrap(false) -- (one line: a long choice is cut, and the reveal below shows it in full)
   if opts.textRole then Theme.Text(dropdown.label, opts.textRole) end
   dropdown.caret = dropdown:CreateTexture(nil, "ARTWORK")
   dropdown.caret:SetPoint("RIGHT", dropdown, "RIGHT", -6, 0)
@@ -255,6 +256,10 @@ function UI.Dropdown(parent, opts)
     end
   end)
   dropdown:SetScript("OnHide", function() menu:Hide() end)
+  -- (the shown choice in full when the box cuts it; a tip the page sets on the box later keeps this reveal for
+  -- whenever it has nothing to say: UI.AddTip)
+  UI.AddTip(dropdown, { kind = "reveal", reveals = dropdown.label, module = opts.module,
+    context = "showing a list's full choice" })
   dropdown:Refresh()
   UI.AddDevInfo(dropdown, "dropdown", opts.module, DropdownFields)
   return dropdown

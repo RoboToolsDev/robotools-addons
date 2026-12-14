@@ -248,7 +248,7 @@ function Options.ColorSwatch(parent, M, getColor, setColor)
       swatch.Refresh()
     end))
   end))
-  UI.AddTip(swatch, { text = "Click: pick a color. Right-click: default color.", module = M,
+  UI.AddTip(swatch, { text = "Select a color. Right-click to reset to default color.", module = M,
     context = "showing a color swatch's tip" })
   return swatch
 end
