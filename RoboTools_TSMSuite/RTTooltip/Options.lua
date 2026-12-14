@@ -1,8 +1,9 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
--- - and + move a row between the two lists; drag a row by its grip (far right) to
--- reorder it, or drag it between the lists. Every edit saves right away (the editor's working copy, `draft`,
--- is stored on each change).
+-- - and + move a row between the two lists; drag a row by the row itself (its name or any spot that isn't a box,
+-- button or swatch) to reorder it, or drag it between the lists. Every edit saves right away (the editor's working
+-- copy, `draft`, is stored on each change). The page's top (Visibility Settings, the head of Tooltip Settings and
+-- the Heading section) is ShowKeys.lua.
 --
 -- Two words used throughout: a "line" is one line of the tooltip block ({ source, label, format, on, hideZero,
 -- color }, see RTTooltip.lua); a "source" is a TSM price source you could add ({ key, label, custom,
@@ -17,10 +18,7 @@ local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent
 local ROW_WIDTH = 560 -- a row in either list
 local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
 local LINES_TOP = 24 -- first line row, below "Your lines"
-local SHOW_SECTION_MARGIN = 34 -- the Show section's last row to the Heading header
-local EDITOR_TOP = 414 -- roughly where the line editor starts on the page, for the page's height
-local EDITOR_WIDTH, EDITOR_START_HEIGHT = 620, 100 -- (Refresh sets its real height)
-local PAGE_BOTTOM_MARGIN = 30 -- under the editor
+local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- (Refresh sets its real height; the page fits it)
 local ACTION_SIZE = 18 -- a row's + / - button
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 local ADD_HEADER_GAP = 18 -- above the "Add sources" header
@@ -32,6 +30,7 @@ local GHOST_WIDTH = 220 -- the box that follows the cursor while a row is dragge
 local page, editor
 local draft -- { heading, headingColor, show, lines }: the editor's working copy, saved on every change
 local editorRow -- the editor's page row (Load / IsDirty / Commit)
+local refreshDefaultsBox -- redraws "Use RT Default Tooltip Settings" from the working copy (ShowKeys.lua)
 local sources = {} -- M.AllSources(), fetched when the page opens
 local sourceExists = {} -- source name (lowercase) -> whether TSM has it, checked once per page open
 local filter = "" -- the search text, lowercase
@@ -47,6 +46,7 @@ local function Changed()
   if draft and editorRow and editorRow.IsDirty() then
     Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
   end
+  if draft and refreshDefaultsBox then refreshDefaultsBox() end
 end
 
 UI.Confirm("ROBOTOOLS_RTTOOLTIP_RESET", "Put the tooltip lines and heading back to the defaults?",
@@ -237,16 +237,27 @@ end
 -- Rows
 -- ============================================================================
 
--- The drag handle on a row's far right (the core's, like every reorder list). start() begins the drag.
-local function AddGrip(row, start)
-  local grip = Options.Grip(row, Core.Guard(M, "dragging a tooltip line", start),
-    Core.Guard(M, "dropping a tooltip line", StopDrag))
-  grip:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-  row.grip = grip
-  return grip
+-- A row drags by the row itself, like the group lists: no handle. Its boxes, buttons and swatch keep their
+-- clicks; a press anywhere else on the row (its source name too: that text's hover passes clicks on) starts the
+-- drag. start() begins it.
+local function DragByRow(row, start)
+  row:EnableMouse(true)
+  row:RegisterForDrag("LeftButton")
+  row:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
+  row:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
 end
 
--- One of your lines: [-] [label box] source [format] [color] ... grip. row.line = the line it shows.
+-- The source shown on a row, for its hover: its key, TSM's description and whether it's one of your custom
+-- sources (from the page's source list; a line whose source TSM doesn't list has only its key)
+local function SourceInfo(key)
+  key = strtrim(key or ""):lower()
+  for _, source in ipairs(sources) do
+    if source.key == key then return key, source.label, source.custom end
+  end
+  return key
+end
+
+-- One of your lines: [-] [label box] source [format] [color]. row.line = the line it shows.
 local function LineRow(index)
   if lineRows[index] then return lineRows[index] end
   local row = CreateFrame("Frame", nil, editor)
@@ -262,11 +273,11 @@ local function LineRow(index)
       { "Own color", tostring(line.color ~= nil) },
     }
   end, function(self) return self.line and (self.line.label ~= "" and self.line.label or self.line.source) end)
-  AddGrip(row, function()
+  DragByRow(row, function()
     StartDrag({ line = row.line }, row.line.label ~= "" and row.line.label or row.line.source)
   end)
 
-  local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Take off the tooltip" end, M)
+  local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Hide from tooltip" end, M)
   action.glyph:SetText("-")
   action:SetPoint("LEFT", 0, 0)
   action:SetScript("OnClick", Core.Guard(M, "taking a line off the tooltip", function()
@@ -292,7 +303,7 @@ local function LineRow(index)
   sourceText:SetWidth(130)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
-  UI.AddTip(sourceText, { kind = "reveal", module = M, context = "showing a line's full source" })
+  M.AddOriginTip(sourceText, function() return SourceInfo(row.line and row.line.source) end)
   row.sourceText = sourceText
 
   -- The format dropdown shows each format's name on screen ("Gold + trend") and hands back its key ("trend")
@@ -331,6 +342,7 @@ local function LineRow(index)
       Changed()
     end)
   colorSwatch:SetPoint("LEFT", formatDropdown, "RIGHT", 10, 0)
+  M.TipSwatch(colorSwatch)
   row.color = colorSwatch
 
   lineRows[index] = row
@@ -349,7 +361,7 @@ local function FillLineRow(row, line)
   row.color.Refresh()
 end
 
--- One source you can add: [+] name  TSM's description ... grip. row.source = the source it shows.
+-- One source you can add: [+] name  TSM's description. row.source = the source it shows.
 local function SourceRow(index)
   if sourceRows[index] then return sourceRows[index] end
   local row = CreateFrame("Frame", nil, editor)
@@ -359,8 +371,8 @@ local function SourceRow(index)
     if not source then return {} end
     return { { "Source", tostring(source.key) }, { "TSM's description", tostring(source.description) } }
   end, function(self) return self.source and self.source.key end)
-  AddGrip(row, function() StartDrag({ source = row.source }, row.source.key) end)
-  local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Add to the tooltip" end, M)
+  DragByRow(row, function() StartDrag({ source = row.source }, row.source.key) end)
+  local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Show in tooltip" end, M)
   action.glyph:SetText("+")
   action:SetPoint("LEFT", 0, 0)
   action:SetScript("OnClick", Core.Guard(M, "adding a line to the tooltip", function()
@@ -370,6 +382,10 @@ local function SourceRow(index)
   row.action = action
   local name = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   name:SetPoint("LEFT", action, "RIGHT", 10, 0)
+  M.AddOriginTip(name, function()
+    local source = row.source
+    if source then return source.key, source.label, source.custom end
+  end)
   row.name = name
   local description = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   description:SetPoint("LEFT", name, "RIGHT", 10, 0)
@@ -459,41 +475,13 @@ function Refresh()
   end
 
   editor:SetHeight(-y)
-  UI.SetListHeight(page.scroll, page.panel, EDITOR_TOP - y + PAGE_BOTTOM_MARGIN)
-  page:Relayout() -- (the section boxes follow the lines)
+  page:Relayout() -- (the page's height and the section boxes follow the lines)
   Changed()
 end
 
 -- ============================================================================
 -- The page
 -- ============================================================================
-
--- The Heading section, below the Show section's two rows: the block's heading text and its color. Returns its
--- header, which the line editor sits under.
-local function AddHeadingSection(anchor, showHeight)
-  local panel = page.panel
-  local headingLabel = page:Header(anchor, "Heading", -(showHeight + SHOW_SECTION_MARGIN))
-  local headingBox = UI.TextBox(panel, 200, nil, M)
-  UI.SetDevName(headingBox, "Tooltip heading")
-  headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
-  headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
-    if not typedByPlayer then return end
-    draft.heading = strtrim(box:GetText() or "")
-    Changed()
-  end))
-  headingBox:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
-  headingBox:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
-  M.headingBox = headingBox
-  local headingSwatch = Options.ColorSwatch(panel, M,
-    function() return draft.headingColor or M.DefaultHeadingColor(), draft.headingColor == nil end,
-    function(color)
-      draft.headingColor = color
-      Changed()
-    end)
-  headingSwatch:SetPoint("LEFT", headingBox, "RIGHT", 10, 0)
-  M.headingSwatch = headingSwatch
-  return headingLabel
-end
 
 -- Puts the lines and the heading back to the defaults (the Reset button's popup asks first: it saves right away)
 function M.ResetEditor()
@@ -505,8 +493,8 @@ function M.ResetEditor()
   Changed()
 end
 
--- The line editor, under the Heading section: "Your lines" with its Reset button, then "Add sources" with its
--- search box. Refresh makes the rows of both lists as they're needed.
+-- The line editor, under the Heading section: "Your lines", then "Add sources" with its search box. Refresh
+-- makes the rows of both lists as they're needed.
 local function CreateEditor(headingLabel)
   editor = CreateFrame("Frame", nil, page.panel)
   editor:SetSize(EDITOR_WIDTH, EDITOR_START_HEIGHT)
@@ -517,10 +505,6 @@ local function CreateEditor(headingLabel)
   linesHeader:SetPoint("TOPLEFT", 0, 0)
   linesHeader:SetText("Your lines")
   page:AddSection(linesHeader)
-  local resetButton = Options.SmallButton(editor, "Reset to defaults", 150)
-  resetButton:SetPoint("LEFT", linesHeader, "RIGHT", 16, 0)
-  resetButton:SetScript("OnClick", function() UI.ShowConfirm("ROBOTOOLS_RTTOOLTIP_RESET") end)
-  M.resetButton = resetButton
   editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
@@ -551,14 +535,18 @@ end
 function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
-  local anchor = page:Text(page.title, "Pick which TSM sources show on item tooltips, rename them, and drag " ..
-    "them into order.", nil, -8)
-  page:TipOver(anchor, nil,"Account-wide.\nTip: turn off the custom source lines in TSM's own " ..
-    "tooltip settings (/tsm > Settings > Tooltip Settings > Custom Sources) so they don't show twice.")
-  -- Show and Stack total (ShowKeys.lua; each saves right away, like everything on the page)
-  anchor = page:Header(anchor, "Show")
-  local refreshShowKeys, showHeight = M.CreateShowSection(page, anchor, function() return draft end, Changed)
-  CreateEditor(AddHeadingSection(anchor, showHeight))
+  local anchor = page:Text(page.title, Options.ModuleLine(M), nil, -8)
+  M.descriptionText = anchor
+  -- Visibility Settings, then the Tooltip Settings group: its head and Heading (ShowKeys.lua), then the line
+  -- editor's two sections inside the same group. Each saves right away, like everything on the page.
+  local draftOf = function() return draft end
+  anchor = page:Header(anchor, "Visibility Settings")
+  local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
+  local headingLabel
+  headingLabel, refreshDefaultsBox = M.CreateSettingsHead(page, lastShowRow, draftOf, Changed,
+    function() UI.ShowConfirm("ROBOTOOLS_RTTOOLTIP_RESET") end)
+  CreateEditor(headingLabel)
+  page:EndGroup(editor)
   -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit
   -- compare it with them and save it
   editorRow = {
