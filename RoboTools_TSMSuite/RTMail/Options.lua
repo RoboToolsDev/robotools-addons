@@ -23,6 +23,10 @@ local YOURSELF = "That's the character you're on"
 local CHARACTER_TIP = "The character who gets the items picked before it. Any character but the one you're on: " ..
   "your main, an alt or another player. Pick one of yours from the arrow (the ones TSM has seen log in on this " ..
   "realm: log in on another character once to add it), or type a name. Each line is a tab at the mailbox."
+-- "Show junk items" (global.showJunk): its tip under the flipping Enable / Disable title
+local JUNK_TOGGLES = "junk items in RT Mail"
+local JUNK_TIP = "Grey items. Off: they never show at the mailbox, even when a line picks their group. On: they " ..
+  "follow your lines like any other item."
 local PICKS_TIP = "Tick the groups of items (or RT flags) this line mails. An item goes to one line only: the most " ..
   "specific pick wins (a subgroup beats a group, a group beats a flag). Items the game won't let you mail never " ..
   "show up."
@@ -61,12 +65,10 @@ local function PrintStatus()
     end
   end
   if not any then M:Print("  Nobody gets mail yet (/rts mail to pick who).") end
-  M:Print("  Vendor (kept in bags): " .. (M.VendorHold() and FlagText(M.VENDOR.key) or "off"))
-  M:Print("  Do Not Mail groups: " .. (M.DoNotMailText() ~= "" and M.DoNotMailText() or "none"))
-  M:Print("  Skip ungrouped items: " .. (M.db.profile.skipUngrouped and "on" or "off"))
+  M:Print("  Show junk items: " .. (M.db.global.showJunk and "on" or "off"))
 end
 
-S.AddCommand("status", M, "RT Mail: which items get mailed to whom, and the rules", PrintStatus)
+S.AddCommand("status", M, "RT Mail: which items get mailed to whom", PrintStatus)
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
@@ -183,16 +185,15 @@ local function RowAt(slot)
   return Core.MailTargets.Rows()[slot]
 end
 
--- The top of "Who gets the mail": the section's header, which profile the lines belong to and the ask-first
--- checkbox. One line per character follows (AddTargetRow): each is a tab on the mail window. Returns the checkbox's
--- row: the first line hangs under it.
+-- The top of "Who gets the mail": the section's header, which profile the lines belong to, the ask-first checkbox and
+-- "Show junk items". One line per character follows (AddTargetRow): each is a tab on the mail window. Returns the
+-- last checkbox's row: the first line hangs under it.
 local function AddWhoHeader(anchor)
   anchor = page:Header(anchor, "Who gets the mail")
   -- Which profile these lines belong to (picked on the Profiles page, shared by every module): in this section, as
   -- they're the settings that follow it
   local profileLine = page:Text(anchor, "", "header", -8)
   page:Loader(function()
-    M.DropMissingDoNotMail() -- (so a group that's gone isn't kept on the Do Not Mail list)
     profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
   end)
   page:TipOver(profileLine, nil,"These settings belong to this realm and faction's profile. Change it " ..
@@ -205,6 +206,12 @@ local function AddWhoHeader(anchor)
     "Asks before a Send to someone who isn't one of your characters.\n" ..
     "Yours = the ones TSM knows on this account and accounts linked with its Account Syncing. A new alt counts " ..
     "once you've logged it in.", "global.trustAllRecipients (on = not asking)")
+  -- Grey items: off by default, and then never shown at the mailbox, even in a picked group. A
+  -- change redraws the mailbox window (the page's onChange).
+  anchor = page:CheckRow(anchor, "Show junk items",
+    function() return M.db.global.showJunk == true end,
+    function(on) M.db.global.showJunk = on and true or false end, nil,
+    { toggles = JUNK_TOGGLES, text = JUNK_TIP }, "global.showJunk")
   M.NormalizeTargets()
   return anchor
 end
@@ -270,15 +277,13 @@ function M.CreateOptions()
   local description = page:Text(page.title, "Pick which groups of items get mailed to which character: each line " ..
     "is a tab at the mailbox. Each Send mails up to " .. MAX_ATTACH .. " bag items.", nil, -8)
   page:TipOver(description, nil,"-: hold an item back. +: send a held-back one (until a reload).\n" ..
-    "Do Not Send lists what the rules below hold back, plus items to vendor.\nSoulbound items never go.")
+    "Do Not Send lists every other item you can mail.\nSoulbound items never go.")
 
   local anchor = AddWhoHeader(description)
   -- (a new blank line shows up once the last one is filled in)
   page.targetRows = {}
   for slot = 1, MAX_TARGET_ROWS do anchor = AddTargetRow(slot, anchor) end
 
-  -- (The page has no box for the Do Not Mail groups, Skip ungrouped or the vendor hold: each keeps its saved value,
-  -- or its default. Do Not Sell groups already hold items back.)
   page:Register()
 end
 
