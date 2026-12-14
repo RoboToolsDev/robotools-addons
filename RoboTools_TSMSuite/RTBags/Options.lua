@@ -5,7 +5,8 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTBags, ns.Suite
 local Options, UI = Core.Options, Core.UI
 
-local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
+local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button, at its narrowest
+local TURN_OFF_PAD = 12 -- the room each side of its text when the text is wider than that
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
 local SECTIONS_WIDTH = 400 -- the Item Groups tree (its scrollbar room included: it never scrolls, the page does)
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
@@ -102,6 +103,9 @@ local function AddOtherAddonNote(page)
     status:SetText(note and (Options.Code("bad") .. note .. "|r") or "")
     local canTurnOff = M.CanTurnOff(other)
     turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(other) or "")
+    -- (as wide as its text needs, the add-on's name in it: "Baganator" ran past the edge, T45)
+    local textWidth = tonumber(turnOff.label:GetStringWidth()) or 0
+    turnOff:SetWidth(math.max(TURN_OFF_WIDTH, textWidth + 2 * TURN_OFF_PAD))
     turnOff:SetShown(canTurnOff)
     turnOff:SetHeight(canTurnOff and TURN_OFF_HEIGHT or 1) -- (folded away, the sections below move up)
   end)

@@ -28,7 +28,7 @@
 
 **RT Bags**
 - The page has one Look and Feel section (Sort, Also tidy your real WoW bags, Highlight newly looted items), and Sections is now Item Groups. Each checkbox says Show in bags or Hide in bags.
-- No Suggestion gets its own checkbox, under Suggest in Item Groups and in the Group Picker. It starts off on a new install.
+- No Suggestion gets its own checkbox, under Suggest in Item Groups and in the Group Picker. It starts off on a new install. It shows (RT) and its own Group Type like RoboTools' other groups.
 - RoboTools' own boxes in your bags show (RT) after their name.
 - Look and Feel has a checkbox for each mark RT Bags puts on your items: Highlight items you can't use, Dim items whose group is open and Mark Equipment items. All start on, so your bags look the same until you change them.
 
@@ -46,6 +46,7 @@
 - **Suite:** After updating, a group you'd set to Do Not Sell that still has operations in TSM shows up as one waiting change, with a chat line. Sync keeps it Do Not Sell, Cancel lets it sell.
 - **Suite:** A long pick list (like RT Mail's groups) keeps its place when you tick something, instead of jumping back to the top.
 - **RT Mail:** Items to Send no longer flashes after you click Send.
+- **RT Bags:** The button that turns off another bag addon fits its text now, Baganator included.
 
 ## 2026-12-11
 

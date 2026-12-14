@@ -15,7 +15,8 @@ local UI = Core.UI
 
 local VIEW_ROW_NOTE = "Not in TSM yet: Sync makes its group. Until then no items go in it."
 
--- The view rows an offer holds, in its order: { key, label, before, under, fixed, noGroup, tip, children }, or {}
+-- The view rows an offer holds, in its order: { key, label, before, under, fixed, noGroup, groupType, tip, children },
+-- or {}
 -- when there's none
 local function OfferedRows(offer)
   if not (offer and offer.rows) then return {} end
@@ -33,11 +34,13 @@ local function ViewPath(key)
   return "view:" .. key
 end
 
--- A view's node: { isView = true, viewKey, name, path (ViewPath), children (its parts' nodes), fixed, noGroup, tip,
--- offer, parentView (a part's: its view's key), underGroup (one under a real group: that group's path) }
+-- A view's node: { isView = true, viewKey, name, path (ViewPath), children (its parts' nodes), fixed, noGroup,
+-- groupType (its Group Type icon, Config.GROUP_TYPES' key, or nil), tip, offer, parentView (a part's: its view's key),
+-- underGroup (one under a real group: that group's path) }
 local function ViewNode(view, offer, parentKey)
   local node = { isView = true, viewKey = view.key, name = tostring(view.label or view.key), path = ViewPath(view.key),
-    children = {}, fixed = view.fixed, noGroup = view.noGroup == true, tip = view.tip, offer = offer,
+    children = {}, fixed = view.fixed, noGroup = view.noGroup == true,
+    groupType = type(view.groupType) == "string" and view.groupType or nil, tip = view.tip, offer = offer,
     parentView = parentKey, underGroup = type(view.under) == "string" and view.under or nil }
   for _, part in ipairs(type(view.children) == "table" and view.children or {}) do
     if type(part.key) == "string" then node.children[#node.children + 1] = ViewNode(part, offer, view.key) end
@@ -63,8 +66,8 @@ end
 
 -- Puts an offer's view rows into a tree's rows (TSM.GroupRows' shape: { node, depth, label }), each right above the
 -- top-level group it comes before, or at the end. A view's parts (Suggest's Vendor, Disenchant, AH and No
--- Suggestion: view.children, { key, label, tip, noGroup } each, the same switch as a view) sit under it one level
--- in, unless collapsed[its path] shuts it. A view with `under` goes under that group instead (AddUnderGroup).
+-- Suggestion: view.children, { key, label, tip, noGroup, groupType } each, the same switch as a view) sit under it
+-- one level in, unless collapsed[its path] shuts it. A view with `under` goes under that group instead (AddUnderGroup).
 -- offer: left out, the one offered through the core (UI.viewRows).
 ---@param rows table[]
 ---@param offer table|nil

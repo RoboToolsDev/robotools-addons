@@ -70,7 +70,8 @@ end
 -- Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
 -- group's path it sits right above (nil = below the last), under = a group's path it sits under instead (its last
 -- row while it's open), fixed = true when it's always shown, noGroup = true when it never gets a TSM group (no sync
--- mark, no Sync line), tip, children = its parts { { key, label, tip, noGroup } } (Suggest's Vendor, Disenchant,
+-- mark, no Sync line), groupType = its Group Type icon (Config.GROUP_TYPES' key; nil = none), tip, children = its
+-- parts { { key, label, tip, noGroup, groupType } } (Suggest's Vendor, Disenchant,
 -- AH and No Suggestion: rows under it, the same switch) } },
 -- isOn = fn(key), set = fn(key, on), titleFor = fn(key, isOn) -> its switch tip's title by state (nil: the
 -- view's name), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
