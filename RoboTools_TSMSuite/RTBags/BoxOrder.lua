@@ -26,6 +26,19 @@ function M.RowKeyOf(boxKey)
   return boxKey == SUGGEST_BOX and SUGGEST_ROW or boxKey
 end
 
+-- Whether a box in the bags is one of RoboTools' default groups, for the "(RT)" tag on its heading: a built-in box
+-- (its group built or not yet, like a view row in a group tree), or the box of a top-level group the core calls a
+-- default (Core.DNSGroup.IsDefault). A box of the player's own groups isn't, wherever it sits.
+---@param boxKey string
+---@return boolean
+function M.IsDefaultBox(boxKey)
+  if IS_BUILT_IN[boxKey] then return true end
+  for _, top in ipairs(M.TopBoxKeys()) do
+    if top.key == boxKey or M.BoxKey(top.path) == boxKey then return Core.DNSGroup.IsDefault(top.path) end
+  end
+  return false
+end
+
 -- The order the page last saved (a list of keys), or nil
 local function SavedOrder()
   local saved = M.db and M.db.global
