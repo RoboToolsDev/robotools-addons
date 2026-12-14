@@ -19,6 +19,8 @@ local TREE_FILE_ICON = 16 -- a file row's item icon
 local COL_SYNC, COL_ITEMS, COL_KIND, KIND_ICON, COL_GAP = 16, 34, 56, 14, 2
 local COLUMNS_WIDTH = COL_SYNC + COL_ITEMS + COL_KIND + 3 * COL_GAP
 UI.GROUP_TREE_EDGE = TREE_EDGE -- (UI/GroupTree.lua lines its note up with the rows)
+-- The eye's words by state: the row menu's entry, and a switch tip's title by state (a module's titleFor)
+UI.SHOW_IN_BAGS, UI.HIDE_IN_BAGS = "Show in bags", "Hide in bags"
 
 -- Puts a column's text (or the sync mark, or the type icon's frame) on a row or the heading line, right to left from
 -- its right edge
@@ -223,7 +225,7 @@ local function OpenRowMenu(tree, row)
       and Core.SafeCall(toggle.module, "checking a group's switch", toggle.hasEye, path) == false then
     isOn = nil -- (a group with no switch: no Hide / Show in bags either)
   end
-  local eyeEntry = isOn ~= nil and { label = isOn and "Hide in bags" or "Show in bags",
+  local eyeEntry = isOn ~= nil and { label = isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS,
     onPick = function() FlipGroupEye(tree, path) end } or nil
   local entries, eyePlaced = {}, false
   local own = opts.rowMenu and Core.SafeCall(opts.module, "building a group's menu", opts.rowMenu, path)
@@ -386,14 +388,20 @@ local function CreateRow(tree, index)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
-  -- (the name's hover: only a default RT group has one, "Default RT Item Group" and what opts.nameTip says of it.
-  -- On any row, a name cut to fit shows in full on a pause, but not while a row is dragged over it. On the row
-  -- itself, so the row's drag and clicks stay its own.)
+  -- (the name's hover: only a default RT group has one, "Default RT Item Group" and what opts.nameTip says of it,
+  -- under its full name when that is cut, since this tip keeps the reveal away. On any other row, a name cut to fit
+  -- shows in full on a pause. Neither while a row is dragged over it. On the row itself, so the row's drag and
+  -- clicks stay its own.)
   UI.AddTip(row, {
-    title = function(self) return self.isRTDefault and UI.RT_TAG_TIP or nil end,
-    text = function(self)
-      if not (self.isRTDefault and opts.nameTip) then return nil end
-      return Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node) -- (a view's too)
+    title = function(self)
+      if not self.isRTDefault then return nil end
+      return UI.IsCut(self.text) and self.text:GetText() or UI.RT_TAG_TIP
+    end,
+    lines = function(tooltip, self)
+      if not self.isRTDefault then return end
+      if UI.IsCut(self.text) then tooltip:AddLine(UI.RT_TAG_TIP, Theme.Color("text")) end
+      local line = opts.nameTip and Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node)
+      if type(line) == "string" and line ~= "" then Tooltip.AddWrapped(tooltip, line) end -- (a view's too)
     end,
     reveals = row.text, when = function() return not tree.dragged end,
     module = module, context = "showing a group's name" })

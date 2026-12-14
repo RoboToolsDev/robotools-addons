@@ -300,6 +300,17 @@ function UI.SetEdgeRole(frame, role)
   if box then ApplyBox(frame, box) end
 end
 
+-- Colors a button's or a text box's own words by a state ("positive" while they're good, "negative" while they
+-- aren't; nil = the text color again), held through every repaint (hover, enabling, a theme change). A disabled
+-- button stays dim. For a frame made by UI.Button (a dropdown too) or UI.TextBox.
+---@param frame Button|EditBox
+---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
+function UI.SetTextRole(frame, role)
+  if not frame then return end
+  frame.rtTextRole = role
+  if frame.rtRepaint then frame.rtRepaint() end
+end
+
 local SECTION_BOX_ALPHA = 0.35 -- how solid a section's box is over the window behind it
 
 -- A section's box: a light rounded box with the theme's outline, behind a header and what's under it (RoboTools
@@ -410,9 +421,10 @@ function UI.Button(parent, width, height, template)
   local function Paint(hovered)
     local enabled = button:IsEnabled()
     UI.Box(button, 1, hovered and enabled and "boxHigh" or "box", "border")
-    label:SetTextColor(Theme.Color(enabled and "text" or "textDim"))
+    label:SetTextColor(Theme.RGB(enabled and (button.rtTextRole or "text") or "textDim")) -- (UI.SetTextRole)
     button:SetAlpha(enabled and 1 or Theme.DISABLED_ALPHA)
   end
+  button.rtRepaint = function() Paint(false) end
   button:SetScript("OnEnter", function() Paint(true) end)
   button:SetScript("OnLeave", function() Paint(false) end)
   button:SetScript("OnEnable", function() Paint(false) end)
