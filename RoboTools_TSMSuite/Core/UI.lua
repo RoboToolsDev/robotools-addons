@@ -226,7 +226,12 @@ local function ApplyBox(frame, box)
   rounded.outer:SetRadius(box.radius)
   rounded.outer:SetShown(true)
   if box.edge then -- a 1px rounded outline: the edge color, with the fill drawn 1px inside it
-    rounded.outer:SetColor(Theme.Color(box.edge))
+    -- (UI.SetEdgeRole: a state's color wins; Theme.RGB also knows the fixed green and red)
+    if frame.rtEdgeRole then
+      rounded.outer:SetColor(Theme.RGB(frame.rtEdgeRole))
+    else
+      rounded.outer:SetColor(Theme.Color(box.edge))
+    end
     rounded.inner:SetRadius(box.radius - 1)
     rounded.inner:SetColor(r, g, b, 1) -- opaque, or the outline color would show through
     rounded.inner:SetShown(true)
@@ -279,6 +284,18 @@ end
 function UI.JoinCorners(frame, corners)
   if not frame then return end
   frame.rtJoined = corners and next(corners) and corners or nil
+  local box = Theme.boxes[frame]
+  if box then ApplyBox(frame, box) end
+end
+
+-- Colors an outlined box's edge by a state ("positive" while what's in it is good, "negative" while it isn't; nil =
+-- its own edge again). It holds through every redraw (a button's hover, a theme change) until set again; a box
+-- with no outline stays without one.
+---@param frame Frame
+---@param role RoboTools.ColorRole|string|nil a theme role, or "positive" / "negative" / "warning" (Theme.RGB)
+function UI.SetEdgeRole(frame, role)
+  if not frame then return end
+  frame.rtEdgeRole = role
   local box = Theme.boxes[frame]
   if box then ApplyBox(frame, box) end
 end
