@@ -54,8 +54,8 @@ local M = Core:NewModule("RTSetup", {
   migrations = {},
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
-  -- (the backups and the records that keep RoboTools and TSM in step stay through Reset RoboTools Settings,
-  -- Core/Reset.lua: none of them is a page setting)
+  -- (stay through Reset RoboTools Settings, Core/Reset.lua: the backups, what was applied, and the account's TSM
+  -- profile with who was moved to it, so a reset never turns that off or makes Apply read as never done)
   keepGlobal = { "saves", "applied", "accountProfile", "profilePick", "pickApplied" },
 })
 ns.RTSetup = M
