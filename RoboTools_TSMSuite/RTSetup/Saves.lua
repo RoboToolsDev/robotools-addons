@@ -105,6 +105,40 @@ function M.TSMChangedSince()
   if newest and newest.tsmVersion and newest.tsmVersion ~= M.TSMVersion() then return newest.tsmVersion end
 end
 
+-- When a save was made, on the player's own clock, to the minute: "2026-12-13 14:06". A save's date is a UTC stamp
+-- (M.Stamp); one that doesn't read as one is shown as it is.
+function M.BackupWhen(save)
+  local stamp = tostring(save.date)
+  local year, month, day, hour, minute, second = stamp:match("^(%d+)%-(%d+)%-(%d+) (%d+):(%d+):(%d+) UTC$")
+  if not (year and date and time) then return stamp end
+  local fields = { year = tonumber(year), month = tonumber(month), day = tonumber(day), hour = tonumber(hour),
+    min = tonumber(minute), sec = tonumber(second) }
+  local asIfLocal = time(fields) -- (the UTC clock read as a local one)
+  -- (this zone's distance from UTC at that moment, summer time included)
+  local utcFields = date("!*t", asIfLocal)
+  utcFields.isdst = date("*t", asIfLocal).isdst
+  return date("%Y-%m-%d %H:%M", asIfLocal + (asIfLocal - time(utcFields)))
+end
+
+-- A save's name as the backups list shows it: "Backup 01 - <when>" by its spot in the list (newest first, so the
+-- newest is 01), or the name the player gave it (Rename) or its kind's name ("Before group moves") with its time
+function M.BackupName(save, index)
+  local when = M.BackupWhen(save)
+  if save.label ~= nil and save.label ~= save.date then return ("%s - %s"):format(tostring(save.label), when) end
+  return ("Backup %02d - %s"):format(index or M.SaveIndex(save) or 0, when)
+end
+
+-- Which save holds what TSM has now (the one in use, "(Active)"): the newest whose parts and settings match a capture
+-- of TSM as it is, or nil (TSM changed since every backup). Reads TSM once; call it on a redraw, not per row.
+function M.ActiveSaveIndex()
+  local saves = M.db.global.saves
+  if #saves == 0 or not TSMDB() then return nil end
+  local now = M.Capture().fields
+  for index, save in ipairs(saves) do
+    if type(save.fields) == "table" and M.Same(save.fields, now) then return index end
+  end
+end
+
 -- ============================================================================
 -- Writing into TSM
 -- ============================================================================
