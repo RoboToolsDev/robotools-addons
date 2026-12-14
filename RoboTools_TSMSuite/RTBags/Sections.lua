@@ -483,6 +483,7 @@ local SECTION_TIPS = {
   vendor = "Items your vendor flag says to sell to a vendor.",
   de = "Items your disenchant flag says to disenchant.",
   ah = "Items your auction flag says to post on the auction house.",
+  other = "Items in a group of yours that no flag has a Suggest for. They show in the Suggest box.",
   gear = "Items in your equipment sets, and any you mark as Equipment.",
   quest = "Quest items.",
   keys = "Keys.",
@@ -496,7 +497,7 @@ local SECTION_TIPS = {
 ---@return string
 function M.SectionTip(key)
   if key == "junk" or key == "all" then return SECTION_TIPS[key] end
-  local tip = (SECTION_TIPS[key] or "") .. "\nOff: this section isn't drawn and its items don't show in the bags."
+  local tip = (SECTION_TIPS[key] or "") .. "\nOff: it isn't drawn; its items still show in Full Inventory."
   if key == "suggest" or CHILD_OF[key] then -- (Suggest and its parts: views, with no items in their TSM group)
     tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."
   end

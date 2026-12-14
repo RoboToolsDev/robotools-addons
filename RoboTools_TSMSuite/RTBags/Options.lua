@@ -3,12 +3,21 @@
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTBags, ns.Suite
-local Options = Core.Options
+local Options, UI = Core.Options, Core.UI
 
 local TURN_OFF_WIDTH, TURN_OFF_HEIGHT = 320, 22 -- the "Turn off <other bag addon>" button
 local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
-local SECTIONS_WIDTH = 400 -- the Sections tree (its scrollbar room included: it never scrolls, the page does)
+local SECTIONS_WIDTH = 400 -- the Item Groups tree (its scrollbar room included: it never scrolls, the page does)
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
+local SORT_WIDTH = 260 -- the sort dropdown
+local NO_SUGGESTION_KEY = "other" -- No Suggestion's section: its switch is a checkbox under the Item Groups tree
+
+-- Every switch for a box in the bags titles its tip by what a click does: "Hide in bags" while it's on, "Show in
+-- bags" while it's off. Set on the two offers here (the logic files never name a window's words), so the Group
+-- Picker's eyes, the page's Item Groups and the No Suggestion box all read the same.
+local function SwitchTitle(_, isOn) return isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS end
+M.GROUP_TOGGLE.titleFor = SwitchTitle
+M.VIEW_ROWS.titleFor = SwitchTitle
 
 local COULD_NOT_TURN_OFF = "Couldn't turn it off here."
 
@@ -75,8 +84,7 @@ S.AddSetupRow(M, { key = "otherbags", order = 1,
 -- nothing happens, and one button that turns it off for every character (asks, then reloads). Folded to nothing
 -- when there's none, so the first section starts right under it.
 local function AddOtherAddonNote(page)
-  local description = page:Text(page.title, "Your bags and bank in sections by what to do with each item, with " ..
-    "every slot in its place below.", nil, -8)
+  local description = page:Text(page.title, Options.ModuleLine(M), nil, -8)
   local status = page:Text(description, "", "header", -8)
   page.status = status
   local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
@@ -100,11 +108,11 @@ local function AddOtherAddonNote(page)
   return turnOff
 end
 
--- Sort (saves right away): when the bags sort themselves, and whether a sort also tidies the real bags
-local function AddSortSection(page, anchor)
-  anchor = page:Header(anchor, "Sort", -10)
-  page:TipOver(anchor, "Sort", "When your bags sort themselves. The Sort button always works. Nothing ever sorts " ..
-    "while the bags are open, so nothing moves under your cursor.")
+-- Look and Feel (saves right away), the same name as the Suite page's look section. Sort is its first part, with no
+-- title of its own: the dropdown for when the bags sort themselves, then whether a sort also tidies the real bags.
+-- Then the new-loot glow.
+local function AddLookSection(page, anchor)
+  anchor = page:Header(anchor, Options.LOOK_AND_FEEL, -10)
   -- The dropdown shows each mode's label on screen and hands back its key ("open" / "button")
   local sortModes = {}
   for index, mode in ipairs(M.SORT_MODES) do sortModes[index] = { text = M.SORT_LABELS[mode], value = mode } end
@@ -115,53 +123,70 @@ local function AddSortSection(page, anchor)
       refreshSortDropdown()
     end)
   end
-  sortDropdown, refreshSortDropdown = Options.Dropdown(page.panel, 260, "",
+  sortDropdown, refreshSortDropdown = Options.Dropdown(page.panel, SORT_WIDTH, "",
     function() return sortModes end,
     function(mode) return M.SortMode() == mode end,
     PickSort)
   sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
+  Options.AddTip(sortDropdown, nil, "Select when your bags will be sorted.", M)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
   page:Loader(refreshSortDropdown)
   local afterSort = page:Marker(anchor, 0, -36) -- (under the dropdown)
 
   -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
-  anchor = page:CheckRow(afterSort, "Sorting also tidies your real bags",
+  anchor = page:CheckRow(afterSort, "Also tidy your real WoW bags",
     function() return M.TidyOn() end,
     function(on) -- on = nothing saved
       if on then M.db.global.tidy = nil else M.db.global.tidy = false end
     end,
     nil,
-    "On: every sort also tidies your real bags. Stacks combine, the reagent and special bags fill first, then " ..
-    "one bag at a time. At the banker, your bank too.\n" ..
-    "Off: a sort only orders what the window shows.", "global.tidy (nothing saved = on)")
+    "Moves the actual items in your WoW bags and bank: stacks combine, special bags fill first.",
+    "global.tidy (nothing saved = on)")
   page.tidyCheck = anchor.check
-  return anchor
-end
 
--- Look (saves right away)
-local function AddLookSection(page, anchor)
-  anchor = page:Header(anchor, "Look")
   anchor = page:CheckRow(anchor, "Highlight newly looted items",
     function() return M.db.global.newItemGlow ~= false end,
     function(on) -- on = nothing saved
       if on then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
     end,
     function() M.RefreshAll(false) end,
-    "New loot glows until you hover it or close your bags.", "global.newItemGlow (nothing saved = on)")
+    { toggles = "the new loot highlight", text = "New loot glows until you hover it or close your bags." },
+    "global.newItemGlow (nothing saved = on)")
   page.glowCheck = anchor.check
   return anchor
 end
 
--- Sections: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker's: the TSM
+-- No Suggestion's switch: a checkbox under the Item Groups tree, the same setting as a row's switch would be
+-- (global.hidden.other) with the same tip, titled by what a click does. It's no row of the tree: No Suggestion is a
+-- part of the Suggest box with no TSM group, and once Suggest's group is built the tree has no place under it.
+local function AddNoSuggestionRow(page, anchor)
+  local row = page:CheckRow(anchor, Core.Config.NO_SUGGESTION,
+    function() return M.IsRowShown(NO_SUGGESTION_KEY) end,
+    function(on) M.SetRowShown(NO_SUGGESTION_KEY, on) end,
+    function() M.SectionsChanged() end,
+    nil, "global.hidden.other (true = hidden; nothing saved = shown)")
+  local function Title() return SwitchTitle(nil, M.IsRowShown(NO_SUGGESTION_KEY)) end
+  local function Text() return M.SectionTip(NO_SUGGESTION_KEY) end
+  -- (on the box, like every switch's tip; the label's hover shows the same one, on the box)
+  Options.AddTip(row.check, Title, Text, M)
+  local labelArea = CreateFrame("Frame", nil, page.panel)
+  labelArea:SetAllPoints(row.label)
+  row.label.rtTipHover = labelArea
+  Options.AddTip(labelArea, Title, Text, M, row.check)
+  page.noSuggestionCheck = row.check
+  return row
+end
+
+-- Item Groups: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker's: the TSM
 -- groups (Equipment, Quest and Keys included) with their subgroups under them, and the boxes that are no group
 -- (Suggest with Vendor, Disenchant and AH under it, Other, Junk, Full Inventory, and a default box whose group was
 -- deleted or not made yet: gray, its checkbox still works). A row's checkbox is its eye in the Group Picker (one
 -- setting); a row dropped on the edge of one beside it goes there, and a group moves in TSM too.
 local function AddSectionsTree(page, anchor)
-  anchor = page:Header(anchor, "Sections")
-  page:TipOver(anchor, "Sections", "Everything your bags show, in their order. Tick a row to show it in your bags. " ..
-    "Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM too (a " ..
-    "number in front of its name there) and waits for Sync, like any group move. A gray row has no " ..
+  anchor = page:Header(anchor, "Item Groups")
+  page:TipOver(anchor, "Item Groups", "Everything your bags show, in their order. Tick a row to show it in your " ..
+    "bags. Drag a row onto the top or bottom edge of one beside it to move it there. A TSM group moves in TSM " ..
+    "too (a number in front of its name there) and waits for Sync, like any group move. A gray row has no " ..
     "TSM group yet: Sync makes it.")
   local reading = false -- (the page itself is reading the groups: it needs no second reload for them)
   local opened = false -- (the first load opens the tree with its groups shut; the next ones keep what's open)
@@ -192,14 +217,15 @@ local function AddSectionsTree(page, anchor)
     if reading or not (page.panel and page.panel:IsVisible()) then return end
     page:Reload()
   end
+  return tree
 end
 
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
   local anchor = AddOtherAddonNote(page)
-  anchor = AddSortSection(page, anchor)
   anchor = AddLookSection(page, anchor)
-  AddSectionsTree(page, anchor)
+  anchor = AddSectionsTree(page, anchor)
+  AddNoSuggestionRow(page, anchor)
   page:Register()
 end
