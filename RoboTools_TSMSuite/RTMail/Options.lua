@@ -127,8 +127,9 @@ local function LineShown(rows, slot)
 end
 
 -- What line `slot` mails: the RT flags and your groups, any number ticked. A group another line already picks isn't
--- offered (a group sits on one line only); a group this line picks that TSM no longer has (renamed
--- or deleted) still shows, ticked, so it can be taken off. entry.state = the line's M.LineState, for the hover.
+-- offered (a group sits on one line only); a group this line picks still shows, ticked, so it can be taken off,
+-- even one TSM no longer has (renamed or deleted) or one another line picks too (saved by an older version).
+-- entry.state = the line's M.LineState, for the hover.
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
   local gets = Core.UI.Dropdown(parent, { width = GETS_WIDTH, module = M, multi = true, dimPlaceholder = true,
@@ -140,11 +141,13 @@ local function CreatePicksList(parent, spec, slot, entry)
       end
       items[#items + 1] = { heading = "Groups" }
       for _, choice in ipairs(M.GroupChoices()) do
-        offered[choice.path] = true
         if not M.GroupOnOtherLine(spec.getLines(), slot, choice.path) then
+          offered[choice.path] = true
           items[#items + 1] = { key = GroupPickKey(choice.path), label = choice.label }
         end
       end
+      -- (what the line picks always shows, so it can be taken off: a group TSM no longer has, or one an older
+      -- version let two lines pick)
       for _, pick in ipairs(Line() and Line().picks or {}) do
         if pick.group and not offered[pick.group] then
           items[#items + 1] = { key = PickKey(pick), label = Core.MailTargets.PickLabel(pick) }
