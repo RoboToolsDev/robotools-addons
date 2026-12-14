@@ -248,7 +248,10 @@ local migrations = {
   -- 11: the lines' picks alone decide what mails. Do Not Mail groups, Skip ungrouped and the vendor hold
   -- retire: their saved values go from every profile. A profile whose values held anything back (a Do Not Mail list
   -- with any name but the old default, Skip ungrouped on, or the vendor hold off) gets the login line, once.
+  -- global.clearedTargets (the old setup rerun's copy of the mail names) has had no writer or reader since the
+  -- setup steps went, and goes too.
   [11] = function(saved)
+    if type(saved.global) == "table" then saved.global.clearedTargets = nil end
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" then
         for _, name in ipairs(type(profile.dnmGroups) == "table" and profile.dnmGroups or {}) do
