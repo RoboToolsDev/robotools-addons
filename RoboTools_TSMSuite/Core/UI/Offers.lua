@@ -8,7 +8,8 @@ local UI = Core.UI
 
 -- A switch for each group that one module offers every group tree that asks for it (RT Bags: show the
 -- group as a section in your bags), so another module's tree can show it without the two calling each other.
--- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, tip = what it
+-- UI.SetGroupToggle({ isOn = fn(path) -> bool, set = fn(path, on), title = its tooltip's title, titleFor =
+-- fn(path, isOn) -> the title for that group and state, or nil for title, tip = what it
 -- does, tipFor = fn(path) -> that group's own tip or nil (a group with a job: what its box holds), module = M,
 -- hasEye = fn(path) -> bool: false for a group with no switch }). One at a time; nil = none. The module's own tree
 -- (its settings page) can take the same table as opts.groupToggle.

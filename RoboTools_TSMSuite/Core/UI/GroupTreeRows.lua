@@ -32,45 +32,7 @@ local function PlaceColumns(frame, count, sync, kind)
   count:SetJustifyH("RIGHT")
 end
 
--- A group type's icon (Config.GROUP_TYPES' key) on a texture, gray like RT Bags' marks; hidden for none. RT Bags puts
--- it on a box's heading too.
----@param texture Texture
----@param groupType string|nil
----@return boolean shown
-function UI.SetGroupTypeIcon(texture, groupType)
-  local info = groupType and Core.Config.GROUP_TYPES[groupType]
-  texture:SetShown(info ~= nil)
-  if not info then return false end
-  local atlas = info.atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(info.atlas)
-  if atlas and texture.SetAtlas then
-    texture:SetAtlas(info.atlas)
-  else
-    texture:SetTexture(info.icon)
-    texture:SetTexCoord(0, 1, 0, 1)
-  end
-  texture:SetDesaturated(true)
-  texture:SetAlpha(Core.Config.GROUP_TYPE_ALPHA)
-  return true
-end
-
--- A group type icon's hover: its type's name on top, and "Do Not Sell" under it when the group is (its own setting,
--- one from above, or having no operation), nothing else. The X is Do Not Sell already, so it says it once.
----@param frame Frame the icon's frame
----@param module RoboTools.Module|nil
-function UI.AddGroupTypeTip(frame, module)
-  UI.AddTip(frame, {
-    title = function(self)
-      local info = self.groupType and Core.Config.GROUP_TYPES[self.groupType]
-      return info and info.name
-    end,
-    text = function(self)
-      if self.isDNS and self.groupType ~= "dns" and Core.Config.GROUP_TYPES[self.groupType] then
-        return Core.Config.DNS_TIP
-      end
-    end,
-    module = module, context = "showing a group type's name",
-  })
-end
+-- (the group type icon and the "(RT)" tag are UI/GroupMarks.lua's: RT Bags' box headings show them too)
 
 -- ============================================================================
 -- The switch on each row: opts.groupToggle's. A table is the module's own (UI.SetGroupToggle's shape), true is the
@@ -118,15 +80,19 @@ local function FlipGroupEye(tree, path)
   tree:Refresh()
 end
 
--- The switch's tip: its title, and what it does for this group (the module's tipFor, else its tip); a view row's
--- says what a view is. Gives the title, the lines under it, and the module that offers the switch.
+-- The switch's tip: its title (the module's titleFor by the switch's state, else its title), and what it does for
+-- this group (its tipFor, else its tip); a view row's says what a view is. Gives the title, the lines under it, and
+-- the module that offers the switch.
 local function ToggleTip(tree, node)
   if node.isView then return UI.ViewTip(node) end
   local toggle = GroupToggle(tree)
   if not toggle then return nil, {}, nil end
   local tip = toggle.tipFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.tipFor, node.path)
   if type(tip) ~= "string" or tip == "" then tip = toggle.tip end
-  return toggle.title, { tip }, toggle.module
+  local title = toggle.titleFor and Core.SafeCall(toggle.module, "explaining a group's switch", toggle.titleFor,
+    node.path, GroupEyeOn(tree, node.path))
+  if type(title) ~= "string" or title == "" then title = toggle.title end
+  return title, { tip }, toggle.module
 end
 
 local function AddToggleTip(tree, toggleButton)
@@ -415,14 +381,22 @@ local function CreateRow(tree, index)
   row.tag = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   row.tag:SetPoint("RIGHT", row.check, "LEFT", -2, 0)
   row.tag:SetText(TREE_TSM_TAG)
+  row.rtTag = UI.RTTag(row, module) -- (on a default RT group: PaintRow places and shows it)
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
-  -- (a name cut to fit shows in full on a pause, but not while a row is dragged over it; on the row itself, so the
-  -- row's drag and clicks stay its own)
-  UI.AddTip(row, { kind = "reveal", reveals = row.text, when = function() return not tree.dragged end,
-    module = module, context = "showing a group's full name" })
+  -- (the name's hover: only a default RT group has one, "Default RT Item Group" and what opts.nameTip says of it.
+  -- On any row, a name cut to fit shows in full on a pause, but not while a row is dragged over it. On the row
+  -- itself, so the row's drag and clicks stay its own.)
+  UI.AddTip(row, {
+    title = function(self) return self.isRTDefault and UI.RT_TAG_TIP or nil end,
+    text = function(self)
+      if not (self.isRTDefault and opts.nameTip) then return nil end
+      return Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node) -- (a view's too)
+    end,
+    reveals = row.text, when = function() return not tree.dragged end,
+    module = module, context = "showing a group's name" })
   if opts.groupToggle then AddToggle(tree, row) end
   tree.rowPool[index] = row
   return row
@@ -476,9 +450,16 @@ local function PaintRow(tree, row, shown, searching)
   local tagged = tree.mixed and node.isTSM and not isTopLevelRow and not node.isView
   row.tag:SetShown(tagged and true or false)
   row.tag:SetText(TREE_TSM_TAG)
+  -- (a default RT group, or a view row, which is one TSM hasn't got yet: "(RT)" left of the TSM tag or the check)
+  local rightOf = tagged and row.tag or row.check
+  row.isRTDefault = node.isView == true
+    or (not (isTopLevelRow or isFile) and Core.DNSGroup.IsDefault(node.path))
+  row.rtTag:ClearAllPoints()
+  row.rtTag:SetPoint("RIGHT", rightOf, "LEFT", -2, 0)
+  row.rtTag:SetShown(row.isRTDefault)
   row.text:ClearAllPoints()
   row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
-  row.text:SetPoint("RIGHT", tagged and row.tag or row.check, "LEFT", -4, 0)
+  row.text:SetPoint("RIGHT", row.isRTDefault and row.rtTag or rightOf, "LEFT", -4, 0)
   row.text:SetText(shown.label)
   -- The current group and the groups above it in gold (TSM's accent), the rest in its text color; a file in
   -- gold while it's the one picked
