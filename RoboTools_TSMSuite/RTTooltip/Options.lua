@@ -238,13 +238,24 @@ end
 -- ============================================================================
 
 -- A row drags by the row itself, like the group lists: no handle. Its boxes, buttons and swatch keep their
--- clicks; a press anywhere else on the row (its source name too: that text's hover passes clicks on) starts the
--- drag. start() begins it.
+-- clicks; a press anywhere else on the row starts the drag (its empty space takes the mouse like a window's, so
+-- the side buttons still reach their key bindings). start() begins it.
 local function DragByRow(row, start)
-  row:EnableMouse(true)
+  UI.AddWindowMouse(row, M)
+  row.dragStart, row.dragStop = Core.Guard(M, "dragging a tooltip line", start),
+    Core.Guard(M, "dropping a tooltip line", StopDrag)
   row:RegisterForDrag("LeftButton")
-  row:SetScript("OnDragStart", Core.Guard(M, "dragging a tooltip line", start))
-  row:SetScript("OnDragStop", Core.Guard(M, "dropping a tooltip line", StopDrag))
+  row:SetScript("OnDragStart", row.dragStart)
+  row:SetScript("OnDragStop", row.dragStop)
+end
+
+-- A text on the row with a hover of its own (a source's name, a description): its hover frame starts the drag too
+local function DragFromText(row, fontString)
+  local hover = fontString.rtTipHover
+  if not hover then return end
+  hover:RegisterForDrag("LeftButton")
+  hover:SetScript("OnDragStart", row.dragStart)
+  hover:SetScript("OnDragStop", row.dragStop)
 end
 
 -- The source shown on a row, for its hover: its key, TSM's description and whether it's one of your custom
@@ -254,7 +265,7 @@ local function SourceInfo(key)
   for _, source in ipairs(sources) do
     if source.key == key then return key, source.label, source.custom end
   end
-  return key
+  return key, nil, false, not SourceExists(key) -- (a source TSM doesn't have says only "not in TSM")
 end
 
 -- One of your lines: [-] [label box] source [format] [color]. row.line = the line it shows.
@@ -276,7 +287,6 @@ local function LineRow(index)
   DragByRow(row, function()
     StartDrag({ line = row.line }, row.line.label ~= "" and row.line.label or row.line.source)
   end)
-
   local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Hide from tooltip" end, M)
   action.glyph:SetText("-")
   action:SetPoint("LEFT", 0, 0)
@@ -304,6 +314,7 @@ local function LineRow(index)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
   M.AddOriginTip(sourceText, function() return SourceInfo(row.line and row.line.source) end)
+  DragFromText(row, sourceText)
   row.sourceText = sourceText
 
   -- The format dropdown shows each format's name on screen ("Gold + trend") and hands back its key ("trend")
@@ -386,6 +397,7 @@ local function SourceRow(index)
     local source = row.source
     if source then return source.key, source.label, source.custom end
   end)
+  DragFromText(row, name)
   row.name = name
   local description = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   description:SetPoint("LEFT", name, "RIGHT", 10, 0)
@@ -393,6 +405,7 @@ local function SourceRow(index)
   description:SetJustifyH("LEFT")
   description:SetWordWrap(false)
   UI.AddTip(description, { kind = "reveal", module = M, context = "showing a source's full description" })
+  DragFromText(row, description)
   row.description = description
   sourceRows[index] = row
   return row
