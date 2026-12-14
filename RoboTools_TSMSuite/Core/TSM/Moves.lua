@@ -337,8 +337,10 @@ local function OpenBatch()
     return store
   end
   if not backupMaker then return nil, "RoboTools can't back up your TSM setup right now. Nothing was changed." end
-  if not Core.SafeCall("TSM groups", "backing up your TSM setup before the group moves", backupMaker) then
-    return nil, "Couldn't back up your TSM setup first. Nothing was changed."
+  local made, whyNot = Core.SafeCall("TSM groups", "backing up your TSM setup before the group moves", backupMaker)
+  if not made then
+    return nil, ("Couldn't back up your TSM setup first%s. Nothing was changed."):format(
+      whyNot and (" (" .. tostring(whyNot) .. ")") or "")
   end
   store.profile = profile
   return store

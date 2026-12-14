@@ -62,8 +62,8 @@ end
 -- the second; Rename changes it).
 -- auto = made before an Apply / Restore (those go first when there are too many).
 -- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/TSM/Moves.lua) or M.RESET_KIND (the
--- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and the older one of its kind goes
--- (one is kept).
+-- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and one of each kind is kept: the
+-- older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
 function M.Save(auto, kind)
   local save = M.Capture()
   save.label = M.KIND_LABELS[kind] or save.date
@@ -73,7 +73,13 @@ function M.Save(auto, kind)
   save.roboTools = Core.CaptureSettings()
   local saves = M.db.global.saves
   for index = #saves, 1, -1 do
-    if kind and saves[index].kind == kind then table.remove(saves, index) end
+    local older = saves[index]
+    if kind and older.kind == kind then
+      -- (an older "Before reset" may hold the player's real settings, and the new one only what was set since the
+      -- last reset: it stays, as a backup that counts toward MAX_SAVES, named as it was; not automatic, which
+      -- login's AdoptAccountProfile reads as an Apply's)
+      if kind == M.RESET_KIND then older.kind = nil else table.remove(saves, index) end
+    end
   end
   table.insert(saves, 1, save)
   Trim(saves)
@@ -286,7 +292,7 @@ function M.Restore(index)
   Write(snapshot, false, report)
   if type(save.roboTools) == "table" then
     local _, skipped = Core.PutBackSettings(save.roboTools)
-    for _, title in ipairs(skipped) do Skip(report, title .. " settings", "saved by a newer version") end
+    for _, title in ipairs(skipped) do Skip(report, title .. " settings", "from a newer version, or unreadable") end
   end
   M.db.global.report = report -- (last: kept through the put back too)
   return true
