@@ -32,8 +32,8 @@ local TSM = Core.TSM
 --   global.hidden = { [built-in section key, or "all" for Full Inventory] = true }: the built-in boxes that are
 --     turned off (missing = none). A section turned off still claims its items, so they land in no other section:
 --     they show in Full Inventory only (Junk's not even there). Each has a checkbox on the RT Bags page, and where a
---     TSM group has that job the group's eye is the same setting. The one exception is "other" (No Suggestion):
---     nothing in the game switches it; a new install has it off (migration 5).
+--     TSM group has that job the group's eye is the same setting. "other" (No Suggestion) has its own checkbox under
+--     the page's Item Groups (it has no group of its own); a new install has it off (migration 5).
 --   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
 --     BoxOrder.lua)
 --   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
@@ -42,7 +42,7 @@ local TSM = Core.TSM
 --     schema 3, kept as it was. Nothing reads it.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
---   global.tidy = false when "Sorting also tidies your real bags" is off (missing = on; Tidy.lua)
+--   global.tidy = false when "Also tidy your real WoW bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.collapsed = { [unit key] = true / false }: boxes folded (true) or opened (false) by clicking their
 --     header (bags); global.bankCollapsed the same for the bank. Nothing saved for a box: global.foldNew decides.
@@ -71,7 +71,7 @@ local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTS
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   order = 1, -- (every module list: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link)
-  description = "Your bags with TSM-sorted sections on top and every slot in place below.",
+  description = "RT Bags allows you to see your bags and bank in sections by what to do with each item.",
   schema = 8,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
