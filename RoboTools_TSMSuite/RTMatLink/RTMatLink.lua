@@ -21,6 +21,7 @@ local TSM, Item = Core.TSM, Core.Item
 
 local M = Core:NewModule("RTMatLink", {
   title = "RT Mat Link",
+  order = 5, -- (every module list: last of the five)
   description = "Shift-click a craft line: its mats go in your chat box as item links.",
   schema = 3,
   migrations = {

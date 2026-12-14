@@ -78,13 +78,14 @@ end
 -- The page the window must show whatever it was opened on, or nil (Options.SetSoloPage)
 local soloPage
 
--- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules a-z),
--- in a list down the window's left
+-- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules in
+-- the Suite's order: Core.CompareModules), in a list down the window's left; each one's tip says what it opens
 local function BuildTabs()
   if win.tabBar then win.tabBar:Hide() end
   local tabs = {}
   for index, page in ipairs(Options.windowPages) do
-    tabs[index] = { key = index, label = page.opts.shortTitle or page.outer.name, heading = page.listHeading }
+    local label = page.opts.shortTitle or page.outer.name
+    tabs[index] = { key = index, label = label, heading = page.listHeading, tip = ("Open %s settings"):format(label) }
   end
   win.tabBar = UI.TabBar(win, tabs, function(index)
     local page = Options.windowPages[index]
