@@ -1,5 +1,6 @@
 -- RT Mail, logic: the mail lines as a draft (the setup panel's row). The panel edits a copy of the rows; the copy is
 -- compared with the saved rows and saved in one go at Set up. The saved rows are never edited through a draft.
+-- Also how a line reads (M.LineState: good, bad or neither, side by side) for the page and the panel alike.
 -- Part of RTMail.lua (loads right after it).
 
 local _, ns = ...
@@ -62,11 +63,82 @@ function M.SetTargets(rows)
   M.NormalizeTargets()
 end
 
+-- A copy of some rows with one line taken out (the line's minus); the others keep their keys and order. The line goes
+-- by its place in the rows as given, before any line left blank above it drops out (so it's never its neighbor).
+---@param rows table[]
+---@param slot integer
+---@return table[]
+function M.WithoutLine(rows, slot)
+  local kept = {}
+  for index, row in ipairs(rows) do
+    if index ~= slot then kept[#kept + 1] = row end
+  end
+  return M.CopyTargets(kept)
+end
+
 -- Whether saving a draft's rows would change anything
 ---@param rows table[]
 ---@return boolean
 function M.TargetsChange(rows)
   return not M.SameTargets(M.DropNewSelfPicks(rows), Core.MailTargets.Rows())
+end
+
+-- ============================================================================
+-- How a line reads on the page and on the setup panel: each side good, bad or neither
+-- ============================================================================
+
+-- Whether another line than this one already picks this group (a group sits on one line only; an
+-- RT flag can sit on any number)
+---@param lines table[] the lines (saved or a draft)
+---@param slot integer the line asking
+---@param path string a group's path
+---@return boolean
+function M.GroupOnOtherLine(lines, slot, path)
+  for index, line in ipairs(lines or {}) do
+    if index ~= slot then
+      for _, pick in ipairs(line.picks or {}) do
+        if pick.group == path then return true end
+      end
+    end
+  end
+  return false
+end
+
+-- What a line says, side by side. { picks = state, character = state, badGroups = { "Name", ... }, characterWhy }
+-- with state "good" (the whole line will mail: every group it picks exists and TSM has seen its character on this
+-- account), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is checked
+-- on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "yourself" (a new
+-- pick of the character you're on) or "notSeen" (TSM hasn't seen it on this account). isSaved = the name is already
+-- on a saved line (the lines are shared by every character of the realm, so that one is fine on any of them).
+---@param line table|nil { name, picks }
+---@param isSaved boolean|nil
+---@return table
+function M.LineState(line, isSaved)
+  local state, picks = { badGroups = {} }, line and line.picks or {}
+  local paths = M.GroupChoices()
+  if #paths > 0 then -- (no groups at all = TSM isn't there yet: nothing to call bad)
+    local known = {}
+    for _, choice in ipairs(paths) do known[choice.path] = true end
+    for _, pick in ipairs(picks) do
+      if pick.group and not known[pick.group] then
+        state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
+      end
+    end
+  end
+  local name = strtrim(line and line.name or "")
+  local own = nil -- (true / false, or nil when TSM can't say or there's no name)
+  if name ~= "" then own = M.IsOwnCharacter(name) end
+  if M.IsCurrentCharacter(name) and not isSaved then
+    state.characterWhy = "yourself"
+  elseif own == false then
+    state.characterWhy = "notSeen"
+  end
+  if #state.badGroups > 0 then state.picks = "bad" end
+  if state.characterWhy then state.character = "bad" end
+  if #picks > 0 and not state.picks and own == true and not state.characterWhy then
+    state.picks, state.character = "good", "good"
+  end
+  return state
 end
 
 -- One line of chat for what the mail lines are: "Bankalt gets Auction, Potions; Dealt gets Disenchant"
