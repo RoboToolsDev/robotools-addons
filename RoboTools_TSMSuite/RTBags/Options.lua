@@ -111,7 +111,7 @@ end
 
 -- Look and Feel (saves right away), the same name as the Suite page's look section. Sort is its first part: a white
 -- "Sort" over the dropdown (like RT Tooltip's "Show Tooltip"; no header of its own), then whether a sort also tidies
--- the real bags. Then the new-loot glow.
+-- the real bags. Then a box for each mark of ours on the squares, the new-loot glow first.
 local function AddLookSection(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL, -10)
   local sortLabel = page:Text(anchor, "Sort", "text", -6)
@@ -148,15 +148,30 @@ local function AddLookSection(page, anchor)
     "global.tidy (nothing saved = on)")
   page.tidyCheck = anchor.check
 
-  anchor = page:CheckRow(anchor, "Highlight newly looted items",
-    function() return M.db.global.newItemGlow ~= false end,
-    function(on) -- on = nothing saved
-      if on then M.db.global.newItemGlow = nil else M.db.global.newItemGlow = false end
-    end,
-    function() M.RefreshAll(false) end,
-    { toggles = "the new loot highlight", text = "New loot glows until you hover it or close your bags." },
-    "global.newItemGlow (nothing saved = on)")
+  -- Then a box for each mark RT Bags paints on the game's squares (every mark of ours can be turned off;
+  -- Blizzard's own, like the quality border, stay as the game draws them). All on unless turned off; each box reads
+  -- the same reader the squares do (SlotInfo.lua).
+  local function MarkRow(after, label, setting, IsOn, toggles, text)
+    return page:CheckRow(after, label, IsOn,
+      function(on) -- on = nothing saved
+        if on then M.db.global[setting] = nil else M.db.global[setting] = false end
+      end,
+      function() M.RefreshAll(false) end,
+      { toggles = toggles, text = text },
+      ("global.%s (nothing saved = on)"):format(setting))
+  end
+  anchor = MarkRow(anchor, "Highlight newly looted items", "newItemGlow", M.NewItemGlowOn, "the new loot highlight",
+    "New loot glows until you hover it or close your bags.")
   page.glowCheck = anchor.check
+  anchor = MarkRow(anchor, "Highlight items you can't use", "unusableMark", M.UnusableMarkOn,
+    "the can't-use highlight", "Items you can't use get a red edge and glow.")
+  page.unusableCheck = anchor.check
+  anchor = MarkRow(anchor, "Dim items whose group is open", "dimShownAbove", M.DimShownAboveOn,
+    "the dimming in Full Inventory", "In Full Inventory, items already showing in an open group above are dimmed.")
+  page.dimCheck = anchor.check
+  anchor = MarkRow(anchor, "Mark Equipment items", "setMark", M.SetMarkOn, "the Equipment mark",
+    "A small shield marks the items you keep as Equipment, like gear from your equipment sets.")
+  page.setMarkCheck = anchor.check
   return anchor
 end
 

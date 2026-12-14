@@ -226,7 +226,7 @@ local function RefreshButton(button)
   button.rtSpecialEmpty = isSpecialEmpty and true or false
   CallGlobal("ClearItemButtonOverlay", button)
   SetNewGlow(button, info ~= nil and M.IsNewItem(button.bag, button.slot), info and info.quality)
-  local isUnusable = info ~= nil and M.IsUnusable(button.bag, button.slot, info.hyperlink)
+  local isUnusable = info ~= nil and M.UnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.hyperlink)
   if isUnusable then
     local r, g, b = Theme.RGB("negative")
     local marks = button.rtUnusable
@@ -492,7 +492,8 @@ end
 
 -- How a square looks. Searching: matches normal with the accent outline, the rest dark (empty slots too).
 -- Not searching: normal, except a Full Inventory square whose item is on show in an open section above
--- (button.rtShownAbove) is dark, like a search miss. Nothing moves either way.
+-- (button.rtShownAbove; Look and Feel's dim box can turn that off) is dark, like a search miss. Nothing moves
+-- either way.
 -- button.rtMatch = whether the square is lit (true) or dark (false).
 function View:Look(button, item)
   local searchText = self.win.searchText or ""
@@ -515,7 +516,7 @@ function View:Look(button, item)
     outline:Hide()
   end
   button.rtMatch = isLit
-  button.rtInSet = item ~= nil and item.inSet or false
+  button.rtInSet = item ~= nil and item.inSet and M.SetMarkOn() or false
   ShowMarks(button)
 end
 
