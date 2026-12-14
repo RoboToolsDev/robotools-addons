@@ -10,7 +10,8 @@
 - The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings, your TSM profile with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
 - Backups read Backup 01, Backup 02 and so on, with the date and time, and the one that matches your TSM right now says (Active). The Profiles page marks your active profile the same way.
 - Show minimap button replaces Hide minimap button. Your old choice carries over.
-- Reset RoboTools Settings in Help puts every RoboTools setting back to its default. It never touches your TSM, backs your settings up first, and Undo reset puts them back.
+- Every backup now holds your RoboTools settings too, and Restore puts them back along with your TSM setup. Backups from before this update restore your TSM setup only. Export strings still share only your TSM setup.
+- Reset RoboTools Settings in Help puts every RoboTools setting back to its default, like a fresh install. It never touches your TSM and backs up first: restore Before reset in Saved backups to get your settings back.
 - The settings sidebar and the Modules list follow one order: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link.
 - Login is quieter: all of RoboTools' chat lines come together a few seconds in. Until you set up, it's just one line pointing to /rts setup, and after Set up, one line saying what it did.
 
