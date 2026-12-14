@@ -46,8 +46,8 @@ local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
   order = 2, -- (every module list: right after RT Bags)
   partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it)
-  description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
-    "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",
+  -- (its one line: on its page, in the setup and in its tips)
+  description = "RT Group Picker allows you to drag items from your bags into your TSM groups.",
   schema = 4,
   migrations = {
     -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size

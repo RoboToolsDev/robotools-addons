@@ -22,7 +22,8 @@ local TSM, Item = Core.TSM, Core.Item
 local M = Core:NewModule("RTMatLink", {
   title = "RT Mat Link",
   order = 5, -- (every module list: last of the five)
-  description = "Shift-click a craft line: its mats go in your chat box as item links.",
+  -- (its one line: on its page, in the setup and in its tips)
+  description = "RT Mat Link allows you to Shift-click a craft and link its mats in chat.",
   schema = 3,
   migrations = {
     [1] = function(saved) saved.collapsed = saved.collapsed or false end,
