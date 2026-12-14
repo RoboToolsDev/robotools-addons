@@ -55,8 +55,8 @@ end
 local NO_KINDS = {} -- the `kinds` of an entry no line takes
 
 -- Every unbound, unlocked bag stack, in one pass over the bags. The lines' picks alone decide what mails:
--- nothing the Suggest says (Keep, Vendor, Do Not Sell) holds a picked item back. Grey items are left out while "Show
--- junk items" is off (global.showJunk). One entry per stack:
+-- nothing the Suggest says (Keep, Vendor, Do Not Sell) holds a picked item back. Items the game binds on pickup are
+-- never listed, and grey items are left out while "Show junk items" is off (global.showJunk). One entry per stack:
 --   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true } (the one line that takes it, by
 --     the line's key; empty when none does), kinds = { "Bankalt" } (that line's label), why, group, boe }
 --   why = nil (a line takes it: that tab's Items to Send), "unpicked" (in a group no line picks: group = the group as
@@ -89,7 +89,12 @@ function M.Scan()
             facts.fresh = true
             local record = Core.FileSystem.Stat(itemString, facts)
             local suggest = record.suggest
-            if showJunk or not suggest.isJunk then
+            local info = Item.Info(itemString)
+            -- Blizzard first: an item the game binds the moment you have it (bind on pickup, a quest item) can never
+            -- be mailed, even where the slot doesn't say bound. Grey items by their quality, kept or not (a kept
+            -- item's Suggest isn't junk, but the switch is about grey items).
+            local mailable = not (info and Item.BindsOnPickup(info.bindType))
+            if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
               -- Which line takes it (Core.MailTargets): the more specific pick wins, one line per item. A kept item
               -- (Do Not Sell, equipment, a quest item, a key) says Keep, so no RT flag pick takes it: only a pick of
               -- its group does. A line with nobody on it takes nothing (it has no tab to send from).
