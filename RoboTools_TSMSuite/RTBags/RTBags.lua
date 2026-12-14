@@ -169,6 +169,8 @@ local M = Core:NewModule("RTBags", {
   -- the bags have seen (knownGroups) go with the eyes (shown): a Reset starts both over as a new install does, and a
   -- Restore brings back the pair, so a group made since is noted again and comes in shown.
   keepGlobal = { "layoutBefore", "refusingBags", "keptBagAddons" },
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  windowState = { "point", "bankPoint", "collapsed", "bankCollapsed", "sizes" },
 })
 ns.RTBags = M
 

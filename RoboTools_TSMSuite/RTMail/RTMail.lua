@@ -291,6 +291,8 @@ local M = Core:NewModule("RTMail", {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  windowState = { "panel" },
 })
 ns.RTMail = M
 
