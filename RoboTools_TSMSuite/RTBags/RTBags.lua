@@ -163,6 +163,9 @@ local M = Core:NewModule("RTBags", {
   defaults = { global = { autoSort = "open", collapsed = {}, bankCollapsed = {}, sizes = {},
     keptBagAddons = {}, foldNew = true },
     profile = {} },
+  -- What Reset RoboTools Settings leaves as it is (Core/Reset.lua): the groups the bags have seen, the old layout,
+  -- the bags that refused the tidy, and the other bag addons the player chose to keep (no new question after it)
+  keepGlobal = { "knownGroups", "layoutBefore", "refusingBags", "keptBagAddons" },
 })
 ns.RTBags = M
 
