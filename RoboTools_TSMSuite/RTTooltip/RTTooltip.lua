@@ -86,6 +86,7 @@ end
 
 local M = Core:NewModule("RTTooltip", {
   title = "RT Tooltip",
+  order = 3, -- (every module list: after RT Group Picker)
   description = "Adds your choice of TSM prices to item tooltips.",
   schema = 2,
   migrations = {

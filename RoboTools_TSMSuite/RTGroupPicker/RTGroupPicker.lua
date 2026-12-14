@@ -44,6 +44,7 @@ local NEW_GROUP_NAME = "New group" -- what a new group's name box starts with (t
 
 local M = Core:NewModule("RTGroupPicker", {
   title = "RT Group Picker",
+  order = 2, -- (every module list: right after RT Bags)
   partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it)
   description = "Your folders beside RT Bags, like a file browser: drag an item from your bags onto a folder to " ..
     "move it there; right-click a folder for New folder, Rename, Delete and Do Not Sell.\nOff: no folders sidebar.",

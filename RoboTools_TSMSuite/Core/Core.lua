@@ -158,7 +158,8 @@ Module.__index = Module
 
 -- spec = { title, description, schema, migrations = { [n] = fn(saved, startedAt) },
 --          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles),
---          devOnly = true (only the dev copy runs it, Core.IsHidden) }
+--          devOnly = true (only the dev copy runs it, Core.IsHidden), order = its place in every module list
+--          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Reset.lua } }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
 -- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).
@@ -178,6 +179,21 @@ function Core:NewModule(name, spec)
   self.modules[name] = M
   self.moduleOrder[#self.moduleOrder + 1] = M
   return M
+end
+
+-- The one order modules are listed in everywhere (the settings window's page list, the Suite's Modules list):
+-- spec.order first (a module without one goes after), then a to z by title (or by the names given)
+---@param first RoboTools.Module|nil
+---@param second RoboTools.Module|nil
+---@param firstName string|nil
+---@param secondName string|nil
+---@return boolean
+function Core.CompareModules(first, second, firstName, secondName)
+  local firstOrder = first and first.spec.order or math.huge
+  local secondOrder = second and second.spec.order or math.huge
+  if firstOrder ~= secondOrder then return firstOrder < secondOrder end
+  firstName, secondName = firstName or (first and first.title) or "", secondName or (second and second.title) or ""
+  return tostring(firstName):lower() < tostring(secondName):lower()
 end
 
 -- A module that isn't for players yet (spec.devOnly = true) runs only in the dev copy, whose TOC loads a start-up

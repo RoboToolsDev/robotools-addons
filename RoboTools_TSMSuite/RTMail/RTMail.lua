@@ -245,6 +245,7 @@ local migrations = {
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
+  order = 4, -- (every module list: after RT Tooltip)
   description = "Mails bag items to the characters you pick, one click per mail.",
   schema = 10,
   migrations = migrations,

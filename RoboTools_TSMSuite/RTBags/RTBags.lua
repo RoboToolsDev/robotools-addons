@@ -70,6 +70,7 @@ local OLD_SIZE_KEYS = { RoboToolsTSMBags = "RoboTools_RTBagsWindow", RoboToolsTS
 
 local M = Core:NewModule("RTBags", {
   title = "RT Bags",
+  order = 1, -- (every module list: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link)
   description = "Your bags with TSM-sorted sections on top and every slot in place below.",
   schema = 8,
   migrations = {
