@@ -1,17 +1,23 @@
--- RoboToolsCore, back end: mail targets. A mail target is a row: a character and a list of picks,
--- each pick an RT flag (Auction, Disenchant, Vendor) or a group or subgroup. This file answers "which row does this
--- item go to" in one place, so every window that asks gets the same answer (RT Mail's scan is the one asker today).
--- The rows are saved where the Suite or a module says (MailTargets.UseStore); nothing in here reads a module.
+-- RoboToolsCore, back end: mail targets. A mail target is a row: a character and a list of picks, each pick a group
+-- or subgroup. This file answers "which row does this item go to" in one place, so every window that asks gets the
+-- same answer (RT Mail's scan is the one asker today). The rows are saved where the Suite or a module says
+-- (MailTargets.UseStore); nothing in here reads a module.
+--
+-- A pick is { group = path }, or { role = "ah" } for one of the Suggest's groups (Suggest, and AH, Disenchant and
+-- Vendor under it: Core.DNSGroup's blank shape groups). No item sits in those in TSM (RT Bags fills their boxes from
+-- the Suggest), so their pick is saved by the group's job, not its name: a rename or a drag keeps it, and it works
+-- before RoboTools' groups are built.
 --
 -- The rules, in order (the picks alone decide; nothing the Suggest says holds a picked item back):
 --   1. Blizzard first. An item the game says can't be mailed or moved (it's bound) is never a target.
 --   2. A group pick takes every item in that group, whatever its Suggest says (Vendor, Do Not Sell, equipment, a
---      quest item, a key). An RT flag pick takes what the Suggest puts in that flag's box, so it never takes a kept
---      item: a kept item's Suggest is Keep.
+--      quest item, a key). A Suggest group's pick takes what the Suggest puts in that box: an item that isn't kept and
+--      whose Suggest says AH (Disenchant, Vendor; Suggest itself: any of the three).
 --   3. A row with no picks asks nothing. (One with picks but no character yet still claims its items, so no lower
 --      row gets them; it has no tab at the mailbox until a character is set.)
 --   4. One item, one target: of every row's picks that match the item, the most specific wins (a subgroup beats a
---      group, a group beats a flag); equally specific picks go to the row higher in the list.
+--      group, any group of the player's beats a Suggest group, Suggest > AH beats Suggest); equally specific picks go
+--      to the row higher in the list.
 -- Nothing prints.
 
 local _, ns = ...
@@ -21,9 +27,15 @@ local TSM = Core.TSM
 local MailTargets = {}
 Core.MailTargets = MailTargets
 
--- The RT flags a pick can name, in the order the picks list shows them, and their short names on a tab
-MailTargets.FLAGS = { "ah", "de", "vendor" }
-MailTargets.FLAG_LABELS = { ah = "Auction", de = "Disenchant", vendor = "Vendor" }
+-- The Suggest's groups a pick can name by job, and the RT flags each one takes (Config.SUGGESTION_ORDER's keys)
+local SUGGEST_ROLES = {
+  suggest = Core.Config.SUGGESTION_ORDER,
+  ah = { "ah" },
+  de = { "de" },
+  vendor = { "vendor" },
+}
+-- How specific a Suggest pick is: under any group of the player's (1 and up), Suggest's parts above Suggest itself
+local SUGGEST_RANK = { suggest = -1, ah = 0, de = 0, vendor = 0 }
 
 local getStore -- fn() -> the saved list of rows, or nil until the saved settings are ready
 
@@ -33,7 +45,7 @@ function MailTargets.UseStore(get)
   getStore = get
 end
 
--- Every row, in order ({} before the saved settings are ready). A row is { name = "Bankalt", picks = { { flag = "ah" },
+-- Every row, in order ({} before the saved settings are ready). A row is { name = "Bankalt", picks = { { role = "ah" },
 -- { group = "Sell`Mats" } } }.
 ---@return table[]
 function MailTargets.Rows()
@@ -60,24 +72,74 @@ function MailTargets.Normalize()
   return rows
 end
 
--- How specific a pick is: a group counts its levels (a subgroup beats its group), a flag is the least specific
----@param pick table { flag = key } or { group = path }
+-- A group as picks are matched: its path without the numbers, any case, so a group TSM numbered or renumbered after
+-- it was picked ("010 - Mats") is still the group picked ("Mats"). Every compare of a pick with a group uses it.
+---@param path string
+---@return string
+function MailTargets.GroupKey(path)
+  return Core.Order.PlainPath(path):lower()
+end
+
+-- The Suggest group's job a group has ("ah"...), or nil for any other group
+local function SuggestRoleOf(path)
+  if type(path) ~= "string" then return nil end
+  local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
+  return SUGGEST_ROLES[role] and role or nil
+end
+
+-- The pick for ticking a group: { role = job } for one of the Suggest's groups, else { group = path }
+---@param path string
+---@return table
+function MailTargets.PickOfGroup(path)
+  local role = SuggestRoleOf(path)
+  if role then return { role = role } end
+  return { group = path }
+end
+
+-- The Suggest group's job a pick stands for, or nil for a pick of the player's own group (a group pick on a Suggest
+-- group, saved before those picked by job, counts as its job)
+---@param pick table
+---@return string|nil
+function MailTargets.PickRole(pick)
+  if type(pick) ~= "table" then return nil end
+  if SUGGEST_ROLES[pick.role] then return pick.role end
+  return SuggestRoleOf(pick.group)
+end
+
+-- What makes two picks the same pick: "role:ah", or "group:" and the group's GroupKey (numbers aside). The one line
+-- per group check and the picks list compare with it.
+---@param pick table
+---@return string
+function MailTargets.PickId(pick)
+  local role = MailTargets.PickRole(pick)
+  if role then return "role:" .. role end
+  return "group:" .. MailTargets.GroupKey(tostring(type(pick) == "table" and pick.group or ""))
+end
+
+-- How specific a pick is: a group counts its levels (a subgroup beats its group); a Suggest group sits under every
+-- group of the player's (SUGGEST_RANK)
+---@param pick table { group = path } or { role = job }
 ---@return integer
 function MailTargets.Specificity(pick)
+  local role = MailTargets.PickRole(pick)
+  if role then return SUGGEST_RANK[role] end
   if type(pick) == "table" and type(pick.group) == "string" then
     return math.max(#TSM.GroupLevels(pick.group), 1)
   end
-  return 0
+  return SUGGEST_RANK.suggest - 1 -- (a pick of nothing readable: never beats one that is)
 end
 
--- A pick's name for people: a flag's short name, or the furthest-down level of a group ("Potions" for Sell > Potions)
+-- A pick's name for people: the furthest-down level of a group ("Potions" for Sell > Potions); a Suggest group's as
+-- TSM has it now, or the name it's built with before it is ("AH")
 ---@param pick table
 ---@return string
 function MailTargets.PickLabel(pick)
   if type(pick) ~= "table" then return "" end
-  if pick.flag then return MailTargets.FLAG_LABELS[pick.flag] or tostring(pick.flag) end
-  local levels = TSM.PlainLevels(pick.group)
-  return levels[#levels] or tostring(pick.group or "")
+  local path = pick.group
+  if pick.role then path = Core.DNSGroup.PathOf(pick.role) end
+  if not path then return Core.DNSGroup.DefaultName(pick.role) or tostring(pick.role) end
+  local levels = TSM.PlainLevels(path)
+  return levels[#levels] or tostring(path)
 end
 
 -- A row's tab: the character and its first pick ("Bankalt: Potions"); just the name with nothing picked
@@ -90,22 +152,19 @@ function MailTargets.TabLabel(row)
   return name .. ": " .. MailTargets.PickLabel(first)
 end
 
--- A group as picks are matched: its path without the numbers, any case, so a group TSM numbered or renumbered after
--- it was picked ("010 - Mats") is still the group picked ("Mats"). Every compare of a pick with a group uses it.
----@param path string
----@return string
-function MailTargets.GroupKey(path)
-  return Core.Order.PlainPath(path):lower()
-end
-
 -- Whether one pick claims an item, from the item's record (Core.FileSystem.Stat)
 local function PickMatches(pick, record)
-  if type(pick.group) == "string" then
-    return record.folder ~= nil
-      and Core.FileSystem.IsUnder(MailTargets.GroupKey(record.folder), MailTargets.GroupKey(pick.group))
+  local role = MailTargets.PickRole(pick)
+  if role then
+    -- (a kept item says Keep, so it's in no Suggest box, though its raw flags still say AH or the like: rule 2)
+    if record.suggest.isKept then return false end
+    for _, flag in ipairs(SUGGEST_ROLES[role]) do
+      if record.suggest.says[flag] == true then return true end
+    end
+    return false
   end
-  -- (a kept item says Keep, so it's in no flag's box, though its raw flags still say AH or the like: rule 2)
-  return pick.flag ~= nil and not record.suggest.isKept and record.suggest.says[pick.flag] == true
+  return type(pick.group) == "string" and record.folder ~= nil
+    and Core.FileSystem.IsUnder(MailTargets.GroupKey(record.folder), MailTargets.GroupKey(pick.group))
 end
 
 -- The row an item goes to, for a caller that has the item's record already (Core.FileSystem.Stat): its index and the

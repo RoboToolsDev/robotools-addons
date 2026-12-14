@@ -49,8 +49,9 @@ end
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
 -- migration 2 in Suite.lua moves it)
---   profiles[name] = { targets = { { key, name, picks = { { flag = "ah" } or { group = "Sell`Mats" }, ... } }, ... },
+--   profiles[name] = { targets = { { key, name, picks = { { group = "Sell`Mats" } or { role = "ah" }, ... } }, ... },
 --     flags = {ah, de}; alts = {ah, de} is the old shape, left as it was }
+--     A pick { role = job } is one of the Suggest's groups, saved by its job (schema 12; Core/MailTargets.lua).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
 --     Suggest decides what an item is, and player-made flags are a later feature. (dnmGroups, skipUngrouped and
 --     flags.vendor = "" were the Do Not Mail groups, Skip ungrouped and the vendor hold: schema 11 takes them out.)
@@ -61,9 +62,9 @@ end
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
 --   global.showJunk = true: grey items show in RT Mail and follow the lines like any other item (false = never shown,
 --     the default; added with schema 11, a default needs no migration)
---   schema = 11 (11: Do Not Mail groups, Skip ungrouped and the vendor hold retire; 10: the preset Auction and
---     Disenchant rows nobody put a character on go; 9: a new install's panel
---     starts shut; 8: mail targets as rows;
+--   schema = 12 (12: RT flag picks become their Suggest groups; 11: Do Not Mail groups, Skip ungrouped and the
+--     vendor hold retire; 10: the preset Auction and Disenchant rows nobody put a character on go; 9: a new
+--     install's panel starts shut; 8: mail targets as rows;
 --     2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
 --     7: Suite 1.0 minimap button and panel opacity move to the Suite)
@@ -249,13 +250,42 @@ local migrations = {
       end
     end
   end,
+  -- 12: a line picks groups only. Each RT flag pick becomes the pick of its Suggest group, saved by the group's job
+  -- (Auction to Suggest > AH: { flag = "ah" } to { role = "ah" }), which takes the same items, so nothing that mails
+  -- changes. Where a line higher up already has it (a group sits on one line only), or the same line has it twice,
+  -- the lower one goes; the line keeps its character and its other picks. (Pure: no TSM names are read, so it also
+  -- runs on a backup's copy and before RoboTools' groups are built.)
+  [12] = function(saved)
+    for _, profile in pairs(saved.profiles or {}) do
+      if type(profile) == "table" and type(profile.targets) == "table" then
+        local taken = {} -- (the Suggest groups a line above already picks)
+        for _, row in ipairs(profile.targets) do
+          if type(row) == "table" and type(row.picks) == "table" then
+            local picks = {}
+            for _, pick in ipairs(row.picks) do
+              local role = type(pick) == "table" and (pick.flag or pick.role)
+              if type(role) == "string" then
+                if not taken[role] then
+                  taken[role] = true
+                  picks[#picks + 1] = { role = role }
+                end
+              elseif type(pick) == "table" then
+                picks[#picks + 1] = pick
+              end
+            end
+            row.picks = picks
+          end
+        end
+      end
+    end
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
   description = "RT Mail allows you to quickly mail groups of items to any character.",
-  schema = 11,
+  schema = 12,
   migrations = migrations,
   defaults = {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
@@ -312,10 +342,10 @@ function M.SetAlt(kind, name)
   name = strtrim(name or "")
   local row = M.RowOf(kind)
   if not row then
-    -- (the tests' way in: the "ah" or "de" row comes back with its flag, as 2.x had it)
+    -- (the tests' way in: the "ah" or "de" row comes back with its Suggest group, as 2.x had its flag)
     local rows = Core.MailTargets.Rows()
-    row = { key = kind.key, name = "", picks = kind.key == "ah" and { { flag = "ah" } }
-      or kind.key == "de" and { { flag = "de" } } or {} }
+    row = { key = kind.key, name = "", picks = kind.key == "ah" and { { role = "ah" } }
+      or kind.key == "de" and { { role = "de" } } or {} }
     table.insert(rows, math.max(#rows, 1), row)
   end
   row.name = name
@@ -381,13 +411,16 @@ function M.CheckFlag(flag)
   return false, err or "Not a valid TSM source"
 end
 
--- The TSM source of the first RT flag the kind's row picks that TSM doesn't have (a new player before RT Setup),
--- else nil
+-- The TSM source of the first RT flag the kind's row reads through a Suggest group pick (Suggest > AH reads the AH
+-- flag; Suggest itself all three) that TSM doesn't have (a new player before RT Setup), else nil
 function M.MissingFlag(kind)
   local row = M.RowOf(kind)
   for _, pick in ipairs(row and row.picks or {}) do
-    local flag = pick.flag and M.GetFlag({ key = pick.flag })
-    if flag and flag ~= "" and not M.CheckFlag(flag) then return flag end
+    local role = Core.MailTargets.PickRole(pick)
+    for _, flagKey in ipairs(role == "suggest" and Core.Config.SUGGESTION_ORDER or { role }) do
+      local flag = M.GetFlag({ key = flagKey })
+      if flag and flag ~= "" and not M.CheckFlag(flag) then return flag end
+    end
   end
 end
 
@@ -407,12 +440,12 @@ function M.GroupChoices()
 end
 
 -- A kind is what the scan, the tabs and Send work on: one per row, named for its character (label: the Send button
--- and the mail's subject). heldBoEOnly: a row that picks only Disenchant lists only Bind on Equip items in its Do
--- Not Send (a disenchanter only ever disenchants BoE gear, so anything else held back is noise there).
+-- and the mail's subject). heldBoEOnly: a row that picks only Suggest > Disenchant lists only Bind on Equip items in
+-- its Do Not Send (a disenchanter only ever disenchants BoE gear, so anything else held back is noise there).
 local function KindOf(row)
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
-    if pick.flag ~= "de" then onlyDisenchant = false end
+    if Core.MailTargets.PickRole(pick) ~= "de" then onlyDisenchant = false end
   end
   return { key = row.key, label = row.name or "", heldBoEOnly = onlyDisenchant }
 end

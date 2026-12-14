@@ -18,7 +18,8 @@
 **RT Mail**
 - RT Mail starts blank, and nothing makes you pick who gets mail. Each line reads "these groups of items get mailed to this character", on RT Mail's page and in /rts setup.
 - The character list never offers the character you're on.
-- Tabs and the Send button are named for the character (Send Bankalt (5)), and mail subjects for the first pick (TSM Auction).
+- Tabs and the Send button are named for the character (Send Bankalt (5)), and mail subjects for the first pick (TSM AH).
+- Mail lines pick groups only. The Auction, Disenchant and Vendor picks became the Suggest > AH, Disenchant and Vendor groups, which mail the same items, so nothing you set up changes.
 - Your mail lines alone decide what gets mailed. Anything in a group a line picks gets mailed, even if its Suggest says Vendor or Do Not Sell. Do Not Mail groups, Skip ungrouped and the vendor hold are gone.
 - Each line reads Send [Item Groups] > To [Character]. It turns green when it's good to go, and a red side tells you why when you hover it. The minus at the end removes the line, and a group can sit on one line only.
 - Do Not Send lists everything else you could mail: Grouped items ignored, Not on any line and Ungrouped.
