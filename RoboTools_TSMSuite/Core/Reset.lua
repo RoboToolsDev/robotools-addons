@@ -114,9 +114,13 @@ end
 function Core.PutBackSettings(copy)
   local skipped = {}
   if type(copy) ~= "table" or type(copy.modules) ~= "table" then return false, skipped end
-  for _, M in ipairs(ResettableModules()) do
+  local resettable = {}
+  for _, M in ipairs(ResettableModules()) do resettable[M] = true end
+  for _, M in ipairs(Core.moduleOrder) do
     local stored = copy.modules[M.name]
-    if type(stored) == "table" then
+    if type(stored) == "table" and not resettable[M] then
+      skipped[#skipped + 1] = M.title -- (its settings this session are a newer version's, or couldn't be read)
+    elseif type(stored) == "table" then
       local part = Core.Copy(stored)
       local ok = pcall(Core.Migrate, part, M.spec.schema or 0, M.spec.migrations)
       if ok and (part.schema or 0) == (M.spec.schema or 0) then

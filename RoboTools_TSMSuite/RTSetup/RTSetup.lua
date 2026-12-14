@@ -23,8 +23,8 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
 --     kind ("moves" = made before the first group move of a batch, Core/TSM/Moves.lua; "reset" = made before Reset
---     RoboTools Settings, Core/Reset.lua; one of each kind is kept and they don't count toward MAX_SAVES. A new key
---     with no default: no schema bump.),
+--     RoboTools Settings, Core/Reset.lua; one of each kind is kept and they don't count toward MAX_SAVES, and an older
+--     "Before reset" stays as an ordinary backup, its kind taken off. A new key with no default: no schema bump.),
 --     roboTools = every module's settings when it was made (Core.CaptureSettings): Restore puts them
 --     back. A save from before has none and restores TSM only. Never in a share string or the Preferred
 --     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
