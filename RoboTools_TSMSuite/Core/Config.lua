@@ -67,9 +67,10 @@ Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest =
 Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
   key = "Interface\\Icons\\INV_Misc_Key_03" }
 -- Every group's type: the icon in the RT Group Picker's Group Type column and on an RT Bags box's heading, and the
--- name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = a group RoboTools has no job
--- for (Other, and the player's own groups); an X = a group of theirs set to Do Not Sell. atlas: used when the game
--- has it (the bags' junk coin), else icon.
+-- name its hover gives. Gold coin = Suggest and its parts (moved to make gold; No Suggestion too, a part of Suggest
+-- that is never a group, so only its row in a group tree wears it); a ? = a group RoboTools has no job for (Other,
+-- and the player's own groups); an X = a group of theirs set to Do Not Sell. atlas: used when the game has it (the
+-- bags' junk coin), else icon.
 local COIN, QUESTION = "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_QuestionMark"
 Config.GROUP_TYPES = {
   equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
@@ -79,6 +80,7 @@ Config.GROUP_TYPES = {
   vendor = { name = "Vendor", icon = COIN },
   de = { name = "Disenchant", icon = COIN },
   ah = { name = "AH", icon = COIN },
+  nosuggestion = { name = Config.NO_SUGGESTION, icon = COIN },
   junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
   inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
   other = { name = "Other", icon = QUESTION },

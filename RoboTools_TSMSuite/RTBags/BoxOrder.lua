@@ -209,11 +209,13 @@ end
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
 -- No Suggestion's row in a group tree: a part of the Suggest box with no TSM group, ever (it's what's left once no flag
 -- applies). It sits last under Suggest, as a view's part or under Suggest's built group, with its own switch. Suggest's
--- switch leaves it alone (M.SetRowShown: it turns Vendor, Disenchant and AH only).
+-- switch leaves it alone (M.SetRowShown: it turns Vendor, Disenchant and AH only). It reads as a default RT row like
+-- the rest: the "(RT)" tag and a Group Type of its own, No Suggestion's gold coin.
 local NO_SUGGESTION_ROW = "other"
+local NO_SUGGESTION_TYPE = "nosuggestion" -- its Group Type (Config.GROUP_TYPES)
 local function NoSuggestionPart(under)
   return { key = NO_SUGGESTION_ROW, label = M.RowName(NO_SUGGESTION_ROW), tip = M.SectionTip(NO_SUGGESTION_ROW),
-    noGroup = true, under = under }
+    noGroup = true, under = under, groupType = NO_SUGGESTION_TYPE }
 end
 -- Suggest's parts (Vendor, Disenchant, AH, then No Suggestion) as its view's children: the rows under it in a group
 -- tree, each its own switch (the RT Bags page's Item Groups read like the Group Picker's tree)
@@ -221,7 +223,8 @@ local function SuggestParts()
   local parts = {}
   for _, row in ipairs(M.SECTION_LIST.rows()) do
     if row.parent == SUGGEST_ROW then
-      parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key) }
+      parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key),
+        groupType = M.SectionRole(row.key) }
     end
   end
   parts[#parts + 1] = NoSuggestionPart()
@@ -234,7 +237,8 @@ M.VIEW_ROWS = {
     for _, box in ipairs(M.PageBoxes()) do
       if not box.group then
         -- (Full Inventory has its switch too, like its group's eye)
-        local view = { key = box.key, label = box.label, tip = M.SectionTip(M.RowKeyOf(box.key)) }
+        local view = { key = box.key, label = box.label, tip = M.SectionTip(M.RowKeyOf(box.key)),
+          groupType = M.SectionRole(box.key) }
         if box.key == SUGGEST_BOX then view.children = SuggestParts() end
         rows[#rows + 1], waiting[#waiting + 1] = view, view
       else -- (the views waiting for a group to sit above: this one)
