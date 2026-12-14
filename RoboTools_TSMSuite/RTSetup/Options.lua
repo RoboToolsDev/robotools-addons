@@ -423,7 +423,7 @@ local function AddBackupList(page, anchor)
   versionLine:SetWidth(600)
   versionLine:SetJustifyH("LEFT")
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
-  Options.AddTip(backupButton, nil, "Creates a saved backup of " .. SETUP_PARTS, M)
+  Options.AddTip(backupButton, nil, "Creates a saved backup of: " .. SETUP_PARTS, M)
   backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
     local ok, why = M.Check()
     if not ok then
