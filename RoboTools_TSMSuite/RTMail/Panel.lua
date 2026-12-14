@@ -1,9 +1,9 @@
 -- RT Mail: mailbox side panel. One window with a tab per character that gets mail (M.ShownKinds): Items to Send on
 -- top and Do Not Send (Ignored items) below, each in its own box that folds (they share the room half and half, or
 -- where the line between them was dragged; a folded one gives its room to the other), the Send button at the
--- bottom. Do Not Send's sections: DNS / Grouped items ignored / Ungrouped / Equipment / Quest items and keys / Do
--- Not Mail / Vendor. Every row has a + or -: - holds an item back, + sends it (a DNS item never moves). Docked to
--- the right of whichever mail window is showing (Blizzard's or TSM's).
+-- bottom. Do Not Send holds every other item you can mail: Grouped items ignored / Not on any line /
+-- Ungrouped. Every row has a + or -: - holds an item back, + sends it with the open tab. Docked to the right of
+-- whichever mail window is showing (Blizzard's or TSM's).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail
@@ -45,6 +45,9 @@ local NOBODY_LINE = "Nobody gets mail on this realm yet."
 local SET_WHO_BUTTON = "Set who gets mail"
 local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
 local EMPTY_TAB = { grouped = {}, additional = {}, all = {} } -- (a tab with no row: read only)
+-- What each list last drew, as one string (ListSignature): a list is drawn again only when what it shows changed, so a
+-- refresh that changes nothing never redraws it (one Send click, one redraw)
+local drawn = {}
 
 -- TSM's mail window got stuck (a TSM bug, robotools-addons#5, TSM 4.15.11): one Esc that closes the game's
 -- Options and TSM's mail window together leaves TSM thinking the mail is still open. At the next mailbox it
@@ -91,27 +94,18 @@ local function CountText(line)
   return "x" .. line.count
 end
 
--- Do Not Send's sections, top to bottom, and the name each one shows. A held-back entry's `why` is its section's
--- key; "grouped" holds what the player held back with - (those entries have no `why`).
-local HELD_SECTIONS = { "dns", "grouped", "ungrouped", "set", "keep", "dnm", "vendor" }
-local SECTION_NAMES = { dns = "DNS", grouped = "Grouped items ignored", ungrouped = "Ungrouped", set = "Equipment",
-  keep = "Quest items and keys", dnm = "Do Not Mail", vendor = "Vendor" }
+-- Do Not Send's sections, top to bottom, and the name each one shows. An entry no line takes has its `why` as its
+-- section's key; "grouped" holds a line's items the player held back with - (those entries have no `why`).
+local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
+local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on any line", ungrouped = "Ungrouped" }
 
 -- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
   local reason
-  if line.why == "dns" then
-    reason = ("It's flagged DNS (%s), so it's never mailed."):format(Core.Config.DNS_TIP)
-  elseif line.why == "vendor" then
-    reason = ("Your vendor flag (%s) says to vendor it now."):format(M.GetFlag(M.VENDOR))
-  elseif line.why == "dnm" then
-    reason = ("It's in the Do Not Mail group \"%s\"."):format(line.group or "?")
+  if line.why == "unpicked" then
+    reason = ("No line picks its group (%s)."):format(line.group or "?")
   elseif line.why == "ungrouped" then
-    reason = "It's not in any TSM group and \"Skip ungrouped items\" is on."
-  elseif line.why == "set" then
-    reason = "It's Equipment (in one of your equipment sets, or marked Equipment), so it stays with you."
-  elseif line.why == "keep" then
-    reason = "It's a quest item or a key, so it stays with you."
+    reason = "It's in no TSM group, so no line picks it."
   else
     reason = "You held it back with -."
   end
@@ -130,7 +124,6 @@ local function ActionTip(button)
   local row = button.row
   local line, section = row.data, row.section
   if not line or not section then return "" end
-  if section.key == "dns" then return "DNS items are never mailed. Take the DNS flag off in RT Group Picker." end
   if section.list == "send" then
     if section.key == "grouped" then return "Don't send: move to Grouped items ignored." end
     return "Don't send: move back to " .. (SECTION_NAMES[line.why] or "Do Not Send") .. "."
@@ -146,7 +139,7 @@ end
 local function OnAction(button)
   local row = button.row
   local line, section = row.data, row.section
-  if not line or not section or section.key == "dns" then return end -- (a DNS item is never mailed)
+  if not line or not section then return end
   if section.list == "send" then
     M.SetMove(line.item, section.key == "grouped" and "ignored" or nil)
   elseif section.key == "grouped" then
@@ -225,6 +218,27 @@ end
 local function Section(list, key, title, entries, rowType)
   return { list = list, key = key, title = title, items = GroupByItem(entries), rowType = rowType,
     rowHeight = ROW_HEIGHT, fill = FillRow }
+end
+
+-- Everything a list shows (its sections, their lines, the empty text), as one string to compare with what it drew
+local function ListSignature(sections, emptyText)
+  local parts = { emptyText }
+  for _, section in ipairs(sections) do
+    parts[#parts + 1] = section.key .. "=" .. section.title
+    for _, line in ipairs(section.items) do
+      parts[#parts + 1] = table.concat({ tostring(line.item), tostring(line.link), tostring(line.count),
+        tostring(line.why), tostring(line.group), table.concat(line.kinds or {}, ",") }, "\31")
+    end
+  end
+  return table.concat(parts, "\30")
+end
+
+-- Draws a list (sendList or heldList) only when what it shows changed since it last drew
+local function DrawList(list, name, sections, emptyText)
+  local signature = ListSignature(sections, emptyText)
+  if drawn[name] == signature then return end
+  drawn[name] = signature
+  list:Set(sections, emptyText)
 end
 
 -- The room the two boxes share between the alt line and the Send button, and a folded box's height (its header)
@@ -336,7 +350,7 @@ function M.RefreshFromLastScan()
     sendButton:SetText(SET_WHO_BUTTON)
     sendButton:SetEnabled(true)
   end
-  sendList:Set({
+  DrawList(sendList, "send", {
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
   }, "Nothing to send in this tab.")
@@ -354,7 +368,8 @@ function M.RefreshFromLastScan()
   for _, key in ipairs(HELD_SECTIONS) do
     held[#held + 1] = Section("held", key, SECTION_NAMES[key], ShownHeld(view.ignored[key]), "held")
   end
-  heldList:Set(held, kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")
+  DrawList(heldList, "held", held,
+    kind.heldBoEOnly and "No BoE items are being held back." or "Nothing is being held back.")
   panel:Layout()
 end
 
@@ -362,6 +377,12 @@ end
 function M.Refresh()
   M.Invalidate()
   M.RefreshFromLastScan()
+end
+
+-- A Send click put a mail on its way (M.pending): only the button changes until it's done; the lists stay as they are
+-- until MAIL_SEND_SUCCESS or MAIL_FAILED draws them once
+function M.ShowSending()
+  if sendButton then sendButton:SetEnabled(false) end
 end
 
 local function CreateWindow()
@@ -491,13 +512,15 @@ end
 function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then CreatePanel() end
-    M.DropMissingDoNotMail() -- (before the first scan, so a gone group isn't counted)
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
     currentAnchor, mailShownAt, stuckSince, stuckSaid = false, Core.Now(), nil, nil
     dockWatcher:Show()
     WatchMailWindow() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
     -- bag changes only matter while the mailbox is open
-    M:RegisterEvent("BAG_UPDATE_DELAYED", M.Refresh, "updating the mailbox window after your bags changed")
+    -- (while a mail is on its way its items leave the bags: rescan later, draw once when it's done)
+    M:RegisterEvent("BAG_UPDATE_DELAYED", function()
+      if M.pending then M.Invalidate() else M.Refresh() end
+    end, "updating the mailbox window after your bags changed")
     M.Refresh()
   end, "opening the mailbox window")
 
@@ -505,6 +528,7 @@ function M.EnablePanel()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
     M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
+    drawn = {} -- (the next mailbox draws both lists, whatever they showed)
     if dockWatcher then dockWatcher:Hide() end
     if panel then panel:Dock(nil) end
   end, "closing the mailbox window")
