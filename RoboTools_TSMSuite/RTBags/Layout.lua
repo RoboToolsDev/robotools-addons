@@ -52,6 +52,9 @@ function View:Header(index)
     -- (the label's own hover frame, so a plain label, which takes no mouse, shows its cut name too; the clicks go
     -- on to the header)
     UI.AddTip(header.text, { kind = "reveal", module = M, context = "showing a bag section's full name" })
+    -- (the "(RT)" tag after the name of a box that's a default RT group; View:Layout shows it and places it)
+    header.rtTag = UI.RTTag(header, M)
+    header.rtTag:Hide()
     self.headers[index] = header
   end
   return header
@@ -101,14 +104,16 @@ end
 -- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
 -- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
--- Folded, either one is just a header with its item count.
+-- Folded, either one is just a header with its item count. A box's own header (not a plain label) carries rtDefault
+-- when the box is a default RT group (M.IsDefaultBox): its "(RT)" tag.
 function View:Blocks(order)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
     local folded = M.IsCollapsed(unit.key, self.key)
+    local rtDefault = M.IsDefaultBox(unit.key)
     if unit.all then
       blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
-        folded = folded }
+        folded = folded, rtDefault = rtDefault }
     else
       local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)
       for _, sectionKey in ipairs(unit.parts) do
@@ -118,7 +123,7 @@ function View:Blocks(order)
       if squareCount > 0 then
         if folded then
           blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
-            folded = true }
+            folded = true, rtDefault = rtDefault }
         else
           -- The sections with something to show. A box showing just one, under the box's own name (a group's box
           -- with only that group's own items), is drawn as that one section: one header, not the same name twice.
@@ -129,11 +134,11 @@ function View:Blocks(order)
           local asBox = unit.container
             and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
           if asBox then
-            blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true }
+            blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true, rtDefault = rtDefault }
           end
           for _, section in ipairs(shownSections) do
             blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
-              small = section.small, plain = asBox }
+              small = section.small, plain = asBox, rtDefault = rtDefault and not asBox }
           end
         end
       end
@@ -144,6 +149,8 @@ end
 
 local LABEL_CHAR_WIDTH = 6.5 -- a header's width per letter, when the game can't measure the text
 local LABEL_ROOM = 16 -- added to a header's text: its fold arrow and a little air
+local RT_TAG_ROOM = 28 -- added to a header's text when it wears the "(RT)" tag: the tag and the air before it
+local RT_TAG_GAP = 3 -- between a header's name and its "(RT)" tag
 
 -- How wide a block's header text is. Measured on one hidden font string and kept for the refresh (View:Refresh
 -- empties the keep), never on the live headers: trying a window width is arithmetic, not drawing.
@@ -203,7 +210,8 @@ function View:PlanLayout(blocks)
     local cell = CELL * scale -- this block's grid step (smaller squares in a small section)
     -- Columns the full header needs (arrow + name), so a short section never cuts its name off
     local labelColumns = math.min(columns,
-      math.max(1, math.ceil((self:LabelWidth(block) + LABEL_ROOM + SLOT_GAP) / CELL)))
+      math.max(1, math.ceil((self:LabelWidth(block) + LABEL_ROOM + (block.rtDefault and RT_TAG_ROOM or 0) + SLOT_GAP)
+        / CELL)))
     -- perRow: squares per row; span: columns the block takes on its line (at least its name)
     local perRow, span
     if block.heading then -- a container's own header: a line to itself
@@ -267,7 +275,17 @@ function View:Layout(scan, blocks)
     Theme.Text(header.text, block.plain and "subheader" or "header")
     header:ClearAllPoints()
     header:SetPoint("TOPLEFT", child, "TOPLEFT", blockLeft, blockTop)
-    header:SetWidth((block.small or block.heading) and gridWidth or (place.span * CELL - SLOT_GAP))
+    local headerWidth = (block.small or block.heading) and gridWidth or (place.span * CELL - SLOT_GAP)
+    header:SetWidth(headerWidth)
+    -- (a default RT group's box: "(RT)" right after its name, which leaves the tag room and is cut first)
+    local textLeft = block.plain and 0 or HEADER_INDENT
+    header.text:SetPoint("RIGHT", header, "RIGHT", block.rtDefault and -RT_TAG_ROOM or -2, 0)
+    header.rtTag:ClearAllPoints()
+    if block.rtDefault then
+      local nameWidth = math.min(self:LabelWidth(block), math.max(0, headerWidth - textLeft - RT_TAG_ROOM))
+      header.rtTag:SetPoint("LEFT", header, "LEFT", textLeft + nameWidth + RT_TAG_GAP, 0)
+    end
+    header.rtTag:SetShown(block.rtDefault == true)
     UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
     header:Show()
     for squareIndex, key in ipairs(keys) do
