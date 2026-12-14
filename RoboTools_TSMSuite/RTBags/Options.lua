@@ -144,7 +144,8 @@ local function AddLookSection(page, anchor)
       if on then M.db.global.tidy = nil else M.db.global.tidy = false end
     end,
     nil,
-    "Moves the actual items in your WoW bags and bank: stacks combine, special bags fill first.",
+    { toggles = "tidying your real WoW bags",
+      text = "Moves the actual items in your WoW bags and bank: stacks combine, special bags fill first." },
     "global.tidy (nothing saved = on)")
   page.tidyCheck = anchor.check
 
