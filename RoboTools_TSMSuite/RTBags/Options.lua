@@ -11,11 +11,10 @@ local SECTIONS_WIDTH = 400 -- the Item Groups tree (its scrollbar room included:
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
 local SORT_WIDTH = 260 -- the sort dropdown
 local SORT_TIP = "Select when your bags will be sorted." -- Sort's hover, on its label and its dropdown
-local NO_SUGGESTION_KEY = "other" -- No Suggestion's section: its switch is a checkbox under the Item Groups tree
 
 -- Every switch for a box in the bags titles its tip by what a click does: "Hide in bags" while it's on, "Show in
 -- bags" while it's off. Set on the two offers here (the logic files never name a window's words), so the Group
--- Picker's eyes, the page's Item Groups and the No Suggestion box all read the same.
+-- Picker's eyes and the page's Item Groups all read the same.
 local function SwitchTitle(_, isOn) return isOn and UI.HIDE_IN_BAGS or UI.SHOW_IN_BAGS end
 M.GROUP_TOGGLE.titleFor = SwitchTitle
 M.VIEW_ROWS.titleFor = SwitchTitle
@@ -176,32 +175,12 @@ local function AddLookSection(page, anchor)
   return anchor
 end
 
--- No Suggestion's switch: a checkbox under the Item Groups tree, the same setting as a row's switch would be
--- (global.hidden.other) with the same tip, titled by what a click does. It's no row of the tree: No Suggestion is a
--- part of the Suggest box with no TSM group, and once Suggest's group is built the tree has no place under it.
-local function AddNoSuggestionRow(page, anchor)
-  local row = page:CheckRow(anchor, Core.Config.NO_SUGGESTION,
-    function() return M.IsRowShown(NO_SUGGESTION_KEY) end,
-    function(on) M.SetRowShown(NO_SUGGESTION_KEY, on) end,
-    function() M.SectionsChanged() end,
-    nil, "global.hidden.other (true = hidden; nothing saved = shown)")
-  local function Title() return SwitchTitle(nil, M.IsRowShown(NO_SUGGESTION_KEY)) end
-  local function Text() return M.SectionTip(NO_SUGGESTION_KEY) end
-  -- (on the box, like every switch's tip; the label's hover shows the same one, on the box)
-  Options.AddTip(row.check, Title, Text, M)
-  local labelArea = CreateFrame("Frame", nil, page.panel)
-  labelArea:SetAllPoints(row.label)
-  row.label.rtTipHover = labelArea
-  Options.AddTip(labelArea, Title, Text, M, row.check)
-  page.noSuggestionCheck = row.check
-  return row
-end
-
 -- Item Groups: every box the bags can show, in the bags' order, as a tree that reads like the Group Picker's: the TSM
 -- groups (Equipment, Quest and Keys included) with their subgroups under them, and the boxes that are no group
 -- (Suggest with Vendor, Disenchant and AH under it, Other, Junk, Full Inventory, and a default box whose group was
--- deleted or not made yet: gray, its checkbox still works). A row's checkbox is its eye in the Group Picker (one
--- setting); a row dropped on the edge of one beside it goes there, and a group moves in TSM too.
+-- deleted or not made yet: gray, its checkbox still works). No Suggestion is the last row under Suggest, its group
+-- built or not (BoxOrder.lua's VIEW_ROWS). A row's checkbox is its eye in the Group Picker (one setting); a row
+-- dropped on the edge of one beside it goes there, and a group moves in TSM too.
 local function AddSectionsTree(page, anchor)
   anchor = page:Header(anchor, "Item Groups")
   page:TipOver(anchor, "Item Groups", "Everything your bags show, in their order. Tick a row to show it in your " ..
@@ -245,7 +224,6 @@ function M.CreateOptions()
   M.optionsPage = page
   local anchor = AddOtherAddonNote(page)
   anchor = AddLookSection(page, anchor)
-  anchor = AddSectionsTree(page, anchor)
-  AddNoSuggestionRow(page, anchor)
+  AddSectionsTree(page, anchor)
   page:Register()
 end

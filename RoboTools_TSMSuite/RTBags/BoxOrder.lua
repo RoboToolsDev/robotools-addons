@@ -207,8 +207,16 @@ end
 -- through the core (UI.SetViewRows) as views among a group tree's top-level groups (RT Group Picker's), in the bags'
 -- order, with the same names and the same switch as their checkbox on the RT Bags page, so the
 -- Picker, the page and the bags always list the same things. A view dragged there moves here too (M.PlaceBox).
--- Suggest's parts (Vendor, Disenchant, AH) as its view's children: the rows under it in a group tree, each its own
--- switch (the RT Bags page's Sections read like the Group Picker's tree)
+-- No Suggestion's row in a group tree: a part of the Suggest box with no TSM group, ever (it's what's left once no flag
+-- applies). It sits last under Suggest, as a view's part or under Suggest's built group, with its own switch. Suggest's
+-- switch leaves it alone (M.SetRowShown: it turns Vendor, Disenchant and AH only).
+local NO_SUGGESTION_ROW = "other"
+local function NoSuggestionPart(under)
+  return { key = NO_SUGGESTION_ROW, label = M.RowName(NO_SUGGESTION_ROW), tip = M.SectionTip(NO_SUGGESTION_ROW),
+    noGroup = true, under = under }
+end
+-- Suggest's parts (Vendor, Disenchant, AH, then No Suggestion) as its view's children: the rows under it in a group
+-- tree, each its own switch (the RT Bags page's Item Groups read like the Group Picker's tree)
 local function SuggestParts()
   local parts = {}
   for _, row in ipairs(M.SECTION_LIST.rows()) do
@@ -216,6 +224,7 @@ local function SuggestParts()
       parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key) }
     end
   end
+  parts[#parts + 1] = NoSuggestionPart()
   return parts
 end
 M.VIEW_ROWS = {
@@ -231,6 +240,8 @@ M.VIEW_ROWS = {
       else -- (the views waiting for a group to sit above: this one)
         for _, view in ipairs(waiting) do view.before = box.path end
         waiting = {}
+        -- (Suggest's group built: its subgroups are Vendor, Disenchant and AH, and No Suggestion goes under it)
+        if box.key == SUGGEST_BOX then rows[#rows + 1] = NoSuggestionPart(box.path) end
       end
     end
     return rows

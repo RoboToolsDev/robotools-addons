@@ -417,11 +417,11 @@ end
 -- A row's columns (opts.columns): the Group Type icon, Items and the sync mark (both for the group's whole
 -- branch); none on the "Top level" row. An item's row shows only a kept kind's icon or the X (a ? on every item
 -- would only be noise). A view row (a box whose group TSM hasn't got) shows only its sync mark, gray: out of sync
--- until a resync makes it
+-- until a resync makes it; one that never gets a group (No Suggestion) shows none
 local function PaintColumns(row, node)
   local shown = not (node.isTopLevel or node.isView)
   row.count:SetShown(shown and not node.isFile)
-  row.sync:SetShown(shown or node.isView == true)
+  row.sync:SetShown(shown or (node.isView == true and not node.noGroup))
   if node.isView then UI.SetIcon(row.sync, "sync", "textDim") end
   local groupType = shown and node.groupType or nil
   if node.isFile and groupType ~= "dns" and not node.kind then groupType = nil end
@@ -458,9 +458,10 @@ local function PaintRow(tree, row, shown, searching)
   local tagged = tree.mixed and node.isTSM and not isTopLevelRow and not node.isView
   row.tag:SetShown(tagged and true or false)
   row.tag:SetText(TREE_TSM_TAG)
-  -- (a default RT group, or a view row, which is one TSM hasn't got yet: "(RT)" left of the TSM tag or the check)
+  -- (a default RT group, or a view row, which is one TSM hasn't got yet: "(RT)" left of the TSM tag or the check.
+  -- A view that never gets a group is a plain part of a box, like its label in the bags: no tag)
   local rightOf = tagged and row.tag or row.check
-  row.isRTDefault = node.isView == true
+  row.isRTDefault = (node.isView == true and not node.noGroup)
     or (not (isTopLevelRow or isFile) and Core.DNSGroup.IsDefault(node.path))
   row.rtTag:ClearAllPoints()
   row.rtTag:SetPoint("RIGHT", rightOf, "LEFT", -2, 0)

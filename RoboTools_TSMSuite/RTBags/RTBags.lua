@@ -32,8 +32,8 @@ local TSM = Core.TSM
 --   global.hidden = { [built-in section key, or "all" for Full Inventory] = true }: the built-in boxes that are
 --     turned off (missing = none). A section turned off still claims its items, so they land in no other section:
 --     they show in Full Inventory only (Junk's not even there). Each has a checkbox on the RT Bags page, and where a
---     TSM group has that job the group's eye is the same setting. "other" (No Suggestion) has its own checkbox under
---     the page's Item Groups (it has no group of its own); a new install has it off (migration 5).
+--     TSM group has that job the group's eye is the same setting. "other" (No Suggestion) has its own row under
+--     Suggest in the page's Item Groups (it has no group of its own); a new install has it off (migration 5).
 --   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
 --     BoxOrder.lua)
 --   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
