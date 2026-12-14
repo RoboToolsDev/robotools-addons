@@ -14,7 +14,7 @@ function M.CopyTargets(rows)
   for _, row in ipairs(rows or Core.MailTargets.Rows()) do
     if not Core.MailTargets.IsBlank(row) then
       local picks = {}
-      for _, pick in ipairs(row.picks or {}) do picks[#picks + 1] = { flag = pick.flag, group = pick.group } end
+      for _, pick in ipairs(row.picks or {}) do picks[#picks + 1] = { role = pick.role, group = pick.group } end
       copy[#copy + 1] = { key = row.key, name = strtrim(row.name or ""), picks = picks }
     end
   end
@@ -35,7 +35,7 @@ function M.SameTargets(first, second)
     if row.name ~= other.name or #row.picks ~= #other.picks then return false end
     for pickIndex, pick in ipairs(row.picks) do
       local otherPick = other.picks[pickIndex]
-      if pick.flag ~= otherPick.flag or pick.group ~= otherPick.group then return false end
+      if pick.role ~= otherPick.role or pick.group ~= otherPick.group then return false end
     end
   end
   return true
@@ -87,18 +87,18 @@ end
 -- How a line reads on the page and on the setup panel: each side good, bad or neither
 -- ============================================================================
 
--- Whether another line than this one already picks this group (a group sits on one line only; an
--- RT flag can sit on any number). Matched as the scan matches it (Core.MailTargets.GroupKey: numbers aside).
+-- Whether another line than this one already has this pick (a group sits on one line only, the Suggest's groups
+-- too). Matched as the scan matches it (Core.MailTargets.PickId: numbers aside, a Suggest group by its job).
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
----@param path string a group's path
+---@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.PickOfGroup)
 ---@return boolean
-function M.GroupOnOtherLine(lines, slot, path)
-  local wanted = Core.MailTargets.GroupKey(path)
+function M.PickOnOtherLine(lines, slot, pick)
+  local wanted = Core.MailTargets.PickId(pick)
   for index, line in ipairs(lines or {}) do
     if index ~= slot then
-      for _, pick in ipairs(line.picks or {}) do
-        if pick.group and Core.MailTargets.GroupKey(pick.group) == wanted then return true end
+      for _, other in ipairs(line.picks or {}) do
+        if Core.MailTargets.PickId(other) == wanted then return true end
       end
     end
   end
@@ -121,7 +121,8 @@ function M.LineState(line, isSaved)
     local known = {} -- (by Core.MailTargets.GroupKey: a group TSM numbered since it was picked still mails)
     for _, choice in ipairs(paths) do known[Core.MailTargets.GroupKey(choice.path)] = true end
     for _, pick in ipairs(picks) do
-      if pick.group and not known[Core.MailTargets.GroupKey(pick.group)] then
+      -- (a Suggest group's pick is never bad: it's saved by its job and works before RoboTools' groups are built)
+      if pick.group and not Core.MailTargets.PickRole(pick) and not known[Core.MailTargets.GroupKey(pick.group)] then
         state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
       end
     end

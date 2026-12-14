@@ -126,6 +126,10 @@ local function NameFor(role)
   if IS_ROLE[role] then return Config.DNS_SUBTYPES[role] end
   return BLANK_NAMES[role]
 end
+-- The name a shape group is built with ("AH" for the role "ah"), or nil for a role the shape hasn't got
+---@param role string
+---@return string|nil
+DNSGroup.DefaultName = NameFor
 
 -- Who would move: { items = { { itemString, link, role } }, roles = the kept-item roles (DNSGroup.ROLES), names =
 -- { [role] = group name }, counts = { items, groups, byRole = { [role] = n } } }. The items are the ones in your bags

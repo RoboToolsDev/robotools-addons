@@ -50,12 +50,13 @@ local function FlagText(flagKey)
   return ("%s %s(missing)|r"):format(tostring(flag), Core.Config.CHAT.error)
 end
 
--- A line's picks for chat: groups by name, an RT flag with the source it's read by
+-- A line's picks for chat: groups by name, Suggest > AH (Disenchant, Vendor) with the RT flag source it's read by
 local function PicksText(row)
   local names = {}
   for _, pick in ipairs(row.picks or {}) do
-    names[#names + 1] = pick.flag and (Core.MailTargets.PickLabel(pick) .. " (" .. FlagText(pick.flag) .. ")")
-      or Core.MailTargets.PickLabel(pick)
+    local role = Core.MailTargets.PickRole(pick)
+    names[#names + 1] = (role and role ~= "suggest")
+      and (Core.MailTargets.PickLabel(pick) .. " (" .. FlagText(role) .. ")") or Core.MailTargets.PickLabel(pick)
   end
   return #names > 0 and table.concat(names, ", ") or "nothing picked"
 end
@@ -92,30 +93,29 @@ end
 -- The mail lines, one builder for the page and the setup panel
 -- ============================================================================
 
--- A pick's key in a line's picks list: "flag:ah" for an RT flag, "group:Sell`Mats" for a group. These three
--- functions are the only place the key's shape is typed.
-local function FlagPickKey(flag) return "flag:" .. flag end
+-- A pick's key in a line's picks list: "role:ah" for one of the Suggest's groups (saved by its job), "group:Sell`Mats"
+-- for any other group. These three functions are the only place the key's shape is typed.
+local function RolePickKey(role) return "role:" .. role end
 local function GroupPickKey(path) return "group:" .. tostring(path) end
 local function PickKey(pick)
-  return pick.flag and FlagPickKey(pick.flag) or GroupPickKey(pick.group)
+  return pick.role and RolePickKey(pick.role) or GroupPickKey(pick.group)
 end
 
--- The pick a list key stands for: { flag = "ah" } or { group = "Sell`Mats" }
+-- The pick a list key stands for: { role = "ah" } or { group = "Sell`Mats" }
 local function PickOf(key)
   local kind, value = key:match("^(%a+):(.+)$")
-  return kind == "flag" and { flag = value } or { group = value }
+  return kind == "role" and { role = value } or { group = value }
 end
 
 -- A line's picks with one ticked or unticked (a new list: the line's own isn't changed). Unticking a group takes off
--- every pick of it (Core.MailTargets.GroupKey): a line 2.1.3 let pick a group under its old and new name ("Mats",
+-- every pick of it (Core.MailTargets.PickId): a line 2.1.3 let pick a group under its old and new name ("Mats",
 -- "010 - Mats") shows it as one row, so one click clears it.
 local function PicksWith(row, key, on)
-  local unticked = PickOf(key).group
-  local groupKey = not on and unticked and Core.MailTargets.GroupKey(unticked)
+  local unticked = not on and Core.MailTargets.PickId(PickOf(key))
   local picks = {}
   for _, pick in ipairs(row and row.picks or {}) do
-    local sameGroup = groupKey and pick.group and Core.MailTargets.GroupKey(pick.group) == groupKey
-    if PickKey(pick) ~= key and not sameGroup then picks[#picks + 1] = { flag = pick.flag, group = pick.group } end
+    local samePick = unticked and Core.MailTargets.PickId(pick) == unticked
+    if PickKey(pick) ~= key and not samePick then picks[#picks + 1] = { role = pick.role, group = pick.group } end
   end
   if on then picks[#picks + 1] = PickOf(key) end
   return picks
@@ -131,37 +131,34 @@ local function LineShown(rows, slot)
   return true
 end
 
--- What line `slot` mails: the RT flags and your groups, any number ticked. A group another line already picks isn't
--- offered (a group sits on one line only); a group this line picks still shows, ticked, so it can be taken off,
--- even one TSM no longer has (renamed or deleted) or one another line picks too (saved by an older version). Groups
--- match as the scan matches them (Core.MailTargets.GroupKey): one TSM numbered since it was picked shows once, ticked.
+-- What line `slot` mails: your groups, RoboTools' Suggest groups among them (picked by their job), any number
+-- ticked. A group another line already picks isn't offered (a group sits on one line only); a pick this line has
+-- still shows, ticked, so it can be taken off, even a group TSM no longer has (renamed or deleted), one another line
+-- picks too (saved by an older version) or a Suggest group before RoboTools' groups are built. Picks match as the scan
+-- matches them (Core.MailTargets.PickId): a group TSM numbered since it was picked shows once, ticked.
 -- entry.state = the line's M.LineState, for the hover.
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
   local gets = Core.UI.Dropdown(parent, { width = GETS_WIDTH, module = M, multi = true, dimPlaceholder = true,
     textRole = "text", placeholder = PICKS_HINT, context = "picking which items a character gets",
     items = function()
-      local items, offered = { { heading = "RT flags" } }, {}
-      for _, flag in ipairs(Core.MailTargets.FLAGS) do
-        items[#items + 1] = { key = FlagPickKey(flag), label = Core.MailTargets.FLAG_LABELS[flag] }
-      end
-      items[#items + 1] = { heading = "Groups" }
-      local own = {} -- (this line's group picks by GroupKey: a group shows under the key it was saved with)
-      for _, pick in ipairs(Line() and Line().picks or {}) do
-        if pick.group then own[Core.MailTargets.GroupKey(pick.group)] = pick end
-      end
+      local items, offered = {}, {}
+      local own = {} -- (this line's picks by PickId: a group shows under the key it was saved with)
+      for _, pick in ipairs(Line() and Line().picks or {}) do own[Core.MailTargets.PickId(pick)] = pick end
       for _, choice in ipairs(M.GroupChoices()) do
-        local groupKey = Core.MailTargets.GroupKey(choice.path)
-        if not M.GroupOnOtherLine(spec.getLines(), slot, choice.path) then
-          offered[groupKey] = true
-          local pick = own[groupKey]
-          items[#items + 1] = { key = pick and PickKey(pick) or GroupPickKey(choice.path), label = choice.label }
+        local choicePick = Core.MailTargets.PickOfGroup(choice.path)
+        local pickId = Core.MailTargets.PickId(choicePick)
+        if not offered[pickId] and not M.PickOnOtherLine(spec.getLines(), slot, choicePick) then
+          offered[pickId] = true
+          local pick = own[pickId]
+          items[#items + 1] = { key = PickKey(pick or choicePick), label = choice.label }
         end
       end
-      -- (what the line picks always shows, so it can be taken off: a group TSM no longer has, or one an older
-      -- version let two lines pick)
+      -- (what the line picks always shows, so it can be taken off: a group TSM no longer has, one an older
+      -- version let two lines pick, or a Suggest group TSM hasn't got yet)
       for _, pick in ipairs(Line() and Line().picks or {}) do
-        if pick.group and not offered[Core.MailTargets.GroupKey(pick.group)] then
+        if not offered[Core.MailTargets.PickId(pick)] then
+          offered[Core.MailTargets.PickId(pick)] = true
           items[#items + 1] = { key = PickKey(pick), label = Core.MailTargets.PickLabel(pick) }
         end
       end
@@ -175,7 +172,7 @@ local function CreatePicksList(parent, spec, slot, entry)
     end,
     set = function(key, on)
       local pick = PickOf(key)
-      if on and pick.group and M.GroupOnOtherLine(spec.getLines(), slot, pick.group) then return end
+      if on and M.PickOnOtherLine(spec.getLines(), slot, pick) then return end
       spec.setPicks(slot, PicksWith(Line(), key, on))
     end,
     summary = function()
