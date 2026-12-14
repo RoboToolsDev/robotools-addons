@@ -89,6 +89,21 @@ end
 
 local HEADER_GAP = -16 -- the space a section's or group's header leaves under what's above it, unless told
 
+local HOW_TO_GAP = -8 -- the air between two of a how-to's bullets
+
+-- A module page's how-to: its own section under the one title every page shares (Options.HOW_TO_USE), then one
+-- bullet per line with air between them. lines = the bullets' words, without the "- ". Returns the last bullet.
+---@param anchor RoboTools.Anchor
+---@param lines string[]
+---@return FontString
+function Page:HowToUse(anchor, lines)
+  anchor = self:Header(anchor, Options.HOW_TO_USE)
+  for index, line in ipairs(lines) do
+    anchor = self:Text(anchor, "- " .. line, nil, index == 1 and -6 or HOW_TO_GAP)
+  end
+  return anchor
+end
+
 -- A section's header. Everything from here to the next header is that section and gets a box around it
 -- (Page:LayoutSections), so every page is laid out in the same boxed sections. gap = the space under anchor.
 -- Inside a group (Page:Group), its first header steps in by GROUP.indent; everything after chains from there.

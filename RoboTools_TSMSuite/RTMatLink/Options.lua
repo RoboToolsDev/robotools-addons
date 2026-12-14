@@ -9,26 +9,25 @@ function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
-  local anchor = page:Text(page.title, "Shift-click a craft line to put its mats in your chat box.", nil, -8)
-  anchor = page:Header(anchor, "How to use it")
+  local anchor = page:Text(page.title, Options.ModuleLine(M), nil, -8)
   -- (a color code from the player's TSM theme, read as the page is built: the key words below show in gold)
   local GOLD = Options.Code("key")
-  local howTo = page:Text(anchor,
-    "- Open a profession in " .. GOLD .. "TSM's Crafting window|r.\n" ..
-    "- " .. GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.\n" ..
-    "- " .. GOLD .. "Shift-click|r a recipe: mats for one craft.\n" ..
-    "- Check the chat box, then press " .. GOLD .. "Enter|r.")
-  page:TipOver(howTo, nil,"The recipe's link goes first, so others can see you craft it. Then the " ..
-    "mats, as item links with counts, on the channel your chat box is set to. Long lists split into parts: " ..
-    "Shift-click again for each. Nothing is sent until you press Enter.")
+  anchor = page:HowToUse(anchor, {
+    "Open a profession in " .. GOLD .. "TSM's Crafting window|r.",
+    GOLD .. "Shift-click|r a line in TSM's crafting queue: mats for the queued amount.",
+    GOLD .. "Shift-click|r a recipe: mats for one craft.",
+    "Check the chat box, then press " .. GOLD .. "Enter|r.",
+  })
 
-  page:CheckRow(howTo, "Shift-click links mats instead of the recipe",
+  -- (its own section, out of the how-to; the tip flips with the box)
+  anchor = page:Header(anchor, "Settings")
+  page:CheckRow(anchor, "Shift-click links mats instead of the recipe",
     function() return M.LinkMatsOn() end,
     function(on) -- on = nothing saved
       if on then M.db.global.linkMats = nil else M.db.global.linkMats = false end
     end,
     function() end,
-    "Off: Shift-click on a recipe links the recipe, like the game does. A queue line always links its mats.",
+    { toggles = "Shift-clicking to link mats for an item craft." },
     "global.linkMats (nothing saved = on)")
 
   page:Register()
