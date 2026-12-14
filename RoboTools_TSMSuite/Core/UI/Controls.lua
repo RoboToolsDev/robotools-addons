@@ -50,9 +50,10 @@ function UI.TextBox(parent, width, height, module)
   UI.InputBox(box)
   local font = Theme.Font("text")
   if font then box:SetFontObject(font) end
-  local function Paint() box:SetTextColor(Theme.Color("text")) end
+  local function Paint() box:SetTextColor(Theme.RGB(box.rtTextRole or "text")) end -- (UI.SetTextRole)
   Theme.OnRefresh(Paint)
   Paint()
+  box.rtRepaint = Paint
   box:SetTextInsets(6, 6, 0, 0)
   UI.AddDevInfo(box, "text box", module, function()
     local typed = tostring(box:GetText() or "")
