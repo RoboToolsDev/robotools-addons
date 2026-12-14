@@ -1,8 +1,9 @@
--- RT Setup: its parts of the Suite's page (it has no page of its own). RoboTools Preferred TSM Settings
--- (what Apply changes, then Apply) under Getting started; then TSM profile (the one every character uses), and
--- Share and backups (export / import a setup, each in its own window; a dropdown of your backups with Restore /
--- Rename / Delete). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper, and the setup panel's "Use RoboTools' TSM settings" row.
+-- RT Setup: its parts of the Suite's page (it has no page of its own), all in the "TSM Sync and Backups" group:
+-- RoboTools Preferred TSM Settings (what Apply changes, then Apply); TSM profile (the one every character uses) with
+-- Export and Import (each in its own window); Saved backups (a dropdown of your backups, "Backup 01 - <when>" with
+-- the one in use marked, Restore / Rename / Delete beside it, Back up at the bottom). Apply and Restore ask first,
+-- then reload the UI. Also here: the Getting started step for TSM's App Helper, and the setup panel's "Use
+-- RoboTools' TSM settings" row.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -14,7 +15,7 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 local GOLD, DIM, WARN, ERROR_RED = Options.Code("key"), Options.Code("dim"), Options.Code("warn"), Options.Code("bad")
 local GOOD = Options.Code("good") -- (green: nothing left to do)
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
-local BACKUP_LIST_WIDTH = 250 -- the backups dropdown (after its "Saved backups" label)
+local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
 local PROFILE_OFF = "Off (each character keeps its own)"
@@ -135,16 +136,11 @@ function M.InfoText()
   return text
 end
 
--- A backup's line: its name, date and TSM version. nameAlreadyShown = the line under the backups dropdown,
--- which already names it: "Current: <date>, TSM <version>".
-local function BackupLine(save, nameAlreadyShown)
-  local date, tsmVersion = tostring(save.date), tostring(save.tsmVersion)
-  local text = nameAlreadyShown and ("Current: %s%s, TSM %s|r"):format(DIM, date, tsmVersion)
-    or ("%s  %s%s, TSM %s|r"):format(tostring(save.label), DIM, date, tsmVersion)
-  if save.tsmVersion and save.tsmVersion ~= M.TSMVersion() then
-    text = text .. "\n" .. WARN .. "Other TSM version: parts that don't fit are skipped.|r"
-  end
-  return text
+-- The line under the backups dropdown, only for a backup made with another TSM version ("" otherwise: the
+-- dropdown's name already says which backup and when)
+local function OtherVersionLine(save)
+  if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then return "" end
+  return WARN .. ("Other TSM version (%s): parts that don't fit are skipped.|r"):format(tostring(save.tsmVersion))
 end
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
@@ -295,10 +291,10 @@ function M.OpenImportWindow()
   return win
 end
 
--- RT Setup lives on the Suite's page (no page of its own): the Preferred settings under Getting started, then
--- "TSM profile" and "Share and backups". M.page is the Suite's page.
+-- RT Setup lives on the Suite's page (no page of its own), in its "TSM Sync and Backups" group: the Preferred
+-- settings, then "TSM profile" and "Saved backups". M.page is the Suite's page.
 
--- Getting started: RoboTools Preferred TSM Settings (what Apply changes, then Apply)
+-- RoboTools Preferred TSM Settings (what Apply changes, then Apply)
 local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
@@ -326,16 +322,13 @@ local function AddPreferredSection(page, anchor)
 end
 
 -- The Suite page's "TSM profile" section: the profile every character on the account uses (Apply sets it; picking
--- one here switches you now). Returns its label, which the next section sits under.
+-- one here switches you now). Returns its label, which Export and Import sit under.
 local function AddProfileSection(page, anchor)
   anchor = page:Header(anchor, "TSM profile")
   local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
   profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, nil,"Every character on your account switches to this TSM profile once, " ..
-    "the next time it logs in, so they all see the same groups and operations.\n" ..
-    "A profile you pick in TSM after that stays. Pick here again to move everyone back.\n" ..
-    "Off: each character keeps its own.\nAuctionDB prices still follow the realm you're on.")
+  page:TipOver(profileLabel, nil, "Select the TSM profile all characters should use.")
   -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
   local profileDropdown, refreshProfile = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
     function()
@@ -361,14 +354,16 @@ local function AddProfileSection(page, anchor)
   return profileLabel
 end
 
--- "Share and backups", first part: Export and Import, each in a window of its own (nothing about them stays on the
--- page). Returns the Export button, which the backups sit under.
-local function AddShareButtons(page, anchor)
-  -- (-24: room for the profile dropdown above, which is taller than its label)
-  anchor = page:Header(anchor, "Share and backups", -24)
+-- What a setup string and a backup hold, in a tip's few words
+local SETUP_PARTS = "your TSM custom sources, groups, operations and settings."
+
+-- Export and Import, under the TSM profile, each in a window of its own (nothing about them stays on the page).
+-- Returns the Export button, which the backups sit under.
+local function AddShareButtons(page, profileLabel)
   local exportButton = Options.SmallButton(page.panel, "Export my setup", 160)
-  exportButton:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-  Options.AddTip(exportButton, "Export my setup", "Your TSM setup as a string to copy and send to a friend.", M)
+  -- (-16: room for the profile dropdown beside the label, which is taller than it)
+  exportButton:SetPoint("TOPLEFT", profileLabel, "BOTTOMLEFT", 0, -16)
+  Options.AddTip(exportButton, nil, "Create an export string for sharing.\nShared: " .. SETUP_PARTS, M)
   exportButton:SetScript("OnClick", Core.Guard(M, "exporting your TSM setup", function()
     local text, why = M.Export()
     if not text then
@@ -380,35 +375,12 @@ local function AddShareButtons(page, anchor)
   local importButton = Options.SmallButton(page.panel, "Import a setup", 160)
   importButton:SetPoint("LEFT", exportButton, "RIGHT", 8, 0)
   importButton:SetScript("OnClick", Core.Guard(M, "opening the import box", function() M.OpenImportWindow() end))
-  Options.AddTip(importButton, "Import a setup", "Paste a setup string from a friend. You see what it changes " ..
-    "before applying.", M)
+  Options.AddTip(importButton, nil, "Paste an export string from another user.", M)
   page.exportButton, page.importButton = exportButton, importButton
   return exportButton
 end
 
 local function Saves() return M.db.global.saves end
-
--- The backups share the section with Export and Import. First their note (TSM updated since the last backup, or
--- none yet) and "Back up my setup now". Returns the button.
-local function AddBackupButton(page, exportButton)
-  local backupsNote = page:Text(exportButton, "", nil, -14)
-  page.savesNote = backupsNote
-  local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
-  backupButton:SetPoint("TOPLEFT", backupsNote, "BOTTOMLEFT", 0, -8)
-  Options.AddTip(backupButton, "Back up my setup now", ("Saves your TSM setup as it is now.\n" ..
-    "Apply and Restore back it up on their own too. Keeps the last %d."):format(M.MAX_SAVES), M)
-  backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
-    local ok, why = M.Check()
-    if not ok then
-      M:Print(why)
-      return
-    end
-    M.Save()
-    page:Reload()
-  end))
-  page.backupButton = backupButton
-  return backupButton
-end
 
 -- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
 local BACKUP_ACTIONS = {
@@ -417,78 +389,85 @@ local BACKUP_ACTIONS = {
   { key = "delete", label = "Delete", popup = "ROBOTOOLS_RTSETUP_DELETE" },
 }
 
--- The backups: pick one in the dropdown (newest first), then Restore / Rename / Delete act on it. Its full line
--- (name, date, TSM version) shows underneath. page.backupIndex = which of the saves is picked.
-local function AddBackupList(page, backupButton)
+-- The "Saved backups" section: its note (TSM updated since the last backup, or none yet), the dropdown (newest
+-- first, the one in use marked) with Restore / Rename / Delete beside it, a line for a backup made with another
+-- TSM version, and "Back up my setup now" at the bottom. page.backupIndex = which of the saves is picked,
+-- page.activeBackup = which one TSM matches now (worked out at each redraw).
+local function AddBackupList(page, anchor)
+  -- (-24: room for the Export button above)
+  local header = page:Header(anchor, "Saved backups", -24)
+  page.backupLabel = header
+  page.savesNote = page:Text(header, "", nil, -8)
   page.backupIndex = 1 -- (a new backup lands at 1)
   local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
       local entries = {}
-      for index, save in ipairs(Saves()) do
-        -- (a backup is named for its time; a renamed one shows its time too)
-        local text = tostring(save.label)
-        if save.label ~= save.date then text = ("%s  (%s)"):format(text, tostring(save.date)) end
-        entries[index] = { text = text, value = index }
-      end
-      return entries
+      for index, save in ipairs(Saves()) do entries[index] = { text = M.BackupName(save, index), value = index } end
+      return Options.MarkActive(entries, function(index) return index == page.activeBackup end)
     end,
     function(index) return index == page.backupIndex end,
     function(index) page.PickBackup(index) end)
-  -- (labelled, so it's clear the dropdown holds your saved backups to restore)
-  local backupLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
-  backupLabel:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -16)
-  backupLabel:SetText("Saved backups")
-  backupDropdown:SetPoint("LEFT", backupLabel, "RIGHT", 8, 0)
-  page.backupLabel = backupLabel
+  backupDropdown:SetPoint("TOPLEFT", page.savesNote, "BOTTOMLEFT", 0, -8)
   local actionButtons, leftNeighbor = {}, backupDropdown -- (each button sits right of the one before it)
   for _, action in ipairs(BACKUP_ACTIONS) do
     local button = Options.SmallButton(page.panel, action.label, BACKUP_BUTTON_WIDTH)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
       local save = Saves()[page.backupIndex]
-      if save then UI.ShowConfirm(action.popup, tostring(save.label), M.WaitingNote(), save) end
+      if save then UI.ShowConfirm(action.popup, M.BackupName(save, page.backupIndex), M.WaitingNote(), save) end
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
-  local pickedLine = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
-  pickedLine:SetPoint("TOPLEFT", backupButton, "BOTTOMLEFT", 0, -42) -- (under the dropdown's row)
-  pickedLine:SetWidth(600)
-  pickedLine:SetJustifyH("LEFT")
-  page.backupPick, page.backupButtons, page.backupLine = backupDropdown, actionButtons, pickedLine
-  page.refreshBackupPick = refreshBackupDropdown
+  local versionLine = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
+  versionLine:SetPoint("TOPLEFT", backupDropdown, "BOTTOMLEFT", 0, -6)
+  versionLine:SetWidth(600)
+  versionLine:SetJustifyH("LEFT")
+  local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
+  Options.AddTip(backupButton, nil, "Creates a saved backup of: " .. SETUP_PARTS, M)
+  backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
+    local ok, why = M.Check()
+    if not ok then
+      M:Print(why)
+      return
+    end
+    M.Save()
+    page.backupIndex = 1 -- (the one just made)
+    page:Reload()
+  end))
+  page.backupPick, page.backupButtons, page.backupLine = backupDropdown, actionButtons, versionLine
+  page.refreshBackupPick, page.backupButton = refreshBackupDropdown, backupButton
 end
 
--- Redraws the picked backup: the dropdown, its label, the three buttons and the line under them, or none of them
--- when there is no backup. page.backupsEnd (where the section ends) goes under the last thing shown.
+-- Redraws the picked backup: the dropdown, the three buttons and the other-version line, or none of them when there
+-- is no backup. Back up sits under the last thing shown.
 local function RefreshPickedBackup(page)
   local saves = Saves()
   page.backupIndex = math.max(1, math.min(page.backupIndex, #saves))
   local save = saves[page.backupIndex]
   local hasBackup = save ~= nil
   page.backupPick:SetShown(hasBackup)
-  page.backupLabel:SetShown(hasBackup)
   for _, button in pairs(page.backupButtons) do button:SetShown(hasBackup) end
-  page.backupLine:SetShown(hasBackup)
-  page.backupLine:SetText(save and BackupLine(save, true) or "")
+  local versionLine = save and OtherVersionLine(save) or ""
+  page.backupLine:SetShown(versionLine ~= "")
+  page.backupLine:SetText(versionLine)
   page.refreshBackupPick()
-  page.backupsEnd:ClearAllPoints()
-  page.backupsEnd:SetPoint("TOPLEFT", save and page.backupLine or page.backupButton, "BOTTOMLEFT", 0, 0)
+  local above = versionLine ~= "" and page.backupLine or (hasBackup and page.backupPick or page.savesNote)
+  page.backupButton:ClearAllPoints()
+  page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- After the Preferred settings on the Suite's page: TSM profile (one for every character), then Share and backups
--- (export / import a setup, each in its own window, and the backups under them). Returns where the section ends.
+-- After the Preferred settings, in the same group: TSM profile (one for every character) with Export and Import,
+-- then Saved backups. Returns where the section ends (under Back up).
 local function AddShareAndBackupSections(page, anchor)
   local profileLabel = AddProfileSection(page, anchor)
   local exportButton = AddShareButtons(page, profileLabel)
-  local backupButton = AddBackupButton(page, exportButton)
-  AddBackupList(page, backupButton)
-  page.backupsEnd = page:Marker()
+  AddBackupList(page, exportButton)
+  page.backupsEnd = page:Marker(page.backupButton)
   function page.PickBackup(index)
     page.backupIndex = index
     RefreshPickedBackup(page)
   end
   function page.PickedBackup() return page.backupIndex end
-  backupButton:HookScript("OnClick", function() page.PickBackup(1) end) -- (the one just made)
   page:Loader(function()
     local lines = {}
     local versionAtLastBackup = M.TSMChangedSince()
@@ -498,6 +477,7 @@ local function AddShareAndBackupSections(page, anchor)
     end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
     page.savesNote:SetText(table.concat(lines, "\n"))
+    page.activeBackup = M.ActiveSaveIndex()
     RefreshPickedBackup(page)
   end)
   return page.backupsEnd
@@ -523,7 +503,7 @@ S.AddPageSection("main", M, AddShareAndBackupSections)
 -- ============================================================================
 
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
-local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section; the Suite page's group has the same name)
+local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section)
 local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
   "add your own."

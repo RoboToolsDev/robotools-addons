@@ -13,15 +13,19 @@ local HostOf, PartsOf = S.HostOf, S.PartsOf
 -- The modules in the setup's order
 -- ============================================================================
 
--- The optional modules in list order, each one's parts right under it (RT Group Picker under RT Bags)
+-- The optional modules in the one module order (Core.CompareModules: RT Bags, RT Tooltip, RT Mail, RT Mat Link),
+-- each one's parts right under it (RT Group Picker under RT Bags)
 ---@return table[] modules
 function S.ModuleList()
-  local list = {}
+  local hosts = {}
   for _, M in ipairs(Core.moduleOrder) do
-    if IsOptional(M) and not HostOf(M) then
-      list[#list + 1] = M
-      for _, part in ipairs(PartsOf(M)) do list[#list + 1] = part end
-    end
+    if IsOptional(M) and not HostOf(M) then hosts[#hosts + 1] = M end
+  end
+  table.sort(hosts, function(first, second) return Core.CompareModules(first, second) end)
+  local list = {}
+  for _, M in ipairs(hosts) do
+    list[#list + 1] = M
+    for _, part in ipairs(PartsOf(M)) do list[#list + 1] = part end
   end
   return list
 end
