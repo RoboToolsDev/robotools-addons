@@ -243,6 +243,16 @@ function DNSGroup.IsBlank(path)
   return type(path) == "string" and BLANK_NAMES[FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""] ~= nil
 end
 
+-- Whether a group is one of RoboTools' default groups: a job of the shape is its own (a group the player made inside
+-- one is theirs). The "(RT)" tag shows on it (UI.RTTag).
+---@param path string|nil
+---@return boolean
+function DNSGroup.IsDefault(path)
+  if type(path) ~= "string" or path == "" then return false end
+  local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""
+  return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
+end
+
 -- The items that sit in a blank shape group (put there in TSM): { { itemString, path } }, sorted
 ---@return table[]
 function DNSGroup.Strays()

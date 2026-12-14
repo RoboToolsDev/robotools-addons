@@ -46,6 +46,8 @@ local SIZE = Theme.SIZE
 --     while synced, gray while a change waits in it or in a group under it),
 --   onPickFile = fn(node) a click on a file's row, fileMenu = fn(node) -> entries its right-click menu,
 --   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on),
+--   nameTip = fn(node) -> a line under "Default RT Item Group" when the name of a default RT group (or a view) is
+--     hovered. Only those rows have a name hover, and each wears the "(RT)" tag (UI.RTTag),
 --   viewRows = true: the views a module offers (UI.SetViewRows) sit among the top-level groups
 --     (UI/GroupTreeViews.lua); a table in that shape is the module's own. }
 -- A row keeps its lit look while its menu is open.
