@@ -7,13 +7,31 @@
 - The welcome page says what Use RoboTools' TSM settings will change before you click, and backs up your setup first. Untick it and nothing is written to TSM. When you run it again, that box is only ticked if there's a newer version of the settings.
 - Another bag addon (like Baganator) goes off in the same reload. Untick RT Bags to keep it.
 - Cancel closes it and changes nothing. Running /rts setup again starts from your current picks, and your RT Mail lines stay.
-- The Suite's settings page has a new order: your TSM setup first, then Look, your TSM profile and backups, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
+- The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings, your TSM profile with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
+- Backups read Backup 01, Backup 02 and so on, with the date and time, and the one that matches your TSM right now says (Active). The Profiles page marks your active profile the same way.
+- Show minimap button replaces Hide minimap button. Your old choice carries over.
+- Reset RoboTools Settings in Help puts every RoboTools setting back to its default. It never touches your TSM, backs your settings up first, and Undo reset puts them back.
+- The settings sidebar and the Modules list follow one order: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link.
 - Login is quieter: all of RoboTools' chat lines come together a few seconds in. Until you set up, it's just one line pointing to /rts setup, and after Set up, one line saying what it did.
 
 **RT Mail**
 - RT Mail starts blank, and nothing makes you pick who gets mail. Each line reads "these groups of items get mailed to this character", on RT Mail's page and in /rts setup.
 - The character list never offers the character you're on.
 - Tabs and the Send button are named for the character (Send Bankalt (5)), and mail subjects for the first pick (TSM Auction).
+- Your mail lines alone decide what gets mailed. Anything in a group a line picks gets mailed, even if its Suggest says Vendor or Do Not Sell. Do Not Mail groups, Skip ungrouped and the vendor hold are gone.
+- Each line reads Send [Item Groups] > To [Character]. It turns green when it's good to go, and a red side tells you why when you hover it. The minus at the end removes the line, and a group can sit on one line only.
+- Do Not Send lists everything else you could mail: Grouped items ignored, Not on any line and Ungrouped.
+- Grey items stay out of RT Mail unless you tick Show junk items on its page.
+
+**RT Bags**
+- The page has one Look and Feel section (Sort, Also tidy your real WoW bags, Highlight newly looted items), and Sections is now Item Groups. Each checkbox says Show in bags or Hide in bags.
+- No Suggestion gets its own checkbox. It starts off on a new install.
+- RoboTools' own boxes in your bags show (RT) after their name.
+
+**RT Tooltip**
+- The page has Visibility Settings (Show Tooltip, Show Stack Prices) and one Tooltip Settings box, with Reset at the top and Use RT Default Tooltip Settings.
+- Hover any source to see where it comes from: Blizzard, TSM, RoboTools or the addon that adds it.
+- Drag a line by its row to reorder it. No more grip.
 
 **RT Group Picker**
 - Do Not Sell now comes straight from TSM: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Setting it from a group's right-click menu still waits for Sync, and Cancel leaves nothing behind.
@@ -22,6 +40,8 @@
 **Bug Fixes**
 - **Suite:** RoboTools and TSM can no longer disagree about a Do Not Sell group (like after you delete a group in TSM and make it again). What your bags show is what TSM will do.
 - **Suite:** After updating, a group you'd set to Do Not Sell that still has operations in TSM shows up as one waiting change, with a chat line. Sync keeps it Do Not Sell, Cancel lets it sell.
+- **Suite:** A long pick list (like RT Mail's groups) keeps its place when you tick something, instead of jumping back to the top.
+- **RT Mail:** Items to Send no longer flashes after you click Send.
 
 ## 2026-12-11
 
