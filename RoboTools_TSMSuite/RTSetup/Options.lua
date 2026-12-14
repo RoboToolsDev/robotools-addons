@@ -478,8 +478,7 @@ S.AddPageSection("main", M, AddShareAndBackupSections)
 -- What it changes is on the panel's face, under the box (the player agrees first): the counts when the player's TSM
 -- isn't brand new, each naming what it changes and the shared ones saying every profile has them, the move of every
 -- character to the profile, where to restore the backup, and what other modules' lists drop. Folded away when TSM
--- isn't there or already holds them. Its value is the box (true / false); the last pick is kept
--- (global.useTSMSettings).
+-- isn't there or already holds them. Its value is the box (true / false); nothing is saved for it (TSMPickAtStart).
 -- ============================================================================
 
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
