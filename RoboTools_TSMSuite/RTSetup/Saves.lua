@@ -59,16 +59,22 @@ local function Trim(saves)
 end
 
 -- Saves the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
--- the second; Rename changes it).
+-- the second; Rename changes it). A plain backup gets the next number, for good ("Backup 04").
 -- auto = made before an Apply / Restore (those go first when there are too many).
 -- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/TSM/Moves.lua) or M.RESET_KIND (the
 -- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and one of each kind is kept: the
 -- older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
-function M.Save(auto, kind)
+-- label = a name of its own instead of a number (Restore's "Before restore"); it's an ordinary backup otherwise.
+function M.Save(auto, kind, label)
   local save = M.Capture()
-  save.label = M.KIND_LABELS[kind] or save.date
+  save.label = M.KIND_LABELS[kind] or label or save.date
   save.auto = auto and true or nil
   save.kind = kind
+  if M.IsPlainSave(save) then
+    local global = M.db.global
+    global.backupNumber = (tonumber(global.backupNumber) or 0) + 1
+    save.number = global.backupNumber
+  end
   save.profile = M.Profile()
   save.roboTools = Core.CaptureSettings()
   local saves = M.db.global.saves
@@ -153,22 +159,28 @@ function M.BackupWhen(save)
   return date("%Y-%m-%d %H:%M", asIfLocal + (asIfLocal - time(utcFields)))
 end
 
--- A save's name as the backups list shows it: "Backup 01 - <when>" by its spot in the list (newest first, so the
--- newest is 01), or the name the player gave it (Rename) or its kind's name ("Before group moves") with its time
+-- A save's name as the backups list shows it: "Backup 03 - <when>" by the number it got when it was made (it never
+-- moves), or the name the player gave it (Rename), its kind's name ("Before group moves") or Restore's
+-- "Before restore", with its time. index = its spot, only for a save with no number (none since RT Setup schema 2).
 function M.BackupName(save, index)
   local when = M.BackupWhen(save)
   if save.label ~= nil and save.label ~= save.date then return ("%s - %s"):format(tostring(save.label), when) end
-  return ("Backup %02d - %s"):format(index or M.SaveIndex(save) or 0, when)
+  return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.SaveIndex(save) or 0, when)
 end
 
--- Which save holds what TSM has now (the one in use, "(Active)"): the newest whose parts and settings match a capture
--- of TSM as it is, or nil (TSM changed since every backup). Reads TSM once; call it on a redraw, not per row.
+-- Which save is the one in use ("(Active)"): the newest that a Restore would change nothing with, its TSM setup the
+-- same as a capture of TSM as it is and its RoboTools settings the same as now (Core.SettingsMatch: right
+-- after Reset, "Before reset" matched on TSM alone). A backup from before backups held settings compares TSM only.
+-- nil when none matches. Reads TSM once; call it on a redraw, not per row.
 function M.ActiveSaveIndex()
   local saves = M.db.global.saves
   if #saves == 0 or not TSMDB() then return nil end
   local now = M.Capture().fields
   for index, save in ipairs(saves) do
-    if type(save.fields) == "table" and M.Same(save.fields, now) then return index end
+    if type(save.fields) == "table" and M.Same(save.fields, now)
+      and (type(save.roboTools) ~= "table" or Core.SettingsMatch(save.roboTools)) then
+      return index
+    end
   end
 end
 
@@ -285,9 +297,9 @@ function M.Restore(index)
   if not snapshot then return false, "That save can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
-  local label = save.label
+  local label = M.BackupName(save) -- (the chat line after the reload names it as the list does)
   CancelWaitingMoves()
-  M.Save(true)
+  M.Save(true, nil, M.RESTORE_LABEL)
   local report = { what = "restored", label = label, skipped = {} }
   Write(snapshot, false, report)
   if type(save.roboTools) == "table" then

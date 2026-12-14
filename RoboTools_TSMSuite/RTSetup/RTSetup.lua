@@ -19,15 +19,19 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
 -- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
---   schema = 1 (1: first saved settings)
+--   schema = 2 (2: every plain backup gets its number for good, oldest first; 1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
+--     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
+--     backup of a kind or Restore's own "Before restore"),
 --     kind ("moves" = made before the first group move of a batch, Core/TSM/Moves.lua; "reset" = made before Reset
 --     RoboTools Settings, Core/Reset.lua; one of each kind is kept and they don't count toward MAX_SAVES, and an older
 --     "Before reset" stays as an ordinary backup, its kind taken off. A new key with no default: no schema bump.),
 --     roboTools = every module's settings when it was made (Core.CaptureSettings): Restore puts them
 --     back. A save from before has none and restores TSM only. Never in a share string or the Preferred
 --     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
+--   global.backupNumber = the last number a backup got (the next one gets one more; a deleted backup's number
+--     never comes back)
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
@@ -48,21 +52,47 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     operations = { [module] = { [name] = op } }, gatheringSources, settings = { ["namespace@key"] = value } } }
 -- ============================================================================
 
+-- Whether a save is a plain backup (Back up, or the one an Apply makes first): it carries a number. One of a kind
+-- ("Before group moves", "Before reset") or with a name of its own doesn't.
+local function IsPlain(save)
+  return type(save) == "table" and save.kind == nil and save.label == save.date
+end
+
+local migrations = {
+  -- 2: a backup's number was its spot in the list, so it moved as backups were made. Every plain backup
+  -- gets its number for good, oldest first, and the count is kept. (Also runs on a backup's own settings part and
+  -- on a new install, where there are no saves.)
+  [2] = function(saved)
+    local global = saved.global
+    if type(global) ~= "table" or type(global.saves) ~= "table" then return end
+    local count = 0
+    for index = #global.saves, 1, -1 do
+      local save = global.saves[index]
+      if IsPlain(save) then
+        count = count + 1
+        save.number = count
+      end
+    end
+    global.backupNumber = count
+  end,
+}
+
 -- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
 -- Its saved settings live under modules.RTSetup (the key is never renamed or reused again).
 local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
   description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
   alwaysOn = true,
-  schema = 1,
-  migrations = {},
+  schema = 2,
+  migrations = migrations,
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
-  -- (stay through Reset RoboTools Settings and a backup's Restore, Core/Reset.lua: the backups, what was applied,
-  -- the account's TSM profile with who was moved to it, so neither turns that off or makes Apply read as never
-  -- done, and the line said after the reload)
-  keepGlobal = { "saves", "applied", "accountProfile", "profilePick", "pickApplied", "report" },
+  -- (stay through Reset RoboTools Settings and a backup's Restore, Core/Reset.lua: the backups and their count, what
+  -- was applied, the account's TSM profile with who was moved to it, so neither turns that off or makes Apply read
+  -- as never done, and the line said after the reload)
+  keepGlobal = { "saves", "backupNumber", "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
+M.IsPlainSave = IsPlain
 ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
@@ -71,6 +101,7 @@ M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one
 M.MOVES_LABEL = "Before group moves"
 M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools Settings (the same rules as moves)
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
+M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
 -- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
 ---@return boolean
 function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end

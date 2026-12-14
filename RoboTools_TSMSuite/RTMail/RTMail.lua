@@ -22,17 +22,8 @@ local KINDS = {
 -- The one tab the mailbox shows while nobody gets mail: no lists, and its button opens the page
 local NOBODY = { key = "nobody", label = "", nobody = true }
 
--- The login line after schema 11, for a player whose old rules held items back (M:OnEnable)
-local RULES_RETIRED_LINE = "Do Not Mail groups, Skip ungrouped and the vendor hold are gone: your mail lines alone " ..
-  "decide what gets mailed now. /rts mail shows them."
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
--- The Do Not Mail list's default name before schema 11 (frozen: migration 11 reads it to tell a list the player
--- changed from the one every profile started with)
-local OLD_DO_NOT_MAIL_DEFAULT = "DNS"
--- Set by migration 11 when a profile's saved rules held items back that the lines' picks now mail: the
--- login line says it once, then clears it. Never saved.
-local rulesRetiredNote = false
 -- The mail targets: rows of a character and what it gets. A new profile starts with one blank row: nobody is made
 -- to pick who gets mail, and nothing is picked for them. A row keeps its key for good ("t3", "t4"...; 2.x's first two
 -- were "ah" and "de"), so a tab and a held-back move stay with their row.
@@ -246,22 +237,14 @@ local migrations = {
     end
   end,
   -- 11: the lines' picks alone decide what mails. Do Not Mail groups, Skip ungrouped and the vendor hold
-  -- retire: their saved values go from every profile. A profile whose values held anything back (a Do Not Mail list
-  -- with any name but the old default, Skip ungrouped on, or the vendor hold off) gets the login line, once.
+  -- retire: their saved values go from every profile, with no chat line about it.
   -- global.clearedTargets (the old setup rerun's copy of the mail names) has had no writer or reader since the
   -- setup steps went, and goes too.
   [11] = function(saved)
     if type(saved.global) == "table" then saved.global.clearedTargets = nil end
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" then
-        for _, name in ipairs(type(profile.dnmGroups) == "table" and profile.dnmGroups or {}) do
-          if name ~= OLD_DO_NOT_MAIL_DEFAULT then rulesRetiredNote = true end
-        end
-        if profile.skipUngrouped == true then rulesRetiredNote = true end
-        if type(profile.flags) == "table" and profile.flags.vendor == "" then
-          rulesRetiredNote = true
-          profile.flags.vendor = nil
-        end
+        if type(profile.flags) == "table" and profile.flags.vendor == "" then profile.flags.vendor = nil end
         profile.dnmGroups, profile.skipUngrouped = nil, nil
       end
     end
@@ -480,11 +463,4 @@ end
 function M:OnEnable()
   M.CreateOptions()
   M.EnablePanel()
-  -- After the update that retired the old rules (schema 11), once: what RT Mail stopped doing, for a player whose saved
-  -- rules held items back
-  ns.Suite.AddLoginLine(M, "saying the old mail rules are gone", function()
-    if not rulesRetiredNote then return end
-    rulesRetiredNote = false
-    return RULES_RETIRED_LINE
-  end)
 end
