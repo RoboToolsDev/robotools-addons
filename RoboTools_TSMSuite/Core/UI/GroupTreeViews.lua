@@ -118,15 +118,18 @@ function UI.PlaceViewRow(node, beside, below)
   Core.SafeCall(offer.module, "moving a view among your groups", offer.place, node.viewKey, beside, below)
 end
 
--- A view row's switch tip: its title (the view's name), the lines under it (what a view is, then the module's own
--- line), and the module that offers the view
+-- A view row's switch tip: its title (the offer's titleFor by the switch's state, else the view's name), the lines
+-- under it (what a view is, then the module's own line), and the module that offers the view
 ---@param node table
 ---@return string title, string[] lines, RoboTools.Module|nil module
 function UI.ViewTip(node)
   local offer = OfferOf(node)
   local lines = { VIEW_ROW_NOTE }
   if type(node.tip) == "string" and node.tip ~= "" then lines[2] = node.tip end
-  return node.name, lines, offer and offer.module
+  local title = offer and offer.titleFor and Core.SafeCall(offer.module, "explaining a view's switch", offer.titleFor,
+    node.viewKey, UI.ViewRowOn(node))
+  if type(title) ~= "string" or title == "" then title = node.name end
+  return title, lines, offer and offer.module
 end
 
 -- A view row's dev tooltip lines

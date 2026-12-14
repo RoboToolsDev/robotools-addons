@@ -70,7 +70,8 @@ end
 -- Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
 -- group's path it sits right above (nil = below the last), fixed = true when it's always shown, tip,
 -- children = its parts { { key, label, tip } } (Suggest's Vendor, Disenchant, AH: rows under it, the same switch) } },
--- isOn = fn(key), set = fn(key, on), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
+-- isOn = fn(key), set = fn(key, on), titleFor = fn(key, isOn) -> its switch tip's title by state (nil: the
+-- view's name), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
 -- group's path }), module = M }). One at a time; nil = none. The tree side: UI/GroupTreeViews.lua.
 UI.viewRows = nil
 ---@param viewRows table|nil
