@@ -22,14 +22,17 @@ local KINDS = {
 -- The one tab the mailbox shows while nobody gets mail: no lists, and its button opens the page
 local NOBODY = { key = "nobody", label = "", nobody = true }
 
--- Not a Send button: items this flag marks stay in the bags (Do Not Send > Vendor), even when a mail
--- flag marks them too. It can be turned off (profile.flags.vendor = "").
-local VENDOR = { key = "vendor", label = "Vendor" }
-
+-- The login line after schema 11, for a player whose old rules held items back (M:OnEnable)
+local RULES_RETIRED_LINE = "Do Not Mail groups, Skip ungrouped and the vendor hold are gone: your mail lines alone " ..
+  "decide what gets mailed now. /rts mail shows them."
 local LEGACY_PROFILE = "Default" -- v1.4-1.6 shared profile name, kept for migration
 local OLD_OPACITY = 0.75 -- migration 4's panel background (frozen: migrations never change)
--- ("dnm" is short for Do Not Mail throughout this module: the saved setting is dnmGroups, so the short form
--- stays wherever it's a key that goes with it)
+-- The Do Not Mail list's default name before schema 11 (frozen: migration 11 reads it to tell a list the player
+-- changed from the one every profile started with)
+local OLD_DO_NOT_MAIL_DEFAULT = "DNS"
+-- Set by migration 11 when a profile's saved rules held items back that the lines' picks now mail: the
+-- login line says it once, then clears it. Never saved.
+local rulesRetiredNote = false
 -- The mail targets: rows of a character and what it gets. A new profile starts with one blank row: nobody is made
 -- to pick who gets mail, and nothing is picked for them. A row keeps its key for good ("t3", "t4"...; 2.x's first two
 -- were "ah" and "de"), so a tab and a held-back move stay with their row.
@@ -38,8 +41,7 @@ local function DefaultTargets()
     { name = "", picks = {} },
   }
 end
-local DEFAULT_PROFILE = { alts = {}, flags = {}, dnmGroups = { Core.Config.DNS_GROUP }, skipUngrouped = false,
-  targets = DefaultTargets() }
+local DEFAULT_PROFILE = { alts = {}, flags = {}, targets = DefaultTargets() }
 
 local function FillProfile(profile)
   return Core.Fill(profile, DEFAULT_PROFILE)
@@ -57,17 +59,19 @@ end
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
 -- migration 2 in Suite.lua moves it)
 --   profiles[name] = { targets = { { key, name, picks = { { flag = "ah" } or { group = "Sell`Mats" }, ... } }, ... },
---     flags = {ah, de, vendor}, dnmGroups = {...}, skipUngrouped; alts = {ah, de} is the old shape, left as it was }
---     flags.vendor = "" means the Vendor hold is off; anything else (or nothing) is the default flag
---     (flags.vendor came after Suite 1.1.1: a missing key is already the default, so no schema bump).
+--     flags = {ah, de}; alts = {ah, de} is the old shape, left as it was }
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
---     Suggest decides what an item is, and player-made flags are a later feature.
+--     Suggest decides what an item is, and player-made flags are a later feature. (dnmGroups, skipUngrouped and
+--     flags.vendor = "" were the Do Not Mail groups, Skip ungrouped and the vendor hold: schema 11 takes them out.)
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = the last tab used, by its row's key,
 --     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
---   schema = 10 (10: the preset Auction and Disenchant rows nobody put a character on go; 9: a new install's panel
+--   global.showJunk = true: grey items show in RT Mail and follow the lines like any other item (false = never shown,
+--     the default; added with schema 11, a default needs no migration)
+--   schema = 11 (11: Do Not Mail groups, Skip ungrouped and the vendor hold retire; 10: the preset Auction and
+--     Disenchant rows nobody put a character on go; 9: a new install's panel
 --     starts shut; 8: mail targets as rows;
 --     2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
@@ -241,16 +245,34 @@ local migrations = {
       end
     end
   end,
+  -- 11: the lines' picks alone decide what mails. Do Not Mail groups, Skip ungrouped and the vendor hold
+  -- retire: their saved values go from every profile. A profile whose values held anything back (a Do Not Mail list
+  -- with any name but the old default, Skip ungrouped on, or the vendor hold off) gets the login line, once.
+  [11] = function(saved)
+    for _, profile in pairs(saved.profiles or {}) do
+      if type(profile) == "table" then
+        for _, name in ipairs(type(profile.dnmGroups) == "table" and profile.dnmGroups or {}) do
+          if name ~= OLD_DO_NOT_MAIL_DEFAULT then rulesRetiredNote = true end
+        end
+        if profile.skipUngrouped == true then rulesRetiredNote = true end
+        if type(profile.flags) == "table" and profile.flags.vendor == "" then
+          rulesRetiredNote = true
+          profile.flags.vendor = nil
+        end
+        profile.dnmGroups, profile.skipUngrouped = nil, nil
+      end
+    end
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
-  description = "Mails bag items to the characters you pick, one click per mail.",
-  schema = 10,
+  description = "RT Mail allows you to quickly mail groups of items to any character.",
+  schema = 11,
   migrations = migrations,
   defaults = {
-    global = { panel = { collapsed = true, tab = "ah" } },
+    global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
 })
@@ -259,7 +281,6 @@ ns.RTMail = M
 M.MAX_ATTACH = ATTACHMENTS_MAX_SEND or 12
 M.KINDS = KINDS
 M.NOBODY = NOBODY
-M.VENDOR = VENDOR
 M.IsSetUp = IsSetUp
 
 -- ============================================================================
@@ -360,27 +381,11 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
--- The kind's TSM source, as the status rows show it; "" when it's turned off (Vendor only). Always the kind's
--- own RoboTools flag, read by the name TSM has for it (the core knows): the Suggest decides what an item is, so a
--- source typed into the old per-kind boxes (the page no longer shows them) is ignored.
+-- The kind's TSM source, as the status rows show it. Always the kind's own RoboTools flag, read by the name TSM has
+-- for it (the core knows): the Suggest decides what an item is, so a source typed into the old per-kind boxes (the
+-- page no longer shows them) is ignored.
 function M.GetFlag(kind)
-  if M.db.profile.flags[kind.key] == "" then return "" end
   return TSM.FlagSource(kind.key)
-end
-
--- Whether the Vendor hold is on
-function M.VendorHold()
-  return M.GetFlag(VENDOR) ~= ""
-end
-
--- Turns the Vendor hold off ("" saved) or back on (the default flag again)
-function M.SetVendorHold(on)
-  local flags = M.db.profile.flags
-  if not on then
-    flags.vendor = ""
-  elseif flags.vendor == "" then
-    flags.vendor = nil
-  end
 end
 
 -- Whether TSM has this source: true, or false + TSM's reason
@@ -399,59 +404,6 @@ function M.MissingFlag(kind)
     if flag and flag ~= "" and not M.CheckFlag(flag) then return flag end
   end
 end
-
--- Do Not Mail group names TSM has no group for: { "Name", ... }
-function M.MissingDoNotMailGroups()
-  return Core.GroupRefs.MissingNames(M.db.profile.dnmGroups, TSM.GroupPaths())
-end
-
--- The Do Not Mail list is one of the group-name lists the core knows about, so RT Setup's Apply can say which of
--- its names would go (it never reads this module's settings itself)
-Core.GroupRefs.Register("Do Not Mail (RT Mail)", function()
-  return M.db and M.db.profile and M.db.profile.dnmGroups or {}
-end)
-
--- Takes the names TSM has no group for out of the Do Not Mail list (a group that's gone, like the old
--- RESTOCK CONSUMES after the Preferred groups went in): a missing group never holds anything back, so it only
--- misleads. A list left empty by that goes back to the default (DNS), when TSM has that group. Does nothing
--- while TSM has no groups at all (not loaded yet). Says it in one chat line. Returns the dropped names.
--- (RT Setup can't call this, so it runs when the mailbox opens and when the page opens.)
-function M.DropMissingDoNotMail()
-  if #TSM.GroupPaths() == 0 then return {} end
-  local missing = M.MissingDoNotMailGroups()
-  if #missing == 0 then return missing end
-  local isMissing, kept = {}, {}
-  for _, name in ipairs(missing) do isMissing[name] = true end
-  for _, name in ipairs(M.db.profile.dnmGroups) do
-    if not isMissing[name] then kept[#kept + 1] = name end
-  end
-  local default = Core.Config.DNS_GROUP
-  if #kept == 0 and TSM.GroupExists(default) then kept[1] = default end
-  M.db.profile.dnmGroups = kept
-  -- (only our own default gone, never the player's pick: said to no one. A new player's TSM never had a DNS group,
-  -- so the line was the first thing RT Mail said after the setup)
-  if not (#missing == 1 and missing[1] == default) then
-    M:Print(("Do Not Mail dropped %s: TSM has no group by that name anymore.%s"):format(
-      table.concat(missing, ", "), #kept > 0 and (" Now: " .. table.concat(kept, ", ") .. ".") or ""))
-  end
-  return missing
-end
-
--- The Do Not Mail groups as the page shows them: "DNS, Keep"
-function M.DoNotMailText()
-  return table.concat(M.db.profile.dnmGroups, ", ")
-end
-
--- Saves the Do Not Mail groups from that text (names between commas; blanks dropped)
-function M.SetDoNotMail(text)
-  local groups = {}
-  for name in (text or ""):gmatch("[^,]+") do
-    name = strtrim(name)
-    if name ~= "" then groups[#groups + 1] = name end
-  end
-  M.db.profile.dnmGroups = groups
-end
-
 
 -- Mailbox side panel settings, shared by every profile
 function M.Panel()
@@ -525,4 +477,11 @@ end
 function M:OnEnable()
   M.CreateOptions()
   M.EnablePanel()
+  -- After the update that retired the old rules (schema 11), once: what RT Mail stopped doing, for a player whose saved
+  -- rules held items back
+  ns.Suite.AddLoginLine(M, "saying the old mail rules are gone", function()
+    if not rulesRetiredNote then return end
+    rulesRetiredNote = false
+    return RULES_RETIRED_LINE
+  end)
 end

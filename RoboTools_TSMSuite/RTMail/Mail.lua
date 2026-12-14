@@ -27,22 +27,6 @@ local function SlotInfo(bag, slot)
   return link, locked, isBound, count
 end
 
--- False, "dnm", group if the item is in a Do Not Mail group (or a subgroup of one);
--- false, "ungrouped" if it's in no group while "Skip ungrouped items" is on. path = the item's group (its record's
--- folder), nil when it's in none.
-local function PassesGroupRules(path, profile)
-  if not path then
-    if profile.skipUngrouped then return false, "ungrouped" end
-    return true
-  end
-  for _, level in ipairs(TSM.PlainLevels(path)) do
-    for _, doNotMailGroup in ipairs(profile.dnmGroups) do
-      if level == doNotMailGroup then return false, "dnm", doNotMailGroup end
-    end
-  end
-  return true
-end
-
 local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
 local BIND_TYPE_RETURN = 14 -- the game's GetItemInfo gives an item's bind type as its 14th return
 
@@ -54,7 +38,7 @@ end
 
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
---   moves[itemString] = a tab's key  a held-back item (Ungrouped, Do Not Mail...) moved into that tab with +
+--   moves[itemString] = a tab's key  an item no line takes (Not on any line, Ungrouped) moved into that tab with +
 --                                    ("ah", "de", "t3"...: its row's key)
 -- Memory only, never saved: moves last across mailbox visits until you log out or /reload.
 -- A move for an item that left the bags is dropped on the next full scan.
@@ -68,24 +52,22 @@ function M.SetMove(itemString, move)
   moves[itemString] = move
 end
 
-local NO_KINDS = {} -- the `kinds` of an entry no row claims (only the vendor flag marks it)
+local NO_KINDS = {} -- the `kinds` of an entry no line takes
 
--- Every unbound, unlocked bag slot that a row's pick or the vendor flag claims, in one pass over the bags.
--- One entry per stack:
---   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true } (the one row that gets it, by
---     the row's key; empty when only the vendor flag marks it), kinds = { "AH" } (that row's label), why, group,
---     boe }
+-- Every unbound, unlocked bag stack, in one pass over the bags. The lines' picks alone decide what mails:
+-- nothing the Suggest says (Keep, Vendor, Do Not Sell) holds a picked item back. Items the game binds on pickup are
+-- never listed, and grey items are left out while "Show junk items" is off (global.showJunk). One entry per stack:
+--   { bag, slot, link, count, item = its TSM item string, flagged = { ah = true } (the one line that takes it, by
+--     the line's key; empty when none does), kinds = { "Bankalt" } (that line's label), why, group, boe }
+--   why = nil (a line takes it: that tab's Items to Send), "unpicked" (in a group no line picks: group = the group as
+--   players read it) or "ungrouped" (in no group). Both go to the bottom list, where + sends one with the open tab.
 --   (boe = Bind on Equip, for a disenchant-only tab's Do Not Send)
---   why = nil (passes the group rules), "vendor" (the vendor flag marks it: that wins over the mail
---   flags), "set" (equipment: in one of your equipment sets, or marked Equipment), "keep" (a quest item or a key),
---   "dnm" (group = the Do Not Mail group it matched), "ungrouped" or "dns" (it is Do Not Sell: checked first, and
---   it never moves with +).
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
-  local entries, seen, profile = {}, {}, M.db.profile
-  local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set still mails)
-  local vendorHold = M.VendorHold() -- (off: a vendor flag doesn't hold anything back)
-  -- The rows, and each row's label by its key, read once: neither changes during a scan. (The lists are shared by
+  local entries, seen = {}, {}
+  local showJunk = M.db.global.showJunk == true
+  local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set is no Equipment)
+  -- The lines, and each line's label by its key, read once: neither changes during a scan. (The lists are shared by
   -- the entries: read them, don't change them.)
   local rows, labelsOf = Core.MailTargets.Rows(), {}
   for _, kind in ipairs(M.Kinds()) do
@@ -101,39 +83,32 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- The item's record, read once (Core.FileSystem.Stat): its Suggest decides what the item is. Keep (DNS,
-            -- an equipment set) beats every flag, and the core's rule turns a DE flag on something that can't be
-            -- disenchanted into AH (the Banker's tab). Bound items never get here, so isBound is false. Asked
-            -- fresh: a scan is a click's worth of work.
+            -- The item's record, read once (Core.FileSystem.Stat): its folder and its Suggest. Bound items never get
+            -- here, so isBound is false. Asked fresh: a scan is a click's worth of work.
             local facts = Item.SlotFacts(link, bag, slot, false, setSlots)
             facts.fresh = true
             local record = Core.FileSystem.Stat(itemString, facts)
             local suggest = record.suggest
-            local says = suggest.says
-            -- Which row gets it (Core.MailTargets): the more specific pick wins, one row per item. Asked even for
-            -- a held-back item, so it still shows in that tab's Do Not Send.
-            local flagged, kinds = {}, NO_KINDS
-            local rowIndex = Core.MailTargets.ForRecord(record, true)
-            local row = rowIndex and rows[rowIndex]
-            if row and row.key then
-              flagged[row.key] = true
-              kinds = labelsOf[row.key] or NO_KINDS
-            end
-            local toVendor = vendorHold and says.vendor
-            -- (grey items are a Blizzard attribute, not mail: they never show here, Do Not Send included)
-            if (toVendor or #kinds > 0) and not suggest.isJunk then
-              local why, group
-              if suggest.isDNS then
-                why = "dns" -- Do Not Sell: never mailed, whatever the flags say, and not movable with +
-              elseif suggest.why == Core.Suggest.WHY_EQUIPMENT then
-                why = "set" -- equipment (a set, or marked Equipment): kept like DNS (unless moved with +)
-              elseif suggest.isKept then
-                why = "keep" -- a quest item or a key: kept like DNS (unless moved with +)
-              elseif toVendor then
-                why = "vendor" -- stays in the bags to be vendored, unless moved into a tab with +
-              else -- group rules only checked for flagged items
-                local passes, reason, matchedGroup = PassesGroupRules(record.folder, profile)
-                if not passes then why, group = reason, matchedGroup end
+            local info = Item.Info(itemString)
+            -- Blizzard first: an item the game binds the moment you have it (bind on pickup, a quest item) can never
+            -- be mailed, even where the slot doesn't say bound. Grey items by their quality, kept or not (a kept
+            -- item's Suggest isn't junk, but the switch is about grey items).
+            local mailable = not (info and Item.BindsOnPickup(info.bindType))
+            if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
+              -- Which line takes it (Core.MailTargets): the more specific pick wins, one line per item. A kept item
+              -- (Do Not Sell, equipment, a quest item, a key) says Keep, so no RT flag pick takes it: only a pick of
+              -- its group does. A line with nobody on it takes nothing (it has no tab to send from).
+              local rowIndex, pick = Core.MailTargets.ForRecord(record, true)
+              if pick and pick.flag and suggest.isKept then rowIndex = nil end
+              local row = rowIndex and rows[rowIndex]
+              local flagged, kinds, why, group = {}, NO_KINDS, nil, nil
+              if row and row.key and (row.name or "") ~= "" then
+                flagged[row.key] = true
+                kinds = labelsOf[row.key] or NO_KINDS
+              elseif record.folder then
+                why, group = "unpicked", TSM.FormatGroup(record.folder)
+              else
+                why = "ungrouped"
               end
               entries[#entries + 1] = { bag = bag, slot = slot, link = link, count = count or 1,
                 item = itemString, flagged = flagged, kinds = kinds, why = why, group = group, boe = IsBoE(link) }
@@ -148,16 +123,15 @@ end
 
 -- What the panel shows, with the + / - moves applied (all lists in bag order, one entry per stack):
 --   view.send[key] = { grouped = {...}, additional = {...} (moved in with +), all = both together }
---   view.ignored = { grouped = {...} (sent away with -), and one list per reason an entry is held back (its `why`):
---   ungrouped, set, keep, dnm, vendor, dns }
+--   view.ignored = { grouped = {...} (a line's items held back with -), and one list per reason no line takes an
+--   entry (its `why`): unpicked, ungrouped }
 function M.Sort(entries)
-  local view = { send = {}, ignored = { grouped = {}, ungrouped = {}, set = {}, keep = {}, dnm = {}, vendor = {},
-    dns = {} } }
+  local view = { send = {}, ignored = { grouped = {}, unpicked = {}, ungrouped = {} } }
   for _, kind in ipairs(M.Kinds()) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
-    if entry.why then -- held back by the rules, unless moved into a tab with + (a DNS item never moves)
-      local tab = entry.why ~= "dns" and move and view.send[move] or nil
+    if entry.why then -- no line takes it, unless moved into a tab with +
+      local tab = move and view.send[move] or nil
       if tab then
         tab.additional[#tab.additional + 1] = entry
         tab.all[#tab.all + 1] = entry
@@ -279,7 +253,9 @@ function M.SendBatch(kind)
   if attached == 0 then return end
 
   M.pending = true
-  M.Refresh()
+  -- (only the Send button changes now: the lists are drawn again once the mail is done, MAIL_SEND_SUCCESS or
+  -- MAIL_FAILED)
+  M.ShowSending()
   -- Never send gold or COD by accident (TSM does the same before its sends)
   SetSendMailMoney(0)
   SetSendMailCOD(0)
