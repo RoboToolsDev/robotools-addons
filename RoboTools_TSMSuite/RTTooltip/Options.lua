@@ -353,7 +353,6 @@ local function LineRow(index)
       Changed()
     end)
   colorSwatch:SetPoint("LEFT", formatDropdown, "RIGHT", 10, 0)
-  M.TipSwatch(colorSwatch)
   row.color = colorSwatch
 
   lineRows[index] = row

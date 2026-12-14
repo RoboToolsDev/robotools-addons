@@ -50,10 +50,6 @@ Config.SUGGESTIONS = {
 Config.SUGGEST_PREFIX = "Suggest: "
 Config.NO_SUGGESTION = "No Suggestion"
 
--- RT Mail's default Do Not Mail group (RT Setup's "will drop" line skips it). Nothing gives a group Do Not Sell for
--- this name; both of its uses go with the Do Not Mail list
-Config.DNS_GROUP = "DNS"
-
 -- The DNS flag (Do Not Sell): the keep that beats every other flag. An item is DNS by the game's own limits (no
 -- vendor price and soulbound) or by its group (Core.FileSystem.DNSFrom); it's never a TSM source and never set on an
 -- item by hand. "DNS" is only its label: no group is special for that name.

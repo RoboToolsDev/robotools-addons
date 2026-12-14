@@ -490,8 +490,8 @@ local SECTION_TIPS = {
   suggest = "The Suggest box: Vendor, Disenchant and AH.",
   all = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags.",
   junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in " ..
-    "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. They never show in " ..
-    "RT Mail or the Group Picker either way.",
+    "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. Either way they never " ..
+    "show in the Group Picker, and RT Mail has its own Show junk items box.",
 }
 ---@param key string a section row's key
 ---@return string
