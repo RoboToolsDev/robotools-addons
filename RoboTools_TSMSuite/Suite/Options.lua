@@ -9,6 +9,7 @@ local S = ns.Suite
 local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.OffMessage
 
 local TITLE = Core.Config.TITLE
+local SYNC_AND_BACKUPS = "TSM Sync and Backups" -- the group that holds everything that writes TSM
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
@@ -18,14 +19,31 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true, title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
 })
 
+-- Reset RoboTools Settings and its Undo (Core.ResetSettings / UndoReset): each asks first, then the reload is
+-- asked for and the change runs inside that same click (UI.Reload's prepare), so every module starts again on
+-- what it now has. TSM is never touched.
+local RESET_BUTTON = "Reset RoboTools Settings"
+local UNDO_RESET_BUTTON = "Undo reset"
+local RESET_POPUP, UNDO_RESET_POPUP = "ROBOTOOLS_SUITE_RESET", "ROBOTOOLS_SUITE_UNDO_RESET"
+local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
+  "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
+  "\n\nYour TSM is not touched. Kept: your profile names, Equipment marks, TSM backups and anything waiting to sync." ..
+  "\n\nYour settings now are backed up first: Undo reset puts them back.\n\nYour UI will reload."
+local UNDO_RESET_ASK = "Undo the reset?\n\nPuts back the RoboTools settings you had before you reset them. Your TSM " ..
+  "is not touched.\n\nYour UI will reload."
+UI.Confirm(RESET_POPUP, RESET_ASK, function() UI.Reload(nil, Core.ResetSettings) end,
+  { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
+UI.Confirm(UNDO_RESET_POPUP, UNDO_RESET_ASK, function() UI.Reload(nil, Core.UndoReset) end,
+  { accept = UNDO_RESET_BUTTON, module = S, context = "undoing the settings reset" })
+
 -- ============================================================================
 -- What the pages share with the modules
 -- ============================================================================
 
--- Sections other modules put on the Suite's page (RT Setup's Preferred settings, Share, Backups).
--- slot = "start" (inside the "Your TSM setup" group's RoboTools Preferred TSM Settings section) or "main"
--- (sections of their own, each starting with page:Header, in the "Your TSM profile and backups" group);
--- build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
+-- Sections other modules put on the Suite's page (RT Setup's Preferred settings, TSM profile, backups), all in the
+-- "TSM Sync and Backups" group. slot = "start" (inside its RoboTools Preferred TSM Settings section) or "main"
+-- (sections of their own after it, each starting with page:Header); build(page, anchor) adds them and returns the
+-- new anchor. Added at load time, built with the page.
 S.pageSections = { start = {}, main = {} }
 function S.AddPageSection(slot, M, build)
   table.insert(S.pageSections[slot], { module = M, build = build })
@@ -86,16 +104,18 @@ end
 
 -- Getting started (the steps a new player does once) is Suite/SetupPanel.lua's S.AddGettingStarted
 
--- Look: the settings every module's windows share
-local function AddLook(page, anchor)
-  anchor = page:Header(anchor, "Look (all modules)")
-  anchor = page:SliderRow(anchor, "Window background", 0.2, 1, 0.05,
+-- Look and Feel: the settings every module's windows share. The minimap box shows the saved "hide" turned
+-- around (nothing saved changes, so an old choice carries over as it was)
+local function AddLookAndFeel(page, anchor)
+  anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
+  anchor = page:CheckRow(anchor, "Show minimap button",
+    function() return not S.db.global.minimap.hide end,
+    function(show) S.SetMinimapHidden(not show) end, function() end,
+    { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
+  return page:SliderRow(anchor, "Background Opacity", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
-    UI.RelayoutPanels, "How see-through your bags, the mailbox and crafting windows are.", "global.opacity")
-  return page:CheckRow(anchor, "Hide minimap button",
-    function() return S.db.global.minimap.hide end,
-    S.SetMinimapHidden, function() end, "/rts opt still opens these settings.", "global.minimap.hide")
+    UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
 end
 
 -- Modules: each one on or off (a change shows the Reload UI button); what each does is in its tooltip
@@ -123,7 +143,7 @@ local function AddModuleChecks(page, anchor)
 end
 
 -- Help: the commands, where to report a bug (a click opens the address in the copy window: a page's text can't be
--- selected), the error log and how many errors it holds
+-- selected), the error log and how many errors it holds, then Reset RoboTools Settings (and Undo reset)
 local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
@@ -145,6 +165,20 @@ local function AddHelp(page, anchor)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end))
   local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
+  -- (Reset under the error log; Undo reset beside it only while the copy of the last reset waits)
+  local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
+  resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
+  resetButton:SetScript("OnClick", Core.Guard(S, "asking before resetting RoboTools' settings", function()
+    UI.ShowConfirm(RESET_POPUP)
+  end))
+  Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
+  local undoButton = Options.SmallButton(page.panel, UNDO_RESET_BUTTON, 120)
+  undoButton:SetPoint("LEFT", resetButton, "RIGHT", 8, 0)
+  undoButton:SetScript("OnClick", Core.Guard(S, "asking before undoing the settings reset", function()
+    UI.ShowConfirm(UNDO_RESET_POPUP)
+  end))
+  Options.AddTip(undoButton, nil, "Puts back the RoboTools settings you had before the last reset.", S)
+  page.resetButton, page.undoResetButton = resetButton, undoButton
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
     local text = #thisSession == 0 and "No errors this session." or
@@ -153,12 +187,13 @@ local function AddHelp(page, anchor)
       text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
     errorsText:SetText(text)
+    undoButton:SetShown(Core.HasResetUndo())
   end)
 end
 
--- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), your TSM setup (the
--- Preferred TSM Settings), Look, your TSM profile and backups, the modules on and off, then Help. Modules sits low:
--- the welcome page is the quick pick, this page is the toolbox.
+-- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync and Backups
+-- (the Preferred TSM Settings, the TSM profile, share and backups: everything that writes TSM), Look and Feel, the
+-- modules on and off, then Help. Modules sits low: the welcome page is the quick pick, this page is the toolbox.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -166,23 +201,20 @@ local function CreateSuitePage()
   local name = type(tocTitle) == "string" and tocTitle:find(TITLE, 1, true) == 1 and tocTitle or TITLE
   local page = Options.NewPage(S, { title = name, shortTitle = "Suite" })
   S.page = page
-  local anchor = page:Text(page.title, "Tools for TradeSkillMaster. Each module has its own page under this one.",
+  local anchor = page:Text(page.title, "Settings for the whole suite. Each module has its own page in the sidebar.",
     nil, -8)
 
   anchor = S.AddGettingStarted(page, anchor)
 
-  anchor = page:Group(anchor, "Your TSM setup")
+  -- (everything in this group changes TSM itself: the Preferred settings, the TSM profile, share and backups, from
+  -- RT Setup)
+  anchor = page:Group(anchor, SYNC_AND_BACKUPS)
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, "start", anchor)
-  anchor = page:EndGroup(anchor)
-
-  anchor = AddLook(page, anchor)
-
-  -- (everything in this group changes TSM itself: the TSM profile, share and backups, from RT Setup)
-  anchor = page:Group(anchor, "Your TSM profile and backups")
   anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
+  anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
   AddHelp(page, anchor)
 
