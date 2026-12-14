@@ -3,7 +3,7 @@
 -- the profile names and which realm uses which, and every global key a module's spec lists in keepGlobal (what keeps
 -- RoboTools and TSM in step, backups, records, setup marked done). TSM is never read or written here.
 --   Core.CaptureSettings: a copy of every module's settings (a backup holds it next to the TSM setup).
---   Core.PutBackSettings: puts such a copy back (Restore).
+--   Core.PutBackSettings: puts such a copy back (Restore); Core.SettingsMatch: whether that would change nothing.
 --   Core.ResetSettings: backs up first (the backup maker RT Setup offers), then puts every setting back to what a
 --     new install starts with. Nothing is queued, so nothing goes out of step.
 -- All change the saved tables in place (modules hold M.db.global and M.db.profile) and print nothing; the caller
@@ -140,6 +140,34 @@ function Core.PutBackSettings(copy)
     end
   end
   return true, skipped
+end
+
+-- Whether putting a copy back (Core.PutBackSettings) would change nothing: every module part it holds that still fits
+-- matches the settings now, by PutBackSettings' own rules (a part from an older schema upgraded on a copy first; the
+-- kept keys, a profile made since and a profile deleted since left out; a module skipped there is no change here).
+-- Empty tables don't count (Pruned). A backup's "(Active)" mark asks this.
+---@param copy RoboTools.SettingsCopy|nil
+---@return boolean
+function Core.SettingsMatch(copy)
+  if type(copy) ~= "table" or type(copy.modules) ~= "table" then return false end
+  for _, M in ipairs(ResettableModules()) do
+    local stored = copy.modules[M.name]
+    if type(stored) == "table" then
+      local part = Core.Copy(stored)
+      local ok = pcall(Core.Migrate, part, M.spec.schema or 0, M.spec.migrations)
+      if not (ok and (part.schema or 0) == (M.spec.schema or 0)) then return false end
+      local saved, kept = M.db.saved, KeptKeys(M)
+      local now, backedUp = {}, {}
+      PutIn(now, saved.global, kept)
+      PutIn(backedUp, type(part.global) == "table" and part.global or {}, kept)
+      if not Core.Same(Pruned(now), Pruned(backedUp)) then return false end
+      for name, profile in pairs(saved.profiles) do
+        local old = type(part.profiles) == "table" and part.profiles[name]
+        if type(old) == "table" and not Core.Same(Pruned(profile), Pruned(old)) then return false end
+      end
+    end
+  end
+  return true
 end
 
 local NO_BACKUP = "Couldn't back up your setup first, so nothing was reset."
