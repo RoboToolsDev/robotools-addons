@@ -99,10 +99,12 @@ local function PlaceAt(tree, node, target, index, along)
   if along < PLACE_EDGE then
     below = false
   elseif along > 1 - PLACE_EDGE then
-    -- (the next row is one of its subgroups: an item of its own has the group's own path, and doesn't count)
+    -- (the next row is one of its subgroups, or a view under it: an item of its own has the group's own path, and
+    -- doesn't count)
     local nextRow = tree.rows[index + 1]
     local nextPath = nextRow and nextRow.node and nextRow.node.path
     if nextPath ~= target and TSM.IsUnder(nextPath, target) then return nil end
+    if nextRow and nextRow.node and nextRow.node.underGroup == target then return nil end
     below = true
   else
     return nil
