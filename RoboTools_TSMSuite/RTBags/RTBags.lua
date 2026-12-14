@@ -49,6 +49,8 @@ local TSM = Core.TSM
 --   global.bankPoint = { point, x, y }: where the bank window was dragged
 --   global.sizes = { [window frame name] = { width, height } }: a window's size once its corner grip was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
+--   global.unusableMark / dimShownAbove / setMark = false when "Highlight items you can't use" / "Dim items whose
+--     group is open" / "Mark Equipment items" is off (missing = on; read with M.UnusableMarkOn and the like)
 --   global.refusingBags = { [bag item ID] = true }: bags (a Box of Souls, a quiver...) that read as normal bags
 --     but refused an item the tidy put in them; the tidy never puts anything in them again (missing = none;
 --     Tidy.lua). /rts debug bags reset empties it.

@@ -48,8 +48,16 @@ function M.ForgetUnusable()
   unusableCache = {}
 end
 
+-- Look and Feel's boxes for the marks RT Bags paints on the game's squares (Options.lua; nothing saved = on): the
+-- new loot glow, the red can't-use marks, Full Inventory dimming an item on show in an open box above, the
+-- Equipment shield (set items and items kept as Equipment)
+function M.NewItemGlowOn() return M.db.global.newItemGlow ~= false end
+function M.UnusableMarkOn() return M.db.global.unusableMark ~= false end
+function M.DimShownAboveOn() return M.db.global.dimShownAbove ~= false end
+function M.SetMarkOn() return M.db.global.setMark ~= false end
+
 function M.IsNewItem(bag, slot)
-  return M.db.global.newItemGlow ~= false and C_NewItems and C_NewItems.IsNewItem
+  return M.NewItemGlowOn() and C_NewItems and C_NewItems.IsNewItem
     and C_NewItems.IsNewItem(bag, slot) and true or false
 end
 

@@ -304,7 +304,7 @@ function View:Layout(scan, blocks)
       else
         local item = scan.byKey[key]
         local button = self:Button(block.area, BagAndSlot(key))
-        button.rtShownAbove = block.area == "all" and M.ShownAbove(item, self.key) or false
+        button.rtShownAbove = block.area == "all" and M.DimShownAboveOn() and M.ShownAbove(item, self.key) or false
         button:SetScale(scale)
         button:ClearAllPoints()
         button:SetPoint("TOPLEFT", child, "TOPLEFT", squareLeft, squareTop)
