@@ -10,6 +10,7 @@ local TURN_OFF_POPUP = "ROBOTOOLS_RTBAGS_TURN_OFF_OTHER"
 local SECTIONS_WIDTH = 400 -- the Item Groups tree (its scrollbar room included: it never scrolls, the page does)
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
 local SORT_WIDTH = 260 -- the sort dropdown
+local SORT_TIP = "Select when your bags will be sorted." -- Sort's hover, on its label and its dropdown
 local NO_SUGGESTION_KEY = "other" -- No Suggestion's section: its switch is a checkbox under the Item Groups tree
 
 -- Every switch for a box in the bags titles its tip by what a click does: "Hide in bags" while it's on, "Show in
@@ -108,11 +109,14 @@ local function AddOtherAddonNote(page)
   return turnOff
 end
 
--- Look and Feel (saves right away), the same name as the Suite page's look section. Sort is its first part, with no
--- title of its own: the dropdown for when the bags sort themselves, then whether a sort also tidies the real bags.
--- Then the new-loot glow.
+-- Look and Feel (saves right away), the same name as the Suite page's look section. Sort is its first part: a white
+-- "Sort" over the dropdown (like RT Tooltip's "Show Tooltip"; no header of its own), then whether a sort also tidies
+-- the real bags. Then the new-loot glow.
 local function AddLookSection(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL, -10)
+  local sortLabel = page:Text(anchor, "Sort", "text", -6)
+  page:TipOver(sortLabel, nil, SORT_TIP)
+  page.sortLabel = sortLabel
   -- The dropdown shows each mode's label on screen and hands back its key ("open" / "button")
   local sortModes = {}
   for index, mode in ipairs(M.SORT_MODES) do sortModes[index] = { text = M.SORT_LABELS[mode], value = mode } end
@@ -127,11 +131,11 @@ local function AddLookSection(page, anchor)
     function() return sortModes end,
     function(mode) return M.SortMode() == mode end,
     PickSort)
-  sortDropdown:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
-  Options.AddTip(sortDropdown, nil, "Select when your bags will be sorted.", M)
+  sortDropdown:SetPoint("TOPLEFT", sortLabel, "BOTTOMLEFT", 0, -4)
+  Options.AddTip(sortDropdown, nil, SORT_TIP, M)
   page.sortDropdown, page.PickSort = sortDropdown, PickSort
   page:Loader(refreshSortDropdown)
-  local afterSort = page:Marker(anchor, 0, -36) -- (under the dropdown)
+  local afterSort = page:Marker(sortLabel, 0, -34) -- (under the dropdown)
 
   -- Whether a sort also moves items in the real bags (Tidy.lua); on unless turned off
   anchor = page:CheckRow(afterSort, "Also tidy your real WoW bags",
