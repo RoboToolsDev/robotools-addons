@@ -31,6 +31,7 @@ local M = Core:NewModule("ItemLogic", {
   profiles = false,
   devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
   defaults = { global = { sizes = {}, undo = {} }, profile = {} },
+  keepGlobal = { "undo" }, -- (the Flag Editor's undo stays through Reset RoboTools Settings, Core/Reset.lua)
 })
 ns.ItemLogic = M
 

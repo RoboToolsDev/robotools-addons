@@ -1,4 +1,4 @@
--- RoboToolsCore: modules, saved settings (profiles), events, realm helpers.
+-- RoboToolsCore: modules, saved settings (profiles), events, addon info (realm helpers: Realm.lua).
 -- The core's files load in the TOC's order (the TOC is the full list), back end first. The main ones: this file,
 -- Config.lua (shared values), Errors.lua (error capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the
 -- game's item, bag, money and chat helpers), then the files that answer questions about an item (FileSystem.lua: its
@@ -97,66 +97,7 @@ function Core.IsAddOnLoaded(name)
   return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
 end
 
--- ============================================================================
--- Realm, faction, character
--- ============================================================================
-
--- Whether this is the WoW Forever client
----@return boolean
-function Core.IsForever()
-  return WOW_PROJECT_CAMELOT ~= nil and WOW_PROJECT_ID == WOW_PROJECT_CAMELOT
-end
-
--- Same as TSM v4.15.9 (LibTSMWoW/Source/Util/SessionInfo.lua): on Forever the
--- "realm" is always the ruleset name and GetRealmName() is never used.
--- Cached: the ruleset can't change mid-session. First call is at PLAYER_LOGIN,
--- when the game rules are ready.
-local cachedRealm
----@return string realm "?" until the game knows it
-function Core.RealmName()
-  if not cachedRealm then
-    local name
-    if Core.IsForever() then
-      local isRP = C_GameRules.IsGameRuleActive(Enum.GameRule.RPRuleset)
-      local isPvP = C_GameRules.IsGameRuleActive(Enum.GameRule.PvPRuleset)
-      if C_GameRules.IsGameRuleActive(Enum.GameRule.HardcoreRuleset) then name = "Hardcore"
-      elseif isRP and isPvP then name = "Roleplay PvP"
-      elseif isRP then name = "Roleplay"
-      elseif isPvP then name = "PvP"
-      else name = "Normal" end
-    else
-      name = GetRealmName()
-    end
-    if not name or name == "" then return "?" end -- not ready yet, don't cache
-    cachedRealm = name
-  end
-  return cachedRealm
-end
-
--- TSM's factionrealm format: "Horde - Roleplay PvP". Also the name of each realm + faction's own profile.
----@return string
-function Core.RealmFaction()
-  return (UnitFactionGroup("player") or "?") .. " - " .. Core.RealmName()
-end
-
--- Full character name. Forever characters can have a surname ("Firstname Surname").
----@return string
-function Core.PlayerFullName()
-  local name, surname = UnitName("player")
-  if surname and surname ~= "" then
-    local separator = Constants and Constants.CharacterNameSeparatorConsts
-      and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
-    return name .. separator .. surname
-  end
-  return name or "?"
-end
-
--- Matches TSM's disambiguated name: just the full name on Forever (names are unique), Name-Realm elsewhere.
----@return string
-function Core.CharacterKey()
-  if Core.IsForever() then return Core.PlayerFullName() end
-  return (gsub(Core.PlayerFullName() .. "-" .. (GetRealmName() or ""), "%s+", ""))
-end
+-- (The realm, faction and character names are Core/Realm.lua's.)
 
 -- ============================================================================
 -- Events: one frame for the whole core. Owners (modules, the tooltip helper) register
@@ -296,7 +237,12 @@ end
 
 -- Runs migrations[n] for every schema after saved.schema up to `latest`, in order.
 -- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
-local function Migrate(saved, latest, migrations)
+-- (Core/Reset.lua builds a new install's settings, and upgrades an undo copy, the same way.)
+---@param saved table
+---@param latest number
+---@param migrations table<number, fun(saved: table, startedAt: number)>|nil
+---@return boolean
+function Core.Migrate(saved, latest, migrations)
   if (saved.schema or 0) > latest then return false end
   local startedAt = saved.schema or 0 -- (0 = nothing saved yet: a new install)
   for schema = startedAt + 1, latest do
@@ -305,6 +251,7 @@ local function Migrate(saved, latest, migrations)
   end
   return true
 end
+local Migrate = Core.Migrate
 
 -- Decides at login whether a module runs this session: fn(M) -> true/false (default: all on)
 ---@param fn fun(M: RoboTools.Module): boolean

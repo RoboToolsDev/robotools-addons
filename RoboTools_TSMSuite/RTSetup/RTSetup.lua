@@ -54,6 +54,7 @@ local M = Core:NewModule("RTSetup", {
   migrations = {},
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
+  keepGlobal = { "saves" }, -- (the backups stay through Reset RoboTools Settings, Core/Reset.lua)
 })
 ns.RTSetup = M
 

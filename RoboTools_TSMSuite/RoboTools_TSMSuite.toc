@@ -11,8 +11,10 @@
 ## X-Curse-Project-ID: 1845835
 
 Core\Core.lua
+Core\Realm.lua
 Core\Config.lua
 Core\Errors.lua
+Core\Reset.lua
 Core\Keybinds.lua
 Core\Order.lua
 Core\TSM.lua
