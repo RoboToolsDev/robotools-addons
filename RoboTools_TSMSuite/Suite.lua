@@ -74,6 +74,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
+--   global.resetUndo: a dev build's undo copy of Reset RoboTools Settings, never in a release (a backup holds the
+--     settings now). Not kept, so the next Reset clears a dev file's; the name is never reused.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 7 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -147,14 +149,14 @@ local S = Core:NewModule("Suite", {
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
       windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
-      debug = false, devTooltip = false, resetUndo = {} },
+      debug = false, devTooltip = false },
     profile = {},
   },
-  -- What Reset RoboTools Settings leaves as it is (Core/Reset.lua): setup marked done, the Engine's stores (what
-  -- keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug switches, the page a
-  -- reload reopens, and the reset's own undo copy
+  -- What Reset RoboTools Settings and a backup's Restore leave as they are (Core/Reset.lua): setup marked done, the
+  -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
+  -- switches and the page a reload reopens
   keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
-    "devTooltip", "resetUndo" },
+    "devTooltip" },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)
@@ -166,8 +168,6 @@ Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 -- ...and the Suite's file system (Core/FileSystem.lua): the groups' attributes
 Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
--- ...and the one copy of what Reset RoboTools Settings replaced, for its undo (Core/Reset.lua)
-Core.UseResetStore(function() return S.db and S.db.global.resetUndo end)
 -- ...and what the sync last saw of each TSM profile's groups (Core/Sync.lua), to tell which side changed
 Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)

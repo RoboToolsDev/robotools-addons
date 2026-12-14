@@ -58,16 +58,19 @@ local function Trim(saves)
   end
 end
 
--- Saves the current TSM setup, named for when it was made (UTC, to the second; Rename changes it).
+-- Saves the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
+-- the second; Rename changes it).
 -- auto = made before an Apply / Restore (those go first when there are too many).
--- kind = "moves": the backup before the first group move of a batch (Core/TSM/Moves.lua). It's named for that,
--- and the older one of its kind goes (one is kept).
+-- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/TSM/Moves.lua) or M.RESET_KIND (the
+-- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and the older one of its kind goes
+-- (one is kept).
 function M.Save(auto, kind)
   local save = M.Capture()
-  save.label = kind == M.MOVES_KIND and M.MOVES_LABEL or save.date
+  save.label = M.KIND_LABELS[kind] or save.date
   save.auto = auto and true or nil
   save.kind = kind
   save.profile = M.Profile()
+  save.roboTools = Core.CaptureSettings()
   local saves = M.db.global.saves
   for index = #saves, 1, -1 do
     if kind and saves[index].kind == kind then table.remove(saves, index) end
@@ -77,9 +80,33 @@ function M.Save(auto, kind)
   return save
 end
 
+-- Whether a save of that kind is kept now
+local function HasKind(kind)
+  for _, save in ipairs(M.db.global.saves) do
+    if save.kind == kind then return true end
+  end
+  return false
+end
+
+-- A backup of a kind, for the core's offers below. Refused (false + why) when it would be half a backup: RT Setup
+-- running on defaults (its saved settings are from a newer version or failed to upgrade, so its list of backups is
+-- a throwaway one that is never saved), or TSM not loaded (nothing to copy). auto as M.Save's.
+local function CreateBackup(kind, auto)
+  if M.newerSettings or M.brokenSettings then return false, "RT Setup's saved settings couldn't be read" end
+  if not TSMDB() then return false, "TSM isn't loaded" end
+  return M.Save(auto, kind)
+end
+
 -- Group moves back up the setup first, through the core's one offer (the first waiting change of a batch asks the
 -- core, the core asks this)
-TSM.SetBackupMaker(function() return M.Save(true, M.MOVES_KIND) end)
+TSM.SetBackupMaker(function() return CreateBackup(M.MOVES_KIND, true) end)
+-- ...and so does Reset RoboTools Settings. With every setting a new install's already, the last "Before reset"
+-- stays: it holds the player's real settings, and a new one would only hold defaults. (Not auto: login's
+-- AdoptAccountProfile reads the newest automatic backup as the one an Apply made.)
+Core.SetResetBackupMaker(function(atDefaults)
+  if atDefaults and HasKind(M.RESET_KIND) then return true end
+  return CreateBackup(M.RESET_KIND)
+end)
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
 -- deleted, so anything that asks first (a popup) holds on to the save itself and looks its spot up after.
@@ -243,7 +270,9 @@ function M.Apply(snapshot)
   return true
 end
 
--- Puts a save back exactly, after saving the current setup. Returns true, or false + why. The caller reloads.
+-- Puts a save back exactly, after saving the current setup: its TSM setup, then its RoboTools settings when it holds
+-- them (one from before holds TSM only, and the settings stay as they are). Returns true, or false + why.
+-- The caller reloads. (The save is held, not its spot: the backup made first shifts the list.)
 function M.Restore(index)
   local save = M.db.global.saves[index]
   local snapshot = save and M.UpgradeSnapshot(save)
@@ -255,8 +284,18 @@ function M.Restore(index)
   M.Save(true)
   local report = { what = "restored", label = label, skipped = {} }
   Write(snapshot, false, report)
-  M.db.global.report = report
+  if type(save.roboTools) == "table" then
+    local _, skipped = Core.PutBackSettings(save.roboTools)
+    for _, title in ipairs(skipped) do Skip(report, title .. " settings", "saved by a newer version") end
+  end
+  M.db.global.report = report -- (last: kept through the put back too)
   return true
+end
+
+-- Whether a save holds RoboTools settings too (made since backups hold them), for the Restore ask
+---@return boolean
+function M.HoldsSettings(save)
+  return type(save) == "table" and type(save.roboTools) == "table"
 end
 
 -- After the reload: one line saying what was done, naming anything skipped (a login line, or the setup's line when

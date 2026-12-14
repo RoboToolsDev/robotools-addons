@@ -1,29 +1,34 @@
--- RoboToolsCore, back end: Reset RoboTools Settings and its undo. Every module's settings go back to what a new
--- install starts with: what the player sets on a settings page or by moving a window, in every profile. Kept: the
--- profile names and which realm uses which (each profile's contents reset), and every global key a module's spec
--- lists in keepGlobal (what keeps RoboTools and TSM in step, backups, records, setup marked done). TSM is never
--- read or written here and nothing is queued, so nothing goes out of step.
--- One copy of what a reset replaced is kept where the Suite says (Core.UseResetStore) until the next reset:
--- Core.UndoReset puts it back. Both change the saved tables in place (modules hold M.db.global and M.db.profile)
--- and print nothing; the caller asks for the reload first, UI.Reload(nil, Core.ResetSettings), so every module
--- starts again on what it now has.
+-- RoboToolsCore, back end: Reset RoboTools Settings, and the RoboTools part of every backup. The
+-- settings are what the player sets on a settings page or by moving a window, in every profile. Kept out of them:
+-- the profile names and which realm uses which, and every global key a module's spec lists in keepGlobal (what keeps
+-- RoboTools and TSM in step, backups, records, setup marked done). TSM is never read or written here.
+--   Core.CaptureSettings: a copy of every module's settings (a backup holds it next to the TSM setup).
+--   Core.PutBackSettings: puts such a copy back (Restore).
+--   Core.ResetSettings: backs up first (the backup maker RT Setup offers), then puts every setting back to what a
+--     new install starts with. Nothing is queued, so nothing goes out of step.
+-- All change the saved tables in place (modules hold M.db.global and M.db.profile) and print nothing; the caller
+-- reloads after, so every module starts again on what it now has. A later Backups service reuses these.
 --
--- spec.keepGlobal = { "key", ... } on a module (Core:NewModule): the global keys a reset leaves as they are.
--- The store's shape: { modules = { [module name] = { schema, global, profiles } } } (empty = no undo).
+-- spec.keepGlobal = { "key", ... } on a module (Core:NewModule): the global keys these leave as they are.
 
 local _, ns = ...
 local Core = ns.Core
 
-local getStore -- fn() -> the saved table above, or nil
+---@class RoboTools.SettingsCopy
+---@field modules table<string, { schema: number|nil, global: table, profiles: table }>
 
--- The Suite offers where the undo copy is saved (called once when the Suite loads; Core.UseMovesStore's pattern)
----@param get fun(): table|nil
-function Core.UseResetStore(get)
-  getStore = get
+local backupMaker -- fn(atDefaults) -> true when the backup was made (or kept), else false + why
+
+-- RT Setup offers how to back up before a reset (called once when it loads; TSM.SetBackupMaker's pattern).
+-- fn(atDefaults): atDefaults = every setting is a new install's already, so the last "Before reset" backup (the
+-- one holding the player's real settings) may stay instead of being replaced by one of defaults.
+---@param fn fun(atDefaults: boolean): boolean|table|nil, string|nil
+function Core.SetResetBackupMaker(fn)
+  backupMaker = fn
 end
 
--- The modules a reset can touch: every module whose saved settings are its own this session (one running on
--- defaults because its settings are from a newer version, or failed to upgrade, is left alone)
+-- The modules these touch: every module whose saved settings are its own this session (one running on defaults
+-- because its settings are from a newer version, or failed to upgrade, is left alone)
 local function ResettableModules()
   local list = {}
   for _, M in ipairs(Core.moduleOrder) do
@@ -60,25 +65,91 @@ local function NewInstallGlobal(M)
   return Core.Fill(fresh.global or {}, M.spec.defaults and M.spec.defaults.global)
 end
 
--- Whether a reset's copy waits to be put back
----@return boolean
-function Core.HasResetUndo()
-  local store = getStore and getStore()
-  return store ~= nil and type(store.modules) == "table" and next(store.modules) ~= nil
+-- A copy of every module's settings: { modules = { [module name] = { schema, global, profiles } } }, each global
+-- without its kept keys
+---@return RoboTools.SettingsCopy
+function Core.CaptureSettings()
+  local copy = { modules = {} }
+  for _, M in ipairs(ResettableModules()) do
+    local saved = M.db.saved
+    local part = { schema = saved.schema, global = {}, profiles = Core.Copy(saved.profiles) }
+    PutIn(part.global, saved.global, KeptKeys(M))
+    copy.modules[M.name] = part
+  end
+  return copy
 end
 
--- Puts every module's page settings back to a new install's, in every profile; keeps the copy for Core.UndoReset.
--- Returns false when there's nowhere to keep the copy (the saved settings aren't ready): then nothing changes.
----@return boolean reset
-function Core.ResetSettings()
-  local store = getStore and getStore()
-  if not store then return false end
+-- A copy without its empty tables, at every depth (nil when nothing is left): a module that makes a table the first
+-- time it reads it (RT Bags' names at login) hasn't changed a setting
+local function Pruned(value)
+  if type(value) ~= "table" then return value end
   local copy = {}
+  for key, inner in pairs(value) do copy[key] = Pruned(inner) end
+  return next(copy) ~= nil and copy or nil
+end
+
+-- Whether every setting is a new install's already (a reset would change nothing)
+---@return boolean
+function Core.SettingsAtDefaults()
   for _, M in ipairs(ResettableModules()) do
     local saved, kept = M.db.saved, KeptKeys(M)
-    local before = { schema = saved.schema, global = {}, profiles = Core.Copy(saved.profiles) }
-    PutIn(before.global, saved.global, kept)
-    copy[M.name] = before
+    local now, fresh = {}, {}
+    PutIn(now, saved.global, kept)
+    PutIn(fresh, NewInstallGlobal(M), kept)
+    if not Core.Same(Pruned(now), Pruned(fresh)) then return false end
+    for _, profile in pairs(saved.profiles) do
+      if not Core.Same(Pruned(profile), Pruned(M.db:FillProfile({}))) then return false end
+    end
+  end
+  return true
+end
+
+-- Puts a copy back (Core.CaptureSettings' shape), for every module it holds and still fits: a module's part from an
+-- older schema is upgraded first (on a copy: the backup itself stays as it was), one from a newer schema (or whose
+-- upgrade throws) is skipped and named. A module the copy doesn't hold stays as it is; so do the kept keys, a
+-- profile made since, and a profile deleted since (stays deleted). Returns false when there's no copy to put back.
+---@param copy RoboTools.SettingsCopy|nil
+---@return boolean putBack
+---@return string[] skipped the titles of the modules skipped
+function Core.PutBackSettings(copy)
+  local skipped = {}
+  if type(copy) ~= "table" or type(copy.modules) ~= "table" then return false, skipped end
+  for _, M in ipairs(ResettableModules()) do
+    local stored = copy.modules[M.name]
+    if type(stored) == "table" then
+      local part = Core.Copy(stored)
+      local ok = pcall(Core.Migrate, part, M.spec.schema or 0, M.spec.migrations)
+      if ok and (part.schema or 0) == (M.spec.schema or 0) then
+        local saved, kept = M.db.saved, KeptKeys(M)
+        Wipe(saved.global, kept)
+        PutIn(saved.global, type(part.global) == "table" and part.global or {}, kept)
+        for name, profile in pairs(saved.profiles) do
+          local old = type(part.profiles) == "table" and part.profiles[name]
+          if type(old) == "table" then
+            Wipe(profile)
+            PutIn(profile, old)
+          end
+        end
+      else
+        skipped[#skipped + 1] = M.title
+      end
+    end
+  end
+  return true, skipped
+end
+
+local NO_BACKUP = "Couldn't back up your setup first, so nothing was reset."
+
+-- Backs up first, then puts every module's settings back to a new install's, in every profile. Returns true, or
+-- false + why (no backup made: then nothing changes).
+---@return boolean reset
+---@return string|nil why
+function Core.ResetSettings()
+  if not backupMaker then return false, NO_BACKUP end
+  local made, why = backupMaker(Core.SettingsAtDefaults())
+  if not made then return false, why and ("%s (%s)"):format(NO_BACKUP, tostring(why)) or NO_BACKUP end
+  for _, M in ipairs(ResettableModules()) do
+    local saved, kept = M.db.saved, KeptKeys(M)
     local fresh = NewInstallGlobal(M)
     Wipe(saved.global, kept)
     PutIn(saved.global, fresh, kept)
@@ -87,36 +158,5 @@ function Core.ResetSettings()
       M.db:FillProfile(profile)
     end
   end
-  Wipe(store)
-  store.modules = copy -- (after the wipe: the store sits in a kept key of the Suite's global)
-  return true
-end
-
--- Puts back what the last reset replaced, for every module it still fits: a copy from an older schema is upgraded
--- first, one from a newer schema (or one whose upgrade throws) is skipped. What changed since in the kept keys stays
--- as it is now; a profile deleted since stays deleted. The copy is then dropped. Returns false when there's none.
----@return boolean undone
-function Core.UndoReset()
-  if not Core.HasResetUndo() then return false end
-  local store = getStore()
-  for _, M in ipairs(ResettableModules()) do
-    local before = store.modules[M.name]
-    if before then
-      local ok = pcall(Core.Migrate, before, M.spec.schema or 0, M.spec.migrations)
-      if ok and (before.schema or 0) == (M.spec.schema or 0) then
-        local saved, kept = M.db.saved, KeptKeys(M)
-        Wipe(saved.global, kept)
-        PutIn(saved.global, before.global or {}, kept)
-        for name, profile in pairs(saved.profiles) do
-          local old = before.profiles and before.profiles[name]
-          if old then
-            Wipe(profile)
-            PutIn(profile, old)
-          end
-        end
-      end
-    end
-  end
-  Wipe(store)
   return true
 end

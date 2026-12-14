@@ -56,6 +56,22 @@ function Core.Fill(target, defaults)
   return target
 end
 
+-- Whether two values are the same, tables compared deeply (every key in both, the same value under each)
+---@param a any
+---@param b any
+---@return boolean
+function Core.Same(a, b)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= "table" then return a == b end
+  for key, value in pairs(a) do
+    if not Core.Same(value, b[key]) then return false end
+  end
+  for key in pairs(b) do
+    if a[key] == nil then return false end
+  end
+  return true
+end
+
 -- Sorts a list of names a to z, ignoring letter case (in place)
 ---@param names string[]
 ---@return string[] names
@@ -253,7 +269,7 @@ end
 
 -- Runs migrations[n] for every schema after saved.schema up to `latest`, in order.
 -- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
--- (Core/Reset.lua builds a new install's settings, and upgrades an undo copy, the same way.)
+-- (Core/Reset.lua builds a new install's settings, and upgrades a backup's settings, the same way.)
 ---@param saved table
 ---@param latest number
 ---@param migrations table<number, fun(saved: table, startedAt: number)>|nil
