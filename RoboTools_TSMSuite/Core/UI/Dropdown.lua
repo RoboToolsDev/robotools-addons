@@ -117,10 +117,13 @@ local function MenuRow(dropdown, index)
   return row
 end
 
--- Fills the list from the items as they are now, and sizes it: its own height up to the most it shows
-local function Populate(dropdown)
+-- Fills the list from the items as they are now, and sizes it: its own height up to the most it shows. A list
+-- opens at its top; keepScroll (a redraw while it's open, like a tick in a long multi-select) keeps where it was
+-- scrolled to, as far as the list still reaches.
+local function Populate(dropdown, keepScroll)
   local opts, menu = dropdown.opts, dropdown.menu
   local scroll, content = menu.scroll, menu.content
+  local scrolled = keepScroll and scroll:GetVerticalScroll() or 0
   local entries, current = DropdownEntries(opts), Current(dropdown)
   local contentHeight, maxHeight = #entries * DROPDOWN_ROW_HEIGHT, MaxHeight(dropdown)
   local overflows = contentHeight > maxHeight
@@ -151,7 +154,8 @@ local function Populate(dropdown)
   end
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
   UI.SetListHeight(scroll, content, contentHeight)
-  scroll:SetVerticalScroll(0)
+  if type(scrolled) ~= "number" then scrolled = 0 end
+  scroll:SetVerticalScroll(math.max(0, math.min(scrolled, contentHeight - viewHeight)))
 end
 
 -- What a dropdown can do: UI.Dropdown gives these to each one it makes (UI.AddMethods)
@@ -177,7 +181,7 @@ function DropdownMethods:Refresh()
   if opts.dimPlaceholder and not picked and shown ~= "" then shown = Theme.Code("textDim") .. shown .. "|r" end
   self:SetText(shown)
   self:SetEnabled(#entries > 0)
-  if self.menu:IsShown() then Populate(self) end
+  if self.menu:IsShown() then Populate(self, true) end
 end
 
 ---@param key any an entry's key
