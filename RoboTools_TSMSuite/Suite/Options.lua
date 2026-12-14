@@ -32,9 +32,11 @@ local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes bac
 local UNDO_RESET_ASK = "Undo the reset?\n\nPuts back the RoboTools settings you had before you reset them. Your TSM " ..
   "is not touched.%s\n\nYour UI will reload."
 -- (the asks' %s notes, each said only when it applies: a reset while Undo reset waits replaces that copy, and the
--- reload cancels group changes waiting to sync, as every reload without Sync does)
+-- reload cancels group changes waiting to sync, as every reload without Sync does, but for moves into a Do Not Sell
+-- group: RT Group Picker's exit hook keeps those and writes them)
 local REPLACES_UNDO = "\n\nThis backup replaces the one from your last reset."
-local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload. Sync first to keep them."
+local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload " ..
+  "(moves into a Do Not Sell group stay). Sync first to keep them."
 local function WaitingNote()
   return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
 end

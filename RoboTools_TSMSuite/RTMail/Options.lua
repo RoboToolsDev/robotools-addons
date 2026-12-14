@@ -106,11 +106,16 @@ local function PickOf(key)
   return kind == "flag" and { flag = value } or { group = value }
 end
 
--- A line's picks with one ticked or unticked (a new list: the line's own isn't changed)
+-- A line's picks with one ticked or unticked (a new list: the line's own isn't changed). Unticking a group takes off
+-- every pick of it (Core.MailTargets.GroupKey): a line 2.1.3 let pick a group under its old and new name ("Mats",
+-- "010 - Mats") shows it as one row, so one click clears it.
 local function PicksWith(row, key, on)
+  local unticked = PickOf(key).group
+  local groupKey = not on and unticked and Core.MailTargets.GroupKey(unticked)
   local picks = {}
   for _, pick in ipairs(row and row.picks or {}) do
-    if PickKey(pick) ~= key then picks[#picks + 1] = { flag = pick.flag, group = pick.group } end
+    local sameGroup = groupKey and pick.group and Core.MailTargets.GroupKey(pick.group) == groupKey
+    if PickKey(pick) ~= key and not sameGroup then picks[#picks + 1] = { flag = pick.flag, group = pick.group } end
   end
   if on then picks[#picks + 1] = PickOf(key) end
   return picks
