@@ -201,7 +201,7 @@ local function ShowSendTab()
   end
 end
 
--- A mail's subject: "TSM" and what its line picks first ("TSM Auction", "TSM Potions"), so the one who gets it sees
+-- A mail's subject: "TSM" and what its line picks first ("TSM AH", "TSM Potions"), so the one who gets it sees
 -- what it is
 local function Subject(kind)
   local row = M.RowOf(kind)

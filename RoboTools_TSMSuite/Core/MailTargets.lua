@@ -137,7 +137,7 @@ function MailTargets.PickLabel(pick)
   if type(pick) ~= "table" then return "" end
   local path = pick.group
   if pick.role then path = Core.DNSGroup.PathOf(pick.role) end
-  if not path then return Core.DNSGroup.DefaultName(pick.role) or tostring(pick.role) end
+  if not path then return pick.role and (Core.DNSGroup.DefaultName(pick.role) or tostring(pick.role)) or "" end
   local levels = TSM.PlainLevels(path)
   return levels[#levels] or tostring(path)
 end

@@ -157,6 +157,8 @@ local S = Core:NewModule("Suite", {
   -- switches and the page a reload reopens
   keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
     "devTooltip" },
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  windowState = { "windowSizes" },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)

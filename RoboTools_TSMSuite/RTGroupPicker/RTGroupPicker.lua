@@ -73,6 +73,8 @@ local M = Core:NewModule("RTGroupPicker", {
   profiles = false,
   -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
   defaults = { global = { sizes = {} }, profile = {} },
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  windowState = { "sizes", "panelCollapsed" },
 })
 ns.RTGroupPicker = M
 

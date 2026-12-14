@@ -142,10 +142,14 @@ function Core.PutBackSettings(copy)
   return true, skipped
 end
 
--- Whether putting a copy back (Core.PutBackSettings) would change nothing: every module part it holds that still fits
--- matches the settings now, by PutBackSettings' own rules (a part from an older schema upgraded on a copy first; the
--- kept keys, a profile made since and a profile deleted since left out; a module skipped there is no change here).
--- Empty tables don't count (Pruned). A backup's "(Active)" mark asks this.
+-- Whether putting a copy back (Core.PutBackSettings) would change nothing: every module part it holds matches the
+-- settings now, by PutBackSettings' own rules (a part from an older schema upgraded on a copy first; the kept keys, a
+-- profile made since and a profile deleted since left out; a module running on another version's settings this
+-- session isn't compared). A part from a newer schema, or one whose upgrade fails, doesn't match: it's another
+-- version's settings. Left out too: what only remembers how a window was left (spec.windowState: its place, size,
+-- folds, last tab), which the addon writes on its own. The backed-up part gets the module's defaults filled in first,
+-- as a login does after a Restore (a default added since isn't a change). Empty tables don't count (Pruned). A
+-- backup's "(Active)" mark asks this.
 ---@param copy RoboTools.SettingsCopy|nil
 ---@return boolean
 function Core.SettingsMatch(copy)
@@ -156,14 +160,17 @@ function Core.SettingsMatch(copy)
       local part = Core.Copy(stored)
       local ok = pcall(Core.Migrate, part, M.spec.schema or 0, M.spec.migrations)
       if not (ok and (part.schema or 0) == (M.spec.schema or 0)) then return false end
-      local saved, kept = M.db.saved, KeptKeys(M)
+      local saved, skip = M.db.saved, KeptKeys(M)
+      for _, key in ipairs(M.spec.windowState or {}) do skip[key] = true end
+      local filled = Core.Fill(type(part.global) == "table" and part.global or {},
+        M.spec.defaults and M.spec.defaults.global)
       local now, backedUp = {}, {}
-      PutIn(now, saved.global, kept)
-      PutIn(backedUp, type(part.global) == "table" and part.global or {}, kept)
+      PutIn(now, saved.global, skip)
+      PutIn(backedUp, filled, skip)
       if not Core.Same(Pruned(now), Pruned(backedUp)) then return false end
       for name, profile in pairs(saved.profiles) do
         local old = type(part.profiles) == "table" and part.profiles[name]
-        if type(old) == "table" and not Core.Same(Pruned(profile), Pruned(old)) then return false end
+        if type(old) == "table" and not Core.Same(Pruned(profile), Pruned(M.db:FillProfile(old))) then return false end
       end
     end
   end
