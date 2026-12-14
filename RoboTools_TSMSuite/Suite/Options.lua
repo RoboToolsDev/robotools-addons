@@ -19,31 +19,28 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true, title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
 })
 
--- Reset RoboTools Settings and its Undo (Core.ResetSettings / UndoReset): each asks first, then the reload is
--- asked for and the change runs inside that same click (UI.Reload's prepare), so every module starts again on
--- what it now has. TSM is never touched.
+-- Reset RoboTools Settings (Core.ResetSettings): asks first; on Accept it backs up first (a "Before
+-- reset" backup in Saved backups, which holds the TSM setup and the RoboTools settings: restoring it is the undo),
+-- resets, and only then asks for the reload (RT Setup's Apply shape: nothing shown or hidden before it). No backup
+-- made = nothing reset, no reload, a chat line says why. TSM is never written.
 local RESET_BUTTON = "Reset RoboTools Settings"
-local UNDO_RESET_BUTTON = "Undo reset"
-local RESET_POPUP, UNDO_RESET_POPUP = "ROBOTOOLS_SUITE_RESET", "ROBOTOOLS_SUITE_UNDO_RESET"
+local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
   "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
-  "\n\nYour TSM is not touched. Kept: your profile names, Equipment marks and TSM backups." ..
-  "\n\nYour settings now are backed up first: Undo reset puts them back.%s%s\n\nYour UI will reload."
-local UNDO_RESET_ASK = "Undo the reset?\n\nPuts back the RoboTools settings you had before you reset them. Your TSM " ..
-  "is not touched.%s\n\nYour UI will reload."
--- (the asks' %s notes, each said only when it applies: a reset while Undo reset waits replaces that copy, and the
--- reload cancels group changes waiting to sync, as every reload without Sync does, but for moves into a Do Not Sell
--- group: RT Group Picker's exit hook keeps those and writes them)
-local REPLACES_UNDO = "\n\nThis backup replaces the one from your last reset."
+  "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." ..
+  "\n\nYour setup is backed up first: restore \"" .. Core.Config.BEFORE_RESET .. "\" in Saved backups to undo." ..
+  "%s\n\nYour UI will reload."
+-- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
+-- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
 local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload " ..
   "(moves into a Do Not Sell group stay). Sync first to keep them."
 local function WaitingNote()
   return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
 end
-UI.Confirm(RESET_POPUP, RESET_ASK, function() UI.Reload(nil, Core.ResetSettings) end,
-  { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
-UI.Confirm(UNDO_RESET_POPUP, UNDO_RESET_ASK, function() UI.Reload(nil, Core.UndoReset) end,
-  { accept = UNDO_RESET_BUTTON, module = S, context = "undoing the settings reset" })
+UI.Confirm(RESET_POPUP, RESET_ASK, function()
+  local reset, why = Core.ResetSettings()
+  if reset then UI.Reload() else S:Print(why) end
+end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
 -- ============================================================================
 -- What the pages share with the modules
@@ -152,7 +149,7 @@ local function AddModuleChecks(page, anchor)
 end
 
 -- Help: the commands, where to report a bug (a click opens the address in the copy window: a page's text can't be
--- selected), the error log and how many errors it holds, then Reset RoboTools Settings (and Undo reset)
+-- selected), the error log and how many errors it holds, then Reset RoboTools Settings
 local function AddHelp(page, anchor)
   anchor = page:Header(anchor, "Help")
   anchor = page:Text(anchor, "Commands: /rts (or /robotools). Found a bug?")
@@ -174,20 +171,15 @@ local function AddHelp(page, anchor)
   errorsButton:SetScript("OnClick", Core.Guard(S, "showing the error log", function() S.OpenErrorLog() end))
   local errorsText = Core.Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "dim")
   errorsText:SetPoint("LEFT", errorsButton, "RIGHT", 10, 0)
-  -- (Reset under the error log; Undo reset beside it only while the copy of the last reset waits)
+  -- (Reset under the error log)
   local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
   resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
   resetButton:SetScript("OnClick", Core.Guard(S, "asking before resetting RoboTools' settings", function()
-    UI.ShowConfirm(RESET_POPUP, Core.HasResetUndo() and REPLACES_UNDO or "", WaitingNote())
+    UI.ShowConfirm(RESET_POPUP, WaitingNote())
   end))
-  Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
-  local undoButton = Options.SmallButton(page.panel, UNDO_RESET_BUTTON, 120)
-  undoButton:SetPoint("LEFT", resetButton, "RIGHT", 8, 0)
-  undoButton:SetScript("OnClick", Core.Guard(S, "asking before undoing the settings reset", function()
-    UI.ShowConfirm(UNDO_RESET_POPUP, WaitingNote())
-  end))
-  Options.AddTip(undoButton, nil, "Puts back the RoboTools settings you had before the last reset.", S)
-  page.resetButton, page.undoResetButton = resetButton, undoButton
+  Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default, after a backup. Your TSM is "
+    .. "not touched.", S)
+  page.resetButton = resetButton
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()
     local text = #thisSession == 0 and "No errors this session." or
@@ -196,7 +188,6 @@ local function AddHelp(page, anchor)
       text = text .. (" %s(%d from the last %d days)|r"):format(Options.Code("dim"), #earlier, Core.Errors.KEEP_DAYS)
     end
     errorsText:SetText(text)
-    undoButton:SetShown(Core.HasResetUndo())
   end)
 end
 

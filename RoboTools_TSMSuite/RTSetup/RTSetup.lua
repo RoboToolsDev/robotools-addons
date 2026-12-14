@@ -22,8 +22,12 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --   schema = 1 (1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
---     kind ("moves" = made before the first group move of a batch, Core/TSM/Moves.lua; only one is kept and it
---     doesn't count toward MAX_SAVES. A new key with no default: no schema bump.)
+--     kind ("moves" = made before the first group move of a batch, Core/TSM/Moves.lua; "reset" = made before Reset
+--     RoboTools Settings, Core/Reset.lua; one of each kind is kept and they don't count toward MAX_SAVES. A new key
+--     with no default: no schema bump.),
+--     roboTools = every module's settings when it was made (Core.CaptureSettings): Restore puts them
+--     back. A save from before has none and restores TSM only. Never in a share string or the Preferred
+--     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
 --     once after the reload, then cleared
@@ -54,9 +58,10 @@ local M = Core:NewModule("RTSetup", {
   migrations = {},
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
-  -- (stay through Reset RoboTools Settings, Core/Reset.lua: the backups, what was applied, and the account's TSM
-  -- profile with who was moved to it, so a reset never turns that off or makes Apply read as never done)
-  keepGlobal = { "saves", "applied", "accountProfile", "profilePick", "pickApplied" },
+  -- (stay through Reset RoboTools Settings and a backup's Restore, Core/Reset.lua: the backups, what was applied,
+  -- the account's TSM profile with who was moved to it, so neither turns that off or makes Apply read as never
+  -- done, and the line said after the reload)
+  keepGlobal = { "saves", "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
 ns.RTSetup = M
 
@@ -64,6 +69,8 @@ M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when 
 M.MAX_SAVES = 5
 M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
 M.MOVES_LABEL = "Before group moves"
+M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools Settings (the same rules as moves)
+M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 -- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
 ---@return boolean
 function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end
@@ -310,18 +317,8 @@ end
 -- Comparing
 -- ============================================================================
 
--- Whether two values are the same, tables compared by what's in them (at every depth)
-local function Same(a, b)
-  if type(a) ~= type(b) then return false end
-  if type(a) ~= "table" then return a == b end
-  for key, value in pairs(a) do
-    if not Same(value, b[key]) then return false end
-  end
-  for key in pairs(b) do
-    if a[key] == nil then return false end
-  end
-  return true
-end
+-- Whether two values are the same, tables compared by what's in them (at every depth; the core's)
+local Same = Core.Same
 M.Same = Same
 
 -- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships

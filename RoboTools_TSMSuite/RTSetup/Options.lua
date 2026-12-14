@@ -188,8 +188,8 @@ local function CreatePopups()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
-  Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\nYour TSM setup will be overwritten with this backup. Your "
-    .. "current setup is backed up first.%s\n\nYour UI will reload.",
+  -- (the second %s is RestoreNote(save): what this backup puts back, then the waiting note)
+  Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\n%s\n\nYour UI will reload.",
     ApplyThen(function(_, save)
       local index = M.SaveIndex(save)
       if not index then return false, GONE end
@@ -362,9 +362,20 @@ end
 
 local function Saves() return M.db.global.saves end
 
--- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup
+-- What Restore's ask says a backup puts back: the TSM setup and the RoboTools settings, or only the TSM setup for
+-- one made before backups held settings; then the group changes it cancels, if any
+local RESTORE_BOTH = "Your TSM setup and RoboTools settings go back to this backup. Your current setup is backed "
+  .. "up first."
+local RESTORE_TSM_ONLY = "Your TSM setup goes back to this backup. It was made before backups held RoboTools "
+  .. "settings, so those stay as they are. Your current setup is backed up first."
+local function RestoreNote(save)
+  return (M.HoldsSettings(save) and RESTORE_BOTH or RESTORE_TSM_ONLY) .. M.WaitingNote()
+end
+
+-- Restore / Rename / Delete: each asks first (its popup), then acts on the picked backup. note(save) = the ask's
+-- second line (default: the waiting note)
 local BACKUP_ACTIONS = {
-  { key = "restore", label = "Restore", popup = "ROBOTOOLS_RTSETUP_RESTORE" },
+  { key = "restore", label = "Restore", popup = "ROBOTOOLS_RTSETUP_RESTORE", note = RestoreNote },
   { key = "rename", label = "Rename", popup = "ROBOTOOLS_RTSETUP_RENAME" },
   { key = "delete", label = "Delete", popup = "ROBOTOOLS_RTSETUP_DELETE" },
 }
@@ -394,7 +405,10 @@ local function AddBackupList(page, anchor)
     button:SetPoint("LEFT", leftNeighbor, "RIGHT", leftNeighbor == backupDropdown and 8 or 4, 0)
     button:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
       local save = Saves()[page.backupIndex]
-      if save then UI.ShowConfirm(action.popup, M.BackupName(save, page.backupIndex), M.WaitingNote(), save) end
+      if save then
+        local note = action.note and action.note(save) or M.WaitingNote()
+        UI.ShowConfirm(action.popup, M.BackupName(save, page.backupIndex), note, save)
+      end
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
