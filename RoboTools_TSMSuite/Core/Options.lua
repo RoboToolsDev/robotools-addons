@@ -10,8 +10,9 @@
 -- bottom. Every widget adds a row with Load() (show the saved value) and optionally IsDirty() / Commit().
 -- A page with opts.parent is a tab after the first page's. opts.shortTitle = a shorter name for its tab.
 -- Files, in load order: Options.lua (this: the palette, glow, buttons, the pick arrow, a page and its section
--- boxes), Options/Gate.lua (the first-run setup gate, a page's reload), Options/Rows.lua (a page's rows and the
--- profile section), Options/Lists.lua (the reorder list), Options/Keys.lua (the key choice row),
+-- boxes, the words every page shares), Options/Gate.lua (a page's reload), Options/Rows.lua (a page's rows),
+-- Options/Profiles.lua (the profile section), Options/Lists.lua (the reorder list), Options/Keys.lua (the key
+-- choice row),
 -- Options/Register.lua (the pages in the settings window). They all add to `Core.Options`.
 
 local _, ns = ...
@@ -32,6 +33,43 @@ Core.Options = Options
 local Page = {}
 Page.__index = Page
 Options.Page = Page -- (Options/Gate.lua, Rows.lua, Lists.lua and Register.lua add its methods)
+
+-- The words every page shares, typed once here (a second copy fails the layout check): like sections on two pages
+-- carry the same name, and one word marks the one in use everywhere
+Options.ACTIVE = "(Active)" -- the entry in use in a dropdown (Options.MarkActive)
+Options.LOOK_AND_FEEL = "Look and Feel" -- the look section (the Suite's page, RT Bags')
+Options.HOW_TO_USE = "How to use:" -- a module page's how-to title (Page:HowToUse)
+
+-- A checkbox's tip title by what a click would do now: "Disable <thing>" while it's ticked, "Enable <thing>" while not
+---@param thing string
+---@param on boolean|nil
+---@return string
+function Options.ToggleTitle(thing, on)
+  return (on and "Disable " or "Enable ") .. thing
+end
+
+-- A module's one line: the first line of its spec.description, written once and used on its page, in the setup and
+-- in its tips ("" when it has none yet)
+---@param M RoboTools.Module
+---@return string
+function Options.ModuleLine(M)
+  return (tostring(M.spec.description or ""):match("^[^\n]*"))
+end
+
+-- A dropdown's entries with Options.ACTIVE after the one in use: each becomes { text, value } (plain names or
+-- { text, value } entries go in), so only the shown text changes, never the value a pick hands back
+---@param list (string|{ text: string, value: any })[]
+---@param isActive fun(value: any): boolean
+---@return { text: string, value: any }[]
+function Options.MarkActive(list, isActive)
+  local marked = {}
+  for index, entry in ipairs(list) do
+    local text, value = entry, entry
+    if type(entry) == "table" then text, value = entry.text, entry.value end
+    marked[index] = { text = isActive(value) and (text .. " " .. Options.ACTIVE) or text, value = value }
+  end
+  return marked
+end
 
 -- Settings-page colors, by role: each names a Core.Theme color, so every page follows the player's TSM theme
 -- (and Theme.Refresh repaints it). Kept here once for every page; pages ask Options.RGB / Options.Code.

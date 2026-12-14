@@ -72,7 +72,9 @@ Options.EnableRow = function(page)
     SetOn(M, self:GetChecked() and true or false)
     S.RefreshReloadNeeded()
   end))
-  Options.AddTip(checkbox, nil,"Turns this module on or off.\nTakes effect after a reload.", S)
+  -- (on the box: "Disable <module>" / "Enable <module>" by its state, the module's one line under it)
+  Options.AddTip(checkbox, function() return Options.ToggleTitle(M.title, IsOn(M)) end,
+    function() return Options.ModuleLine(M) end, S)
   page.enableCheck = checkbox
   page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
 end
@@ -101,11 +103,12 @@ local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, "Modules")
   for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
-      -- (its tip: what it does, plus anything it has to say right now: spec.statusNote() -> text or nil)
-      local function Tip()
+      -- (its tip: "Disable <module>" / "Enable <module>" on the box, its one line under it, plus anything it has to
+      -- say right now: spec.statusNote() -> text or nil)
+      local function Line()
         local note = M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote)
-        local description = tostring(M.spec.description or "")
-        return note and (description .. "\n\n" .. Options.Code("bad") .. note .. "|r") or description
+        local line = Options.ModuleLine(M)
+        return note and (line .. "\n\n" .. Options.Code("bad") .. note .. "|r") or line
       end
       -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
       -- follows)
@@ -113,7 +116,7 @@ local function AddModuleChecks(page, anchor)
         function()
           S.RefreshReloadNeeded()
           page:Reload()
-        end, Tip, "global.enabled." .. M.name .. " (nothing saved = on)")
+        end, { toggles = M.title, text = Line }, "global.enabled." .. M.name .. " (nothing saved = on)")
     end
   end
   return anchor
@@ -206,7 +209,7 @@ local function CreateProfilesPage()
   -- (a new player wondered whether they had to do something here: the first line says they don't)
   local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
     "profile on its own, and your characters there share it.", nil, -8)
-  page:ProfileSection(intro, "A profile holds the settings that differ by realm, like who gets RT Mail's mail.")
+  page:ProfileSection(intro)
   page:Register()
 end
 
