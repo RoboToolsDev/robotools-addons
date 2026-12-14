@@ -68,8 +68,10 @@ end
 -- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group
 -- tree can list them among the groups in the same order, as views (one order in RT Bags, its settings page and the
 -- Group Picker). UI.SetViewRows({ rows = fn() -> { { key, label, before = the top-level
--- group's path it sits right above (nil = below the last), fixed = true when it's always shown, tip,
--- children = its parts { { key, label, tip } } (Suggest's Vendor, Disenchant, AH: rows under it, the same switch) } },
+-- group's path it sits right above (nil = below the last), under = a group's path it sits under instead (its last
+-- row while it's open), fixed = true when it's always shown, noGroup = true when it never gets a TSM group (no sync
+-- mark, no Sync line), tip, children = its parts { { key, label, tip, noGroup } } (Suggest's Vendor, Disenchant,
+-- AH and No Suggestion: rows under it, the same switch) } },
 -- isOn = fn(key), set = fn(key, on), titleFor = fn(key, isOn) -> its switch tip's title by state (nil: the
 -- view's name), place = fn(key, beside, below) (beside = { view = key } or { path = a top-level
 -- group's path }), module = M }). One at a time; nil = none. The tree side: UI/GroupTreeViews.lua.

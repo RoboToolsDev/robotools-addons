@@ -46,11 +46,12 @@ local function ViewNode(view, offer, parentKey)
 end
 
 -- Puts a view that sits under a real group (view.under) right after that group's last shown row, one level in, while
--- the group is shown and open; nowhere otherwise (its group shut, under a shut group, or gone)
+-- the group is shown and open; nowhere otherwise (its group shut, under a shut group, or gone). A group with no
+-- subgroups has no caret to open it with, so a shut mark left on it from before doesn't count.
 local function AddUnderGroup(rows, view, offer, collapsed)
-  if collapsed[view.under] then return end
   for index, shown in ipairs(rows) do
     if not shown.node.isView and shown.node.path == view.under then
+      if collapsed[view.under] and #shown.node.children > 0 then return end
       local place = index + 1
       while rows[place] and rows[place].depth > shown.depth do place = place + 1 end
       local node = ViewNode(view, offer)
