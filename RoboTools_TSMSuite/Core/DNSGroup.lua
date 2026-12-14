@@ -188,16 +188,34 @@ local function HasItems(path)
   return false
 end
 
+-- Whether a group that goes by one of the shape's names can take that job: the one test for Sync's build and for the
+-- check point's take-back, so both agree on which group is ours. It holds no job of the shape yet, and it is in TSM
+-- under that very path: a group waiting to be made, renamed or moved can still be cancelled, which would leave the
+-- job on the wrong group. Only Sync's build passes waitingToo (the waiting change is written in the same reload),
+-- and even then a kept-item group must be in TSM. A kept-item group (Equipment, Quest, Keys): TSM lists no operation
+-- in its whole branch (Do Not Sell would take them). A blank one: no operation of its own (only what it takes from
+-- the group above, like the build makes it) and no items.
+---@param path string
+---@param role string a role of the shape ("equipment", "suggest", "vendor"...)
+---@param waitingToo boolean|nil
+---@return boolean
+function DNSGroup.CanTakeJob(path, role, waitingToo)
+  if DNSGroup.IsDefault(path) then return false end
+  local saved = TSM.SavedGroupPath(path)
+  if saved ~= path and not waitingToo then return false end
+  if IS_ROLE[role] then return saved ~= nil and TSM.BranchHasOperations(saved) == false end
+  if BLANK_NAMES[role] == nil then return false end
+  return (saved == nil or TSM.GroupHasOwnOperations(saved) == false) and not HasItems(path)
+end
+
 -- Makes the group with that job under `parent` (or adopts one of that name there), and gives it the job (and Do Not
 -- Sell, for a kept-item group). Returns its path; nil when the name belongs to a group of the player's that can't take
--- the job (a kept one: it has operations, Do Not Sell would take them; a blank one: it has items), so it isn't
--- touched; or nil + why when something couldn't be queued.
+-- the job (DNSGroup.CanTakeJob), so it isn't touched; or nil + why when something couldn't be queued.
 local function EnsureGroup(role, parent, kept)
   local path = DNSGroup.PathOf(role)
   local there = not path and NamedIn(parent, NameFor(role))
   if there then
-    if kept and TSM.BranchHasOperations(there) ~= false then return nil end
-    if not kept and HasItems(there) then return nil end
+    if not DNSGroup.CanTakeJob(there, role, true) then return nil end
     path = there
   end
   if not path then
@@ -238,6 +256,50 @@ function DNSGroup.Missing()
     if not hasJob[role] and not skipped[role] then missing[#missing + 1] = role end
   end)
   return missing
+end
+
+-- Gives a job of the shape that no group has back to a group with its default name and an order number in the
+-- shape's place (the top level; a Suggest part under the group that has the Suggest job), the first that can take
+-- it (DNSGroup.CanTakeJob). Every group RoboTools makes carries a number (010 - Equipment), so a plain-named group
+-- of the player's is left alone. For RoboTools settings that never knew these groups: a new PC, a lost or older
+-- settings file, another copy of the addon. Saved in RoboTools only: nothing is written into TSM, nothing waits,
+-- nothing prints. A job the build left to a group of the player's (skipped) stays theirs until a Sync looks again.
+-- Returns how many jobs were given back.
+---@return integer taken
+function DNSGroup.TakeBack()
+  local section = Section()
+  if not section then return 0 end
+  local skipped = type(section.skipped) == "table" and section.skipped[ProfileName()] or {}
+  local paths, pathOf = FileSystem.FolderPaths(), {}
+  for _, path in ipairs(paths) do
+    local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR)
+    if role ~= nil and pathOf[role] == nil then pathOf[role] = path end
+  end
+  local function Find(role, parent)
+    for _, path in ipairs(paths) do
+      local levels = type(path) == "string" and TSM.GroupLevels(path) or {}
+      local level = levels[#levels] -- (with its number: FileSystem.Name gives the plain name)
+      if level and Core.Order.NumberOf(level) and Core.Order.PlainName(level) == NameFor(role)
+          and FileSystem.Parent(path) == parent and DNSGroup.CanTakeJob(path, role) then
+        return path
+      end
+    end
+  end
+  local taken = 0
+  EachShapeGroup(function(role, parentRole)
+    if pathOf[role] or skipped[role] then return end
+    local parent = ""
+    if parentRole then
+      parent = pathOf[parentRole]
+      if not parent then return end
+    end
+    local path = Find(role, parent)
+    if path then
+      FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role)
+      pathOf[role], taken = path, taken + 1
+    end
+  end)
+  return taken
 end
 
 -- Whether a group is a blank shape group (its own job: Suggest and its parts, Other, Junk, Full Inventory)
