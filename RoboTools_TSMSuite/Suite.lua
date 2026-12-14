@@ -501,13 +501,11 @@ local function AfterModules()
       Core.Sync.Check("login")
     end))
   end
-  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the TSM groups have loaded. Only for a profile
-  -- RoboTools built its groups in: a player who never did has nothing of ours to put in order.
-  if Core.DNSGroup.State() ~= nil then
-    C_Timer.After(S.LOGIN_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
-      Core.Sync.Check("login")
-    end))
-  end
+  -- The first sync of TSM and RoboTools (Suite/Sync.lua), once the TSM groups have loaded. On every profile, one
+  -- these settings never saw included: RoboTools' groups that are in TSM already get their jobs back there.
+  C_Timer.After(S.LOGIN_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
+    Core.Sync.Check("login")
+  end))
 end
 
 function S:OnEnable()

@@ -133,7 +133,8 @@ S.lastSyncChanges = {}
 -- moved or taken out of a group in TSM is one, so it shows in its new section with its new Suggest), and the footers
 -- look again (a repair may be due, or done). Nothing is asked. After one of our own reloads (Sync, RT Setup's Apply
 -- or restore) TSM's groups are what we wrote: the new snapshot, nothing to read. Either way, what RoboTools keeps for
--- a group that is gone from TSM, or that got operations there, is dropped (TSM.PruneKept).
+-- a group that is gone from TSM, or that got operations there, is dropped (TSM.PruneKept), and one of RoboTools'
+-- default groups these settings hold no job for gets it back (Core.DNSGroup.TakeBack: nothing written into TSM).
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
   local profile = TSM.ProfileName()
@@ -143,6 +144,8 @@ function S.CheckSync(reason)
     Core.Sync.Save(profile)
     TSM.PruneKept(profile)
     S.lastSyncChanges = {}
+    -- (RoboTools' groups these settings hold no job for get theirs back, so they never read as missing)
+    if Core.DNSGroup.TakeBack() > 0 then Core.FileSystem.Refresh() end
     Core.Sync.FooterChanged()
     return
   end
@@ -153,10 +156,11 @@ function S.CheckSync(reason)
       TSM.CarryKept(change.from, change.to, profile)
     end
   end
+  local taken = Core.DNSGroup.TakeBack() -- (after the renames are carried: a renamed group keeps its own job)
   TSM.PruneKept(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
-  if #changes > 0 then Core.FileSystem.Refresh() end
+  if #changes > 0 or taken > 0 then Core.FileSystem.Refresh() end
   Core.Sync.FooterChanged()
 end
 
