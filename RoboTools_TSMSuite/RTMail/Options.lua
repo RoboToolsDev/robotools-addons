@@ -128,7 +128,8 @@ end
 
 -- What line `slot` mails: the RT flags and your groups, any number ticked. A group another line already picks isn't
 -- offered (a group sits on one line only); a group this line picks still shows, ticked, so it can be taken off,
--- even one TSM no longer has (renamed or deleted) or one another line picks too (saved by an older version).
+-- even one TSM no longer has (renamed or deleted) or one another line picks too (saved by an older version). Groups
+-- match as the scan matches them (Core.MailTargets.GroupKey): one TSM numbered since it was picked shows once, ticked.
 -- entry.state = the line's M.LineState, for the hover.
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
@@ -140,16 +141,22 @@ local function CreatePicksList(parent, spec, slot, entry)
         items[#items + 1] = { key = FlagPickKey(flag), label = Core.MailTargets.FLAG_LABELS[flag] }
       end
       items[#items + 1] = { heading = "Groups" }
+      local own = {} -- (this line's group picks by GroupKey: a group shows under the key it was saved with)
+      for _, pick in ipairs(Line() and Line().picks or {}) do
+        if pick.group then own[Core.MailTargets.GroupKey(pick.group)] = pick end
+      end
       for _, choice in ipairs(M.GroupChoices()) do
+        local groupKey = Core.MailTargets.GroupKey(choice.path)
         if not M.GroupOnOtherLine(spec.getLines(), slot, choice.path) then
-          offered[choice.path] = true
-          items[#items + 1] = { key = GroupPickKey(choice.path), label = choice.label }
+          offered[groupKey] = true
+          local pick = own[groupKey]
+          items[#items + 1] = { key = pick and PickKey(pick) or GroupPickKey(choice.path), label = choice.label }
         end
       end
       -- (what the line picks always shows, so it can be taken off: a group TSM no longer has, or one an older
       -- version let two lines pick)
       for _, pick in ipairs(Line() and Line().picks or {}) do
-        if pick.group and not offered[pick.group] then
+        if pick.group and not offered[Core.MailTargets.GroupKey(pick.group)] then
           items[#items + 1] = { key = PickKey(pick), label = Core.MailTargets.PickLabel(pick) }
         end
       end

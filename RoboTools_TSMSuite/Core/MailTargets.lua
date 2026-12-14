@@ -90,12 +90,19 @@ function MailTargets.TabLabel(row)
   return name .. ": " .. MailTargets.PickLabel(first)
 end
 
+-- A group as picks are matched: its path without the numbers, any case, so a group TSM numbered or renumbered after
+-- it was picked ("010 - Mats") is still the group picked ("Mats"). Every compare of a pick with a group uses it.
+---@param path string
+---@return string
+function MailTargets.GroupKey(path)
+  return Core.Order.PlainPath(path):lower()
+end
+
 -- Whether one pick claims an item, from the item's record (Core.FileSystem.Stat)
 local function PickMatches(pick, record)
   if type(pick.group) == "string" then
-    -- (by plain path: a group numbered in TSM is still the group the player picked)
     return record.folder ~= nil
-      and Core.FileSystem.IsUnder(Core.Order.PlainPath(record.folder):lower(), Core.Order.PlainPath(pick.group):lower())
+      and Core.FileSystem.IsUnder(MailTargets.GroupKey(record.folder), MailTargets.GroupKey(pick.group))
   end
   -- (a kept item says Keep, so it's in no flag's box, though its raw flags still say AH or the like: rule 2)
   return pick.flag ~= nil and not record.suggest.isKept and record.suggest.says[pick.flag] == true

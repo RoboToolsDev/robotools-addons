@@ -59,6 +59,12 @@ local function SyncCounts()
   return counts
 end
 
+-- How many of RoboTools' edits wait for Sync (a reload of the settings page's, like Reset's, cancels them)
+---@return integer
+function S.WaitingChanges()
+  return TSM.WaitingCount()
+end
+
 -- The footer's text: its title, then one line per kind ("2 group changes"); nil while nothing waits and nothing
 -- needs repairing
 ---@return string|nil
