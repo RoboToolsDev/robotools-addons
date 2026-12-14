@@ -42,7 +42,7 @@ local TSM = Core.TSM
 --     schema 3, kept as it was. Nothing reads it.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
 --     M.SortMode()
---   global.tidy = false when "Sorting also tidies your real bags" is off (missing = on; Tidy.lua)
+--   global.tidy = false when "Also tidy your real WoW bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
 --   global.collapsed = { [unit key] = true / false }: boxes folded (true) or opened (false) by clicking their
 --     header (bags); global.bankCollapsed the same for the bank. Nothing saved for a box: global.foldNew decides.
