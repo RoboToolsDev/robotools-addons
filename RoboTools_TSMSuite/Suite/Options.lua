@@ -27,10 +27,17 @@ local UNDO_RESET_BUTTON = "Undo reset"
 local RESET_POPUP, UNDO_RESET_POPUP = "ROBOTOOLS_SUITE_RESET", "ROBOTOOLS_SUITE_UNDO_RESET"
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
   "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
-  "\n\nYour TSM is not touched. Kept: your profile names, Equipment marks, TSM backups and anything waiting to sync." ..
-  "\n\nYour settings now are backed up first: Undo reset puts them back.\n\nYour UI will reload."
+  "\n\nYour TSM is not touched. Kept: your profile names, Equipment marks and TSM backups." ..
+  "\n\nYour settings now are backed up first: Undo reset puts them back.%s%s\n\nYour UI will reload."
 local UNDO_RESET_ASK = "Undo the reset?\n\nPuts back the RoboTools settings you had before you reset them. Your TSM " ..
-  "is not touched.\n\nYour UI will reload."
+  "is not touched.%s\n\nYour UI will reload."
+-- (the asks' %s notes, each said only when it applies: a reset while Undo reset waits replaces that copy, and the
+-- reload cancels group changes waiting to sync, as every reload without Sync does)
+local REPLACES_UNDO = "\n\nThis backup replaces the one from your last reset."
+local WAITING_CANCELLED = "\n\nGroup changes waiting to sync are cancelled, as on any reload. Sync first to keep them."
+local function WaitingNote()
+  return S.WaitingChanges() > 0 and WAITING_CANCELLED or ""
+end
 UI.Confirm(RESET_POPUP, RESET_ASK, function() UI.Reload(nil, Core.ResetSettings) end,
   { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 UI.Confirm(UNDO_RESET_POPUP, UNDO_RESET_ASK, function() UI.Reload(nil, Core.UndoReset) end,
@@ -169,13 +176,13 @@ local function AddHelp(page, anchor)
   local resetButton = Options.SmallButton(page.panel, RESET_BUTTON, 200)
   resetButton:SetPoint("TOPLEFT", errorsButton, "BOTTOMLEFT", 0, -10)
   resetButton:SetScript("OnClick", Core.Guard(S, "asking before resetting RoboTools' settings", function()
-    UI.ShowConfirm(RESET_POPUP)
+    UI.ShowConfirm(RESET_POPUP, Core.HasResetUndo() and REPLACES_UNDO or "", WaitingNote())
   end))
   Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
   local undoButton = Options.SmallButton(page.panel, UNDO_RESET_BUTTON, 120)
   undoButton:SetPoint("LEFT", resetButton, "RIGHT", 8, 0)
   undoButton:SetScript("OnClick", Core.Guard(S, "asking before undoing the settings reset", function()
-    UI.ShowConfirm(UNDO_RESET_POPUP)
+    UI.ShowConfirm(UNDO_RESET_POPUP, WaitingNote())
   end))
   Options.AddTip(undoButton, nil, "Puts back the RoboTools settings you had before the last reset.", S)
   page.resetButton, page.undoResetButton = resetButton, undoButton

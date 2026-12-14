@@ -88,16 +88,17 @@ end
 -- ============================================================================
 
 -- Whether another line than this one already picks this group (a group sits on one line only; an
--- RT flag can sit on any number)
+-- RT flag can sit on any number). Matched as the scan matches it (Core.MailTargets.GroupKey: numbers aside).
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
 ---@param path string a group's path
 ---@return boolean
 function M.GroupOnOtherLine(lines, slot, path)
+  local wanted = Core.MailTargets.GroupKey(path)
   for index, line in ipairs(lines or {}) do
     if index ~= slot then
       for _, pick in ipairs(line.picks or {}) do
-        if pick.group == path then return true end
+        if pick.group and Core.MailTargets.GroupKey(pick.group) == wanted then return true end
       end
     end
   end
@@ -117,10 +118,10 @@ function M.LineState(line, isSaved)
   local state, picks = { badGroups = {} }, line and line.picks or {}
   local paths = M.GroupChoices()
   if #paths > 0 then -- (no groups at all = TSM isn't there yet: nothing to call bad)
-    local known = {}
-    for _, choice in ipairs(paths) do known[choice.path] = true end
+    local known = {} -- (by Core.MailTargets.GroupKey: a group TSM numbered since it was picked still mails)
+    for _, choice in ipairs(paths) do known[Core.MailTargets.GroupKey(choice.path)] = true end
     for _, pick in ipairs(picks) do
-      if pick.group and not known[pick.group] then
+      if pick.group and not known[Core.MailTargets.GroupKey(pick.group)] then
         state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
       end
     end
