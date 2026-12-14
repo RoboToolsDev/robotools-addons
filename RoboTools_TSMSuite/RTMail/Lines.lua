@@ -63,14 +63,17 @@ function M.SetTargets(rows)
   M.NormalizeTargets()
 end
 
--- A copy of some rows with one line taken out (the line's minus); the others keep their keys and order
+-- A copy of some rows with one line taken out (the line's minus); the others keep their keys and order. The line goes
+-- by its place in the rows as given, before any line left blank above it drops out (so it's never its neighbor).
 ---@param rows table[]
 ---@param slot integer
 ---@return table[]
 function M.WithoutLine(rows, slot)
-  local copy = M.CopyTargets(rows)
-  if slot < #copy then table.remove(copy, slot) end -- (never the blank line at the end)
-  return M.CopyTargets(copy)
+  local kept = {}
+  for index, row in ipairs(rows) do
+    if index ~= slot then kept[#kept + 1] = row end
+  end
+  return M.CopyTargets(kept)
 end
 
 -- Whether saving a draft's rows would change anything
