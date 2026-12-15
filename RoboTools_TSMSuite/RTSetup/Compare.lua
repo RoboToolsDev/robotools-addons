@@ -57,14 +57,21 @@ local function AddedFields(theirs, profile)
     return key and type(db[key]) == "table" and db[key] or {}
   end
   local added = {}
-  for _, field in ipairs({ "sources", "sourceFormats" }) do
-    if type(theirs[field]) == "table" then
-      local mine, part = Mine(field), {}
-      for name, value in pairs(theirs[field]) do
-        if mine[name] == nil or IsFlagSource(name) then part[name] = value end
-      end
-      added[field] = part
+  if type(theirs.sources) == "table" then
+    local mine, part = Mine("sources"), {}
+    for name, value in pairs(theirs.sources) do
+      if mine[name] == nil or IsFlagSource(name) then part[name] = value end
     end
+    added.sources = part
+  end
+  -- (a format goes with its source: written only where the source is, so a source of the player's that has no format
+  -- of its own doesn't get ours)
+  if type(theirs.sourceFormats) == "table" then
+    local part = {}
+    for name, format in pairs(theirs.sourceFormats) do
+      if added.sources and added.sources[name] ~= nil then part[name] = format end
+    end
+    added.sourceFormats = part
   end
   if type(theirs.groups) == "table" then
     local mine, part = Mine("groups"), {}

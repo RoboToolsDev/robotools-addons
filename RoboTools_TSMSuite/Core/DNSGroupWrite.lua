@@ -67,7 +67,7 @@ function DNSGroup.PlanInto(profile)
           function(path) return DNSGroup.CanTakeJob(path, role, nil, profile) end, true)
         if spot.take then
           pathOf[role] = spot.take
-          plan.take[#plan.take + 1] = { role = role, path = spot.take }
+          plan.take[#plan.take + 1] = { role = role, path = spot.take, kept = entry.kept }
           for _, group in ipairs(existing) do
             if group.path == spot.take then group.role = role end
           end
@@ -125,6 +125,21 @@ function DNSGroup.BuildInto(profile)
     local made, whyNot = TSM.CreateGroup(group.path, { profile = profile,
       blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
     if not made then return nil, whyNot end
+  end
+  -- (a kept-item group of the player's that takes the job lists no operation now, but a kind it doesn't set itself is
+  -- copied down from the group above at TSM's next load, and the setup may have just given Base Group one: it sets
+  -- every kind itself, with none, as a group made for the job does, so it stays Do Not Sell)
+  local blocked = {}
+  for _, group in ipairs(plan.take) do
+    if group.kept then
+      local operations = {}
+      for _, kind in ipairs(TSM.OPERATION_KINDS) do operations[kind] = { override = true } end
+      blocked[group.path] = operations
+    end
+  end
+  if next(blocked) then
+    local written, whyNot = TSM.WriteGroupData(profile, "groups", blocked, true)
+    if not written then return nil, whyNot end
   end
   -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one is Do
   -- Not Sell by what was just written: it lists no operation)
