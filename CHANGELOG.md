@@ -5,6 +5,7 @@
 **Suite**
 - Setup is one welcome page now, with only what you need. Type /rts setup: everything is already picked, one Set up click, one reload, then the full settings open. No more welcome popup or step-by-step screens.
 - The welcome page says what Use RoboTools' TSM settings will change before you click, and backs up your setup first. Untick it and nothing is written to TSM. When you run it again, that box is only ticked if there's a newer version of the settings.
+- Two ways to use RoboTools' TSM settings, on the welcome page and the Suite page: Add to my profile (the default) puts RoboTools' groups, operations and price sources into the TSM profile you're on and keeps everything of yours; Start fresh in a new profile gives RoboTools a TSM profile of its own, like before. Neither deletes anything, and both back up first. Already have a group named like one of ours? Yours stays, and ours is called "Name (RT)".
 - Another bag addon (like Baganator) goes off in the same reload. Untick RT Bags to keep it.
 - Cancel closes it and changes nothing. Running /rts setup again starts from your current picks, and your RT Mail lines stay.
 - The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings, your TSM profile with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
