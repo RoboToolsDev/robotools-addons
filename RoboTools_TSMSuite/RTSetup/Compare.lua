@@ -93,9 +93,16 @@ local function AddedFields(theirs, profile)
     if part[TSM.BASE_GROUP] then
       local plan, ours, held = Core.DNSGroup.PlanInto(profile), {}, {}
       for _, path in pairs(plan and plan.pathOf or {}) do ours[path] = true end
-      for path in pairs(mine) do
-        if type(path) == "string" and path ~= TSM.BASE_GROUP and not ours[path]
-          and TSM.GroupHasOperations(path, profile) == false then
+      -- (one that sets every kind itself already, TSM's own Do Not Sell, has nothing to write)
+      local function SetsEveryKind(group)
+        for _, kind in ipairs(TSM.OPERATION_KINDS) do
+          if type(group[kind]) ~= "table" or not group[kind].override then return false end
+        end
+        return true
+      end
+      for path, group in pairs(mine) do
+        if type(path) == "string" and path ~= TSM.BASE_GROUP and not ours[path] and type(group) == "table"
+          and not SetsEveryKind(group) and TSM.GroupHasOperations(path, profile) == false then
           held[path] = true
         end
       end

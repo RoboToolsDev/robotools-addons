@@ -127,12 +127,14 @@ function DNSGroup.BuildInto(profile)
       blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
     if not made then return nil, whyNot end
   end
-  -- (a kept-item group of the player's that takes the job lists no operation now, but a kind it doesn't set itself is
-  -- copied down from the group above at TSM's next load, and the setup may have just given Base Group one: it sets
-  -- every kind itself, with none, as a group made for the job does, so it stays Do Not Sell)
+  -- (a kept-item group that lists no operation now, one of the player's that takes the job or one already holding it
+  -- (Sync's repair makes it under a Base Group with none), still has a kind it doesn't set itself copied down from the
+  -- group above at TSM's next load, and the setup may have just given Base Group one: it sets every kind itself, with
+  -- none, as a group made for the job does, so it stays Do Not Sell. One that lists operations is left as it is)
   local blocked = {}
-  for _, group in ipairs(plan.take) do
-    if group.kept then blocked[#blocked + 1] = group.path end
+  for _, entry in ipairs(DNSGroup.SHAPE) do
+    local path = entry.kept and plan.pathOf[entry.role]
+    if path and TSM.GroupHasOperations(path, profile) == false then blocked[#blocked + 1] = path end
   end
   local held, whyNotHeld = TSM.SetNoOperations(blocked, profile)
   if not held then return nil, whyNotHeld end
