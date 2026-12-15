@@ -8,7 +8,7 @@
 local _, ns = ...
 local Core = ns.Core
 local Logic = Core.Logic
-local Lang, Eval, Formulas, Levers = Logic.Lang, Logic.Eval, Logic.Formulas, Core.Levers
+local Lang, Eval, Formulas = Logic.Lang, Logic.Eval, Logic.Formulas
 local Generate = {}
 Logic.Generate = Generate
 
@@ -74,19 +74,18 @@ end
 ---(any formula can be asked for, on the list or not: a formula off the list then reads only short-list names and
 ---TSM's own sources)
 ---@param name string a formula's name (Formulas.SOURCES)
----@param levers table<string, number>|nil lever name -> value (the levers' current values when left out)
+---@param levers table<string, number> lever name -> value, always handed over (Levers.Values(), or (true) defaults)
 ---@return string
 function Generate.Source(name, levers)
   assert(Formulas.SOURCES[name], "unknown formula: " .. tostring(name))
-  levers = levers or Levers.Values()
+  assert(type(levers) == "table", "Generate.Source needs the levers")
   return Lang.ToTSM(Expand(Eval.Bind(Tree(name), levers), NamedSet(), levers))
 end
 
 ---The short list as TSM strings, by name
----@param levers table<string, number>|nil lever name -> value (the levers' current values when left out)
+---@param levers table<string, number> lever name -> value (always handed over, as for Generate.Source)
 ---@return table<string, string>
 function Generate.ShortList(levers)
-  levers = levers or Levers.Values()
   local strings = {}
   for _, name in ipairs(Formulas.SHORT_LIST) do strings[name] = Generate.Source(name, levers) end
   return strings
