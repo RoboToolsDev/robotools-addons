@@ -148,9 +148,6 @@ function View:Refresh(sort, fit)
   self:LayoutBagStrip()
   win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
-  local missingSources = M.MissingSources()
-  win.note:SetText(#missingSources > 0 and ("%sNo TSM source %s. RT Setup adds it.|r"):format(
-    Theme.Code("negative"), missingSources[1]) or "")
 end
 
 -- While a Sort moves items in the real bags, the squares would show what was in each slot a moment ago: they
@@ -447,8 +444,6 @@ function View:CreateBottomRow()
   win.foot = foot
   win.free = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
-  win.note = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.note:SetPoint("CENTER", foot, "CENTER", 0, 0)
   if not self.spec.bank then self:CreateSyncNow() end
   win.money = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("RIGHT", foot, "RIGHT", 0, 0)

@@ -399,33 +399,6 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
--- The kind's TSM source, as the status rows show it. Always the kind's own RoboTools flag, read by the name TSM has
--- for it (the core knows): the Suggest decides what an item is, so a source typed into the old per-kind boxes (the
--- page no longer shows them) is ignored.
-function M.GetFlag(kind)
-  return TSM.FlagSource(kind.key)
-end
-
--- Whether TSM has this source: true, or false + TSM's reason
-function M.CheckFlag(flag)
-  local ok, err = TSM.IsPriceValid(flag)
-  if ok then return true end
-  return false, err or "Not a valid TSM source"
-end
-
--- The TSM source of the first RT flag the kind's row reads through a Suggest group pick (Suggest > AH reads the AH
--- flag; Suggest itself all three) that TSM doesn't have (a new player before RT Setup), else nil
-function M.MissingFlag(kind)
-  local row = M.RowOf(kind)
-  for _, pick in ipairs(row and row.picks or {}) do
-    local role = Core.MailTargets.PickRole(pick)
-    for _, flagKey in ipairs(role == "suggest" and Core.Config.SUGGESTION_ORDER or { role }) do
-      local flag = M.GetFlag({ key = flagKey })
-      if flag and flag ~= "" and not M.CheckFlag(flag) then return flag end
-    end
-  end
-end
-
 -- Mailbox side panel settings, shared by every profile
 function M.Panel()
   return M.db.global.panel

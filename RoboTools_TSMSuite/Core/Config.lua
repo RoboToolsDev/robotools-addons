@@ -11,26 +11,27 @@ Core.Config = Config
 -- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
--- The RoboTools flags: TSM custom sources (RT Setup adds them) that each give a value above 0 for an item to
--- post on the AH, mail to the disenchanter, or vendor. Nothing reads a flag by these names directly: what to do
--- with an item is Core.Suggest's answer, and Core.TSM knows which name TSM has a flag under (TSM.FlagSource,
--- TSM.FlagKey).
+-- The RoboTools flags: the default logic's formulas (Logic/Formulas.lua) that each give 1 for an item to post on
+-- the AH, mail to the disenchanter, or vendor. The Suite works them out itself (Core.Prices); only rtauction is also
+-- written into TSM, as its post gate. Nothing reads a flag by these names from TSM: what to do with an item is
+-- Core.Suggest's answer (TSM.FlagKey says which flag a name is).
 Config.SOURCES = {
   ah = "rtauction",
   de = "rtdisenchant",
   vendor = "rtvendor",
 }
--- What the flags were called before they were renamed. A TSM setup from then only has these, so Core.TSM reads
--- a flag by its old name while TSM doesn't have the new one.
+-- What the flags were called before they were renamed. A tooltip line saved then still names a flag by these
+-- (TSM.FlagKey reads them as the flag).
 Config.OLD_SOURCES = {
   ah = "zpostaucnow",
   de = "zdenow",
   vendor = "zvendornow",
 }
 
--- The sources the three flags are worked out from: the net from selling on the AH, from disenchanting and from
--- vendoring, the bar the AH has to clear over the vendor price, and the vendor price (TSM's own source; RT Setup
--- adds the other four). Core.TSM reads them for the Suggest (TSM.FlagInputs), and RT Tooltip offers them as lines.
+-- The names the three flags are worked out from: the net from selling on the AH, from disenchanting and from
+-- vendoring, the bar the AH has to clear over the vendor price (the default logic's formulas, worked out by the
+-- Suite), and the vendor price (TSM's own source). Core.Suggest reads them through Core.Prices, and RT Tooltip
+-- offers them as lines.
 Config.NET_SOURCES = {
   ahNet = "ahnet",
   deNet = "denet",

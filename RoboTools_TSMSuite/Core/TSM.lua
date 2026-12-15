@@ -71,6 +71,34 @@ function TSM.PriceValue(source, itemString)
   return ok and type(value) == "number" and value or nil
 end
 
+-- TSM's own price sources as TSM holds them, for the Suite's math (Core/Prices.lua). GetCustomPriceValue hands back
+-- whole copper only and drops a 0: a region sale rate of 0.123 would come back as nothing, and so would a vendor price
+-- of 0. So each source is asked for as `name*1000+1` and taken back: a 0 comes back as 1, the two region numbers TSM
+-- keeps in thousandths come back whole (and then as the very number TSM holds), a crafting cost keeps three decimals.
+local PRICE_SCALE = 1000
+local scaledText = {} -- name -> "name*1000+1"
+
+-- A read of TSM's own price sources for one item: read(name) -> what TSM holds (a 0 included), nil when it has
+-- nothing. Each name is asked of TSM once per read function.
+---@param itemString string
+---@return fun(name: string): number|nil read
+function TSM.PriceInputs(itemString)
+  local values = {}
+  return function(name)
+    local known = values[name]
+    if known ~= nil then return known or nil end
+    local text = scaledText[name]
+    if not text then
+      text = name .. "*" .. PRICE_SCALE .. "+1"
+      scaledText[name] = text
+    end
+    local value = TSM.PriceValue(text, itemString)
+    value = value and (value - 1) / PRICE_SCALE
+    values[name] = value or false
+    return value
+  end
+end
+
 -- true, or false + TSM's error message
 ---@param source string
 ---@return boolean valid, string|nil err
@@ -81,9 +109,9 @@ function TSM.IsPriceValid(source)
 end
 
 -- ============================================================================
--- The RoboTools flags (Core/Config.lua names them): the one place that reads them. A flag marks an item when
--- its source gives a value above 0. A TSM setup from before the flags were renamed only has the old names, so
--- each flag is read by its new name when TSM has it, else by its old one.
+-- The RoboTools flags' names (Core/Config.lua): which flag a name is, under its new name or the one it had before
+-- the rename (a tooltip line or an old TSM setup may still carry that). Nothing reads a flag's value from TSM: the
+-- Suite works the flags out itself (Core.Prices, Core.Suggest).
 -- ============================================================================
 
 -- source name (new or old, lowercase) -> which flag it is ("ah" / "de" / "vendor")
@@ -100,26 +128,6 @@ function TSM.FlagKey(source)
   return flagKeyBySource[strtrim(source):lower()]
 end
 
--- flag key -> the name TSM has for it. Only a name TSM said it has is remembered (for the session): a flag TSM
--- doesn't have yet is asked about again, so one made in TSM after login shows up without a reload.
-local flagSources = {}
-
--- The source name a flag is read by: its new name when TSM has it, else its old name when TSM has that one,
--- else the new name (so a missing flag is reported under the name RT Setup adds)
----@param key string "ah" / "de" / "vendor"
----@return string|nil source nil when key isn't a flag
-function TSM.FlagSource(key)
-  if flagSources[key] then return flagSources[key] end
-  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
-  if not source then return nil end
-  if TSM.IsPriceValid(source) then
-    flagSources[key] = source
-  elseif oldSource and TSM.IsPriceValid(oldSource) then
-    flagSources[key] = oldSource
-  end
-  return flagSources[key] or source
-end
-
 -- Every name a flag goes by: its name now, then the name it had before the rename (for a list of every source
 -- that is that flag, like the Flag Editor's)
 ---@param key string "ah" / "de" / "vendor"
@@ -132,42 +140,6 @@ function TSM.FlagNames(key)
   return names
 end
 
--- Whether a source marks an item (gives it a value above 0)
----@param source string
----@param itemString string|nil
----@return boolean
-function TSM.IsFlagged(source, itemString)
-  if not itemString then return false end -- (an item TSM has no item string for: nothing to price)
-  local value = TSM.PriceValue(source, itemString)
-  return value ~= nil and value > 0
-end
-
--- Which RoboTools flags mark an item: { ah = true / false, de = ..., vendor = ... }
----@param itemString string|nil
----@return table<string, boolean>
-function TSM.Flags(itemString)
-  local flagged = {}
-  for key in pairs(Core.Config.SOURCES) do flagged[key] = TSM.IsFlagged(TSM.FlagSource(key), itemString) end
-  return flagged
-end
-
--- The numbers the three flags are worked out from, as TSM has them for an item (the shipped sources: Core/Config.lua,
--- RT Setup's data): the net from selling on the AH, from disenchanting (TSM's destroy value counts transforming,
--- milling and prospecting too), from vendoring, the bar the AH has to clear over the vendor price, and the vendor
--- price. nil when TSM doesn't have them as the shipped sources give them (missing, or under 1 copper: the shipped
--- AH and disenchant nets never are): the caller then asks the flag sources themselves (TSM.Flags).
----@param itemString string
----@return { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }|nil
-function TSM.FlagInputs(itemString)
-  local sources = Core.Config.NET_SOURCES
-  local ahNet, deNet = TSM.PriceValue(sources.ahNet, itemString), TSM.PriceValue(sources.deNet, itemString)
-  local vendorNet = TSM.PriceValue(sources.vendorNet, itemString)
-  local vendorFloor = TSM.PriceValue(sources.vendorFloor, itemString)
-  if ahNet == nil or deNet == nil or vendorNet == nil or vendorFloor == nil then return nil end
-  if ahNet < 1 or deNet < 1 then return nil end
-  return { ahNet = ahNet, deNet = deNet, vendorNet = vendorNet, vendorFloor = vendorFloor,
-    vendorSell = TSM.PriceValue(sources.vendorSell, itemString) or 0 }
-end
 
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
 ---@return { key: string, label: string|nil }[]

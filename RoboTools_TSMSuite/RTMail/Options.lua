@@ -43,21 +43,10 @@ local page
 -- Status (/rts status, minimap right-click; /rts mail opens the page, like every module's word)
 -- ============================================================================
 
--- "rtdisenchant" or "rtdisenchant (missing)", for chat: the TSM source an RT flag is read by
-local function FlagText(flagKey)
-  local flag = M.GetFlag({ key = flagKey })
-  if M.CheckFlag(flag) then return flag end
-  return ("%s %s(missing)|r"):format(tostring(flag), Core.Config.CHAT.error)
-end
-
--- A line's picks for chat: groups by name, Suggest > AH (Disenchant, Vendor) with the RT flag source it's read by
+-- A line's picks for chat: groups by name, Suggest > AH (Disenchant, Vendor)
 local function PicksText(row)
   local names = {}
-  for _, pick in ipairs(row.picks or {}) do
-    local role = Core.MailTargets.PickRole(pick)
-    names[#names + 1] = (role and role ~= "suggest")
-      and (Core.MailTargets.PickLabel(pick) .. " (" .. FlagText(role) .. ")") or Core.MailTargets.PickLabel(pick)
-  end
+  for _, pick in ipairs(row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
   return #names > 0 and table.concat(names, ", ") or "nothing picked"
 end
 
