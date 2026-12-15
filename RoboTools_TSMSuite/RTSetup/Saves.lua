@@ -236,6 +236,12 @@ local function Write(snapshot, merge, report, profile, mode)
       NoteWrite(report, name, TSM.WriteSaved(key, value, merge and field ~= "gatheringSources"))
     end
   end
+  -- Add's hold: the player's groups that list no operation stay Do Not Sell (AddedFields says which)
+  if theirs.doNotSell then
+    local paths = {}
+    for path in pairs(theirs.doNotSell) do paths[#paths + 1] = path end
+    NoteWrite(report, "your Do Not Sell groups", TSM.SetNoOperations(paths, profile))
+  end
   -- Only the allow-listed settings are ever written, whatever a snapshot (or an import string) holds
   for setting, value in pairs(theirs.settings or {}) do
     local key = M.SETTING_NAMES[setting] and M.Key(setting)

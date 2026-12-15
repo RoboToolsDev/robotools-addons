@@ -47,6 +47,12 @@ end
 --   groups: a group the player doesn't have; Base Group takes only our Auctioning, and only while the player's is
 --     TSM's stock one (every group of theirs that doesn't set its own follows Base Group, and TSM copies it down at
 --     load); its other kinds stay theirs;
+--   doNotSell (when Base Group takes ours): every group of the player's that lists no operation of any kind (it reads
+--     Do Not Sell) is set to "none of its own" for every kind, so ours can't flow into it at TSM's load (it
+--     would start selling what the player keeps). RoboTools' own groups there (taken, made or already holding a
+--     job) are left out: a blank one follows Base Group. A group that takes the player's own operations from above
+--     lists them, so isn't held.
+--     { [path] = true }, written apart from the groups (a merge would keep the kinds the setup ships none for);
 --   items: only one the profile groups nowhere; operations: only a name the player has none of;
 --   TSM settings and the gathering order: none.
 -- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
@@ -84,6 +90,17 @@ local function AddedFields(theirs, profile)
       end
     end
     added.groups = part
+    if part[TSM.BASE_GROUP] then
+      local plan, ours, held = Core.DNSGroup.PlanInto(profile), {}, {}
+      for _, path in pairs(plan and plan.pathOf or {}) do ours[path] = true end
+      for path in pairs(mine) do
+        if type(path) == "string" and path ~= TSM.BASE_GROUP and not ours[path]
+          and TSM.GroupHasOperations(path, profile) == false then
+          held[path] = true
+        end
+      end
+      added.doNotSell = held
+    end
   end
   if type(theirs.items) == "table" then
     local mine, part = Mine("items"), {}
@@ -113,7 +130,8 @@ end
 --   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
 --   formats = custom source formats that would change, shape = { made, taken, renamed = { paths }, items } (Add only:
 --   RoboTools' own groups the core would make or take, the ones made with the (RT) tag, and the kept items that move;
---   items count nowhere else, as a new one in the bags is the Sync's to group), total = changes in all }
+--   items count nowhere else, as a new one in the bags is the Sync's to group), doNotSell = groups of the player's Add
+--   keeps Do Not Sell (AddedFields), total = changes in all }
 -- profile = the TSM profile its per-profile parts would go into (the active one when left out); mode = M.MODE_ADD
 -- for the Preferred settings' Add to my profile (its own rules, AddedFields), else every part merges in
 function M.Preview(snapshot, profile, mode)
@@ -123,8 +141,9 @@ function M.Preview(snapshot, profile, mode)
   local changes = {
     sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
     operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
-    shape = { made = 0, taken = 0, renamed = {}, items = 0 },
+    shape = { made = 0, taken = 0, renamed = {}, items = 0 }, doNotSell = 0,
   }
+  for _ in pairs(theirs.doNotSell or {}) do changes.doNotSell = changes.doNotSell + 1 end
   if isAdd then
     local plan = Core.DNSGroup.PlanInto(profile)
     if plan then
@@ -198,7 +217,7 @@ function M.Preview(snapshot, profile, mode)
   changes.total = changes.sources.new + #changes.sources.replaced + changes.formats
     + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
     + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
-    + (changes.gathering and 1 or 0) + changes.shape.made + changes.shape.taken
+    + (changes.gathering and 1 or 0) + changes.shape.made + changes.shape.taken + changes.doNotSell
   return changes
 end
 
