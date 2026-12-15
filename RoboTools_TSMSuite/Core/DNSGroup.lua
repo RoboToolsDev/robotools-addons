@@ -8,8 +8,8 @@
 -- Core/DNSGroupWrite.lua), or, for a profile that hasn't got it, offered in the Sync footer (DNSGroup.Build: waiting
 -- changes through Core.FileSystem, backup first, kept only by Sync). A group of the player's that has a shape name
 -- and can't take the job is never touched: ours is made beside it with the (RT) tag on its name (DNSGroup.Spot).
--- Nothing in here prints. A group's job is a folder attribute
--- (FileSystem.ROLE_ATTR), so a rename or a drag carries it along. (A "class:<item class ID>" job, on a group an
+-- Nothing in here prints. A group's job is a folder attribute (FileSystem.ROLE_ATTR), saved per TSM profile, so a
+-- rename or a drag carries it along. (A "class:<item class ID>" job, on a group an
 -- earlier build made per item class, is no job now: that group counts as the player's own.)
 
 local _, ns = ...
@@ -199,7 +199,7 @@ end
 ---@param heldToo boolean|nil
 ---@return boolean
 function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
-  if not heldToo and DNSGroup.IsDefault(path) then return false end
+  if not heldToo and DNSGroup.IsDefault(path, profile) then return false end
   local saved
   if profile then
     local groups = TSM.ProfileTable("groups", profile)
@@ -357,12 +357,13 @@ function DNSGroup.IsBlank(path)
 end
 
 -- Whether a group is one of RoboTools' default groups: a job of the shape is its own (a group the player made inside
--- one is theirs). The "(RT)" tag shows on it (UI.RTTag).
+-- one is theirs), in the TSM profile in use or the one given. The "(RT)" tag shows on it (UI.RTTag).
 ---@param path string|nil
+---@param profile string|nil
 ---@return boolean
-function DNSGroup.IsDefault(path)
+function DNSGroup.IsDefault(path, profile)
   if type(path) ~= "string" or path == "" then return false end
-  local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) or ""
+  local role = FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR, profile) or ""
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
 
