@@ -340,6 +340,31 @@ function M.Apply(snapshot, mode)
   return true
 end
 
+-- The levers page's Update TSM, its one write (a lever change waits for it, so the Suggest and TSM's strings switch
+-- together): after a backup ("Before Update TSM", not automatic: login's AdoptAccountProfile reads those as an
+-- Apply's), the short list made from the levers as the player set them, by its plan (M.PlanLeverWrite: Add's rules
+-- for sources, RoboTools' old ones nothing reads taken out, the write recorded with its levers). Nothing else of TSM
+-- is touched: no groups, operations, settings or profile. Returns true, or false + why. The caller reloads.
+function M.WriteLevers()
+  local ok, why = M.Check()
+  if not ok then return false, why end
+  local plan = M.PlanLeverWrite()
+  if not plan then return false, "The Preferred settings can't be read by this version." end
+  if #plan.waiting == 0 then return false, "TSM already uses these levers." end
+  CancelWaitingMoves()
+  M.Save(false, nil, Core.Config.BEFORE_UPDATE)
+  local report = { what = "updated", skipped = {} }
+  local snapshot = { fields = plan.fields, levers = plan.levers }
+  Write(snapshot, true, report)
+  WriteShortListAfter(snapshot, report, plan.removed)
+  -- (the player's same-named sources weren't written at all, so the write can't see them: the plan names them)
+  if #plan.kept > 0 then report.keptSources = plan.kept end
+  M.db.global.report = report
+  return true
+end
+-- (the levers page is the Suite's: it asks for the plan and the write through this offer)
+ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, write = M.WriteLevers, waitingNote = M.WaitingNote })
+
 -- Puts a save back exactly, after saving the current setup: its TSM setup, then its RoboTools settings when it holds
 -- them (one from before holds TSM only, and the settings stay as they are). Returns true, or false + why.
 -- The caller reloads. (The save is held, not its spot: the backup made first shifts the list.)
@@ -386,6 +411,8 @@ function M.TakeReportLine()
   local line
   if report.what == "restored" then
     line = ("Restored \"%s\"."):format(tostring(report.label))
+  elseif report.what == "updated" then
+    line = "TSM's custom sources now use your levers."
   elseif report.mode == M.MODE_ADD then
     line = ("Added %s to your TSM profile \"%s\"."):format(tostring(report.label), tostring(report.profile))
   else

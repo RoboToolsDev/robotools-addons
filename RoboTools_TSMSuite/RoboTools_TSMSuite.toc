@@ -77,6 +77,7 @@ Core\Options\Register.lua
 Core\OptionsWindow.lua
 Suite.lua
 Suite\Options.lua
+Suite\Levers.lua
 Suite\Setup.lua
 Suite\SetupPanel.lua
 Suite\Debug.lua

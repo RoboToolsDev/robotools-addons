@@ -245,11 +245,12 @@ local function CreateProfilesPage()
   page:Register()
 end
 
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles under it, and the welcome page (never
--- listed: the window shows it alone while a setup is open, Suite/SetupPanel.lua)
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles and Levers (Suite/Levers.lua) under it,
+-- and the welcome page (never listed: the window shows it alone while a setup is open, Suite/SetupPanel.lua)
 function S.CreateOptions()
   CreateSuitePage()
   CreateProfilesPage()
+  S.CreateLeversPage()
   S.CreateWelcomePage()
 end
 
