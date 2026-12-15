@@ -16,59 +16,87 @@ Levers.PREFIX = "rtvar"
 
 local GOLD = 10000
 
--- The levers, in the order the levers page lists them. kind: "money" (copper), "percent" (a whole percent),
--- "number". old = the TSM custom source the knob was before (read into the levers once, by RT Setup).
+-- The levers page's sections, in its order: key -> the header players read
+Levers.SECTIONS = {
+  { key = "demand", title = "When the AH Counts" },
+  { key = "trend", title = "Price Trend" },
+  { key = "expected", title = "Expected Sale Price" },
+  { key = "post", title = "Post Prices" },
+  { key = "cost", title = "What a Post Costs" },
+}
+
+-- The levers, in the order the levers page lists them. title = what players read, section = its SECTIONS key,
+-- kind: "money" (copper), "percent" (a whole percent), "number". old = the TSM custom source the knob was before
+-- (read into the levers once, by RT Setup).
 Levers.LIST = {
-  -- Demand: when the AH counts at all
-  { name = "highvalue", default = 5 * GOLD, min = 1, max = 100000 * GOLD, kind = "money", old = "uvarhighvalue",
+  { name = "highvalue", title = "High-value line", section = "demand", default = 5 * GOLD, min = 1,
+    max = 100000 * GOLD, kind = "money", old = "uvarhighvalue",
     line = "Items worth at least this need only the high-value sale rate to count for the AH." },
-  { name = "highsaleratemin", default = 5, min = 1, max = 100, kind = "percent", old = "uvarhighsaleratemin",
+  { name = "highsaleratemin", title = "High-value sale rate", section = "demand", default = 5, min = 1, max = 100,
+    kind = "percent", old = "uvarhighsaleratemin",
     line = "The sale rate a high-value item needs to count for the AH." },
-  { name = "saleratemin", default = 20, min = 1, max = 100, kind = "percent", old = "uvarsaleratemin",
+  { name = "saleratemin", title = "Sale rate", section = "demand", default = 20, min = 1, max = 100,
+    kind = "percent", old = "uvarsaleratemin",
     line = "The sale rate any other item needs to count for the AH." },
-  { name = "dailysoldmin", default = 25, min = 1, max = 100000, kind = "number", old = "uvardailysoldmin",
+  { name = "dailysoldmin", title = "Sold per day", section = "demand", default = 25, min = 1, max = 100000,
+    kind = "number", old = "uvardailysoldmin",
     line = "How many must sell a day in the region, together with that sale rate." },
-  { name = "vendorbar", default = 120, min = 100, max = 1000, kind = "percent",
+  { name = "vendorbar", title = "AH over vendor", section = "demand", default = 120, min = 100, max = 1000,
+    kind = "percent",
     line = "The AH must beat this share of the vendor price before posting wins over vendoring." },
-  -- Trend: is the price moving
-  { name = "movepct", default = 10, min = 1, max = 99, kind = "percent", old = "uvarmovepct",
+  { name = "movepct", title = "Rising or crashing", section = "trend", default = 10, min = 1, max = 99,
+    kind = "percent", old = "uvarmovepct",
     line = "How far the recent price must sit from the market value to count as rising or crashing." },
-  { name = "hardmovepct", default = 25, min = 1, max = 99, kind = "percent", old = "uvarhardmovepct",
+  { name = "hardmovepct", title = "Rising or crashing hard", section = "trend", default = 25, min = 1, max = 99,
+    kind = "percent", old = "uvarhardmovepct",
     line = "How far it must sit to count as rising or crashing hard." },
-  { name = "recentweight", default = 2, min = 0, max = 10, kind = "number",
+  { name = "recentweight", title = "Recent price weight", section = "trend", default = 2, min = 0, max = 10,
+    kind = "number",
     line = "How many times the recent price counts against the market value in the average price." },
-  -- The price we expect to sell at
-  { name = "listweight", default = 67, min = 1, max = 100, kind = "percent",
+  { name = "listweight", title = "Lean on lowest buyout", section = "expected", default = 67, min = 1, max = 100,
+    kind = "percent",
     line = "How much the expected sale price leans on today's lowest buyout instead of the region's sale average." },
-  { name = "swingweight", default = 90, min = 1, max = 100, kind = "percent",
+  { name = "swingweight", title = "Lean while swinging", section = "expected", default = 90, min = 1, max = 100,
+    kind = "percent",
     line = "That lean while the price is rising or crashing hard." },
-  { name = "buyoutcap", default = 120, min = 100, max = 1000, kind = "percent",
+  { name = "buyoutcap", title = "Lowest buyout cap", section = "expected", default = 120, min = 100, max = 1000,
+    kind = "percent",
     line = "A lowest buyout above this share of the average price is read at this share." },
-  { name = "buyoutfloor", default = 80, min = 1, max = 100, kind = "percent",
+  { name = "buyoutfloor", title = "Lowest buyout floor", section = "expected", default = 80, min = 1, max = 100,
+    kind = "percent",
     line = "A lowest buyout below this share of the average price is read at this share, unless prices are crashing." },
-  -- Post prices
-  { name = "minposthardrising", default = 90, min = 1, max = 1000, kind = "percent",
+  { name = "minposthardrising", title = "Min post, rising hard", section = "post", default = 90, min = 1,
+    max = 1000, kind = "percent",
     line = "The minimum post price as a share of the expected sale price while it rises hard." },
-  { name = "minpostrising", default = 85, min = 1, max = 1000, kind = "percent",
+  { name = "minpostrising", title = "Min post, rising", section = "post", default = 85, min = 1, max = 1000,
+    kind = "percent",
     line = "The minimum post price while it rises." },
-  { name = "minpoststeady", default = 75, min = 1, max = 1000, kind = "percent",
+  { name = "minpoststeady", title = "Min post, steady", section = "post", default = 75, min = 1, max = 1000,
+    kind = "percent",
     line = "The minimum post price while it holds steady." },
-  { name = "minpostcrashing", default = 65, min = 1, max = 1000, kind = "percent",
+  { name = "minpostcrashing", title = "Min post, crashing", section = "post", default = 65, min = 1, max = 1000,
+    kind = "percent",
     line = "The minimum post price while it crashes." },
-  { name = "minposthardcrashing", default = 55, min = 1, max = 1000, kind = "percent",
+  { name = "minposthardcrashing", title = "Min post, crashing hard", section = "post", default = 55, min = 1,
+    max = 1000, kind = "percent",
     line = "The minimum post price while it crashes hard." },
-  { name = "normalpost", default = 150, min = 100, max = 10000, kind = "percent",
+  { name = "normalpost", title = "Normal post", section = "post", default = 150, min = 100, max = 10000,
+    kind = "percent",
     line = "The normal post price as a share of the minimum post price." },
-  { name = "maxpost", default = 300, min = 100, max = 10000, kind = "percent",
+  { name = "maxpost", title = "Max post", section = "post", default = 300, min = 100, max = 10000,
+    kind = "percent",
     line = "The maximum post price as a share of the minimum post price." },
-  -- What a post costs
-  { name = "posthours", default = 2, min = 1, max = 48, kind = "number", old = "uvarposthours",
+  { name = "posthours", title = "Auction hours", section = "cost", default = 2, min = 1, max = 48,
+    kind = "number", old = "uvarposthours",
     line = "How long an auction runs, in hours, for the deposit it may lose." },
-  { name = "maxexpires", default = 20, min = 1, max = 1000, kind = "number", old = "uvarmaxexpires",
+  { name = "maxexpires", title = "Most expires", section = "cost", default = 20, min = 1, max = 1000,
+    kind = "number", old = "uvarmaxexpires",
     line = "The most times an auction is counted as expiring before it sells." },
-  { name = "reposthours", default = 12, min = 1, max = 168, kind = "number",
+  { name = "reposthours", title = "Repost hours per miss", section = "cost", default = 12, min = 1, max = 168,
+    kind = "number",
     line = "How many hours of reposting each missed sale is counted as, for the deposit it may lose." },
-  { name = "depositsalerate", default = 5, min = 1, max = 100, kind = "percent",
+  { name = "depositsalerate", title = "Lowest deposit sale rate", section = "cost", default = 5, min = 1,
+    max = 100, kind = "percent",
     line = "The lowest sale rate the deposit it may lose is worked out from, so an item that never sells has an end." },
 }
 
@@ -157,4 +185,49 @@ function Levers.Values(defaults)
   local values = {}
   for _, lever in ipairs(Levers.LIST) do values[lever.name] = defaults and lever.default or Levers.Get(lever.name) end
   return values
+end
+
+---A lever's value as players read it: money as gold, silver and copper ("5g"), a percent with its sign ("120%"), a
+---number as it is
+---@param name string
+---@param value number
+---@return string
+function Levers.Text(name, value)
+  local lever = byName[name]
+  if not lever or type(value) ~= "number" then return tostring(value) end
+  if lever.kind == "money" then return Core.Logic.Eval.NumberText(value, true) end
+  if lever.kind == "percent" then return ("%d%%"):format(value) end
+  return ("%d"):format(value)
+end
+
+---What a player typed for a lever, as its value: money as TSM reads it ("5g", "5g 20s", or copper alone), a
+---percent with or without its sign ("120" or "120%"), a number. nil + why when it isn't a value the lever can take.
+---@param name string
+---@param text string
+---@return number|nil value
+---@return string|nil why
+function Levers.Parse(name, text)
+  local lever = byName[name]
+  if not lever then return nil, ("There is no lever named %s."):format(tostring(name)) end
+  text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+  if text == "" then return nil, "Type a value." end
+  local value
+  if lever.kind == "money" then
+    local Logic = Core.Logic
+    local tree = Logic.Lang.Parse(text)
+    value = tree and Logic.Eval.Constant(tree)
+    if not value then return nil, "Type an amount like 5g or 5g 20s." end
+  else
+    -- (a percent's sign is only how it reads: "120%" is 120 here, never TSM's 1.2)
+    value = tonumber(lever.kind == "percent" and text:gsub("%s*%%$", "") or text)
+    if not value then return nil, "Type a whole number." end
+  end
+  local ok, why = Levers.Check(name, value)
+  if not ok then
+    if lever.min and lever.max and why and why:find("between", 1, true) then
+      why = ("It has to be from %s to %s."):format(Levers.Text(name, lever.min), Levers.Text(name, lever.max))
+    end
+    return nil, why
+  end
+  return value
 end

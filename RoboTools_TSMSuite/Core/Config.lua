@@ -144,3 +144,5 @@ Config.SYNC_TIP = "Writes your changes into TSM (backed up first), then reloads 
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"
 -- The backup Reset RoboTools Settings takes first (its name in Saved backups, and in Reset's ask)
 Config.BEFORE_RESET = "Before reset"
+-- The backup the levers page's Update TSM takes first (its name in Saved backups, and in Update TSM's ask)
+Config.BEFORE_UPDATE = "Before Update TSM"

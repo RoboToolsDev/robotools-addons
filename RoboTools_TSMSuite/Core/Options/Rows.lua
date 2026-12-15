@@ -183,10 +183,30 @@ function Options.SetCheckStatus(status, ok, text)
   status:SetTextColor(Options.RGB(ok and "good" or "bad"))
 end
 
+-- An edit row's small button right of its box (Page:EditRow's layout.button = spec): a click runs spec.onClick, then
+-- the row loads again and the page's onChange runs; button.Refresh(rowShown) shows it while spec.shown() says so
+local function RowButton(page, box, label, spec, row)
+  local button = Options.SmallButton(page.panel, spec.text, spec.width)
+  UI.SetDevName(button, spec.text .. " " .. label)
+  button:SetPoint("LEFT", box, "RIGHT", 10, 0)
+  if spec.tip then Options.AddTip(button, nil, spec.tip, page.M) end
+  button:SetScript("OnClick", function()
+    Safe(page, spec.text .. " " .. label, spec.onClick)
+    row.Load()
+    Safe(page, "applying " .. label, page.onChange)
+  end)
+  function button.Refresh(rowShown)
+    button:SetShown(rowShown and Safe(page, "checking " .. label, spec.shown) and true or false)
+  end
+  return button
+end
+
 -- Label + edit box + status text (check(statusFontString) fills it). Saves on Enter or when you click away;
 -- Esc puts the saved value back. tip = hover help on the label and box. Returns the label, for anchoring.
 -- layout = the label and status look; layout.pickHint = a gray line under the pick arrow's choices (Options.PickArrow);
 -- layout.hint = a gray hint in the box while it's empty (UI.SetHint); layout.width = the box's width.
+-- layout.button = a small button right of the box, the status after it: { text, width, tip, onClick(), shown() }
+-- (shown is asked each load; onClick runs, then the row loads again; the levers page's Reset).
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): string
@@ -195,7 +215,7 @@ end
 ---@param tip string|nil
 ---@param choices (fun(): string[])|nil a pick arrow inside the box: picking one fills the box and saves it
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
----@param layout table|nil { labelWidth, statusBelow, hideLabel, pickHint, hint, width } (all optional)
+---@param layout table|nil { labelWidth, statusBelow, hideLabel, pickHint, hint, width, button } (all optional)
 function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedKey, layout)
   local panel, page = self.panel, self
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
@@ -211,18 +231,19 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
   box:SetPoint("LEFT", text, "RIGHT", 8, 0)
   if layout and layout.hint then UI.SetHint(box, layout.hint) end
 
+  -- (refreshPickArrow: the arrow only shows while there's a choice)
+  local row, refreshPickArrow, pickArrow = {}, nil, nil
   local status = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
+  local button = layout and layout.button and RowButton(page, box, label, layout.button, row)
   if layout and layout.statusBelow then
     status:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
     status:SetWidth(boxWidth + STATUS_WIDTH / 2)
   else
-    status:SetPoint("LEFT", box, "RIGHT", 10, 0)
-    status:SetWidth(STATUS_WIDTH)
+    status:SetPoint("LEFT", button or box, "RIGHT", 10, 0)
+    status:SetWidth(STATUS_WIDTH - (button and layout.button.width + 10 or 0))
   end
   status:SetJustifyH("LEFT")
 
-  -- (refreshPickArrow: the arrow only shows while there's a choice)
-  local row, refreshPickArrow, pickArrow = {}, nil, nil
   if choices then -- one field: the pick arrow sits inside the box's right end (typing stays open)
     local arrow = PickArrow(box, choices, function(choice)
       box:SetText(choice)
@@ -238,11 +259,13 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
   end
 
   row.box = box -- (a page that puts something under the row anchors it to the box, which is taller than the label)
+  row.button = button -- (layout.button's, or nil)
   -- Shows or hides the whole row (a page with a list of rows shows only as many as it needs)
   function row.SetShown(shown)
     text:SetShown(shown)
     box:SetShown(shown)
     status:SetShown(shown)
+    if button then button.Refresh(shown) end
     if box.hint then box.hint:SetShown(shown and (box:GetText() or "") == "") end
     if pickArrow then
       if shown and refreshPickArrow then refreshPickArrow() else pickArrow:SetShown(false) end
@@ -254,6 +277,7 @@ function Page:EditRow(anchor, label, getter, setter, check, tip, choices, savedK
     box:SetCursorPosition(0)
     if check then check(status) end
     if refreshPickArrow then refreshPickArrow() end
+    if button then button.Refresh(true) end
   end
   function row.IsDirty()
     return strtrim(box:GetText() or "") ~= strtrim(getter() or "")

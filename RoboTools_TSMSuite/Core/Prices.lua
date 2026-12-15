@@ -87,8 +87,9 @@ end
 --   * else the old sources with their `uvar` knobs (an account that never took the short list): the levers'
 --     defaults (the numbers the old strings had typed in) with each knob TSM reads as a number;
 --   * else (none of ours in TSM): the levers as the player set them.
+-- Also says which: "written", "old" or "wanted" (TSM can't be read counts as "wanted").
 local function WorkOutLevers(texts, saved)
-  if not texts then return Levers.Values() end
+  if not texts then return Levers.Values(), "wanted" end
   local written = saved and saved.tsmWritten
   if WrittenStillThere(written, texts) then
     local values = {}
@@ -96,34 +97,59 @@ local function WorkOutLevers(texts, saved)
       local value = written.levers[lever.name]
       values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
     end
-    return values
+    return values, "written"
   end
   local old = Prices.OldLevers(texts)
   if old.any then
     local values = Levers.Values(true)
     for name, value in pairs(old.values) do values[name] = value end
-    return values
+    return values, "old"
   end
-  return Levers.Values()
+  return Levers.Values(), "wanted"
 end
 
 -- (worked out again at most once a second, or at once when TSM's sources, the wanted levers or the last write is
 -- another table, or after Prices.Clear: every price read asks)
 local LEVERS_REUSE_SECONDS = 1
-local leversMemo = { values = nil, time = 0, texts = nil, wanted = nil, written = nil }
+local leversMemo = { values = nil, from = nil, time = 0, texts = nil, wanted = nil, written = nil }
 
----@return table<string, number> lever name -> value (read it, don't change it)
-function Prices.Levers()
+local function Memo()
   local texts, saved, now = TSMTexts(), Saved(), Core.Now()
   local wanted, written = saved and saved.levers, saved and saved.tsmWritten
   local memo = leversMemo
-  if memo.values and memo.texts == texts and memo.wanted == wanted and memo.written == written
-    and now - memo.time < LEVERS_REUSE_SECONDS then
-    return memo.values
+  if not (memo.values and memo.texts == texts and memo.wanted == wanted and memo.written == written
+    and now - memo.time < LEVERS_REUSE_SECONDS) then
+    memo.values, memo.from = WorkOutLevers(texts, saved)
+    memo.time, memo.texts, memo.wanted, memo.written = now, texts, wanted, written
   end
-  memo.values, memo.time, memo.texts, memo.wanted, memo.written = WorkOutLevers(texts, saved), now, texts, wanted,
-    written
-  return memo.values
+  return memo
+end
+
+---@return table<string, number> lever name -> value (read it, don't change it)
+function Prices.Levers()
+  return Memo().values
+end
+
+-- Where the levers the Suite works with come from: "written" (the short list RoboTools wrote into TSM), "old" (the
+-- old sources, with TSM's knobs) or "wanted" (none of ours in TSM: the levers as the player set them, in use at once)
+---@return string
+function Prices.LeversFrom()
+  return Memo().from
+end
+
+-- The out-of-date check (the levers page and its Update TSM): every lever the player set to a value TSM's strings
+-- weren't made with, in the levers' order, as { name, wanted, inTSM }. Empty when TSM holds none of ours: the wanted
+-- levers are in use at once there, and there is nothing to update.
+---@return { name: string, wanted: number, inTSM: number }[]
+function Prices.Waiting()
+  local inTSM, waiting = Prices.Levers(), {}
+  for _, lever in ipairs(Levers.LIST) do
+    local wanted = Levers.Get(lever.name)
+    if wanted ~= inTSM[lever.name] then
+      waiting[#waiting + 1] = { name = lever.name, wanted = wanted, inTSM = inTSM[lever.name] }
+    end
+  end
+  return waiting
 end
 
 -- Notes what RoboTools just wrote into TSM: the short-list names TSM now holds as `sources` gives them, and every
