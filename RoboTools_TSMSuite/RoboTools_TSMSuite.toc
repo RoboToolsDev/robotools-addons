@@ -13,6 +13,11 @@
 Core\Core.lua
 Core\Realm.lua
 Core\Config.lua
+Core\Levers.lua
+Core\Logic\Lang.lua
+Core\Logic\Eval.lua
+Core\Logic\Formulas.lua
+Core\Logic\Generate.lua
 Core\Errors.lua
 Core\Reset.lua
 Core\Keybinds.lua
@@ -100,7 +105,6 @@ RTSetup\Saves.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
 RTSetup\Panel.lua
-ItemLogic\Lang.lua
 ItemLogic\Python.lua
 ItemLogic\Compile.lua
 ItemLogic\ItemLogic.lua

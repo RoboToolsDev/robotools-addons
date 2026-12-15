@@ -4,14 +4,14 @@
 -- one into a source of their own to change it.
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
 -- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
--- Files, logic (they never make frames): Lang.lua, Python.lua and Compile.lua (the language layer), this file (the
--- defaults, values, the test item), Edit.lua (names, cells, Run, saving and undo).
+-- Files, logic (they never make frames): Python.lua and Compile.lua (the language layer, on the core's
+-- Logic/Lang.lua), this file (the defaults, values, the test item), Edit.lua (names, cells, Run, saving and undo).
 -- Files, UI: Window.lua (what the window shows and does), Frame.lua (its frames), Options.lua (its settings page).
 
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
-local Lang = ns.LogicLang
+local Lang = ns.Core.Logic.Lang
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.ItemLogic (account-wide, like TSM's custom sources)
