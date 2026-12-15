@@ -7,7 +7,7 @@ local Core = ns.Core
 local Theme = Core.Theme
 local UI = Core.UI
 
-UI.RT_TAG = "(RT)" -- the tag on a default RT group, everywhere one shows
+UI.RT_TAG = Core.Config.RT_TAG -- the tag on a default RT group, everywhere one shows
 UI.RT_TAG_TIP = "Default RT Item Group" -- its hover, and the name's hover on such a group
 local RT_TAG_WIDTH, RT_TAG_HEIGHT = 24, 14 -- room for "(RT)" in the small font
 

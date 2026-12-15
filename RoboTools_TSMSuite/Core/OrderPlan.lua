@@ -38,10 +38,15 @@ end
 -- The numbers for one level's groups, in the order they should have (a list of their names as TSM has them). A group
 -- whose number already fits keeps it; the ones without one (or out of order) get a number in the gap between their
 -- neighbours; with no gap left the whole level is numbered again, in gaps of 10 (closer when there are many).
--- Returns a number per group (nil = left unnumbered: past the last number).
+-- fixed = { [index] = true } for groups of the player's that are never renamed: each keeps its number whatever its
+-- neighbours have, and when one is on the level nothing is numbered again: a group with no free number between its
+-- neighbours stays unnumbered.
+-- Returns a number per group (nil = left unnumbered: past the last number, or no free number).
 ---@param levels string[]
+---@param fixed table<integer, boolean>|nil
 ---@return (integer|nil)[]
-local function AssignNumbers(levels)
+local function AssignNumbers(levels, fixed)
+  fixed = fixed or {}
   local count = #levels
   local function NumberAll()
     local step = math.min(Order.GAP, math.floor(Order.MAX / math.max(count, 1)))
@@ -55,23 +60,26 @@ local function AssignNumbers(levels)
   local assigned, kept, lastKept = {}, {}, 0
   for index, level in ipairs(levels) do
     local number = Order.NumberOf(level)
-    if number and number > lastKept then
-      kept[index], assigned[index], lastKept = true, number, number
+    if number and (fixed[index] or number > lastKept) then
+      kept[index], assigned[index], lastKept = true, number, math.max(lastKept, number)
     end
   end
-  local index = 1
+  local index, low = 1, 0
   while index <= count do
     if kept[index] then
+      low = math.max(low, assigned[index])
       index = index + 1
     else
       local after = index
       while after <= count and not kept[after] do after = after + 1 end
-      local low = index > 1 and assigned[index - 1] or 0
       local high = after <= count and assigned[after] or (Order.MAX + 1)
       local gaps = after - index
       local step = math.min(Order.GAP, math.floor((high - low) / (gaps + 1)))
-      if step < 1 then return NumberAll() end
-      for offset = 0, gaps - 1 do assigned[index + offset] = low + step * (offset + 1) end
+      if step >= 1 then
+        for offset = 0, gaps - 1 do assigned[index + offset] = low + step * (offset + 1) end
+      elseif next(fixed) == nil then
+        return NumberAll()
+      end -- (else no free number here: these stay unnumbered, and the player's groups keep theirs)
       index = after
     end
   end
@@ -112,9 +120,9 @@ end
 -- own = the player's own top-level groups that would be renamed }. Parents come before the groups in them, and each
 -- `from` is the path the group has by the time its turn comes (its parents already renamed), so the list can be
 -- applied in order. opts.skipOwn = true: the player said No to numbering their own groups, so those (and everything
--- in them) are left as they are. A group just made in a RoboTools window (waiting for the reload) is never skipped
--- and goes after the last group of its level: the reload that makes it numbers it there, so the check after that
--- reload finds nothing to rename.
+-- in them) are left as they are, and ours take the numbers theirs leave free. A group just made in a RoboTools
+-- window (waiting for the reload) is never skipped and goes after the last group of its level: the reload that makes
+-- it numbers it there, so the check after that reload finds nothing to rename.
 ---@param opts { skipOwn: boolean|nil }|nil
 ---@return table plan
 function Order.Plan(opts)
@@ -134,15 +142,20 @@ function Order.Plan(opts)
     local entries = {}
     for _, path in ipairs(children[parent] or {}) do
       local rank = RoleRank(path, parent == "")
-      entries[#entries + 1] = { path = path, level = LastLevel(path), rank = rank,
-        skipped = opts.skipOwn and parent == "" and rank == OWN_RANK, made = rank == MADE_RANK }
+      local level = LastLevel(path)
+      -- (a group of the player's they said No for: left as it is. One with a number still holds that number, so
+      -- ours never take it)
+      local left = opts.skipOwn and parent == "" and rank == OWN_RANK
+      entries[#entries + 1] = { path = path, level = level, rank = rank, made = rank == MADE_RANK,
+        skipped = left and Order.NumberOf(level) == nil, fixed = left or nil }
     end
     local planned = OrderLevel(entries)
-    local levels = {}
-    for index, entry in ipairs(planned) do levels[index] = entry.level end
-    local numbers = AssignNumbers(levels)
+    local levels, fixed = {}, {}
+    for index, entry in ipairs(planned) do levels[index], fixed[index] = entry.level, entry.fixed end
+    local numbers = AssignNumbers(levels, fixed)
     for index, entry in ipairs(planned) do
-      entry.finalLevel = numbers[index] and Order.WithNumber(entry.level, numbers[index]) or entry.level
+      entry.finalLevel = (numbers[index] and not entry.fixed) and Order.WithNumber(entry.level, numbers[index])
+        or entry.level
       if entry.finalLevel ~= entry.level then
         local own = (entry.rank == OWN_RANK or entry.made) and parent == ""
         plan.renames[#plan.renames + 1] = { from = Join(parentNow, entry.level), to = Join(parentNow, entry.finalLevel),
@@ -150,10 +163,45 @@ function Order.Plan(opts)
         if own and not entry.made then plan.own[#plan.own + 1] = entry.path end
       end
     end
-    for _, entry in ipairs(planned) do PlanLevel(entry.path, Join(parentNow, entry.finalLevel)) end
+    for _, entry in ipairs(planned) do
+      if not entry.fixed then PlanLevel(entry.path, Join(parentNow, entry.finalLevel)) end
+    end
   end
   PlanLevel("", "")
   return plan
+end
+
+-- The names new groups get at one level when nothing already there may be renamed (a write straight into the player's
+-- own TSM profile, Core.DNSGroup.PlanInto): every numbered group there keeps its number, and each new one takes a
+-- number its neighbours leave free, placed by its job like Order.Plan places a group with no number (Equipment,
+-- Suggest, Other and Quest before the player's own groups, Junk, Full Inventory and Keys after them). With no free
+-- number at its place a new group keeps its plain name. Groups there with no number are left out: TSM lists them after
+-- every numbered one anyway. Changes nothing.
+---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
+---@param existing { level: string, role: string|nil }[] the level's groups now, each one's last level and job
+---@param added { name: string, role: string }[] the groups to make, by plain name and job
+---@return string[] levels the level name for each added group, in the same order
+function Order.FreeLevels(isTop, existing, added)
+  local entries, fixed = {}, {}
+  for _, group in ipairs(existing) do
+    if Order.NumberOf(group.level) then
+      entries[#entries + 1] = { level = group.level, rank = RANK_OF_ROLE[group.role or ""] or (isTop and OWN_RANK or 0),
+        fixed = true }
+    end
+  end
+  for index, group in ipairs(added) do
+    entries[#entries + 1] = { level = group.name, rank = RANK_OF_ROLE[group.role or ""] or MADE_RANK, added = index }
+  end
+  local planned = OrderLevel(entries)
+  local levels = {}
+  for index, entry in ipairs(planned) do levels[index], fixed[index] = entry.level, entry.fixed end
+  local numbers, result = AssignNumbers(levels, fixed), {}
+  for index, entry in ipairs(planned) do
+    if entry.added then
+      result[entry.added] = numbers[index] and Order.WithNumber(entry.level, numbers[index]) or entry.level
+    end
+  end
+  return result
 end
 
 -- ============================================================================

@@ -35,6 +35,7 @@ Core\FileSystem\Upgrade.lua
 Core\FileSystem\DNSUpgrade.lua
 Core\Sync.lua
 Core\DNSGroup.lua
+Core\DNSGroupWrite.lua
 Core\OrderPlan.lua
 Core\Suggest.lua
 Core\MailTargets.lua

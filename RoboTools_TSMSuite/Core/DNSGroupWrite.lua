@@ -1,0 +1,129 @@
+-- RoboToolsCore, back end: the shape written straight into a TSM profile (RT Setup's Apply), split off
+-- Core/DNSGroup.lua by job. One strict rule for any profile, the player's own included: nothing of theirs is renamed,
+-- renumbered, moved, given operations or emptied. A group of the shape already in that profile is used; a numbered
+-- group with a shape name in the shape's place is taken when it can take the job (DNSGroup.CanTakeJob); a group of
+-- the player's with that name that can't makes ours take the (RT) tag beside it (DNSGroup.Spot); ours are numbered
+-- where the player's numbered groups leave room (Order.FreeLevels). PlanInto works it out and changes nothing (the
+-- setup's preview and report read it); BuildInto writes it. Nothing in here prints.
+
+local _, ns = ...
+local Core = ns.Core
+local TSM, FileSystem = Core.TSM, Core.FileSystem
+local DNSGroup = Core.DNSGroup
+local parts = DNSGroup.parts
+
+local function Count(map)
+  local count = 0
+  for _ in pairs(map) do count = count + 1 end
+  return count
+end
+
+-- What writing the shape into that TSM profile would do, read from its saved groups and items as they are (the setup
+-- cancels what waits first): { take = { { role, path } } (a group of the player's that takes a job), make = { { role,
+-- path, kept } } (groups to make, top level first, each with its number when one is free), clash = { [role] = the
+-- player's group whose name made ours take the (RT) tag }, left = { role } (both of its names are the player's, or
+-- the group it goes in is left out), items = { [item string] = path } (the kept items in your bags that sit in no
+-- group there, into Equipment, Quest and Keys), pathOf = { [role] = path } (every job's group once written) }, or
+-- nil + why. Changes nothing.
+---@param profile string the TSM profile
+---@return table|nil plan, string|nil why
+function DNSGroup.PlanInto(profile)
+  local groups, why = TSM.ProfileTable("groups", profile)
+  if not groups then return nil, why end
+  local items, whyItems = TSM.ProfileTable("groupItems", profile)
+  if not items then return nil, whyItems end
+  local paths = {}
+  for path in pairs(groups) do
+    if type(path) == "string" and path ~= "" then paths[#paths + 1] = path end
+  end
+  table.sort(paths)
+  local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
+  local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
+  -- (a group there that already holds a job of the shape keeps it, wherever the player put it: a rerun)
+  for _, path in ipairs(paths) do
+    local role = FileSystem.FolderAttr(path, ROLE)
+    if type(role) == "string" and DNSGroup.DefaultName(role) and not pathOf[role] then pathOf[role] = path end
+  end
+  local function PlanLevel(parent, entries)
+    local siblings, existing = {}, {}
+    for _, path in ipairs(paths) do
+      if TSM.ParentGroup(path) == parent then
+        siblings[#siblings + 1] = path
+        existing[#existing + 1] = { path = path, level = parts.LevelOf(path), role = FileSystem.FolderAttr(path, ROLE) }
+      end
+    end
+    local added = {}
+    for _, entry in ipairs(entries) do
+      local role = entry.role
+      if not pathOf[role] then
+        local spot = DNSGroup.Spot(role, siblings,
+          function(path) return DNSGroup.CanTakeJob(path, role, nil, profile) end, true)
+        if spot.take then
+          pathOf[role] = spot.take
+          plan.take[#plan.take + 1] = { role = role, path = spot.take }
+          for _, group in ipairs(existing) do
+            if group.path == spot.take then group.role = role end
+          end
+        elseif spot.name then
+          added[#added + 1] = { name = spot.name, role = role, kept = entry.kept }
+        else
+          plan.left[#plan.left + 1] = role
+        end
+        plan.clash[role] = spot.clash
+      end
+    end
+    local levels = Core.Order.FreeLevels(parent == "", existing, added)
+    for index, group in ipairs(added) do
+      local path = parent == "" and levels[index] or (parent .. TSM.GROUP_SEPARATOR .. levels[index])
+      pathOf[group.role] = path
+      plan.make[#plan.make + 1] = { role = group.role, path = path, kept = group.kept }
+    end
+  end
+  local top = {}
+  for index, entry in ipairs(DNSGroup.SHAPE) do top[index] = { role = entry.role, kept = entry.kept } end
+  PlanLevel("", top)
+  for _, entry in ipairs(DNSGroup.SHAPE) do
+    if entry.parts then
+      local under = {}
+      for index, role in ipairs(entry.parts) do under[index] = { role = role } end
+      if pathOf[entry.role] then
+        PlanLevel(pathOf[entry.role], under)
+      else
+        for _, part in ipairs(under) do
+          if not pathOf[part.role] then plan.left[#plan.left + 1] = part.role end
+        end
+      end
+    end
+  end
+  local isFree = function(itemString) return TSM.StoredItemKey(itemString, items) == nil end
+  for _, entry in ipairs(DNSGroup.Candidates(isFree).items) do
+    if pathOf[entry.role] then plan.items[entry.itemString] = pathOf[entry.role] end
+  end
+  return plan
+end
+
+-- Writes the shape straight into a TSM profile (RT Setup's Apply: the player's OK and a backup come first, every
+-- waiting change is cancelled first, and it reloads right after, the way its Restore writes into the profile in use),
+-- as DNSGroup.PlanInto works it out. Kept-item groups are made with no operations (Do Not Sell); blank ones take the
+-- group above's, like any new group. Returns { groups = made, taken, clashes, left, items = moved }, or nil + why.
+---@param profile string the TSM profile
+---@return table|nil counts, string|nil why
+function DNSGroup.BuildInto(profile)
+  local section = parts.Section()
+  if not section then return nil, Core.Config.WHY_NOT_LOADED end
+  local plan, why = DNSGroup.PlanInto(profile)
+  if not plan then return nil, why end
+  for _, group in ipairs(plan.make) do
+    local made, whyNot = TSM.CreateGroup(group.path, { profile = profile,
+      blockOperations = group.kept and TSM.OPERATION_KINDS or nil })
+    if not made then return nil, whyNot end
+  end
+  -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one is Do
+  -- Not Sell by what was just written: it lists no operation)
+  for role, path in pairs(plan.pathOf) do FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role) end
+  local written, whyNot = TSM.WriteGroupData(profile, "groupItems", plan.items, true)
+  if not written then return nil, whyNot end
+  section.profiles[profile] = "built"
+  return { groups = #plan.make, taken = #plan.take, clashes = Count(plan.clash), left = #plan.left,
+    items = Count(plan.items) }
+end
