@@ -1,5 +1,8 @@
--- Flag Editor: the language layer. Pure Lua (no game calls), so it's tested offline.
---   TSM custom source string  <->  syntax tree  <->  a language (Python: Python.lua writes it, Compile.lua reads it)
+-- RoboToolsCore, back end: the logic's language, TSM's own custom-string syntax. Pure Lua (no game calls), so it's
+-- tested offline. The core's formulas are written in it (Logic/Formulas.lua), worked out by Logic/Eval.lua and
+-- written for TSM by Logic/Generate.lua; the Flag Editor shows and reads it as Python (ItemLogic/Python.lua,
+-- ItemLogic/Compile.lua).
+--   TSM custom source string  <->  syntax tree
 -- The grammar follows TSM 4.15's own (LibTSMTypes CustomString): numbers, money (1g50s20c), source names,
 -- item arguments (i:123, item:123, baseitem), functions, + - * / % ^ (in that order of strength, left to
 -- right; "90%x" means 90 / 100 * x), and a leading minus. Color codes and spaces are ignored.
@@ -9,8 +12,10 @@
 --   position (where it starts in the string) }
 
 local _, ns = ...
+local Core = ns.Core
+Core.Logic = Core.Logic or {}
 local Lang = {}
-ns.LogicLang = Lang
+Core.Logic.Lang = Lang
 
 -- Functions TSM knows, with the argument counts it allows (anything else used as a function is a price
 -- source with one item argument, like dbmarket(i:123))
@@ -26,12 +31,17 @@ Lang.COMPARE = { iflte = "<=", iflt = "<", ifgte = ">=", ifgt = ">", ifeq = "=="
 Lang.UVAR_PREFIX = "uvar"
 
 -- Whether a name is a variable (it starts with the prefix)
+---@param name string|nil a source name
+---@return boolean
 function Lang.IsUvar(name)
   return type(name) == "string" and name:sub(1, #Lang.UVAR_PREFIX) == Lang.UVAR_PREFIX
 end
 
 -- A name as a player types it, as a TSM name: lowercase letters only (underscores dropped). nil + why when it
 -- can't be one.
+---@param name string the name as typed
+---@return string|nil tsmName
+---@return string|nil why
 function Lang.TSMName(name)
   local tsmName = name:lower():gsub("_", "")
   if not tsmName:match("^[a-z]+$") then
@@ -41,6 +51,9 @@ function Lang.TSMName(name)
 end
 
 -- The uvar a cell assignment makes: "saleratemin" -> "uvarsaleratemin" (already "uvar..." stays)
+---@param name string the name as typed
+---@return string|nil uvarName
+---@return string|nil why
 function Lang.UvarName(name)
   local tsmName, why = Lang.TSMName(name)
   if not tsmName then return nil, why end
@@ -96,6 +109,10 @@ end
 
 -- Splits a TSM string into tokens: { kind = "num" / "money" / "id" / "op" / "(" / ")" / ",", value, raw,
 -- position }. Returns nil + message + position on anything TSM wouldn't accept either.
+---@param text string|nil a TSM custom string
+---@return table[]|nil tokens
+---@return string|nil message
+---@return number|nil position
 function Lang.Tokenize(text)
   text = (text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower() -- TSM lowercases it all too
   local tokens, position, length = {}, 1, #text
@@ -145,6 +162,10 @@ local function IsItemParam(name)
 end
 
 -- tree, or nil + message + position (character in the string)
+---@param text string a TSM custom string
+---@return table|nil tree
+---@return string|nil message
+---@return number|nil position
 function Lang.Parse(text)
   local tokens, tokenError, errorPosition = Lang.Tokenize(text)
   if not tokens then return nil, tokenError, errorPosition end
@@ -230,6 +251,9 @@ end
 -- ============================================================================
 
 -- substitute(name) may return a replacement string for a source name (the editor's unsaved uvar edits)
+---@param node table a tree (Lang.Parse)
+---@param substitute (fun(name: string): string|nil)|nil
+---@return string
 function Lang.ToTSM(node, substitute)
   local function Print(part, parentPrecedence, isRight)
     local kind = part.kind
@@ -253,6 +277,9 @@ function Lang.ToTSM(node, substitute)
 end
 
 -- Same tree? (for round-trip tests and "did the source change")
+---@param a table a tree
+---@param b table another tree
+---@return boolean
 function Lang.Same(a, b)
   if a.kind ~= b.kind or a.value ~= b.value or a.operator ~= b.operator then return false end
   if a.kind == "op" then return Lang.Same(a.left, b.left) and Lang.Same(a.right, b.right) end
@@ -267,6 +294,9 @@ function Lang.Same(a, b)
 end
 
 -- Every source name the tree reads (not item arguments), as a set
+---@param node table a tree
+---@param names table<string, boolean>|nil a set to add to
+---@return table<string, boolean>
 function Lang.Names(node, names)
   names = names or {}
   local kind = node.kind
@@ -287,6 +317,8 @@ function Lang.Names(node, names)
 end
 
 -- Normal form for comparing trees: check(a, x, y) -> ifgt(a, 0, x, y), n%x -> (n / 100) * x
+---@param node table a tree
+---@return table
 function Lang.Normalize(node)
   local kind = node.kind
   if kind == "neg" then return { kind = "neg", arg = Lang.Normalize(node.arg) } end
@@ -312,9 +344,10 @@ end
 
 Lang.Trim = Trim
 
--- What the language layer's other two files (Python.lua, the Python view; Compile.lua, reading Python back) take
--- from this one; each lists what it uses at its top, under these names
+-- What the Flag Editor's two language files (ItemLogic/Python.lua, the Python view; ItemLogic/Compile.lua, reading
+-- Python back) and the core's evaluator and generator take from this one; each lists what it uses at its top, under
+-- these names
 Lang.parts = {
   ArgumentCountText = ArgumentCountText, IsItemParam = IsItemParam, Money = Money,
-  negationPrecedence = NEGATION_PRECEDENCE,
+  negationPrecedence = NEGATION_PRECEDENCE, COPPER_PER_SILVER = COPPER_PER_SILVER, COPPER_PER_GOLD = COPPER_PER_GOLD,
 }

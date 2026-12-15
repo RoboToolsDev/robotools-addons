@@ -2,7 +2,7 @@
 
 local _, ns = ...
 local TSM = ns.Core.TSM
-local M, Lang = ns.ItemLogic, ns.LogicLang
+local M, Lang = ns.ItemLogic, ns.Core.Logic.Lang
 local UVAR_PREFIX = Lang.UVAR_PREFIX
 local COPY_PREFIX = "my" -- a copy of a default is named my<name> (letters only, like every TSM name)
 local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when my<name> is taken

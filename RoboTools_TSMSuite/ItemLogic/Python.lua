@@ -1,11 +1,11 @@
 -- Flag Editor: the language layer, second part: the Python view (TSM's tree -> Python lines, and a source as a
--- notebook cell). Lang.lua has the tree and TSM's own strings; Compile.lua reads Python back. Pure Lua (no game
--- calls), so it's tested offline.
+-- notebook cell). The core's Logic/Lang.lua has the tree and TSM's own strings; Compile.lua reads Python back. Pure
+-- Lua (no game calls), so it's tested offline.
 -- Conditions read as Python: ifgte(a, b, x, y) is "x if a >= b else y", check(a, x, y) is "x if a > 0 else y".
 -- TSM's money literals stay (1c); 90%x shows as 0.9 * x.
 
 local _, ns = ...
-local Lang = ns.LogicLang
+local Lang = ns.Core.Logic.Lang
 local IsItemParam, NEGATION_PRECEDENCE = Lang.parts.IsItemParam, Lang.parts.negationPrecedence
 
 local Python = { width = 72 } -- (width: the longest line the view writes before it breaks one into several)

@@ -1,6 +1,6 @@
--- Flag Editor: the language layer, third part: reading Python back (a notebook cell -> TSM's tree). Lang.lua has
--- the tree and TSM's own strings, Python.lua the view (tree -> Python). Pure Lua (no game calls), so it's tested
--- offline.
+-- Flag Editor: the language layer, third part: reading Python back (a notebook cell -> TSM's tree). The core's
+-- Logic/Lang.lua has the tree and TSM's own strings, Python.lua the view (tree -> Python). Pure Lua (no game calls),
+-- so it's tested offline.
 -- A cell is assignments, then the source's value on its last line:
 --   # comments
 --   saleratemin = 30                        every assignment becomes a uvar (uvar prefix added if missing)
@@ -11,7 +11,7 @@
 -- Anything TSM can't do is refused with its line number.
 
 local _, ns = ...
-local Lang = ns.LogicLang
+local Lang = ns.Core.Logic.Lang
 local Python = Lang.Python
 local ArgumentCountText, IsItemParam, Money = Lang.parts.ArgumentCountText, Lang.parts.IsItemParam, Lang.parts.Money
 
