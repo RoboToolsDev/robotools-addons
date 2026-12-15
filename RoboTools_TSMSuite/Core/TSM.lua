@@ -166,6 +166,7 @@ end
 TSM.KEYS = {
   customSources = "userData@customPriceSources",      -- global: { [name] = price string }
   customFormats = "userData@customPriceSourceFormat", -- global: { [name] = "gold" / "number" / "pct" }
+  customTooltips = "tooltipOptions@customPriceTooltips", -- global: { [name] = true when TSM's tooltip shows it }
   ungroupedMode = "userData@ungroupedItemMode",       -- global: how new items are grouped ("specific" / "base" ...)
   groups = "userData@groups",                         -- profile: { [group path] = its operations }
   groupItems = "userData@items",                      -- profile: { [item string] = group path }
@@ -305,6 +306,38 @@ function TSM.CustomSourceStrings()
     if type(name) == "string" and type(text) == "string" then stringBySource[name] = text end
   end
   return stringBySource
+end
+
+local PRICE_STRING_DEPTH = 6 -- how deep a saved table is looked into (an operation is two levels under its key)
+
+-- Every text in TSM's saved data that can name a price source, but the custom sources themselves: each string in
+-- the operations (every profile's and the shared ones), the groups and the rest of TSM's user data, and every TSM
+-- setting, plus the name of each custom source TSM's own tooltip shows. What RT Setup reads before it takes a
+-- source of its own out, so nothing that still names one loses it. {} when TSM isn't loaded.
+---@return string[]
+function TSM.PriceStrings()
+  local db, texts = TSM.DB(), {}
+  if type(db) ~= "table" then return texts end
+  local skip = { [TSM.GlobalKey(TSM.KEYS.customSources)] = true, [TSM.GlobalKey(TSM.KEYS.customFormats)] = true }
+  local tooltipKey = TSM.GlobalKey(TSM.KEYS.customTooltips)
+  local function Collect(value, depth)
+    if type(value) == "string" then
+      texts[#texts + 1] = value
+    elseif type(value) == "table" and depth < PRICE_STRING_DEPTH then
+      for _, inner in pairs(value) do Collect(inner, depth + 1) end
+    end
+  end
+  for key, value in pairs(db) do
+    if key == tooltipKey and type(value) == "table" then
+      for name, shown in pairs(value) do
+        if type(name) == "string" and shown == true then texts[#texts + 1] = name end
+      end
+    elseif type(key) == "string" and not skip[key]
+      and (key:find("@userData@", 1, true) or key:find("Options@", 1, true)) then
+      Collect(value, 0)
+    end
+  end
+  return texts
 end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"

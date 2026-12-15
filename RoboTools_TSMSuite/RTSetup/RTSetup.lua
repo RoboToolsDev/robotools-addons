@@ -8,7 +8,8 @@
 -- (the key map below: a TSM update that moves a key is one new map entry) and how it merges with what's there. The
 -- writes themselves are the core's (Core.TSM: WriteSaved, MergeOperations, WriteGroupData), and each first checks
 -- that the value fits what the installed TSM keeps there.
--- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited).
+-- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited) with the short list of custom sources made
+-- from the levers (M.Preferred).
 -- Page: RTSetup/Options.lua.
 
 local _, ns = ...
@@ -50,9 +51,11 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     character is moved over once per pick, so a profile the player picks in TSM afterwards stays.
 --     (New keys with no default: no schema bump.)
 --
--- A snapshot (Data.lua, and every save):
+-- A snapshot (M.Preferred, and every save):
 --   { format = FORMAT, date, tsmVersion, tsmDBVersion, fields = { sources, sourceFormats, groups, items,
 --     operations = { [module] = { [name] = op } }, gatheringSources, settings = { ["namespace@key"] = value } } }
+--   Data.lua itself has no sources or formats (M.Preferred makes them) and has `shipped` = { [name] = { every text
+--   that source had in a Data.lua ever shipped } }: what counts as ours (Compare.lua's IsOurs).
 -- ============================================================================
 
 -- Whether a save is a plain backup (Back up, or the one an Apply makes first): it carries a number. One of a kind
@@ -139,6 +142,37 @@ end
 function M.NewerThanApplied()
   local applied, preferred = M.db.global.applied, ns.RTSetupData
   return type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date
+end
+-- The Preferred settings as a setup, the one way every reader gets them: Data.lua's groups, operations and settings
+-- with the short list of custom sources (and their formats) made from the levers as the player set them
+-- (Core.Logic.Generate), so Preview, the page and Apply all see what Apply writes. `levers` = the values the sources
+-- were made from (Saves.lua records them with the write). Made again only when a lever changes; read it, don't
+-- change it.
+local preferredSetup = { key = nil, setup = nil }
+---@return table|nil
+function M.Preferred()
+  local data = ns.RTSetupData
+  if type(data) ~= "table" or type(data.fields) ~= "table" then return data end
+  local Levers, Logic = Core.Levers, Core.Logic
+  local levers, parts = Levers.Values(), {}
+  for index, lever in ipairs(Levers.LIST) do parts[index] = tostring(levers[lever.name]) end
+  local key = table.concat(parts, ",")
+  if preferredSetup.key ~= key then
+    local setup, fields = {}, {}
+    for field, value in pairs(data) do setup[field] = value end
+    for field, value in pairs(data.fields) do fields[field] = value end
+    fields.sources, fields.sourceFormats = Logic.Generate.ShortList(levers), {}
+    for name in pairs(fields.sources) do fields.sourceFormats[name] = Logic.Formulas.FORMATS[name] or "gold" end
+    setup.fields, setup.levers, setup.shipped = fields, levers, nil
+    preferredSetup.key, preferredSetup.setup = key, setup
+  end
+  return preferredSetup.setup
+end
+-- Whether a setup is the Preferred settings (M.Preferred's own table, not anything a string or a backup could say)
+---@param snapshot table|nil
+---@return boolean
+function M.IsPreferred(snapshot)
+  return snapshot ~= nil and snapshot == preferredSetup.setup
 end
 local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App installs: it brings TSM its AH prices
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..

@@ -40,10 +40,112 @@ local function IsFlagSource(name)
   return false
 end
 
+-- ============================================================================
+-- Which custom sources are RoboTools' own, and which old ones an Apply of the Preferred settings takes out. A
+-- source is ours by its text, never its name alone: a text a version of the Preferred settings shipped under that
+-- name (Data.lua's `shipped`, every one ever committed), what RoboTools last wrote there (Core.Prices.WroteText), or
+-- an old knob holding a plain number (Apply reads those into the levers first: Core.Prices.ImportOldLevers). An old
+-- one goes only when it is ours, isn't on the short list, and nothing TSM keeps still names it once the setup's
+-- sources are written (TSM.PriceStrings: operations of every profile, settings, TSM's tooltip lines; and every
+-- custom source that stays). Backed up first, like the rest of an Apply, and named in the preview.
+-- ============================================================================
+
+local Lang = Core.Logic.Lang
+local shippedTrees = {} -- shipped text -> its tree (false when it doesn't parse), parsed once
+
+-- Two texts that read the same in TSM (the same tree: TSM may lowercase or space a text it saves again)
+local function SameText(shipped, text)
+  if shipped == text then return true end
+  local tree = shippedTrees[shipped]
+  if tree == nil then
+    tree = Lang.Parse(shipped) or false
+    shippedTrees[shipped] = tree
+  end
+  local other = tree and Lang.Parse(text:lower())
+  return other and Lang.Same(tree, other) or false
+end
+
+local oldKnobs = {} -- an old TSM knob's name -> true (the levers' `old` names)
+for _, lever in ipairs(Core.Levers.LIST) do
+  if lever.old then oldKnobs[lever.old] = true end
+end
+
+-- Whether TSM's custom source `name`, holding `text`, is RoboTools' own (the rule above)
+---@param name string
+---@param text string|nil
+---@return boolean
+local function IsOurs(name, text)
+  if type(name) ~= "string" or type(text) ~= "string" then return false end
+  if Core.Prices.WroteText(name, text) then return true end
+  local shipped = type(ns.RTSetupData) == "table" and type(ns.RTSetupData.shipped) == "table"
+    and ns.RTSetupData.shipped[name]
+  for _, old in ipairs(type(shipped) == "table" and shipped or {}) do
+    if SameText(old, text) then return true end
+  end
+  return oldKnobs[name] and next(Core.Prices.OldLevers({ [name] = text }).values) ~= nil or false
+end
+M.IsOurSource = IsOurs
+
+-- The source names a text reads (lowercase), or, when it doesn't parse, every word in it that could be one (so a
+-- text TSM can't read still keeps what it names)
+local function NamesIn(text)
+  local lower = text:lower()
+  local tree = Lang.Parse(lower)
+  if tree then return Lang.Names(tree) end
+  local names = {}
+  for word in lower:gmatch("[%a_][%w_]*") do names[word] = true end
+  return names
+end
+
+-- The old custom sources of RoboTools' an Apply that writes `writing` (name -> text) takes out, sorted. Only for the
+-- Preferred settings (an imported setup removes nothing).
+---@param writing table<string, string>
+---@return string[]
+local function SourcesToRemove(writing)
+  local texts, short = Core.TSM.CustomSourceStrings(), {}
+  for _, name in ipairs(Core.Logic.Formulas.SHORT_LIST) do short[name] = true end
+  local candidates, any = {}, false
+  for name, text in pairs(texts) do
+    if writing[name] == nil and not short[name] and IsOurs(name, text) then candidates[name], any = true, true end
+  end
+  if not any then return {} end
+  local read, seen = {}, {} -- what is still named by a text that stays; the texts already read
+  for _, text in ipairs(Core.TSM.PriceStrings()) do
+    if not seen[text] then
+      seen[text] = true
+      for name in pairs(NamesIn(text)) do read[name] = true end
+    end
+  end
+  -- (a source that stays reads its names too: every one not taken out, by the text it has after the write; one
+  -- kept because something names it then keeps what it names, until nothing more changes)
+  local after = {}
+  for name, text in pairs(texts) do after[name] = text end
+  for name, text in pairs(writing) do after[name] = text end
+  local counted, changed = {}, true
+  while changed do
+    changed = false
+    for name, text in pairs(after) do
+      if not candidates[name] and not counted[name] then
+        counted[name] = true
+        for named in pairs(NamesIn(text)) do read[named] = true end
+      end
+    end
+    for name in pairs(candidates) do
+      if read[name] then candidates[name], changed = nil, true end
+    end
+  end
+  local names = {}
+  for name in pairs(candidates) do names[#names + 1] = name end
+  table.sort(names)
+  return names
+end
+
 -- Add to my profile's rules, the one home of them: the parts of a setup that Add writes into a TSM profile,
 -- as a snapshot's fields, so Preview counts and Write writes only these (both merging, as for any setup). The player
 -- wins everywhere:
---   sources and their formats: ours where the player has none of that name, and RoboTools' own flags;
+--   sources and their formats: ours where the player has none of that name, where what is there is ours by its
+--     text (IsOurs: an old version of it, or our last write), and RoboTools' own flags; a same-named source of the
+--     player's otherwise stays theirs (`keptSources`, named in the preview and the report: TSM reads theirs there);
 --   groups: a group the player doesn't have; Base Group takes only our Auctioning, and only while the player's is
 --     TSM's stock one (every group of theirs that doesn't set its own follows Base Group, and TSM copies it down at
 --     load); its other kinds stay theirs;
@@ -64,11 +166,16 @@ local function AddedFields(theirs, profile)
   end
   local added = {}
   if type(theirs.sources) == "table" then
-    local mine, part = Mine("sources"), {}
+    local mine, part, kept = Mine("sources"), {}, {}
     for name, value in pairs(theirs.sources) do
-      if mine[name] == nil or IsFlagSource(name) then part[name] = value end
+      if mine[name] == nil or IsFlagSource(name) or mine[name] == value or IsOurs(name, mine[name]) then
+        part[name] = value
+      else
+        kept[#kept + 1] = name
+      end
     end
-    added.sources = part
+    table.sort(kept)
+    added.sources, added.keptSources = part, kept
   end
   -- (a format goes with its source: written only where the source is, so a source of the player's that has no format
   -- of its own doesn't get ours)
@@ -131,9 +238,31 @@ local function AddedFields(theirs, profile)
   return added
 end
 
+-- The preview's custom source counts (M.Preview's `sources`), from what an Apply writes (`theirs`, Add's part of it
+-- already picked) and what TSM has (`mine`); the old ones taken out only for the Preferred settings
+local function CountSources(sources, theirs, mine, isPreferred)
+  for name, priceString in pairs(theirs.sources or {}) do
+    if mine[name] == nil then
+      sources.new = sources.new + 1
+    elseif mine[name] ~= priceString then
+      if IsOurs(name, mine[name]) then
+        sources.updated = sources.updated + 1 -- (an old text of ours: not one of the player's)
+      else
+        sources.replaced[#sources.replaced + 1] = name
+      end
+    end
+  end
+  table.sort(sources.replaced)
+  sources.kept = theirs.keptSources or {}
+  if isPreferred then sources.removed = SourcesToRemove(theirs.sources or {}) end
+end
+
 -- What applying a snapshot would change in the current TSM (the same rules Write follows, so "nothing to
 -- change" is only said when Apply would write nothing):
--- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
+-- { sources = { new, updated (an old text of ours brought up to date), replaced = { names of the player's },
+--   removed = { old sources of ours nothing reads, taken out: the Preferred settings only }, kept = { the player's
+--   same-named sources Add leaves: TSM reads theirs there } }, groups = { new, changed }, items = { new, moved },
+--   operations = { new,
 --   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
 --   formats = custom source formats that would change, shape = { made, taken, renamed = { paths }, items } (Add only:
 --   RoboTools' own groups the core would make or take, the ones made with the (RT) tag, and the kept items that move;
@@ -146,7 +275,8 @@ function M.Preview(snapshot, profile, mode)
   local isAdd = mode == M.MODE_ADD
   local theirs = isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields
   local changes = {
-    sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
+    sources = { new = 0, updated = 0, replaced = {}, removed = {}, kept = {} }, groups = { new = 0, changed = 0 },
+    items = { new = 0, moved = 0 },
     operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
     shape = { made = 0, taken = 0, renamed = {}, items = 0 }, doNotSell = 0,
   }
@@ -167,15 +297,7 @@ function M.Preview(snapshot, profile, mode)
     local key = M.Key(field, profile)
     return key and type(db[key]) == "table" and db[key] or {}
   end
-  local mySources = Mine("sources")
-  for name, priceString in pairs(theirs.sources or {}) do
-    if mySources[name] == nil then
-      changes.sources.new = changes.sources.new + 1
-    elseif mySources[name] ~= priceString then
-      changes.sources.replaced[#changes.sources.replaced + 1] = name
-    end
-  end
-  table.sort(changes.sources.replaced)
+  CountSources(changes.sources, theirs, Mine("sources"), M.IsPreferred(snapshot))
   local myFormats = Mine("sourceFormats")
   for name, format in pairs(theirs.sourceFormats or {}) do
     if myFormats[name] ~= format then changes.formats = changes.formats + 1 end
@@ -221,7 +343,8 @@ function M.Preview(snapshot, profile, mode)
   table.sort(changes.settings.changed)
   changes.gathering = theirs.gatheringSources ~= nil
     and not Same(Mine("gatheringSources"), theirs.gatheringSources)
-  changes.total = changes.sources.new + #changes.sources.replaced + changes.formats
+  changes.total = changes.sources.new + changes.sources.updated + #changes.sources.replaced + #changes.sources.removed
+    + changes.formats
     + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
     + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
     + (changes.gathering and 1 or 0) + changes.shape.made + changes.shape.taken + changes.doNotSell
@@ -255,7 +378,7 @@ end
 -- given; mode = M.MODE_ADD for Add to my profile, else Start fresh) or an imported one. false too when the setup
 -- can't be read or TSM's saved data isn't as expected (M.Check).
 function M.HasChanges(snapshot, mode)
-  local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
+  local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
   mode = snapshot == nil and mode or nil
   return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot, mode), mode).total > 0)
     and true or false
@@ -272,3 +395,4 @@ end
 
 -- What Saves.lua takes from this file too (it lists them at its top, under these names)
 M.setupParts.MergedGroup, M.setupParts.AddedFields = MergedGroup, AddedFields
+M.setupParts.SourcesToRemove = SourcesToRemove

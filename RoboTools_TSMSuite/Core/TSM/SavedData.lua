@@ -129,13 +129,16 @@ function TSM.SetCustomSource(name, text, format)
   return true
 end
 
--- Takes one custom source out of TSM (its text and its format). The caller reloads after. Who asks: the Flag
--- Editor (a flag removed, or put back to how it was). true, or false + why
+-- Takes one custom source out of TSM: its text, its format and its line in TSM's own tooltip setting, so nothing is
+-- left naming it. The caller reloads after. Who asks: the Flag Editor (a flag removed, or put back to how it was),
+-- and RT Setup's Apply (an old source of RoboTools' that nothing reads, after its backup). true, or false + why
 ---@param name string
 ---@return boolean ok, string|nil why
 function TSM.RemoveCustomSource(name)
   local sources, formats, why = CustomSourceTables()
   if not sources then return false, why end
   sources[name], formats[name] = nil, nil
+  local tooltips = TSM.Global("customTooltips")
+  if type(tooltips) == "table" then tooltips[name] = nil end
   return true
 end

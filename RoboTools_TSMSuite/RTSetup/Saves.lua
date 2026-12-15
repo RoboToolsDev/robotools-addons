@@ -5,7 +5,7 @@ local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
 local TSMDB = TSM.DB
 local MergedGroup, PreparePreferredProfile = M.setupParts.MergedGroup, M.setupParts.PreparePreferredProfile
-local AddedFields = M.setupParts.AddedFields
+local AddedFields, SourcesToRemove = M.setupParts.AddedFields, M.setupParts.SourcesToRemove
 
 -- ============================================================================
 -- Saves: your own setup, kept in the Suite's saved settings
@@ -249,6 +249,27 @@ local function Write(snapshot, merge, report, profile, mode)
   end
 end
 
+-- After the Preferred settings' sources are written (by Write, as any setup's): RoboTools' old sources that nothing
+-- reads any more are taken out (Compare.lua's SourcesToRemove, on what TSM holds now: ours, off the short list,
+-- named by nothing that stays), the player's same-named sources Add left are noted (TSM reads theirs there), and
+-- what TSM now holds of the short list is recorded with the levers it was made from (Core.Prices.NoteWritten), so
+-- the Suite works its values out with those. The report says what went and what stayed.
+local function WriteShortListAfter(snapshot, report)
+  local sources = snapshot.fields.sources or {}
+  local removed = {}
+  for _, name in ipairs(SourcesToRemove({})) do
+    local ok, whyNot = TSM.RemoveCustomSource(name)
+    if ok then removed[#removed + 1] = name else Skip(report, name, whyNot) end
+  end
+  local now, kept = TSM.CustomSourceStrings(), {}
+  for name, text in pairs(sources) do
+    if now[name] ~= nil and now[name] ~= text then kept[#kept + 1] = name end
+  end
+  table.sort(kept)
+  report.removed, report.keptSources = removed, kept
+  Core.Prices.NoteWritten(sources, snapshot.levers or Core.Levers.Values())
+end
+
 -- Group changes still waiting for Sync (made in a RoboTools window) would be written around what Apply and Restore
 -- write, and the backup would copy changes nobody confirmed: they're cancelled first. The popup says so before anything
 -- happens (M.WaitingNote: "" when nothing waits).
@@ -279,7 +300,9 @@ function M.Apply(snapshot, mode)
   mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
   local isAdd = mode == M.MODE_ADD
   local profile = M.TargetProfile(snapshot, mode)
-  snapshot = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
+  -- (the old TSM knobs a player tuned are read into the levers first, so the short list is made from them)
+  if isPreferred then Core.Prices.ImportOldLevers() end
+  snapshot = M.UpgradeSnapshot(snapshot or M.Preferred())
   if not snapshot then return false, "That setup can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
@@ -298,6 +321,7 @@ function M.Apply(snapshot, mode)
   local report = { what = "applied", label = label, skipped = {}, mode = mode, profile = profile }
   Write(snapshot, true, report, profile, mode)
   if isPreferred then
+    WriteShortListAfter(snapshot, report)
     -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
     local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
     if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
@@ -365,6 +389,14 @@ function M.TakeReportLine()
     local names = {}
     for _, path in ipairs(report.renamed) do names[#names + 1] = Core.FileSystem.Name(tostring(path)) end
     line = line .. (" Beside your own groups of the same name: %s."):format(table.concat(names, ", "))
+  end
+  -- (RoboTools' old custom sources that nothing reads went; a same-named one of the player's stayed theirs)
+  if type(report.removed) == "table" and #report.removed > 0 then
+    line = line .. (" Took out %d old RoboTools custom source%s nothing uses."):format(#report.removed,
+      #report.removed == 1 and "" or "s")
+  end
+  if type(report.keptSources) == "table" and #report.keptSources > 0 then
+    line = line .. (" Kept your own %s: TSM reads yours there."):format(table.concat(report.keptSources, ", "))
   end
   if type(report.skipped) == "table" and #report.skipped > 0 then
     local parts = {}

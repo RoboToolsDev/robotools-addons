@@ -104,6 +104,7 @@ RTSetup\RTSetup.lua
 RTSetup\Compare.lua
 RTSetup\Saves.lua
 RTSetup\Share.lua
+RTSetup\Preview.lua
 RTSetup\Options.lua
 RTSetup\Panel.lua
 ItemLogic\Python.lua
