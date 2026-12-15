@@ -13,9 +13,11 @@ Core.Prices = Prices
 
 -- Where the Suite keeps what this file saves (its account-wide settings table): `tsmWritten` = { at, levers = all of
 -- them, sources = { [name] = text } }, the short list as RoboTools last wrote it into TSM and the levers it was made
--- from; `leverImport` = { at, imported = { [lever] = value }, notRead = { old knob names }, said }, once the old TSM
--- knobs were read into the levers (nil until then)
+-- from; `tsmWrittenBefore` = the writes before it, newest first, the same shape, at most WRITES_KEPT (a restored
+-- backup puts one of those back into TSM); `leverImport` = { at, imported = { [lever] = value }, notRead = { old knob
+-- names }, said }, once the old TSM knobs were read into the levers (nil until then)
 local store -- fn() -> that table, or nil
+local WRITES_KEPT = 10 -- earlier writes remembered: enough for every backup a player keeps to be read back
 
 ---@param get fun(): table|nil
 function Prices.UseStore(get)
@@ -83,27 +85,37 @@ end
 -- The levers the Suite works its values out with: the values TSM's strings were made from, so the Suggest and
 -- TSM's Auctioning can't drift apart (a lever change waits for one write into TSM). Read
 -- from what TSM holds now, so a Restore, an imported setup or a hand edit in TSM can't leave the Suite on old values:
---   * the short list as RoboTools last wrote it: the levers of that write;
+--   * the short list as RoboTools wrote it, the last write or an earlier one (a restored backup): that write's levers;
 --   * else the old sources with their `uvar` knobs (an account that never took the short list): the levers'
 --     defaults (the numbers the old strings had typed in) with each knob TSM reads as a number;
+--   * else short-list names RoboTools never wrote as they are (a hand edit, an imported setup): the levers as the
+--     player set them, the best guess, and the next Update TSM writes them;
 --   * else (none of ours in TSM): the levers as the player set them.
--- Also says which: "written", "old" or "wanted" (TSM can't be read counts as "wanted").
+-- Also says which: "written", "old", "unmatched" or "wanted" (TSM can't be read counts as "wanted").
 local function WorkOutLevers(texts, saved)
   if not texts then return Levers.Values(), "wanted" end
-  local written = saved and saved.tsmWritten
-  if WrittenStillThere(written, texts) then
-    local values = {}
-    for _, lever in ipairs(Levers.LIST) do
-      local value = written.levers[lever.name]
-      values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
+  local writes = { saved and saved.tsmWritten }
+  for _, earlier in ipairs(saved and type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}) do
+    writes[#writes + 1] = earlier
+  end
+  for _, written in ipairs(writes) do
+    if WrittenStillThere(written, texts) then
+      local values = {}
+      for _, lever in ipairs(Levers.LIST) do
+        local value = written.levers[lever.name]
+        values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
+      end
+      return values, "written"
     end
-    return values, "written"
   end
   local old = Prices.OldLevers(texts)
   if old.any then
     local values = Levers.Values(true)
     for name, value in pairs(old.values) do values[name] = value end
     return values, "old"
+  end
+  for _, name in ipairs(Formulas.SHORT_LIST) do
+    if texts[name] ~= nil then return Levers.Values(), "unmatched" end
   end
   return Levers.Values(), "wanted"
 end
@@ -131,10 +143,18 @@ function Prices.Levers()
 end
 
 -- Where the levers the Suite works with come from: "written" (the short list RoboTools wrote into TSM), "old" (the
--- old sources, with TSM's knobs) or "wanted" (none of ours in TSM: the levers as the player set them, in use at once)
+-- old sources, with TSM's knobs), "unmatched" (short-list names RoboTools never wrote as they are: the levers as the
+-- player set them, a guess until Update TSM) or "wanted" (none of ours in TSM: the levers as set, in use at once)
 ---@return string
 function Prices.LeversFrom()
   return Memo().from
+end
+
+-- Whether Update TSM has something to do: a lever waits (Prices.Waiting), or TSM holds short-list names RoboTools
+-- never wrote as they are ("unmatched")
+---@return boolean
+function Prices.OutOfDate()
+  return Prices.LeversFrom() == "unmatched" or #Prices.Waiting() > 0
 end
 
 -- The out-of-date check (the levers page and its Update TSM): every lever the player set to a value TSM's strings
@@ -163,18 +183,34 @@ function Prices.NoteWritten(sources, levers)
   for name, text in pairs(sources) do
     if texts[name] == text then written[name] = text end
   end
+  if type(saved.tsmWritten) == "table" then
+    local before = type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}
+    table.insert(before, 1, saved.tsmWritten)
+    while #before > WRITES_KEPT do table.remove(before) end
+    saved.tsmWrittenBefore = before
+  end
   saved.tsmWritten = { at = time and time() or 0, levers = Core.Copy(levers), sources = written }
   Prices.Clear()
 end
 
--- Whether a text is one RoboTools last wrote into TSM under that name (RT Setup's rule of what is ours)
+-- Whether a text is one RoboTools wrote into TSM under that name, last or in an earlier write it remembers (RT
+-- Setup's rule of what is ours)
 ---@param name string
 ---@param text string
 ---@return boolean
 function Prices.WroteText(name, text)
   local saved = Saved()
-  local written = saved and saved.tsmWritten
-  return type(written) == "table" and type(written.sources) == "table" and written.sources[name] == text
+  if not saved then return false end
+  local writes = { saved.tsmWritten }
+  for _, earlier in ipairs(type(saved.tsmWrittenBefore) == "table" and saved.tsmWrittenBefore or {}) do
+    writes[#writes + 1] = earlier
+  end
+  for _, written in ipairs(writes) do
+    if type(written) == "table" and type(written.sources) == "table" and written.sources[name] == text then
+      return true
+    end
+  end
+  return false
 end
 
 -- Reads the old TSM knobs a player tuned (a `uvar` source holding a plain number) into the levers, once per account
