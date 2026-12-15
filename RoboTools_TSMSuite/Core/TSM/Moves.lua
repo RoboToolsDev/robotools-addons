@@ -48,6 +48,10 @@ local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > F
 local getStore -- fn() -> the saved table above, or nil
 local backupMaker -- fn() -> something true when the backup was made
 local changeListeners = {} -- called after the waiting changes changed
+-- The order new groups were made in this session, { [saved path in newGroups] = n }: several go last in the order
+-- made. Not saved: a waiting new group never outlives a reload but by Sync, and Sync
+-- numbers it in this order before the reload writes it (Suite/Sync.lua's UI.OnReload).
+local madeOrder, madeCount = {}, 0
 
 -- The Suite offers where the batch is saved (called once when the Suite loads; Core.UseDebugStore's pattern)
 ---@param get fun(): table|nil
@@ -219,6 +223,18 @@ function TSM.IsGroupWaiting(path)
     if TSM.MovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then return true end
   end
   return false
+end
+
+-- Where the group at `path` (as shown now) comes among the new groups waiting to be made, in the order they were
+-- made (1 = first), or nil when it isn't one. One made before this session's start (none should be) answers 0.
+---@param path string
+---@return integer|nil place
+function TSM.WaitingGroupPlace(path)
+  local store = ShownStore()
+  for newPath, rev in pairs(store and store.newGroups or {}) do
+    if TSM.MovedGroupPath(newPath, store.groupMoves, tonumber(rev) or 0) == path then return madeOrder[newPath] or 0 end
+  end
+  return nil
 end
 
 -- The saved path of the waiting Do Not Sell edit for the group at `path` (as shown now), or nil
@@ -429,6 +445,8 @@ function TSM.AddWaitingGroup(name, parent)
   local store, why = OpenBatch()
   if not store then return nil, why end
   store.newGroups[path] = #store.groupMoves -- (its path is in the names the moves so far gave)
+  madeCount = madeCount + 1
+  madeOrder[path] = madeCount
   Changed()
   return path
 end
