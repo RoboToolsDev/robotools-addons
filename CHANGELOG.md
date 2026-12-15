@@ -13,6 +13,7 @@
 - Every backup now holds your RoboTools settings too, and Restore puts them back along with your TSM setup. Backups from before this update restore your TSM setup only. Export strings still share only your TSM setup.
 - Reset RoboTools Settings in Help puts every RoboTools setting back to its default, like a fresh install. It never touches your TSM and backs up first: restore Before reset in Saved backups to get your settings back.
 - On a new PC, after restoring an older backup, or with your RoboTools settings file gone, RoboTools picks its own groups in TSM back up at login. No more "RT and TSM are out of sync!" for groups that are already there, and nothing gets written to TSM.
+- With more than one TSM profile, RoboTools' groups in one profile no longer make a group of yours with the same name in another profile look like RoboTools'. No more false "out of sync", and your items stay in your group.
 - The settings sidebar and the Modules list follow one order: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link.
 - Login is quieter: all of RoboTools' chat lines come together a few seconds in. Until you set up, it's just one line pointing to /rts setup, and after Set up, one line saying what it did.
 
