@@ -145,7 +145,7 @@ function S.CheckSync(reason)
   local switched = checkedProfile ~= nil and checkedProfile ~= profile
   checkedProfile = profile
   Core.FileSystem.ClearInferred() -- (what TSM lists for a group is read again: Do Not Sell comes from it)
-  Core.FileSystem.UpgradeJobs() -- (an earlier build's jobs go to their profiles, a held share once TSM can read it)
+  Core.FileSystem.UpgradeJobs(true) -- (an earlier build's jobs go to their profiles, a held share once TSM can read it)
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
     Core.Sync.Save(profile)
     TSM.PruneKept(profile)
