@@ -26,6 +26,25 @@ function TSM.IsStockOperations(names)
   return #names == 1 and names[1] == STOCK_OPERATION
 end
 
+-- Sets every kind of each group to its own list with none (override on, empty), writing straight into a profile's
+-- saved groups: what Do Not Sell leaves, and what keeps a group that lists none from taking what the group above has
+-- at TSM's next load (TSM copies a kind down to every group that doesn't set it itself). Who asks: RT Setup's Apply
+-- (the shape's kept-item groups it takes; Add's hold on the player's groups that list none), after its
+-- backup, with the reload right after. true, or false + why
+---@param paths string[] group paths TSM has in that profile
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return boolean ok, string|nil why
+function TSM.SetNoOperations(paths, profile)
+  local entries = {}
+  for _, path in ipairs(paths) do
+    local operations = {}
+    for _, kind in ipairs(TSM.OPERATION_KINDS) do operations[kind] = { override = true } end
+    entries[path] = operations
+  end
+  if not next(entries) then return true end
+  return TSM.WriteGroupData(profile, "groups", entries, true)
+end
+
 -- Whether a group's operations list any operation of any kind
 local function HasAnyOperation(operations)
   for _, kind in ipairs(TSM.OPERATION_KINDS) do

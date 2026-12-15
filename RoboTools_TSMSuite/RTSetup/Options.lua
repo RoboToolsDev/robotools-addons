@@ -124,6 +124,10 @@ function M.PreviewText(snapshot, short, mode)
       #renamed > 0 and ("%d beside yours as \"%s\": %s"):format(#renamed, UI.RT_TAG, Names(renamed)) or nil)
     AddLine(shape.taken, "group", "yours, empty with our name: used for ours")
     AddLine(groups.changed, "group", "Base Group gets our Auctioning: yours is TSM's stock one")
+    if changes.doNotSell > 0 then
+      lines[#lines + 1] = "- " .. Plural(changes.doNotSell, "group") .. " of yours stay Do Not Sell" .. DIM ..
+        " (they have no operations, so Base Group's new one won't reach them)|r"
+    end
     AddLine(items.new + shape.items, "item", "into RoboTools' groups")
   else
     AddLine(groups.new, "new group")
@@ -206,15 +210,25 @@ local ADD_ASK = "This adds RoboTools' recommended pricing and posting rules and 
   "our Auctioning if it uses TSM's stock one. No character changes profile. Your setup is backed up first.\n\n" ..
   "Your UI will reload."
 
--- The Suite page's two choices, Add first (the recommended one): the dropdown's entries and each one's ask
-M.CHOICE_LABELS = { [M.MODE_ADD] = "Add to my profile (recommended)", [M.MODE_FRESH] = "Start fresh in a new profile" }
-local CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
+-- The two choices, Add first (the recommended one): their names on this page's buttons and the setup panel's picks
+-- (Panel.lua), and each one's ask
+M.CHOICE_LABELS = { [M.MODE_ADD] = "Add to my profile", [M.MODE_FRESH] = "Start fresh" }
+M.CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
 local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] = "ROBOTOOLS_RTSETUP_APPLY" }
+
+-- Add's ask names the player's groups it keeps Do Not Sell (Compare.lua's AddedFields): "" when there are none
+local function DoNotSellNote()
+  local setup = M.UpgradeSnapshot(ns.RTSetupData)
+  local count = setup and M.Check() and M.Preview(setup, M.TargetProfile(nil, M.MODE_ADD), M.MODE_ADD).doNotSell or 0
+  if count == 0 then return "" end
+  return ("\n\n%s of yours %s no operations, so %s set to stay Do Not Sell when Base Group gets ours."):format(
+    Plural(count, "group"), count == 1 and "has" or "have", count == 1 and "it is" or "they are")
+end
 
 -- Opens the ask for the Preferred settings' Apply by the choice (mode): Add names the profile it goes into
 local function AskApply(mode)
   if mode == M.MODE_ADD then
-    UI.ShowConfirm(CHOICE_POPUPS[mode], tostring(M.Profile()), M.WaitingNote())
+    UI.ShowConfirm(CHOICE_POPUPS[mode], tostring(M.Profile()), DoNotSellNote() .. M.WaitingNote())
   else
     UI.ShowConfirm(CHOICE_POPUPS[M.MODE_FRESH], M.WaitingNote())
   end
@@ -343,17 +357,11 @@ end
 -- RT Setup lives on the Suite's page (no page of its own), in its "TSM Sync and Backups" group: the Preferred
 -- settings, then "TSM profile" and "Saved backups". M.page is the Suite's page.
 
--- The two choices as a dropdown's entries, Add first (this page's and the setup panel's, Panel.lua)
-function M.ChoiceEntries()
-  local entries = {}
-  for index, mode in ipairs(CHOICE_ORDER) do entries[index] = { text = M.CHOICE_LABELS[mode], value = mode } end
-  return entries
-end
-M.CHOICE_LIST_WIDTH = 290 -- the choices' dropdown, on this page (as wide as Apply under it) and the setup panel
-
--- RoboTools Preferred TSM Settings: the two choices (a dropdown, on the one last applied, else Add: page.applyMode;
--- picked here only, nothing saved until Apply), what Apply changes by that choice, then Apply
-local CHOICE_LIST_WIDTH = M.CHOICE_LIST_WIDTH
+-- RoboTools Preferred TSM Settings: both choices as buttons on the face (a dropdown hid the recommended
+-- one), Add first and wider, Start fresh beside it; each opens its own ask. What Add changes is on the face; Start
+-- fresh's preview is its button's tip. The one last applied (else Add) glows while it has something to do; when it
+-- has nothing, the other one glows if it does.
+local ADD_WIDTH, FRESH_WIDTH = 200, 140
 local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
@@ -362,31 +370,32 @@ local function AddPreferredSection(page, anchor)
     "one click. Add to my profile puts them in the TSM profile you're on, beside your own, and changes nothing of " ..
     "yours. Start fresh puts them in a TSM profile of their own, \"%s\", and moves every character to it; the " ..
     "profile you're on keeps its groups. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
-  page.applyMode = M.Choice()
-  local choiceDropdown, refreshChoice = Options.Dropdown(page.panel, CHOICE_LIST_WIDTH, "", M.ChoiceEntries,
-    function(mode) return mode == page.applyMode end,
-    Core.Guard(M, "picking how to apply the Preferred settings", function(mode)
-      page.applyMode = mode
-      page:Reload()
-    end))
-  choiceDropdown:SetPoint("TOPLEFT", info, "BOTTOMLEFT", 0, -8)
-  local preview = page:Text(choiceDropdown, "", nil, -8)
-  local applyButton = Options.SmallButton(page.panel, "Apply " .. M.PREFERRED, 290)
-  applyButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
-  applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings", function()
-    AskApply(page.applyMode)
-  end))
-  page.applyButton, page.info, page.preview, page.choicePick = applyButton, info, preview, choiceDropdown
+  local preview = page:Text(info, "", nil, -8)
+  local addButton = Options.SmallButton(page.panel, M.CHOICE_LABELS[M.MODE_ADD], ADD_WIDTH)
+  addButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
+  addButton:SetScript("OnClick", Core.Guard(M, "asking before adding the Preferred settings to your profile",
+    function() AskApply(M.MODE_ADD) end))
+  local freshButton = Options.SmallButton(page.panel, M.CHOICE_LABELS[M.MODE_FRESH], FRESH_WIDTH)
+  freshButton:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
+  freshButton:SetScript("OnClick", Core.Guard(M, "asking before starting fresh with the Preferred settings",
+    function() AskApply(M.MODE_FRESH) end))
+  UI.AddTip(freshButton, { kind = "preview", module = M, context = "previewing Start fresh",
+    title = ("Start fresh in a new profile, \"%s\""):format(M.PREFERRED_PROFILE),
+    text = function() return M.PreviewText(nil, false, M.MODE_FRESH) end })
+  page.addButton, page.freshButton, page.info, page.preview = addButton, freshButton, info, preview
   page:Loader(function()
     info:SetText(M.InfoText())
-    refreshChoice()
-    preview:SetText(M.PreviewText(nil, false, page.applyMode))
-    local hasChanges = M.HasChanges(nil, page.applyMode)
-    applyButton:SetEnabled(hasChanges)
-    -- (glows while there's something to apply, like a setup step still to do)
-    Options.Glow(applyButton, hasChanges)
+    preview:SetText(M.PreviewText(nil, false, M.MODE_ADD))
+    local can = { [M.MODE_ADD] = M.HasChanges(nil, M.MODE_ADD), [M.MODE_FRESH] = M.HasChanges(nil, M.MODE_FRESH) }
+    addButton:SetEnabled(can[M.MODE_ADD])
+    freshButton:SetEnabled(can[M.MODE_FRESH])
+    -- (a glow says "do this first", like a setup step still to do: on one button at most)
+    local first = M.Choice()
+    local glowing = can[first] and first or (can[M.MODE_ADD] and M.MODE_ADD) or (can[M.MODE_FRESH] and M.MODE_FRESH)
+    Options.Glow(addButton, glowing == M.MODE_ADD)
+    Options.Glow(freshButton, glowing == M.MODE_FRESH)
   end)
-  return applyButton
+  return addButton
 end
 
 -- The Suite page's "TSM profile" section: the profile every character on the account uses (Apply sets it; picking

@@ -14,7 +14,10 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 local DIM = Options.Code("dim")
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
-local CHOICE_ROW = 26 -- the dropdown's line under the box
+local CHOICE_ROW = 26 -- each choice's line under the box
+-- (after each choice's name: why to pick it)
+local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = (" in a new profile, \"%s\""):format(
+  M.PREFERRED_PROFILE) }
 local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section)
 local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
@@ -94,11 +97,26 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
     label:SetText(SETUP_BOX_LABEL)
     Options.AddTip(checkbox, nil, SETUP_BOX_TIP, M, label)
     local textLeft = Options.CHECKBOX_ROW + 6
-    -- The two choices, shown while the box is ticked (picking one keeps it ticked)
-    local choice, refreshChoice = Options.Dropdown(frame, M.CHOICE_LIST_WIDTH, "", M.ChoiceEntries,
-      function(mode) return mode == ModeOf(get()) end,
-      Core.Guard(M, "picking how to use the TSM settings in the setup", function(mode) set(mode) end))
+    -- The two choices, both on the face while the box is ticked (a dropdown hid the recommended one): a
+    -- pick of one, like radio buttons; picking one keeps the box ticked. Nothing is written until Set up.
+    local choice = CreateFrame("Frame", nil, frame)
+    choice:SetSize(SETUP_TEXT_WIDTH - textLeft, CHOICE_ROW * #M.CHOICE_ORDER)
     choice:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
+    local picks = {}
+    for index, mode in ipairs(M.CHOICE_ORDER) do
+      local pick = UI.Checkbox(choice, nil, M)
+      UI.SetDevName(pick, "Set up " .. M.CHOICE_LABELS[mode])
+      pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW)
+      local pickLabel = Theme.Text(choice:CreateFontString(nil, "ARTWORK"), "text")
+      pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
+      pickLabel:SetText(M.CHOICE_LABELS[mode] .. DIM .. CHOICE_NOTES[mode] .. "|r")
+      pick:SetScript("OnClick", Core.Guard(M, "picking how to use the TSM settings in the setup", function()
+        set(mode)
+      end))
+      pick.mode, pick.label = mode, pickLabel
+      picks[index] = pick
+    end
+    choice.picks = picks
     local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
     changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
     changes:SetJustifyH("LEFT")
@@ -110,7 +128,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
       local mode = ModeOf(get())
       checkbox:SetChecked(mode ~= nil)
       choice:SetShown(mode ~= nil)
-      refreshChoice()
+      for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
       changes:ClearAllPoints()
       if mode then
         changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, -6)
@@ -119,7 +137,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
         changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
         changes:SetText(DIM .. UNTICKED_LINE .. "|r")
       end
-      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW + 6 or 0)
+      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW * #M.CHOICE_ORDER + 6 or 0)
         + (tonumber(changes:GetStringHeight()) or 0))
     end
     frame.box, frame.changes, frame.choice = checkbox, changes, choice

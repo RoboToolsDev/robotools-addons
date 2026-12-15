@@ -132,16 +132,10 @@ function DNSGroup.BuildInto(profile)
   -- every kind itself, with none, as a group made for the job does, so it stays Do Not Sell)
   local blocked = {}
   for _, group in ipairs(plan.take) do
-    if group.kept then
-      local operations = {}
-      for _, kind in ipairs(TSM.OPERATION_KINDS) do operations[kind] = { override = true } end
-      blocked[group.path] = operations
-    end
+    if group.kept then blocked[#blocked + 1] = group.path end
   end
-  if next(blocked) then
-    local written, whyNot = TSM.WriteGroupData(profile, "groups", blocked, true)
-    if not written then return nil, whyNot end
-  end
+  local held, whyNotHeld = TSM.SetNoOperations(blocked, profile)
+  if not held then return nil, whyNotHeld end
   -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one is Do
   -- Not Sell by what was just written: it lists no operation)
   for role, path in pairs(plan.pathOf) do FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role, profile) end
