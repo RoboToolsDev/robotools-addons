@@ -177,7 +177,9 @@ Module.__index = Module
 --          devOnly = true (only the dev copy runs it, Core.IsHidden), order = its place in every module list
 --          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Reset.lua },
 --          windowState = { global keys that only remember how a window was left (its place, size, folds, last tab):
---          a backup's "(Active)" doesn't compare them, Core.SettingsMatch } }
+--          a backup's "(Active)" doesn't compare them, Core.SettingsMatch },
+--          loginRecords = { global keys a login writes as a record, not a setting: Reset clears them, no compare
+--          counts them, Core/Reset.lua } }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
 -- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).

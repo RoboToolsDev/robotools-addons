@@ -146,6 +146,7 @@ function Levers.Set(name, value)
   local saved = store and store()
   if type(saved) ~= "table" then return false, "RoboTools' settings aren't loaded yet." end
   if value == byName[name].default then saved[name] = nil else saved[name] = value end
+  if Core.Prices then Core.Prices.Clear() end -- (its levers are worked out again)
   return true
 end
 

@@ -97,11 +97,42 @@ local function NamesIn(text)
   return names
 end
 
--- The old custom sources of RoboTools' an Apply that writes `writing` (name -> text) takes out, sorted. Only for the
--- Preferred settings (an imported setup removes nothing).
----@param writing table<string, string>
+-- What TSM will hold, once a setup's parts are written, at the keys the write replaces: each allow-listed setting
+-- whole, and the operations with the setup's taking the place of same-named ones (as TSM.MergeOperations writes
+-- them). For TSM.PriceStrings, so the removal is worked out on what TSM holds after the write, before it happens.
+local function AfterWrite(theirs, profile)
+  local db, instead = TSMDB() or {}, {}
+  for setting, value in pairs(theirs.settings or {}) do
+    local key = M.SETTING_NAMES[setting] and M.Key(setting)
+    if key then instead[key] = value end
+  end
+  local key = type(theirs.operations) == "table" and M.Key("operations", profile)
+  if key then
+    local merged = {}
+    for module, operations in pairs(type(db[key]) == "table" and db[key] or {}) do
+      merged[module] = {}
+      for name, operation in pairs(type(operations) == "table" and operations or {}) do
+        merged[module][name] = operation
+      end
+    end
+    for module, operations in pairs(theirs.operations) do
+      merged[module] = merged[module] or {}
+      for name, operation in pairs(operations) do merged[module][name] = operation end
+    end
+    instead[key] = merged
+  end
+  return instead
+end
+
+-- The old custom sources of RoboTools' an Apply takes out, sorted, worked out before it writes: `theirs` = what it
+-- writes (a snapshot's fields, or Add's part of them: sources, settings, operations), `profile` = where its
+-- operations go. Only for the Preferred settings (an imported setup removes nothing). The preview lists exactly
+-- these, and Apply takes out no other.
+---@param theirs table
+---@param profile string|nil
 ---@return string[]
-local function SourcesToRemove(writing)
+local function SourcesToRemove(theirs, profile)
+  local writing = theirs.sources or {}
   local texts, short = Core.TSM.CustomSourceStrings(), {}
   for _, name in ipairs(Core.Logic.Formulas.SHORT_LIST) do short[name] = true end
   local candidates, any = {}, false
@@ -110,7 +141,7 @@ local function SourcesToRemove(writing)
   end
   if not any then return {} end
   local read, seen = {}, {} -- what is still named by a text that stays; the texts already read
-  for _, text in ipairs(Core.TSM.PriceStrings()) do
+  for _, text in ipairs(Core.TSM.PriceStrings(AfterWrite(theirs, profile))) do
     if not seen[text] then
       seen[text] = true
       for name in pairs(NamesIn(text)) do read[name] = true end
@@ -240,7 +271,7 @@ end
 
 -- The preview's custom source counts (M.Preview's `sources`), from what an Apply writes (`theirs`, Add's part of it
 -- already picked) and what TSM has (`mine`); the old ones taken out only for the Preferred settings
-local function CountSources(sources, theirs, mine, isPreferred)
+local function CountSources(sources, theirs, mine, isPreferred, profile)
   for name, priceString in pairs(theirs.sources or {}) do
     if mine[name] == nil then
       sources.new = sources.new + 1
@@ -254,7 +285,7 @@ local function CountSources(sources, theirs, mine, isPreferred)
   end
   table.sort(sources.replaced)
   sources.kept = theirs.keptSources or {}
-  if isPreferred then sources.removed = SourcesToRemove(theirs.sources or {}) end
+  if isPreferred then sources.removed = SourcesToRemove(theirs, profile) end
 end
 
 -- What applying a snapshot would change in the current TSM (the same rules Write follows, so "nothing to
@@ -297,7 +328,7 @@ function M.Preview(snapshot, profile, mode)
     local key = M.Key(field, profile)
     return key and type(db[key]) == "table" and db[key] or {}
   end
-  CountSources(changes.sources, theirs, Mine("sources"), M.IsPreferred(snapshot))
+  CountSources(changes.sources, theirs, Mine("sources"), M.IsPreferred(snapshot), profile)
   local myFormats = Mine("sourceFormats")
   for name, format in pairs(theirs.sourceFormats or {}) do
     if myFormats[name] ~= format then changes.formats = changes.formats + 1 end

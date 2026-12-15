@@ -250,16 +250,20 @@ local function Write(snapshot, merge, report, profile, mode)
 end
 
 -- After the Preferred settings' sources are written (by Write, as any setup's): RoboTools' old sources that nothing
--- reads any more are taken out (Compare.lua's SourcesToRemove, on what TSM holds now: ours, off the short list,
--- named by nothing that stays), the player's same-named sources Add left are noted (TSM reads theirs there), and
--- what TSM now holds of the short list is recorded with the levers it was made from (Core.Prices.NoteWritten), so
--- the Suite works its values out with those. The report says what went and what stayed.
-local function WriteShortListAfter(snapshot, report)
+-- reads any more are taken out: `listed` = the ones the preview named (Compare.lua's SourcesToRemove, worked out
+-- before the write), each only if what TSM holds now still names it nowhere, so never one the preview didn't list.
+-- The player's same-named sources Add left are noted (TSM reads theirs there), and what TSM now holds of the short
+-- list is recorded with the levers it was made from (Core.Prices.NoteWritten), so the Suite works its values out
+-- with those. The report says what went and what stayed.
+local function WriteShortListAfter(snapshot, report, listed)
   local sources = snapshot.fields.sources or {}
-  local removed = {}
-  for _, name in ipairs(SourcesToRemove({})) do
-    local ok, whyNot = TSM.RemoveCustomSource(name)
-    if ok then removed[#removed + 1] = name else Skip(report, name, whyNot) end
+  local removed, stillFree = {}, {}
+  for _, name in ipairs(SourcesToRemove({})) do stillFree[name] = true end
+  for _, name in ipairs(listed) do
+    if stillFree[name] then
+      local ok, whyNot = TSM.RemoveCustomSource(name)
+      if ok then removed[#removed + 1] = name else Skip(report, name, whyNot) end
+    end
   end
   local now, kept = TSM.CustomSourceStrings(), {}
   for name, text in pairs(sources) do
@@ -319,9 +323,12 @@ function M.Apply(snapshot, mode)
     if not prepared then return false, whyNot end
   end
   local report = { what = "applied", label = label, skipped = {}, mode = mode, profile = profile }
+  -- (the old sources to take out, by the preview's own rule, before anything is written)
+  local listed = isPreferred
+    and SourcesToRemove(isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields, profile) or {}
   Write(snapshot, true, report, profile, mode)
   if isPreferred then
-    WriteShortListAfter(snapshot, report)
+    WriteShortListAfter(snapshot, report, listed)
     -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
     local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
     if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
