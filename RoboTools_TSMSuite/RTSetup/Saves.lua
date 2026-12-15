@@ -5,6 +5,7 @@ local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
 local TSMDB = TSM.DB
 local MergedGroup, PreparePreferredProfile = M.setupParts.MergedGroup, M.setupParts.PreparePreferredProfile
+local AddedFields = M.setupParts.AddedFields
 
 -- ============================================================================
 -- Saves: your own setup, kept in the Suite's saved settings
@@ -202,11 +203,12 @@ end
 
 -- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
 -- merge = false (restoring a save): every part becomes exactly what was saved.
--- profile = the TSM profile its per-profile parts go into (the active one when left out).
+-- profile = the TSM profile its per-profile parts go into (the active one when left out). mode = M.MODE_ADD: only
+-- what Add to my profile writes, by its rules (RTSetup.lua's AddedFields), merging.
 -- This file says which part goes where and how it merges; the writes into TSM's saved data are the core's.
-local function Write(snapshot, merge, report, profile)
+local function Write(snapshot, merge, report, profile, mode)
   local db = TSMDB()
-  local theirs = snapshot.fields
+  local theirs = mode == M.MODE_ADD and AddedFields(snapshot.fields, profile) or snapshot.fields
   for _, field in ipairs(M.FIELDS) do
     local value, name = theirs[field], M.FIELD_NAMES[field]
     local key, why = M.Key(field, profile)
@@ -217,7 +219,8 @@ local function Write(snapshot, merge, report, profile)
     elseif field == "groups" or field == "items" then
       local part = field == "items" and "groupItems" or "groups"
       if merge and field == "groups" and type(db[key]) == "table" then
-        local myGroups, shippedOperations, merged = db[key], theirs.operations or {}, {}
+        -- (what the setup ships, not what Add keeps of it: a group takes a kind the setup has operations for)
+        local myGroups, shippedOperations, merged = db[key], snapshot.fields.operations or {}, {}
         for path, group in pairs(value) do merged[path] = MergedGroup(group, myGroups[path], shippedOperations) end
         value = merged
       end
@@ -256,34 +259,46 @@ function M.WaitingNote()
 end
 
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
---   * The Preferred settings (no snapshot given) go into their own TSM profile (M.PREFERRED_PROFILE, made the
---     first time), so the profile the player is on isn't touched; applying them again only tops that profile up.
+--   * The Preferred settings (no snapshot given), by the player's choice:
+--     - Add to my profile (mode = M.MODE_ADD): into the profile this character is on, by Add's rules (the player's
+--       groups, items, same-named operations and sources, TSM settings and gathering order stay theirs), with
+--       RoboTools' groups written beside theirs. Nobody moves profile.
+--     - Start fresh (mode left out or M.MODE_FRESH): into their own TSM profile (M.PREFERRED_PROFILE, made the first
+--       time), so the profile the player is on isn't touched; applying them again only tops that profile up.
 --   * An imported setup (snapshot = M.imported) goes into the active profile.
--- Either way every character on the account is then moved to that profile, once. Custom sources and TSM's
--- settings are account-wide, whatever the profile.
-function M.Apply(snapshot)
+-- Start fresh and an import then move every character on the account to that profile, once. Custom sources and
+-- TSM's settings are account-wide, whatever the profile.
+function M.Apply(snapshot, mode)
   local isPreferred = snapshot == nil
-  local profile = M.TargetProfile(snapshot)
+  mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
+  local isAdd = mode == M.MODE_ADD
+  local profile = M.TargetProfile(snapshot, mode)
   snapshot = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
   if not snapshot then return false, "That setup can't be read by this version." end
   local ok, why = M.Check()
   if not ok then return false, why end
+  if isAdd then
+    -- (asked before anything is backed up or written: the shape has to fit the player's profile)
+    local plan, whyNot = Core.DNSGroup.PlanInto(profile)
+    if not plan then return false, whyNot end
+  end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   CancelWaitingMoves()
   M.Save(true)
-  if isPreferred then
+  if mode == M.MODE_FRESH then
     local prepared, whyNot = PreparePreferredProfile()
     if not prepared then return false, whyNot end
   end
-  local report = { what = "applied", label = label, skipped = {} }
-  Write(snapshot, true, report, profile)
+  local report = { what = "applied", label = label, skipped = {}, mode = mode, profile = profile }
+  Write(snapshot, true, report, profile, mode)
   if isPreferred then
-    -- (RoboTools' own groups, one per box of RT Bags, go into the Preferred profile in the same reload)
+    -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
     local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
-    if not shaped then Skip(report, "RoboTools' groups", whyNot) end
-    M.db.global.applied = { date = snapshot.date, at = time and time() or 0 }
+    if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
+    M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile }
   end
-  M.SetAccountProfile(profile or M.Profile()) -- every character on the account moves to this profile, once
+  -- (every character on the account moves to this profile, once; never after an Add, which moves nobody)
+  if not isAdd then M.SetAccountProfile(profile or M.Profile()) end
   M.db.global.report = report
   return true
 end
@@ -316,6 +331,14 @@ function M.HoldsSettings(save)
   return type(save) == "table" and type(save.roboTools) == "table"
 end
 
+-- The TSM profile a backup was made on when it isn't the one this character is on now, else nil: Restore writes
+-- into the profile in use, so its ask can say so (an Add's backup holds the player's own profile)
+---@return string|nil
+function M.BackupFromOtherProfile(save)
+  local profile, current = type(save) == "table" and save.profile, M.Profile()
+  if type(profile) == "string" and current and profile ~= current then return profile end
+end
+
 -- After the reload: one line saying what was done, naming anything skipped (a login line, or the setup's line when
 -- Set up did the Apply). Taken once: the report is cleared. nil when there's nothing to say.
 ---@return string|nil
@@ -323,7 +346,20 @@ function M.TakeReportLine()
   local report = M.db.global.report
   if type(report) ~= "table" then return nil end
   M.db.global.report = nil
-  local line = (report.what == "restored" and "Restored \"%s\"." or "Applied %s."):format(tostring(report.label))
+  local line
+  if report.what == "restored" then
+    line = ("Restored \"%s\"."):format(tostring(report.label))
+  elseif report.mode == M.MODE_ADD then
+    line = ("Added %s to your TSM profile \"%s\"."):format(tostring(report.label), tostring(report.profile))
+  else
+    line = ("Applied %s."):format(tostring(report.label))
+  end
+  -- (ours made beside a group of the player's with the same name: said, so the (RT) one isn't a surprise)
+  if type(report.renamed) == "table" and #report.renamed > 0 then
+    local names = {}
+    for _, path in ipairs(report.renamed) do names[#names + 1] = Core.FileSystem.Name(tostring(path)) end
+    line = line .. (" Beside your own groups of the same name: %s."):format(table.concat(names, ", "))
+  end
   if type(report.skipped) == "table" and #report.skipped > 0 then
     local parts = {}
     for _, skipped in ipairs(report.skipped) do
@@ -380,8 +416,12 @@ end
 
 -- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
 -- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
+-- Never after an Add to my profile: its backup holds the player's own profile, and taking that would move every
+-- character onto it, and an Add moves nobody.
 function M.AdoptAccountProfile()
-  if M.db.global.accountProfile ~= nil or not M.db.global.applied then return end
+  local applied = M.db.global.applied
+  if M.db.global.accountProfile ~= nil or not applied then return end
+  if type(applied) == "table" and applied.mode == M.MODE_ADD then return end
   for _, save in ipairs(M.db.global.saves) do -- (newest first)
     if save.auto and type(save.profile) == "string" then
       if TSMHasProfile(save.profile) then M.db.global.accountProfile = save.profile end

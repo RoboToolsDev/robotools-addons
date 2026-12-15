@@ -1,0 +1,241 @@
+-- RT Setup: comparing a setup with the player's TSM (RTSetup.lua is the module; this is part of it, split off it by
+-- job). How a setup's group merges with the player's, Add to my profile's rules, the preview of
+-- what an Apply would change (the same rules Saves.lua's Write follows), and which profile a setup goes into.
+
+local _, ns = ...
+local Core, M = ns.Core, ns.RTSetup
+local TSM = Core.TSM
+local TSMDB = TSM.DB
+
+-- Whether two values are the same, tables compared by what's in them (at every depth; the core's)
+local Same = Core.Same
+M.Same = Same
+
+-- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
+-- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay. So do the
+-- modules the shipped group says nothing about: TSM fills in every group's other operation lists itself (a group
+-- that doesn't override a kind takes its parent's), and those are TSM's, not a difference to "fix" (the preview
+-- kept saying "Will change" after an Apply).
+-- A group is { [TSM module] = the operations assigned to it }. shippedOperations = the setup's operations by
+-- module.
+local function MergedGroup(theirs, mine, shippedOperations)
+  if type(theirs) ~= "table" then return theirs end
+  local merged = Core.Copy(theirs)
+  if type(mine) == "table" then
+    for module, assigned in pairs(mine) do
+      if shippedOperations[module] == nil or theirs[module] == nil then
+        merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
+      end
+    end
+  end
+  return merged
+end
+
+-- Whether a custom source is one of RoboTools' own flags (the Suggest and posting read them, so Add replaces a
+-- same-named one of the player's)
+local function IsFlagSource(name)
+  for _, source in pairs(Core.Config.SOURCES) do
+    if source == name then return true end
+  end
+  return false
+end
+
+-- Add to my profile's rules, the one home of them: the parts of a setup that Add writes into a TSM profile,
+-- as a snapshot's fields, so Preview counts and Write writes only these (both merging, as for any setup). The player
+-- wins everywhere:
+--   sources and their formats: ours where the player has none of that name, and RoboTools' own flags;
+--   groups: a group the player doesn't have; Base Group takes only our Auctioning, and only while the player's is
+--     TSM's stock one (every group of theirs that doesn't set its own follows Base Group, and TSM copies it down at
+--     load); its other kinds stay theirs;
+--   items: only one the profile groups nowhere; operations: only a name the player has none of;
+--   TSM settings and the gathering order: none.
+-- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
+local function AddedFields(theirs, profile)
+  local db = TSMDB() or {}
+  local function Mine(field)
+    local key = M.Key(field, profile)
+    return key and type(db[key]) == "table" and db[key] or {}
+  end
+  local added = {}
+  for _, field in ipairs({ "sources", "sourceFormats" }) do
+    if type(theirs[field]) == "table" then
+      local mine, part = Mine(field), {}
+      for name, value in pairs(theirs[field]) do
+        if mine[name] == nil or IsFlagSource(name) then part[name] = value end
+      end
+      added[field] = part
+    end
+  end
+  if type(theirs.groups) == "table" then
+    local mine, part = Mine("groups"), {}
+    for path, group in pairs(theirs.groups) do
+      if mine[path] == nil then
+        part[path] = group
+      elseif path == TSM.BASE_GROUP and type(group) == "table" and type(mine[path]) == "table"
+        and type(group.Auctioning) == "table" and TSM.IsStockOperations(mine[path].Auctioning) then
+        part[path] = { Auctioning = group.Auctioning }
+      end
+    end
+    added.groups = part
+  end
+  if type(theirs.items) == "table" then
+    local mine, part = Mine("items"), {}
+    for item, path in pairs(theirs.items) do
+      if TSM.StoredItemKey(item, mine) == nil then part[item] = path end
+    end
+    added.items = part
+  end
+  if type(theirs.operations) == "table" then
+    local mine, part = Mine("operations"), {}
+    for module, operations in pairs(theirs.operations) do
+      local myModule = type(mine[module]) == "table" and mine[module] or {}
+      local moduleOperations = {}
+      for name, operation in pairs(operations) do
+        if myModule[name] == nil then moduleOperations[name] = operation end
+      end
+      if next(moduleOperations) then part[module] = moduleOperations end
+    end
+    added.operations = part
+  end
+  return added
+end
+
+-- What applying a snapshot would change in the current TSM (the same rules Write follows, so "nothing to
+-- change" is only said when Apply would write nothing):
+-- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
+--   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
+--   formats = custom source formats that would change, shape = { made, taken, renamed = { paths }, items } (Add only:
+--   RoboTools' own groups the core would make or take, the ones made with the (RT) tag, and the kept items that move;
+--   items count nowhere else, as a new one in the bags is the Sync's to group), total = changes in all }
+-- profile = the TSM profile its per-profile parts would go into (the active one when left out); mode = M.MODE_ADD
+-- for the Preferred settings' Add to my profile (its own rules, AddedFields), else every part merges in
+function M.Preview(snapshot, profile, mode)
+  local db = TSMDB() or {}
+  local isAdd = mode == M.MODE_ADD
+  local theirs = isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields
+  local changes = {
+    sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
+    operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
+    shape = { made = 0, taken = 0, renamed = {}, items = 0 },
+  }
+  if isAdd then
+    local plan = Core.DNSGroup.PlanInto(profile)
+    if plan then
+      local shape = changes.shape
+      shape.made, shape.taken = #plan.make, #plan.take
+      for _, group in ipairs(plan.make) do
+        if plan.clash[group.role] then shape.renamed[#shape.renamed + 1] = group.path end
+      end
+      for _ in pairs(plan.items) do shape.items = shape.items + 1 end
+    end
+  end
+  -- What the current TSM has for a part ({} when it has none)
+  local function Mine(field)
+    local key = M.Key(field, profile)
+    return key and type(db[key]) == "table" and db[key] or {}
+  end
+  local mySources = Mine("sources")
+  for name, priceString in pairs(theirs.sources or {}) do
+    if mySources[name] == nil then
+      changes.sources.new = changes.sources.new + 1
+    elseif mySources[name] ~= priceString then
+      changes.sources.replaced[#changes.sources.replaced + 1] = name
+    end
+  end
+  table.sort(changes.sources.replaced)
+  local myFormats = Mine("sourceFormats")
+  for name, format in pairs(theirs.sourceFormats or {}) do
+    if myFormats[name] ~= format then changes.formats = changes.formats + 1 end
+  end
+  local myGroups = Mine("groups")
+  -- (what the setup ships, not what Add keeps of it: a group takes a kind the setup has operations for)
+  local shippedOperations = snapshot.fields.operations or {}
+  for path, group in pairs(theirs.groups or {}) do
+    if myGroups[path] == nil then
+      changes.groups.new = changes.groups.new + 1
+    elseif not Same(MergedGroup(group, myGroups[path], shippedOperations), myGroups[path]) then
+      changes.groups.changed = changes.groups.changed + 1 -- (its operations get replaced)
+    end
+  end
+  local myItems = Mine("items")
+  for item, path in pairs(theirs.items or {}) do
+    if myItems[item] == nil then
+      changes.items.new = changes.items.new + 1
+    elseif myItems[item] ~= path then
+      changes.items.moved = changes.items.moved + 1
+    end
+  end
+  local myOperations = Mine("operations")
+  for module, operations in pairs(theirs.operations or {}) do
+    local myModuleOperations = type(myOperations[module]) == "table" and myOperations[module] or {}
+    for name, operation in pairs(operations) do
+      if myModuleOperations[name] == nil then
+        changes.operations.new = changes.operations.new + 1
+      elseif not Same(myModuleOperations[name], operation) then
+        changes.operations.replaced[#changes.operations.replaced + 1] = module .. ": " .. name
+      end
+    end
+  end
+  table.sort(changes.operations.replaced)
+  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's TSM.WriteSaved takes)
+  for setting, value in pairs(theirs.settings or {}) do
+    local tsmKey = M.SETTING_NAMES[setting] and M.Key(setting)
+    local myValue = tsmKey and db[tsmKey]
+    if myValue ~= nil and type(myValue) == type(value) and not Same(myValue, value) then
+      changes.settings.changed[#changes.settings.changed + 1] = setting
+    end
+  end
+  table.sort(changes.settings.changed)
+  changes.gathering = theirs.gatheringSources ~= nil
+    and not Same(Mine("gatheringSources"), theirs.gatheringSources)
+  changes.total = changes.sources.new + #changes.sources.replaced + changes.formats
+    + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
+    + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
+    + (changes.gathering and 1 or 0) + changes.shape.made + changes.shape.taken
+  return changes
+end
+
+-- The readable names of the settings a preview (M.Preview's changes) changes for every profile: each allow-listed
+-- setting and the source formats. The gathering order isn't one of them: TSM keeps it per profile.
+function M.SettingNames(changes)
+  local names = {}
+  for _, setting in ipairs(changes.settings.changed) do names[#names + 1] = M.SETTING_NAMES[setting] or setting end
+  if changes.formats > 0 then names[#names + 1] = "custom source formats" end
+  return names
+end
+
+-- Whether TSM keeps a part ("operations", when its store-operations-globally setting is on) once for every
+-- profile, not per profile
+function M.IsSharedPart(field)
+  local key = M.Key(field)
+  return type(key) == "string" and key:sub(1, 2) == "g@"
+end
+
+-- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
+-- could be replaced, so the Preferred settings' preview says what it does and skips the counts.
+---@return boolean
+function M.IsCleanTSM()
+  return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
+end
+
+-- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
+-- given; mode = M.MODE_ADD for Add to my profile, else Start fresh) or an imported one. false too when the setup
+-- can't be read or TSM's saved data isn't as expected (M.Check).
+function M.HasChanges(snapshot, mode)
+  local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
+  mode = snapshot == nil and mode or nil
+  return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot, mode), mode).total > 0)
+    and true or false
+end
+
+-- The TSM profile a setup's groups and operations go into: for the Preferred settings (no snapshot given), the
+-- profile this character is on for Add to my profile (mode = M.MODE_ADD), else their own (Start fresh); nil for an
+-- imported one (the active profile)
+function M.TargetProfile(snapshot, mode)
+  if snapshot ~= nil then return nil end
+  if mode == M.MODE_ADD then return M.Profile() end
+  return M.PREFERRED_PROFILE
+end
+
+-- What Saves.lua takes from this file too (it lists them at its top, under these names)
+M.setupParts.MergedGroup, M.setupParts.AddedFields = MergedGroup, AddedFields

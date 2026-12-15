@@ -94,6 +94,7 @@ RTGroupPicker\Sidebar.lua
 RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
+RTSetup\Compare.lua
 RTSetup\Saves.lua
 RTSetup\Share.lua
 RTSetup\Options.lua
