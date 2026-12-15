@@ -89,23 +89,33 @@ end
 
 -- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
 -- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0). A group that lists items
--- (file nodes, the Group Picker's sidebar) starts shut at any level, unless it holds `current`.
+-- (file nodes, the Group Picker's sidebar) starts shut at any level; a branch holding `current` or an item whose move
+-- waits for Sync starts open.
 ---@param tree table[] from TSM.GroupTree
 ---@param current string|nil a group path
 ---@param openLevels number|nil
 ---@return table<string, boolean>
 function TSM.CollapsedGroups(tree, current, openLevels)
   local collapsed = {}
+  -- Whether an item whose move waits for Sync is listed anywhere in this branch
+  local function HoldsWaiting(node)
+    for _, child in ipairs(node.children) do
+      if child.isFile then
+        if child.synced == false then return true end
+      elseif HoldsWaiting(child) then
+        return true
+      end
+    end
+    return false
+  end
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        -- (a group that lists items starts shut: on a big profile they'd bury the groups. One with an item whose
-        -- move waits for Sync starts open, so the move shows where it went)
+        -- (a group that lists items starts shut: on a big profile they'd bury the groups. A branch with an item
+        -- whose move waits for Sync starts open, so the move shows where it went)
         local holdsItems = node.children[1].isFile
-        for _, child in ipairs(node.children) do
-          if child.isFile and child.synced == false then holdsItems = false break end
-        end
         local startsOpen = (depth < (openLevels or 0) and not holdsItems) or TSM.IsUnder(current, node.path)
+          or HoldsWaiting(node)
         if not startsOpen then collapsed[node.path] = true end
         Walk(node.children, depth + 1)
       end
