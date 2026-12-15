@@ -62,6 +62,9 @@ Config.EQUIPMENT_NAME = "Equipment"
 
 -- A kept item says DNS and its subtype (Core.Suggest's `sub`): "Suggest: DNS > Equipment" ...
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
+-- The tag a default RT group wears where it shows (UI.RTTag), and the end of a default group's name in TSM when a
+-- group of the player's already has its plain name there ("Other (RT)": Core.DNSGroup)
+Config.RT_TAG = "(RT)"
 -- Each kept kind's icon: RT Bags' mark on an equipment set item, and the same icon in the RT Group Picker's kind
 -- column
 Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
