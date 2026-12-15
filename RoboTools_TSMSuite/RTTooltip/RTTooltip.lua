@@ -1,7 +1,9 @@
 -- RT Tooltip (RoboTools: TSM Enhancement Suite module; was Price Tooltip): adds a block to item tooltips with
 -- your TSM custom sources, in your order, with readable labels and formats. TSM's own tooltip can only list
 -- custom sources a-z by their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
--- Values only come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals.
+-- Values come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals, except the default
+-- logic's own names (the flags, the nets, their helpers): those come from the Suite (Core.Prices), so a line still
+-- has its value once TSM keeps only the short list RT Setup writes.
 -- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Tooltip.lua (turns the values into
 -- text and draws the block on item tooltips), Options.lua (its page: the line editor), ShowKeys.lua (the page's
 -- top: Visibility Settings and the head of Tooltip Settings; the swatch and source hovers).
@@ -235,8 +237,16 @@ end
 -- your custom sources a-z, then TSM's built-in ones a-z
 function M.AllSources()
   local sources, builtIn = {}, {} -- sources starts as the custom ones; the built-in ones are added after
+  local listed = {}
   for name, tsmFormat in pairs(TSM.CustomSources()) do
     sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
+    listed[name:lower()] = true
+  end
+  -- (the default logic's names TSM doesn't keep: the Suite has their values, so they can be lines too)
+  for name, format in pairs(Core.Prices.Formats()) do
+    if not listed[name] then
+      sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
+    end
   end
   for _, tsmSource in ipairs(TSM.PriceSources()) do
     local key = tsmSource.key:lower()
@@ -411,11 +421,12 @@ local function IsValid(source)
   return validity[source] == true
 end
 
--- Whether TSM has this source right now (the options page marks lines whose source is gone)
+-- Whether a line's source has values right now (the options page marks lines whose source is gone): one of the
+-- default logic's names always does (the Suite works it out, under a flag's new or old name), any other while TSM
+-- has it
 function M.SourceExists(source)
   if M.INFO_SOURCES[strtrim(source or ""):lower()] then return true end
-  local flagKey = TSM.FlagKey(source) -- (a RoboTools flag counts under whichever name TSM has for it)
-  if flagKey then source = TSM.FlagSource(flagKey) end
+  if TSM.FlagKey(source) or Core.Prices.IsFormula(source) then return true end
   return TSM.IsPriceValid(source) and true or false
 end
 
@@ -433,11 +444,13 @@ function M.BuildLines(itemString)
       local text = info.text(itemString)
       if text then priced[#priced + 1] = { line = line, source = source, text = text } end
     end
-    -- (a RoboTools flag's line, saved under its new or its old name, reads the name TSM has for that flag)
+    -- (a RoboTools flag's line, saved under its new or its old name, reads the flag; it and the default logic's
+    -- other names have the Suite's value whether TSM has them or not: Core.Prices.Value)
     local flagKey = TSM.FlagKey(source)
-    if flagKey then source = TSM.FlagSource(flagKey) end
-    if line.on and not info and source ~= "" and IsValid(source) then
-      local value, reference = TSM.PriceValue(source, itemString), nil
+    if flagKey then source = Core.Config.SOURCES[flagKey] end
+    local fromSuite = flagKey or Core.Prices.IsFormula(source)
+    if line.on and not info and source ~= "" and (fromSuite or IsValid(source)) then
+      local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then
         reference = IsValid(referenceSource) and TSM.PriceValue(referenceSource, itemString) or false
@@ -502,7 +515,7 @@ function M.LinesForCopy(priced, itemString, facts)
   spot = spot or ownSpot or (#forCopy + 1)
   for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
     if says[key] and not flagged[key] then
-      table.insert(forCopy, spot, { line = SuggestionLine(key), source = TSM.FlagSource(key), value = 1 })
+      table.insert(forCopy, spot, { line = SuggestionLine(key), source = Core.Config.SOURCES[key], value = 1 })
       spot = spot + 1
     end
   end

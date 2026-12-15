@@ -102,18 +102,6 @@ function M.ItemDevFields(scan, button)
   return fields
 end
 
--- The flag sources a section needs that TSM doesn't have: { "rtauction", ... }
-function M.MissingSources()
-  local missing = {}
-  for _, section in ipairs(M.AllSections()) do
-    if section.flag and not section.off then -- (a section turned off needs no source)
-      local source = TSM.FlagSource(section.flag)
-      if not TSM.IsPriceValid(source) then missing[#missing + 1] = source end
-    end
-  end
-  return missing
-end
-
 -- ============================================================================
 -- Item types: the order inside a section
 -- ============================================================================

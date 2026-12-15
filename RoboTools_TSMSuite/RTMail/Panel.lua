@@ -334,12 +334,8 @@ function M.RefreshFromLastScan()
   -- (one tab per row of someone who gets mail, named for the character and its first pick: M.ShownKinds)
   tabs:SetTabs(TabList())
   tabs:Select(kind.key)
-  -- A TSM without the guide's custom sources (a new player): say why nothing's listed, not just an empty tab
-  local missingFlag = M.MissingFlag(kind)
   if not alt then
     altText:SetText(Theme.Code("textDim") .. NOBODY_LINE .. "|r")
-  elseif missingFlag then
-    altText:SetText(Theme.Code("negative") .. ("No TSM source \"%s\". RT Setup adds it.|r"):format(missingFlag))
   else
     altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
   end

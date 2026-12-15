@@ -475,7 +475,7 @@ end
 local RECORD_NAMES = { id = "key", folder = "folder", grouped = "grouped", dns = "isDNS", equipment = "isEquipment",
   bound = "isBound", set = "inSet", quest = "isQuest", key = "isKey" }
 FileSystem.RECORD_NAMES = RECORD_NAMES
--- ... and from the game's facts (record.info); any other name is read as a TSM source
+-- ... and from the game's facts (record.info); any other name is read as a price source
 local INFO_NAMES = { name = "name", quality = "quality", itemlevel = "itemLevel", requiredlevel = "requiredLevel",
   itemtype = "itemType", itemsubtype = "itemSubType", stacksize = "stackSize", equiploc = "equipLoc",
   sellprice = "sellPrice", classid = "classID", subclassid = "subclassID", bindtype = "bindType",
@@ -484,8 +484,9 @@ FileSystem.INFO_NAMES = INFO_NAMES
 
 -- One value for an item, by name: a record field ("folder", "dns", "equipment", "bound", "quest", "key", ...), one
 -- of the game's facts ("quality", "itemlevel", "sellprice", ...), the Suggest ("suggest" = its kind; "verdict" is
--- its old name), or any TSM source ("dbmarket", "rtauction": its value, nil when TSM has none). The variable read
--- the Flag Editor builds on.
+-- its old name), or any price source ("dbmarket", "ahnet", "rtauction": its value, nil when there is none; the
+-- default logic's names are the Suite's when TSM doesn't keep them, Core.Prices.Value). The variable read the Flag
+-- Editor builds on.
 ---@param itemString string
 ---@param name string
 ---@param facts table|nil
@@ -499,5 +500,5 @@ function FileSystem.Get(itemString, name, facts)
     local info = Item.Info(itemString)
     return info and info[INFO_NAMES[lower]]
   end
-  return TSM.PriceValue(name, itemString)
+  return Core.Prices.Value(name, itemString)
 end

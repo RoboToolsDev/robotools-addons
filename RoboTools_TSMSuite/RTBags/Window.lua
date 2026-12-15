@@ -554,12 +554,6 @@ function View:CreateSyncNow()
     local shown = not pickerOpen and Core.Sync.FooterLine() ~= nil
     button:SetShown(shown)
     cancel:SetShown(shown and Core.Sync.HasWaiting())
-    win.note:ClearAllPoints()
-    if shown then
-      win.note:SetPoint("RIGHT", button, "LEFT", -8, 0)
-    else
-      win.note:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
-    end
   end
   Core.Sync.OnFooterChanged(Refresh)
   UI.OnGroupPanelChanged(Refresh)

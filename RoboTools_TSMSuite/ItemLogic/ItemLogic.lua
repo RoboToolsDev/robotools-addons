@@ -3,7 +3,9 @@
 -- own sources the same way. The three default flags and everything they read are read-only: a player copies
 -- one into a source of their own to change it.
 -- Values come from TSM itself (TSM_API.GetCustomPriceValue on each part's own TSM text), so they always match
--- TSM. Writing into TSM (Save, Delete, Undo last save) always asks first, keeps a backup, then reloads.
+-- TSM. The default logic's formulas TSM doesn't keep (RT Setup writes only a short list) are typed into that
+-- text from the Suite's (Core.Prices), levers as numbers. Writing into TSM (Save, Delete, Undo last save) always
+-- asks first, keeps a backup, then reloads.
 -- Files, logic (they never make frames): Python.lua and Compile.lua (the language layer, on the core's
 -- Logic/Lang.lua), this file (the defaults, values, the test item), Edit.lua (names, cells, Run, saving and undo).
 -- Files, UI: Window.lua (what the window shows and does), Frame.lua (its frames), Options.lua (its settings page).
@@ -40,9 +42,23 @@ ns.ItemLogic = M
 
 local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM shows a source's value
 
--- Every custom source, { [name] = string }
+-- The default logic's formulas TSM doesn't keep (RT Setup writes only the short list into TSM; the Suite has the
+-- rest, Core.Prices), as TSM text with the levers typed in: { [name] = string }. Then TSM's own custom sources.
+local function SuiteOnly()
+  local tsmSources, only = TSM.CustomSourceStrings(), {}
+  for name, text in pairs(Core.Prices.FormulaTexts()) do
+    if not tsmSources[name] then only[name] = text end
+  end
+  return only, tsmSources
+end
+
+-- Every custom source, { [name] = string }: TSM's, and the default logic's that TSM doesn't keep
 function M.Sources()
-  return TSM.CustomSourceStrings()
+  local only, tsmSources = SuiteOnly()
+  local sources = {}
+  for name, text in pairs(tsmSources) do sources[name] = text end
+  for name, text in pairs(only) do sources[name] = text end
+  return sources
 end
 
 M.drafts = {} -- new sources not saved yet: name -> true, or the cell text it was copied from
@@ -74,11 +90,12 @@ function M.UsedBy(name)
 end
 
 -- ============================================================================
--- Defaults: the RoboTools flags and everything they read, all the way down (read-only)
+-- Defaults: the RoboTools flags and everything they read, all the way down, and the rest of the default logic
+-- (read-only)
 -- ============================================================================
 
--- { [name] = "flag" or "helper" } for every default source TSM has: the three flags (under their new or old
--- name), then every source they read, and those read, and so on.
+-- { [name] = "flag" or "helper" } for every default source: the three flags (under their new or old name), then
+-- every source they read, and those read, and so on, then the default logic's other formulas.
 function M.Defaults()
   local sources = M.Sources()
   local defaults, queue = {}, {}
@@ -102,6 +119,10 @@ function M.Defaults()
       end
     end
     index = index + 1
+  end
+  -- (every other name of the default logic too: the Suite's formulas are defaults whether a flag reads them or not)
+  for name in pairs(Core.Prices.FormulaTexts()) do
+    if sources[name] and not defaults[name] then defaults[name] = "helper" end
   end
   return defaults
 end
@@ -143,9 +164,10 @@ end
 
 -- With unsaved text (extra = { [name] = TSM text } from a cell being run): fn(name) -> the TSM text to use
 -- instead of that source, for every unsaved one and every source that reads one (all the way down), so values
--- and checks see them before they're saved. nil = nothing unsaved.
+-- and checks see them before they're saved. The default logic's formulas TSM doesn't keep are typed in the same way,
+-- so TSM can work them out. nil = nothing unsaved and nothing missing.
 function M.Subst(extra)
-  local pending = {}
+  local pending = SuiteOnly()
   for name, text in pairs(extra or {}) do pending[name] = text end
   if not next(pending) then return nil end
   local sources = M.Sources()
@@ -218,14 +240,16 @@ end
 -- Every source's TSM format ("gold" / "number" / "pct"), with extra = { [name] = format } on top
 function M.Formats(extra)
   local formats = TSM.CustomSources()
+  local suiteFormats = Core.Prices.Formats()
+  for name in pairs(SuiteOnly()) do formats[name] = suiteFormats[name] or "gold" end
   for name, format in pairs(extra or {}) do formats[name] = format end
   return formats
 end
 
--- A source's format: TSM's (gold when TSM has none); for a new one, what its formula gives when tree is passed
--- ("30" -> number), else gold like TSM
+-- A source's format: TSM's, or the Suite's for a default TSM doesn't keep (gold when there's none); for a new one,
+-- what its formula gives when tree is passed ("30" -> number), else gold like TSM
 function M.FormatOf(name, tree)
-  if M.Sources()[name] then return TSM.CustomSources()[name] or "gold" end
+  if M.Sources()[name] then return M.Formats()[name] or "gold" end
   if tree then
     local kind = M.Kind(tree, M.Formats())
     if FORMAT_KINDS[kind] then return kind end
@@ -366,9 +390,14 @@ ns.Suite.AddCommand("flags", M, "RT Item Flags: open the Flag Editor (\"flags <f
   OpenFlagEditor)
 ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
--- The source a flag key ("ah") is read by in TSM, for opening the window on it
+-- The source a flag key ("ah") is shown as, for opening the window on it: its name now, else the old name an old
+-- TSM setup still has it under
 function M.FlagSource(flagKey)
-  return TSM.FlagSource(flagKey)
+  local sources = M.Sources()
+  for _, name in ipairs(TSM.FlagNames(flagKey)) do
+    if sources[name] then return name end
+  end
+  return Core.Config.SOURCES[flagKey]
 end
 
 function M:OnEnable()

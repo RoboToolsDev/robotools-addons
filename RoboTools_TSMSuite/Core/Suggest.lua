@@ -6,16 +6,16 @@
 --      (Core.FileSystem.IsDNS). Then equipment (an equipment set, the player's Equipment list or group), a key, a
 --      quest item. No flag undoes a keep.
 --   2. Junk: a grey item is vendored, without waiting on price data.
---   3. The RoboTools flags (vendor, disenchant, AH), worked out from TSM's net values (Suggest.FlagsFromInputs; the
---      flag sources themselves where TSM lacks those), then the core's rule for a flag an item can't use
+--   3. The RoboTools flags (vendor, disenchant, AH), worked out by the Suite from the nets (Suggest.FlagsFromInputs;
+--      the flags' own formulas where a net has no value), then the core's rule for a flag an item can't use
 --      (Core.Item.Suggestions).
 -- A key, a quest item and junk are read from the game: nothing turns them off.
--- TSM only supplies the prices. When the pricing moves into the Suite, it moves in behind this file and nothing that
--- asks has to change.
+-- TSM only supplies its own prices: the nets are the default logic's formulas, worked out in Core.Prices, so the
+-- Suggest needs none of RoboTools' custom sources in TSM.
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Item = Core.TSM, Core.Item
+local Item = Core.Item
 
 local Suggest = {}
 Core.Suggest = Suggest
@@ -34,21 +34,22 @@ Suggest.WHY_JUNK = "junk"
 Suggest.FLAG_ORDER = { "vendor", "de", "ah" }
 
 -- What the flags say for an item, kept for the session: "<item string>|<bound or not>|<can this character
--- disenchant>" -> { flagged = what TSM's flag sources say, says = that after the core's rule }. Asking TSM is
--- the slow part (three sources per item, each a tree of others); Suggest.Clear() empties it, so a source the
--- player retuned in TSM is read again.
+-- disenchant>" -> { flagged = what the flags say, says = that after the core's rule }. Working them out is the slow
+-- part (TSM's prices for each item, then a tree of formulas); Suggest.Clear() empties it, so new prices (and levers)
+-- are read again.
 local cache = {}
 
 function Suggest.Clear()
   cache = {}
+  Core.Prices.Clear() -- (and the moment-old price read: TSM's prices are asked again)
   Core.FileSystem.ClearInferred() -- (TSM's operations may have been changed too)
 end
 
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
 local NO_FACTS = {} -- (an item nobody holds a copy of: not bound, in no set, no slot to ask about)
 
--- The three flags worked out in Lua from TSM's net values, the same way the shipped rtauction, rtdisenchant and
--- rtvendor sources do (RT Setup's data). The disenchant value only counts when the item can really be disenchanted:
+-- The three flags worked out in Lua from the nets, the same way the rtauction, rtdisenchant and rtvendor formulas
+-- do (Logic/Formulas.lua). The disenchant value only counts when the item can really be disenchanted:
 -- TSM's destroy value also counts transforming, milling and prospecting, which would hand an essence, an herb or an
 -- ore a disenchant flag it can't use. 1 = 1 copper.
 ---@param inputs { ahNet: number, deNet: number, vendorNet: number, vendorFloor: number, vendorSell: number }
@@ -68,15 +69,35 @@ function Suggest.FlagsFromInputs(inputs, canBeDisenchanted, isBound)
   return { ah = postToAH, de = disenchant, vendor = sellToVendor }
 end
 
--- The flags for an item, from the cache or from TSM (fresh = from TSM now, whatever the cache holds)
+-- The numbers the three flags are worked out from, by the Suite (Core.Prices: the default logic's formulas over
+-- TSM's own prices), or nil when one of the nets has no value (an item with no price data at all)
+local function Inputs(read)
+  local nets = Core.Config.NET_SOURCES
+  local ahNet, deNet = read(nets.ahNet), read(nets.deNet)
+  local vendorNet, vendorFloor = read(nets.vendorNet), read(nets.vendorFloor)
+  if not (ahNet and deNet and vendorNet and vendorFloor) then return nil end
+  return { ahNet = ahNet, deNet = deNet, vendorNet = vendorNet, vendorFloor = vendorFloor,
+    vendorSell = read(nets.vendorSell) or 0 }
+end
+
+-- What the three flags' own formulas say (each 1 or nothing): the answer for an item a net has no value for, as
+-- the flag sources in TSM gave it before the Suite worked the flags out
+local function FlagFormulas(read)
+  local flagged = {}
+  for key, name in pairs(Core.Config.SOURCES) do flagged[key] = read(name) ~= nil end
+  return flagged
+end
+
+-- The flags for an item, from the cache or worked out now (fresh = now, whatever the cache holds)
 local function FlagsFor(itemString, itemID, isBound, fresh)
   if not itemString then return NO_FLAGS end
   local key = itemString .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = not fresh and cache[key] or nil
   if not flags then
-    local inputs = TSM.FlagInputs(itemString)
+    local read = Core.Prices.Reader(itemString, fresh)
+    local inputs = Inputs(read)
     local flagged = inputs and Suggest.FlagsFromInputs(inputs, Item.CanBeDisenchanted(itemID or itemString), isBound)
-      or TSM.Flags(itemString)
+      or FlagFormulas(read)
     flags = { flagged = flagged, says = Item.Suggestions(flagged, itemID or itemString, isBound) }
     cache[key] = flags
   end
@@ -106,14 +127,14 @@ end
 -- The Suggest for one item.
 -- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isQuest,
 -- isKey, itemID }. Left out, the item counts as not bound, in no set, no quest item and no key. A caller may add
--- quality (the bag slot's; else the game's item info is asked) and fresh = true (ask TSM now instead of using what's
--- kept for the session: one item being looked at, where a just-retuned source should show).
+-- quality (the bag slot's; else the game's item info is asked) and fresh = true (work the flags out now instead of
+-- using what's kept for the session: one item being looked at, where new prices should show).
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
 -- Suggest.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, WHY_JUNK for a grey item, else the flag's key
 -- ("vendor" / "de" / "ah"), isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason),
 -- isJunk, sub (a kept item's DNS subtype: "equipment", else "key", else "quest", or nil for plain DNS; nil when it
 -- isn't kept), says = { ah, de, vendor } (what the flags say after the core's rule, whether it's kept or not; a junk
--- item that isn't kept says Vendor only), flagged = what the flag sources say }.
+-- item that isn't kept says Vendor only), flagged = what the flags say before the core's rule }.
 -- The tables are shared: read them, don't change them.
 ---@param itemString string|nil nil for an item TSM has no item string for: no flag says anything
 ---@param facts table|nil

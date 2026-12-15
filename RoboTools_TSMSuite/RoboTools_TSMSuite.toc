@@ -32,6 +32,7 @@ Core\TSM\Inventory.lua
 Core\TSM\Operations.lua
 Core\TSM\CraftingWindow.lua
 Core\Item.lua
+Core\Prices.lua
 Core\FlagList.lua
 Core\EquipmentList.lua
 Core\FileSystem.lua
