@@ -385,8 +385,14 @@ local function AddPreferredSection(page, anchor)
   page.addButton, page.freshButton, page.info, page.preview = addButton, freshButton, info, preview
   page:Loader(function()
     info:SetText(M.InfoText())
-    preview:SetText(M.PreviewText(nil, false, M.MODE_ADD))
     local can = { [M.MODE_ADD] = M.HasChanges(nil, M.MODE_ADD), [M.MODE_FRESH] = M.HasChanges(nil, M.MODE_FRESH) }
+    -- (a greyed button shows no tip, so Start fresh's one line, "Already applied" and where to switch, goes on the
+    -- face while it has nothing to do)
+    local text = M.PreviewText(nil, false, M.MODE_ADD)
+    if not can[M.MODE_FRESH] then
+      text = text .. "\n" .. M.CHOICE_LABELS[M.MODE_FRESH] .. ": " .. M.PreviewText(nil, false, M.MODE_FRESH)
+    end
+    preview:SetText(text)
     addButton:SetEnabled(can[M.MODE_ADD])
     freshButton:SetEnabled(can[M.MODE_FRESH])
     -- (a glow says "do this first", like a setup step still to do: on one button at most)
