@@ -76,6 +76,13 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     New keys with defaults: no schema bump.
 --   global.resetUndo: a dev build's undo copy of Reset RoboTools Settings, never in a release (a backup holds the
 --     settings now). Not kept, so the next Reset clears a dev file's; the name is never reused.
+--   global.levers[lever name] = the value the player wants a lever of the default logic at (Core/Levers.lua; only
+--     the ones changed from the default). Account-wide, like TSM's custom sources. A new key with a default: no
+--     schema bump.
+--   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from;
+--     global.leverImport = the old TSM knobs read into global.levers, once (Core/Prices.lua says what both hold).
+--     Kept through Reset and Restore: they say what TSM holds, not a setting. New keys with no default: no schema
+--     bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 7 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -149,14 +156,15 @@ local S = Core:NewModule("Suite", {
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
       windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
-      debug = false, devTooltip = false },
+      debug = false, devTooltip = false, levers = {} },
     profile = {},
   },
   -- What Reset RoboTools Settings and a backup's Restore leave as they are (Core/Reset.lua): setup marked done, the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
-  -- switches and the page a reload reopens
+  -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
+  -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
-    "devTooltip" },
+    "devTooltip", "tsmWritten", "leverImport" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "windowSizes" },
 })
@@ -174,6 +182,10 @@ Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
 Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
+-- ...and the levers the player set, account-wide (Core.Levers), with what was last written into TSM from them
+-- (Core.Prices: tsmWritten, leverImport)
+Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
+Core.Prices.UseStore(function() return S.db and S.db.global end)
 
 UI.Opacity = function() return S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
@@ -515,6 +527,10 @@ function S:OnEnable()
   -- (registered here, not as the file loads, so it runs after Suite/Sync.lua's own check: that one reads a rename
   -- made in TSM first and carries what the upgrade holds to the new path)
   Core.Sync.OnCheck(function() S.UpgradeDNS() end)
+  -- The old TSM knobs a player tuned become their levers, once (TSM's saved data is loaded before us), and the next
+  -- login lines say which
+  Core.SafeCall(S, "reading your tuned TSM knobs into RoboTools' levers", Core.Prices.ImportOldLevers)
+  S.AddLoginLine(S, "saying which TSM knobs RoboTools read", Core.Prices.TakeImportLine)
   S:RegisterEvent("PLAYER_ENTERING_WORLD", function(...) S.DevStart(...) end, "starting a dev build in dev mode")
   UI.RefreshDevTooltip() -- (debug mode and the dev tooltip are saved: the box is ready again after a reload)
   -- (a dev build's own start-up line says debug is on: one line, not two)

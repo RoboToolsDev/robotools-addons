@@ -133,6 +133,22 @@ function Levers.Get(name)
   return lever.default
 end
 
+---Saves what the player wants a lever at (its default saves as nothing). false + why when the value can't be the
+---lever's, or no store was handed over. This is the wanted value: the Suggest and TSM's strings move to it together
+---at the next write into TSM (Core.Prices.Levers says which values TSM was written with).
+---@param name string
+---@param value number
+---@return boolean ok
+---@return string|nil why
+function Levers.Set(name, value)
+  local ok, why = Levers.Check(name, value)
+  if not ok then return false, why end
+  local saved = store and store()
+  if type(saved) ~= "table" then return false, "RoboTools' settings aren't loaded yet." end
+  if value == byName[name].default then saved[name] = nil else saved[name] = value end
+  return true
+end
+
 ---Every lever's value, by name (the defaults when `defaults` is true)
 ---@param defaults boolean|nil
 ---@return table<string, number>

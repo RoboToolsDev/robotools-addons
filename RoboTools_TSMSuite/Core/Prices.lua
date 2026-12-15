@@ -11,12 +11,173 @@ local TSM, Levers, Lang, Eval, Formulas = Core.TSM, Core.Levers, Core.Logic.Lang
 local Prices = {}
 Core.Prices = Prices
 
--- The levers the Suite works its values out with. These must be the values TSM's strings were last written with, so
--- the Suggest and TSM's Auctioning can't drift apart (a lever change waits for one "Update TSM" click). Until the
--- Suite keeps what it wrote (RT Setup's write), that is the levers as they stand.
+-- Where the Suite keeps what this file saves (its account-wide settings table): `tsmWritten` = { at, levers = all of
+-- them, sources = { [name] = text } }, the short list as RoboTools last wrote it into TSM and the levers it was made
+-- from; `leverImport` = { at, imported = { [lever] = value }, notRead = { old knob names }, said }, once the old TSM
+-- knobs were read into the levers (nil until then)
+local store -- fn() -> that table, or nil
+
+---@param get fun(): table|nil
+function Prices.UseStore(get)
+  store = get
+end
+
+local function Saved()
+  local saved = store and store()
+  return type(saved) == "table" and saved or nil
+end
+
+-- TSM's custom sources (name -> text), or nil when TSM's saved data can't be read
+local function TSMTexts()
+  local texts = TSM.Global("customSources")
+  return type(texts) == "table" and texts or nil
+end
+
+-- The value TSM reads from an old knob's text (a named custom source: whole copper, 0 or below is nothing), or nil
+-- when it isn't a number alone (a formula, or text TSM can't read)
+local function KnobValue(text)
+  local tree = type(text) == "string" and Lang.Parse(text)
+  local raw = tree and Eval.Constant(tree)
+  return raw and Eval.Result(raw)
+end
+
+-- The old TSM knobs (the `uvar` sources the levers' `old` names) found in a set of custom sources: `values` = lever ->
+-- the whole number TSM reads, for every knob the lever can take as it is; `notRead` = the knobs TSM has that aren't
+-- such a number (a formula, or out of the lever's bounds), by their TSM name, sorted; `any` = TSM has at least one
+---@param texts table<string, string> custom source name -> text
+---@return { values: table<string, number>, notRead: string[], any: boolean }
+function Prices.OldLevers(texts)
+  local found = { values = {}, notRead = {}, any = false }
+  for _, lever in ipairs(Levers.LIST) do
+    local text = lever.old and texts[lever.old]
+    if text ~= nil then
+      found.any = true
+      local value = KnobValue(text)
+      if value and Levers.Check(lever.name, value) then
+        found.values[lever.name] = value
+      else
+        found.notRead[#found.notRead + 1] = lever.old
+      end
+    end
+  end
+  table.sort(found.notRead)
+  return found
+end
+
+-- Whether TSM still holds the short list as RoboTools last wrote it: every name of that write TSM has reads the same
+-- text, and TSM has at least one of them
+local function WrittenStillThere(written, texts)
+  if type(written) ~= "table" or type(written.sources) ~= "table" or type(written.levers) ~= "table" then
+    return false
+  end
+  local any = false
+  for name, text in pairs(written.sources) do
+    if texts[name] ~= nil then
+      if texts[name] ~= text then return false end
+      any = true
+    end
+  end
+  return any
+end
+
+-- The levers the Suite works its values out with: the values TSM's strings were made from, so the Suggest and
+-- TSM's Auctioning can't drift apart (a lever change waits for one write into TSM). Read
+-- from what TSM holds now, so a Restore, an imported setup or a hand edit in TSM can't leave the Suite on old values:
+--   * the short list as RoboTools last wrote it: the levers of that write;
+--   * else the old sources with their `uvar` knobs (an account that never took the short list): the levers'
+--     defaults (the numbers the old strings had typed in) with each knob TSM reads as a number;
+--   * else (none of ours in TSM): the levers as the player set them.
 ---@return table<string, number> lever name -> value
 function Prices.Levers()
+  local texts, saved = TSMTexts(), Saved()
+  if not texts then return Levers.Values() end
+  local written = saved and saved.tsmWritten
+  if WrittenStillThere(written, texts) then
+    local values = {}
+    for _, lever in ipairs(Levers.LIST) do
+      local value = written.levers[lever.name]
+      values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
+    end
+    return values
+  end
+  local old = Prices.OldLevers(texts)
+  if old.any then
+    local values = Levers.Values(true)
+    for name, value in pairs(old.values) do values[name] = value end
+    return values
+  end
   return Levers.Values()
+end
+
+-- Notes what RoboTools just wrote into TSM: the short-list names TSM now holds as `sources` gives them, and every
+-- lever they were made from. Who asks: RT Setup's write, after it wrote and before its reload.
+---@param sources table<string, string> name -> the text written
+---@param levers table<string, number> every lever's value the texts were made from
+function Prices.NoteWritten(sources, levers)
+  local saved = Saved()
+  if not saved then return end
+  local texts, written = TSMTexts() or {}, {}
+  for name, text in pairs(sources) do
+    if texts[name] == text then written[name] = text end
+  end
+  saved.tsmWritten = { at = time and time() or 0, levers = Core.Copy(levers), sources = written }
+end
+
+-- Whether a text is one RoboTools last wrote into TSM under that name (RT Setup's rule of what is ours)
+---@param name string
+---@param text string
+---@return boolean
+function Prices.WroteText(name, text)
+  local saved = Saved()
+  local written = saved and saved.tsmWritten
+  return type(written) == "table" and type(written.sources) == "table" and written.sources[name] == text
+end
+
+-- Reads the old TSM knobs a player tuned (a `uvar` source holding a plain number) into the levers, once per account
+-- (before the source goes), so the Suite and the next write into TSM keep the player's numbers. A
+-- lever the player already set keeps theirs; a knob that isn't a number the lever can take is named, not read. Done
+-- only once TSM's saved data could be read. Who asks: the Suite at login, and RT Setup's Apply before it writes. The
+-- record when this call read TSM, else nil (done before, or TSM can't be read)
+---@return table|nil
+function Prices.ImportOldLevers()
+  local saved, texts = Saved(), TSMTexts()
+  if not saved or not texts or saved.leverImport ~= nil then return nil end
+  local old, record = Prices.OldLevers(texts), { at = time and time() or 0, imported = {} }
+  local wanted = type(saved.levers) == "table" and saved.levers or {}
+  for name, value in pairs(old.values) do
+    if wanted[name] == nil and value ~= Levers.Info(name).default and Levers.Set(name, value) then
+      record.imported[name] = value
+    end
+  end
+  record.notRead = old.notRead
+  saved.leverImport = record
+  return record
+end
+
+-- What the knob import read, for one chat line at the next login, said once: nil when there is nothing to say
+---@return string|nil
+function Prices.TakeImportLine()
+  local saved = Saved()
+  local record = saved and saved.leverImport
+  if type(record) ~= "table" or record.said then return nil end
+  record.said = true
+  local read = {}
+  for _, lever in ipairs(Levers.LIST) do
+    local value = type(record.imported) == "table" and record.imported[lever.name]
+    if value then read[#read + 1] = ("%s %s"):format(lever.old, Eval.NumberText(value, lever.kind == "money")) end
+  end
+  local parts = {}
+  if #read > 0 then
+    parts[#parts + 1] = ("RoboTools keeps the numbers you tuned in TSM as its own settings now: %s.")
+      :format(table.concat(read, ", "))
+  end
+  local notRead = type(record.notRead) == "table" and record.notRead or {}
+  if #notRead > 0 then
+    parts[#parts + 1] = ("%s in TSM %s not a plain number, so RoboTools uses its own default there.")
+      :format(table.concat(notRead, ", "), #notRead == 1 and "is" or "are")
+  end
+  if #parts == 0 then return nil end
+  return table.concat(parts, " ")
 end
 
 -- The formulas' trees with the levers typed in, kept for the lever values they were made with (one parse per
