@@ -134,7 +134,7 @@ local function ReloadTree(path)
 end
 
 -- Lets go of the item the sidebar is working on (a right-click on its line): the hint comes back, and the item's
--- row goes from the tree unless its move waits
+-- row stays in its group like any other
 local function ClearPanelItem()
   panel.itemString, panel.link, panel.current = nil, nil, nil
   RefreshPanelItem()
@@ -232,6 +232,15 @@ local function OpenPanelTree()
   panel.RefreshFoot(M.WaitingCount(), true)
   panel.tree:Open(panel.current or panel.selected)
   LayoutPanel()
+  -- (the picked item's line in view: its group lists all it holds, so the line can be far down)
+  if panel.itemString then
+    for index, shown in ipairs(panel.tree.rows) do
+      if shown.node.isFile and shown.node.itemString == panel.itemString then
+        panel.tree:ScrollToRow(index)
+        break
+      end
+    end
+  end
 end
 
 function M.RefreshOpenPanel()

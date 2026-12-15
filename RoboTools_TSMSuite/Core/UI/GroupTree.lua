@@ -137,31 +137,42 @@ end
 
 -- The rows in view get a button from the pool, at their own place on the list; the rest have none, so a list of
 -- thousands of items costs a screen of buttons. A tree as tall as its rows (opts.fitRows) shows them all.
--- tree.firstShown = the place in tree.rows of the row on tree.rowPool[1]; tree.ShownRow(index) = the button that
--- shows tree.rows[index], or nil when it's out of view. Runs again as the list scrolls.
+-- A row keeps its button for as long as it is in view (slot = its place modulo the pool's size), so a scroll only
+-- paints the rows coming into view, and a button under the cursor (its tip, its open menu) still shows its own row.
+-- tree.firstShown / countShown = the rows in view; tree:ShownRow(index) = the button that shows tree.rows[index],
+-- or nil when it's out of view. Runs again as the list scrolls; tree:Refresh paints them all again.
 function TreeMethods:PaintShown()
   local rows = self.rows
-  local first, count = 1, #rows
+  local first, count, poolSize = 1, #rows, math.max(#rows, 1)
   local offset = self.scroll.GetVerticalScroll and self.scroll:GetVerticalScroll()
   if not self.opts.fitRows and type(offset) == "number" then
+    poolSize = math.ceil(self.listHeight / ROW_HEIGHT) + TREE_ROWS_BEYOND
     first = math.max(1, math.floor(offset / ROW_HEIGHT) + 1)
-    count = math.min(#rows - first + 1, math.ceil(self.listHeight / ROW_HEIGHT) + TREE_ROWS_BEYOND)
+    count = math.max(math.min(#rows - first + 1, poolSize), 0)
   end
-  if first == self.firstShown and count == self.countShown then return end
-  self.firstShown, self.countShown = first, count
-  for slot = 1, math.max(count, 0) do
-    local index = first + slot - 1
-    local shown = rows[index] -- { node, depth, label }
-    local row = self.RowButton(slot)
-    row.node, row.rowIndex = shown.node, index
-    self.PaintRow(row, shown, self.searching)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-    row:Show()
+  local repaint = self.firstShown == nil or poolSize ~= self.poolSize
+  if not repaint and first == self.firstShown and count == self.countShown then return end
+  self.firstShown, self.countShown, self.poolSize = first, count, poolSize
+  for slot = 1, math.min(poolSize, #rows) do self.RowButton(slot) end -- (made in order: the pool has no holes)
+  local used = {}
+  for index = first, first + count - 1 do
+    local slot = (index - 1) % poolSize + 1
+    local row = self.rowPool[slot]
+    used[slot] = true
+    if repaint or row.rowIndex ~= index or not row:IsShown() then
+      local shown = rows[index] -- { node, depth, label }
+      row.node, row.rowIndex = shown.node, index
+      self.PaintRow(row, shown, self.searching)
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+      row:Show()
+    end
   end
-  for slot = math.max(count, 0) + 1, #self.rowPool do
-    self.rowPool[slot].node = nil
-    self.rowPool[slot]:Hide()
+  for slot, row in ipairs(self.rowPool) do
+    if not used[slot] then
+      row.node, row.rowIndex = nil, nil
+      row:Hide()
+    end
   end
 end
 
@@ -169,8 +180,21 @@ end
 ---@return Button|nil row
 function TreeMethods:ShownRow(index)
   local first = self.firstShown or 1
-  if index < first or index >= first + (self.countShown or 0) then return nil end
-  return self.rowPool[index - first + 1]
+  if not self.poolSize or index < first or index >= first + (self.countShown or 0) then return nil end
+  return self.rowPool[(index - 1) % self.poolSize + 1]
+end
+
+-- Scrolls the list so tree.rows[index] is in view (nothing moves when it is already)
+---@param index integer a place in tree.rows
+function TreeMethods:ScrollToRow(index)
+  if self.opts.fitRows or not self.rows[index] then return end
+  local offset = self.scroll:GetVerticalScroll() or 0
+  local top, bottom = (index - 1) * ROW_HEIGHT, index * ROW_HEIGHT
+  if top >= offset and bottom <= offset + (self.listHeight or 0) then return end
+  -- (the list first, then its bar's thumb, which keeps the offset within the list's range)
+  self.scroll:SetVerticalScroll(top)
+  if self.scroll.ScrollBar then self.scroll.ScrollBar:SetValue(top) end
+  self:PaintShown()
 end
 
 -- Reads the groups again and shows them with `current`'s branch open, the search emptied
