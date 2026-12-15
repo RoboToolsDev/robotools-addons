@@ -1,5 +1,6 @@
 -- RoboToolsCore, back end: the jobs hand-out, the part of the file system (Core/FileSystem.lua) that brings an earlier
--- build's group jobs over. A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
+-- build's group jobs over, and the check point's prune of jobs whose group is gone (FileSystem.PruneJobs, at the
+-- end). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
 -- earlier build saved it under the path for the whole account (global.fileSystem.attrs), so two profiles with the
 -- same path shared it. That table is handed out once, at the first read of a job once TSM lists its profiles (the
 -- file system asks for it; a check point asks too, for a share still held):
@@ -28,9 +29,11 @@ local busy, failed = false, false -- (busy: the hand-out reads jobs itself; fail
 -- One share (an earlier build's { [path] = { dnsRole } }) handed into one profile's jobs. groups = the profile's saved
 -- groups; built = it has a shape state.
 local function HandOut(share, profile, groups, jobs, built)
-  local has = {}
-  for _, values in pairs(jobs) do
-    if type(values) == "table" and values[ROLE] ~= nil then has[values[ROLE]] = true end
+  local has = {} -- (the jobs its groups hold already; one kept on a path it hasn't got, PruneJobs', doesn't count)
+  for path, values in pairs(jobs) do
+    if type(groups[path]) == "table" and type(values) == "table" and values[ROLE] ~= nil then
+      has[values[ROLE]] = true
+    end
   end
   local paths = {}
   for path in pairs(share) do
@@ -108,4 +111,43 @@ function FileSystem.UpgradeJobs()
   local ok = Core.SafeCall(FileSystem, "handing your groups' jobs out to your TSM profiles", Run, store, names)
   busy = false
   if not ok then failed = true end
+end
+
+-- A check point's cleanup of the saved jobs (TSM.PruneKept's twin, called beside it): in that profile, a job on a
+-- path that is neither in TSM's own table nor among the groups shown goes once a group that is there holds the same
+-- job (one group per job; until then it stays, so a group the player puts back by its name in TSM is ours again).
+-- A group waiting to be made counts as there, and so does one a waiting
+-- delete or move took off the tree, so a Cancel finds its job again. A profile TSM no longer lists loses its jobs
+-- (only when TSM lists some). Nothing goes while an earlier build's table isn't handed out, or while TSM can't read
+-- that profile's groups.
+---@param profile string|nil the TSM profile (the one in use when left out)
+function FileSystem.PruneJobs(profile)
+  local store = Store()
+  if not store or store.attrs ~= nil or type(store.groupAttrs) ~= "table" then return end
+  local names = TSM.Profiles()
+  if #names > 0 then
+    local listed = {}
+    for _, name in ipairs(names) do listed[name] = true end
+    for name in pairs(store.groupAttrs) do
+      if not listed[name] then store.groupAttrs[name] = nil end
+    end
+  end
+  local name = TSM.ProfileName(profile)
+  local jobs, raw = store.groupAttrs[name], TSM.RawGroupPaths(name)
+  if type(jobs) ~= "table" or not raw then return end
+  local there = {}
+  for _, path in ipairs(raw) do there[path] = true end
+  if name == TSM.ProfileName() then -- (the waiting changes are laid over the profile in use only)
+    for _, path in ipairs(FileSystem.FolderPaths()) do there[path] = true end
+  end
+  local held = {} -- (the jobs a group that is there holds)
+  for path, values in pairs(jobs) do
+    if there[path] and type(values) == "table" and values[ROLE] ~= nil then held[values[ROLE]] = true end
+  end
+  for path, values in pairs(jobs) do
+    if not there[path] and (type(values) ~= "table" or values[ROLE] == nil or held[values[ROLE]]) then
+      jobs[path] = nil
+    end
+  end
+  if not next(jobs) then store.groupAttrs[name] = nil end
 end
