@@ -127,6 +127,7 @@ S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTo
 -- What the last check point read from TSM ({} when it read nothing). Nothing in the addon shows it: the tests read
 -- it to see what a check found.
 S.lastSyncChanges = {}
+local checkedProfile -- (the TSM profile the last check point read)
 
 -- A check point: reads what changed in TSM since the last snapshot. A renamed group keeps its attributes and the
 -- operations RoboTools kept for it, the new snapshot is saved, the views redraw (after any change: an item put in,
@@ -135,18 +136,23 @@ S.lastSyncChanges = {}
 -- or restore) TSM's groups are what we wrote: the new snapshot, nothing to read. Either way, what RoboTools keeps for
 -- a group that is gone from TSM, or that got operations there, is dropped (TSM.PruneKept), and one of RoboTools'
 -- default groups these settings hold no job for gets it back (Core.DNSGroup.TakeBack: nothing written into TSM).
+-- The jobs of a group gone from TSM go too (Core.FileSystem.PruneJobs). TSM switched to another profile since the
+-- last check point (a live switch: TSM's own, or RT Setup's): the views redraw, its groups and jobs are another set.
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
   local profile = TSM.ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
+  local switched = checkedProfile ~= nil and checkedProfile ~= profile
+  checkedProfile = profile
   Core.FileSystem.ClearInferred() -- (what TSM lists for a group is read again: Do Not Sell comes from it)
   Core.FileSystem.UpgradeJobs() -- (an earlier build's jobs go to their profiles, a held share once TSM can read it)
   if Core.Sync.TakeSyncing(profile) or not Core.Sync.Snapshot(profile) then
     Core.Sync.Save(profile)
     TSM.PruneKept(profile)
+    Core.FileSystem.PruneJobs(profile)
     S.lastSyncChanges = {}
     -- (RoboTools' groups these settings hold no job for get theirs back, so they never read as missing)
-    if Core.DNSGroup.TakeBack() > 0 then Core.FileSystem.Refresh() end
+    if Core.DNSGroup.TakeBack() > 0 or switched then Core.FileSystem.Refresh() end
     Core.Sync.FooterChanged()
     return
   end
@@ -159,9 +165,10 @@ function S.CheckSync(reason)
   end
   local taken = Core.DNSGroup.TakeBack() -- (after the renames are carried: a renamed group keeps its own job)
   TSM.PruneKept(profile)
+  Core.FileSystem.PruneJobs(profile)
   Core.Sync.Save(profile)
   S.lastSyncChanges = changes
-  if #changes > 0 or taken > 0 then Core.FileSystem.Refresh() end
+  if #changes > 0 or taken > 0 or switched then Core.FileSystem.Refresh() end
   Core.Sync.FooterChanged()
 end
 
@@ -194,7 +201,9 @@ watcher:SetScript("OnUpdate", Core.Guard(S, "watching TSM for changes while a Ro
       watch.last = nil
       return
     end
-    local now = Core.Sync.Fingerprint()
+    -- (the profile's name too: two profiles with the same groups and items read alike, but their jobs differ)
+    local print = Core.Sync.Fingerprint()
+    local now = print and (TSM.ProfileName() .. "|" .. print)
     if watch.last and now and now ~= watch.last then Core.Sync.Check("tsm") end
     watch.last = now
   end))
