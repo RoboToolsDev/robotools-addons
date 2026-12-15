@@ -22,8 +22,8 @@ Formulas.SOURCES = {
     .. "ifgte(saleratepct,rtvarsaleratemin,ifgte(dbregionsoldperday,rtvardailysoldmin,ahprofit)),1c)",
   -- Demand and cost
   saleratepct = "first(dbregionsalerate,0)*100",
-  depositloss = "max(vendornet*0.025*rtvarposthours*min(12*(100/max(saleratepct,5)-1)/rtvarposthours,"
-    .. "rtvarmaxexpires),1c)",
+  depositloss = "max(vendornet*0.025*rtvarposthours*min(rtvarreposthours*(100/max(saleratepct,rtvardepositsalerate)-1)"
+    .. "/rtvarposthours,rtvarmaxexpires),1c)",
   -- Trend
   rising = "ifgt(dbrecent,(100+rtvarmovepct)/100*dbmarket,1)",
   hardrising = "ifgt(dbrecent,(100+rtvarhardmovepct)/100*dbmarket,1)",

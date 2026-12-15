@@ -66,6 +66,10 @@ Levers.LIST = {
     line = "How long an auction runs, in hours, for the deposit it may lose." },
   { name = "maxexpires", default = 20, min = 1, max = 1000, kind = "number", old = "uvarmaxexpires",
     line = "The most times an auction is counted as expiring before it sells." },
+  { name = "reposthours", default = 12, min = 1, max = 168, kind = "number",
+    line = "How many hours of reposting each missed sale is counted as, for the deposit it may lose." },
+  { name = "depositsalerate", default = 5, min = 1, max = 100, kind = "percent",
+    line = "The lowest sale rate the deposit it may lose is worked out from, so an item that never sells has an end." },
 }
 
 local byName = {}
