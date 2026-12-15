@@ -260,12 +260,22 @@ end
 -- Shows the groups again after a change, keeping the ones the player opened or shut as they were (a renamed or
 -- moved group's under its new path), with `focus`'s branch open
 local function ReopenTree(focus, from, to)
-  local shut = {}
-  for path, isShut in pairs(panel.tree.collapsed) do
-    shut[(from and to) and M.MovedGroupPath(path, from, to) or path] = isShut
+  local function Moved(path) return (from and to) and M.MovedGroupPath(path, from, to) or path end
+  local shut, opened = {}, {}
+  for path, isShut in pairs(panel.tree.collapsed) do shut[Moved(path)] = isShut end
+  -- (the groups the player has open stay open too: a group that lists items would start shut again)
+  local function Walk(nodes)
+    for _, node in ipairs(nodes) do
+      if not node.isFile then
+        if not panel.tree.collapsed[node.path] then opened[Moved(node.path)] = true end
+        Walk(node.children)
+      end
+    end
   end
+  Walk(panel.tree.nodes)
   panel.tree:Open(focus)
   for path, isShut in pairs(shut) do panel.tree.collapsed[path] = isShut end
+  for path in pairs(opened) do panel.tree.collapsed[path] = nil end
   if focus then
     for _, parent in ipairs(M.GroupsAbove(focus)) do panel.tree.collapsed[parent] = nil end
   end
@@ -371,7 +381,7 @@ local function CreateTree(body)
     columns = true, fill = true, tsmEntry = false,
     viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order)
     rowFields = M.GroupDevFields,
-    nodes = function() return M.FileTree(panel and panel.itemString) end, -- (the picked item stays in its group)
+    nodes = M.FileTree,
     rowMenu = FolderMenu,
     fileMenu = FileMenu,
     emptyMenu = function()

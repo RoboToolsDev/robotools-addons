@@ -40,6 +40,9 @@
 - Drag a line by its row to reorder it. No more grip.
 
 **RT Group Picker**
+- Every item you have now shows under its group, not only the ones waiting on Sync, so you can right-click or drag any of them. A group with items starts folded, and big profiles stay quick.
+- Drag an item's row into the empty room under the groups to take it out of its group.
+- New groups go at the bottom, in the order you made them, and stay that way in TSM after Sync.
 - Do Not Sell now comes straight from TSM: any group with no operations in TSM is a Do Not Sell group, whatever it's called. Setting it from a group's right-click menu still waits for Sync, and Cancel leaves nothing behind.
 - Remove Do Not Sell is grayed out when no group above has a TSM operation to give back. Hover it to see why.
 - Hover a group name that's cut off with "..." and the full name shows right over it, where the dots are.

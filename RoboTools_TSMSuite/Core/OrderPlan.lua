@@ -90,8 +90,9 @@ end
 -- numbered groups keep their places, by number, so a drag in RoboTools or a
 -- renumber in /tsm is never undone. Only a group with no number yet is placed by its job: right after the last group
 -- whose job comes before or with its own (Equipment, Quest, the player's own, Keys), so a fresh profile still gets
--- the default order and a new group of the player's lands after their others.
----@param entries table[] { path, level, rank, skipped }
+-- the default order and a new group of the player's lands after their others. Several groups just made in a
+-- RoboTools window go in the order they were made (`place`), the way the tree shows them.
+---@param entries table[] { path, level, rank, skipped, place }
 ---@return table[]
 local function OrderLevel(entries)
   local numbered, loose = {}, {}
@@ -103,6 +104,7 @@ local function OrderLevel(entries)
   table.sort(numbered, function(a, b) return Order.Compare(a.level, b.level) end)
   table.sort(loose, function(a, b)
     if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.place and b.place and a.place ~= b.place then return a.place < b.place end
     return Order.Compare(a.level, b.level)
   end)
   local result = numbered
@@ -147,6 +149,7 @@ function Order.Plan(opts)
       -- ours never take it)
       local left = opts.skipOwn and parent == "" and rank == OWN_RANK
       entries[#entries + 1] = { path = path, level = level, rank = rank, made = rank == MADE_RANK,
+        place = rank == MADE_RANK and TSM.WaitingGroupPlace(path) or nil,
         skipped = left and Order.NumberOf(level) == nil, fixed = left or nil }
     end
     local planned = OrderLevel(entries)

@@ -72,6 +72,7 @@ local TREE_SCROLLBAR_ROOM = 10 -- room on the tree's right for the thin scrollba
 local TREE_MIN_ROWS = 3 -- however small a drag makes it, the list shows this many rows
 local TREE_TOP_LEVEL_ROW = { path = "", name = "Top level", children = {}, isTopLevel = true } -- (GroupTreeDrag)
 local HEADER_ROOM = 16
+local TREE_ROWS_BEYOND = 2 -- rows painted past the last one in view, so a scroll never shows a gap
 
 -- The views a module offers (opts.viewRows): the tree's own, else the one offered through the core
 local function ViewOffer(tree)
@@ -112,20 +113,11 @@ function TreeMethods:Refresh()
   if self.showTopLevelRow then
     table.insert(rows, 1, { node = TREE_TOP_LEVEL_ROW, depth = 0, label = TREE_TOP_LEVEL_ROW.name })
   end
-  self.rows = rows
+  self.rows, self.searching = rows, searching
   if self.header then
     self.header.name:ClearAllPoints()
     self.header.name:SetPoint("LEFT", self.header, "LEFT", self.NameLeft(), 0)
   end
-  for index, shown in ipairs(rows) do -- shown = { node, depth, label }
-    local row = self.RowButton(index)
-    row.node = shown.node
-    self.PaintRow(row, shown, searching)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
-    row:Show()
-  end
-  for index = #rows + 1, #self.rowPool do self.rowPool[index]:Hide() end
   local emptyText = ""
   if #rows == 0 then
     emptyText = #self.nodes == 0 and "No TSM groups yet." or "No groups match."
@@ -133,11 +125,52 @@ function TreeMethods:Refresh()
   self.empty:SetText(emptyText)
   local listHeight = opts.fill and self.maxListHeight
     or math.min(math.max(#rows, 1) * ROW_HEIGHT, self.maxListHeight)
+  self.listHeight = listHeight
   self.scroll:SetHeight(listHeight)
   UI.SetListHeight(self.scroll, self.child, #rows * ROW_HEIGHT)
+  self.firstShown = nil -- (paint them all again)
+  self:PaintShown()
   local height = self.roomAboveList + listHeight
   self:SetHeight(height)
   if opts.onLayout then opts.onLayout(height) end
+end
+
+-- The rows in view get a button from the pool, at their own place on the list; the rest have none, so a list of
+-- thousands of items costs a screen of buttons. A tree as tall as its rows (opts.fitRows) shows them all.
+-- tree.firstShown = the place in tree.rows of the row on tree.rowPool[1]; tree.ShownRow(index) = the button that
+-- shows tree.rows[index], or nil when it's out of view. Runs again as the list scrolls.
+function TreeMethods:PaintShown()
+  local rows = self.rows
+  local first, count = 1, #rows
+  local offset = self.scroll.GetVerticalScroll and self.scroll:GetVerticalScroll()
+  if not self.opts.fitRows and type(offset) == "number" then
+    first = math.max(1, math.floor(offset / ROW_HEIGHT) + 1)
+    count = math.min(#rows - first + 1, math.ceil(self.listHeight / ROW_HEIGHT) + TREE_ROWS_BEYOND)
+  end
+  if first == self.firstShown and count == self.countShown then return end
+  self.firstShown, self.countShown = first, count
+  for slot = 1, math.max(count, 0) do
+    local index = first + slot - 1
+    local shown = rows[index] -- { node, depth, label }
+    local row = self.RowButton(slot)
+    row.node, row.rowIndex = shown.node, index
+    self.PaintRow(row, shown, self.searching)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", self.child, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+    row:Show()
+  end
+  for slot = math.max(count, 0) + 1, #self.rowPool do
+    self.rowPool[slot].node = nil
+    self.rowPool[slot]:Hide()
+  end
+end
+
+---@param index integer a place in tree.rows
+---@return Button|nil row
+function TreeMethods:ShownRow(index)
+  local first = self.firstShown or 1
+  if index < first or index >= first + (self.countShown or 0) then return nil end
+  return self.rowPool[index - first + 1]
 end
 
 -- Reads the groups again and shows them with `current`'s branch open, the search emptied
@@ -294,6 +327,10 @@ function UI.GroupTree(parent, opts)
   tree.scroll:SetWidth(tree.listWidth)
   -- (a list as tall as its rows never scrolls: the wheel scrolls what it sits in, like a settings page)
   if opts.fitRows then tree.scroll:EnableMouseWheel(false) end
+  -- (only the rows in view have buttons: a scroll paints the ones coming into view)
+  tree.scroll:HookScript("OnVerticalScroll", Core.Guard(module, "scrolling a group list", function()
+    if tree.listHeight then tree:PaintShown() end
+  end))
   -- (a right-click on the list where there's no row: the list's own menu, opts.emptyMenu. Not while a spell waits
   -- for its target: that right-click is meant for the spell. Out of combat it goes through to the world and never
   -- lands here; in combat it can't, and the menu would open with Disenchant still on the cursor)

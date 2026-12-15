@@ -65,11 +65,25 @@ local function RowAtCursor(tree)
   return index, rowsDown - (index - 1)
 end
 
+-- Whether the cursor is in the tree's empty room, under its last row
+local function OverEmptyRoom(tree)
+  local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
+  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return false end
+  local _, cursorY = GetCursorPosition()
+  if type(cursorY) ~= "number" or not tree.scroll:IsMouseOver() then return false end
+  return (top - cursorY / scale) / ROW_HEIGHT >= #tree.rows
+end
+
 -- The place under the cursor a row can be dropped: a group's path over its row (and which row, and how far down it
--- the cursor is, 0 to 1), "" over the "Top level" row, nil anywhere else (a file's or a view's row included)
+-- the cursor is, 0 to 1), "" over the "Top level" row, nil anywhere else (a file's or a view's row included). A
+-- dragged file over the empty room under the rows counts as the "Top level" row (out of every group), and
+-- that row is the one lit.
 local function DropTargetAtCursor(tree)
   local index, along = RowAtCursor(tree)
   local shown = index and tree.rows[index]
+  if not shown and tree.dragged and tree.dragged.isFile and tree.showTopLevelRow and OverEmptyRoom(tree) then
+    return "", 1, 0.5
+  end
   if not shown or shown.node.isFile or shown.node.isView then return nil end
   return shown.node.path, index, along
 end
@@ -131,7 +145,7 @@ end
 -- A dragged view: only a line, above or below the top-level row under the cursor
 local function MarkViewPlace(tree)
   local beside, below, index = ViewPlaceAt(tree, tree.dragged)
-  local row = beside and tree.rowPool[index]
+  local row = beside and tree:ShownRow(index)
   tree.dropHighlight:Hide()
   tree.placeLine:SetShown(row and true or false)
   if row then PlaceLineOn(tree, row, below) end
@@ -143,14 +157,14 @@ local function MarkDropTarget(tree)
   local highlight, placeLine = tree.dropHighlight, tree.placeLine
   local target, index, along = DropTargetAtCursor(tree)
   local beside, below = PlaceAt(tree, tree.dragged, target, index, along)
-  if beside and tree.rowPool[index] then
-    PlaceLineOn(tree, tree.rowPool[index], below)
+  if beside and tree:ShownRow(index) then
+    PlaceLineOn(tree, tree:ShownRow(index), below)
     placeLine:Show()
     highlight:Hide()
-  elseif beside == nil and target and index and CanDrop(tree, tree.dragged, target) and tree.rowPool[index] then
+  elseif beside == nil and target and index and CanDrop(tree, tree.dragged, target) and tree:ShownRow(index) then
     placeLine:Hide()
     highlight:ClearAllPoints()
-    highlight:SetAllPoints(tree.rowPool[index])
+    highlight:SetAllPoints(tree:ShownRow(index))
     highlight:Show()
   else
     highlight:Hide()
@@ -254,8 +268,9 @@ end
 -- (an item in a group) when opts.onMoveFile(node, toPath) is. A ghost with the name follows the cursor, the group it
 -- would land in is lit, and a "Top level" row tops the list for as long as the drag lasts (not for a group that's
 -- top level already): a group dropped there goes to the top level, a file out of every group (toParent / toPath
--- = ""). opts.canMoveGroup(from, toParent) says whether a place will do; a group never goes inside itself or where it
--- already is, a file never where it already is. Gives the tree StartRowDrag(row), FinishRowDrag(), ghost,
+-- = ""); a file dropped in the empty room under the rows goes out of every group too. opts.canMoveGroup(from,
+-- toParent) says whether a place will do; a group never goes inside itself or where it already is, a file never
+-- where it already is. Gives the tree StartRowDrag(row), FinishRowDrag(), ghost,
 -- dropHighlight, dropHighlightFrame, placeLine and dragUpdater; tree.dragged is the node being dragged (nil when none
 -- is), and tree.showTopLevelRow is set while the "Top level" row is wanted.
 -- With opts.onPlaceGroup(from, beside, below), a group dropped on the top or bottom edge of a row beside it (same

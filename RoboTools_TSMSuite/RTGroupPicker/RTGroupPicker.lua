@@ -273,24 +273,13 @@ end
 -- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The tree the sidebar shows: your groups with their columns, and in each only the items whose move waits for
--- Sync (the rows are there to confirm moves before the sync; once TSM has them they go, and the Items column
--- still counts what a group holds). Core.FileSystem.Tree's shape. keepItem: the item the sidebar is working on
--- shows in its group even once TSM has it, so its right-click menu (Take out of group, Equipment, Properties) is
--- always one click away.
----@param keepItem string|nil an item string
-function M.FileTree(keepItem)
-  local function Waiting(nodes)
-    local kept = {}
-    for _, node in ipairs(nodes) do
-      if not node.isFile or node.synced == false or (keepItem and node.itemString == keepItem) then
-        if not node.isFile then node.children = Waiting(node.children or {}) end
-        kept[#kept + 1] = node
-      end
-    end
-    return kept
-  end
-  return Waiting(Core.FileSystem.Tree(true))
+-- The tree the sidebar shows: your groups with their columns, and in each the items it holds, synced or waiting
+-- for Sync (a waiting one carries the gray sync mark), so every item's right-click menu (Take out of group,
+-- Equipment, Properties) is there and its line can be dragged. Core.FileSystem.Tree's shape. A group that lists
+-- items starts shut (TSM.CollapsedGroups); the tree draws only the rows in view, so a big profile stays cheap.
+---@return table[] nodes
+function M.FileTree()
+  return Core.FileSystem.Tree(true)
 end
 
 -- Do Not Sell in words, for Properties: where the answer comes from (Blizzard's default, the group itself, or a

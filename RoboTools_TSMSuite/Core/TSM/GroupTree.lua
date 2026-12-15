@@ -41,8 +41,19 @@ function TSM.GroupTree(paths)
     return node
   end
   for _, path in ipairs(paths) do Node(path) end
+  -- (a new group with no number, waiting to be made, goes after the rest of its level, in the order they were made:
+  -- the place the Sync reload numbers it at, Order.Plan)
   local function Sort(node)
-    table.sort(node.children, function(a, b) return Core.Order.Compare(a.level, b.level) end)
+    local made = {}
+    for _, child in ipairs(node.children) do
+      made[child] = not Core.Order.NumberOf(child.level) and TSM.WaitingGroupPlace(child.path) or nil
+    end
+    table.sort(node.children, function(a, b)
+      local madeA, madeB = made[a], made[b]
+      if (madeA ~= nil) ~= (madeB ~= nil) then return madeB ~= nil end
+      if madeA and madeA ~= madeB then return madeA < madeB end
+      return Core.Order.Compare(a.level, b.level)
+    end)
     for _, child in ipairs(node.children) do Sort(child) end
   end
   Sort(root)
@@ -77,7 +88,8 @@ function TSM.GroupRows(tree, collapsed, filter)
 end
 
 -- Groups that start collapsed: every one with subgroups, except the branch holding `current` and the top
--- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0)
+-- `openLevels` levels (2 = the top-level groups and their subgroups start open; default 0). A group that lists items
+-- (file nodes, the Group Picker's sidebar) starts shut at any level, unless it holds `current`.
 ---@param tree table[] from TSM.GroupTree
 ---@param current string|nil a group path
 ---@param openLevels number|nil
@@ -87,7 +99,13 @@ function TSM.CollapsedGroups(tree, current, openLevels)
   local function Walk(nodes, depth)
     for _, node in ipairs(nodes) do
       if #node.children > 0 then
-        local startsOpen = depth < (openLevels or 0) or TSM.IsUnder(current, node.path)
+        -- (a group that lists items starts shut: on a big profile they'd bury the groups. One with an item whose
+        -- move waits for Sync starts open, so the move shows where it went)
+        local holdsItems = node.children[1].isFile
+        for _, child in ipairs(node.children) do
+          if child.isFile and child.synced == false then holdsItems = false break end
+        end
+        local startsOpen = (depth < (openLevels or 0) and not holdsItems) or TSM.IsUnder(current, node.path)
         if not startsOpen then collapsed[node.path] = true end
         Walk(node.children, depth + 1)
       end
