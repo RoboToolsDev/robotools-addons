@@ -227,13 +227,14 @@ end
 
 ---Reads sources the way TSM does for one item: a name in `sources` is a custom source (worked out, rounded, 0 =
 ---nothing), any other name is asked of `builtIn` (a TSM price source: as it comes, below 0 = nothing). Levers are
----typed in from `levers` (defaults when left out). Each name is worked out once per reader.
+---typed in from `levers`, always handed over (the values TSM's strings were written with, so the Suite and TSM
+---agree). Each name is worked out once per reader.
 ---@param sources table<string, string> custom source name -> TSM string
 ---@param builtIn fun(name: string): number|nil
----@param levers table<string, number>|nil
+---@param levers table<string, number> lever name -> value
 ---@return fun(name: string): number|nil read
 function Eval.Reader(sources, builtIn, levers)
-  levers = levers or Levers.Values(true)
+  assert(type(levers) == "table", "Eval.Reader needs the levers")
   local values, trees, depth = {}, {}, 0
   local read
   read = function(name)
