@@ -1,0 +1,128 @@
+-- RT Setup: the setup panel's row (/rts setup, the welcome page), after the modules, split off Options.lua by job:
+-- "Use RoboTools' TSM settings", the Suite page's Apply in the setup's one click, with the two choices under the box
+-- (Add to my profile, first and picked unless Start fresh was the one last applied; Start fresh). Ticked, Set up backs
+-- up, applies by the choice and reloads with the rest; unticked, nothing is written to TSM. What the choice changes
+-- is on the panel's face, under it (the player agrees first): the counts when the player's TSM isn't brand new, each
+-- naming what it changes and the shared ones saying every profile has them, Start fresh's move of every character to
+-- its profile, Add's "nothing of yours goes or moves", and where to restore the backup. Folded away when TSM isn't
+-- there or already holds them. Its value is the choice (M.MODE_ADD / M.MODE_FRESH) while ticked, false unticked;
+-- nothing is saved for it (TSMPickAtStart). Keep the player-facing text short.
+
+local _, ns = ...
+local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
+local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
+
+local DIM = Options.Code("dim")
+local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
+local CHOICE_ROW = 26 -- the dropdown's line under the box
+local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section)
+local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
+local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
+  "add your own."
+local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Suggestion until you add your own " ..
+  "settings (/rts setup to use RoboTools')."
+
+-- What the choice does, as the welcome page shows it under the box: short on a brand-new TSM (the long one read as
+-- too much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
+local function SetupChangeText(mode)
+  local newer = M.NewerNote() -- (why the box is ticked on a rerun)
+  if newer ~= "" then newer = newer .. "\n" end
+  if M.IsCleanTSM() then
+    if mode == M.MODE_ADD then
+      return newer .. ("Adds our price sources, groups and operations to the TSM profile you're on, \"%s\". No " ..
+        "character changes profile."):format(tostring(M.Profile())) .. M.WaitingNote()
+    end
+    return newer .. ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
+      "and settings."):format(M.PREFERRED_PROFILE) .. M.WaitingNote()
+  end
+  return newer .. M.PreviewText(nil, true, mode) .. M.WaitingNote()
+end
+local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operations and settings. Add to my profile " ..
+  "puts them in the TSM profile you're on, beside your own. Start fresh makes a TSM profile, \"%s\", and moves " ..
+  "every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)
+
+-- Whether the box starts ticked: for a new player's setup; on a rerun only when a newer version of the Preferred
+-- settings is out than the one applied, so a rerun never re-applies them over the player's own TSM changes unless
+-- they tick it (never applied, Not now included: unticked)
+local function TSMPickAtStart()
+  return S.SetupPending() or M.NewerThanApplied()
+end
+
+-- The choice a row value means: M.MODE_ADD or M.MODE_FRESH, the one the box starts on for any other "ticked"
+-- value, nil unticked
+local function ModeOf(value)
+  if value == M.MODE_ADD or value == M.MODE_FRESH then return value end
+  if value then return M.Choice() end
+end
+
+-- Whether the box is offered: TSM is there and the choice it starts on would change something; before anything
+-- was ever applied, either choice will do (a Start fresh always has its own profile to fill)
+local function Offered()
+  if M.CanApplyPreferred(M.Choice()) then return true end
+  return M.db.global.applied == nil and M.CanApplyPreferred(M.MODE_FRESH)
+end
+
+S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
+  -- (ticked: the choice it starts on, the one last applied, else Add)
+  fill = function() return TSMPickAtStart() and M.Choice() or false end,
+  plan = function(value)
+    local mode = ModeOf(value)
+    if mode and M.CanApplyPreferred(mode) then return { reload = true } end
+    if (mode ~= nil) ~= (TSMPickAtStart() and true or false) then return {} end -- (only the line after the reload)
+  end,
+  -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
+  -- isn't said again as a login line), why it couldn't, or that TSM was left as it is (only for someone who never
+  -- applied them: one who did still has a Suggest to go on)
+  apply = function(value)
+    local mode = ModeOf(value)
+    if not mode then return M.db.global.applied == nil and UNTICKED_AFTER_LINE or nil end
+    if not M.CanApplyPreferred(mode) then return end
+    local ok, why = M.Apply(nil, mode)
+    if not ok then return why end
+    Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
+    return M.TakeReportLine()
+  end,
+  shown = Offered,
+  build = function(parent, get, set)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
+    local checkbox = UI.Checkbox(frame, nil, M)
+    UI.SetDevName(checkbox, "Set up " .. SETUP_BOX_LABEL)
+    checkbox:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    local label = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+    label:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
+    label:SetText(SETUP_BOX_LABEL)
+    Options.AddTip(checkbox, nil, SETUP_BOX_TIP, M, label)
+    local textLeft = Options.CHECKBOX_ROW + 6
+    -- The two choices, shown while the box is ticked (picking one keeps it ticked)
+    local choice, refreshChoice = Options.Dropdown(frame, M.CHOICE_LIST_WIDTH, "", M.ChoiceEntries,
+      function(mode) return mode == ModeOf(get()) end,
+      Core.Guard(M, "picking how to use the TSM settings in the setup", function(mode) set(mode) end))
+    choice:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
+    local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+    changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
+    changes:SetJustifyH("LEFT")
+    -- (ticking starts on the choice the box would have started on: the one last applied, else Add)
+    checkbox:SetScript("OnClick", Core.Guard(M, "picking the TSM settings in the setup", function(self)
+      set(self:GetChecked() and M.Choice() or false)
+    end))
+    function frame.Refresh()
+      local mode = ModeOf(get())
+      checkbox:SetChecked(mode ~= nil)
+      choice:SetShown(mode ~= nil)
+      refreshChoice()
+      changes:ClearAllPoints()
+      if mode then
+        changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, -6)
+        changes:SetText(SetupChangeText(mode))
+      else
+        changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
+        changes:SetText(DIM .. UNTICKED_LINE .. "|r")
+      end
+      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW + 6 or 0)
+        + (tonumber(changes:GetStringHeight()) or 0))
+    end
+    frame.box, frame.changes, frame.choice = checkbox, changes, choice
+    return frame
+  end,
+})
