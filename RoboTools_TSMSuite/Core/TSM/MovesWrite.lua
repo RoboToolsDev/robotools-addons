@@ -14,9 +14,10 @@ local toVerify -- { moves = { [key] = move }, profile } from the last session, u
 local started = false -- StartMoves ran this session
 local cancelledLast = 0 -- from the last session: how many waiting changes its reload or logout cancelled
 
--- fn(unmove) runs when waiting group moves are cancelled: unmove(path) gives the path a group shown now had before
--- them (the core's file system takes its group attributes back with it)
----@param fn fun(unmove: fun(path: string): string)
+-- fn(unmove, profile) runs when waiting group moves are cancelled: unmove(path) gives the path a group shown now had
+-- before them, profile = the TSM profile the batch was made in (the core's file system takes its group attributes
+-- back with it, in that profile)
+---@param fn fun(unmove: fun(path: string): string, profile: string|nil)
 function TSM.OnWaitingCancelled(fn)
   cancelListeners[#cancelListeners + 1] = fn
 end
@@ -125,6 +126,7 @@ end
 function TSM.CancelWaiting(keep)
   local store = Store()
   if not store then return 0 end
+  local profile = store.profile or TSM.Profile() -- (taken now: an emptied batch forgets its profile, Changed below)
   local items = TSM.ProfileTable("groupItems", store.profile)
   local undone, kept, keptGroups = 0, {}, {}
   for key, move in pairs(items and store.pending or {}) do
@@ -166,7 +168,7 @@ function TSM.CancelWaiting(keep)
   if #moves > 0 then
     local function Unmove(path) return TSM.UnmovedPath(path, moves) end
     for _, listener in ipairs(cancelListeners) do
-      Core.SafeCall("TSM groups", "taking your groups back with the cancelled moves", listener, Unmove)
+      Core.SafeCall("TSM groups", "taking your groups back with the cancelled moves", listener, Unmove, profile)
     end
   end
   return undone

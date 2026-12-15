@@ -13,10 +13,15 @@
 -- upgrade, Core/FileSystem/Upgrade.lua.
 --
 -- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
---   attrs   = { [group path] = { dnsRole = "equipment" } }  group attributes, under the path as shown (a waiting
---             rename takes them along at once; a Cancel brings them back, TSM.OnWaitingCancelled). An earlier build
---             also saved `dns` here (true = on, false = off inside a Do Not Sell group): the Suite's settings
---             upgrade moved those out, into dnsBefore
+--   groupAttrs = { [TSM profile] = { [group path] = { dnsRole = "equipment" } } }  group attributes, per TSM profile
+--             (a group in one profile never takes a job from a same-named group in another), under the path
+--             as shown (a waiting rename takes them along at once; a Cancel brings them back in the batch's profile,
+--             TSM.OnWaitingCancelled)
+--   attrs   = what an earlier build saved for the whole account, the same shape without the profile: handed out to the
+--             profiles once (Core/FileSystem/JobUpgrade.lua), then gone; until then every profile reads it, as before.
+--             An earlier build also saved `dns` here: the Suite's settings upgrade moved those out, into dnsBefore
+--   jobsHeld = { [TSM profile] = that table } a profile TSM couldn't read at the hand-out keeps its share here (and
+--             reads it) until it can
 --   dnsBefore = those saved Do Not Sell settings, held until each is compared with TSM once per TSM profile
 --             (Core/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
 --   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade
@@ -60,8 +65,42 @@ end
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then return nil end
-  if type(saved.attrs) ~= "table" then saved.attrs = {} end
   return saved
+end
+
+-- A TSM profile's group attributes, { [group path] = { dnsRole } } (profile nil = the one in use). make = made when
+-- missing, for a write. nil while the Suite's settings aren't ready, or TSM can't name the profile (nothing is ever
+-- saved under no name). Until an earlier build's account-wide table is handed out (FileSystem.UpgradeJobs, the first
+-- read once TSM lists its profiles), every profile reads that one table, as it did: a login step that reads jobs
+-- before TSM can list its profiles must not see none. A profile TSM couldn't read at the hand-out reads its held share.
+local function JobsOf(profile, make)
+  local store = Store()
+  if not store then return nil end
+  if store.attrs ~= nil and FileSystem.UpgradeJobs then FileSystem.UpgradeJobs() end
+  if type(store.attrs) == "table" then return store.attrs end
+  local name = TSM.ProfileName(profile)
+  if name == "" then return nil end
+  local held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
+  if type(held) == "table" then return held end
+  if type(store.groupAttrs) ~= "table" then
+    if not make then return nil end
+    store.groupAttrs = {}
+  end
+  local jobs = store.groupAttrs[name]
+  if type(jobs) ~= "table" then
+    if not make then return nil end
+    jobs = {}
+    store.groupAttrs[name] = jobs
+  end
+  return jobs
+end
+
+-- Every attribute in that table moves to the path where(path) gives it, in place (the table stays the one saved)
+local function Repath(jobs, where)
+  local moved = {}
+  for path, values in pairs(jobs) do moved[where(path) or path] = values end
+  for path in pairs(jobs) do jobs[path] = nil end
+  for path, values in pairs(moved) do jobs[path] = values end
 end
 FileSystem.parts = { Store = Store, Changed = Changed } -- (what Core/FileSystem/Upgrade.lua takes at its top)
 
@@ -97,20 +136,20 @@ end
 
 FileSystem.IsUnder = TSM.IsUnder -- (path, folder): whether `path` is `folder` itself or inside it
 
--- Every attribute saved under `from` (the group and the ones in it) moves to `to`'s place
-local function RepathAttrs(store, from, to)
-  local attrs = {}
-  for path, values in pairs(store.attrs) do attrs[TSM.MovePath(path, from, to) or path] = values end
-  store.attrs = attrs
+-- Every attribute saved under `from` (the group and the ones in it) moves to `to`'s place, in the profile in use
+local function RepathAttrs(from, to)
+  local jobs = JobsOf()
+  if jobs then Repath(jobs, function(path) return TSM.MovePath(path, from, to) end) end
 end
 
--- A group renamed in TSM keeps its attributes, and the groups in it theirs (Core.Sync matched the old path to the new)
+-- A group renamed in TSM keeps its attributes, and the groups in it theirs, in the profile in use (Core.Sync matched
+-- the old path to the new)
 ---@param from string
 ---@param to string
 function FileSystem.CarryAttrs(from, to)
   local store = Store()
   if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
-  RepathAttrs(store, from, to)
+  RepathAttrs(from, to)
   -- (Core/FileSystem/DNSUpgrade.lua, loaded later: a Do Not Sell setting of an earlier build it still holds follows)
   if FileSystem.CarryDNSUpgrade then FileSystem.CarryDNSUpgrade(from, to) end
 end
@@ -120,13 +159,12 @@ function FileSystem.Refresh()
   Changed()
 end
 
--- A Cancel took waiting renames and moves back: their groups' attributes go back with them
-TSM.OnWaitingCancelled(function(unmove)
-  local store = Store()
-  if not store or not next(store.attrs) then return end
-  local attrs = {}
-  for path, values in pairs(store.attrs) do attrs[unmove(path)] = values end
-  store.attrs = attrs
+-- A Cancel took waiting renames and moves back: their groups' attributes go back with them, in the profile the batch
+-- was made in (whichever profile TSM is on now)
+TSM.OnWaitingCancelled(function(unmove, profile)
+  local jobs = JobsOf(profile)
+  if not jobs or not next(jobs) then return end
+  Repath(jobs, unmove)
   Changed()
 end)
 
@@ -257,7 +295,7 @@ function FileSystem.RenameFolder(path, name, exact)
   if not store then return nil, NOT_LOADED end
   local newPath, why = TSM.RenameWaitingGroup(path, name, exact)
   if not newPath then return nil, why end
-  RepathAttrs(store, path, newPath)
+  RepathAttrs(path, newPath)
   Changed()
   return newPath
 end
@@ -272,7 +310,7 @@ function FileSystem.MoveFolder(path, toParent)
   if not store then return nil, NOT_LOADED end
   local newPath, why = TSM.MoveWaitingGroup(path, toParent)
   if not newPath then return nil, why end
-  RepathAttrs(store, path, newPath)
+  RepathAttrs(path, newPath)
   Changed()
   return newPath
 end
@@ -301,33 +339,37 @@ end
 -- Attributes
 -- ============================================================================
 
--- A group's own attribute (nil when it doesn't set it)
+-- A group's own attribute (nil when it doesn't set it), in the TSM profile in use or the one given
 ---@param path string
 ---@param name string
+---@param profile string|nil
 ---@return any
-function FileSystem.FolderAttr(path, name)
-  local store = Store()
-  local attrs = store and store.attrs[path]
-  if attrs then return attrs[name] end
+function FileSystem.FolderAttr(path, name, profile)
+  local jobs = JobsOf(profile)
+  local attrs = jobs and jobs[path]
+  if type(attrs) == "table" then return attrs[name] end
   return nil
 end
 
--- Saves one attribute of a group as it is (a group left with no attribute isn't kept in the table)
-local function SaveAttr(store, path, name, value)
-  local attrs = store.attrs[path] or {}
+-- Saves one attribute of a group as it is, in that profile (a group left with no attribute isn't kept in the table)
+local function SaveAttr(path, name, value, profile)
+  local jobs = JobsOf(profile, true)
+  if not jobs then return end
+  local attrs = type(jobs[path]) == "table" and jobs[path] or {}
   attrs[name] = value
-  store.attrs[path] = next(attrs) and attrs or nil
+  jobs[path] = next(attrs) and attrs or nil
 end
 
 -- Saves a group's attribute with no check and nothing queued, for a group TSM gets in the same write (the shape
--- written straight into a profile: the group is there after the reload). Everything else uses SetFolderAttr.
+-- written straight into a profile: the group is there after the reload; the take-back). Everything else uses
+-- SetFolderAttr. profile = the TSM profile it belongs to (nil = the one in use).
 ---@param path string
 ---@param name string
 ---@param value any
-function FileSystem.SaveFolderAttr(path, name, value)
+---@param profile string|nil
+function FileSystem.SaveFolderAttr(path, name, value, profile)
   if name == FileSystem.DNS_ATTR then return end -- (not an attribute any more: nothing saves it)
-  local store = Store()
-  if store then SaveAttr(store, path, name, value) end
+  SaveAttr(path, name, value, profile)
 end
 
 -- Sets (or clears, value nil / false) a group's attribute. Returns true, or false + why not. Do Not Sell isn't
@@ -342,23 +384,25 @@ function FileSystem.SetFolderAttr(path, name, value)
   if not store then return false, NOT_LOADED end
   if not FileSystem.Exists(path) then return false, GONE end
   if value == false then value = nil end
-  SaveAttr(store, path, name, value)
+  SaveAttr(path, name, value)
   Changed()
   return true
 end
 
 -- The attribute a group has, its own or from a group above it (the nearest one that sets it), and the group that
--- set it
+-- set it, in the TSM profile in use or the one given
 ---@param path string|nil
 ---@param name string
+---@param profile string|nil
 ---@return any value, string|nil from
-function FileSystem.InheritedAttr(path, name)
-  local store = Store()
-  if not store or type(path) ~= "string" or path == "" or not next(store.attrs) then return nil end
+function FileSystem.InheritedAttr(path, name, profile)
+  if type(path) ~= "string" or path == "" then return nil end
+  local jobs = JobsOf(profile)
+  if not jobs or not next(jobs) then return nil end
   local walk = path
   while walk ~= "" do
-    local attrs = store.attrs[walk]
-    if attrs and attrs[name] ~= nil then return attrs[name], walk end
+    local attrs = jobs[walk]
+    if type(attrs) == "table" and attrs[name] ~= nil then return attrs[name], walk end
     walk = FileSystem.Parent(walk)
   end
   return nil

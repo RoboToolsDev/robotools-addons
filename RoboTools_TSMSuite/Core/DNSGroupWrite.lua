@@ -39,13 +39,13 @@ function DNSGroup.PlanInto(profile)
   table.sort(paths)
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- (a group there that already holds a job of the shape keeps it, wherever the player put it: a rerun. Jobs are saved
-  -- by path for the whole account, so in a profile the shape was never built in, a job saved under a path can be
-  -- another profile's group of that path: there the group must also fit the job, or it is the player's)
+  -- (a group there that already holds a job of the shape in that profile keeps it, wherever the player put it: a
+  -- rerun. In a profile the shape was never built in, a job there came from the take-back or the hand-out of an
+  -- earlier build's jobs: the group must still fit the job, or it is the player's)
   local section = parts.Section()
   local built = section ~= nil and section.profiles[profile] ~= nil
   for _, path in ipairs(paths) do
-    local role = FileSystem.FolderAttr(path, ROLE)
+    local role = FileSystem.FolderAttr(path, ROLE, profile)
     if type(role) == "string" and DNSGroup.DefaultName(role) and not pathOf[role]
       and (built or DNSGroup.CanTakeJob(path, role, nil, profile, true)) then
       pathOf[role] = path
@@ -56,7 +56,8 @@ function DNSGroup.PlanInto(profile)
     for _, path in ipairs(paths) do
       if TSM.ParentGroup(path) == parent then
         siblings[#siblings + 1] = path
-        existing[#existing + 1] = { path = path, level = parts.LevelOf(path), role = FileSystem.FolderAttr(path, ROLE) }
+        existing[#existing + 1] = { path = path, level = parts.LevelOf(path),
+          role = FileSystem.FolderAttr(path, ROLE, profile) }
       end
     end
     local added = {}
@@ -143,7 +144,7 @@ function DNSGroup.BuildInto(profile)
   end
   -- (saved as it is: the group is in TSM after the reload, so there is nothing to check or queue. A kept one is Do
   -- Not Sell by what was just written: it lists no operation)
-  for role, path in pairs(plan.pathOf) do FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role) end
+  for role, path in pairs(plan.pathOf) do FileSystem.SaveFolderAttr(path, FileSystem.ROLE_ATTR, role, profile) end
   local written, whyNot = TSM.WriteGroupData(profile, "groupItems", plan.items, true)
   if not written then return nil, whyNot end
   section.profiles[profile] = "built"
