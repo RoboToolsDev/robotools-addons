@@ -202,8 +202,8 @@ watcher:SetScript("OnUpdate", Core.Guard(S, "watching TSM for changes while a Ro
       return
     end
     -- (the profile's name too: two profiles with the same groups and items read alike, but their jobs differ)
-    local print = Core.Sync.Fingerprint()
-    local now = print and (TSM.ProfileName() .. "|" .. print)
+    local fingerprint = Core.Sync.Fingerprint()
+    local now = fingerprint and (TSM.ProfileName() .. "|" .. fingerprint)
     if watch.last and now and now ~= watch.last then Core.Sync.Check("tsm") end
     watch.last = now
   end))
