@@ -79,10 +79,11 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.levers[lever name] = the value the player wants a lever of the default logic at (Core/Levers.lua; only
 --     the ones changed from the default). Account-wide, like TSM's custom sources. A new key with a default: no
 --     schema bump.
---   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from;
---     global.leverImport = the old TSM knobs read into global.levers, once (Core/Prices.lua says what both hold).
---     Kept through Reset and Restore: they say what TSM holds, not a setting. New keys with no default: no schema
---     bump.
+--   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from: kept
+--     through Reset and Restore, it says what TSM holds, not a setting (Core.Prices.Levers checks it against TSM).
+--   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset, or a backup
+--     from before it, takes both), so the knobs TSM still holds are read again. (Core/Prices.lua says what both
+--     hold.) New keys with no default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 7 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -164,9 +165,12 @@ local S = Core:NewModule("Suite", {
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
   -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
-    "devTooltip", "tsmWritten", "leverImport" },
+    "devTooltip", "tsmWritten" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "windowSizes" },
+  -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned
+  -- knobs again, but writing it at login isn't a change of settings)
+  loginRecords = { "leverImport" },
 })
 ns.Suite = S
 Core.SetProfileOwner(S)

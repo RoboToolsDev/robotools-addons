@@ -10,6 +10,9 @@
 -- reloads after, so every module starts again on what it now has. A later Backups service reuses these.
 --
 -- spec.keepGlobal = { "key", ... } on a module (Core:NewModule): the global keys these leave as they are.
+-- spec.loginRecords = { "key", ... }: global keys a login writes as a record of what it did (not a setting): Reset
+-- clears them and a backup holds them like any setting, but no compare counts them (Core.SettingsAtDefaults,
+-- Core.SettingsMatch), so a relog that writes one isn't a change.
 
 local _, ns = ...
 local Core = ns.Core
@@ -41,6 +44,13 @@ local function KeptKeys(M)
   local kept = {}
   for _, key in ipairs(M.spec.keepGlobal or {}) do kept[key] = true end
   return kept
+end
+
+-- The kept keys plus the module's login records (spec.loginRecords): what a compare of settings leaves out
+local function NotCompared(M)
+  local skip = KeptKeys(M)
+  for _, key in ipairs(M.spec.loginRecords or {}) do skip[key] = true end
+  return skip
 end
 
 -- Empties a table in place, but for the keys in keep
@@ -92,7 +102,7 @@ end
 ---@return boolean
 function Core.SettingsAtDefaults()
   for _, M in ipairs(ResettableModules()) do
-    local saved, kept = M.db.saved, KeptKeys(M)
+    local saved, kept = M.db.saved, NotCompared(M)
     local now, fresh = {}, {}
     PutIn(now, saved.global, kept)
     PutIn(fresh, NewInstallGlobal(M), kept)
@@ -147,9 +157,9 @@ end
 -- profile made since and a profile deleted since left out; a module running on another version's settings this
 -- session isn't compared). A part from a newer schema, or one whose upgrade fails, doesn't match: it's another
 -- version's settings. Left out too: what only remembers how a window was left (spec.windowState: its place, size,
--- folds, last tab), which the addon writes on its own. The backed-up part gets the module's defaults filled in first,
--- as a login does after a Restore (a default added since isn't a change). Empty tables don't count (Pruned). A
--- backup's "(Active)" mark asks this.
+-- folds, last tab), which the addon writes on its own, and its login records. The backed-up part gets the module's
+-- defaults filled in first, as a login does after a Restore (a default added since isn't a change). Empty tables
+-- don't count (Pruned). A backup's "(Active)" mark asks this.
 ---@param copy RoboTools.SettingsCopy|nil
 ---@return boolean
 function Core.SettingsMatch(copy)
@@ -160,7 +170,7 @@ function Core.SettingsMatch(copy)
       local part = Core.Copy(stored)
       local ok = pcall(Core.Migrate, part, M.spec.schema or 0, M.spec.migrations)
       if not (ok and (part.schema or 0) == (M.spec.schema or 0)) then return false end
-      local saved, skip = M.db.saved, KeptKeys(M)
+      local saved, skip = M.db.saved, NotCompared(M)
       for _, key in ipairs(M.spec.windowState or {}) do skip[key] = true end
       local filled = Core.Fill(type(part.global) == "table" and part.global or {},
         M.spec.defaults and M.spec.defaults.global)

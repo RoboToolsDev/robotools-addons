@@ -87,9 +87,7 @@ end
 --   * else the old sources with their `uvar` knobs (an account that never took the short list): the levers'
 --     defaults (the numbers the old strings had typed in) with each knob TSM reads as a number;
 --   * else (none of ours in TSM): the levers as the player set them.
----@return table<string, number> lever name -> value
-function Prices.Levers()
-  local texts, saved = TSMTexts(), Saved()
+local function WorkOutLevers(texts, saved)
   if not texts then return Levers.Values() end
   local written = saved and saved.tsmWritten
   if WrittenStillThere(written, texts) then
@@ -109,6 +107,25 @@ function Prices.Levers()
   return Levers.Values()
 end
 
+-- (worked out again at most once a second, or at once when TSM's sources, the wanted levers or the last write is
+-- another table, or after Prices.Clear: every price read asks)
+local LEVERS_REUSE_SECONDS = 1
+local leversMemo = { values = nil, time = 0, texts = nil, wanted = nil, written = nil }
+
+---@return table<string, number> lever name -> value (read it, don't change it)
+function Prices.Levers()
+  local texts, saved, now = TSMTexts(), Saved(), Core.Now()
+  local wanted, written = saved and saved.levers, saved and saved.tsmWritten
+  local memo = leversMemo
+  if memo.values and memo.texts == texts and memo.wanted == wanted and memo.written == written
+    and now - memo.time < LEVERS_REUSE_SECONDS then
+    return memo.values
+  end
+  memo.values, memo.time, memo.texts, memo.wanted, memo.written = WorkOutLevers(texts, saved), now, texts, wanted,
+    written
+  return memo.values
+end
+
 -- Notes what RoboTools just wrote into TSM: the short-list names TSM now holds as `sources` gives them, and every
 -- lever they were made from. Who asks: RT Setup's write, after it wrote and before its reload.
 ---@param sources table<string, string> name -> the text written
@@ -121,6 +138,7 @@ function Prices.NoteWritten(sources, levers)
     if texts[name] == text then written[name] = text end
   end
   saved.tsmWritten = { at = time and time() or 0, levers = Core.Copy(levers), sources = written }
+  Prices.Clear()
 end
 
 -- Whether a text is one RoboTools last wrote into TSM under that name (RT Setup's rule of what is ours)
@@ -151,6 +169,7 @@ function Prices.ImportOldLevers()
   end
   record.notRead = old.notRead
   saved.leverImport = record
+  Prices.Clear()
   return record
 end
 
@@ -218,6 +237,7 @@ end
 -- Forgets the moment-old read, so the next one asks TSM again (Core.Suggest.Clear: prices or settings changed)
 function Prices.Clear()
   last.itemString, last.read = nil, nil
+  leversMemo.values = nil
 end
 
 -- A source name as TSM matches it: trimmed, lowercase

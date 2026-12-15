@@ -310,14 +310,22 @@ end
 
 local PRICE_STRING_DEPTH = 6 -- how deep a saved table is looked into (an operation is two levels under its key)
 
+-- What a part of TSM's saved data holds that can't name a price source: groups (operation names) and items (group
+-- paths), so a group named like a source doesn't count as reading it
+local NO_PRICE_STRINGS = { "@" .. TSM.KEYS.groups, "@" .. TSM.KEYS.groupItems }
+
 -- Every text in TSM's saved data that can name a price source, but the custom sources themselves: each string in
--- the operations (every profile's and the shared ones), the groups and the rest of TSM's user data, and every TSM
--- setting, plus the name of each custom source TSM's own tooltip shows. What RT Setup reads before it takes a
--- source of its own out, so nothing that still names one loses it. {} when TSM isn't loaded.
+-- the operations (every profile's and the shared ones), the rest of TSM's user data and every TSM setting, plus the
+-- name of each custom source TSM's own tooltip shows. `instead` = { [full key] = value } read in place of what TSM
+-- holds at those keys (a write about to happen: RT Setup's preview and Apply ask with what they will write). What
+-- RT Setup reads before it takes a source of its own out, so nothing that still names one loses it. {} when TSM
+-- isn't loaded.
+---@param instead table<string, any>|nil
 ---@return string[]
-function TSM.PriceStrings()
+function TSM.PriceStrings(instead)
   local db, texts = TSM.DB(), {}
   if type(db) ~= "table" then return texts end
+  instead = instead or {}
   local skip = { [TSM.GlobalKey(TSM.KEYS.customSources)] = true, [TSM.GlobalKey(TSM.KEYS.customFormats)] = true }
   local tooltipKey = TSM.GlobalKey(TSM.KEYS.customTooltips)
   local function Collect(value, depth)
@@ -327,16 +335,23 @@ function TSM.PriceStrings()
       for _, inner in pairs(value) do Collect(inner, depth + 1) end
     end
   end
-  for key, value in pairs(db) do
-    if key == tooltipKey and type(value) == "table" then
-      for name, shown in pairs(value) do
+  local function Read(key, value)
+    if type(key) ~= "string" or skip[key] then return end
+    for _, ending in ipairs(NO_PRICE_STRINGS) do
+      if key:sub(-#ending) == ending then return end
+    end
+    if key == tooltipKey then
+      for name, shown in pairs(type(value) == "table" and value or {}) do
         if type(name) == "string" and shown == true then texts[#texts + 1] = name end
       end
-    elseif type(key) == "string" and not skip[key]
-      and (key:find("@userData@", 1, true) or key:find("Options@", 1, true)) then
+    elseif key:find("@userData@", 1, true) or key:find("Options@", 1, true) then
       Collect(value, 0)
     end
   end
+  for key, value in pairs(db) do
+    if instead[key] == nil then Read(key, value) end
+  end
+  for key, value in pairs(instead) do Read(key, value) end
   return texts
 end
 
