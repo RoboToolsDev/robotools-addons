@@ -350,7 +350,7 @@ function M.WriteLevers()
   if not ok then return false, why end
   local plan = M.PlanLeverWrite()
   if not plan then return false, "The Preferred settings can't be read by this version." end
-  if #plan.waiting == 0 then return false, "TSM already uses these levers." end
+  if not plan.outOfDate then return false, "TSM already uses these levers." end
   CancelWaitingMoves()
   M.Save(false, nil, Core.Config.BEFORE_UPDATE)
   local report = { what = "updated", skipped = {} }

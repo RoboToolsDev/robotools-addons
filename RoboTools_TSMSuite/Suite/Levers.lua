@@ -41,8 +41,12 @@ local function AskText(plan)
     lines[#lines + 1] = ("%s: %s to %s"):format(lever.title, Levers.Text(waiting.name, waiting.inTSM),
       Levers.Text(waiting.name, waiting.wanted))
   end
-  local text = "Update TSM?\n\nRoboTools writes its custom sources in TSM again with your levers:\n"
-    .. table.concat(lines, "\n")
+  local text = "Update TSM?\n\nRoboTools writes its custom sources in TSM again with your levers"
+  if #lines > 0 then
+    text = text .. ":\n" .. table.concat(lines, "\n")
+  else
+    text = text .. ". The ones in TSM now aren't any RoboTools wrote (an edit in TSM or an imported setup)."
+  end
   if #plan.removed > 0 then
     text = text .. ("\n\nIt takes out %d old RoboTools custom %s nothing uses: %s."):format(#plan.removed,
       Plural(#plan.removed, "source", "sources"), table.concat(plan.removed, ", "))
@@ -74,26 +78,29 @@ local function AddUpdateSection(page, anchor)
     .. "then reloads.", S)
   button:SetScript("OnClick", Core.Guard(S, "asking before updating TSM", function()
     local plan = updater and updater.plan()
-    if not plan or #plan.waiting == 0 then return page:Reload() end
+    if not plan or not plan.outOfDate then return page:Reload() end
     UI.ShowConfirm(UPDATE_POPUP, AskText(plan))
   end))
   page.updateButton, page.updateText = button, stateText
   -- (also the page's onChange: a lever typed or reset moves the line and the button at once)
   function page.RefreshUpdate()
-    local waiting, text = Prices.Waiting(), nil
+    local waiting, from, text = Prices.Waiting(), Prices.LeversFrom(), nil
     if not updater then
       text = Options.Code("bad") .. "TSM can't be updated from here right now.|r"
     elseif #waiting > 0 then
       text = Options.Code("key") .. ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the "
         .. "old %s."):format(#waiting, Plural(#waiting, "lever", "levers"), Plural(#waiting, "waits", "wait"),
         Plural(#waiting, "value", "values")) .. "|r"
-    elseif Prices.LeversFrom() == "wanted" then
+    elseif from == "unmatched" then
+      text = Options.Code("key") .. "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or "
+        .. "an imported setup). Update TSM writes them from these levers.|r"
+    elseif from == "wanted" then
       text = "Your TSM has none of RoboTools' custom sources, so the Suggest uses these levers as you change them."
     else
       text = "TSM and the Suggest use these levers."
     end
     stateText:SetText(text)
-    local can = updater ~= nil and #waiting > 0
+    local can = updater ~= nil and (#waiting > 0 or from == "unmatched")
     button:SetEnabled(can)
     Options.Glow(button, can)
   end

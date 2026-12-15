@@ -81,6 +81,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     schema bump.
 --   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from: kept
 --     through Reset and Restore, it says what TSM holds, not a setting (Core.Prices.Levers checks it against TSM).
+--   global.tsmWrittenBefore = the writes before it, newest first (a restored backup puts one back into TSM): kept the
+--     same way. A new key with no default: no schema bump.
 --   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset, or a backup
 --     from before it, takes both), so the knobs TSM still holds are read again. (Core/Prices.lua says what both
 --     hold.) New keys with no default: no schema bump.
@@ -165,7 +167,7 @@ local S = Core:NewModule("Suite", {
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
   -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
-    "devTooltip", "tsmWritten" },
+    "devTooltip", "tsmWritten", "tsmWrittenBefore" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "windowSizes" },
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned

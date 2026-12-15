@@ -428,15 +428,16 @@ end
 -- them (M.Preferred), only its sources and their formats, by Add's rules (AddedFields: ours where TSM has none of that
 -- name or what is there is ours by its text, the flags always; a same-named one of the player's stays, `kept`), and
 -- RoboTools' old sources that nothing reads once those are written (SourcesToRemove), so the ask and the write can't
--- disagree. `waiting` = the levers TSM's strings don't have yet (Core.Prices.Waiting): nothing to do when empty.
+-- disagree. `waiting` = the levers TSM's strings don't have yet (Core.Prices.Waiting); `outOfDate` = there is
+-- something to write (a lever waits, or TSM's short-list names aren't any write of ours: Core.Prices.OutOfDate).
 -- nil when the Preferred settings can't be read.
----@return { waiting: table[], fields: table, levers: table, removed: string[], kept: string[] }|nil
+---@return { waiting: table[], outOfDate: boolean, fields: table, levers: table, removed: string[], kept: string[] }|nil
 function M.PlanLeverWrite()
   local preferred = M.Preferred()
   if type(preferred) ~= "table" or type(preferred.fields) ~= "table" then return nil end
   local fields = AddedFields({ sources = preferred.fields.sources, sourceFormats = preferred.fields.sourceFormats })
-  return { waiting = Core.Prices.Waiting(), fields = fields, levers = preferred.levers,
-    removed = SourcesToRemove(fields), kept = fields.keptSources or {} }
+  return { waiting = Core.Prices.Waiting(), outOfDate = Core.Prices.OutOfDate(), fields = fields,
+    levers = preferred.levers, removed = SourcesToRemove(fields), kept = fields.keptSources or {} }
 end
 
 -- What Saves.lua takes from this file too (it lists them at its top, under these names)
