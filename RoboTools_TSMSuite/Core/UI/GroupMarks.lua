@@ -10,6 +10,18 @@ local UI = Core.UI
 UI.RT_TAG = Core.Config.RT_TAG -- the tag on a default RT group, everywhere one shows
 UI.RT_TAG_TIP = "Default RT Item Group" -- its hover, and the name's hover on such a group
 local RT_TAG_WIDTH, RT_TAG_HEIGHT = 24, 14 -- room for "(RT)" in the small font
+local RT_TAG_END = " " .. UI.RT_TAG -- the end of a default group's name made beside a player's group ("Other (RT)")
+
+-- A default RT group's name as it shows beside its "(RT)" tag: without a trailing " (RT)" (ours made beside a group
+-- of the player's with the same name, Core.DNSGroup), so the tag never shows twice. Any other name as it is.
+---@param name string
+---@return string
+function UI.TaggedName(name)
+  if type(name) == "string" and #name > #RT_TAG_END and name:sub(-#RT_TAG_END) == RT_TAG_END then
+    return name:sub(1, -#RT_TAG_END - 1)
+  end
+  return name
+end
 
 -- A group type's icon (Config.GROUP_TYPES' key) on a texture, gray like RT Bags' marks; hidden for none. RT Bags puts
 -- it on a box's heading too.

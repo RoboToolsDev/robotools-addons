@@ -111,8 +111,10 @@ function View:Blocks(order)
   for _, unit in ipairs(M.Units()) do
     local folded = M.IsCollapsed(unit.key, self.key)
     local rtDefault = M.IsDefaultBox(unit.key)
+    -- (beside the tag, a name's trailing " (RT)" is left off: "(RT)" shows once)
+    local unitLabel = rtDefault and UI.TaggedName(unit.label) or unit.label
     if unit.all then
-      blocks[#blocks + 1] = { label = unit.label, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
+      blocks[#blocks + 1] = { label = unitLabel, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
         folded = folded, rtDefault = rtDefault }
     else
       local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)
@@ -122,7 +124,7 @@ function View:Blocks(order)
       end
       if squareCount > 0 then
         if folded then
-          blocks[#blocks + 1] = { label = ("%s (%d)"):format(unit.label, itemCount), keys = {}, unit = unit,
+          blocks[#blocks + 1] = { label = ("%s (%d)"):format(unitLabel, itemCount), keys = {}, unit = unit,
             folded = true, rtDefault = rtDefault }
         else
           -- The sections with something to show. A box showing just one, under the box's own name (a group's box
@@ -134,11 +136,13 @@ function View:Blocks(order)
           local asBox = unit.container
             and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
           if asBox then
-            blocks[#blocks + 1] = { label = unit.label, keys = {}, unit = unit, heading = true, rtDefault = rtDefault }
+            blocks[#blocks + 1] = { label = unitLabel, keys = {}, unit = unit, heading = true, rtDefault = rtDefault }
           end
           for _, section in ipairs(shownSections) do
-            blocks[#blocks + 1] = { label = section.label, keys = order[section.key], area = "top", unit = unit,
-              small = section.small, plain = asBox, rtDefault = rtDefault and not asBox }
+            local tagged = rtDefault and not asBox
+            blocks[#blocks + 1] = { label = tagged and UI.TaggedName(section.label) or section.label,
+              keys = order[section.key], area = "top", unit = unit, small = section.small, plain = asBox,
+              rtDefault = tagged }
           end
         end
       end

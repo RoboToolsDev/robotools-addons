@@ -470,7 +470,7 @@ local function PaintRow(tree, row, shown, searching)
   row.text:ClearAllPoints()
   row.text:SetPoint("LEFT", row, "LEFT", indent + TREE_EXPANDER_WIDTH + 2, 0)
   row.text:SetPoint("RIGHT", row.isRTDefault and row.rtTag or rightOf, "LEFT", -4, 0)
-  row.text:SetText(shown.label)
+  row.text:SetText(row.isRTDefault and UI.TaggedName(shown.label) or shown.label) -- (the tag says "(RT)" once)
   -- The current group and the groups above it in gold (TSM's accent), the rest in its text color; a file in
   -- gold while it's the one picked
   local role = "text"
