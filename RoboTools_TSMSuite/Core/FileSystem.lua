@@ -37,6 +37,7 @@ Core.FileSystem = FileSystem
 local NOT_LOADED, GONE = Core.Config.WHY_NOT_LOADED, Core.Config.WHY_GROUP_GONE
 local PARENT_GONE = Core.Config.WHY_PARENT_GONE
 local NOT_AN_ATTR = "Do Not Sell isn't a saved group setting." -- (SetFolderAttr's answer for the retired name)
+local NO_PROFILE = "TSM can't say which profile is in use. Nothing was changed." -- (a job is saved per TSM profile)
 FileSystem.DNS_ATTR = "dns" -- the name Do Not Sell had as a saved attribute: the two calls that save one refuse it
 FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "equipment", "quest" or "key" (DNSGroup)
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
@@ -81,6 +82,10 @@ local function JobsOf(profile, make)
   local name = TSM.ProfileName(profile)
   if name == "" then return nil end
   local held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
+  if type(held) == "table" and FileSystem.UpgradeJobs and TSM.ProfileTable("groups", name) then
+    FileSystem.UpgradeJobs() -- (TSM can read that profile now: its share is handed out before anything reads it)
+    held = type(store.jobsHeld) == "table" and store.jobsHeld[name]
+  end
   if type(held) == "table" then return held end
   if type(store.groupAttrs) ~= "table" then
     if not make then return nil end
@@ -352,12 +357,14 @@ function FileSystem.FolderAttr(path, name, profile)
 end
 
 -- Saves one attribute of a group as it is, in that profile (a group left with no attribute isn't kept in the table)
+-- (true when saved, or when there was nothing to clear; false when TSM can't name the profile it belongs to)
 local function SaveAttr(path, name, value, profile)
-  local jobs = JobsOf(profile, true)
-  if not jobs then return end
+  local jobs = JobsOf(profile, value ~= nil)
+  if not jobs then return value == nil and TSM.ProfileName(profile) ~= "" end
   local attrs = type(jobs[path]) == "table" and jobs[path] or {}
   attrs[name] = value
   jobs[path] = next(attrs) and attrs or nil
+  return true
 end
 
 -- Saves a group's attribute with no check and nothing queued, for a group TSM gets in the same write (the shape
@@ -384,7 +391,7 @@ function FileSystem.SetFolderAttr(path, name, value)
   if not store then return false, NOT_LOADED end
   if not FileSystem.Exists(path) then return false, GONE end
   if value == false then value = nil end
-  SaveAttr(path, name, value)
+  if not SaveAttr(path, name, value) then return false, NO_PROFILE end
   Changed()
   return true
 end
