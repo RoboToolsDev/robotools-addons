@@ -190,14 +190,16 @@ end
 -- Quest, Keys): TSM lists no operation in its whole branch (Do Not Sell would take them). A blank one: no operation
 -- of its own (only what it takes from the group above, like the build makes it) and no items. profile = read that
 -- TSM profile's saved groups and items as they are, nothing waiting laid over them (the setup cancels what waits
--- before it writes).
+-- before it writes). heldToo = asked of a group that already holds a job (the setup's write, in a profile the shape
+-- was never built in: whether that group really fits it there), so holding one doesn't refuse it.
 ---@param path string
 ---@param role string a role of the shape ("equipment", "suggest", "vendor"...)
 ---@param waitingToo boolean|nil
 ---@param profile string|nil
+---@param heldToo boolean|nil
 ---@return boolean
-function DNSGroup.CanTakeJob(path, role, waitingToo, profile)
-  if DNSGroup.IsDefault(path) then return false end
+function DNSGroup.CanTakeJob(path, role, waitingToo, profile, heldToo)
+  if not heldToo and DNSGroup.IsDefault(path) then return false end
   local saved
   if profile then
     local groups = TSM.ProfileTable("groups", profile)

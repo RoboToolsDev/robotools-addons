@@ -12,6 +12,19 @@ local Store = TSM.parts.Moves.Store
 
 -- The kinds of TSM operations a group can have (TSM's modules that take operations)
 TSM.OPERATION_KINDS = { "Auctioning", "Crafting", "Mailing", "Shopping", "Sniper", "Vendoring", "Warehousing" }
+-- Base Group's path in TSM's saved groups (TSM calls it the root group)
+TSM.BASE_GROUP = ""
+local STOCK_OPERATION = "#Default" -- the operation TSM puts on Base Group when it makes it (its DEFAULT_OPERATION_NAME)
+
+-- Whether a group's list of one kind's operations is what TSM leaves there itself: none, or just its stock "#Default"
+-- (by name: a player who tuned #Default still counts as stock). RT Setup's Add puts RoboTools' Auctioning on Base
+-- Group only then.
+---@param names table|nil a group's saved list for one kind ({ "Op", override = true })
+---@return boolean
+function TSM.IsStockOperations(names)
+  if type(names) ~= "table" or #names == 0 then return true end
+  return #names == 1 and names[1] == STOCK_OPERATION
+end
 
 -- Whether a group's operations list any operation of any kind
 local function HasAnyOperation(operations)

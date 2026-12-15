@@ -39,10 +39,17 @@ function DNSGroup.PlanInto(profile)
   table.sort(paths)
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- (a group there that already holds a job of the shape keeps it, wherever the player put it: a rerun)
+  -- (a group there that already holds a job of the shape keeps it, wherever the player put it: a rerun. Jobs are saved
+  -- by path for the whole account, so in a profile the shape was never built in, a job saved under a path can be
+  -- another profile's group of that path: there the group must also fit the job, or it is the player's)
+  local section = parts.Section()
+  local built = section ~= nil and section.profiles[profile] ~= nil
   for _, path in ipairs(paths) do
     local role = FileSystem.FolderAttr(path, ROLE)
-    if type(role) == "string" and DNSGroup.DefaultName(role) and not pathOf[role] then pathOf[role] = path end
+    if type(role) == "string" and DNSGroup.DefaultName(role) and not pathOf[role]
+      and (built or DNSGroup.CanTakeJob(path, role, nil, profile, true)) then
+      pathOf[role] = path
+    end
   end
   local function PlanLevel(parent, entries)
     local siblings, existing = {}, {}
@@ -105,7 +112,8 @@ end
 -- Writes the shape straight into a TSM profile (RT Setup's Apply: the player's OK and a backup come first, every
 -- waiting change is cancelled first, and it reloads right after, the way its Restore writes into the profile in use),
 -- as DNSGroup.PlanInto works it out. Kept-item groups are made with no operations (Do Not Sell); blank ones take the
--- group above's, like any new group. Returns { groups = made, taken, clashes, left, items = moved }, or nil + why.
+-- group above's, like any new group. Returns { groups = made, taken, clashes, left, items = moved, renamed = { the
+-- full path of each group made with the (RT) tag beside a group of the player's } }, or nil + why.
 ---@param profile string the TSM profile
 ---@return table|nil counts, string|nil why
 function DNSGroup.BuildInto(profile)
@@ -124,6 +132,10 @@ function DNSGroup.BuildInto(profile)
   local written, whyNot = TSM.WriteGroupData(profile, "groupItems", plan.items, true)
   if not written then return nil, whyNot end
   section.profiles[profile] = "built"
+  local renamed = {}
+  for _, group in ipairs(plan.make) do
+    if plan.clash[group.role] then renamed[#renamed + 1] = group.path end
+  end
   return { groups = #plan.make, taken = #plan.take, clashes = Count(plan.clash), left = #plan.left,
-    items = Count(plan.items) }
+    items = Count(plan.items), renamed = renamed }
 end

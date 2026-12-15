@@ -19,7 +19,8 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
 -- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
---   schema = 2 (2: every plain backup gets its number for good, oldest first; 1: first saved settings)
+--   schema = 3 (3: what was applied says which choice and into which profile; 2: every plain backup gets
+--     its number for good, oldest first; 1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
 --     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
@@ -32,9 +33,11 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
 --   global.backupNumber = the last number a backup got (the next one gets one more; a deleted backup's number
 --     never comes back)
---   global.applied = { date = the Preferred settings' version (date) applied, at = time() }
---   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... } }: said in chat
---     once after the reload, then cleared
+--   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = M.MODE_ADD (added to
+--     the player's own profile) / M.MODE_FRESH (started fresh in M.PREFERRED_PROFILE), profile = the TSM profile they
+--     went into } (mode and profile since schema 3; an older record is a fresh start in M.PREFERRED_PROFILE)
+--   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
+--     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared
 --   global.catalogApplied: left by "Add item groups to TSM", a button 1.x had; nothing reads it
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
@@ -58,6 +61,12 @@ local function IsPlain(save)
   return type(save) == "table" and save.kind == nil and save.label == save.date
 end
 
+-- The Preferred settings' own TSM profile (Start fresh), and the two setup choices: Add puts RoboTools'
+-- groups into the profile the player is on, Start fresh into that profile of its own. (Here, above the migrations,
+-- which name them; the module's fields below are these.)
+local PREFERRED_PROFILE = "RoboTools Default"
+local MODE_ADD, MODE_FRESH = "add", "fresh"
+
 local migrations = {
   -- 2: a backup's number was its spot in the list, so it moved as backups were made. Every plain backup
   -- gets its number for good, oldest first, and the count is kept. (Also runs on a backup's own settings part and
@@ -75,6 +84,15 @@ local migrations = {
     end
     global.backupNumber = count
   end,
+  -- 3: setup offers two choices, so what was applied says which and where. Everything applied before was
+  -- the one way there was: a fresh start in the Preferred settings' own profile. (Also runs on a backup's own
+  -- settings part and on a new install, where nothing was applied.)
+  [3] = function(saved)
+    local applied = type(saved.global) == "table" and saved.global.applied
+    if type(applied) ~= "table" or applied.mode ~= nil then return end
+    applied.mode = MODE_FRESH
+    applied.profile = applied.profile or PREFERRED_PROFILE
+  end,
 }
 
 -- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
@@ -83,7 +101,7 @@ local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
   description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
   alwaysOn = true,
-  schema = 2,
+  schema = 3,
   migrations = migrations,
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
@@ -102,9 +120,20 @@ M.MOVES_LABEL = "Before group moves"
 M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools Settings (the same rules as moves)
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
--- Whether the setup panel's TSM box has anything to do: TSM is there, and doesn't hold the Preferred settings yet
+M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
+-- Whether the setup panel's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
+-- fresh when left out) would change something
+---@param mode string|nil
 ---@return boolean
-function M.CanApplyPreferred() return (M.Check()) == true and M.HasChanges() and true or false end
+function M.CanApplyPreferred(mode) return (M.Check()) == true and M.HasChanges(nil, mode) and true or false end
+-- The choice the setup's TSM box starts on: the one last applied (a rerun remembers it), else Add to my profile
+---@return string
+function M.Choice()
+  local applied = M.db.global.applied
+  local mode = type(applied) == "table" and applied.mode
+  if mode == MODE_ADD or mode == MODE_FRESH then return mode end
+  return MODE_ADD
+end
 -- Whether a newer version of the Preferred settings is out than the one applied (false when never applied)
 ---@return boolean
 function M.NewerThanApplied()
@@ -302,7 +331,7 @@ end
 -- (An imported setup, a backup and a restore all work on the active profile, as before.)
 -- ============================================================================
 
-M.PREFERRED_PROFILE = "RoboTools Default"
+M.PREFERRED_PROFILE = PREFERRED_PROFILE
 local PROFILE_FIELDS = { "groups", "items", "operations", "gatheringSources" } -- the parts TSM keeps per profile
 
 -- Makes that profile if TSM doesn't have it yet, with an empty table for each per-profile part it's missing
@@ -344,151 +373,10 @@ function M.Check()
   return true
 end
 
--- ============================================================================
--- Comparing
--- ============================================================================
+-- (Comparing a setup with the player's TSM, Add's rules and the preview: Compare.lua)
 
--- Whether two values are the same, tables compared by what's in them (at every depth; the core's)
-local Same = Core.Same
-M.Same = Same
-
--- A setup's group as it lands on yours when merging (Apply): its operations for every module it ships
--- operations for; for a module it ships none for (Mailing: those name your own characters), yours stay. So do the
--- modules the shipped group says nothing about: TSM fills in every group's other operation lists itself (a group
--- that doesn't override a kind takes its parent's), and those are TSM's, not a difference to "fix" (the preview
--- kept saying "Will change" after an Apply).
--- A group is { [TSM module] = the operations assigned to it }. shippedOperations = the setup's operations by
--- module.
-local function MergedGroup(theirs, mine, shippedOperations)
-  if type(theirs) ~= "table" then return theirs end
-  local merged = Core.Copy(theirs)
-  if type(mine) == "table" then
-    for module, assigned in pairs(mine) do
-      if shippedOperations[module] == nil or theirs[module] == nil then
-        merged[module] = type(assigned) == "table" and Core.Copy(assigned) or assigned
-      end
-    end
-  end
-  return merged
-end
-
--- What applying a snapshot would change in the current TSM (the same rules Write follows, so "nothing to
--- change" is only said when Apply would write nothing):
--- { sources = { new, replaced = { names } }, groups = { new, changed }, items = { new, moved }, operations = { new,
---   replaced = { "Auctioning: #Default", ... } }, settings = { changed = { "namespace@key", ... } }, gathering = bool,
---   formats = custom source formats that would change, total = changes in all }
--- profile = the TSM profile its per-profile parts would go into (the active one when left out)
-function M.Preview(snapshot, profile)
-  local db = TSMDB() or {}
-  local theirs = snapshot.fields
-  local changes = {
-    sources = { new = 0, replaced = {} }, groups = { new = 0, changed = 0 }, items = { new = 0, moved = 0 },
-    operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
-  }
-  -- What the current TSM has for a part ({} when it has none)
-  local function Mine(field)
-    local key = M.Key(field, profile)
-    return key and type(db[key]) == "table" and db[key] or {}
-  end
-  local mySources = Mine("sources")
-  for name, priceString in pairs(theirs.sources or {}) do
-    if mySources[name] == nil then
-      changes.sources.new = changes.sources.new + 1
-    elseif mySources[name] ~= priceString then
-      changes.sources.replaced[#changes.sources.replaced + 1] = name
-    end
-  end
-  table.sort(changes.sources.replaced)
-  local myFormats = Mine("sourceFormats")
-  for name, format in pairs(theirs.sourceFormats or {}) do
-    if myFormats[name] ~= format then changes.formats = changes.formats + 1 end
-  end
-  local myGroups = Mine("groups")
-  local shippedOperations = theirs.operations or {}
-  for path, group in pairs(theirs.groups or {}) do
-    if myGroups[path] == nil then
-      changes.groups.new = changes.groups.new + 1
-    elseif not Same(MergedGroup(group, myGroups[path], shippedOperations), myGroups[path]) then
-      changes.groups.changed = changes.groups.changed + 1 -- (its operations get replaced)
-    end
-  end
-  local myItems = Mine("items")
-  for item, path in pairs(theirs.items or {}) do
-    if myItems[item] == nil then
-      changes.items.new = changes.items.new + 1
-    elseif myItems[item] ~= path then
-      changes.items.moved = changes.items.moved + 1
-    end
-  end
-  local myOperations = Mine("operations")
-  for module, operations in pairs(theirs.operations or {}) do
-    local myModuleOperations = type(myOperations[module]) == "table" and myOperations[module] or {}
-    for name, operation in pairs(operations) do
-      if myModuleOperations[name] == nil then
-        changes.operations.new = changes.operations.new + 1
-      elseif not Same(myModuleOperations[name], operation) then
-        changes.operations.replaced[#changes.operations.replaced + 1] = module .. ": " .. name
-      end
-    end
-  end
-  table.sort(changes.operations.replaced)
-  -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's TSM.WriteSaved takes)
-  for setting, value in pairs(theirs.settings or {}) do
-    local tsmKey = M.SETTING_NAMES[setting] and M.Key(setting)
-    local myValue = tsmKey and db[tsmKey]
-    if myValue ~= nil and type(myValue) == type(value) and not Same(myValue, value) then
-      changes.settings.changed[#changes.settings.changed + 1] = setting
-    end
-  end
-  table.sort(changes.settings.changed)
-  changes.gathering = theirs.gatheringSources ~= nil
-    and not Same(Mine("gatheringSources"), theirs.gatheringSources)
-  changes.total = changes.sources.new + #changes.sources.replaced + changes.formats
-    + changes.groups.new + changes.groups.changed + changes.items.new + changes.items.moved
-    + changes.operations.new + #changes.operations.replaced + #changes.settings.changed
-    + (changes.gathering and 1 or 0)
-  return changes
-end
-
--- The readable names of the settings a preview (M.Preview's changes) changes for every profile: each allow-listed
--- setting and the source formats. The gathering order isn't one of them: TSM keeps it per profile.
-function M.SettingNames(changes)
-  local names = {}
-  for _, setting in ipairs(changes.settings.changed) do names[#names + 1] = M.SETTING_NAMES[setting] or setting end
-  if changes.formats > 0 then names[#names + 1] = "custom source formats" end
-  return names
-end
-
--- Whether TSM keeps a part ("operations", when its store-operations-globally setting is on) once for every
--- profile, not per profile
-function M.IsSharedPart(field)
-  local key = M.Key(field)
-  return type(key) == "string" and key:sub(1, 2) == "g@"
-end
-
--- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
--- could be replaced, so the Preferred settings' preview says what it does and skips the counts.
----@return boolean
-function M.IsCleanTSM()
-  return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
-end
-
--- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
--- given) or an imported one. false too when the setup can't be read or TSM's saved data isn't as expected
--- (M.Check).
-function M.HasChanges(snapshot)
-  local setup = M.UpgradeSnapshot(snapshot or ns.RTSetupData)
-  return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot)).total > 0) and true or false
-end
-
--- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given),
--- or nil for an imported one (the active profile)
-function M.TargetProfile(snapshot)
-  if snapshot == nil then return M.PREFERRED_PROFILE end
-end
-
--- What Saves.lua takes from this file (it lists them at its top, under these names)
-M.setupParts = { MergedGroup = MergedGroup, PreparePreferredProfile = PreparePreferredProfile }
+-- What Saves.lua takes from this file (it lists them at its top, under these names; Compare.lua adds its own)
+M.setupParts = { PreparePreferredProfile = PreparePreferredProfile }
 
 -- ============================================================================
 -- Start up
