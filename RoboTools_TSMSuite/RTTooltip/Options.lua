@@ -1,8 +1,10 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
 -- - and + move a row between the two lists; drag a row by the row itself (its name or any spot that isn't a box,
--- button or swatch) to reorder it, or drag it between the lists. Every edit saves right away (the working copy,
--- `draft`, on each change; while guided, into the setup's draft). The page's top, to Heading, is ShowKeys.lua.
+-- button or swatch) to reorder it, or drag it between the lists (the drag: Drag.lua). Every edit saves right away
+-- (the working copy, `draft`, on each change; while guided, into the setup's draft). The page's top, to Heading,
+-- is ShowKeys.lua. Heading and Your lines stay put: only the add list scrolls, in a box of its own that fills the
+-- room the page has left, under its search box.
 -- Two words used throughout: a "line" is one line of the tooltip block ({ source, label, format, on, hideZero,
 -- color }, see RTTooltip.lua); a "source" is a TSM price source you could add ({ key, label, custom,
 -- format }, from M.AllSources).
@@ -13,16 +15,14 @@ local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
   text = "Text" }
-local ROW_WIDTH = 560 -- a row in either list
-local LINE_ROW_HEIGHT, SOURCE_ROW_HEIGHT = 26, 22 -- a row of your lines; a row of the sources to add
-local LINES_TOP = 24 -- first line row, below "Your lines"
+local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
+local ROW_WIDTH, LINES_TOP, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.linesTop, LAYOUT.lineRowHeight
+local SOURCE_ROW_HEIGHT = 22 -- a row of the sources to add
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- (Refresh sets its real height; the page fits it)
 local ACTION_SIZE = 18 -- a row's + / - button
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 local ADD_HEADER_GAP, ADD_HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
-local ADD_DROP_MARGIN = 9 -- a row dropped this close above the "Add sources" header already counts as on it
-local EDGE_SCROLL_ZONE, EDGE_SCROLL_STEP = 30, 12 -- dragging this near the page's top / bottom scrolls it, this fast
-local GHOST_WIDTH = 220 -- the box that follows the cursor while a row is dragged
+local ADD_LIST_MIN_ROWS = 6 -- the add list keeps room for this many rows even when the window is short
 
 local page, editor
 local draft -- { heading, headingColor, show, lines }: the editor's working copy, saved on every change
@@ -123,25 +123,10 @@ local function RemoveLine(line)
   end
 end
 
--- ============================================================================
--- Drag and drop. "down" = how far below the editor's top something is.
--- ============================================================================
-
-local dragged -- { line = a line } or { source = a source } while a row is being dragged
-local dragFrame, ghost, marker -- what runs the drag, the box at the cursor, the gold drop line
-
--- Where a drop `down` from the editor's top lands: a slot in your lines (1 = top, count + 1 = bottom), or
--- "add" (the add list)
-local function DropTarget(down)
-  if down >= editor.addTop - ADD_DROP_MARGIN then return "add" end
-  local slot = math.floor((down - LINES_TOP) / LINE_ROW_HEIGHT + 0.5) + 1
-  return math.max(1, math.min(slot, editor.count + 1))
-end
-
--- Drops what was dragged ({ line } or { source }) `down` from the editor's top
+-- Drops what was dragged ({ line } or { source }) `down` from the editor's top (Drag.lua lets go of it here)
 function M.Drop(item, down)
   if type(down) ~= "number" then return end
-  local target = DropTarget(down)
+  local target = M.DropTarget(down)
   if target == "add" then
     if item.line then RemoveLine(item.line) end
   elseif item.line then
@@ -152,110 +137,9 @@ function M.Drop(item, down)
   Refresh()
 end
 
--- The cursor: x, y in UIParent units, and how far down from the editor's top it is (nil when the frames
--- aren't laid out)
-local function Cursor()
-  if not GetCursorPosition then return end
-  local x, y = GetCursorPosition()
-  local scale = UIParent:GetEffectiveScale()
-  if type(x) ~= "number" or type(scale) ~= "number" then return end
-  x, y = x / scale, y / scale
-  local editorTop, editorScale = editor:GetTop(), editor:GetEffectiveScale()
-  if type(editorTop) ~= "number" or type(editorScale) ~= "number" then return x, y end
-  return x, y, editorTop - y * scale / editorScale
-end
-
-local function EndDrag()
-  dragged = nil
-  if dragFrame then
-    ghost:Hide()
-    marker:Hide()
-    dragFrame:Hide()
-    editor.addHeader:SetTextColor(Options.RGB("key"))
-  end
-  if ResetCursor then ResetCursor() end
-end
-
--- Follows the cursor: the ghost row, the gold drop line, and scrolling near the page's top / bottom edge
-local function FollowCursor()
-  if not dragged then return end
-  local x, y, down = Cursor()
-  if not x then return end
-  ghost:ClearAllPoints()
-  ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x + 16, y)
-  local target = down and DropTarget(down)
-  if type(target) == "number" then
-    marker:ClearAllPoints()
-    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(LINES_TOP + (target - 1) * LINE_ROW_HEIGHT) + 1)
-    marker:Show()
-  else
-    marker:Hide()
-  end
-  -- (the Add sources header lights up while a line is dragged over it: dropping there takes it off)
-  editor.addHeader:SetTextColor(Options.RGB(target == "add" and dragged.line and "value" or "key"))
-  local scroll = page.scroll
-  local scrollTop, scrollBottom, scrollScale = scroll:GetTop(), scroll:GetBottom(), scroll:GetEffectiveScale()
-  if type(scrollTop) ~= "number" or type(scrollBottom) ~= "number" or type(scrollScale) ~= "number" then return end
-  local cursorY = y * UIParent:GetEffectiveScale() / scrollScale -- the cursor in the scroll frame's units
-  local scrolled, scrollRange = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
-  if cursorY > scrollTop - EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.max(0, scrolled - EDGE_SCROLL_STEP))
-  elseif cursorY < scrollBottom + EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.min(scrollRange, scrolled + EDGE_SCROLL_STEP))
-  end
-end
-
-local function CreateDragFrames()
-  dragFrame = CreateFrame("Frame", nil, page.outer)
-  dragFrame:Hide()
-  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", FollowCursor))
-  ghost = UI.DragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
-  marker = Options.DropMarker(editor, ROW_WIDTH)
-  page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
-end
-
--- item = { line } or { source }; text = what the ghost at the cursor says
-local function StartDrag(item, text)
-  dragged = item
-  ghost.text:SetText(text)
-  ghost:Show()
-  dragFrame:Show()
-  if SetCursor then SetCursor("UI_MOVE_CURSOR") end
-end
-
-local function StopDrag()
-  local item = dragged
-  EndDrag()
-  if item then
-    local _, _, down = Cursor()
-    M.Drop(item, down)
-  end
-end
-
 -- ============================================================================
--- Rows
+-- Rows (each drags by the row itself: Drag.lua)
 -- ============================================================================
-
--- A row drags by the row itself, like the group lists: no handle. Its boxes, buttons and swatch keep their
--- clicks; a press anywhere else on the row starts the drag (its empty space takes the mouse like a window's, so
--- the side buttons still reach their key bindings). start() begins it.
-local function DragByRow(row, start)
-  UI.AddWindowMouse(row, M)
-  row.dragStart, row.dragStop = Core.Guard(M, "dragging a tooltip line", start),
-    Core.Guard(M, "dropping a tooltip line", StopDrag)
-  row:RegisterForDrag("LeftButton")
-  row:SetScript("OnDragStart", row.dragStart)
-  row:SetScript("OnDragStop", row.dragStop)
-end
-
--- A text on the row with a hover of its own (a source's name, a description): its hover frame starts the drag too
-local function DragFromText(row, fontString)
-  local hover = fontString.rtTipHover
-  if not hover then return end
-  hover:RegisterForDrag("LeftButton")
-  hover:SetScript("OnDragStart", row.dragStart)
-  hover:SetScript("OnDragStop", row.dragStop)
-end
 
 -- The source shown on a row, for its hover: its key, TSM's description and whether it's one of your custom
 -- sources (from the page's source list; a line whose source TSM doesn't list has only its key)
@@ -283,8 +167,8 @@ local function LineRow(index)
       { "Own color", tostring(line.color ~= nil) },
     }
   end, function(self) return self.line and (self.line.label ~= "" and self.line.label or self.line.source) end)
-  DragByRow(row, function()
-    StartDrag({ line = row.line }, row.line.label ~= "" and row.line.label or row.line.source)
+  M.DragByRow(row, function()
+    return { line = row.line }, row.line.label ~= "" and row.line.label or row.line.source
   end)
   local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Hide from tooltip" end, M)
   action.glyph:SetText("-")
@@ -313,7 +197,7 @@ local function LineRow(index)
   sourceText:SetJustifyH("LEFT")
   sourceText:SetWordWrap(false)
   M.AddOriginTip(sourceText, function() return SourceInfo(row.line and row.line.source) end)
-  DragFromText(row, sourceText)
+  M.DragFromText(row, sourceText)
   row.sourceText = sourceText
 
   -- The format dropdown shows each format's name on screen ("Gold + trend") and hands back its key ("trend")
@@ -377,14 +261,15 @@ function M.SourceDevFields(source)
   return { { "Source", tostring(source.key) }, { "TSM's description", tostring(description) } }
 end
 
--- One source you can add: [+] name  TSM's description. row.source = the source it shows.
+-- One source you can add: [+] name  TSM's description. row.source = the source it shows. (On the add list's
+-- scrolling child, editor.addList.)
 local function SourceRow(index)
   if sourceRows[index] then return sourceRows[index] end
-  local row = CreateFrame("Frame", nil, editor)
+  local row = CreateFrame("Frame", nil, editor.addList)
   row:SetSize(ROW_WIDTH, SOURCE_ROW_HEIGHT)
   UI.AddDevInfo(row, "tooltip source row", M, function(self) return M.SourceDevFields(self.source) end,
     function(self) return self.source and self.source.key end)
-  DragByRow(row, function() StartDrag({ source = row.source }, row.source.key) end)
+  M.DragByRow(row, function() return { source = row.source }, row.source.key end)
   local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Show in tooltip" end, M)
   action.glyph:SetText("+")
   action:SetPoint("LEFT", 0, 0)
@@ -399,7 +284,7 @@ local function SourceRow(index)
     local source = row.source
     if source then return source.key, source.label, source.custom end
   end)
-  DragFromText(row, name)
+  M.DragFromText(row, name)
   row.name = name
   local description = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   description:SetPoint("LEFT", name, "RIGHT", 10, 0)
@@ -407,7 +292,7 @@ local function SourceRow(index)
   description:SetJustifyH("LEFT")
   description:SetWordWrap(false)
   UI.AddTip(description, { kind = "reveal", module = M, context = "showing a source's full description" })
-  DragFromText(row, description)
+  M.DragFromText(row, description)
   row.description = description
   sourceRows[index] = row
   return row
@@ -438,8 +323,22 @@ local function AddableSources()
 end
 
 -- ============================================================================
--- Layout: your lines, then the sources to add (the page grows to fit)
+-- Layout: your lines (the page grows to fit them), then the sources to add (a list that scrolls on its own)
 -- ============================================================================
+
+-- Sizes the add list to the room the page has left under it (never under ADD_LIST_MIN_ROWS, never taller than
+-- its rows), so the page doesn't scroll and Heading and Your lines stay in view; then the editor to end with it.
+-- Before the page is laid out, the whole list. The page runs it each time it re-fits (page.beforeFit).
+local function FitAddList()
+  if not editor.listTop then return end
+  local scroll = editor.addScroll
+  local listHeight = scroll.contentHeight or 0
+  local room = page:RoomBelow(scroll)
+  local height = room and math.min(listHeight, math.max(room, ADD_LIST_MIN_ROWS * SOURCE_ROW_HEIGHT)) or listHeight
+  scroll:SetHeight(math.max(height, 1))
+  scroll:EnableMouseWheel(listHeight > height + 1) -- (a list with nothing to scroll leaves the wheel to the page)
+  editor:SetHeight(editor.listTop + (listHeight > 0 and height or EMPTY_NOTE_HEIGHT))
+end
 
 function Refresh()
   local y = -LINES_TOP -- where the next thing goes, counted down from the editor's top (so it's negative)
@@ -470,6 +369,9 @@ function Refresh()
   editor.addHeader:ClearAllPoints()
   editor.addHeader:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
   y = y - ADD_HEADER_HEIGHT
+  editor.listTop = -y
+  editor.addScroll:ClearAllPoints()
+  editor.addScroll:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
   local addable = AddableSources()
   for index, item in ipairs(addable) do
     local row = SourceRow(index)
@@ -477,20 +379,18 @@ function Refresh()
     row.name:SetText(item.source.key)
     row.description:SetText(item.description)
     row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
+    row:SetPoint("TOPLEFT", editor.addList, "TOPLEFT", 0, -(index - 1) * SOURCE_ROW_HEIGHT)
     row:Show()
-    y = y - SOURCE_ROW_HEIGHT
   end
   for index = #addable + 1, #sourceRows do sourceRows[index]:Hide() end
   editor.noSources:SetShown(#addable == 0)
   if #addable == 0 then
     editor.noSources:ClearAllPoints()
     editor.noSources:SetPoint("TOPLEFT", editor, "TOPLEFT", 4, y - 4)
-    y = y - EMPTY_NOTE_HEIGHT
   end
-
-  editor:SetHeight(-y)
-  page:Relayout() -- (the page's height and the section boxes follow the lines)
+  UI.SetListHeight(editor.addScroll, editor.addList, #addable * SOURCE_ROW_HEIGHT)
+  FitAddList()
+  page:Relayout() -- (the page's height and the section boxes follow the lines; it fits the add list again first)
   Changed()
 end
 
@@ -526,9 +426,12 @@ local function CreateEditor(headingLabel)
   editor.addHeader = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "header")
   editor.addHeader:SetText("Add sources")
   page:AddSection(editor.addHeader)
+  -- (the list scrolls on its own under the header row, whose search box stays put; Refresh places it)
+  editor.addScroll, editor.addList = UI.ScrollList(editor, ROW_WIDTH, M)
   local searchBox = UI.SearchBox(editor, { hint = "Search", module = M, context = "searching TSM sources",
     onChange = function(text)
       filter = strtrim(text):lower()
+      editor.addScroll:SetVerticalScroll(0) -- (a new search starts at the top of what it found)
       if draft then Refresh() end
     end })
   searchBox:SetWidth(200)
@@ -542,8 +445,10 @@ local function CreateEditor(headingLabel)
   M.searchBox = searchBox
   editor.noSources = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")
-  CreateDragFrames()
-  M.dragFrame = dragFrame
+  M.CreateDrag(page, editor)
+  -- The add list fills the room left each time the page re-fits, and the page re-fits when the window resizes
+  page.beforeFit = FitAddList
+  page.scroll:HookScript("OnSizeChanged", function() page:Relayout() end)
 end
 
 -- From M:OnEnable (RTTooltip.lua)
@@ -566,7 +471,7 @@ function M.CreateOptions()
   -- look from the setup's draft); IsDirty and Commit compare it with them and save it
   editorRow = {
     Load = function()
-      EndDrag()
+      M.EndDrag()
       local look = S.IsGuided() and M.setupFace and M.setupFace.Value()
         or { heading = M.Heading(), headingColor = M.db.global.headingColor, lines = M.Lines() }
       draft = { heading = look.heading, headingColor = M.CopyColor(look.headingColor),

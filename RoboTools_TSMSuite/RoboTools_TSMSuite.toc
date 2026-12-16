@@ -98,6 +98,7 @@ RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
 RTTooltip\Tooltip.lua
 RTTooltip\ShowKeys.lua
+RTTooltip\Drag.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\DoNotSell.lua
