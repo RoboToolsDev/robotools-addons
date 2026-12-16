@@ -248,11 +248,14 @@ local function OnByDefault(key)
 end
 
 -- The step's value as things are now, so a rerun clears nothing: each box's switch, a new player's order, and the
--- defaults box ticked while every box is as RoboTools' defaults have it (and, for a new player, in the default order)
+-- defaults box ticked while every box is as RoboTools' defaults have it (and, for a new player, in the default order).
+-- A new player whose TSM profile already holds RoboTools' groups (a reinstall) gets no order: those groups' numbers
+-- are the order, and the setup's Apply makes none (Core.DNSGroup.CanPickOrder).
 ---@param newPlayer boolean a first setup (it can reorder)
 ---@return table value
 function M.SetupGroupsFill(newPlayer)
-  local value = { shown = {}, order = newPlayer and M.DefaultBoxOrder() or nil }
+  local canOrder = newPlayer and Core.DNSGroup.CanPickOrder()
+  local value = { shown = {}, order = canOrder and M.DefaultBoxOrder() or nil }
   local asDefaults = true
   for _, key in ipairs(M.DEFAULT_BOXES) do
     value.shown[key] = M.IsRowShown(M.RowKeyOf(key))

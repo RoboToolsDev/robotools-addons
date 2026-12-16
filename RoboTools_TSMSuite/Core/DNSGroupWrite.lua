@@ -34,6 +34,21 @@ function DNSGroup.SetSetupOrder(roles)
   return true
 end
 
+-- Whether a setup can pick the order of the shape's top-level groups: the TSM profile in use holds none of them yet,
+-- so a write would make every one (on a reinstall the groups are there and their numbers are the order, so an order
+-- picked in the setup would move nothing, so the step shows no grips then). True when TSM's groups
+-- aren't loaded (nothing there to keep an order).
+---@return boolean
+function DNSGroup.CanPickOrder()
+  local plan = DNSGroup.PlanInto(TSM.ProfileName())
+  if not plan then return true end
+  local made = 0
+  for _, group in ipairs(plan.make) do
+    if TSM.ParentGroup(group.path) == "" then made = made + 1 end
+  end
+  return made == #DNSGroup.SHAPE
+end
+
 local function Count(map)
   local count = 0
   for _ in pairs(map) do count = count + 1 end
