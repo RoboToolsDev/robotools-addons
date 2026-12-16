@@ -147,8 +147,37 @@ local function AddLookAndFeel(page, anchor)
   return opacityRow
 end
 
+-- A module's setup rows that sit under its box while the guided setup runs (S.AddSetupRow's underModule: RT Bags' note
+-- about another bag add-on), each shown while the module is ticked in the draft and the row has something to say. Each
+-- hangs in a holder at the boxes' left edge, folded to nothing while it's hidden, so the next box hangs under it.
+-- Returns what the next box hangs under.
+local UNDER_MODULE_INDENT = Options.CHECKBOX_ROW + 6 -- (under the module's name, not its box)
+local function AddRowsUnder(page, M, anchor)
+  for _, row in ipairs(S.setupRows) do
+    if row.module == M and row.underModule and row.build then
+      local holder = CreateFrame("Frame", nil, page.panel)
+      holder:SetSize(1, 1)
+      holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
+      local frame = S.SetupRowFrame(row.key, holder, function() page:Reload() end)
+      if frame then
+        frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
+        page:Loader(function()
+          local shown = S.IsGuided() and S.DraftIsOn(S.SetupDraft(), M) and S.SetupRowShown(frame)
+          if shown and frame.Refresh then frame.Refresh() end
+          frame:SetShown(shown and true or false)
+          holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
+        end)
+        page.rowsUnderModules = page.rowsUnderModules or {}
+        page.rowsUnderModules[row.key] = frame
+        anchor = holder
+      end
+    end
+  end
+  return anchor
+end
+
 -- Modules: each one on or off (a change shows the Reload UI button; while guided, a draft); what each does is in its
--- tooltip
+-- tooltip; while guided, a module's own setup rows under its box (AddRowsUnder)
 local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, MODULES)
   for _, M in ipairs(S.ModuleList()) do
@@ -168,6 +197,7 @@ local function AddModuleChecks(page, anchor)
           page:Reload()
         end, { toggles = M.title, text = Line }, "global.enabled." .. M.name .. " (nothing saved = on)")
       anchor.row.ownDraft = true -- (the setup's own draft holds the module ticks, not the core's row draft)
+      anchor = AddRowsUnder(page, M, anchor)
     end
   end
   return anchor
