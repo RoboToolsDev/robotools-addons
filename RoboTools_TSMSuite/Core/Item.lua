@@ -129,7 +129,17 @@ function Item.BindsOnPickup(bindType)
   return bindType == 1 or bindType == 4
 end
 
--- Copper as plain text, "1g 2s 3c": the fallback wherever the game's or TSM's own money text isn't there
+-- Copper as money text, the one look everywhere (RT Bags' gold, RT Tooltip's prices, the Flag Editor's values): the
+-- game's coin text with thousands separators on the gold ("12,345g 6s 7c" with icons), else plain text
+---@param copper number
+---@return string
+function Item.MoneyText(copper)
+  copper = math.floor(copper + 0.5)
+  if GetMoneyString then return GetMoneyString(copper, true) end
+  return Item.PlainMoney(copper)
+end
+
+-- Copper as plain text, "1g 2s 3c": the fallback wherever the game's own money text isn't there
 ---@param copper number
 ---@return string
 function Item.PlainMoney(copper)

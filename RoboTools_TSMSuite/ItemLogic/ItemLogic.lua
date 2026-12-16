@@ -261,7 +261,7 @@ end
 local NO_VALUE_TEXT = "-"
 function M.Format(value, kind)
   if type(value) ~= "number" then return NO_VALUE_TEXT end
-  if kind == "gold" then return TSM.Money(value) end
+  if kind == "gold" then return Core.Item.MoneyText(value) end
   if kind == "pct" then return NumberText(value) .. "%" end
   return NumberText(value)
 end

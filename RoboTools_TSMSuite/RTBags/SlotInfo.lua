@@ -77,11 +77,8 @@ M.SET_ICON = Core.Config.KIND_ICONS.equipment
 -- Gold (the bottom right of both windows)
 -- ============================================================================
 
--- Copper as text with coin icons (the game's own helper, else TSM's)
-function M.MoneyText(copper)
-  if GetMoneyString then return GetMoneyString(copper, true) end
-  return TSM.Money(copper)
-end
+-- Copper as text with coin icons (the core's one money look)
+M.MoneyText = Core.Item.MoneyText
 
 -- This character's gold as text
 function M.Money()

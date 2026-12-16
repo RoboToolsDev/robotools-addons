@@ -438,15 +438,6 @@ function TSM.CharacterNames(realmFaction)
   return Core.SortNames(names)
 end
 
--- Copper as TSM shows it (its own formatter), or "1g 2s 3c" if that's not available
----@param copper number
----@return string
-function TSM.Money(copper)
-  local ok, text = Call("FormatMoneyString", math.floor(copper + 0.5))
-  if ok and type(text) == "string" then return text end
-  return Core.Item.PlainMoney(copper)
-end
-
 -- TSM's string for a recipe: "r:<spell ID>", with more after the ID for some crafts
 local RECIPE_PREFIX = "r:"
 

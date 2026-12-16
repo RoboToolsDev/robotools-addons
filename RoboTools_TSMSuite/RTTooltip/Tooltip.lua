@@ -46,14 +46,8 @@ local function FormatNumber(value)
   return addSeparators and addSeparators(value) or tostring(value)
 end
 
--- Copper as gold/silver/copper with coin icons (the client's own helper where it has one)
-local function FormatGold(copper)
-  copper = math.floor(copper + 0.5)
-  local coinText = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or GetCoinTextureString
-  if coinText then return coinText(copper) end
-  if GetMoneyString then return GetMoneyString(copper, true) end
-  return Core.Item.PlainMoney(copper)
-end
+-- Copper as gold/silver/copper with coin icons (the core's one money look, the same as the bags')
+local FormatGold = Core.Item.MoneyText
 
 -- TSM's 12x12 caret from its own icon file (Media/IconPack.tga, LibTSMApp Config/TexturePacks.lua),
 -- tinted like TSM tints it. The game's texture code is |Tfile:height:width:x:y:sheetWidth:sheetHeight:
