@@ -15,8 +15,9 @@ function M.ClearCache()
   Core.Suggest.Clear()
 end
 
--- Whether an item's group is `path` or a group inside it, in any letter case as it always has been (the file
--- system's own check is exact, so both names are lowered first)
+-- Whether an item's group is `path` or a group inside it, in any letter case on purpose: a group renamed only in
+-- case in TSM keeps its section, and its eye and box keys are saved lowercase (the file system's own check is exact,
+-- so both names are lowered first; it differs only for two groups named alike in different case)
 local function InPath(group, path)
   return group ~= nil and Core.FileSystem.IsUnder(group:lower(), path:lower())
 end
