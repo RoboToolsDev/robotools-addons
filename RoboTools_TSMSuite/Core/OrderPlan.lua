@@ -118,17 +118,14 @@ local function OrderLevel(entries)
   return result
 end
 
--- The renames that would number every group (the ones in `opts.skipOwn` aside): { renames = { { from, to, own } ... },
--- own = the player's own top-level groups that would be renamed }. Parents come before the groups in them, and each
--- `from` is the path the group has by the time its turn comes (its parents already renamed), so the list can be
--- applied in order. opts.skipOwn = true: the player said No to numbering their own groups, so those (and everything
--- in them) are left as they are, and ours take the numbers theirs leave free. A group just made in a RoboTools
--- window (waiting for the reload) is never skipped and goes after the last group of its level: the reload that makes
--- it numbers it there, so the check after that reload finds nothing to rename.
----@param opts { skipOwn: boolean|nil }|nil
+-- The renames that would number RoboTools' groups: { renames = { { from, to, made } ... } }. Parents come before the
+-- groups in them, and each `from` is the path the group has by the time its turn comes (its parents already renamed),
+-- so the list can be applied in order. The player's own top-level groups (and everything in them) are never renamed
+-- by it: a numbered one keeps its number, and ours take the numbers theirs leave free. A group just made in a
+-- RoboTools window (waiting for the reload) is ours to number and goes after the last group of its level: the reload
+-- that makes it numbers it there, so the check after that reload finds nothing to rename.
 ---@return table plan
-function Order.Plan(opts)
-  opts = opts or {}
+function Order.Plan()
   local children = {}
   for _, path in ipairs(FileSystem.FolderPaths()) do
     if type(path) == "string" then
@@ -137,7 +134,7 @@ function Order.Plan(opts)
       table.insert(children[parent], path)
     end
   end
-  local plan = { renames = {}, own = {} }
+  local plan = { renames = {} }
   local separator = TSM.GROUP_SEPARATOR
   local function Join(parent, level) return parent == "" and level or (parent .. separator .. level) end
   local function PlanLevel(parent, parentNow)
@@ -145,9 +142,8 @@ function Order.Plan(opts)
     for _, path in ipairs(children[parent] or {}) do
       local rank = RoleRank(path, parent == "")
       local level = LastLevel(path)
-      -- (a group of the player's they said No for: left as it is. One with a number still holds that number, so
-      -- ours never take it)
-      local left = opts.skipOwn and parent == "" and rank == OWN_RANK
+      -- (a group of the player's: left as it is. One with a number still holds that number, so ours never take it)
+      local left = parent == "" and rank == OWN_RANK
       entries[#entries + 1] = { path = path, level = level, rank = rank, made = rank == MADE_RANK,
         place = rank == MADE_RANK and TSM.WaitingGroupPlace(path) or nil,
         skipped = left and Order.NumberOf(level) == nil, fixed = left or nil }
@@ -160,10 +156,8 @@ function Order.Plan(opts)
       entry.finalLevel = (numbers[index] and not entry.fixed) and Order.WithNumber(entry.level, numbers[index])
         or entry.level
       if entry.finalLevel ~= entry.level then
-        local own = (entry.rank == OWN_RANK or entry.made) and parent == ""
         plan.renames[#plan.renames + 1] = { from = Join(parentNow, entry.level), to = Join(parentNow, entry.finalLevel),
-          own = own or nil, made = entry.made or nil }
-        if own and not entry.made then plan.own[#plan.own + 1] = entry.path end
+          made = entry.made or nil }
       end
     end
     for _, entry in ipairs(planned) do
