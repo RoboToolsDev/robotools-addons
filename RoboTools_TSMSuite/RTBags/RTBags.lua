@@ -176,6 +176,10 @@ local M = Core:NewModule("RTBags", {
 })
 ns.RTBags = M
 
+-- The default boxes RoboTools' defaults leave off (the setup's "Use RT Default Item Groups": BoxOrder.lua). Migration
+-- 8 turned Junk off with a value of its own, frozen as migrations are; keep the two in step by hand.
+M.OFF_BY_DEFAULT = { junk = true }
+
 -- A slot key names one bag slot as text, "bag:slot" ("0:5"): what every list of squares in this module holds
 function M.SlotKey(bag, slot)
   return bag .. ":" .. slot

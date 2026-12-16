@@ -307,10 +307,12 @@ end
 --       before anything else, to put what is typed but not yet saved (no Enter, no click away) into the draft with
 --       set(value, true): a click on a button doesn't take the focus from a box, and no frame may change before the
 --       reload),
---     shown = fn() -> false folds the row away on its page (optional; what it shows only: plan still decides) })
+--     shown = fn() -> false folds the row away on its page (optional; what it shows only: plan still decides),
+--     underModule = true: the Suite draws it under the module's box in its page's Modules while the guided setup runs
+--       (RT Bags' note about another bag add-on), not the module's own page })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always),
 -- and a row with a build only once a page drew it (nothing happens at Set up that the player couldn't see first).
--- RT Bags' and RT Mail's rows aren't drawn since the welcome page went: their setup steps bring them back.
+-- RT Mail's rows aren't drawn since the welcome page went: its setup step brings them back.
 S.setupRows = {}
 function S.AddSetupRow(M, row)
   row.module = M

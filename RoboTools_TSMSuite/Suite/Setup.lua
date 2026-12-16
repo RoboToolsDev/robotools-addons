@@ -148,6 +148,7 @@ end
 -- setup ended with its row draft (Suite/Guide.lua)
 function S.CloseSetup()
   S.setupRerunOpen, S.setupDraft = nil, nil
+  Core.DNSGroup.SetSetupOrder(nil) -- (the groups' order a setup step picked lives only while the setup is open)
   S.StopGuide()
 end
 

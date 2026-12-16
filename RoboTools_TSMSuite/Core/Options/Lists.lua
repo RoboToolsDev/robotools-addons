@@ -16,13 +16,19 @@ local BUTTON_HEIGHT = Options.BUTTON_HEIGHT
 --   width (300), rowHeight (24), module, context,
 --   rename = fn(key, text) (optional): the row's name is a box you can type in (saves on Enter / click-away),
 --   nameWidth (150): the name's width when rename is used,
---   changed = fn() (optional): runs after any change the list made (to redraw what else shows it) }
+--   changed = fn() (optional): runs after any change the list made (to redraw what else shows it),
+--   switch = { isOn = fn(key) -> boolean, set = fn(key, on), title = fn(key, isOn) -> string (optional),
+--     tip = string or fn(key) -> string (optional) } (optional): a checkbox at each row's left that turns the row's
+--     thing on or off without taking it out of the list (its place in the order stays),
+--   parent (optional): the frame the list is made in (default the page's panel: a list inside a frame of the
+--     page's own hides with it) }
 -- An item may also carry fixed = true (no minus and no name box on that row: it can't be removed or renamed),
 -- keep = true (no minus: it can be renamed, not removed),
 -- plain = true (no name box, but it can be removed), note = a short line after its controls (bad = true
 -- shows it in red), and removeTip = what hovering its minus says. opts.addTip = what hovering a plus says.
 -- Returns the list frame (anchor below it); list.Refresh() redraws; list.MoveTo(key, index), list.Remove(key),
--- list.Rename(key, text) and list.Add(key) do what the row's controls do. list.addRows = the rows you can add
+-- list.Rename(key, text), list.Add(key) and list.Switch(key, on) do what the row's controls do (a row's checkbox is
+-- row.check). list.addRows = the rows you can add
 -- (row.key, row.plus), list.addTitle = their label.
 --
 -- nested = true: rows can sit inside other rows, one level deep (containers and what's in them). The items
@@ -304,6 +310,21 @@ local function ListRow(list, index)
     row.minus:SetScript("OnClick", function() list.Remove(row.key) end)
     Options.AddTip(row.minus, "Remove", function() return row.removeTip or LIST_REMOVE_TIP end, M)
   end
+  if opts.switch then -- (left of the name, right of a minus on the left)
+    local switch = opts.switch
+    row.check = UI.Checkbox(row, nil, M)
+    row.check:SetPoint("LEFT", row, "LEFT", list.switchLeft, 0)
+    row.check:SetScript("OnClick", function(self) list.Switch(row.key, self:GetChecked() and true or false) end)
+    local function Title()
+      if not switch.title then return nil end
+      return Core.SafeCall(M, list.context, switch.title, row.key, switch.isOn(row.key) and true or false)
+    end
+    local function Text()
+      if type(switch.tip) == "function" then return Core.SafeCall(M, list.context, switch.tip, row.key) end
+      return switch.tip
+    end
+    Options.AddTip(row.check, Title, Text, M)
+  end
   if opts.rename then
     AddNameBox(list, row)
     row.note = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
@@ -347,6 +368,9 @@ local function RefreshRow(list, index, item)
   local fixed = item.fixed and true or false
   local plain = fixed or (item.plain and true or false)
   if row.minus then row.minus:SetShown(not fixed and not item.keep) end
+  if row.check then
+    row.check:SetChecked(Core.SafeCall(list.module, list.context, list.opts.switch.isOn, item.key) and true or false)
+  end
   if row.edit then
     row.edit:SetShown(not plain)
     row.text:SetShown(plain)
@@ -402,7 +426,7 @@ end
 ---@param opts table
 ---@return Frame list
 function Options.ReorderList(page, anchor, opts)
-  local list = CreateFrame("Frame", nil, page.panel)
+  local list = CreateFrame("Frame", nil, opts.parent or page.panel)
   list.opts = opts
   list.module, list.context = opts.module or page.M, opts.context or "reordering a list"
   list.rowWidth, list.rowHeight = opts.width or LIST_WIDTH, opts.rowHeight or LIST_ROW_HEIGHT
@@ -418,6 +442,7 @@ function Options.ReorderList(page, anchor, opts)
   function list.Rename(key, text) RunChange(list, opts.rename, key, text) end
   function list.Place(key, before, into) RunChange(list, opts.move, key, before, into) end
   function list.Add(key) RunChange(list, opts.add, key) end
+  function list.Switch(key, on) RunChange(list, opts.switch.set, key, on) end
   function list.Refresh() Refresh(list) end
 
   if opts.availableTitle then
@@ -430,6 +455,9 @@ function Options.ReorderList(page, anchor, opts)
   -- grip, so the left edge only shows what's inside what (and no two minuses sit stacked).
   list.minusOnRight = opts.nested and opts.remove and true or false
   list.nameLeft = (opts.remove and not list.minusOnRight) and LIST_BUTTON_ROOM or 2
+  -- (a switch sits where the name would start, and the name moves right of it)
+  list.switchLeft = list.nameLeft
+  if opts.switch then list.nameLeft = list.switchLeft + UI.CHECKBOX_SIZE + 6 end
   -- (room on a row's right for the grip and, in a nested list, the minus)
   list.rightRoom = (opts.move and LIST_GRIP_ROOM or 4) + (list.minusOnRight and LIST_BUTTON_ROOM or 0)
   list.nameWidth = opts.nameWidth or LIST_NAME_WIDTH
