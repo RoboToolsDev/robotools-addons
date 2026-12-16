@@ -137,11 +137,16 @@ function M.Choice()
   if mode == MODE_ADD or mode == MODE_FRESH then return mode end
   return MODE_ADD
 end
--- Whether a newer version of the Preferred settings is out than the one applied (false when never applied)
+-- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
+-- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
+-- only change Update TSM already wrote, isn't news: the page says applied, and the welcome box isn't ticked for it.
 ---@return boolean
 function M.NewerThanApplied()
   local applied, preferred = M.db.global.applied, ns.RTSetupData
-  return type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date
+  if not (type(applied) == "table" and type(preferred) == "table" and applied.date ~= preferred.date) then
+    return false
+  end
+  return M.HasChanges(nil, M.Choice()) and true or false
 end
 -- The Preferred settings as a setup, the one way every reader gets them: Data.lua's groups, operations and settings
 -- with the short list of custom sources (and their formats) made from the levers as the player set them
