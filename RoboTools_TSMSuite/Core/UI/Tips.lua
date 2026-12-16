@@ -105,18 +105,9 @@ local function PlacePreview(tooltip, owner)
   end
 end
 
--- Over a cut text: the tip's first line on the cut words, so the name reads as growing where its dots are, like a
--- file explorer. The game keeps the tooltip on screen.
-local function PlaceOver(tooltip, text)
-  tooltip:ClearAllPoints()
-  tooltip:SetPoint("TOPLEFT", text, "TOPLEFT", -TIP.textInset, TIP.textInset)
-end
-
--- Puts the tip where opts.anchor says: "preview", { over = a cut text }, a frame (beside that frame), or beside the
--- owner (the default)
+-- Puts the tip where opts.anchor says: "preview", a frame (beside that frame), or beside the owner (the default)
 local function Place(tooltip, owner, anchor)
   if anchor == "preview" then return PlacePreview(tooltip, owner) end
-  if type(anchor) == "table" and anchor.over then return PlaceOver(tooltip, anchor.over) end
   PlaceBeside(tooltip, type(anchor) == "table" and anchor or owner)
 end
 
@@ -149,12 +140,17 @@ local function CancelPending()
   if revealFrame then revealFrame:Hide() end
 end
 
+local RevealAgain -- (set below, with the reveal's pause)
+
 -- A click anywhere hides the tip that's up (ours only: the game may have handed GameTooltip to someone else), and
--- stops a reveal still waiting for its pause
+-- stops a reveal still waiting for its pause. With the mouse still on a frame whose text is cut, that text spells out
+-- again on a new pause (else a click on a row would take its cut name away for as long as the mouse stays).
 local function OnClickWhileUp()
   if shownOwner and not GameTooltip:IsOwned(shownOwner) then shownOwner = nil end
   if shownOwner or pending.owner or (revealFrame and revealFrame:IsShown()) then
+    local hovered = pending.owner or shownOwner
     Tooltip.Hide()
+    if hovered then RevealAgain(hovered) end
   else
     StopTooltipEvents()
   end
@@ -310,11 +306,10 @@ end
 -- Shows a control, preview or item tip for the hovered frame
 local function ShowTip(owner, spec)
   local kind = spec.kind or "control"
-  local over = spec.over and Read(spec.over, owner)
   Tooltip.Show(Read(spec.owner, owner) or owner, function(tooltip) BuildLines(tooltip, spec, owner) end, {
     module = Read(spec.module, owner),
     context = spec.context,
-    anchor = (over and { over = over }) or spec.anchor or KIND_ANCHOR[kind],
+    anchor = spec.anchor or KIND_ANCHOR[kind],
     modifier = spec.modifier ~= false,
     items = spec.items or (kind == "item"),
   })
@@ -365,6 +360,18 @@ local function OnTipEnter(owner)
   end)
 end
 
+-- After a click: the hovered frame's cut text in full on a new pause, if the mouse is still on it
+RevealAgain = function(owner)
+  local spec = owner.rtTip
+  if not (spec and spec.reveals and owner.IsMouseOver) then return end
+  local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
+  AfterPause(owner, TIP.revealDelay, function()
+    if owner:IsMouseOver() ~= true then return end
+    if spec.when and not Core.SafeCall(module, context, spec.when, owner) then return end
+    RevealIfCut(spec, module, context)
+  end)
+end
+
 -- Leaving a reveal's text takes only the reveal away: the mouse may still be on its row, whose own tip stays
 local function OnTipLeave(owner)
   local spec = owner.rtTip
@@ -405,8 +412,6 @@ end
 --   owner = the frame (or fn(frame) giving the frame) that owns GameTooltip in frame's place: a small child frame on
 --     the game's item buttons, which hide any tooltip they own on an empty slot,
 --   anchor = "preview" | "cursor" | a frame to sit beside, in place of what the kind says,
---   over = fn(frame) -> a FontString or nil: while it gives one (its text cut, say), the tip sits right over that
---     text, its first line on the cut words, in place of the anchor (a group row whose tip carries its cut name),
 --   delay = seconds before it shows, in place of what the kind says,
 --   modifier = false: no redraw when Shift, Ctrl or Alt changes, items = true: redraw as item info arrives,
 --   module = M (or fn(frame) giving it: a shared menu's rows), context = what it shows, in plain words (for error
@@ -414,8 +419,7 @@ end
 -- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec (keeping the old one's
 -- reveals unless the new one names its own). A control tip wins over a
 -- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
--- and one on a cut line whose row has its own tip shows nothing while that tip is up; such a tip names the cut
--- text in over, so it opens where the reveal would.
+-- and one on a cut line whose row has its own tip shows nothing while that tip is up.
 ---@param frame Frame|FontString
 ---@param spec table
 function UI.AddTip(frame, spec)
