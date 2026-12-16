@@ -225,21 +225,17 @@ end
 -- The reveal: the full text of a cut line, in our own box right over it, in its own font and color
 -- ============================================================================
 
--- Whether text is cut off ("..."): the game says so, or the text needs more room than it has. Where the game can
--- tell neither, it counts as not cut (so nothing shows).
+-- Whether text is cut off ("..."): the game says so, or the text needs more room than it has (either one is enough:
+-- the game's own answer isn't proven in this client). Where neither can tell, it counts as not cut (so nothing shows).
 -- (UI.IsCut: a tip that's always up on a row, which keeps the reveal away, carries the full text itself)
 ---@param text FontString
 ---@return boolean
 function UI.IsCut(text)
-  if text.IsTruncated then
-    local isTruncated = text:IsTruncated()
-    if type(isTruncated) == "boolean" then return isTruncated end
-  end
+  if text.IsTruncated and text:IsTruncated() == true then return true end
   local needed = tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth())
   local has = tonumber(text:GetWidth())
   return needed ~= nil and has ~= nil and needed > has + 0.5
 end
-local IsCut = UI.IsCut
 
 local function RevealFrame()
   if revealFrame then return revealFrame end
@@ -345,8 +341,9 @@ end
 -- The full text of spec.reveals over it, if it's cut and no tip of ours is up
 local function RevealIfCut(spec, module, context)
   local text = spec.reveals
-  -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested)
-  if text and text:IsVisible() and not IsTipUp() and Core.SafeCall(module, context, IsCut, text) then
+  -- (cut or not is asked when the pause ends: the text may have changed while the mouse rested. UI.IsCut is looked
+  -- up at the call, like every call the dev copy's session log watches)
+  if text and text:IsVisible() and not IsTipUp() and Core.SafeCall(module, context, UI.IsCut, text) then
     Core.SafeCall(module, context, ShowReveal, text)
   end
 end
