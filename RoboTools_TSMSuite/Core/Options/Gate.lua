@@ -28,6 +28,20 @@ function Page:Relayout()
   if C_Timer then C_Timer.After(0, function() Safe(self, "laying out its options", self.FitHeight, self) end) end
 end
 
+-- How tall `frame`, on this page's scrolling panel, can be with the page still not scrolling: from its top down
+-- to the bottom of the page's view, less the room the page keeps under its lowest thing (and the guided setup's
+-- room for Continue). nil until both are laid out. A part that sizes itself by it sets `page.beforeFit`, which
+-- FitHeight runs before it measures, so it re-sizes whenever the page re-fits.
+---@param frame Frame
+---@return number|nil
+function Page:RoomBelow(frame)
+  local panelTop, frameTop, viewHeight = self.panel:GetTop(), frame:GetTop(), self.scroll:GetHeight()
+  if type(panelTop) ~= "number" or type(frameTop) ~= "number" or type(viewHeight) ~= "number" or viewHeight <= 0 then
+    return nil
+  end
+  return viewHeight - (panelTop - frameTop) - Options.PAGE_BOTTOM_MARGIN - (self.guideBottomRoom or 0)
+end
+
 -- Adds a row (anything with Load()); returns anchor so calls chain
 ---@param anchor RoboTools.Anchor
 ---@param row { Load: fun() }

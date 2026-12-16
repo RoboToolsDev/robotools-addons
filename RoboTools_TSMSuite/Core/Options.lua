@@ -288,6 +288,7 @@ local PAGE_START_HEIGHT = 1000 -- until the page first opens and Page:FitHeight 
 local PAGE_BOTTOM_ROOM = 40 -- under the page's scroll area, for the Reload UI button
 Options.PAGE_FOOTER = PAGE_BOTTOM_ROOM -- (a page's own fixed buttons can sit there too)
 local PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT = 30, 100 -- under the lowest thing on a page; a near-empty page
+Options.PAGE_BOTTOM_MARGIN = PAGE_BOTTOM_MARGIN -- (Page:RoomBelow, Options/Gate.lua)
 local PICK_ARROW_SIZE = 18 -- the arrow's click area
 local PICK_ROW_HEIGHT, PICK_MAX_ROWS, PICK_EDGE = 20, 15, 4 -- the list's rows, the most it shows, its edge
 local PICK_HINT_GAP, PICK_HINT_INSET = 4, 6 -- above the list's hint line; its text in from the edge
@@ -452,6 +453,7 @@ function Page:FitHeight()
   local panel = self.panel
   local top = panel:GetTop()
   if type(top) ~= "number" then return end
+  if self.beforeFit then self.beforeFit() end -- (a part that sizes itself to the room left: Page:RoomBelow)
   local lowest = top -- the screen height of the lowest thing showing on the page
   local function Measure(content)
     if Options.CountsForHeight(content) then
