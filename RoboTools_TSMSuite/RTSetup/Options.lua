@@ -52,11 +52,20 @@ function M.InfoText()
   return text
 end
 
--- The line under the backups dropdown, only for a backup made with another TSM version ("" otherwise: the
--- dropdown's name already says which backup and when)
+-- The line under the backups dropdown, only for a backup made with another TSM version that has something this TSM
+-- can't take ("" otherwise: the dropdown's name already says which backup and when). It names what a Restore skips
+-- ("operations skipped", not "parts"); the full list is in its hover. Also returns that list.
+local WONT_FIT_SHOWN = 2 -- names on the line itself; the rest read "and N more"
+local WONT_FIT_TIP = "This TSM keeps these another way, so Restore leaves yours as they are:"
 local function OtherVersionLine(save)
-  if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then return "" end
-  return Warn() .. ("Other TSM version (%s): parts that don't fit are skipped.|r"):format(tostring(save.tsmVersion))
+  if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then return "", {} end
+  local names = M.WontFit(save)
+  if #names == 0 then return "", names end
+  local shown = {}
+  for index = 1, math.min(#names, WONT_FIT_SHOWN) do shown[index] = names[index] end
+  local what = table.concat(shown, ", ")
+  if #names > WONT_FIT_SHOWN then what = ("%s and %d more"):format(what, #names - WONT_FIT_SHOWN) end
+  return Warn() .. ("Other TSM version (%s): %s skipped.|r"):format(tostring(save.tsmVersion), what), names
 end
 
 -- (the last line of every ask that reloads, after any note the ask adds)
@@ -142,7 +151,8 @@ local function CreatePopups()
     "Add " .. M.PREFERRED .. " to your TSM profile \"%s\"?\n\n" .. ADD_ASK .. "%s" .. RELOADS,
     ApplyThen(function() return M.Apply(nil, M.MODE_ADD) end),
     { module = M, context = "adding the " .. M.PREFERRED .. " to your TSM profile" })
-  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
+  -- (the first %s is the setup's quoted name, in gold like the import window's summary)
+  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply %s?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
@@ -216,7 +226,8 @@ function M.OpenImportWindow()
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
       if M.imported then
-        UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", tostring(M.imported.label), M.WaitingNote())
+        UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", ("%s\"%s\"|r"):format(Gold(), tostring(M.imported.label)),
+          M.WaitingNote())
       end
     end))
     pasteBox:HookScript("OnTextChanged", function(_, typedByPlayer) if typedByPlayer then BackToImport() end end)
@@ -403,6 +414,9 @@ local function AddBackupList(page, anchor)
   versionLine:SetPoint("TOPLEFT", backupDropdown, "BOTTOMLEFT", 0, -6)
   versionLine:SetWidth(600)
   versionLine:SetJustifyH("LEFT")
+  page.backupLineTip = page:TipOver(versionLine, nil, function()
+    return WONT_FIT_TIP .. "\n" .. table.concat(page.backupWontFit or {}, "\n")
+  end)
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
   Options.AddTip(backupButton, nil, "Creates a saved backup of: " .. SETUP_PARTS, M)
   backupButton:SetScript("OnClick", Core.Guard(M, "backing up your TSM setup", function()
@@ -428,8 +442,11 @@ local function RefreshPickedBackup(page)
   local hasBackup = save ~= nil
   page.backupPick:SetShown(hasBackup)
   for _, button in pairs(page.backupButtons) do button:SetShown(hasBackup) end
-  local versionLine = save and OtherVersionLine(save) or ""
+  local versionLine, wontFit = "", {}
+  if save then versionLine, wontFit = OtherVersionLine(save) end
+  page.backupWontFit = wontFit
   page.backupLine:SetShown(versionLine ~= "")
+  page.backupLineTip:SetShown(versionLine ~= "")
   page.backupLine:SetText(versionLine)
   page.refreshBackupPick()
   local above = versionLine ~= "" and page.backupLine or (hasBackup and page.backupPick or page.savesNote)

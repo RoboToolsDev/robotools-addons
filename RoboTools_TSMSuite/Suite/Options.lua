@@ -238,9 +238,9 @@ local function CreateProfilesPage()
     },
   })
   S.profilesPage = page
-  -- (a new player wondered whether they had to do something here: the first line says they don't)
-  local intro = page:Text(page.title, "Most players never need this page. Every realm and faction gets its own " ..
-    "profile on its own, and your characters there share it.", nil, -8)
+  -- (a new player wondered whether they had to do something here: the line says they don't)
+  local intro = page:Text(page.title, "Automatically sets your current Faction - Realm profile. " ..
+    "Most users don't need this page.", nil, -8)
   page:ProfileSection(intro)
   page:Register()
 end

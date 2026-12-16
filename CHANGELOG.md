@@ -10,6 +10,7 @@
 - Cancel closes it and changes nothing. Running /rts setup again starts from your current picks, and your RT Mail lines stay.
 - The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings, your TSM profile with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
 - Backups read Backup 01, Backup 02 and so on, with the date and time, and each keeps its number. The one that matches your TSM and RoboTools settings right now says (Active). The backup Restore makes first is named Before restore. The Profiles page marks your active profile the same way.
+- A backup made with another TSM version says what Restore would skip, like "operations skipped", and only when something won't fit. Hover it for the full list.
 - Show minimap button replaces Hide minimap button. Your old choice carries over.
 - Every backup now holds your RoboTools settings too, and Restore puts them back along with your TSM setup. Backups from before this update restore your TSM setup only. Export strings still share only your TSM setup.
 - Reset RoboTools Settings in Help puts every RoboTools setting back to its default, like a fresh install. It never touches your TSM and backs up first: restore Before reset in Saved backups to get your settings back.

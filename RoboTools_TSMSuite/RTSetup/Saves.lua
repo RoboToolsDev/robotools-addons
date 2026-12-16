@@ -389,6 +389,28 @@ function M.Restore(index)
   return true
 end
 
+-- What a Restore of this save would skip here, worked out without writing (Write's own rules for a restore: a part
+-- this TSM has no key for, or keeps as another kind of value), as the report names them; {} when everything fits.
+-- The backups list says it under a backup made with another TSM version (naming what, not "parts").
+---@return string[]
+function M.WontFit(save)
+  local snapshot, db, names = M.UpgradeSnapshot(save), TSMDB(), {}
+  if not (snapshot and db) then return names end
+  local function Check(name, key, value)
+    if value ~= nil and (not key or db[key] == nil or type(db[key]) ~= type(value)) then names[#names + 1] = name end
+  end
+  for _, field in ipairs(M.FIELDS) do Check(M.FIELD_NAMES[field], (M.Key(field)), snapshot.fields[field]) end
+  local settings = {}
+  for setting in pairs(snapshot.fields.settings or {}) do
+    if M.SETTING_NAMES[setting] then settings[#settings + 1] = setting end
+  end
+  table.sort(settings)
+  for _, setting in ipairs(settings) do
+    Check(M.SettingName(setting), (M.Key(setting)), snapshot.fields.settings[setting])
+  end
+  return names
+end
+
 -- Whether a save holds RoboTools settings too (made since backups hold them), for the Restore ask
 ---@return boolean
 function M.HoldsSettings(save)
