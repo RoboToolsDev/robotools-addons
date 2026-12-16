@@ -33,11 +33,13 @@ M.couldDisenchant = true
 -- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
 -- soulbound; a soulbound DE item on a character without Enchanting to Vendor; a grey item to Vendor), and whether
 -- it's something you keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its
--- own section is turned off.
+-- own section is turned off. It is asked with the game's own facts (item.facts), not the scan's widened ones: the
+-- core reads the hand-marked Equipment list and the group's job itself, so the bags and the tooltip give one answer.
 local function SuggestOf(item)
   if not item.suggest then
+    local facts = item.facts or item
     item.suggest = Core.Suggest.For(item.itemString, { itemID = item.itemID, isBound = item.isBound,
-      inSet = item.inSet, isQuest = item.isQuest, isKey = item.isKey, quality = item.quality })
+      inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey, quality = item.quality })
   end
   return item.suggest
 end
@@ -201,6 +203,7 @@ local function ItemFromSlot(bag, slot, info, order, setSlots)
     classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
     subclassID = facts.subclassID or 0,
     isBound = facts.isBound, inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey,
+    facts = facts, -- (what the game said, before the scan widens inSet, isQuest and isKey for the boxes)
     -- (its folder: an RT folder or its TSM group, a waiting move counted already; the core's file system knows)
     group = itemString and Core.FileSystem.FolderOf(itemString) or nil,
     order = order,
@@ -299,8 +302,9 @@ function M.Scan(bank)
       local info = C_Container.GetContainerItemInfo(bag, slot)
       if info and info.hyperlink then
         local item = ItemFromSlot(bag, slot, info, #scan.items + 1, setSlots)
-        -- The sections match on these three fields, so what else puts an item in Equipment, Quest or Keys is added
-        -- here: marked Equipment by hand (Core.EquipmentList), or sitting in the TSM group that has that job
+        -- The sections, the sort and the set mark read these three fields, so what else puts an item in Equipment,
+        -- Quest or Keys is added here: marked Equipment by hand (Core.EquipmentList), or sitting in the TSM group that
+        -- has that job. Where it is filed only: the Suggest reads item.facts, the game's own
         local role = Core.DNSGroup.ItemRole(item.itemString)
         item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
         item.isQuest = item.isQuest or role == "quest"
