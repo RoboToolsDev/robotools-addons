@@ -235,7 +235,11 @@ function M.CreateSettingsHead(page, anchor, draftOf, changed, askReset)
       if guided then setupFace.Refresh() end
     end
     local folded = guided and setupFace.Value().defaults == true
-    for _, part in ipairs({ headingLabel, M.headingBox, M.headingSwatch, M.editor }) do part:SetShown(not folded) end
+    -- (the editor's two headers too: a section's box asks its own header, which a hidden parent doesn't hide)
+    for _, part in ipairs({ headingLabel, M.headingBox, M.headingSwatch, M.editor, M.editor.linesHeader,
+      M.editor.addHeader }) do
+      part:SetShown(not folded)
+    end
   end)
   -- (the guided setup's RT Tooltip step lights this group; Visibility Settings has none)
   S.AddSetupStep(M, { M.SETTINGS_TITLE })
