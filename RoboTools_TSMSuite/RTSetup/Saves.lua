@@ -362,8 +362,10 @@ function M.WriteLevers()
   M.db.global.report = report
   return true
 end
--- (the levers page is the Suite's: it asks for the plan and the write through this offer)
-ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, write = M.WriteLevers, waitingNote = M.WaitingNote })
+-- (the levers page is the Suite's: it asks for the plan and the write through this offer. The write is looked up
+-- on M when it's called, like every other call into the module, so anything that wraps M.WriteLevers sees it)
+ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, write = function() return M.WriteLevers() end,
+  waitingNote = M.WaitingNote })
 
 -- Puts a save back exactly, after saving the current setup: its TSM setup, then its RoboTools settings when it holds
 -- them (one from before holds TSM only, and the settings stay as they are). Returns true, or false + why.
