@@ -194,7 +194,7 @@ end
 local palette
 local builtFrom = {}
 
--- Whether the palette was built from these ramps. Every color read asks, so it makes nothing: six comparisons.
+-- Whether the palette was built from these ramps: six comparisons, nothing made.
 local function IsBuiltFrom(ramps)
   local neutral, primary, secondary = ramps.neutral, ramps.primary, ramps.secondary
   return neutral[HUE] == builtFrom[1] and neutral[CHROMA] == builtFrom[2]
@@ -202,21 +202,27 @@ local function IsBuiltFrom(ramps)
     and secondary[HUE] == builtFrom[5] and secondary[CHROMA] == builtFrom[6]
 end
 
--- { role = { r, g, b } (0-1) } for the active TSM theme
+-- Reads TSM's theme again and rebuilds the palette if its ramps changed. Theme.Refresh calls it (every window as it
+-- opens) and so does each item tooltip, so a theme switched in TSM shows at the next window or tooltip; a color read
+-- in between uses the palette as it was last read, so no paint asks TSM's saved settings.
+function Theme.ReadTSMTheme()
+  local ramps = Theme.TSMTheme()
+  if palette and IsBuiltFrom(ramps) then return end
+  palette = {}
+  for role, token in pairs(ROLES) do
+    local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
+    local r, g, b = Theme.ToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
+    palette[role] = { r / 255, g / 255, b / 255 }
+  end
+  builtFrom[1], builtFrom[2] = ramps.neutral[HUE], ramps.neutral[CHROMA]
+  builtFrom[3], builtFrom[4] = ramps.primary[HUE], ramps.primary[CHROMA]
+  builtFrom[5], builtFrom[6] = ramps.secondary[HUE], ramps.secondary[CHROMA]
+end
+
+-- { role = { r, g, b } (0-1) } for TSM's theme as last read (Theme.ReadTSMTheme; the first call reads it)
 ---@return table<RoboTools.ColorRole, number[]>
 function Theme.Palette()
-  local ramps = Theme.TSMTheme()
-  if not IsBuiltFrom(ramps) then
-    palette = {}
-    for role, token in pairs(ROLES) do
-      local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
-      local r, g, b = Theme.ToRGB(token.lightness, ramp[CHROMA], ramp[HUE])
-      palette[role] = { r / 255, g / 255, b / 255 }
-    end
-    builtFrom[1], builtFrom[2] = ramps.neutral[HUE], ramps.neutral[CHROMA]
-    builtFrom[3], builtFrom[4] = ramps.primary[HUE], ramps.primary[CHROMA]
-    builtFrom[5], builtFrom[6] = ramps.secondary[HUE], ramps.secondary[CHROMA]
-  end
+  if not palette then Theme.ReadTSMTheme() end
   return palette
 end
 
@@ -393,6 +399,7 @@ end
 
 -- Re-applies the current theme to everything styled (cheap; a few dozen font strings and frames)
 function Theme.Refresh()
+  Theme.ReadTSMTheme()
   for fontString, role in pairs(styledTexts) do ApplyText(fontString, role) end
   if Theme.ApplyBoxes then Theme.ApplyBoxes() end
   for _, fn in ipairs(refreshCallbacks) do fn() end

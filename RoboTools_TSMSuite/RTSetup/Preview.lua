@@ -8,9 +8,11 @@ local Core, M = ns.Core, ns.RTSetup
 local Options, UI = Core.Options, Core.UI
 
 -- Color codes for the text (close each with "|r"): gold = the word to notice, dim = less important, good = nothing
--- left to do, error = a problem
-local GOLD, DIM, ERROR_RED = Options.Code("key"), Options.Code("dim"), Options.Code("bad")
-local GOOD = Options.Code("good")
+-- left to do, error = a problem. Read as each line is written, so a theme switched in TSM shows
+local function Gold() return Options.Code("key") end
+local function Dim() return Options.Code("dim") end
+local function ErrorRed() return Options.Code("bad") end
+local function Good() return Options.Code("good") end
 local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 
 -- "1 group" / "3 groups" (many = the plural when it isn't just the word + s)
@@ -35,10 +37,10 @@ local function PlainPreview(changes, isPreferred, isAdd)
     -- (Start fresh's settings sit in a profile of their own: with the account on another one, Apply is grey
     -- because that profile is already full, not because nothing's wrong, so say where to switch to it)
     if isPreferred and not isAdd and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
-      return GOOD .. ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below.|r")
+      return Good() .. ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below.|r")
         :format(M.PREFERRED_PROFILE)
     end
-    return GOOD .. "Already applied. Nothing to change.|r"
+    return Good() .. "Already applied. Nothing to change.|r"
   end
   if isPreferred and M.IsCleanTSM() then
     if isAdd then
@@ -54,20 +56,20 @@ end
 local function AddClosingLines(lines, isPreferred, isAdd, short)
   if isAdd then
     -- (Add deletes and moves nothing of the player's: said on both pages, so the default choice reads as safe)
-    lines[#lines + 1] = DIM .. "Your groups, items, operations and settings stay. No character changes profile." ..
+    lines[#lines + 1] = Dim() .. "Your groups, items, operations and settings stay. No character changes profile." ..
       (short and " Restore anytime in RoboTools settings." or "") .. "|r"
   elseif short then
     if M.AccountProfile() ~= M.PREFERRED_PROFILE then
       lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
     end
-    lines[#lines + 1] = DIM .. "Restore anytime in RoboTools settings.|r"
+    lines[#lines + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
     -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
-    lines[#lines + 1] = DIM .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
+    lines[#lines + 1] = Dim() .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
       "every character moves to it. Your old profile keeps its groups. Your other sources stay."):format(
       M.PREFERRED_PROFILE) .. "|r"
   else
-    lines[#lines + 1] = DIM .. "Your other sources, groups and operations stay.|r"
+    lines[#lines + 1] = Dim() .. "Your other sources, groups and operations stay.|r"
   end
 end
 
@@ -78,21 +80,21 @@ end
 -- the player's goes or moves), else Start fresh.
 function M.PreviewText(snapshot, short, mode)
   local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
-  if not setup then return ERROR_RED .. "This setup can't be read by this version.|r" end
+  if not setup then return ErrorRed() .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
-  if not ok then return ERROR_RED .. why .. "|r" end
+  if not ok then return ErrorRed() .. why .. "|r" end
   local isPreferred = snapshot == nil
   local isAdd = isPreferred and mode == M.MODE_ADD
   mode = isAdd and M.MODE_ADD or nil
   local changes = M.Preview(setup, M.TargetProfile(snapshot, mode), mode)
   local plainAnswer = PlainPreview(changes, isPreferred, isAdd)
   if plainAnswer then return plainAnswer end
-  local lines = { GOLD .. (isAdd and ("Will add to your TSM profile \"%s\":"):format(tostring(M.Profile()))
+  local lines = { Gold() .. (isAdd and ("Will add to your TSM profile \"%s\":"):format(tostring(M.Profile()))
     or "Will change:") .. "|r" }
   -- "- 3 groups (detail)", left out when the count is 0
   local function AddLine(count, what, detail)
     if count == 0 then return end
-    lines[#lines + 1] = "- " .. Plural(count, what) .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
+    lines[#lines + 1] = "- " .. Plural(count, what) .. (detail and (Dim() .. " (" .. detail .. ")|r") or "")
   end
   -- "2 replace yours: a, b" for a list of replaced names (nil when there are none)
   local function ReplacedDetail(replaced)
@@ -104,16 +106,17 @@ function M.PreviewText(snapshot, short, mode)
   local shared = short and " for every profile" or ""
   local function SharedLine(count, one, detail)
     if count == 0 then return end
-    lines[#lines + 1] = "- " .. Plural(count, one) .. shared .. (detail and (DIM .. " (" .. detail .. ")|r") or "")
+    lines[#lines + 1] = "- " .. Plural(count, one) .. shared .. (detail and (Dim() .. " (" .. detail .. ")|r") or "")
   end
   SharedLine(sources.new + sources.updated + #sources.replaced, "custom source", ReplacedDetail(sources.replaced))
   -- (RoboTools' old sources that nothing reads go; a same-named one of the player's stays, and TSM reads it)
   if #sources.removed > 0 then
     lines[#lines + 1] = "- " .. Plural(#sources.removed, "old RoboTools custom source") .. " taken out" .. shared ..
-      DIM .. " (nothing uses " .. (#sources.removed == 1 and "it" or "them") .. ": " .. Names(sources.removed) .. ")|r"
+      Dim() .. " (nothing uses " .. (#sources.removed == 1 and "it" or "them") .. ": " .. Names(sources.removed)
+      .. ")|r"
   end
   if #sources.kept > 0 then
-    lines[#lines + 1] = "- " .. Plural(#sources.kept, "custom source") .. " of yours kept" .. DIM ..
+    lines[#lines + 1] = "- " .. Plural(#sources.kept, "custom source") .. " of yours kept" .. Dim() ..
       " (same name as ours, TSM reads yours: " .. Names(sources.kept) .. ")|r"
   end
   if isAdd then
@@ -127,7 +130,7 @@ function M.PreviewText(snapshot, short, mode)
     AddLine(shape.taken, "group", "yours, empty with our name: used for ours")
     AddLine(groups.changed, "group", "Base Group gets our Auctioning: yours is TSM's stock one")
     if changes.doNotSell > 0 then
-      lines[#lines + 1] = "- " .. Plural(changes.doNotSell, "group") .. " of yours stay Do Not Sell" .. DIM ..
+      lines[#lines + 1] = "- " .. Plural(changes.doNotSell, "group") .. " of yours stay Do Not Sell" .. Dim() ..
         " (they have no operations, so Base Group's new one won't reach them)|r"
     end
     AddLine(items.new + shape.items, "item", "into RoboTools' groups")

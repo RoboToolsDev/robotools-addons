@@ -158,6 +158,7 @@ local function CreateWindow()
 end
 
 local function OpenWindowNow(page)
+  Theme.Refresh() -- picks up a theme switched in TSM since the last time
   if not win then CreateWindow() end
   if win.tabCount ~= #Options.windowPages then BuildTabs() end
   local first = Options.windowPages[1]

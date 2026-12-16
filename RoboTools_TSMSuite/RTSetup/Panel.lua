@@ -12,7 +12,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
-local DIM = Options.Code("dim")
+local function Dim() return Options.Code("dim") end -- (read as each line is written, so a theme switch shows)
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
 local CHOICE_ROW = 26 -- each choice's line under the box
 -- (after each choice's name: why to pick it)
@@ -109,7 +109,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
       pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW)
       local pickLabel = Theme.Text(choice:CreateFontString(nil, "ARTWORK"), "text")
       pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
-      pickLabel:SetText(M.CHOICE_LABELS[mode] .. DIM .. CHOICE_NOTES[mode] .. "|r")
+      pickLabel:SetText(M.CHOICE_LABELS[mode] .. Dim() .. CHOICE_NOTES[mode] .. "|r")
       pick:SetScript("OnClick", Core.Guard(M, "picking how to use the TSM settings in the setup", function()
         set(mode)
       end))
@@ -135,7 +135,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
         changes:SetText(SetupChangeText(mode))
       else
         changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
-        changes:SetText(DIM .. UNTICKED_LINE .. "|r")
+        changes:SetText(Dim() .. UNTICKED_LINE .. "|r")
       end
       frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW * #M.CHOICE_ORDER + 6 or 0)
         + (tonumber(changes:GetStringHeight()) or 0))

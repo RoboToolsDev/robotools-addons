@@ -13,9 +13,11 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 local Plural = M.Plural -- (Preview.lua's)
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
--- warn = check this
-local GOLD, DIM, WARN = Options.Code("key"), Options.Code("dim"), Options.Code("warn")
-local GOOD = Options.Code("good") -- (green: nothing left to do)
+-- warn = check this. Read as each line is written, like every page, so a theme switched in TSM shows here too
+local function Gold() return Options.Code("key") end
+local function Dim() return Options.Code("dim") end
+local function Warn() return Options.Code("warn") end
+local function Good() return Options.Code("good") end -- (green: nothing left to do)
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
@@ -26,7 +28,7 @@ local PROFILE_OFF = "Off (each character keeps its own)"
 function M.NewerNote()
   local applied = M.db.global.applied
   if not (applied and M.NewerThanApplied()) then return "" end
-  return GOLD .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
+  return Gold() .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
 end
 local NewerNote = M.NewerNote
 
@@ -40,12 +42,12 @@ function M.InfoText()
     if M.NewerThanApplied() then
       text = text .. "\n" .. NewerNote()
     else
-      text = text .. GOOD .. " - applied|r"
+      text = text .. Good() .. " - applied|r"
     end
   end
   local installedDBVersion = M.DBVersion()
   if installedDBVersion and preferred.tsmDBVersion and installedDBVersion ~= preferred.tsmDBVersion then
-    text = text .. "\n" .. WARN .. "Made with another TSM version: anything that doesn't fit is skipped.|r"
+    text = text .. "\n" .. Warn() .. "Made with another TSM version: anything that doesn't fit is skipped.|r"
   end
   return text
 end
@@ -54,7 +56,7 @@ end
 -- dropdown's name already says which backup and when)
 local function OtherVersionLine(save)
   if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then return "" end
-  return WARN .. ("Other TSM version (%s): parts that don't fit are skipped.|r"):format(tostring(save.tsmVersion))
+  return Warn() .. ("Other TSM version (%s): parts that don't fit are skipped.|r"):format(tostring(save.tsmVersion))
 end
 
 -- (the last line of every ask that reloads, after any note the ask adds)
@@ -207,7 +209,7 @@ function M.OpenImportWindow()
         return
       end
       local imported = M.imported
-      win.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(GOLD, tostring(imported.label), DIM,
+      win.status:SetText(("Imported: %s\"%s\"|r %s%s, TSM %s|r\n"):format(Gold(), tostring(imported.label), Dim(),
         tostring(imported.date), tostring(imported.tsmVersion)) .. M.PreviewText(imported))
       win.apply:Show()
       win.apply:SetEnabled(M.HasChanges(imported)) -- ("Nothing to change" always means greyed out)
@@ -451,7 +453,7 @@ local function AddShareAndBackupSections(page, anchor)
     local lines = {}
     local versionAtLastBackup = M.TSMChangedSince()
     if versionAtLastBackup then
-      lines[#lines + 1] = WARN .. ("TSM updated since your last backup (was %s). Check your setup.|r")
+      lines[#lines + 1] = Warn() .. ("TSM updated since your last backup (was %s). Check your setup.|r")
         :format(versionAtLastBackup)
     end
     if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end

@@ -159,6 +159,7 @@ local function AddBlock(tooltip, data)
   if not Core.Item.ItemID(link) then return end -- (not an item: nothing to price)
   local itemString = M.ItemString(link)
   if not itemString then return end
+  Theme.ReadTSMTheme() -- (once per tooltip: a theme switched in TSM shows here too, not only as a window opens)
   -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
   local rows = {} -- what gets drawn: { label, text, flag, color } for each line with something to show
