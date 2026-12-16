@@ -2,13 +2,23 @@
 
 ## Unreleased
 
+**RoboTools TSM Suite 2.2.1**
+
+**Action required:** restart the game after updating.
+
+A one-page setup that can add RoboTools to your own TSM profile, a Levers page for every number behind the Suggest, and cleaner settings pages with hover tips that work the same everywhere.
+
 **Suite**
 - Setup is one welcome page now, with only what you need. Type /rts setup: everything is already picked, one Set up click, one reload, then the full settings open. No more welcome popup or step-by-step screens.
 - The welcome page says what Use RoboTools' TSM settings will change before you click, and backs up your setup first. Untick it and nothing is written to TSM. When you run it again, that box is only ticked if there's a newer version of the settings.
 - Two ways to use RoboTools' TSM settings, on the welcome page and the Suite page: Add to my profile (the default) puts RoboTools' groups, operations and price sources into the TSM profile you're on and keeps everything of yours; Start fresh in a new profile gives RoboTools a TSM profile of its own, like before. Neither deletes anything, and both back up first. Already have a group named like one of ours? Yours stays, and ours is called "Name (RT)". Groups of yours with no operations stay Do Not Sell, so nothing you keep starts selling.
 - Another bag addon (like Baganator) goes off in the same reload. Untick RT Bags to keep it.
 - Cancel closes it and changes nothing. Running /rts setup again starts from your current picks, and your RT Mail lines stay.
-- The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings, your TSM profile with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
+- The Suite's settings page has a new order: TSM Sync and Backups first (the Preferred TSM Settings with your TSM profile pick on top, Share a setup with Export and Import, and your saved backups), then Look and Feel, Modules and Help. In Help, Report it on GitHub opens the address so you can copy it.
+- New Levers page under the Suite: every number RoboTools' default logic uses, each with its default and a Reset. Change one and click Update TSM to write it into your TSM custom sources.
+- Applying RoboTools' TSM settings adds only the 11 custom sources TSM actually reads, built from your Levers, and takes out old RoboTools sources nothing uses anymore (after the backup). A source of yours with the same name stays, and numbers you'd tuned in our old sources carry over into the Levers.
+- RoboTools only numbers its own groups now. Your groups keep their names at Sync, and it no longer asks to number them.
+- Hover tips work the same everywhere: cut-off text shows in full right where it sits after a short pause, and tips sit beside what you hover.
 - Backups read Backup 01, Backup 02 and so on, with the date and time, and each keeps its number. The one that matches your TSM and RoboTools settings right now says (Active). The backup Restore makes first is named Before restore. The Profiles page marks your active profile the same way.
 - A backup made with another TSM version says what Restore would skip, like "operations skipped", and only when something won't fit. Hover it for the full list.
 - Show minimap button replaces Hide minimap button. Your old choice carries over.
