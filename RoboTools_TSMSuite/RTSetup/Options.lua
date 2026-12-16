@@ -57,8 +57,11 @@ local function OtherVersionLine(save)
   return WARN .. ("Other TSM version (%s): parts that don't fit are skipped.|r"):format(tostring(save.tsmVersion))
 end
 
+-- (the last line of every ask that reloads, after any note the ask adds)
+local RELOADS = "\n\nYour UI will reload."
+
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
-  "current setup is backed up first.\n\nYour UI will reload."
+  "current setup is backed up first."
 
 -- What the Preferred settings' Apply asks: it says what will happen before anything does
 -- (the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
@@ -67,8 +70,8 @@ local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' re
   "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
   "character to it.\n\nThe profile you're on now keeps its groups and operations: pick it again under TSM profile " ..
   "on this page to go back.\n\nCustom sources and TSM settings with the same names are replaced (every profile " ..
-  "shares them), and RoboTools' old custom sources that nothing uses are taken out, after a backup.\n\nYour UI " ..
-  "will reload."):format(M.PREFERRED_PROFILE)
+  "shares them), and RoboTools' old custom sources that nothing uses are taken out, after a backup."):format(
+  M.PREFERRED_PROFILE)
 
 -- What Add to my profile's Apply asks (its title names the profile this character is on). Nothing of the player's
 -- is deleted or moved; what it does take over is named (RoboTools' own sources and flag, a stock Base Group
@@ -78,7 +81,7 @@ local ADD_ASK = "This adds RoboTools' recommended pricing and posting rules and 
   "are; a group of yours with the same name as one of ours gets ours beside it, as \"<Name> " .. Core.Config.RT_TAG ..
   "\".\n\nOnly RoboTools' own custom sources are updated and its old unused ones taken out (every profile shares " ..
   "them), and your Base Group gets our Auctioning if it uses TSM's stock one. No character changes profile. Your " ..
-  "setup is backed up first.\n\nYour UI will reload."
+  "setup is backed up first."
 
 -- The two choices, Add first (the recommended one): their names on this page's buttons and the setup panel's picks
 -- (Panel.lua), and each one's ask
@@ -129,14 +132,15 @@ local function CreatePopups()
     end
   end
   -- (the %s is M.WaitingNote(): the group changes Apply cancels, or nothing)
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s",
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s" .. RELOADS,
     ApplyThen(function() return M.Apply(nil, M.MODE_FRESH) end),
     { module = M, context = "applying the " .. M.PREFERRED })
   -- (the first %s is the profile it goes into, the second the waiting note)
-  Confirm("ROBOTOOLS_RTSETUP_ADD", "Add " .. M.PREFERRED .. " to your TSM profile \"%s\"?\n\n" .. ADD_ASK .. "%s",
+  Confirm("ROBOTOOLS_RTSETUP_ADD",
+    "Add " .. M.PREFERRED .. " to your TSM profile \"%s\"?\n\n" .. ADD_ASK .. "%s" .. RELOADS,
     ApplyThen(function() return M.Apply(nil, M.MODE_ADD) end),
     { module = M, context = "adding the " .. M.PREFERRED .. " to your TSM profile" })
-  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s",
+  Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply \"%s\"?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
     ApplyThen(function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
