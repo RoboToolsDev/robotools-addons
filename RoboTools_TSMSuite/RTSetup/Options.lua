@@ -263,6 +263,9 @@ local function AddPreferredSection(page, anchor)
     -- (a greyed button shows no tip, so Start fresh's one line, "Already applied" and where to switch, goes on the
     -- face while it has nothing to do)
     local text = M.PreviewText(nil, false, M.MODE_ADD)
+    -- (and Add's line says it is Add's when it has nothing: a "Newer than the version you applied" above a bare
+    -- "Already applied" reads as a contradiction when the news is Start fresh's)
+    if not can[M.MODE_ADD] then text = M.CHOICE_LABELS[M.MODE_ADD] .. ": " .. text end
     if not can[M.MODE_FRESH] then
       text = text .. "\n" .. M.CHOICE_LABELS[M.MODE_FRESH] .. ": " .. M.PreviewText(nil, false, M.MODE_FRESH)
     end
