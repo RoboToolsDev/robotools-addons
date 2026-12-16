@@ -143,9 +143,10 @@ local function CreateWindow()
   UI.WindowChrome(win, { context = "closing the settings window" })
 
   -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values; then
-  -- whoever wanted to know it closed is told, Options.OnWindowClosed)
+  -- whoever wanted to know it closed is told, Options.OnWindowClosed; a draft left open shows what is saved meanwhile)
   win:SetScript("OnHide", function(self)
     if self.page then self.page.outer:Hide() end
+    Options.ShowDraftPreviews(false)
     Options.TellWindowClosed()
   end)
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
@@ -229,6 +230,7 @@ local function OpenWindowNow(page)
   win:Show()
   win:Raise()
   if not Options.Guide() and guideStarter then Core.SafeCall(nil, "starting the setup", guideStarter) end
+  Options.ShowDraftPreviews(true)
   ShowPage(GuidedPage(page or first))
 end
 
