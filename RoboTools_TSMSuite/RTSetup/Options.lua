@@ -281,7 +281,7 @@ end
 -- RoboTools Preferred TSM Settings: both choices as buttons on the face (a dropdown hid the recommended
 -- one), Add first and wider, Start fresh beside it; each opens its own ask. What Add changes is on the face; Start
 -- fresh's preview is its button's tip. The one last applied (else Add) glows while it has something to do; when it
--- has nothing, the other one glows if it does.
+-- has nothing, nothing glows: a setup that's applied is finished, and the other choice stays a plain button.
 local ADD_WIDTH, FRESH_WIDTH = 200, 140
 local function AddPreferredSection(page, anchor)
   CreatePopups()
@@ -321,9 +321,10 @@ local function AddPreferredSection(page, anchor)
     preview:SetText(text)
     addButton:SetEnabled(can[M.MODE_ADD])
     freshButton:SetEnabled(can[M.MODE_FRESH])
-    -- (a glow says "do this first", like a setup step still to do: on one button at most)
+    -- (a glow says "do this first", like a setup step still to do: on one button at most, and only the choice
+    -- already made, else Add; the other choice glowing after a setup made it look unfinished, v2.2.1-alpha)
     local first = M.Choice()
-    local glowing = can[first] and first or (can[M.MODE_ADD] and M.MODE_ADD) or (can[M.MODE_FRESH] and M.MODE_FRESH)
+    local glowing = can[first] and first or nil
     Options.Glow(addButton, glowing == M.MODE_ADD)
     Options.Glow(freshButton, glowing == M.MODE_FRESH)
   end)
