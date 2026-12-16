@@ -291,14 +291,12 @@ Theme.SIZE = {
 }
 
 -- Hover tips (UI.AddTip): the gap between a tip and what it sits beside, how long the mouse rests on cut text
--- before its full text shows (seconds), the room inside that box, how wide it grows before its text wraps, and the
--- game tooltip's own room between its edge and its first line (a tip laid over a cut text lines its words up with it)
+-- before its full text shows (seconds), the room inside that box, and how wide it grows before its text wraps
 Theme.TIP = {
   gap = 4,
   revealDelay = 0.8,
   pad = 4,
   maxWidth = 320,
-  textInset = 10,
 }
 
 -- How solid a popup's background is (the picker, text windows, menus, small info boxes). Windows docked to

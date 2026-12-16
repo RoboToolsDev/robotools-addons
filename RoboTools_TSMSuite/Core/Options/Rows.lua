@@ -379,14 +379,14 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   local page = self
   local function Load() checkbox:SetChecked(getter()) end
   if type(tip) == "table" then
-    -- (the flipping tip: "Enable <thing>" / "Disable <thing>" by the box's state, tip.text under it; it sits on
-    -- the box, so it never covers the labels beside it)
+    -- (the flipping tip: "Enable <thing>" / "Disable <thing>" by the box's state, tip.text under it; the box's
+    -- and the label's both sit at the row's end, past the label, so it never covers the row)
     local function Title() return Options.ToggleTitle(tip.toggles, getter()) end
-    Options.AddTip(checkbox, Title, tip.text, page.M)
-    local labelArea = CreateFrame("Frame", nil, panel) -- (the label's hover shows the same tip, on the box)
+    local labelArea = CreateFrame("Frame", nil, panel)
     labelArea:SetAllPoints(text)
     text.rtTipHover = labelArea
-    Options.AddTip(labelArea, Title, tip.text, page.M, checkbox)
+    Options.AddTip(labelArea, Title, tip.text, page.M)
+    Options.AddTip(checkbox, Title, tip.text, page.M, labelArea)
   elseif tip then -- (the box's and the label's, both beside the label: the row's end)
     local labelArea = page:TipOver(text, nil, tip)
     Options.AddTip(checkbox, nil, tip, page.M, labelArea)

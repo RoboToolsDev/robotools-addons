@@ -388,22 +388,18 @@ local function CreateRow(tree, index)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   AddRowScripts(tree, row)
-  -- (the name's hover: only a default RT group has one, "Default RT Item Group" and what opts.nameTip says of it,
-  -- under its full name when that is cut, since this tip keeps the reveal away; then it sits over the cut name, where
-  -- the dots are. On any other row, a name cut to fit shows in full on a pause. Neither while a row
-  -- is dragged over it. On the row itself, so the row's drag and clicks stay its own.)
+  -- (the name's hover: only a default RT group whose name fits has one, "Default RT Item Group" and what
+  -- opts.nameTip says of it. A name cut to fit, a default RT group's too, spells out in place on a pause, no tip
+  -- box (its "(RT)" tag still says what it is). Neither while a row is dragged over it. On the row
+  -- itself, so the row's drag and clicks stay its own.)
+  local function HasNameTip(self) return self.isRTDefault and not UI.IsCut(self.text) end
   UI.AddTip(row, {
-    title = function(self)
-      if not self.isRTDefault then return nil end
-      return UI.IsCut(self.text) and self.text:GetText() or UI.RT_TAG_TIP
-    end,
+    title = function(self) if HasNameTip(self) then return UI.RT_TAG_TIP end end,
     lines = function(tooltip, self)
-      if not self.isRTDefault then return end
-      if UI.IsCut(self.text) then tooltip:AddLine(UI.RT_TAG_TIP, Theme.Color("text")) end
+      if not HasNameTip(self) then return end
       local line = opts.nameTip and Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node)
       if type(line) == "string" and line ~= "" then Tooltip.AddWrapped(tooltip, line) end -- (a view's too)
     end,
-    over = function(self) if self.isRTDefault and UI.IsCut(self.text) then return self.text end end,
     reveals = row.text, when = function() return not tree.dragged end,
     module = module, context = "showing a group's name" })
   if opts.groupToggle then AddToggle(tree, row) end
