@@ -1,5 +1,5 @@
--- RoboToolsCore, front end: options pages, part of Options.lua: the reorder list (drag grip, drag ghost, drop
--- marker).
+-- RoboToolsCore, front end: options pages, part of Options.lua: the reorder list (drag grip, drop marker; its drag
+-- ghost is the core's UI.DragGhost).
 
 local _, ns = ...
 local Core = ns.Core
@@ -85,21 +85,6 @@ function Options.Grip(parent, onStart, onStop)
   grip:SetScript("OnDragStart", onStart)
   grip:SetScript("OnDragStop", onStop)
   return grip
-end
-
--- What follows the cursor while a row is dragged: a small box with the row's name (ghost.text). Hidden
--- until the drag starts.
----@param width number
----@return Frame ghost
-function Options.DragGhost(width)
-  local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
-  ghost:SetSize(width, BUTTON_HEIGHT)
-  ghost:SetFrameStrata("TOOLTIP")
-  UI.PopupBox(ghost)
-  ghost.text = Core.Theme.Text(ghost:CreateFontString(nil, "ARTWORK"), "text")
-  ghost.text:SetPoint("LEFT", 8, 0)
-  ghost:Hide()
-  return ghost
 end
 
 -- The line that shows where a dragged row lands. Hidden until the drag starts.
@@ -264,7 +249,7 @@ end
 -- What a drag needs: the ghost that follows the cursor, the gold line, and the frame that moves both every frame
 -- while a row is dragged. A drag ends when the page goes away.
 local function CreateDragParts(list, page)
-  list.ghost = Options.DragGhost(list.rowWidth - LIST_GHOST_MARGIN)
+  list.ghost = UI.DragGhost(list.rowWidth - LIST_GHOST_MARGIN, BUTTON_HEIGHT)
   list.marker = Options.DropMarker(list, list.rowWidth)
   list.dragKey = nil -- the key of the row being dragged, nil when none is
   list.dragUpdater = CreateFrame("Frame", nil, list)

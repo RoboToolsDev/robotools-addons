@@ -73,18 +73,18 @@ UI.Confirm(NOT_YOURS_POPUP, "The character you're attempting to send Mail to is 
     window = function() return win end, dim = false })
 
 -- The scan gives one entry per stack; the lists show one line per item:
--- { item, link, count = every stack added up, why, group, kinds }, in bag order
+-- { item, link, count = every stack added up, stacks = how many stacks, why, group, kinds }, in bag order
 local function GroupByItem(entries)
   local lines, lineByItem = {}, {}
   for _, entry in ipairs(entries) do
     local line = lineByItem[entry.item]
     if not line then
-      line = { item = entry.item, link = entry.link, count = 0, why = entry.why, group = entry.group,
+      line = { item = entry.item, link = entry.link, count = 0, stacks = 0, why = entry.why, group = entry.group,
         kinds = entry.kinds }
       lineByItem[entry.item] = line
       lines[#lines + 1] = line
     end
-    line.count = line.count + entry.count
+    line.count, line.stacks = line.count + entry.count, line.stacks + 1
   end
   return lines
 end

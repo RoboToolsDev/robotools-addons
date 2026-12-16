@@ -9,8 +9,8 @@ local UI = Core.UI
 local SIZE = Theme.SIZE
 
 -- What follows the cursor while something is dragged in one of our own windows: a small box with a name in it
--- (ghost.text), over everything. Hidden until the drag starts; the caller moves it. (The settings pages keep their
--- own, Options.DragGhost, in their own look.)
+-- (ghost.text), over everything, a long name cut at its edge. Hidden until the drag starts; the caller moves it. The
+-- one ghost: the settings pages' reorder list and RT Tooltip's line editor use it too, a settings button high.
 ---@param width number
 ---@param height number|nil
 ---@return Frame ghost
