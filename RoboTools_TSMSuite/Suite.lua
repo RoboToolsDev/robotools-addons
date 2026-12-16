@@ -98,12 +98,14 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     7: the setup is one panel: setupDone from welcomed where it's missing; drops welcomed, setupSkipped and
 --        setupReopen;
 --     8: RoboTools numbers only its own groups: drops global.sync["numbering:<profile>"], an older
---        build's yes or no to numbering the player's groups. Never reuse that key)
+--        build's yes or no to numbering the player's groups. Never reuse that key;
+--     9: the opacity slider's number is drawn through a curve: global.opacity moves to the number that
+--        draws the same as before)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 8,
+  schema = 9,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -169,6 +171,16 @@ local S = Core:NewModule("Suite", {
       end
       for _, key in ipairs(old) do sync[key] = nil end
     end,
+    -- 9: a saved opacity was the fill's alpha; now the alpha is the number ^ 0.5 (Config.OPACITY_CURVE at schema 9,
+    -- frozen here), so the number that draws the same is the old one squared: on the slider's 0.05 steps, never
+    -- under its 0.2 floor (a 20% look draws at 45% now: the floor is there to keep text readable). A new
+    -- install has no global table yet; no saved opacity means the default, 100%, which is the same either way.
+    [9] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" or type(global.opacity) ~= "number" then return end
+      local same = math.floor(global.opacity ^ 2 / 0.05 + 0.5) * 0.05
+      global.opacity = math.max(0.2, math.min(1, same))
+    end,
   },
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
@@ -208,8 +220,9 @@ Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
 Core.Prices.UseStore(function() return S.db and S.db.global end)
 
 -- (S.previewOpacity: the opacity the guided setup shows while it drafts one, never saved: S.PreviewOpacity)
+-- (the slider's number, saved and previewed as the player sees it; drawn through the curve)
 UI.Opacity = function()
-  return S.previewOpacity or S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY
+  return UI.OpacityAlpha(S.previewOpacity or S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
 -- Shows an opacity on every window without saving it; nil shows the saved one again (the Look and Feel slider's
 -- preview while the guided setup drafts it: Core/Options/Draft.lua)

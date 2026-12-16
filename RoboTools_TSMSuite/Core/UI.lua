@@ -127,10 +127,18 @@ end
 
 -- (hover tips, UI.AddTip, are in UI/Tips.lua)
 
--- Background opacity for every side panel. The Suite points this at its setting.
+-- The Background Opacity slider's number as the fill's alpha, through the curve (Config.OPACITY_CURVE)
+---@param value number|nil 0 to 1, as the slider shows it
+---@return number alpha 0 to 1
+function UI.OpacityAlpha(value)
+  value = math.max(0, math.min(1, tonumber(value) or Core.Config.PANEL_OPACITY))
+  return value ^ Core.Config.OPACITY_CURVE
+end
+
+-- Background opacity for every side panel, as an alpha. The Suite points this at its setting.
 ---@return number alpha 0 to 1
 function UI.Opacity()
-  return Core.Config.PANEL_OPACITY
+  return UI.OpacityAlpha(Core.Config.PANEL_OPACITY)
 end
 
 -- A filled rounded rectangle on a frame's BACKGROUND layer, `inset` from the frame's edges, like TSM's rounded

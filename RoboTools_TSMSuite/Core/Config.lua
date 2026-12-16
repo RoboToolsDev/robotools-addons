@@ -103,6 +103,13 @@ Config.SETTINGS_BUTTONS = {
 
 -- Side panel background opacity until the player changes it (the Suite's Window background setting)
 Config.PANEL_OPACITY = 1
+-- The Background Opacity slider: its floor and step, and the curve from its number to the fill's alpha
+-- (UI.OpacityAlpha). The eye reads a dark see-through fill as much fainter than its alpha (50% looked like
+-- 20%), so the alpha is the number ^ this: 50% draws at 0.71, 100% stays solid. A change here needs a Suite
+-- migration, like schema 9, so saved numbers keep their look.
+Config.OPACITY_MIN = 0.2
+Config.OPACITY_STEP = 0.05
+Config.OPACITY_CURVE = 0.5
 
 -- Chat line colors (close each with "|r"): the addon / module name in front of a line, an error, a command
 -- to type, and less important details

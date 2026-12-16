@@ -139,7 +139,8 @@ local function AddLookAndFeel(page, anchor)
     function(show) S.SetMinimapHidden(not show) end, function() end,
     { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
   minimapRow.row.preview = S.PreviewMinimap
-  local opacityRow = page:SliderRow(minimapRow, "Background Opacity", 0.2, 1, 0.05,
+  local opacityRow = page:SliderRow(minimapRow, "Background Opacity", Core.Config.OPACITY_MIN, 1,
+    Core.Config.OPACITY_STEP,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
