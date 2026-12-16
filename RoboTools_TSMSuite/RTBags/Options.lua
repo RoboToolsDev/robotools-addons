@@ -77,9 +77,9 @@ S.AddSetupRow(M, { key = "otherbags", order = 1, underModule = true,
 -- order), so the Apply has the order. Every change makes a new value through set(): the draft keeps only what set()
 -- was given (S.FreshenSetupDraft refills a row nobody picked in).
 local DEFAULTS_LABEL = "Use RT Default Item Groups"
-local DEFAULTS_TIP = "RoboTools' default groups in your bags as RoboTools sets them (all shown but Junk), in the " ..
-  "default order. Untick to pick which show and, the first time you set up, the order this setup makes them in " ..
-  "TSM (with RoboTools' TSM settings ticked)."
+local DEFAULTS_TIP = "On: RoboTools' groups as it sets them, all shown but Junk. Untick to pick which show, and " ..
+  "their order on a first setup."
+local DEFAULTS_THING = "RT Default Item Groups" -- (the box's tip title: "Enable / Disable <thing>")
 local SETUP_LIST_WIDTH = 300 -- the default boxes' list
 local SETUP_CONTEXT = "picking the item groups in the setup"
 
@@ -112,7 +112,8 @@ S.AddSetupRow(M, { key = "groups", order = 5,
     local label = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
     label:SetPoint("LEFT", box, "RIGHT", 6, 0)
     label:SetText(DEFAULTS_LABEL)
-    Options.AddTip(box, nil, DEFAULTS_TIP, M, label)
+    Options.AddTip(box, function() return Options.ToggleTitle(DEFAULTS_THING, box:GetChecked() and true or false) end,
+      DEFAULTS_TIP, M, label)
     -- (ticked: every box shown, a new player's order back to the default; unticked: the list, as it was)
     box:SetScript("OnClick", Core.Guard(M, SETUP_CONTEXT, function(self)
       local value = Value()
