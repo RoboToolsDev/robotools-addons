@@ -10,6 +10,7 @@ local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.Off
 
 local TITLE = Core.Config.TITLE
 local SYNC_AND_BACKUPS = "TSM Sync and Backups" -- the group that holds everything that writes TSM
+local MODULES = "Modules" -- the section of module boxes
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
@@ -77,6 +78,24 @@ function S.RefreshReloadNeeded()
   Options.SetReloadNeeded(S.NeedsReload())
 end
 
+-- A module on or off as its boxes show it: while the guided setup runs, as the setup's draft has it (a tick there is
+-- drafted, never saved: Suite/Guide.lua); otherwise as saved
+local function ShownOn(M)
+  if S.Guided() then return S.DraftIsOn(S.SetupDraft(), M) end
+  return IsOn(M)
+end
+
+-- A tick in a module's box: into the setup's draft while guided (the steps follow it: a module unticked loses its
+-- step), else saved
+local function TickModule(M, on)
+  if S.Guided() then
+    S.SetDraftModule(S.SetupDraft(), M, on)
+    Options.RefreshGuideWindow()
+  else
+    SetOn(M, on)
+  end
+end
+
 -- Every module's own page gets an Enable checkbox on the left, under its title and description (the page
 -- puts page.enableRow just above its first section): the same setting as its box in the Suite page's
 -- Modules list (they always match)
@@ -93,14 +112,14 @@ Options.EnableRow = function(page)
   text:SetText("Enable")
   page.enableRow = row
   checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
-    SetOn(M, self:GetChecked() and true or false)
+    TickModule(M, self:GetChecked() and true or false)
     S.RefreshReloadNeeded()
   end))
   -- (on the box: "Disable <module>" / "Enable <module>" by its state, the module's one line under it)
-  Options.AddTip(checkbox, function() return Options.ToggleTitle(M.title, IsOn(M)) end,
+  Options.AddTip(checkbox, function() return Options.ToggleTitle(M.title, ShownOn(M)) end,
     function() return Options.ModuleLine(M) end, S)
   page.enableCheck = checkbox
-  page:Loader(function() checkbox:SetChecked(IsOn(M)) end)
+  page:Loader(function() checkbox:SetChecked(ShownOn(M)) end)
 end
 
 -- ============================================================================
@@ -124,9 +143,10 @@ local function AddLookAndFeel(page, anchor)
     UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
 end
 
--- Modules: each one on or off (a change shows the Reload UI button); what each does is in its tooltip
+-- Modules: each one on or off (a change shows the Reload UI button; while guided, a draft); what each does is in its
+-- tooltip
 local function AddModuleChecks(page, anchor)
-  anchor = page:Header(anchor, "Modules")
+  anchor = page:Header(anchor, MODULES)
   for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
       -- (its tip: "Disable <module>" / "Enable <module>" on the box, its one line under it, plus anything it has to
@@ -138,11 +158,12 @@ local function AddModuleChecks(page, anchor)
       end
       -- (a part, RT Group Picker, sits right under its module and goes off with it: the page redraws so its box
       -- follows)
-      anchor = page:CheckRow(anchor, M.title, function() return IsOn(M) end, function(on) SetOn(M, on) end,
+      anchor = page:CheckRow(anchor, M.title, function() return ShownOn(M) end, function(on) TickModule(M, on) end,
         function()
           S.RefreshReloadNeeded()
           page:Reload()
         end, { toggles = M.title, text = Line }, "global.enabled." .. M.name .. " (nothing saved = on)")
+      anchor.row.ownDraft = true -- (the setup's own draft holds the module ticks, not the core's row draft)
     end
   end
   return anchor
@@ -220,6 +241,8 @@ local function CreateSuitePage()
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
+  -- (the guided setup's first step lights these, in the page's order; Getting started and Help have no part in it)
+  S.AddSetupStep(S, { SYNC_AND_BACKUPS, Options.LOOK_AND_FEEL, MODULES })
 end
 
 -- Profiles: its own page under the Suite's. One profile for every module: each module's per-realm settings

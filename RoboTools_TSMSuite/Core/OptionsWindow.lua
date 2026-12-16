@@ -31,6 +31,9 @@ local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Option
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, SIZE.windows.settings.height
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
+local GUIDE_BUTTON_WIDTH, GUIDE_FOOTER_GAP = 140, 12 -- the guided setup's Set up and Cancel, side by side
+local GUIDE_FOOTER_LEVEL = 30 -- frame levels above the page under them
+local LOCKED_TAB_TIP = "Comes later in the setup."
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
 local LINK_BUTTON_WIDTH = 220
 
@@ -73,6 +76,7 @@ local function ShowPage(page)
   outer:SetAllPoints(win.content)
   outer:Show()
   if index then win.tabBar:Select(index) end
+  Options.RefreshGuideWindow()
 end
 
 -- The page the window must show whatever it was opened on, or nil (Options.SetSoloPage)
@@ -149,6 +153,70 @@ local function CreateWindow()
     defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
 end
 
+-- ============================================================================
+-- The guided setup's part of the window (Options.SetGuide; a page's part is Options/Guided.lua): pages ahead, and
+-- pages with no step, are locked in the list; the step's page glows in the list while another page shows; Set up and
+-- Cancel sit in the footer; a page that is locked opens the step's page instead
+-- ============================================================================
+
+-- The page to show for `page` while guided: itself when it is done or current, else the step's page
+local function GuidedPage(page)
+  local guide = Options.Guide()
+  if not guide then return page end
+  local state = page and Options.GuidePageState(page)
+  if state == "done" or state == "current" then return page end
+  return Core.SafeCall(nil, "finding the setup's page", guide.CurrentPage) or page
+end
+
+-- Set up and Cancel along the page area's foot, over the page (made the first time a guide shows)
+local function GuideFooter()
+  if win.guideFooter then return win.guideFooter end
+  local footer = CreateFrame("Frame", nil, win.content)
+  footer:SetAllPoints(win.content)
+  footer:SetFrameLevel(win.content:GetFrameLevel() + GUIDE_FOOTER_LEVEL)
+  local setUp = Options.SmallButton(footer, "Set up", GUIDE_BUTTON_WIDTH)
+  setUp:SetPoint("BOTTOMRIGHT", footer, "BOTTOM", -GUIDE_FOOTER_GAP / 2, SIZE.edge)
+  local cancel = Options.SmallButton(footer, "Cancel", GUIDE_BUTTON_WIDTH)
+  cancel:SetPoint("BOTTOMLEFT", footer, "BOTTOM", GUIDE_FOOTER_GAP / 2, SIZE.edge)
+  Options.AddTip(setUp, nil, "Does what changed in one go, with one reload at most.", nil)
+  Options.AddTip(cancel, nil, "Changes nothing. /rts setup brings this back.", nil)
+  setUp:SetScript("OnClick", Core.Guard(nil, "running the setup", function()
+    local guide = Options.Guide()
+    if guide then guide.SetUp() end
+  end))
+  cancel:SetScript("OnClick", Core.Guard(nil, "closing the setup", function()
+    local guide = Options.Guide()
+    if guide then guide.Cancel() end
+  end))
+  footer.setUp, footer.cancel = setUp, cancel
+  win.guideFooter = footer
+  return footer
+end
+
+-- Shows the guide's state in the window: the list's locks and glow, the footer (or takes them away with no guide)
+function Options.RefreshGuideWindow()
+  if not win then return end
+  local guide = Options.Guide()
+  local locked, states = {}, {}
+  for index, page in ipairs(Options.windowPages) do
+    states[index] = Options.GuidePageState(page)
+    if guide and states[index] ~= "done" and states[index] ~= "current" then locked[index] = true end
+  end
+  if win.tabBar then
+    win.tabBar:SetLockedTabs(guide and locked or nil, LOCKED_TAB_TIP)
+    win.tabBar:Select(win.tabBar.selected)
+    for index, button in ipairs(win.tabBar.buttons) do
+      Options.Glow(button, states[index] == "current" and not button.selected, true)
+    end
+  end
+  if guide or win.guideFooter then
+    local footer = GuideFooter()
+    footer:SetShown(guide ~= nil)
+    footer.setUp:SetEnabled(not InCombatLockdown())
+  end
+  if guide and win:IsShown() and win.page and GuidedPage(win.page) ~= win.page then ShowPage(GuidedPage(win.page)) end
+end
+
 local function OpenWindowNow(page)
   Theme.Refresh() -- picks up a theme switched in TSM since the last time
   if not win then CreateWindow() end
@@ -159,8 +227,8 @@ local function OpenWindowNow(page)
   if not win:IsShown() then SizeWindow(win.grip:SavedSize()) end
   win:Show()
   win:Raise()
-  local solo = soloPage and soloPage()
-  ShowPage(solo or page or first)
+  local solo = not Options.Guide() and soloPage and soloPage() -- (a guided setup shows the whole window)
+  ShowPage(GuidedPage(solo or page or first))
 end
 
 -- While fn() returns a page, the window shows only that page, alone, whatever it is opened on (every way in: a

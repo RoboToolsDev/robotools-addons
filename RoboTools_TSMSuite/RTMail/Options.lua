@@ -70,7 +70,7 @@ S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
 -- has someone who gets mail; hidden while the setup panel shows the row below, which sets the same lines
-S.AddSetupStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
+S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2, { optional = true })
 
 -- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page

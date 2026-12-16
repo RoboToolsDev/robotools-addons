@@ -217,7 +217,7 @@ function S.CreateWelcomePage()
 end
 
 -- ============================================================================
--- Getting started on the Suite's page: the steps a new player does once (S.AddSetupStep)
+-- Getting started on the Suite's page: the steps a new player does once (S.AddGettingStartedStep)
 -- ============================================================================
 
 -- A step: a button and Done / To do; a step still to do glows (an optional one says Optional and doesn't). Only for
@@ -254,7 +254,7 @@ function S.AddGettingStarted(page, anchor)
   local header = page:Header(anchor, "Getting started")
   local items = {}
   page.stepRows = {}
-  for _, step in ipairs(S.setupSteps) do
+  for _, step in ipairs(S.gettingStartedSteps) do
     if IsOn(step.module) then page.stepRows[#page.stepRows + 1] = StepRow(page, step, items) end
   end
   local finish = page:Marker(nil)

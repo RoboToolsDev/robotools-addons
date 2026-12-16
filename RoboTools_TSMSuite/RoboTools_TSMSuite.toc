@@ -71,6 +71,8 @@ Core\UI\Tabs.lua
 Core\Options.lua
 Core\Options\Gate.lua
 Core\Options\Rows.lua
+Core\Options\Draft.lua
+Core\Options\Guided.lua
 Core\Options\Profiles.lua
 Core\Options\Lists.lua
 Core\Options\Keys.lua
@@ -80,6 +82,7 @@ Suite.lua
 Suite\Options.lua
 Suite\Levers.lua
 Suite\Setup.lua
+Suite\Guide.lua
 Suite\SetupPanel.lua
 Suite\Debug.lua
 Suite\Sync.lua

@@ -18,6 +18,8 @@ Options.ReloadOpenPages = ReloadOpenPages
 -- section boxes to what's showing, so a long page never cuts off and a box follows what's in it
 function Page:Reload()
   for _, row in ipairs(self.rows) do Safe(self, "showing its options", row.Load) end
+  Safe(self, "showing the setup's steps", Options.ApplyGuide, self) -- (Options/Guided.lua: after the rows, which
+  -- show and hide headers)
   self:Relayout()
 end
 

@@ -272,12 +272,12 @@ end
 -- Modules add theirs at load time. label = what to do; isDone() = true when done; open() = take them there;
 -- order = where it goes in the list (lowest first). opts (optional) = { optional = true for a step nothing asks for
 -- (it says Optional, never glows, and alone it doesn't keep Getting started on the page) }.
-S.setupSteps = {}
-function S.AddSetupStep(M, label, isDone, open, order, opts)
+S.gettingStartedSteps = {}
+function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
   opts = opts or {}
-  S.setupSteps[#S.setupSteps + 1] = { module = M, label = label, isDone = isDone, open = open, order = order or 99,
-    optional = opts.optional == true }
-  table.sort(S.setupSteps, function(a, b) return a.order < b.order end)
+  S.gettingStartedSteps[#S.gettingStartedSteps + 1] = { module = M, label = label, isDone = isDone, open = open,
+    order = order or 99, optional = opts.optional == true }
+  table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
 
 -- The setup panel's rows: what /rts setup's one Set up click does besides turning modules on or off (Suite/Setup.lua

@@ -92,9 +92,11 @@ function S.SetDraftRow(draft, key, value)
   if draft.touched then draft.touched.rows[key] = true end
 end
 
--- The panel closes: no rerun open, the draft gone (the next /rts setup starts from what is set then)
+-- The panel closes: no rerun open, the draft gone (the next /rts setup starts from what is set then), the guided
+-- setup ended with its row draft (Suite/Guide.lua)
 function S.CloseSetup()
   S.setupRerunOpen, S.setupDraft = nil, nil
+  S.StopGuide()
 end
 
 -- A rerun closed with Esc or the window's X is cancelled, like Cancel (a new player's pending setup stays open)
@@ -138,10 +140,12 @@ end
 -- What Set up would do with this draft, worked out without writing anything: the modules to switch (hosts before
 -- their parts), the rows with something to do, whether a reload is needed (a module that runs this session and
 -- shouldn't, or the other way round: one switched by this draft, or one switched elsewhere that still waits for its
--- reload, so Set up never says "nothing to change" with a reload still owed; or a row says so)
----@return table plan { modules = { module, ... }, rows = { row, ... }, reload = boolean, empty = boolean }
+-- reload, so Set up never says "nothing to change" with a reload still owed; or a row says so), and how many
+-- settings the guided setup's pages hold in the core's row draft (Options.DraftChanges)
+---@return table plan { modules = { module, ... }, rows = { row, ... }, drafted = number, reload = boolean,
+---  empty = boolean }
 function S.SetupPlan(draft)
-  local plan = { modules = {}, rows = {}, reload = false }
+  local plan = { modules = {}, rows = {}, drafted = Options.DraftChanges(), reload = false }
   for _, M in ipairs(S.ModuleList()) do
     local on = S.DraftIsOn(draft, M)
     if on ~= IsOn(M) then plan.modules[#plan.modules + 1] = M end
@@ -156,17 +160,18 @@ function S.SetupPlan(draft)
       end
     end
   end
-  plan.empty = #plan.modules == 0 and #plan.rows == 0 and not plan.reload
+  plan.empty = #plan.modules == 0 and #plan.rows == 0 and plan.drafted == 0 and not plan.reload
   return plan
 end
 
--- The click's work, in order: modules on or off (hosts first), then each row; each step on its own, so one that
--- fails leaves the others done. Returns what the rows said.
+-- The click's work, in order: modules on or off (hosts first), then the settings drafted on the guided setup's pages,
+-- then each row; each step on its own, so one that fails leaves the others done. Returns what the rows said.
 local function DoSetup(draft, plan)
   local enabled, lines = S.db.global.enabled, {}
   for _, M in ipairs(plan.modules) do
     if S.DraftIsOn(draft, M) then enabled[M.name] = nil else enabled[M.name] = false end
   end
+  Options.ReplayDraft()
   for _, row in ipairs(plan.rows) do
     local line = Core.SafeCall(row.module, "doing the setup", row.apply, draft.rows[row.key])
     if type(line) == "string" and line ~= "" then lines[#lines + 1] = line end
