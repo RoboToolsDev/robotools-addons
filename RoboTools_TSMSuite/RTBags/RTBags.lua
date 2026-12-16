@@ -35,7 +35,8 @@ local TSM = Core.TSM
 --     TSM group has that job the group's eye is the same setting. "other" (No Suggestion) has its own row under
 --     Suggest in the page's Item Groups (it has no group of its own); a new install has it off (migration 5).
 --   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
---     BoxOrder.lua)
+--     BoxOrder.lua). A first setup's picked order is saved here too, with "*groups*" standing for the player's own
+--     groups (between the fourth and the fifth default box)
 --   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
 --     The Suggest box reads "actions", its row "suggest". No window has a name box today; a saved name still shows.
 --   global.layoutBefore = { customSections, containers, order, labels, nextId }: the layout from before
