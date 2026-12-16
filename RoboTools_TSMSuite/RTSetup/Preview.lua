@@ -37,8 +37,8 @@ local function PlainPreview(changes, isPreferred, isAdd)
     -- (Start fresh's settings sit in a profile of their own: with the account on another one, Apply is grey
     -- because that profile is already full, not because nothing's wrong, so say where to switch to it)
     if isPreferred and not isAdd and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
-      return Good() .. ("Already applied: the \"%s\" profile has them. To use it, pick it under TSM profile below.|r")
-        :format(M.PREFERRED_PROFILE)
+      return Good() .. ("Already applied: the \"%s\" profile has them. To use it, pick it in " ..
+        "\"Every character uses\".|r"):format(M.PREFERRED_PROFILE)
     end
     return Good() .. "Already applied. Nothing to change.|r"
   end

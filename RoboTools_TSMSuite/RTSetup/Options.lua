@@ -1,10 +1,10 @@
 -- RT Setup: its parts of the Suite's page (it has no page of its own), all in the "TSM Sync and Backups" group:
--- RoboTools Preferred TSM Settings (the two choices, Add to my profile and Start fresh, what Apply changes by the one
--- picked, then Apply); TSM profile (the one every character uses) with
--- Export and Import (each in its own window); Saved backups (a dropdown of your backups, "Backup 01 - <when>" with
--- the one in use marked, Restore / Rename / Delete beside it, Back up at the bottom). Apply and Restore ask first,
--- then reload the UI. Also here: the Getting started step for TSM's App Helper. The setup panel's "Use RoboTools'
--- TSM settings" row is Panel.lua's; what an Apply would change, in words (M.PreviewText), is Preview.lua's.
+-- RoboTools Preferred TSM Settings (the TSM profile every character uses, then the two choices, Add to my profile and
+-- Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
+-- dropdown of your backups, "Backup 01 - <when>" with the one in use marked, Restore / Rename / Delete beside it,
+-- Back up at the bottom). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
+-- TSM's App Helper. The setup panel's "Use RoboTools' TSM settings" row is Panel.lua's; what an Apply would change,
+-- in words (M.PreviewText), is Preview.lua's.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -79,9 +79,10 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
 local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' recommended pricing and posting " ..
   "rules and the " ..
   "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
-  "character to it.\n\nThe profile you're on now keeps its groups and operations: pick it again under TSM profile " ..
-  "on this page to go back.\n\nCustom sources and TSM settings with the same names are replaced (every profile " ..
-  "shares them), and RoboTools' old custom sources that nothing uses are taken out, after a backup."):format(
+  "character to it.\n\nThe profile you're on now keeps its groups and operations: pick it again in " ..
+  "\"Every character uses\" on this page to go back.\n\nCustom sources and TSM settings with the same names are " ..
+  "replaced (every profile shares them), and RoboTools' old custom sources that nothing uses are taken out, after " ..
+  "a backup."):format(
   M.PREFERRED_PROFILE)
 
 -- What Add to my profile's Apply asks (its title names the profile this character is on). Nothing of the player's
@@ -242,7 +243,40 @@ function M.OpenImportWindow()
 end
 
 -- RT Setup lives on the Suite's page (no page of its own), in its "TSM Sync and Backups" group: the Preferred
--- settings, then "TSM profile" and "Saved backups". M.page is the Suite's page.
+-- settings (the TSM profile pick first), then "Share a setup" and "Saved backups". M.page is the Suite's page.
+
+-- The TSM profile pick, the first row of the Preferred settings (pick the profile, then Add to it): the profile
+-- every character on the account uses (Apply sets it; picking one here switches you now). Returns its label, which
+-- the Preferred settings' text sits under.
+local function AddProfilePick(page, anchor)
+  local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
+  profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
+  profileLabel:SetText("Every character uses")
+  page:TipOver(profileLabel, nil, "Select the TSM profile all characters should use.")
+  -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
+  local profileDropdown, refreshProfile = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
+    function()
+      local entries = { { text = PROFILE_OFF, value = "" } }
+      for _, name in ipairs(M.TSMProfiles()) do entries[#entries + 1] = { text = name, value = name } end
+      return entries
+    end,
+    function(profile) return profile == (M.AccountProfile() or "") end,
+    Core.Guard(M, "picking the account's TSM profile", function(profile)
+      M.SetAccountProfile(profile)
+      if profile == "" then
+        M:Print("Each character keeps its own TSM profile.")
+      else
+        -- (one line: this character's own switch is said by this one, not by a second)
+        M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(profile))
+        M.KeepAccountProfile(true)
+      end
+      page:Reload()
+    end))
+  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
+  page.profileLabel, page.profilePick = profileLabel, profileDropdown
+  page:Loader(refreshProfile)
+  return profileLabel
+end
 
 -- RoboTools Preferred TSM Settings: both choices as buttons on the face (a dropdown hid the recommended
 -- one), Add first and wider, Start fresh beside it; each opens its own ask. What Add changes is on the face; Start
@@ -252,7 +286,9 @@ local ADD_WIDTH, FRESH_WIDTH = 200, 140
 local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
-  local info = page:Text(anchor, "", nil, -8)
+  local profileLabel = AddProfilePick(page, anchor)
+  -- (-16: room for the profile dropdown beside the label, which is taller than it)
+  local info = page:Text(profileLabel, "", nil, -16)
   page:TipOver(info, M.PREFERRED, ("The custom sources, groups, operations and settings RoboTools recommends, in " ..
     "one click. Add to my profile puts them in the TSM profile you're on, beside your own, and changes nothing of " ..
     "yours. Start fresh puts them in a TSM profile of their own, \"%s\", and moves every character to it; the " ..
@@ -294,48 +330,16 @@ local function AddPreferredSection(page, anchor)
   return addButton
 end
 
--- The Suite page's "TSM profile" section: the profile every character on the account uses (Apply sets it; picking
--- one here switches you now). Returns its label, which Export and Import sit under.
-local function AddProfileSection(page, anchor)
-  anchor = page:Header(anchor, "TSM profile")
-  local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
-  profileLabel:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -16)
-  profileLabel:SetText("Every character uses")
-  page:TipOver(profileLabel, nil, "Select the TSM profile all characters should use.")
-  -- (the dropdown hands back "" for Off: a dropdown entry's value can't be nil)
-  local profileDropdown, refreshProfile = Options.Dropdown(page.panel, PROFILE_LIST_WIDTH, PROFILE_OFF,
-    function()
-      local entries = { { text = PROFILE_OFF, value = "" } }
-      for _, name in ipairs(M.TSMProfiles()) do entries[#entries + 1] = { text = name, value = name } end
-      return entries
-    end,
-    function(profile) return profile == (M.AccountProfile() or "") end,
-    Core.Guard(M, "picking the account's TSM profile", function(profile)
-      M.SetAccountProfile(profile)
-      if profile == "" then
-        M:Print("Each character keeps its own TSM profile.")
-      else
-        -- (one line: this character's own switch is said by this one, not by a second)
-        M:Print(("Every character on this account now uses TSM profile \"%s\"."):format(profile))
-        M.KeepAccountProfile(true)
-      end
-      page:Reload()
-    end))
-  profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
-  page.profileLabel, page.profilePick = profileLabel, profileDropdown
-  page:Loader(refreshProfile)
-  return profileLabel
-end
-
 -- What a setup string and a backup hold, in a tip's few words
 local SETUP_PARTS = "your TSM custom sources, groups, operations and settings."
 
--- Export and Import, under the TSM profile, each in a window of its own (nothing about them stays on the page).
--- Returns the Export button, which the backups sit under.
-local function AddShareButtons(page, profileLabel)
+-- The "Share a setup" section: Export and Import, each in a window of its own (nothing about them stays on the
+-- page). Returns the Export button, which the backups sit under.
+local function AddShareButtons(page, anchor)
+  local header = page:Header(anchor, "Share a setup")
+  page.shareLabel = header
   local exportButton = Options.SmallButton(page.panel, "Export my setup", 160)
-  -- (-16: room for the profile dropdown beside the label, which is taller than it)
-  exportButton:SetPoint("TOPLEFT", profileLabel, "BOTTOMLEFT", 0, -16)
+  exportButton:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -8)
   Options.AddTip(exportButton, nil, "Create an export string for sharing.\nShared: " .. SETUP_PARTS, M)
   exportButton:SetScript("OnClick", Core.Guard(M, "exporting your TSM setup", function()
     local text, why = M.Export()
@@ -363,7 +367,7 @@ local RESTORE_TSM_ONLY = "Your TSM setup goes back to this backup. It was made b
   .. "settings, so those stay as they are. Your current setup is backed up first."
 -- (a backup made on another TSM profile, like the one before a Start fresh, goes back into the one in use: said)
 local RESTORE_OTHER_PROFILE = "\n\nMade on TSM profile \"%s\": its groups go back into \"%s\", the profile you're " ..
-  "on now. To restore them there, switch to it under TSM profile first."
+  "on now. To restore them there, switch to it in \"Every character uses\" first."
 local function RestoreNote(save)
   local otherProfile = M.BackupFromOtherProfile(save)
   local otherLine = otherProfile and RESTORE_OTHER_PROFILE:format(otherProfile, tostring(M.Profile())) or ""
@@ -454,11 +458,10 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- After the Preferred settings, in the same group: TSM profile (one for every character) with Export and Import,
--- then Saved backups. Returns where the section ends (under Back up).
+-- After the Preferred settings, in the same group: Share a setup (Export and Import), then Saved backups. Returns
+-- where the section ends (under Back up).
 local function AddShareAndBackupSections(page, anchor)
-  local profileLabel = AddProfileSection(page, anchor)
-  local exportButton = AddShareButtons(page, profileLabel)
+  local exportButton = AddShareButtons(page, anchor)
   AddBackupList(page, exportButton)
   page.backupsEnd = page:Marker(page.backupButton)
   function page.PickBackup(index)
