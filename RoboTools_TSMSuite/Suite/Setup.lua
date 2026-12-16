@@ -1,12 +1,13 @@
--- The Suite, part of Suite.lua: the setup (/rts setup: the welcome page, its draft and its one Set up click) and the
--- login lines (S.AddLoginLine). Loads after Suite.lua; modules add their rows at load time with S.AddSetupRow
--- (defined in Suite.lua). The welcome page itself is drawn by Suite/SetupPanel.lua.
+-- The Suite, part of Suite.lua: the setup (/rts setup: its draft and its one Set up click; the guided walk through
+-- the settings window is Suite/Guide.lua) and the login lines (S.AddLoginLine). Loads after Suite.lua; modules add
+-- their rows at load time with S.AddSetupRow (defined in Suite.lua) and draw them on their pages with
+-- S.SetupRowFrame.
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Options = Core.UI, Core.Options
 local S = ns.Suite
-local IsOptional, IsOn, OpenOptions = S.IsOptional, S.IsOn, S.OpenOptions
+local IsOptional, IsOn = S.IsOptional, S.IsOn
 local HostOf, PartsOf = S.HostOf, S.PartsOf
 
 -- ============================================================================
@@ -31,8 +32,7 @@ function S.ModuleList()
 end
 
 -- ============================================================================
--- The setup (its welcome page is the panel): a draft of every pick, and one Set up click that does what changed, the
--- reload last
+-- The setup: a draft of every pick, and one Set up click that does what changed, the reload last
 -- ============================================================================
 
 -- Whether a setup is still to do: a new install that hasn't set up yet (the login line points at /rts setup)
@@ -42,16 +42,16 @@ function S.SetupPending()
 end
 
 -- Whether the setup is open: a pending setup, or a rerun opened with /rts setup this session, until Set up, Cancel
--- or (a rerun only) the settings window closing. While it is, the settings window shows only the welcome page, so
--- /rts <module> and /rts opt come back to it.
+-- or (a rerun only) the settings window closing. While the guided setup runs, a page ahead of its step opens the
+-- step's page instead (/rts <module> comes back to it: Core/OptionsWindow.lua).
 ---@return boolean
 function S.SetupOpen()
   return S.SetupPending() or S.setupRerunOpen == true
 end
 
 -- A new draft: every optional module as it is set now, and each row's value as it is now (S.AddSetupRow's fill).
--- Nothing is saved until Set up. `touched` holds the picks changed on the panel: the others follow what is set now
--- (S.FreshenSetupDraft), so a module switched on its own page while the panel is open isn't switched back.
+-- Nothing is saved until Set up. `touched` holds the picks changed in the setup: the others follow what is set now
+-- (S.FreshenSetupDraft), so a module switched elsewhere while the setup is open isn't switched back.
 ---@return table draft { modules = { [module name] = on }, rows = { [row key] = value }, touched = { modules, rows } }
 function S.FillSetupDraft()
   local draft = { modules = {}, rows = {}, touched = { modules = {}, rows = {} } }
@@ -62,7 +62,7 @@ function S.FillSetupDraft()
   return draft
 end
 
--- Every pick not changed on the panel, read again from what is set now (the panel does this each time it loads)
+-- Every pick not changed in the setup, read again from what is set now (at the Set up click: S.TakeSetupRows)
 ---@param draft table
 function S.FreshenSetupDraft(draft)
   local touched = draft.touched or { modules = {}, rows = {} }
@@ -77,14 +77,14 @@ function S.FreshenSetupDraft(draft)
   end
 end
 
--- The open panel's draft (made the first time it's asked for; kept across the page's redraws until the panel closes)
+-- The open setup's draft (made the first time it's asked for; kept across the pages' redraws until the setup closes)
 ---@return table draft
 function S.SetupDraft()
   S.setupDraft = S.setupDraft or S.FillSetupDraft()
   return S.setupDraft
 end
 
--- A row's value picked on the panel
+-- A row's value picked in the setup
 ---@param draft table
 ---@param key string the row's key
 function S.SetDraftRow(draft, key, value)
@@ -92,7 +92,59 @@ function S.SetDraftRow(draft, key, value)
   if draft.touched then draft.touched.rows[key] = true end
 end
 
--- The panel closes: no rerun open, the draft gone (the next /rts setup starts from what is set then), the guided
+S.setupRowFrames = {}
+
+-- A setup row drawn on a settings page, for that page to show while the guided setup runs (RT Setup's TSM box in
+-- TSM Sync and Backups): the row's build, its get() reading the setup's draft and its set(value, quiet) picking one
+-- there, then onChange() unless quiet. Drawn once, as the page is made; the row is then one Set up runs (a row with
+-- something to show runs only once it is on a page: S.SetupPlan). Returns the frame, or nil (no such row, or its
+-- build failed). S.setupRowFrames = the drawn rows ({ row, frame }), for Set up's Commit.
+---@param key string the row's key
+---@param parent Frame
+---@param onChange fun()
+---@return Frame|nil
+function S.SetupRowFrame(key, parent, onChange)
+  local row
+  for _, candidate in ipairs(S.setupRows) do
+    if candidate.key == key then row = candidate end
+  end
+  if not (row and row.build) then return nil end
+  local frame = Core.SafeCall(row.module, "drawing its setup row", row.build, parent,
+    -- (read without making a draft: a row's widgets may ask as the page is built, with no setup open)
+    function() return S.setupDraft and S.setupDraft.rows[row.key] end,
+    function(value, quiet)
+      S.SetDraftRow(S.SetupDraft(), row.key, value)
+      if not quiet then onChange() end
+    end)
+  if type(frame) ~= "table" then return nil end
+  row.drawn = true
+  frame.setupRow = row
+  S.setupRowFrames[#S.setupRowFrames + 1] = { row = row, frame = frame }
+  return frame
+end
+
+-- Whether a drawn row has something to show now (its row.shown; none = always: the TSM box folds away when TSM
+-- isn't there or already holds RoboTools' settings). What it shows only: Set up's plan still decides.
+---@param frame Frame from S.SetupRowFrame
+---@return boolean
+function S.SetupRowShown(frame)
+  local row = frame and frame.setupRow
+  if not row then return false end
+  return row.shown == nil or Core.SafeCall(row.module, "checking its setup row", row.shown) and true or false
+end
+
+-- At the Set up click, before anything else: what is typed in a drawn row but not saved yet goes into the draft
+-- (a box that kept the focus through the click), and every pick not changed in the setup is read again from what is
+-- set now; no frame is touched (a reload is blocked by a frame hidden or shown in the click before it)
+---@param draft table
+function S.TakeSetupRows(draft)
+  for _, entry in ipairs(S.setupRowFrames) do
+    if entry.frame.Commit then Core.SafeCall(entry.row.module, "taking what was typed", entry.frame.Commit) end
+  end
+  S.FreshenSetupDraft(draft)
+end
+
+-- The setup closes: no rerun open, the draft gone (the next /rts setup starts from what is set then), the guided
 -- setup ended with its row draft (Suite/Guide.lua)
 function S.CloseSetup()
   S.setupRerunOpen, S.setupDraft = nil, nil
@@ -103,21 +155,6 @@ end
 Options.OnWindowClosed(function()
   if S.setupRerunOpen and not S.SetupPending() then S.CloseSetup() end
 end)
-
--- /rts setup (the old "runsetup" still works): the welcome page, every pick as it is now, so a rerun clears nothing.
--- A finished setup stays finished until Set up; Cancel just closes it. A new player's setup still open keeps its
--- draft (picks made on the page, then the window closed: typing /rts setup again doesn't drop them).
-function S.OpenSetup()
-  if S.SetupPending() then
-    S.setupDraft = S.setupDraft or S.FillSetupDraft()
-  else
-    S.setupRerunOpen = true
-    S.setupDraft = S.FillSetupDraft()
-  end
-  OpenOptions()
-  -- (the welcome page may be up already: opening it again doesn't redraw it)
-  if S.welcomePage then S.welcomePage:Reload() end
-end
 
 -- Whether a module is on in the draft: off while its host is; the Suite and always-on modules always
 function S.DraftIsOn(draft, M)
@@ -137,8 +174,15 @@ function S.SetDraftModule(draft, M, on)
   end
 end
 
+-- Whether Set up runs a row: one with something to show (a build) only once a page drew it (S.SetupRowFrame), so
+-- nothing happens at Set up that the player couldn't see first; a row with nothing to show always
+local function RowRuns(row)
+  return row.build == nil or row.drawn == true
+end
+
 -- What Set up would do with this draft, worked out without writing anything: the modules to switch (hosts before
--- their parts), the rows with something to do, whether a reload is needed (a module that runs this session and
+-- their parts), the rows with something to do (RowRuns), whether a reload is needed (a module that runs this session
+-- and
 -- shouldn't, or the other way round: one switched by this draft, or one switched elsewhere that still waits for its
 -- reload, so Set up never says "nothing to change" with a reload still owed; or a row says so), and how many
 -- settings the guided setup's pages hold in the core's row draft (Options.DraftChanges)
@@ -152,7 +196,7 @@ function S.SetupPlan(draft)
     if on ~= (M.enabled == true) then plan.reload = true end
   end
   for _, row in ipairs(S.setupRows) do
-    if S.DraftIsOn(draft, row.module) then
+    if RowRuns(row) and S.DraftIsOn(draft, row.module) then
       local todo = Core.SafeCall(row.module, "checking what the setup changes", row.plan, draft.rows[row.key])
       if type(todo) == "table" then
         plan.rows[#plan.rows + 1] = row
@@ -207,14 +251,15 @@ function S.RunSetup(draft)
   return "reloading"
 end
 
--- Cancel (was Not now): the setup is no longer pending, nothing changes, and the welcome page closes
+-- Cancel (was Not now): the setup is no longer pending, nothing changes, and the setup closes
 function S.SkipSetup()
   S.db.global.setupDone = true
   S.CloseSetup()
 end
 
-S.AddCommand("setup", S, "run the quick setup", S.OpenSetup)
-S.AddCommand("runsetup", S, "set up RoboTools", S.OpenSetup, true)
+-- (S.StartGuide is Suite/Guide.lua's, which loads after this file: looked up when the command runs)
+S.AddCommand("setup", S, "run the quick setup", function() S.StartGuide() end)
+S.AddCommand("runsetup", S, "set up RoboTools", function() S.StartGuide() end, true)
 
 -- ============================================================================
 -- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
@@ -307,14 +352,13 @@ function S.ReopenPage()
   if page then page:Open() end
 end
 
--- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours). The welcome
--- page, and a guided setup's step, reopen as the Suite's page: after Set up's reload the full settings window opens
--- as normal, a first setup's too.
+-- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours). Set up's
+-- reload from a guided setup's step reopens the Suite's page: after it the full settings window opens as normal, a
+-- first setup's too.
 UI.OnReload(function()
   if not S.db then return end
   local shown = Options.ShownPageName()
-  local setupShown = S.welcomePage and shown == S.welcomePage.outer.name
-  if shown and (setupShown or S.guideReloading) then shown = S.page and S.page.outer.name end
+  if shown and S.guideReloading then shown = S.page and S.page.outer.name end
   S.guideReloading = nil
   S.db.global.reopenPage = shown
 end)

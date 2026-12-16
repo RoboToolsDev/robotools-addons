@@ -62,8 +62,8 @@ local function PlaceContent(alone)
   win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
 end
 
--- Shows a page in the window (the one before it steps aside). A page that isn't in the list (Options.SetSoloPage's)
--- shows alone, with the list hidden.
+-- Shows a page in the window (the one before it steps aside). A page that isn't in the list shows alone, with the
+-- list hidden.
 ---@param page RoboTools.Page
 local function ShowPage(page)
   if win.page and win.page ~= page then win.page.outer:Hide() end
@@ -79,8 +79,8 @@ local function ShowPage(page)
   Options.RefreshGuideWindow()
 end
 
--- The page the window must show whatever it was opened on, or nil (Options.SetSoloPage)
-local soloPage
+-- Asked as the window opens with no guided setup running: it may begin one (Options.SetGuideStarter)
+local guideStarter
 
 -- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules in
 -- the Suite's order: Core.CompareModules), in a list down the window's left; each one's tip says what it opens
@@ -228,21 +228,22 @@ local function OpenWindowNow(page)
   if not win:IsShown() then SizeWindow(win.grip:SavedSize()) end
   win:Show()
   win:Raise()
-  local solo = not Options.Guide() and soloPage and soloPage() -- (a guided setup shows the whole window)
-  ShowPage(GuidedPage(solo or page or first))
+  if not Options.Guide() and guideStarter then Core.SafeCall(nil, "starting the setup", guideStarter) end
+  ShowPage(GuidedPage(page or first))
 end
 
--- While fn() returns a page, the window shows only that page, alone, whatever it is opened on (every way in: a
--- command, the minimap, the game's AddOns button, a module's gear, a page reopened after a reload). fn() returns
--- nil the rest of the time. One asker (the Suite: the welcome page while a setup is open).
----@param fn fun(): RoboTools.Page|nil
-function Options.SetSoloPage(fn)
-  soloPage = fn
+-- Asked each time the window opens with no guided setup running (every way in: a command, the minimap, the game's
+-- AddOns button, a module's gear, a page reopened after a reload): fn() may begin one (Options.SetGuide), and the
+-- window then shows the step's page instead of the one asked for when that one is ahead or has no step. One asker
+-- (the Suite: a new player's setup still to do).
+---@param fn fun()
+function Options.SetGuideStarter(fn)
+  guideStarter = fn
 end
 
 local openedListeners, closedListeners = {}, {}
 
--- Whoever needs to know the settings window was opened (the Suite: the first-login welcome is answered by then)
+-- Whoever needs to know the settings window was opened (the Suite's sync check)
 ---@param fn fun()
 function Options.OnWindowOpened(fn)
   openedListeners[#openedListeners + 1] = fn

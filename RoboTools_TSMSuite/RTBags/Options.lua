@@ -33,7 +33,8 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
   "your bags. You can turn it back on in the AddOns list.", function(_, name) TurnOffAndReload(name) end,
   { accept = "Turn off and reload", module = M, context = "turning off another bag addon" })
 
--- The setup panel's row under RT Bags' box (/rts setup; at login it's only a chat line, Takeover.lua: nothing of
+-- The setup's row under RT Bags' box (no page draws it since the welcome page went, so Set up skips it until RT
+-- Bags' setup step brings it back; /rts setup; at login it's only a chat line, Takeover.lua: nothing of
 -- ours pops up on its own): with another bag add-on on, one line says Set up turns it off in its reload. RT Bags
 -- unticked keeps it (the row is only asked while RT Bags is ticked). ElvUI's bags can't be turned off from here: the
 -- line says where instead. Its value is unused: what it does is read from the game at Set up.

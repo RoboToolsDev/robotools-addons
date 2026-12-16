@@ -2,6 +2,9 @@
 -- a page's check boxes, sliders and drafted dropdowns show and change a draft instead of the saved setting; nothing
 -- is saved until the draft is replayed (Set up), and dropping it changes nothing (Cancel). A row whose page keeps its
 -- own draft (the Suite's module boxes) sets row.ownDraft and is left alone.
+-- A row that can show its change without saving it (the look: the opacity, the minimap button) sets row.preview:
+-- preview(value) shows a drafted value, preview(nil) goes back to what is saved (at the replay and the drop). It never
+-- writes a setting, so a logout or reload in the middle of a setup keeps what was saved.
 --
 -- Every setter a drafted row has must be safe to call again later with the drafted value, after other rows' setters
 -- have run (tech-debt.md: replay-safe setters).
@@ -14,8 +17,16 @@ local Options = Core.Options
 -- { value, original, setter, after, label } (original = the saved value when the row was first changed)
 local draft
 
+-- Every previewing row (row.preview) shows what is saved again
+local function EndPreviews()
+  for _, row in ipairs(draft and draft.order or {}) do
+    if row.preview then Core.SafeCall(nil, "showing a setting as saved", row.preview, nil) end
+  end
+end
+
 -- Opens a new, empty draft (one at a time: an open one is dropped first)
 function Options.OpenDraft()
+  EndPreviews()
   draft = { entries = {}, order = {} }
 end
 
@@ -59,6 +70,9 @@ function Options.SetDraftValue(row, value, getter, setter, after, label)
     draft.order[#draft.order + 1] = row
   end
   entry.value = value
+  if row.preview then
+    Core.SafeCall(nil, "previewing " .. tostring(label or "a setting"), row.preview, value)
+  end
 end
 
 -- How many drafted rows hold something else than what is saved
@@ -73,8 +87,8 @@ function Options.DraftChanges()
 end
 
 -- Saves every changed row's drafted value with its own setter, in the order they were first changed, each on its own
--- (one that fails leaves the others saved), then runs its after(). The draft stays open (closing it is the caller's).
--- Returns how many were saved.
+-- (one that fails leaves the others saved), then runs its after(); the previews end (what they showed is saved now).
+-- The draft stays open (closing it is the caller's). Returns how many were saved.
 ---@return number saved
 function Options.ReplayDraft()
   local saved = 0
@@ -87,10 +101,12 @@ function Options.ReplayDraft()
       saved = saved + 1
     end
   end
+  EndPreviews()
   return saved
 end
 
--- Closes the draft without saving anything
+-- Closes the draft without saving anything: every preview shows what is saved again
 function Options.DropDraft()
+  EndPreviews()
   draft = nil
 end

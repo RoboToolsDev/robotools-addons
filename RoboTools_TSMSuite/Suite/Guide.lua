@@ -192,7 +192,9 @@ local guide = {
 -- are saved inside S.RunSetup's click (Options.ReplayDraft), after the reload is asked for when one is needed.
 function guide.SetUp()
   S.guideReloading = true -- (a reload from here reopens the Suite's page, not the step's: S.ReopenPage)
-  local result = S.RunSetup(S.SetupDraft())
+  local draft = S.SetupDraft()
+  S.TakeSetupRows(draft) -- (what is typed in a drawn row; no frame touched before the reload is asked for)
+  local result = S.RunSetup(draft)
   if result == "reloading" then return end
   S.guideReloading = nil
   if result == "combat" then
@@ -215,14 +217,11 @@ function S.IsGuided()
   return Options.Guide() == guide
 end
 
--- Starts the guided setup on the Suite's first lit section: the setup's draft (a pending one kept, a rerun's fresh),
--- the core's row draft, the window on the step's page. Already running (a new player's setup, the window closed on
--- the way): it carries on where it was, every pick kept.
-function S.StartGuide()
-  if S.IsGuided() then
-    Options.OpenWindow(S.GuidePage())
-    return
-  end
+-- Begins the guided setup on the Suite's first lit section, without opening the window: the setup's draft (a
+-- pending one kept, a rerun's fresh), the core's row draft, the guide the window and pages follow. Already running:
+-- nothing changes.
+function S.BeginGuide()
+  if S.IsGuided() then return end
   if S.SetupPending() then
     S.setupDraft = S.setupDraft or S.FillSetupDraft()
   else
@@ -233,8 +232,22 @@ function S.StartGuide()
   local flow = S.SetupFlow(S.setupDraft)
   S.guidePlace = flow[1] and { module = flow[1].module, section = flow[1].sections[1] } or nil
   Options.SetGuide(guide)
+end
+
+-- /rts setup (the old "runsetup" still works): begins the guided setup and opens the window on the step's page. A
+-- rerun shows every pick as it is now, so it clears nothing. Already running (a new player's setup, the window closed
+-- on the way): it carries on where it was, every pick kept.
+function S.StartGuide()
+  S.BeginGuide()
   Options.OpenWindow(S.GuidePage())
 end
+
+-- A new player's setup is waiting (S.SetupPending): the settings window, opened any way (/rts opt, /rts <module>,
+-- the minimap, a gear, the game's AddOns list, a page reopened after a reload), begins it, so the setup is what they
+-- see first; it shows the step's page (Core/OptionsWindow.lua). A finished setup only comes back with /rts setup.
+Options.SetGuideStarter(function()
+  if S.SetupPending() then S.BeginGuide() end
+end)
 
 -- Ends it (S.CloseSetup calls this: Set up, Cancel, a rerun's window closed): the row draft dropped, nothing saved
 -- that Set up didn't already save

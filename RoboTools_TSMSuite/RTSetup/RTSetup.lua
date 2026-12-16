@@ -124,7 +124,7 @@ M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools 
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
 M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
--- Whether the setup panel's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
+-- Whether the setup's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
 -- fresh when left out) would change something
 ---@param mode string|nil
 ---@return boolean
@@ -139,7 +139,7 @@ function M.Choice()
 end
 -- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
 -- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
--- only change Update TSM already wrote, isn't news: the page says applied, and the welcome box isn't ticked for it.
+-- only change Update TSM already wrote, isn't news: the page says applied, and the setup's box isn't ticked for it.
 ---@return boolean
 function M.NewerThanApplied()
   local applied, preferred = M.db.global.applied, ns.RTSetupData

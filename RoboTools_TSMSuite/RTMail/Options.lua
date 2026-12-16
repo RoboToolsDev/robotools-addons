@@ -390,7 +390,8 @@ function M.CreateOptions()
 end
 
 -- ============================================================================
--- The setup panel's rows in RT Mail's section (/rts setup): the same lines as the page, all optional, then the
+-- The setup's rows (no page draws them since the welcome page went, so Set up skips them until RT Mail's setup step
+-- brings them back; /rts setup): the same lines as the page, all optional, then the
 -- ask-first box. The lines' value is a copy of them (M.CopyTargets); every change makes a new copy, and Set up saves
 -- it in one go, no reload. The box's value is whether to ask, saved at Set up too (Cancel changes nothing).
 -- ============================================================================
@@ -404,7 +405,7 @@ local function IsSavedName(name)
   return false
 end
 
-S.AddSetupRow(M, { key = "mail", order = 2, section = M.title,
+S.AddSetupRow(M, { key = "mail", order = 2,
   fill = function() return M.CopyTargets() end,
   plan = function(value)
     if type(value) == "table" and M.TargetsChange(value) then return {} end
@@ -455,7 +456,7 @@ S.AddSetupRow(M, { key = "mail", order = 2, section = M.title,
   end,
 })
 
-S.AddSetupRow(M, { key = "mailAsk", order = 3, section = M.title,
+S.AddSetupRow(M, { key = "mailAsk", order = 3,
   fill = function() return not M.db.global.trustAllRecipients end,
   plan = function(value)
     if type(value) == "boolean" and value ~= (not M.db.global.trustAllRecipients) then return {} end

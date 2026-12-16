@@ -1,6 +1,6 @@
 -- RT Setup: what an Apply would change, in words (RTSetup.lua is the module; this is part of its UI, split off
 -- Options.lua by job). The counts come from Compare.lua's M.Preview; this file only says them: the Suite
--- page's preview and its Start fresh tip, and the setup panel's short box (Panel.lua). Loads before Options.lua,
+-- page's preview and its Start fresh tip, and the setup's short box (Panel.lua). Loads before Options.lua,
 -- which takes M.Plural from here. Keep the player-facing text short.
 
 local _, ns = ...
@@ -52,7 +52,7 @@ local function PlainPreview(changes, isPreferred, isAdd)
 end
 
 -- The preview's last lines, after the counts: what stays and where it goes (the profile move, Add's "nothing of
--- yours goes or moves"), and on the welcome page's box (short) where to restore
+-- yours goes or moves"), and on the setup's box (short) where to restore
 local function AddClosingLines(lines, isPreferred, isAdd, short)
   if isAdd then
     -- (Add deletes and moves nothing of the player's: said on both pages, so the default choice reads as safe)
@@ -74,7 +74,7 @@ local function AddClosingLines(lines, isPreferred, isAdd, short)
 end
 
 -- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
--- one. short (the welcome page's box): each line names what it changes, the ones every profile shares say so,
+-- one. short (the setup's box): each line names what it changes, the ones every profile shares say so,
 -- the profile move is one line (left out when every character is on that profile already), and the restore line
 -- comes last. mode = M.MODE_ADD for the Preferred settings' Add to my profile (what it adds, and that nothing of
 -- the player's goes or moves), else Start fresh.

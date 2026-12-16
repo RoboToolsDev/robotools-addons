@@ -127,20 +127,24 @@ end
 -- `anchor` and returns the anchor for what comes next (Help is the last one and returns nothing).
 -- ============================================================================
 
--- Getting started (the steps a new player does once) is Suite/SetupPanel.lua's S.AddGettingStarted
+-- Getting started (the steps a new player does once) is Suite/GettingStarted.lua's S.AddGettingStarted
 
 -- Look and Feel: the settings every module's windows share. The minimap box shows the saved "hide" turned
--- around (nothing saved changes, so an old choice carries over as it was)
+-- around (nothing saved changes, so an old choice carries over as it was). While the guided setup drafts them, both
+-- show the drafted value at once without saving it (row.preview), and go back on Cancel.
 local function AddLookAndFeel(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
-  anchor = page:CheckRow(anchor, "Show minimap button",
+  local minimapRow = page:CheckRow(anchor, "Show minimap button",
     function() return not S.db.global.minimap.hide end,
     function(show) S.SetMinimapHidden(not show) end, function() end,
     { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
-  return page:SliderRow(anchor, "Background Opacity", 0.2, 1, 0.05,
+  minimapRow.row.preview = S.PreviewMinimap
+  local opacityRow = page:SliderRow(minimapRow, "Background Opacity", 0.2, 1, 0.05,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
+  opacityRow.row.preview = S.PreviewOpacity
+  return opacityRow
 end
 
 -- Modules: each one on or off (a change shows the Reload UI button; while guided, a draft); what each does is in its
@@ -214,7 +218,8 @@ end
 
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync and Backups
 -- (the Preferred TSM Settings, the TSM profile, share and backups: everything that writes TSM), Look and Feel, the
--- modules on and off, then Help. Modules sits low: the welcome page is the quick pick, this page is the toolbox.
+-- modules on and off, then Help. The guided setup (/rts setup) walks it first: TSM Sync and Backups (RT Setup shows
+-- the setup's TSM box there in place of its controls that write TSM), Look and Feel, Modules.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -268,13 +273,11 @@ local function CreateProfilesPage()
   page:Register()
 end
 
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles and Levers (Suite/Levers.lua) under it,
--- and the welcome page (never listed: the window shows it alone while a setup is open, Suite/SetupPanel.lua)
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles and Levers (Suite/Levers.lua) under it
 function S.CreateOptions()
   CreateSuitePage()
   CreateProfilesPage()
   S.CreateLeversPage()
-  S.CreateWelcomePage()
 end
 
 -- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on
