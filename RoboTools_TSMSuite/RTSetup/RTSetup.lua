@@ -366,7 +366,7 @@ end
 -- ============================================================================
 -- The Preferred settings' own TSM profile. Applying them never touches the profile the player is on: they go
 -- into a profile of their own (made the first time), and every character is moved to it. The player's old
--- profile stays exactly as it was, and picking it again under "TSM profile" on the Suite's page goes back.
+-- profile stays exactly as it was, and picking it again in "Every character uses" on the Suite's page goes back.
 -- (An imported setup, a backup and a restore all work on the active profile, as before.)
 -- ============================================================================
 

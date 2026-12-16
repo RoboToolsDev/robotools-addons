@@ -46,7 +46,7 @@ end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" }
 -- What the pages share with the modules
 -- ============================================================================
 
--- Sections other modules put on the Suite's page (RT Setup's Preferred settings, TSM profile, backups), all in the
+-- Sections other modules put on the Suite's page (RT Setup's Preferred settings, sharing, backups), all in the
 -- "TSM Sync and Backups" group. slot = "start" (inside its RoboTools Preferred TSM Settings section) or "main"
 -- (sections of their own after it, each starting with page:Header); build(page, anchor) adds them and returns the
 -- new anchor. Added at load time, built with the page.
