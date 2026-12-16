@@ -164,7 +164,8 @@ local function ValidRamp(saved)
   end
 end
 
--- The Custom theme's ramps, read again on every call into this one table (every color read asks, so it makes none)
+-- The Custom theme's ramps, read again on every call into this one table (each window opening and item tooltip
+-- asks, through Theme.ReadTSMTheme, so it makes none)
 local customRamps = {}
 local NO_CUSTOM_THEME = {} -- what a Custom theme with nothing usable saved counts as
 
@@ -204,10 +205,12 @@ end
 
 -- Reads TSM's theme again and rebuilds the palette if its ramps changed. Theme.Refresh calls it (every window as it
 -- opens) and so does each item tooltip, so a theme switched in TSM shows at the next window or tooltip; a color read
--- in between uses the palette as it was last read, so no paint asks TSM's saved settings.
+-- in between uses the palette as it was last read, so no paint asks TSM's saved settings. true when it rebuilt the
+-- palette (the theme changed since the last read).
+---@return boolean changed
 function Theme.ReadTSMTheme()
   local ramps = Theme.TSMTheme()
-  if palette and IsBuiltFrom(ramps) then return end
+  if palette and IsBuiltFrom(ramps) then return false end
   palette = {}
   for role, token in pairs(ROLES) do
     local ramp = type(token.ramp) == "table" and token.ramp or ramps[token.ramp]
@@ -217,6 +220,7 @@ function Theme.ReadTSMTheme()
   builtFrom[1], builtFrom[2] = ramps.neutral[HUE], ramps.neutral[CHROMA]
   builtFrom[3], builtFrom[4] = ramps.primary[HUE], ramps.primary[CHROMA]
   builtFrom[5], builtFrom[6] = ramps.secondary[HUE], ramps.secondary[CHROMA]
+  return true
 end
 
 -- { role = { r, g, b } (0-1) } for TSM's theme as last read (Theme.ReadTSMTheme; the first call reads it)
