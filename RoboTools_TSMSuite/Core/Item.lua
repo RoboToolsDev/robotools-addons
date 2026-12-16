@@ -130,11 +130,13 @@ function Item.BindsOnPickup(bindType)
 end
 
 -- Copper as money text, the one look everywhere (RT Bags' gold, RT Tooltip's prices, the Flag Editor's values): the
--- game's coin text with thousands separators on the gold ("12,345g 6s 7c" with icons), else plain text
+-- game's coin text with thousands separators on the gold ("12,345g 6s 7c" with icons), else plain text. A value
+-- under zero (a profit source can be) is the same text after a minus: the game's helper only reads amounts above zero
 ---@param copper number
 ---@return string
 function Item.MoneyText(copper)
   copper = math.floor(copper + 0.5)
+  if copper < 0 then return "-" .. Item.MoneyText(-copper) end
   if GetMoneyString then return GetMoneyString(copper, true) end
   return Item.PlainMoney(copper)
 end
