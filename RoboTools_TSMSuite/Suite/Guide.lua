@@ -187,20 +187,25 @@ end
 
 -- Whether the guided setup runs
 ---@return boolean
-function S.Guided()
+function S.IsGuided()
   return Options.Guide() == guide
 end
 
 -- Starts the guided setup on the Suite's first lit section: the setup's draft (a pending one kept, a rerun's fresh),
--- the core's row draft, the window on the step's page
+-- the core's row draft, the window on the step's page. Already running (a new player's setup, the window closed on
+-- the way): it carries on where it was, every pick kept.
 function S.StartGuide()
+  if S.IsGuided() then
+    Options.OpenWindow(S.GuidePage())
+    return
+  end
   if S.SetupPending() then
     S.setupDraft = S.setupDraft or S.FillSetupDraft()
   else
     S.setupRerunOpen = true
     S.setupDraft = S.FillSetupDraft()
   end
-  if not S.Guided() then Options.OpenDraft() end
+  Options.OpenDraft()
   local flow = S.SetupFlow(S.setupDraft)
   S.guidePlace = flow[1] and { module = flow[1].module, section = flow[1].sections[1] } or nil
   Options.SetGuide(guide)
@@ -210,7 +215,7 @@ end
 -- Ends it (S.CloseSetup calls this: Set up, Cancel, a rerun's window closed): the row draft dropped, nothing saved
 -- that Set up didn't already save
 function S.StopGuide()
-  if not S.Guided() then return end
+  if not S.IsGuided() then return end
   S.guidePlace = nil
   Options.DropDraft()
   Options.SetGuide(nil)

@@ -454,7 +454,7 @@ function Page:FitHeight()
   for _, child in ipairs({ panel:GetChildren() }) do Measure(child) end -- its buttons, boxes, lists
   lowest = lowest - (self.guideBottomRoom or 0) -- (the guided setup's room for Continue under the last section)
   self:LayoutSections(top, lowest)
-  if Options.PaintGuide then Options.PaintGuide(self, top) end -- (Options/Guided.lua)
+  if Options.PlaceGuide then Options.PlaceGuide(self, top) end -- (Options/Guided.lua)
   UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
 end
 

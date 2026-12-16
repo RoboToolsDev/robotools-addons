@@ -472,7 +472,7 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   checkbox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
     if Options.DraftsRow(row) then
-      Options.DraftSet(row, on, savedGetter, setter, after, label)
+      Options.SetDraftValue(row, on, savedGetter, setter, after, label)
       return
     end
     Safe(page, "saving " .. label, function()
@@ -524,7 +524,7 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
     ShowPercent(value)
     if loading then return end
     if Options.DraftsRow(row) then
-      Options.DraftSet(row, value, savedGetter, setter, after, label)
+      Options.SetDraftValue(row, value, savedGetter, setter, after, label)
       return
     end
     Safe(page, "saving " .. label, function()
@@ -582,7 +582,7 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
       get = function() return Options.DraftValue(row, savedGet) end
       set = function(value)
         if Options.DraftsRow(row) then
-          Options.DraftSet(row, value, savedGet, onPick, nil, placeholder)
+          Options.SetDraftValue(row, value, savedGet, onPick, nil, placeholder)
         else
           onPick(value)
         end

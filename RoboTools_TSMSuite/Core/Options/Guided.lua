@@ -7,8 +7,8 @@
 --   "off"      no part of the setup (Help, a page with no step): washed out the same way
 -- The page makes room under the current unit by moving the next unit's header down (Page:Header keeps where it put
 -- it, header.rtPlace). The window's side (the page list, the footer's Set up and Cancel) is Core/OptionsWindow.lua's.
--- States are set as the page loads (Options.ApplyGuide, from Page:Reload); places once it's laid out
--- (Options.PaintGuide, from Page:FitHeight).
+-- States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once it's laid out
+-- (Options.PlaceGuide, from Page:FitHeight).
 
 local _, ns = ...
 local Core = ns.Core
@@ -130,7 +130,7 @@ local function ContinueButton(page)
 end
 
 -- Every unit's header back where the page put it
-local function PutBackRoom(page)
+local function PlaceHeadersBack(page)
   page.guideBottomRoom = nil
   for _, unit in ipairs(page.units or {}) do
     local place = unit.header.rtPlace
@@ -142,17 +142,21 @@ local function PutBackRoom(page)
   end
 end
 
--- Room for Continue under the current unit: the next unit showing moves down, or the page grows at its foot
-local function CreateRoom(page, current)
+-- Room for Continue under the current unit: the next unit showing moves down, or the page grows at its foot. A next
+-- unit whose header the page places itself (Page:AddSection, no rtPlace) can't be moved: no room then, and Continue
+-- sits over the unit's foot.
+local function PlaceRoomUnder(page, current)
   local after = false
   for _, unit in ipairs(page.units or {}) do
     if unit == current then
       after = true
-    elseif after and unit.header:IsShown() and unit.header.rtPlace then
+    elseif after and unit.header:IsShown() then
       local place = unit.header.rtPlace
-      unit.header:ClearAllPoints()
-      unit.header:SetPoint("TOPLEFT", place.anchor, "BOTTOMLEFT", place.x, place.y - CONTINUE_ROOM)
-      unit.header.rtMoved = true
+      if place then
+        unit.header:ClearAllPoints()
+        unit.header:SetPoint("TOPLEFT", place.anchor, "BOTTOMLEFT", place.x, place.y - CONTINUE_ROOM)
+        unit.header.rtMoved = true
+      end
       return
     end
   end
@@ -163,8 +167,8 @@ end
 -- Continue on the current one, its room made; with no guide, or on a page the setup isn't on, all of it off.
 -- page.units' entries get .guideState.
 ---@param page RoboTools.Page
-function Options.ApplyGuide(page)
-  PutBackRoom(page)
+function Options.RefreshGuide(page)
+  PlaceHeadersBack(page)
   local current
   for _, unit in ipairs(page.units or {}) do
     local state = UnitState(page, unit)
@@ -174,7 +178,7 @@ function Options.ApplyGuide(page)
     if state == "current" and unit.header:IsShown() then current = unit end
   end
   page.guideCurrent = current
-  if current then CreateRoom(page, current) end
+  if current then PlaceRoomUnder(page, current) end
   if current or page.guideEdge then
     local edge = Edge(page)
     edge:SetShown(current ~= nil)
@@ -195,7 +199,7 @@ end
 -- theme switch follows.
 ---@param page RoboTools.Page
 ---@param panelTop number
-function Options.PaintGuide(page, panelTop)
+function Options.PlaceGuide(page, panelTop)
   local function Over(frame, unit)
     local top = unit.top + SECTION.pad - panelTop
     frame:ClearAllPoints()
