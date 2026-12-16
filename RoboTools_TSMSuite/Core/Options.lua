@@ -437,6 +437,15 @@ function Options.NewPage(M, opts)
   return page
 end
 
+-- Whether a text, button or row on a page counts toward its height: shown, and neither a section box's part nor an
+-- anchor only (a group's end marker hangs under the group's last part, which may be hidden)
+---@param content table a region or child frame of the page's panel
+---@return boolean
+function Options.CountsForHeight(content)
+  return not content.rtSectionBox and not content.rtAnchorOnly and content.IsShown ~= nil and content:IsShown()
+    and content.GetBottom ~= nil
+end
+
 -- Makes the scrolling panel as tall as what's on it (the lowest shown text, button or row, plus a margin),
 -- and draws the section boxes around what's there now
 function Page:FitHeight()
@@ -445,7 +454,7 @@ function Page:FitHeight()
   if type(top) ~= "number" then return end
   local lowest = top -- the screen height of the lowest thing showing on the page
   local function Measure(content)
-    if not content.rtSectionBox and content.IsShown and content:IsShown() and content.GetBottom then
+    if Options.CountsForHeight(content) then
       local bottom = content:GetBottom()
       if type(bottom) == "number" and bottom < lowest then lowest = bottom end
     end
