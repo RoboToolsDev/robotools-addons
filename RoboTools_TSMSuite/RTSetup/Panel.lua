@@ -27,18 +27,17 @@ local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Su
 
 -- What the choice does, as the welcome page shows it under the box: short on a brand-new TSM (the long one read as
 -- too much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
+-- (why the box is ticked on a rerun, M.NewerNote, is a warn note above this text: Options.Note)
 local function SetupChangeText(mode)
-  local newer = M.NewerNote() -- (why the box is ticked on a rerun)
-  if newer ~= "" then newer = newer .. "\n" end
   if M.IsCleanTSM() then
     if mode == M.MODE_ADD then
-      return newer .. ("Adds our price sources, groups and operations to the TSM profile you're on, \"%s\". No " ..
+      return ("Adds our price sources, groups and operations to the TSM profile you're on, \"%s\". No " ..
         "character changes profile."):format(tostring(M.Profile())) .. M.WaitingNote()
     end
-    return newer .. ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
+    return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
       "and settings."):format(M.PREFERRED_PROFILE) .. M.WaitingNote()
   end
-  return newer .. M.PreviewText(nil, true, mode) .. M.WaitingNote()
+  return M.PreviewText(nil, true, mode) .. M.WaitingNote()
 end
 local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operations and settings. Add to my profile " ..
   "puts them in the TSM profile you're on, beside your own. Start fresh makes a TSM profile, \"%s\", and moves " ..
@@ -117,6 +116,8 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
       picks[index] = pick
     end
     choice.picks = picks
+    local newerNote = Options.Note(frame, SETUP_TEXT_WIDTH - textLeft) -- (a newer version: why it's ticked)
+    newerNote:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, -6)
     local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
     changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
     changes:SetJustifyH("LEFT")
@@ -130,17 +131,25 @@ S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
       choice:SetShown(mode ~= nil)
       for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
       changes:ClearAllPoints()
+      local newer = mode and M.NewerNote() or ""
+      newerNote:Set(newer, "warn")
+      newerNote:SetShown(newer ~= "")
+      local noteRoom = 0
       if mode then
-        changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, -6)
+        local above = choice
+        if newer ~= "" then
+          above, noteRoom = newerNote, (tonumber(newerNote:GetHeight()) or 0) + 6
+        end
+        changes:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -6)
         changes:SetText(SetupChangeText(mode))
       else
         changes:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)
         changes:SetText(Dim() .. UNTICKED_LINE .. "|r")
       end
-      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW * #M.CHOICE_ORDER + 6 or 0)
+      frame:SetHeight(Options.CHECKBOX_ROW + 4 + (mode and CHOICE_ROW * #M.CHOICE_ORDER + 6 or 0) + noteRoom
         + (tonumber(changes:GetStringHeight()) or 0))
     end
-    frame.box, frame.changes, frame.choice = checkbox, changes, choice
+    frame.box, frame.changes, frame.choice, frame.newerNote = checkbox, changes, choice, newerNote
     return frame
   end,
 })

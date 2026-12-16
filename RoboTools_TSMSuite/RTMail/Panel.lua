@@ -10,13 +10,13 @@ local Core, M = ns.Core, ns.RTMail
 local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 
 local SIZE = Theme.SIZE
-local PANEL_WIDTH, ROW_HEIGHT = SIZE.panel, SIZE.row
+local PANEL_WIDTH, ROW_HEIGHT = SIZE.windows.mailPanel.width, SIZE.row
 local BOX_INSET = SIZE.pad -- a box's edge to what's in it (a docked panel's)
 local BOX_GAP = 10 -- between the two boxes (the draggable strip lives there), and the lower one and the Send button
 local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
 local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- (the scrollbar's gutter on the list's right)
 local BOXES_TOP = 50 -- the boxes start this far under the window's top (below the tabs and the alt line)
-local PANEL_DEFAULT_HEIGHT = 480 -- its height until the window it's docked on says its own
+local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
 local DOCK_CHECK_SECONDS = 0.2 -- how often it checks which mail window (Blizzard's / TSM's) to sit next to
 local dockWatcher -- shown while the mailbox is open; checks which mail window to dock to
 local panel, win, body -- the side panel (Core.UI.SidePanel)

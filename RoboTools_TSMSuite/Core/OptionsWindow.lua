@@ -27,7 +27,8 @@ local CONTENT_PAD = SIZE.pad -- in from the page area's box to the page, each si
 -- window never goes narrower
 local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Options.PAGE_WIDTH + SIZE.gutter
   + CONTENT_PAD + EDGE
-local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, 660 -- (it opens at its narrowest; wider is the player's call)
+-- (it opens at its narrowest; wider is the player's call)
+local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, SIZE.windows.settings.height
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width

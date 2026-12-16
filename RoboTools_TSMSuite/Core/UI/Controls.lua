@@ -70,7 +70,7 @@ end
 ---@param inset number|nil
 function UI.SetHint(box, text, inset)
   if not box.hint then
-    box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+    box.hint = Theme.Text(box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim", { italic = true })
     box.hint:SetJustifyH("LEFT")
     function box.RefreshHint() box.hint:SetShown((box:GetText() or "") == "") end
     box:HookScript("OnTextChanged", function() box.RefreshHint() end)

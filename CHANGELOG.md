@@ -4,6 +4,8 @@
 
 **Suite**
 - Every RoboTools window puts its parts in the same spot now: the name centered in a strip at the top, the X and the gear in that strip's right corner, and the main button (Sync, Apply, OK) bottom left with Cancel to its right. In RT Bags the X and the gear moved up next to the name.
+- Notes on the settings pages, like "Newer than the version you applied" or another bag addon being on, sit on a colored strip with a bar now, so they don't look like section headers anymore.
+- Empty text boxes show their hint in italic, the same in every box.
 
 ## 2026-12-16
 

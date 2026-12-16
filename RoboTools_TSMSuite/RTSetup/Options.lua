@@ -13,43 +13,47 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 local Plural = M.Plural -- (Preview.lua's)
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
--- warn = check this. Read as each line is written, like every page, so a theme switched in TSM shows here too
+-- good = done (a state line of its own is a Page:Note instead). Read as each line is written, like every page, so a
+-- theme switched in TSM shows here too
 local function Gold() return Options.Code("key") end
 local function Dim() return Options.Code("dim") end
-local function Warn() return Options.Code("warn") end
 local function Good() return Options.Code("good") end -- (green: nothing left to do)
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
 local PROFILE_OFF = "Off (each character keeps its own)"
 
--- A newer version of the Preferred settings is out than the one applied: the line that says so (the Suite page's
--- version line, and the welcome page's TSM box, which is ticked for that reason: Panel.lua). "" when it isn't.
+-- A newer version of the Preferred settings is out than the one applied: the words that say so, for a warn note
+-- (Page:Note) under the Suite page's version line, and on the welcome page's TSM box, which is ticked for that
+-- reason (Panel.lua). "" when it isn't.
 function M.NewerNote()
   local applied = M.db.global.applied
   if not (applied and M.NewerThanApplied()) then return "" end
-  return Gold() .. ("Newer than the version you applied (%s).|r"):format(tostring(applied.date))
+  return ("Newer than the version you applied (%s)."):format(tostring(applied.date))
 end
 local NewerNote = M.NewerNote
 
--- Version line for the Preferred settings, plus notes when applied before or TSM differs
+-- Version line for the Preferred settings, with " - applied" when this version is the one applied
 function M.InfoText()
   local preferred = ns.RTSetupData
   if type(preferred) ~= "table" then return "" end
   local text = ("Version %s (TSM %s)"):format(tostring(preferred.date), tostring(preferred.tsmVersion))
-  local applied = M.db.global.applied
-  if applied then
-    if M.NewerThanApplied() then
-      text = text .. "\n" .. NewerNote()
-    else
-      text = text .. Good() .. " - applied|r"
-    end
-  end
-  local installedDBVersion = M.DBVersion()
-  if installedDBVersion and preferred.tsmDBVersion and installedDBVersion ~= preferred.tsmDBVersion then
-    text = text .. "\n" .. Warn() .. "Made with another TSM version: anything that doesn't fit is skipped.|r"
-  end
+  if M.db.global.applied and not M.NewerThanApplied() then text = text .. Good() .. " - applied|r" end
   return text
+end
+
+-- The warn note under the version line (Page:Note): a newer version than the one applied, and settings made with
+-- another TSM version. "" when there's neither.
+function M.InfoNote()
+  local lines = {}
+  if NewerNote() ~= "" then lines[#lines + 1] = NewerNote() end
+  local preferred = ns.RTSetupData
+  local installedDBVersion = M.DBVersion()
+  if type(preferred) == "table" and installedDBVersion and preferred.tsmDBVersion
+    and installedDBVersion ~= preferred.tsmDBVersion then
+    lines[#lines + 1] = "Made with another TSM version: anything that doesn't fit is skipped."
+  end
+  return table.concat(lines, "\n")
 end
 
 -- The line under the backups dropdown, only for a backup made with another TSM version that has something this TSM
@@ -65,7 +69,7 @@ local function OtherVersionLine(save)
   for index = 1, math.min(#names, WONT_FIT_SHOWN) do shown[index] = names[index] end
   local what = table.concat(shown, ", ")
   if #names > WONT_FIT_SHOWN then what = ("%s and %d more"):format(what, #names - WONT_FIT_SHOWN) end
-  return Warn() .. ("Other TSM version (%s): %s skipped.|r"):format(tostring(save.tsmVersion), what), names
+  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), what), names
 end
 
 -- (the last line of every ask that reloads, after any note the ask adds)
@@ -182,9 +186,9 @@ end
 -- The import popup (its own window, not on the settings page): paste a string, Import reads it and shows
 -- which setup it is and what applying it changes, then Apply (asks first, then reloads). Changing the pasted
 -- text puts it back to Import.
-local IMPORT_WIDTH, IMPORT_HEIGHT = 560, 440
+local IMPORT = Theme.SIZE.windows.import -- its sizes; the shortest its grip makes it keeps a few lines of paste box
+local IMPORT_WIDTH, IMPORT_HEIGHT, IMPORT_MIN_HEIGHT = IMPORT.width, IMPORT.height, IMPORT.minHeight
 local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the buttons
-local IMPORT_MIN_HEIGHT = 320 -- the shortest its grip makes it: the paste box keeps a few lines
 local IMPORT_EDGE = Theme.SIZE.edge -- the window's edge to the summary (a text window's own margin)
 local IMPORT_BUTTON_WIDTH = 100
 function M.OpenImportWindow()
@@ -293,7 +297,8 @@ local function AddPreferredSection(page, anchor)
     "one click. Add to my profile puts them in the TSM profile you're on, beside your own, and changes nothing of " ..
     "yours. Start fresh puts them in a TSM profile of their own, \"%s\", and moves every character to it; the " ..
     "profile you're on keeps its groups. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
-  local preview = page:Text(info, "", nil, -8)
+  local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
+  local preview = page:Text(infoNote, "", nil, -8)
   local addButton = Options.SmallButton(page.panel, M.CHOICE_LABELS[M.MODE_ADD], ADD_WIDTH)
   addButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
   addButton:SetScript("OnClick", Core.Guard(M, "asking before adding the Preferred settings to your profile",
@@ -306,8 +311,10 @@ local function AddPreferredSection(page, anchor)
     title = ("Start fresh in a new profile, \"%s\""):format(M.PREFERRED_PROFILE),
     text = function() return M.PreviewText(nil, false, M.MODE_FRESH) end })
   page.addButton, page.freshButton, page.info, page.preview = addButton, freshButton, info, preview
+  page.infoNote = infoNote
   page:Loader(function()
     info:SetText(M.InfoText())
+    infoNote:Set(M.InfoNote(), "warn")
     local can = { [M.MODE_ADD] = M.HasChanges(nil, M.MODE_ADD), [M.MODE_FRESH] = M.HasChanges(nil, M.MODE_FRESH) }
     -- (a greyed button shows no tip, so Start fresh's one line, "Already applied" and where to switch, goes on the
     -- face while it has nothing to do)
@@ -391,7 +398,7 @@ local function AddBackupList(page, anchor)
   -- (-24: room for the Export button above)
   local header = page:Header(anchor, "Saved backups", -24)
   page.backupLabel = header
-  page.savesNote = page:Text(header, "", nil, -8)
+  page.savesNote = page:Note(header, "", nil, -8)
   page.backupIndex = 1 -- (a new backup lands at 1)
   local backupDropdown, refreshBackupDropdown = Options.Dropdown(page.panel, BACKUP_LIST_WIDTH, "",
     function()
@@ -415,11 +422,9 @@ local function AddBackupList(page, anchor)
     end))
     actionButtons[action.key], leftNeighbor = button, button
   end
-  local versionLine = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
+  local versionLine = Options.Note(page.panel) -- (a warn note: Page:Note's, hung under the dropdown)
   versionLine:SetPoint("TOPLEFT", backupDropdown, "BOTTOMLEFT", 0, -6)
-  versionLine:SetWidth(600)
-  versionLine:SetJustifyH("LEFT")
-  page.backupLineTip = page:TipOver(versionLine, nil, function()
+  page.backupLineTip = page:TipOver(versionLine.text, nil, function()
     return WONT_FIT_TIP .. "\n" .. table.concat(page.backupWontFit or {}, "\n")
   end)
   local backupButton = Options.SmallButton(page.panel, "Back up my setup now", 200)
@@ -452,7 +457,7 @@ local function RefreshPickedBackup(page)
   page.backupWontFit = wontFit
   page.backupLine:SetShown(versionLine ~= "")
   page.backupLineTip:SetShown(versionLine ~= "")
-  page.backupLine:SetText(versionLine)
+  page.backupLine:Set(versionLine, "warn")
   page.refreshBackupPick()
   local above = versionLine ~= "" and page.backupLine or (hasBackup and page.backupPick or page.savesNote)
   page.backupButton:ClearAllPoints()
@@ -471,14 +476,15 @@ local function AddShareAndBackupSections(page, anchor)
   end
   function page.PickedBackup() return page.backupIndex end
   page:Loader(function()
-    local lines = {}
+    -- (a warn note while TSM changed since the last backup, else a plain line while there's none yet)
     local versionAtLastBackup = M.TSMChangedSince()
+    local none = #Saves() == 0 and "No backups yet." or nil
     if versionAtLastBackup then
-      lines[#lines + 1] = Warn() .. ("TSM updated since your last backup (was %s). Check your setup.|r")
-        :format(versionAtLastBackup)
+      local text = ("TSM updated since your last backup (was %s). Check your setup."):format(versionAtLastBackup)
+      page.savesNote:Set(none and (text .. "\n" .. none) or text, "warn")
+    else
+      page.savesNote:Set(none or "")
     end
-    if #Saves() == 0 then lines[#lines + 1] = "No backups yet." end
-    page.savesNote:SetText(table.concat(lines, "\n"))
     page.activeBackup = M.ActiveSaveIndex()
     RefreshPickedBackup(page)
   end)

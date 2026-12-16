@@ -16,7 +16,7 @@ local SIZE = Theme.SIZE
 -- or Cancel closes it with nothing done. dialog.title / .box / .accept / .cancel are its parts.
 -- ============================================================================
 
-local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = 320, 112
+local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = SIZE.windows.textPopup.width, SIZE.windows.textPopup.height
 local TEXT_POPUP_EDGE = SIZE.edge -- the popup's edge to what's in it
 
 ---@param name string the popup's global name (Esc closes windows by name)
@@ -99,8 +99,9 @@ end
 -- UI.OpenCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
 -- ============================================================================
 
-local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / opts.height say otherwise
-local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = 360, 240 -- unless opts.minWidth / opts.minHeight say otherwise
+local TEXT_WINDOW = SIZE.windows.textWindow -- its sizes, unless opts.width / height / minWidth / minHeight say so
+local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = TEXT_WINDOW.width, TEXT_WINDOW.height
+local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = TEXT_WINDOW.minWidth, TEXT_WINDOW.minHeight
 local TEXT_EDGE = SIZE.edge -- a text window's margin: its edge to the hint, the text box and the buttons
 local TEXT_HINT_HEIGHT = 14 -- the hint line, the first row under the title strip
 local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- the text box starts under the hint line

@@ -46,10 +46,11 @@ local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 local SET_MARK_SIZE, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
 M.GRID_LEFT = UNIT_PAD -- where the first column starts, from a unit box's left edge
 local START_COLUMNS = 13 -- until a window first opens and counts its slots
-local START_HEIGHT = 400 -- a window's height until it first opens and fits itself to what it shows
+-- a window's height until it first opens and fits itself to what it shows
+local START_HEIGHT = Theme.SIZE.windows.bags.height
 -- A window is at least MIN_HEIGHT tall and at most MAX_SCREEN_SHARE of the screen's height (the sections
 -- scroll past that); FALLBACK_SCREEN_HEIGHT / FALLBACK_MAX_HEIGHT when the game can't say how tall the screen is
-local MIN_HEIGHT, MAX_SCREEN_SHARE = 160, 0.8
+local MIN_HEIGHT, MAX_SCREEN_SHARE = Theme.SIZE.windows.bags.minHeight, 0.8
 local FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT = 768, 600
 local SORTING_ALPHA = 0.5 -- the squares while a Sort is moving items in the real bags (they can't be clicked then)
 local DARK_ALPHA = 0.3 -- a darkened square (a search miss, or an item on show in a section above)

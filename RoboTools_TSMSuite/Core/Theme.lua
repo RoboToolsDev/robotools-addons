@@ -11,7 +11,7 @@
 -- the current theme to all of it (side panels call it each time they show, so a theme switch in TSM shows
 -- up without a /reload). Always on: every module's UI follows the player's TSM theme.
 
-local _, ns = ...
+local addonFolder, ns = ...
 local Core = ns.Core
 
 local Theme = {}
@@ -295,6 +295,26 @@ Theme.SIZE = {
   windowRadius = 6, -- rounded corners of windows and popups, like TSM's windows
 }
 
+-- Every window's opening and smallest size, in one table so a skin reaches them and ui-design.md's "Panel
+-- resizing" table can't drift from them (test_layout compares the two). width / height = what it opens at (a saved
+-- size wins), minWidth / minHeight = the smallest its grip makes it. A size left out is worked out from what the
+-- window shows (said beside it).
+local PANEL = Theme.SIZE.panel
+Theme.SIZE.windows = {
+  settings = { height = 660 },        -- width: the page list + one page; it opens at its smallest
+  flagEditor = { width = 900, height = 600, minWidth = 720, minHeight = 480 },
+  textWindow = { width = 620, height = 420, minWidth = 360, minHeight = 240 }, -- (a window can ask for its own)
+  import = { width = 560, height = 440, minHeight = 320 }, -- RT Setup's Import a setup (a text window)
+  textPopup = { width = 320, height = 112 },
+  confirm = { width = 380, copyWidth = 480 }, -- height: its text; a copy popup is wider, for a whole web address
+  groupList = { width = PANEL, minWidth = PANEL * 0.75 }, -- height: its tree
+  groupPicker = { width = PANEL, minWidth = 200 }, -- height: its tree
+  properties = { width = 340, height = 230 }, -- RT Group Picker's Properties
+  bags = { height = 400, minHeight = 160 }, -- width: whole columns; height: what it shows, after it first opens
+  groupsSidebar = { width = PANEL, height = 400, minHeight = 502 }, -- height: the bags' it docks on
+  mailPanel = { width = PANEL, height = 480 }, -- height: TSM's mail window it docks on
+}
+
 -- Hover tips (UI.AddTip): the gap between a tip and what it sits beside, how long the mouse rests on cut text
 -- before its full text shows (seconds), the room inside that box, and how wide it grows before its text wraps
 Theme.TIP = {
@@ -315,8 +335,19 @@ Theme.DIM_ALPHA = 0.6
 -- wasn't enough: a dead button read as live.
 Theme.DISABLED_ALPHA = 0.45
 
+-- State notes on a settings page (Page:Note): text-colored words on a strip tinted with the state's color, a bar of
+-- that color on its left. The bar and tint say "a note, not a header"; the color says which state.
+Theme.NOTE = {
+  bar = 3,          -- the state bar's width
+  fillAlpha = 0.15, -- how strong the tint behind the words is
+  pad = 4,          -- the strip's edge to its words, each side (the bar sits inside it)
+}
+
 -- TSM's media folder: its fonts and icon sheet are used from there, never copied
 Theme.MEDIA = "Interface\\Addons\\TradeSkillMaster\\Media\\"
+-- Our own media folder (this addon's Media\): only what TSM doesn't ship, an italic for placeholders. Its folder is
+-- named by the addon's folder as the game loaded it, so a copy under another folder name finds its own.
+Theme.OWN_MEDIA = "Interface\\AddOns\\" .. addonFolder .. "\\Media\\"
 
 -- ============================================================================
 -- Fonts: TSM's Montserrat (text) and Roboto (numbers), from TSM's own folder
@@ -352,26 +383,35 @@ local TEXT_ROLES = {
   action = { file = EXTRABOLD, size = 16, color = "accent", fallback = "GameFontNormalLarge" },
 }
 
-local loadedFonts = {} -- role -> our font object, or false if TSM's file couldn't be loaded
+-- TSM's font file -> the italic of it we ship (TSM ships no italic, and the game can't slant text; the font's
+-- license, OFL.txt, sits beside it). A role whose file has none here stays upright when asked for italic.
+local ITALIC_FILES = { [MEDIUM] = Theme.OWN_MEDIA .. "Fonts\\Montserrat-MediumItalic.ttf" }
 
-local function TSMFont(role)
-  if loadedFonts[role] == nil then
+local loadedFonts = {} -- role (+ "Italic") -> our font object, or false if its file couldn't be loaded
+
+local function LoadedFont(role, italic)
+  local key = italic and (role .. "Italic") or role
+  if loadedFonts[key] == nil then
     local style = TEXT_ROLES[role]
-    local font = CreateFont and CreateFont("RoboToolsFont_" .. role)
+    local path = FONT_DIR .. style.file
+    if italic then path = ITALIC_FILES[style.file] end
+    local font = path and CreateFont and CreateFont("RoboToolsFont_" .. key)
     local loaded = false
     if font then
-      loaded = font:SetFont(FONT_DIR .. style.file, style.size, "") ~= false and font:GetFont() ~= nil
+      loaded = font:SetFont(path, style.size, "") ~= false and font:GetFont() ~= nil
     end
-    loadedFonts[role] = loaded and font or false
+    loadedFonts[key] = loaded and font or false
   end
-  return loadedFonts[role] or nil
+  return loadedFonts[key] or nil
 end
 
--- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded
+-- Font object for a role: TSM's font, or the Blizzard one if TSM's file can't be loaded. italic = our italic of
+-- that font (the upright one if there is none or it can't be loaded).
 ---@param role RoboTools.TextRole
+---@param italic boolean|nil
 ---@return Font
-function Theme.Font(role)
-  return TSMFont(role) or _G[TEXT_ROLES[role].fallback]
+function Theme.Font(role, italic)
+  return (italic and LoadedFont(role, true)) or LoadedFont(role) or _G[TEXT_ROLES[role].fallback]
 end
 
 -- ============================================================================
@@ -379,21 +419,25 @@ end
 -- ============================================================================
 
 local styledTexts = setmetatable({}, { __mode = "k" }) -- FontString -> the role it's styled for
+local italicTexts = setmetatable({}, { __mode = "k" }) -- FontString -> true while it's styled italic
 local refreshCallbacks = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
 Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/UI.lua fills it)
 
 local function ApplyText(fontString, role)
-  local font = Theme.Font(role)
+  local font = Theme.Font(role, italicTexts[fontString])
   if font then fontString:SetFontObject(font) end
   fontString:SetTextColor(Theme.Color(TEXT_ROLES[role].color))
 end
 
--- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh
+-- Styles a FontString for a role (title / header / text / dim / number) and keeps it styled on refresh.
+-- opts = { italic = true }: the role's italic (an empty input's placeholder: "dim" italic, UI.SetHint).
 ---@param fontString FontString
 ---@param role RoboTools.TextRole
+---@param opts { italic: boolean|nil }|nil
 ---@return FontString fontString
-function Theme.Text(fontString, role)
+function Theme.Text(fontString, role, opts)
   styledTexts[fontString] = role
+  italicTexts[fontString] = opts and opts.italic or nil
   ApplyText(fontString, role)
   return fontString
 end

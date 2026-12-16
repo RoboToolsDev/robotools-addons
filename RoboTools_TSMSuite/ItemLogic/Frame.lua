@@ -10,8 +10,9 @@ local UI, Theme, Item = Core.UI, Core.Theme, Core.Item
 local SIZE = Theme.SIZE
 
 local WINDOW_NAME = "RoboToolsItemLogic"
-local WINDOW_WIDTH, WINDOW_HEIGHT = 900, 600
-local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 720, 480
+local WINDOW = SIZE.windows.flagEditor
+local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW.width, WINDOW.height
+local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = WINDOW.minWidth, WINDOW.minHeight
 local EDGE = SIZE.edge -- the window's edge to what's in it
 local LIST_WIDTH = 200
 local BOX_PAD = SIZE.pad -- in from a box's outline to what's in it
