@@ -332,11 +332,14 @@ function M.GroupProperties(path, inBags)
   return table.concat(lines, "\n")
 end
 
--- An item's Properties: its RoboTools record (Core.FileSystem.Stat), one "Name: value" line each
+-- An item's Properties: its RoboTools record (Core.FileSystem.Stat), one "Name: value" line each. Asked with the
+-- item's facts, by the item (no bag slot here), so an item in one of your equipment sets reads Equipment like the
+-- line over the tree (M.GroupLine) and like its tooltip outside your bags
 ---@param itemString string
 ---@return string
 function M.ItemProperties(itemString)
-  local record = Core.FileSystem.Stat(itemString)
+  local itemID = Core.Item.ItemID(itemString)
+  local record = Core.FileSystem.Stat(itemString, itemID and Core.Item.SlotFacts(itemID) or nil)
   local lines = {
     "Name: " .. (record.info.name or itemString),
     "Item: " .. tostring(record.key or itemString),
