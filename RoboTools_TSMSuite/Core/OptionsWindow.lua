@@ -16,14 +16,13 @@ local UI, Theme, Options = Core.UI, Core.Theme, Core.Options
 local SIZE = Theme.SIZE
 
 local WINDOW_NAME = "RoboToolsOptions"
-local EDGE = SIZE.pad -- the window's edge to what's in it
-local TITLE_HEIGHT = 38 -- the window's top edge to the bottom of the title strip (its box, with the close button)
-local BODY_GAP = 8 -- between the boxes: title strip, page list, page area
-local BODY_TOP = TITLE_HEIGHT + BODY_GAP
+local EDGE = SIZE.edge -- the window's edge to what's in it
+local BODY_GAP = SIZE.pad -- between the two boxes: page list, page area
+local BODY_TOP = UI.WINDOW_BODY_TOP -- the boxes start right under the title strip (UI.WindowChrome)
 local PAGE_LIST_WIDTH = 172 -- the side list of page buttons
-local LIST_PAD = 8 -- in from the page list's box to its buttons
+local LIST_PAD = SIZE.pad -- in from the page list's box to its buttons
 local LIST_BOX_WIDTH = PAGE_LIST_WIDTH + 2 * LIST_PAD
-local CONTENT_PAD = 6 -- in from the page area's box to the page, each side
+local CONTENT_PAD = SIZE.pad -- in from the page area's box to the page, each side
 -- the page's own width (Options.PAGE_WIDTH) plus its scrollbar's room, in its box, beside the list's box: the
 -- window never goes narrower
 local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Options.PAGE_WIDTH + SIZE.gutter
@@ -124,13 +123,8 @@ local function CreateWindow()
   UI.WindowBox(win)
   UI.CloseOnEscape(WINDOW_NAME)
 
-  -- Three boxes with the theme's outline split the window into its parts: the title strip across the top, the
-  -- page list down the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
-  win.titleStrip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  win.titleStrip:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
-  win.titleStrip:SetPoint("TOPRIGHT", win, "TOPRIGHT", -EDGE, -EDGE)
-  win.titleStrip:SetHeight(TITLE_HEIGHT - EDGE)
-  UI.SectionBox(win.titleStrip)
+  -- Under the title strip (UI.WindowChrome), two boxes with the theme's outline split the window: the page list down
+  -- the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
   win.pageList = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
   win.pageList:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -BODY_TOP)
   win.pageList:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
@@ -141,10 +135,7 @@ local function CreateWindow()
   win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
   UI.SectionBox(win.content)
 
-  win.close = UI.CloseButton(win, function() win:Hide() end, nil, "closing the settings window")
-  win.close:SetPoint("RIGHT", win.titleStrip, "RIGHT", -6, 0)
-  win.title = Theme.Text(win.titleStrip:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("LEFT", win.titleStrip, "LEFT", 10, 0)
+  UI.WindowChrome(win, { context = "closing the settings window" })
 
   -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values; then
   -- whoever wanted to know it closed is told, Options.OnWindowClosed)

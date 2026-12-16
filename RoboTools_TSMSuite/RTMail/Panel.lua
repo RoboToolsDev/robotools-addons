@@ -11,7 +11,7 @@ local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 
 local SIZE = Theme.SIZE
 local PANEL_WIDTH, ROW_HEIGHT = SIZE.panel, SIZE.row
-local BOX_INSET = 6 -- a box's edge to what's in it
+local BOX_INSET = SIZE.pad -- a box's edge to what's in it (a docked panel's)
 local BOX_GAP = 10 -- between the two boxes (the draggable strip lives there), and the lower one and the Send button
 local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
 local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- (the scrollbar's gutter on the list's right)

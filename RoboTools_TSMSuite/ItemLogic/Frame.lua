@@ -12,11 +12,11 @@ local SIZE = Theme.SIZE
 local WINDOW_NAME = "RoboToolsItemLogic"
 local WINDOW_WIDTH, WINDOW_HEIGHT = 900, 600
 local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 720, 480
-local EDGE = 12 -- the window's edge to what's in it
+local EDGE = SIZE.edge -- the window's edge to what's in it
 local LIST_WIDTH = 200
-local BOX_PAD = 8 -- in from a box's outline to what's in it
-local BOX_GAP = 8 -- between the list's box and the pane's box
-local BODY_TOP = 36 -- the window's top edge to the boxes (under the title)
+local BOX_PAD = SIZE.pad -- in from a box's outline to what's in it
+local BOX_GAP = SIZE.pad -- between the list's box and the pane's box
+local BODY_TOP = UI.WINDOW_BODY_TOP -- the window's top edge to the boxes (under the title strip)
 local LIST_BOX_WIDTH = LIST_WIDTH + 2 * BOX_PAD
 local PANE_LEFT = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- where the pane starts, at the default width
 local CELL_HEIGHT = 190
@@ -28,7 +28,7 @@ local function SmallButton(parent, text, width)
   return button
 end
 
--- The window itself: a box you can drag, with its close X and title
+-- The window itself: a box you can drag, with its title strip, name and close X (UI.WindowChrome)
 local function CreateWindowFrame()
   local win = CreateFrame("Frame", WINDOW_NAME, UIParent, UI.BACKDROP_TEMPLATE)
   M.win = win
@@ -45,11 +45,7 @@ local function CreateWindowFrame()
   UI.WindowBox(win)
   UI.CloseOnEscape(WINDOW_NAME)
 
-  win.close = UI.CloseButton(win, function() win:Hide() end, M, "closing the Flag Editor")
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -EDGE)
-  win.title:SetText("Flag Editor")
+  UI.WindowChrome(win, { title = "Flag Editor", module = M, context = "closing the Flag Editor" })
   return win
 end
 

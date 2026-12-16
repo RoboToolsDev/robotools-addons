@@ -13,7 +13,7 @@ local SIZE = Theme.SIZE
 --   onPick = fn(path), isChecked = fn(path) (see UI.GroupTree), sizes = fn() -> the module's table its size
 --   is kept in (under name; default UI.SavedSizes()) }. popup.tree is the tree, popup.grip its resize grip
 -- (width, and the most the list grows to).
-local GROUP_POPUP_EDGE = 10 -- the popup's edge to its title and tree
+local GROUP_POPUP_EDGE = SIZE.edge -- the popup's edge to its tree
 ---@param name string the popup's global name
 ---@param opts table
 ---@return Frame popup
@@ -34,16 +34,9 @@ function UI.GroupPopup(name, opts)
       { "Current group", current and current ~= "" and current or "none" },
     }
   end, function(self) return self.title and self.title:GetText() end)
-  popup.close = UI.CloseButton(popup, function() popup:Hide() end, opts.module, "closing the group list")
-  popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  popup.title:SetPoint("LEFT", popup, "TOPLEFT", GROUP_POPUP_EDGE, -SIZE.pad - SIZE.button / 2) -- level with the X
-  popup.title:SetPoint("RIGHT", popup.close, "LEFT", -SIZE.pad, 0)
-  popup.title:SetJustifyH("LEFT")
-  popup.title:SetWordWrap(false)
-  popup.title:SetText(opts.title or "Pick a TSM group")
-  UI.AddTip(popup.title, { kind = "reveal", module = opts.module, context = "showing the group list's full title" })
-  local treeTop = SIZE.pad + SIZE.button + SIZE.pad -- the tree starts under the title's row
+  UI.WindowChrome(popup, { title = opts.title or "Pick a TSM group", module = opts.module,
+    context = "closing the group list" })
+  local treeTop = UI.WINDOW_BODY_TOP -- the tree (its search row first) starts right under the strip
   popup.tree = UI.GroupTree(popup, {
     width = width - 2 * GROUP_POPUP_EDGE, module = opts.module, context = opts.context, isChecked = opts.isChecked,
     onPick = function(path)
