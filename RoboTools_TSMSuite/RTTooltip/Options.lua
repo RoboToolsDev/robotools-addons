@@ -21,8 +21,7 @@ local LINES_TOP = 24 -- first line row, below "Your lines"
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- (Refresh sets its real height; the page fits it)
 local ACTION_SIZE = 18 -- a row's + / - button
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
-local ADD_HEADER_GAP = 18 -- above the "Add sources" header
-local ADD_HEADER_HEIGHT = 26 -- that header's row (the search box sits in it)
+local ADD_HEADER_GAP, ADD_HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
 local ADD_DROP_MARGIN = 9 -- a row dropped this close above the "Add sources" header already counts as on it
 local EDGE_SCROLL_ZONE, EDGE_SCROLL_STEP = 30, 12 -- dragging this near the page's top / bottom scrolls it, this fast
 local GHOST_WIDTH = 220 -- the box that follows the cursor while a row is dragged
@@ -210,7 +209,7 @@ local function CreateDragFrames()
   dragFrame = CreateFrame("Frame", nil, page.outer)
   dragFrame:Hide()
   dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", FollowCursor))
-  ghost = Options.DragGhost(GHOST_WIDTH)
+  ghost = UI.DragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
   marker = Options.DropMarker(editor, ROW_WIDTH)
   page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", EndDrag))
 end
@@ -371,16 +370,20 @@ local function FillLineRow(row, line)
   row.color.Refresh()
 end
 
+-- What the dev tooltip lists for a source row ({ key, label, custom }): its key and TSM's description, if any
+function M.SourceDevFields(source)
+  if not source then return {} end
+  local description = source.label or (source.custom and "none (a custom source)") or "none"
+  return { { "Source", tostring(source.key) }, { "TSM's description", tostring(description) } }
+end
+
 -- One source you can add: [+] name  TSM's description. row.source = the source it shows.
 local function SourceRow(index)
   if sourceRows[index] then return sourceRows[index] end
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(ROW_WIDTH, SOURCE_ROW_HEIGHT)
-  UI.AddDevInfo(row, "tooltip source row", M, function(self)
-    local source = self.source
-    if not source then return {} end
-    return { { "Source", tostring(source.key) }, { "TSM's description", tostring(source.description) } }
-  end, function(self) return self.source and self.source.key end)
+  UI.AddDevInfo(row, "tooltip source row", M, function(self) return M.SourceDevFields(self.source) end,
+    function(self) return self.source and self.source.key end)
   DragByRow(row, function() StartDrag({ source = row.source }, row.source.key) end)
   local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Show in tooltip" end, M)
   action.glyph:SetText("+")

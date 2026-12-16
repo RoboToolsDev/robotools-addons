@@ -260,7 +260,8 @@ function M.Decode(text)
     if type(payload) ~= "string" then return nil, DAMAGED end
   end
   local imported = M.Deserialize(payload)
-  if not imported then return nil, DAMAGED end
+  if imported == nil then return nil, DAMAGED end
+  if type(imported) ~= "table" then return nil, NOT_VALID end -- (a bare value: read fine, but not a setup)
   imported.format = tonumber(format)
   local clean = Clean(imported)
   if not clean then return nil, NOT_VALID end

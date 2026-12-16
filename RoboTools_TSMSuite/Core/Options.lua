@@ -166,7 +166,7 @@ function Options.Glow(button, on)
 end
 
 local BUTTON_HEIGHT = 22 -- a settings-page button
-Options.BUTTON_HEIGHT = BUTTON_HEIGHT -- (the reorder list's drag ghost in Options/Lists.lua is as tall)
+Options.BUTTON_HEIGHT = BUTTON_HEIGHT -- (the settings pages' drag ghosts, UI.DragGhost, are as tall)
 local SWATCH_SIZE = 18 -- a color square
 
 -- A settings-page button: the core's flat button, with its text
