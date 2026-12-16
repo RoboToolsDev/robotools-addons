@@ -267,8 +267,15 @@ local function CreateLines(parent, spec)
       self:SetText(Saved())
       self:ClearFocus()
     end)
-    box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
+    -- (the save redraws and can add a line: never while the click that took the focus is still held, or the
+    -- button under the mouse moves before its release. Asked again then: a minus or Set up may have
+    -- taken the name meanwhile)
+    local function SaveTyped()
       if not frame.removing and spec.canSave() and Typed() ~= Saved() then spec.setName(slot, Typed()) end
+    end
+    box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
+      if frame.removing then return end
+      Core.UI.AfterMouseUp(SaveTyped, M, "picking who gets the mail")
     end))
     local minus = AddMinus(frame, spec, slot, box)
     entry.gets, entry.arrow, entry.box, entry.minus, entry.Saved, entry.Typed = gets, arrow, box, minus, Saved, Typed

@@ -230,7 +230,9 @@ function Page:EndGroup(anchor)
   local group = self.openGroup
   self.openGroup = nil
   if not group or anchor == group.header then return anchor end
-  return self:Marker(anchor, -GROUP.indent, 0) -- (stepped back out by the group's indent)
+  local marker = self:Marker(anchor, -GROUP.indent, 0) -- (stepped back out by the group's indent)
+  marker.rtAnchorOnly = true -- (no height of its own: a hidden last part mustn't keep its room)
+  return marker
 end
 
 -- An unseen 1px frame at an offset from under `anchor`, for the next thing on the page to anchor under: where
