@@ -62,18 +62,9 @@ S.AddSetupRow(M, { key = "otherbags", order = 1,
   end,
   shown = function() return SetupNote() ~= nil end,
   build = function(parent)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(NOTE_WIDTH, 1)
-    local note = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-    note:SetWidth(NOTE_WIDTH)
-    note:SetJustifyH("LEFT")
-    note:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    frame.text = note
-    function frame.Refresh()
-      note:SetText(Options.Code("warn") .. (SetupNote() or "") .. "|r")
-      frame:SetHeight(math.max(1, tonumber(note:GetStringHeight()) or 0))
-    end
-    return frame
+    local note = Options.Note(parent, NOTE_WIDTH) -- (a warn note; note.text is its words)
+    function note.Refresh() note:Set(SetupNote(), "warn") end
+    return note
   end,
 })
 
@@ -86,7 +77,7 @@ S.AddSetupRow(M, { key = "otherbags", order = 1,
 -- when there's none, so the first section starts right under it.
 local function AddOtherAddonNote(page)
   local description = page:Text(page.title, Options.ModuleLine(M), nil, -8)
-  local status = page:Text(description, "", "header", -8)
+  local status = page:Note(description, "", nil, -8) -- (a bad note: another bag addon keeps RT Bags off)
   page.status = status
   local turnOff = Options.SmallButton(page.panel, "", TURN_OFF_WIDTH)
   turnOff:SetPoint("TOPLEFT", status, "BOTTOMLEFT", 0, -6)
@@ -100,7 +91,7 @@ local function AddOtherAddonNote(page)
   page:Loader(function()
     local other = M.otherAddon or M.OtherBagAddon()
     local note = M.OtherBagAddonNote()
-    status:SetText(note and (Options.Code("bad") .. note .. "|r") or "")
+    status:Set(note, "bad")
     local canTurnOff = M.CanTurnOff(other)
     turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(other) or "")
     -- (as wide as its text needs, the add-on's name in it: "Baganator" ran past the edge, T45)

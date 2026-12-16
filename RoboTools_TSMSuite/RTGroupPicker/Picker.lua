@@ -150,8 +150,9 @@ end
 -- ============================================================================
 
 local PICKER_NAME = "RoboTools_RTGroupPickerWindow" -- the picker's global frame name (Esc closes windows by name)
-local PICKER_WIDTH = SIZE.panel
-local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name and the X still fit)
+local PICKER_WIDTH = SIZE.windows.groupPicker.width
+-- the narrowest its grip makes it (the item's name and the X still fit)
+local PICKER_MIN_WIDTH = SIZE.windows.groupPicker.minWidth
 local PICKER_EDGE = SIZE.edge -- the picker's edge to the group line, the tree and the Ungroup button
 local PICKER_ICON_SIZE = 18 -- the item's icon, at the title strip's left end
 local GROUP_LINE_HEIGHT = 14 -- the item's group line, the first row under the strip

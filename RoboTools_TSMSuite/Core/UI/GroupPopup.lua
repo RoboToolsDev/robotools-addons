@@ -18,7 +18,7 @@ local GROUP_POPUP_EDGE = SIZE.edge -- the popup's edge to its tree
 ---@param opts table
 ---@return Frame popup
 function UI.GroupPopup(name, opts)
-  local width = opts.width or SIZE.panel
+  local width = opts.width or SIZE.windows.groupList.width
   local popup = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
   popup:SetFrameStrata("FULLSCREEN_DIALOG") -- above the settings it's opened from
   popup:SetClampedToScreen(true)
@@ -55,7 +55,7 @@ function UI.GroupPopup(name, opts)
     popup.tree:Resize(newWidth - 2 * GROUP_POPUP_EDGE, newHeight - frameRoom)
   end
   popup.grip = UI.SavedSizeGrip(popup, name, { module = opts.module, context = "resizing the group list",
-    sizes = opts.sizes, apply = ApplySize, minWidth = SIZE.panel * 0.75,
+    sizes = opts.sizes, apply = ApplySize, minWidth = SIZE.windows.groupList.minWidth,
     minHeight = frameRoom + UI.GROUP_TREE_MIN_HEIGHT,
     defaultWidth = width, defaultHeight = frameRoom + UI.GROUP_TREE_HEIGHT })
   -- (popup.anchor = the button that opened it: OpenAt sets it)

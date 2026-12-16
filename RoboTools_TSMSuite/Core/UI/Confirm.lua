@@ -198,8 +198,8 @@ end
 -- Esc closes the popup first; the next Esc closes the window.
 -- ============================================================================
 
-local CONFIRM_WIDTH = 380
-local COPY_WIDTH = 480 -- a copy popup: wide enough for a whole web address in its box
+local CONFIRM_WIDTH = SIZE.windows.confirm.width
+local COPY_WIDTH = SIZE.windows.confirm.copyWidth -- a copy popup: wide enough for a whole web address in its box
 local CONFIRM_EDGE = SIZE.edge -- the popup's edge to what's in it
 local CONFIRM_GAP = 10 -- between its title, text, box and buttons
 local CONFIRM_TITLE_HEIGHT = 16

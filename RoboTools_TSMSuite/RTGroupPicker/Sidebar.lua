@@ -31,22 +31,23 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- ============================================================================
 
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
-local PANEL_WIDTH = SIZE.panel
+local PANEL_WIDTH = SIZE.windows.groupsSidebar.width
 local PANEL_EDGE = SIZE.pad -- the sidebar's edge to what's in it (a docked panel's)
 local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: its icon, and the room the line gets
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
-local PANEL_START_HEIGHT = 400 -- its height until the window it's docked on says its own
+-- its height until the window it's docked on says its own
+local PANEL_START_HEIGHT = SIZE.windows.groupsSidebar.height
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the item's line when a new item lands
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER" -- the popup that asks before a group is deleted
 local PROPERTIES_NAME = "RoboTools_RTGroupPickerProperties" -- the Properties window
-local PROPERTIES_WIDTH, PROPERTIES_HEIGHT = 340, 230
+local PROPERTIES_WIDTH, PROPERTIES_HEIGHT = SIZE.windows.properties.width, SIZE.windows.properties.height
 -- The least height the sidebar needs: its title strip, a few groups and the waiting moves. On bags shorter than
 -- that (a new character's) it keeps this height instead of the bags'.
-local PANEL_MIN_HEIGHT = 502
+local PANEL_MIN_HEIGHT = SIZE.windows.groupsSidebar.minHeight
 
 -- Shut until the player opens it with the Groups button (saved: false = open)
 function M.IsPanelCollapsed()

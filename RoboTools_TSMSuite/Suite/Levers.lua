@@ -71,9 +71,9 @@ end, { accept = UPDATE_BUTTON, module = S, context = "updating TSM with your lev
 -- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while a lever waits)
 local function AddUpdateSection(page, anchor)
   anchor = page:Header(anchor, "Your Levers in TSM")
-  local stateText = page:Text(anchor, "")
+  local stateNote = page:Note(anchor)
   local button = Options.SmallButton(page.panel, UPDATE_BUTTON, UPDATE_WIDTH)
-  button:SetPoint("TOPLEFT", stateText, "BOTTOMLEFT", 0, -10)
+  button:SetPoint("TOPLEFT", stateNote, "BOTTOMLEFT", 0, -10)
   Options.AddTip(button, nil, "Writes RoboTools' custom sources in TSM again with your levers, after a backup, "
     .. "then reloads.", S)
   button:SetScript("OnClick", Core.Guard(S, "asking before updating TSM", function()
@@ -81,25 +81,26 @@ local function AddUpdateSection(page, anchor)
     if not plan or not plan.outOfDate then return page:Reload() end
     UI.ShowConfirm(UPDATE_POPUP, AskText(plan))
   end))
-  page.updateButton, page.updateText = button, stateText
-  -- (also the page's onChange: a lever typed or reset moves the line and the button at once)
+  page.updateButton, page.updateNote = button, stateNote
+  -- (also the page's onChange: a lever typed or reset moves the line and the button at once). A line that asks for
+  -- a look is a state note (warn: Update TSM has work; bad: it can't); the all-is-well lines stay plain.
   function page.RefreshUpdate()
-    local waiting, from, text = Prices.Waiting(), Prices.LeversFrom(), nil
+    local waiting, from, text, state = Prices.Waiting(), Prices.LeversFrom(), nil, nil
     if not updater then
-      text = Options.Code("bad") .. "TSM can't be updated from here right now.|r"
+      text, state = "TSM can't be updated from here right now.", "bad"
     elseif #waiting > 0 then
-      text = Options.Code("key") .. ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the "
-        .. "old %s."):format(#waiting, Plural(#waiting, "lever", "levers"), Plural(#waiting, "waits", "wait"),
-        Plural(#waiting, "value", "values")) .. "|r"
+      text, state = ("%d changed %s %s for Update TSM. Until then TSM and the Suggest keep the old %s.")
+        :format(#waiting, Plural(#waiting, "lever", "levers"), Plural(#waiting, "waits", "wait"),
+          Plural(#waiting, "value", "values")), "warn"
     elseif from == "unmatched" then
-      text = Options.Code("key") .. "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or "
-        .. "an imported setup). Update TSM writes them from these levers.|r"
+      text, state = "RoboTools' custom sources in TSM aren't the ones it wrote (an edit in TSM or an imported "
+        .. "setup). Update TSM writes them from these levers.", "warn"
     elseif from == "wanted" then
       text = "Your TSM has none of RoboTools' custom sources, so the Suggest uses these levers as you change them."
     else
       text = "TSM and the Suggest use these levers."
     end
-    stateText:SetText(text)
+    stateNote:Set(text, state)
     local can = updater ~= nil and (#waiting > 0 or from == "unmatched")
     button:SetEnabled(can)
     Options.Glow(button, can)

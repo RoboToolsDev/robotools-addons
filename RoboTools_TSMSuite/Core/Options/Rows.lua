@@ -69,6 +69,72 @@ function Page:Text(anchor, text, role, gap, width)
   return fontString
 end
 
+-- A state note (ui-design.md, "Colors"): `text`-colored words on a strip tinted with the state's color and a bar of
+-- that color on its left (Theme.NOTE), so a note never reads as a gold section header. Options.Note(parent, width)
+-- makes one on any frame (a setup step's box); Page:Note puts one under anchor on a page. note:Set(text, state):
+-- state "good" / "warn" / "bad" (Options.COLORS), or nil for a plain line (no strip, the words at the page's edge,
+-- like Page:Text); empty text folds it to 1 px, so what hangs under it moves up. note.text is its FontString (a
+-- hover over it: Page:TipOver(note.text, ...)).
+---@param parent Frame
+---@param width number|nil
+---@return Frame note
+function Options.Note(parent, width)
+  local NOTE = Core.Theme.NOTE
+  width = width or TEXT_WIDTH
+  local note = CreateFrame("Frame", nil, parent)
+  note:SetSize(width, 1)
+  note.fill = note:CreateTexture(nil, "BACKGROUND")
+  note.fill:SetAllPoints()
+  note.bar = note:CreateTexture(nil, "BORDER")
+  note.bar:SetPoint("TOPLEFT", note, "TOPLEFT", 0, 0)
+  note.bar:SetPoint("BOTTOMLEFT", note, "BOTTOMLEFT", 0, 0)
+  note.bar:SetWidth(NOTE.bar)
+  note.text = Core.Theme.Text(note:CreateFontString(nil, "ARTWORK"), "text")
+  note.text:SetJustifyH("LEFT")
+  function note:Set(text, state)
+    text = text or ""
+    local inset = state and NOTE.bar + NOTE.pad or 0 -- (the words' left edge; the strip's top and bottom: NOTE.pad)
+    local pad = state and NOTE.pad or 0
+    self.text:ClearAllPoints()
+    self.text:SetPoint("TOPLEFT", self, "TOPLEFT", inset, -pad)
+    self.text:SetWidth(width - inset - pad)
+    self.text:SetText(text)
+    self.state = state
+    local striped = state ~= nil and text ~= ""
+    if striped then
+      local r, g, b = Options.RGB(state)
+      self.bar:SetColorTexture(r, g, b, 1)
+      self.fill:SetColorTexture(r, g, b, NOTE.fillAlpha)
+    end
+    self.bar:SetShown(striped)
+    self.fill:SetShown(striped)
+    local height = 1
+    if text ~= "" then height = math.max(1, (tonumber(self.text:GetStringHeight()) or 0) + 2 * pad) end
+    self:SetHeight(height)
+    if self.Place then self:Place(text == "") end
+  end
+  note:Set("")
+  return note
+end
+
+-- A state note under anchor (Options.Note), gap (negative) to -6 like Page:Text, text and state to start with.
+-- Folded (empty) it drops its gap too, so what hangs under it sits where it would without the note.
+---@param anchor RoboTools.Anchor
+---@param text string|nil
+---@param state "good"|"warn"|"bad"|nil
+---@param gap number|nil
+---@param width number|nil
+---@return Frame note
+function Page:Note(anchor, text, state, gap, width)
+  local note = Options.Note(self.panel, width)
+  function note:Place(folded)
+    self:ClearAllPoints()
+    self:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, folded and 0 or (gap or -6))
+  end
+  note:Set(text, state)
+  return note
+end
+
 -- The page's Enable row (Options.EnableRow) sits under the title and description, just above the first
 -- section: the first header or group goes under it. Returns the anchor to put that header under.
 local function PlaceEnableRow(page, anchor)
