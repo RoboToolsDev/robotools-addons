@@ -33,7 +33,7 @@ local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
 local GUIDE_BUTTON_WIDTH, GUIDE_FOOTER_GAP = 140, 12 -- the guided setup's Set up and Cancel, side by side
 local GUIDE_FOOTER_LEVEL = 30 -- frame levels above the page under them
-local LOCKED_TAB_TIP = "Comes later in the setup."
+local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the setup.", "Not part of the setup: open it after Set up."
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
 local LINK_BUTTON_WIDTH = 220
 
@@ -200,10 +200,12 @@ function Options.RefreshGuideWindow()
   local locked, states = {}, {}
   for index, page in ipairs(Options.windowPages) do
     states[index] = Options.GuidePageState(page)
-    if guide and states[index] ~= "done" and states[index] ~= "current" then locked[index] = true end
+    if guide and states[index] ~= "done" and states[index] ~= "current" then
+      locked[index] = states[index] == "ahead" and AHEAD_TAB_TIP or OFF_TAB_TIP
+    end
   end
   if win.tabBar then
-    win.tabBar:SetLockedTabs(guide and locked or nil, LOCKED_TAB_TIP)
+    win.tabBar:SetLockedTabs(guide and locked or nil)
     win.tabBar:Select(win.tabBar.selected)
     for index, button in ipairs(win.tabBar.buttons) do
       Options.Glow(button, states[index] == "current" and not button.selected, true)

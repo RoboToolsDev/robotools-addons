@@ -29,13 +29,13 @@ local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's b
 
 -- Whether a tab is locked (bar:SetLockedTabs): dimmed, and a click on it does nothing
 local function IsLocked(bar, button)
-  return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] == true
+  return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] ~= nil
 end
 
--- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar.lockedTip)
+-- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar:SetLockedTabs)
 local function TabTip(button)
   local bar = button:GetParent()
-  if bar and IsLocked(bar, button) and bar.lockedTip then return bar.lockedTip end
+  if bar and IsLocked(bar, button) then return bar.lockedTabs[button.key] end
   local tip = button.tab and button.tab.tip
   if type(tip) == "function" then return tip() end
   return tip
@@ -175,12 +175,11 @@ function TabBarMethods:Select(key)
   end
 end
 
--- Locks tabs: each key in `keys` ({ [key] = true }, nil = none) is dimmed and a click on it does nothing, its tip
--- `tip` (the guided setup: pages ahead of the step it's on). Call bar:Select after.
----@param keys table<any, boolean>|nil
----@param tip string|nil
-function TabBarMethods:SetLockedTabs(keys, tip)
-  self.lockedTabs, self.lockedTip = keys, tip
+-- Locks tabs: each key in `keys` ({ [key] = the tip that says why }, nil = none) is dimmed and a click on it does
+-- nothing (the guided setup: pages ahead of the step it's on, pages with no step). Call bar:Select after.
+---@param keys table<any, string>|nil
+function TabBarMethods:SetLockedTabs(keys)
+  self.lockedTabs = keys
 end
 
 ---@param parent Frame

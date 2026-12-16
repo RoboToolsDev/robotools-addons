@@ -21,7 +21,7 @@ end
 
 -- Whether a draft is open
 ---@return boolean
-function Options.Drafting()
+function Options.IsDrafting()
   return draft ~= nil
 end
 
@@ -50,7 +50,7 @@ end
 ---@param setter fun(value: any)
 ---@param after (fun())|nil
 ---@param label string|nil the row's label, for the error log
-function Options.DraftSet(row, value, getter, setter, after, label)
+function Options.SetDraftValue(row, value, getter, setter, after, label)
   if not draft then return end
   local entry = draft.entries[row]
   if not entry then

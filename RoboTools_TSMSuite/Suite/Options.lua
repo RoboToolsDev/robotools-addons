@@ -81,14 +81,14 @@ end
 -- A module on or off as its boxes show it: while the guided setup runs, as the setup's draft has it (a tick there is
 -- drafted, never saved: Suite/Guide.lua); otherwise as saved
 local function ShownOn(M)
-  if S.Guided() then return S.DraftIsOn(S.SetupDraft(), M) end
+  if S.IsGuided() then return S.DraftIsOn(S.SetupDraft(), M) end
   return IsOn(M)
 end
 
 -- A tick in a module's box: into the setup's draft while guided (the steps follow it: a module unticked loses its
 -- step), else saved
 local function TickModule(M, on)
-  if S.Guided() then
+  if S.IsGuided() then
     S.SetDraftModule(S.SetupDraft(), M, on)
     Options.RefreshGuideWindow()
   else
