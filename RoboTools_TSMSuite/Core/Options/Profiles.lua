@@ -90,7 +90,7 @@ function Page:ProfileSection(anchor)
 
   local profileHeader = self:Header(anchor, "Profile")
   local newLabel = ProfileLabel(page, profileHeader, "New", -12)
-  page:TipOver(newLabel, "New profile", "Type a name and press Enter. This realm and faction switch to it.")
+  page:TipOver(newLabel, nil, "Type the new profile name.")
   AddNewProfileBox(page, newLabel)
 
   local activeLabel = ProfileLabel(page, newLabel, "Set active profile", -30)
@@ -108,18 +108,19 @@ function Page:ProfileSection(anchor)
   page.activeProfileDropdown = activeDropdown
 
   local copyLabel = ProfileLabel(page, activeLabel, "Copy From", -40)
-  page:TipOver(copyLabel, "Copy From", "Copies another profile's settings into the active one. Asks first.")
+  page:TipOver(copyLabel, nil, "Copy another profile's settings into your active profile.")
   local copyDropdown, refreshCopy = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
     function() return M.db:OtherProfiles() end, nil,
     function(name) UI.ShowConfirm(prefix .. "_COPY_PROFILE", name, M.db:GetProfileName(), name) end)
   copyDropdown:SetPoint("TOPLEFT", copyLabel, "BOTTOMLEFT", 0, -4)
 
   local deleteLabel = ProfileLabel(page, copyLabel, "Delete a Profile", -40)
-  page:TipOver(deleteLabel, "Delete a Profile", "Deletes a profile you don't use. Asks first.")
+  page:TipOver(deleteLabel, nil, "Select a profile to delete.")
   local deleteDropdown, refreshDelete = Options.Dropdown(panel, PROFILE_CONTROLS_WIDTH, "",
     function() return M.db:OtherProfiles() end, nil,
     function(name) UI.ShowConfirm(prefix .. "_DELETE_PROFILE", name, nil, name) end)
   deleteDropdown:SetPoint("TOPLEFT", deleteLabel, "BOTTOMLEFT", 0, -4)
+  page.profileLabels = { new = newLabel, active = activeLabel, copy = copyLabel, delete = deleteLabel }
 
   -- Reset Profile, last: it's the one that undoes a profile's settings, so it sits away from the everyday controls
   local resetButton = Options.SmallButton(panel, "Reset Profile", 200)

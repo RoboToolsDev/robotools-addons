@@ -22,6 +22,7 @@ local SIZE = Theme.SIZE
 --     table in that shape is the module's own switch (its own settings page's tree),
 --   toggleStyle = "checkbox": the switch is a checkbox, like the rest of a settings page (default: the eye),
 --   noSearch = true: no search row and no TSM settings button; the list starts at the tree's top,
+--   listName = what the dev tooltip calls the list (default "Groups"; its Owner line is opts.module),
 --   fitRows = true: the list is as tall as its rows, never scrolls, and leaves the mouse wheel to what it sits in,
 --   onOpenTSMGroups = fn() before the TSM settings button (right of the search box) opens TSM's Groups page,
 --   note = true: a one-line note under the search box (tree.note, dim; the caller sets its text), so the search
@@ -349,6 +350,8 @@ function UI.GroupTree(parent, opts)
   tree.scroll, tree.child = UI.ScrollList(tree, tree.listWidth)
   tree.scroll:SetPoint("TOPLEFT", top, topPoint, 0, -(topGap + noteRoom + headerRoom))
   tree.scroll:SetWidth(tree.listWidth)
+  UI.SetDevName(tree.scroll, opts.listName or "Groups")
+  UI.SetDevOwner(tree.scroll, module)
   -- (a list as tall as its rows never scrolls: the wheel scrolls what it sits in, like a settings page)
   if opts.fitRows then tree.scroll:EnableMouseWheel(false) end
   -- (only the rows in view have buttons: a scroll paints the ones coming into view)

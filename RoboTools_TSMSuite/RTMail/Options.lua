@@ -30,10 +30,11 @@ local YOURSELF = "That's the character you're on."
 local REMOVE_TIP = "Remove row"
 local ASK_LABEL = "Ask before mailing a character that isn't yours"
 local ASK_TIP = "Asks before mailing a character that isn't one of yours."
--- "Show junk items" (global.showJunk): its tip under the flipping Enable / Disable title
+-- "Show junk items" (global.showJunk): its tip under the flipping Enable / Disable title (the off
+-- and the on on two lines, and "groups", the word a player knows)
 local JUNK_TOGGLES = "junk items in RT Mail"
-local JUNK_TIP = "Grey items. Off: they never show at the mailbox, even when a line picks their group. On: they " ..
-  "follow your lines like any other item."
+local JUNK_TIP = "Grey items. Off: they never show at the mailbox, even when a line picks their group.\n" ..
+  "On: they follow your groups."
 -- A side's state (M.LineState) as the color of its words: green when the whole line is good, red when that side isn't
 local STATE_ROLES = { good = "positive", bad = "negative" }
 

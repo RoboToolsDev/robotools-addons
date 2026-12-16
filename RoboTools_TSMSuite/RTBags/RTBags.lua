@@ -223,14 +223,14 @@ function M.CanTurnOff(name)
 end
 
 -- What to tell a player whose bags didn't change: which addon has them, and what to do. nil when none does.
+-- (what's on, then what to do)
 function M.OtherBagAddonNote()
   local other = M.otherAddon or M.OtherBagAddon()
   if not other then return nil end
   if not M.CanTurnOff(other) then
-    return ("%s's bags are on, so RT Bags stays out of the way. Turn off ElvUI's bags in its settings " ..
-      "(/ec > Bags) to use it."):format(other)
+    return ("%s's bags are on. To use RT Bags, turn off %s's bags in its settings (/ec > Bags)."):format(other, other)
   end
-  return ("%s is on, so RT Bags stays out of the way. Turn %s off to use it."):format(other, other)
+  return ("%s is on. To use RT Bags, turn %s off."):format(other, other)
 end
 
 M.spec.statusNote = M.OtherBagAddonNote -- (the Suite page's module list adds it to this module's tooltip)
