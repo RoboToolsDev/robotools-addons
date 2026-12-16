@@ -35,8 +35,9 @@ function Core.UseSyncStore(get)
 end
 
 -- What is saved, each entry under its profile's name (TSM.ProfileName): { [profile] = its snapshot,
--- ["numbering:<profile>"] = the numbering choice, ["syncing:<profile>"] = true while one of our own reloads is under
--- way } (and an older build's ["declined:<profile>"], which Sync.Save clears), or nil until the Suite's settings load
+-- ["syncing:<profile>"] = true while one of our own reloads is under way } (and an older build's
+-- ["declined:<profile>"], which Sync.Save clears; its ["numbering:<profile>"] went at Suite schema 8), or nil until
+-- the Suite's settings load
 local function Store()
   return getStore and getStore()
 end
@@ -173,21 +174,6 @@ function Sync.Save(profile)
   store[key] = snapshot
   store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
   return true
-end
-
--- What the player chose about numbering their own groups ("accepted" or "declined"; nil = not asked), per profile
----@param profile string|nil
----@return string|nil
-function Sync.NumberingChoice(profile)
-  local store = Store()
-  return store and store["numbering:" .. ProfileName(profile)] or nil
-end
-
----@param profile string|nil
----@param choice string|nil "accepted", "declined" or nil
-function Sync.SetNumberingChoice(profile, choice)
-  local store = Store()
-  if store then store["numbering:" .. ProfileName(profile)] = choice end
 end
 
 -- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so

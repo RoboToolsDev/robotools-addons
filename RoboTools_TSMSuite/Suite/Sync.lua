@@ -210,13 +210,13 @@ watcher:SetScript("OnUpdate", Core.Guard(S, "watching TSM for changes while a Ro
 S.syncWatcher = watcher -- (tests tick it)
 
 -- A reload that keeps the waiting edits (Sync) writes them to TSM: it numbers what it made or moved in the same reload
--- (a group made here goes last; the player's own top-level groups only when they said yes to numbering them), and
--- the next login takes TSM's groups as the new snapshot
+-- (a group made here goes last; the player's own groups are never renamed), and the next login takes TSM's
+-- groups as the new snapshot
 UI.OnReload(function()
   local picker = ns.RTGroupPicker
   if not (picker and picker.isReloading) then return end
   if IsManaged() then
-    local plan = Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice(TSM.ProfileName()) ~= "accepted" })
+    local plan = Core.Order.Plan()
     if #plan.renames > 0 then Core.Order.Apply(plan) end
   end
   if TSM.WaitingCount() > 0 then Core.Sync.MarkSyncing(TSM.ProfileName()) end

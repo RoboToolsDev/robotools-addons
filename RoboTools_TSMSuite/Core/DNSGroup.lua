@@ -459,8 +459,8 @@ function FileSystem.RefuseItems(path)
 end
 
 -- Queues what this profile is missing of the shape (a backup first, then every change waits for Sync), numbers it
--- (Core/OrderPlan.lua: in the gaps TSM's numbered groups leave; the player's own unnumbered groups aren't renamed
--- unless they said yes to that, Core.Sync.NumberingChoice), moves the kept Base Group items into their groups and
+-- (Core/OrderPlan.lua: in the gaps TSM's numbered groups leave; the player's own groups are never renamed), moves
+-- the kept Base Group items into their groups and
 -- takes any item out of a blank shape group. Returns the Candidates counts plus added (groups made) and strays (items
 -- taken out), or nil + why (in plain words) when something couldn't be queued; what was queued before then waits like
 -- any change and Cancel takes it back.
@@ -488,7 +488,7 @@ function DNSGroup.Build()
     end
   end)
   if failed then return nil, failed end
-  local _, whyNumbers = Core.Order.Apply(Core.Order.Plan({ skipOwn = Core.Sync.NumberingChoice() ~= "accepted" }))
+  local _, whyNumbers = Core.Order.Apply(Core.Order.Plan())
   if whyNumbers then return nil, whyNumbers end
   for _, entry in ipairs(candidates.items) do
     local path = DNSGroup.PathOf(entry.role) -- (its path now, number and all)

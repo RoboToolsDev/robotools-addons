@@ -95,12 +95,14 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     6: Do Not Sell is read from TSM's operations: the settings saved for it per group are set aside in
 --        global.fileSystem.dnsBefore, for the login step that compares them with TSM, S.UpgradeDNS;
 --     7: the setup is one panel: setupDone from welcomed where it's missing; drops welcomed, setupSkipped and
---        setupReopen)
+--        setupReopen;
+--     8: RoboTools numbers only its own groups: drops global.sync["numbering:<profile>"], an older
+--        build's yes or no to numbering the player's groups. Never reuse that key)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 7,
+  schema = 8,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -154,6 +156,17 @@ local S = Core:NewModule("Suite", {
       if type(global) ~= "table" then return end
       if global.setupDone == nil then global.setupDone = global.welcomed == true end
       global.welcomed, global.setupSkipped, global.setupReopen = nil, nil, nil
+    end,
+    -- 8: the saved numbering choice goes. Only the "numbering:" keys: the snapshots share the table.
+    -- The groups an older yes numbered keep their names; nothing is renamed back.
+    [8] = function(saved)
+      local sync = type(saved.global) == "table" and saved.global.sync
+      if type(sync) ~= "table" then return end
+      local old = {}
+      for key in pairs(sync) do
+        if type(key) == "string" and key:sub(1, 10) == "numbering:" then old[#old + 1] = key end
+      end
+      for _, key in ipairs(old) do sync[key] = nil end
     end,
   },
   defaults = {
