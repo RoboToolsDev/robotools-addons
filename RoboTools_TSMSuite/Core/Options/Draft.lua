@@ -3,7 +3,8 @@
 -- is saved until the draft is replayed (Set up), and dropping it changes nothing (Cancel). A row whose page keeps its
 -- own draft (the Suite's module boxes) sets row.ownDraft and is left alone.
 -- A row that can show its change without saving it (the look: the opacity, the minimap button) sets row.preview:
--- preview(value) shows a drafted value, preview(nil) goes back to what is saved (at the replay and the drop). It never
+-- preview(value) shows a drafted value, preview(nil) goes back to what is saved (at the replay, the drop and while
+-- the settings window is closed: Options.ShowDraftPreviews). It never
 -- writes a setting, so a logout or reload in the middle of a setup keeps what was saved.
 --
 -- Every setter a drafted row has must be safe to call again later with the drafted value, after other rows' setters
@@ -21,6 +22,19 @@ local draft
 local function EndPreviews()
   for _, row in ipairs(draft and draft.order or {}) do
     if row.preview then Core.SafeCall(nil, "showing a setting as saved", row.preview, nil) end
+  end
+end
+
+-- Shows the open draft's previews (shown true: each previewing row's drafted value) or what is saved (false): the
+-- settings window closing with a draft still open (a new player's setup) shows what is saved until it opens again
+---@param shown boolean
+function Options.ShowDraftPreviews(shown)
+  if not shown then return EndPreviews() end
+  for _, row in ipairs(draft and draft.order or {}) do
+    if row.preview then
+      Core.SafeCall(nil, "previewing " .. tostring(draft.entries[row].label or "a setting"), row.preview,
+        draft.entries[row].value)
+    end
   end
 end
 
