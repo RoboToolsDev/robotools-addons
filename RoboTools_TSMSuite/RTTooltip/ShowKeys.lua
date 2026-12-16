@@ -154,6 +154,7 @@ function M.CreateSettingsHead(page, anchor, draftOf, changed, askReset)
     end,
     function() end,
     "On: RoboTools' default lines, order and heading. Ticking it resets yours; any change unticks it.")
+  defaultsRow.row.ownDraft = true -- (its own working copy and popup: a guided setup's row draft leaves it be)
   M.defaultsRow = defaultsRow
   return AddHeadingSection(page, defaultsRow, draftOf, changed), Refresh
 end

@@ -213,8 +213,7 @@ function Options.RefreshGuideWindow()
   end
   if guide or win.guideFooter then
     local footer = GuideFooter()
-    footer:SetShown(guide ~= nil)
-    footer.setUp:SetEnabled(not InCombatLockdown())
+    footer:SetShown(guide ~= nil) -- (Set up stays clickable: in combat it says it waits)
   end
   if guide and win:IsShown() and win.page and GuidedPage(win.page) ~= win.page then ShowPage(GuidedPage(win.page)) end
 end

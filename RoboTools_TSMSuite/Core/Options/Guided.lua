@@ -57,6 +57,18 @@ function Options.GuidePageState(page)
   return Core.SafeCall(nil, "checking the setup's page", guide.PageState, page)
 end
 
+-- Whether a page shows a unit (a group, or a section outside one) under this header: only those can light, so a
+-- step's section hidden for now, or one inside a group, is passed over
+---@param page RoboTools.Page
+---@param name string
+---@return boolean
+function Options.HasGuideUnit(page, name)
+  for _, unit in ipairs(page.units or {}) do
+    if unit.header:GetText() == name and unit.header:IsShown() then return true end
+  end
+  return false
+end
+
 -- A unit's state in the guide (nil with no guide)
 local function UnitState(page, unit)
   if not guide then return nil end
