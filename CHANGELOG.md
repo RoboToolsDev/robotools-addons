@@ -38,6 +38,7 @@
 - The page has Visibility Settings (Show Tooltip, Show Stack Prices) and one Tooltip Settings box, with Reset at the top and Use RT Default Tooltip Settings.
 - Hover any source to see where it comes from: Blizzard, TSM, RoboTools or the addon that adds it.
 - Drag a line by its row to reorder it. No more grip.
+- Prices read like your bags now: gold with commas on big numbers. The Flag Editor shows them the same way.
 
 **RT Group Picker**
 - Every item you have now shows under its group, not only the ones waiting on Sync, so you can right-click or drag any of them. A group with items starts folded, and big profiles stay quick.
@@ -53,6 +54,10 @@
 - **Suite:** A long pick list (like RT Mail's groups) keeps its place when you tick something, instead of jumping back to the top.
 - **RT Mail:** Items to Send no longer flashes after you click Send.
 - **RT Bags:** The button that turns off another bag addon fits its text now, Baganator included.
+- **Suite:** Switch your theme in TSM and RoboTools follows the next time you open one of its windows or hover an item, the settings window and the setup text included.
+- **Suite:** Dragging a long line on RT Tooltip's page cuts its name at the edge of the box instead of running past it.
+- **Suite:** A broken setup string says it isn't valid instead of throwing an error.
+- **RT Group Picker:** An item in one of your equipment sets reads Equipment in its Properties too, like the line above it.
 
 ## 2026-12-11
 
