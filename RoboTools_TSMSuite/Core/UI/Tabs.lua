@@ -27,8 +27,15 @@ local LIST_TEXT_INSET = 12 -- a side list's button text sits toward the left: th
 local LIST_HEADING_HEIGHT, LIST_HEADING_GAP = 18, 6 -- a group's heading line, and the air above it
 local OPEN_TAB_ALPHA, CLOSED_TAB_ALPHA = 0.9, 0.35 -- how solid the open tab's box is, and the others'
 
--- A tab's tip, if it has one (text or a function giving it)
+-- Whether a tab is locked (bar:SetLockedTabs): dimmed, and a click on it does nothing
+local function IsLocked(bar, button)
+  return bar.lockedTabs ~= nil and button.key ~= nil and bar.lockedTabs[button.key] == true
+end
+
+-- A tab's tip, if it has one (text or a function giving it); a locked tab's says why (bar.lockedTip)
 local function TabTip(button)
+  local bar = button:GetParent()
+  if bar and IsLocked(bar, button) and bar.lockedTip then return bar.lockedTip end
   local tip = button.tab and button.tab.tip
   if type(tip) == "function" then return tip() end
   return tip
@@ -56,10 +63,11 @@ local function CreateTab(bar, index, tab)
     button.heading:SetText(tab.heading)
   end
   button:SetScript("OnClick", function(self)
+    if IsLocked(bar, self) then return end
     Core.SafeCall(module, "switching to the " .. tostring(self.tab.label) .. " tab", bar.onSelect, self.key)
   end)
   button:SetScript("OnEnter", function(self)
-    if not self.selected then self.text:SetTextColor(Theme.Color("text")) end
+    if not self.selected and not IsLocked(bar, self) then self.text:SetTextColor(Theme.Color("text")) end
   end)
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
   -- (its tip, when the tab has one; else a name cut to fit shows in full on a pause)
@@ -163,7 +171,16 @@ function TabBarMethods:Select(key)
     UI.Box(button, open and OPEN_TAB_ALPHA or CLOSED_TAB_ALPHA, open and "boxHigh" or "box",
       open and "accent" or "border")
     button.text:SetTextColor(Theme.Color(open and "accent" or "textDim"))
+    button:SetAlpha(IsLocked(self, button) and Theme.DISABLED_ALPHA or 1)
   end
+end
+
+-- Locks tabs: each key in `keys` ({ [key] = true }, nil = none) is dimmed and a click on it does nothing, its tip
+-- `tip` (the guided setup: pages ahead of the step it's on). Call bar:Select after.
+---@param keys table<any, boolean>|nil
+---@param tip string|nil
+function TabBarMethods:SetLockedTabs(keys, tip)
+  self.lockedTabs, self.lockedTip = keys, tip
 end
 
 ---@param parent Frame

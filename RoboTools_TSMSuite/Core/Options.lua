@@ -82,6 +82,7 @@ Options.COLORS = {
   bad = "negative",     -- red: a problem
   section = "box",      -- a section box's fill (see SECTION.fillAlpha)
   sectionEdge = "border", -- its outline
+  wash = "background",  -- the guided setup's wash over a section ahead (at Theme.DIM_ALPHA)
 }
 
 -- Section boxes: every Page:Header starts a section, drawn as a box around the header and what's under it
@@ -131,11 +132,15 @@ function Options.Safe(page, context, fn, ...)
 end
 
 -- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
--- Options.Glow(button, on) turns it on / off; made the first time it's turned on.
+-- Options.Glow(button, on) turns it on / off; made the first time it's turned on. While the guided setup runs it
+-- owns the one glow (Options.Guide), so the pages' own stay off; guided = true is its own.
 local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
+Options.GLOW = GLOW -- (the guided setup's section edge pulses the same way)
 ---@param button Button
 ---@param on boolean
-function Options.Glow(button, on)
+---@param guided boolean|nil
+function Options.Glow(button, on, guided)
+  if on and not guided and Options.Guide and Options.Guide() then on = false end
   local glow = button.rtGlow
   if not glow then
     if not on then return end
@@ -267,8 +272,10 @@ UI.Confirm("ROBOTOOLS_RELOAD_UI", "Reload UI now?", function() UI.Reload() end, 
 ---@param needed boolean
 function Options.SetReloadNeeded(needed)
   Options.reloadNeeded = needed and true or false
+  -- (the guided setup's Set up is its reload: no button of the page's own meanwhile)
+  local shown = Options.reloadNeeded and not (Options.Guide and Options.Guide())
   for _, page in ipairs(Options.pages) do
-    if page.reloadButton then page.reloadButton:SetShown(Options.reloadNeeded) end
+    if page.reloadButton then page.reloadButton:SetShown(shown) end
   end
 end
 
@@ -445,7 +452,9 @@ function Page:FitHeight()
   end
   for _, region in ipairs({ panel:GetRegions() }) do Measure(region) end -- its text and textures
   for _, child in ipairs({ panel:GetChildren() }) do Measure(child) end -- its buttons, boxes, lists
+  lowest = lowest - (self.guideBottomRoom or 0) -- (the guided setup's room for Continue under the last section)
   self:LayoutSections(top, lowest)
+  if Options.PaintGuide then Options.PaintGuide(self, top) end -- (Options/Guided.lua)
   UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
 end
 
@@ -518,6 +527,7 @@ function Page:LayoutSections(panelTop, lowest)
   local function Collect(list)
     for _, section in ipairs(list or {}) do
       local top = section.header:IsShown() and section.header:GetTop()
+      section.laidOut = type(top) == "number" -- (with section.top and .bottom: what Options/Guided.lua reads)
       if type(top) == "number" then
         section.top = top
         shown[#shown + 1] = section
@@ -551,6 +561,7 @@ function Page:LayoutSections(panelTop, lowest)
       bottom = nextSection and JustAbove(nextSection) or (lowest - SECTION.pad)
       if section.group and nextSection and nextSection.group ~= section.group then bottom = bottom + GROUP.pad end
     end
+    section.bottom = bottom
     local side = SECTION.side + (section.group and GROUP.indent or 0)
     local top = section.top + SECTION.pad - panelTop
     local box = section.box

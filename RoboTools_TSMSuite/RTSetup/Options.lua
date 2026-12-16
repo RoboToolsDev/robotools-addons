@@ -495,7 +495,7 @@ S.AddPageSection("start", M, AddPreferredSection)
 
 -- Getting started step on the Suite page: done once TSM's App Helper is loaded. The button shows where to get it,
 -- in a window you can copy from.
-S.AddSetupStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
+S.AddGettingStartedStep(M, "Get the TSM Desktop App (App Helper)", M.HasAppHelper, function()
   UI.OpenCopyWindow("TSM Desktop App", M.APP_HELPER_TEXT .. "\n\nhttps://tradeskillmaster.com")
 end, 1)
 S.AddPageSection("main", M, AddShareAndBackupSections)

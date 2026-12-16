@@ -181,8 +181,9 @@ function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
-    (gap or HEADER_GAP) - SECTION.space)
+  header.rtPlace = { anchor = anchor, x = (group and anchor == group.header) and GROUP.indent or 0,
+    y = (gap or HEADER_GAP) - SECTION.space } -- (the guided setup's room for Continue moves it down from here)
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", header.rtPlace.x, header.rtPlace.y)
   header:SetText(text)
   return self:AddSection(header)
 end
@@ -194,7 +195,10 @@ Options.SECTION_SPACE = SECTION.space
 ---@return FontString header
 function Page:AddSection(header)
   self.sections = self.sections or {}
-  self.sections[#self.sections + 1] = { header = header, box = SectionBox(self.panel), group = self.openGroup }
+  local section = { header = header, box = SectionBox(self.panel), group = self.openGroup }
+  self.sections[#self.sections + 1] = section
+  -- (page.units: the sections outside a group and the groups, top to bottom: what a guided setup step lights)
+  if not section.group then self.units = self.units or {}; self.units[#self.units + 1] = section end
   return header
 end
 
@@ -207,11 +211,14 @@ end
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or HEADER_GAP) - SECTION.space - GROUP.space)
+  header.rtPlace = { anchor = anchor, x = 0, y = (gap or HEADER_GAP) - SECTION.space - GROUP.space }
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, header.rtPlace.y)
   header:SetText(text)
   local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
   self.groups = self.groups or {}
   self.groups[#self.groups + 1] = group
+  self.units = self.units or {}
+  self.units[#self.units + 1] = group
   self.openGroup = group
   return header
 end
@@ -418,7 +425,9 @@ Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module p
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label: a text, or { toggles = "<thing>", text = a line under it (or a function) } for the tip every
 -- checkbox is moving to: "Enable <thing>" / "Disable <thing>" by the box's state (Options.ToggleTitle), sitting on
--- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check.
+-- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check, the row holder.row (set
+-- holder.row.ownDraft for a box whose getter and setter keep a draft of their own). While a draft is open
+-- (Options/Draft.lua) a click goes into it and nothing is saved.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): boolean
@@ -433,17 +442,20 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   local holder = CreateFrame("Frame", nil, panel)
   holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  local row = {}
+  local savedGetter = getter
+  getter = function() return Options.DraftValue(row, savedGetter) end -- (the draft's value while one is open)
   local checkbox = UI.Checkbox(holder, nil, self.M)
   UI.SetDevName(checkbox, label)
   TagSetting(checkbox, savedKey, getter)
   checkbox:SetPoint("LEFT", holder, "LEFT", 0, 0)
-  holder.check = checkbox
+  holder.check, holder.row = checkbox, row
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText(label)
   holder.label = text
   local page = self
-  local function Load() checkbox:SetChecked(getter()) end
+  function row.Load() checkbox:SetChecked(getter()) end
   if type(tip) == "table" then
     -- (the flipping tip: "Enable <thing>" / "Disable <thing>" by the box's state, tip.text under it; the box's
     -- and the label's both sit at the row's end, past the label, so it never covers the row)
@@ -459,16 +471,20 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   end
   checkbox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
+    if Options.DraftsRow(row) then
+      Options.DraftSet(row, on, savedGetter, setter, after, label)
+      return
+    end
     Safe(page, "saving " .. label, function()
       setter(on)
       after()
     end)
   end)
-  return self:Add(holder, { Load = Load })
+  return self:Add(holder, row)
 end
 
 -- Label + slider + percent text, saving as it moves. after() runs on each step (default: the page's
--- onChange). tip = hover help.
+-- onChange). tip = hover help. While a draft is open (Options/Draft.lua) a move goes into it and nothing is saved.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param minValue number
@@ -483,6 +499,9 @@ end
 function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter, after, tip, savedKey)
   local panel = self.panel
   after = after or self.onChange
+  local row = {}
+  local savedGetter = getter
+  getter = function() return Options.DraftValue(row, savedGetter) end -- (the draft's value while one is open)
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
   text:SetWidth(LABEL_WIDTH)
@@ -504,17 +523,23 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
     value = math.floor(value / step + 0.5) * step -- (snapped to a step: dragging can land in between)
     ShowPercent(value)
     if loading then return end
+    if Options.DraftsRow(row) then
+      Options.DraftSet(row, value, savedGetter, setter, after, label)
+      return
+    end
     Safe(page, "saving " .. label, function()
       setter(value)
       after()
     end)
   end)
-  return self:Add(text, { Load = function()
+  function row.Load()
     loading = true
     slider:SetValue(getter())
     ShowPercent(getter())
     loading = false
-  end })
+  end
+  text.row = row -- (the label is what comes back, for anchoring: its row rides on it)
+  return self:Add(text, row)
 end
 
 -- Dropdown of names (profiles, formats, backups...): the core's UI.Dropdown behind the page API. With isSelected
@@ -523,14 +548,17 @@ end
 -- getList() gives the entries each time the list opens: plain names, or { text = shown, value = handed to
 -- isSelected / onPick } when two entries can share a name (backups). Values are compared with ==.
 -- Returns the frame and a function that refreshes it (after the list or the choice changed).
+-- drafted = true: a pick-one list that is a setting (not a view's pick, like the backup shown): while a draft is open
+-- (Options/Draft.lua) a pick goes into it and nothing is saved.
 ---@param parent Frame
 ---@param width number
 ---@param placeholder string
 ---@param getList fun(): (string|{ text: string, value: any })[]
 ---@param isSelected (fun(value: any): boolean)|nil
 ---@param onPick fun(value: any)
+---@param drafted boolean|nil
 ---@return Frame dropdown, fun() refresh
-function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick)
+function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPick, drafted)
   local function Items()
     local items = {}
     for index, item in ipairs(getList()) do
@@ -542,15 +570,26 @@ function Options.Dropdown(parent, width, placeholder, getList, isSelected, onPic
     end
     return items
   end
-  local get
+  local get, set = nil, onPick
   if isSelected then
     get = function()
       for _, item in ipairs(Items()) do
         if isSelected(item.key) then return item.key end
       end
     end
+    if drafted then
+      local row, savedGet = {}, get
+      get = function() return Options.DraftValue(row, savedGet) end
+      set = function(value)
+        if Options.DraftsRow(row) then
+          Options.DraftSet(row, value, savedGet, onPick, nil, placeholder)
+        else
+          onPick(value)
+        end
+      end
+    end
   end
-  local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = onPick,
+  local dropdown = UI.Dropdown(parent, { width = width, items = Items, get = get, set = set,
     placeholder = placeholder, context = "picking from a settings list" })
   return dropdown, function() dropdown:Refresh() end
 end
