@@ -11,6 +11,12 @@
 **RT Bags**
 - RT Bags has its own step in /rts setup: Sort, Look and Feel, and Use RT Default Item Groups. Untick that to pick which of RoboTools' groups show in your bags and, the first time you set up, their order. The note about another bag addon sits under RT Bags in Modules.
 
+**RT Tooltip**
+- RT Tooltip has its own step in /rts setup: Use RT Default Tooltip Settings. Untick it to pick your own lines and heading before anything saves.
+
+**RT Mail**
+- RT Mail is the last step in /rts setup: who gets your mail, and whether to ask before mailing a character that isn't yours. Set up sits right there at the end.
+
 ## 2026-12-16
 
 **RoboTools TSM Suite 2.2.1**

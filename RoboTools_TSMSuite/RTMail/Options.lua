@@ -1,5 +1,5 @@
--- RT Mail: options page (a child of the Suite's page; /rts mail opens it), its rows on the setup panel (the same mail
--- lines, as a draft, and the ask-first box), /rts status.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it), the setup's row on it (the same mail lines,
+-- as a draft, while the guided setup runs), /rts status.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -15,12 +15,11 @@ local LINE_MINUS_SIZE = 18
 local LINE_HEIGHT = 26 -- one line: its boxes and the gap to the next (no note under them: the hover says what's wrong)
 local LINE_HEADER_HEIGHT = 18 -- the "Send" and "To" headers over the first line
 local LINES_GAP = 12 -- the checkbox above to the "Send" and "To" headers, on the page
-local ASK_ROW_HEIGHT = 24 -- the ask-first box's row on the setup panel
-local ASK_LABEL_GAP = 8 -- its box to its words
 -- Under the character pick list, gray: the game can't list an account's characters, so only the ones TSM has seen
 -- log in (and the one you're on) are there
 local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local SEND_HEADER, TO_HEADER = "Send", "To"
+local WHO_HEADER = "Who gets the mail" -- the page's one section, which the setup's RT Mail step lights
 local PICKS_HINT, CHARACTER_BOX_HINT = "Item Groups", "Character" -- the two gray placeholders
 local PICKS_TIP = "Pick the groups to send."
 local CHARACTER_TIP = "Pick or type a character."
@@ -69,7 +68,7 @@ S.AddCommand("status", M, "RT Mail: which items get mailed to whom", PrintStatus
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
--- has someone who gets mail; hidden while the setup panel shows the row below, which sets the same lines
+-- has someone who gets mail (no glow while the guided setup runs: its RT Mail step sets the same lines)
 S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2, { optional = true })
 
@@ -306,7 +305,7 @@ end
 -- "Show junk items". The mail lines follow (CreateLines): each is a tab on the mail window. Returns the last
 -- checkbox's row: the lines hang under it.
 local function AddWhoHeader(anchor)
-  anchor = page:Header(anchor, "Who gets the mail")
+  anchor = page:Header(anchor, WHO_HEADER)
   -- Which profile these lines belong to (picked on the Profiles page, shared by every module): in this section, as
   -- they're the settings that follow it
   local profileLine = page:Text(anchor, "", "header", -8)
@@ -371,8 +370,18 @@ local function AddPageLines(anchor)
     isSaved = function() return true end, -- (the page saves at once: every name on it is a saved one)
   })
   lines:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -LINES_GAP)
-  page:Loader(lines.Refresh)
   page.mailLines = lines
+  -- (while the guided setup runs the setup's lines take their place: the page's save at once. The boxes above them
+  -- go through the core's row draft, the ask-first box too)
+  local setupLines = S.SetupRowFrame("mail", page.panel, function() page:Reload() end)
+  if setupLines then setupLines:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -LINES_GAP) end
+  page.setupLines = setupLines
+  page:Loader(function()
+    local guided = setupLines ~= nil and S.IsGuided()
+    lines:SetShown(not guided)
+    if setupLines then setupLines:SetShown(guided) end
+    if guided then setupLines.Refresh() else lines.Refresh() end
+  end)
 end
 
 -- From M:OnEnable (RTMail.lua)
@@ -387,13 +396,15 @@ function M.CreateOptions()
   AddPageLines(AddWhoHeader(description))
 
   page:Register()
+  -- (the guided setup's RT Mail step lights the one section: who gets the mail, and whether to ask first)
+  S.AddSetupStep(M, { WHO_HEADER })
 end
 
 -- ============================================================================
--- The setup's rows (no page draws them since the welcome page went, so Set up skips them until RT Mail's setup step
--- brings them back; /rts setup): the same lines as the page, all optional, then the
--- ask-first box. The lines' value is a copy of them (M.CopyTargets); every change makes a new copy, and Set up saves
--- it in one go, no reload. The box's value is whether to ask, saved at Set up too (Cancel changes nothing).
+-- The setup's row (the RT Mail step): drawn on this page in place of its lines while the guided setup runs. The same
+-- lines as the page, all optional. Its value is a copy of them (M.CopyTargets); every change makes a new copy, and
+-- Set up saves it in one go, no reload (Cancel changes nothing). The ask-first box above them is the page's own,
+-- drafted by the core like every check box on a step.
 -- ============================================================================
 
 -- Whether a saved line has this character (so it isn't a new pick)
@@ -452,34 +463,6 @@ S.AddSetupRow(M, { key = "mail", order = 2,
       end
       set(M.CopyTargets(copy), true)
     end
-    return frame
-  end,
-})
-
-S.AddSetupRow(M, { key = "mailAsk", order = 3,
-  fill = function() return not M.db.global.trustAllRecipients end,
-  plan = function(value)
-    if type(value) == "boolean" and value ~= (not M.db.global.trustAllRecipients) then return {} end
-  end,
-  apply = function(value)
-    M.db.global.trustAllRecipients = (not value) and true or nil
-  end,
-  build = function(parent, get, set)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(GETS_WIDTH + TARGET_CHARACTER_WIDTH, ASK_ROW_HEIGHT)
-    local box = Core.UI.Checkbox(frame, nil, M)
-    Core.UI.SetDevName(box, "Set up ask before mailing")
-    box:SetPoint("LEFT", frame, "LEFT", 0, 0)
-    local label = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-    label:SetPoint("LEFT", box, "RIGHT", ASK_LABEL_GAP, 0)
-    label:SetText(ASK_LABEL)
-    Options.AddTip(box, nil, ASK_TIP, M)
-    Options.AddTip(label, nil, ASK_TIP, M, box)
-    box:SetScript("OnClick", Core.Guard(M, "picking whether to ask before mailing", function(self)
-      set(self:GetChecked() and true or false)
-    end))
-    function frame.Refresh() box:SetChecked(get() ~= false) end
-    frame.box, frame.label = box, label
     return frame
   end,
 })

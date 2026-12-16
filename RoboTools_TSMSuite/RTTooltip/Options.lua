@@ -1,10 +1,8 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
 -- - and + move a row between the two lists; drag a row by the row itself (its name or any spot that isn't a box,
--- button or swatch) to reorder it, or drag it between the lists. Every edit saves right away (the editor's working
--- copy, `draft`, is stored on each change). The page's top (Visibility Settings, the head of Tooltip Settings and
--- the Heading section) is ShowKeys.lua.
---
+-- button or swatch) to reorder it, or drag it between the lists. Every edit saves right away (the working copy,
+-- `draft`, on each change; while guided, into the setup's draft). The page's top, to Heading, is ShowKeys.lua.
 -- Two words used throughout: a "line" is one line of the tooltip block ({ source, label, format, on, hideZero,
 -- color }, see RTTooltip.lua); a "source" is a TSM price source you could add ({ key, label, custom,
 -- format }, from M.AllSources).
@@ -40,9 +38,11 @@ local Refresh
 -- The editor's working copy (nil until the page opens)
 function M.Draft() return draft end
 
--- Something in the editor changed: save it now
+-- Something in the editor changed: save it now (while guided, into the setup's draft instead: ShowKeys.lua)
 local function Changed()
-  if draft and editorRow and editorRow.IsDirty() then
+  if draft and S.IsGuided() then
+    if M.setupFace then M.setupFace.Take(draft) end
+  elseif draft and editorRow and editorRow.IsDirty() then
     Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
   end
   if draft and refreshDefaultsBox then refreshDefaultsBox() end
@@ -562,13 +562,15 @@ function M.CreateOptions()
     function() UI.ShowConfirm("ROBOTOOLS_RTTOOLTIP_RESET") end)
   CreateEditor(headingLabel)
   page:EndGroup(editor)
-  -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit
-  -- compare it with them and save it
+  -- The editor's page row: Load fills the working copy from the saved settings as the page opens (while guided, the
+  -- look from the setup's draft); IsDirty and Commit compare it with them and save it
   editorRow = {
     Load = function()
       EndDrag()
-      draft = { heading = M.Heading(), headingColor = M.CopyColor(M.db.global.headingColor),
-        lines = M.CopyLines(M.Lines()), show = M.db.global.show, stackKey = M.db.global.stackKey }
+      local look = S.IsGuided() and M.setupFace and M.setupFace.Value()
+        or { heading = M.Heading(), headingColor = M.db.global.headingColor, lines = M.Lines() }
+      draft = { heading = look.heading, headingColor = M.CopyColor(look.headingColor),
+        lines = M.CopyLines(look.lines), show = M.db.global.show, stackKey = M.db.global.stackKey }
       linesAtOpen = M.CopyLines(M.Lines())
       refreshShowKeys()
       sources, sourceExists = M.AllSources(), {}
@@ -587,11 +589,9 @@ function M.CreateOptions()
     end,
     Commit = function()
       local saved = M.db.global
-      saved.heading = (draft.heading ~= "" and draft.heading ~= M.HEADING) and draft.heading or nil
-      saved.headingColor = M.CopyColor(draft.headingColor)
       if M.KEY_OFFERED[draft.show] then saved.show = draft.show end
       if M.KEY_OFFERED[draft.stackKey] then saved.stackKey = draft.stackKey end
-      M.SaveLines(draft.lines)
+      M.SaveLook(draft.heading, draft.headingColor, draft.lines)
     end,
   }
   page:Add(editor, editorRow)

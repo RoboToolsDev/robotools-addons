@@ -117,6 +117,15 @@ function S.SetupRowFrame(key, parent, onChange)
       if not quiet then onChange() end
     end)
   if type(frame) ~= "table" then return nil end
+  -- (each redraw notes the draft it showed: Set up takes what is typed only from a row drawn in this setup, never
+  -- from boxes a page left empty or stale because the setup never reached it)
+  local refresh = frame.Refresh
+  if refresh then
+    frame.Refresh = function(...)
+      frame.shownDraft = S.setupDraft
+      return refresh(...)
+    end
+  end
   row.drawn = true
   frame.setupRow = row
   S.setupRowFrames[#S.setupRowFrames + 1] = { row = row, frame = frame }
@@ -133,13 +142,15 @@ function S.SetupRowShown(frame)
   return row.shown == nil or Core.SafeCall(row.module, "checking its setup row", row.shown) and true or false
 end
 
--- At the Set up click, before anything else: what is typed in a drawn row but not saved yet goes into the draft
--- (a box that kept the focus through the click), and every pick not changed in the setup is read again from what is
--- set now; no frame is touched (a reload is blocked by a frame hidden or shown in the click before it)
+-- At the Set up click, before anything else: what is typed in a row drawn in this setup but not saved yet goes into
+-- the draft (a box that kept the focus through the click), and every pick not changed in the setup is read again from
+-- what is set now; no frame is touched (a reload is blocked by a frame hidden or shown in the click before it)
 ---@param draft table
 function S.TakeSetupRows(draft)
   for _, entry in ipairs(S.setupRowFrames) do
-    if entry.frame.Commit then Core.SafeCall(entry.row.module, "taking what was typed", entry.frame.Commit) end
+    if entry.frame.Commit and entry.frame.shownDraft == draft then
+      Core.SafeCall(entry.row.module, "taking what was typed", entry.frame.Commit)
+    end
   end
   S.FreshenSetupDraft(draft)
 end
