@@ -37,11 +37,21 @@ local function SetupOrder()
   return order
 end
 
--- The flow: the steps of the modules that run this session and are ticked in the draft, in the setup's order. A
--- module ticked only in the draft doesn't run until the reload, so its settings wait until after Set up. Worked out
--- again each time: unticking a module on the Suite's step takes its step out.
+-- A step's sections its page shows now (Options.HasGuideUnit), in its order
+local function ShownSections(step)
+  local page, shown = StepPage(step.module), {}
+  for _, section in ipairs(step.sections) do
+    if page and Options.HasGuideUnit(page, section) then shown[#shown + 1] = section end
+  end
+  return shown
+end
+
+-- The flow: the steps of the modules that run this session and are ticked in the draft, in the setup's order, each
+-- with only the sections its page shows. A module ticked only in the draft doesn't run until the reload, so its
+-- settings wait until after Set up. Worked out again each time: unticking a module on the Suite's step takes its
+-- step out.
 ---@param draft table the setup's draft (S.SetupDraft)
----@return table[] steps { module, sections }
+---@return table[] steps { module, sections, named = every section the step names }
 function S.SetupFlow(draft)
   local stepOf = {}
   for _, step in ipairs(S.setupSteps) do stepOf[step.module] = step end
@@ -49,7 +59,8 @@ function S.SetupFlow(draft)
   for _, M in ipairs(SetupOrder()) do
     local step = stepOf[M]
     local runs = M == S or (M.enabled == true and S.DraftIsOn(draft, M))
-    if step and runs and StepPage(M) and #step.sections > 0 then flow[#flow + 1] = step end
+    local sections = step and runs and ShownSections(step) or {}
+    if #sections > 0 then flow[#flow + 1] = { module = M, sections = sections, named = step.sections } end
   end
   return flow
 end
@@ -65,6 +76,17 @@ local function IndexOf(list, value)
   end
 end
 
+-- A section's place in its step: a section the page hides now moves on to the next one it shows
+local function SectionIndex(step, name)
+  local index = IndexOf(step.sections, name)
+  if index then return index end
+  local rank = IndexOf(step.named, name) or 0
+  for position, section in ipairs(step.sections) do
+    if (IndexOf(step.named, section) or 0) > rank then return position end
+  end
+  return #step.sections
+end
+
 -- The step and section the setup is on, as numbers in this flow. A place whose module left the flow moves on to the
 -- next step still in it (its first section); past the end, the last section of the last step.
 ---@return number|nil stepIndex, number|nil sectionIndex, table flow
@@ -73,7 +95,7 @@ local function Place()
   local place = S.guidePlace
   if not place or #flow == 0 then return nil, nil, flow end
   for index, step in ipairs(flow) do
-    if step.module == place.module then return index, IndexOf(step.sections, place.section) or 1, flow end
+    if step.module == place.module then return index, SectionIndex(step, place.section), flow end
   end
   local order = SetupOrder()
   local rank = IndexOf(order, place.module) or 0
@@ -169,8 +191,10 @@ local guide = {
 -- Set up from any step: what the steps not reached show stays as it is (nothing was drafted there). The drafted rows
 -- are saved inside S.RunSetup's click (Options.ReplayDraft), after the reload is asked for when one is needed.
 function guide.SetUp()
+  S.guideReloading = true -- (a reload from here reopens the Suite's page, not the step's: S.ReopenPage)
   local result = S.RunSetup(S.SetupDraft())
   if result == "reloading" then return end
+  S.guideReloading = nil
   if result == "combat" then
     S:Print(COMBAT_LINE)
     return

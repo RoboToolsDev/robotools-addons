@@ -308,12 +308,14 @@ function S.ReopenPage()
 end
 
 -- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours). The welcome
--- page reopens as the Suite's page: after Set up's reload the full settings window opens as normal, a first setup's
--- too.
+-- page, and a guided setup's step, reopen as the Suite's page: after Set up's reload the full settings window opens
+-- as normal, a first setup's too.
 UI.OnReload(function()
   if not S.db then return end
   local shown = Options.ShownPageName()
-  if shown and S.welcomePage and shown == S.welcomePage.outer.name then shown = S.page and S.page.outer.name end
+  local setupShown = S.welcomePage and shown == S.welcomePage.outer.name
+  if shown and (setupShown or S.guideReloading) then shown = S.page and S.page.outer.name end
+  S.guideReloading = nil
   S.db.global.reopenPage = shown
 end)
 
