@@ -312,7 +312,6 @@ end
 --       (RT Bags' note about another bag add-on), not the module's own page })
 -- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always),
 -- and a row with a build only once a page drew it (nothing happens at Set up that the player couldn't see first).
--- RT Mail's rows aren't drawn since the welcome page went: its setup step brings them back.
 S.setupRows = {}
 function S.AddSetupRow(M, row)
   row.module = M
