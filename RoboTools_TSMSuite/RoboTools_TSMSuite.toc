@@ -83,7 +83,7 @@ Suite\Options.lua
 Suite\Levers.lua
 Suite\Setup.lua
 Suite\Guide.lua
-Suite\SetupPanel.lua
+Suite\GettingStarted.lua
 Suite\Debug.lua
 Suite\Sync.lua
 RTMail\RTMail.lua

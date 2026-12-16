@@ -3,8 +3,9 @@
 -- Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
 -- dropdown of your backups, "Backup 01 - <when>" with the one in use marked, Restore / Rename / Delete beside it,
 -- Back up at the bottom). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper. The setup panel's "Use RoboTools' TSM settings" row is Panel.lua's; what an Apply would change,
--- in words (M.PreviewText), is Preview.lua's.
+-- TSM's App Helper. While the guided setup runs, the Preferred settings show the setup's "Use RoboTools' TSM settings"
+-- box (Panel.lua's row) in place of the controls that write TSM, and Share and Saved backups are hidden (AddSetupFace,
+-- HideWhileGuided). What an Apply would change, in words (M.PreviewText), is Preview.lua's.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -24,8 +25,8 @@ local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
 local PROFILE_OFF = "Off (each character keeps its own)"
 
 -- A newer version of the Preferred settings is out than the one applied: the words that say so, for a warn note
--- (Page:Note) under the Suite page's version line, and on the welcome page's TSM box, which is ticked for that
--- reason (Panel.lua). "" when it isn't.
+-- (Page:Note) under the Suite page's version line, and on the setup's TSM box, which is ticked for that reason
+-- (Panel.lua). "" when it isn't.
 function M.NewerNote()
   local applied = M.db.global.applied
   if not (applied and M.NewerThanApplied()) then return "" end
@@ -99,7 +100,7 @@ local ADD_ASK = "This adds RoboTools' recommended pricing and posting rules and 
   "them), and your Base Group gets our Auctioning if it uses TSM's stock one. No character changes profile. Your " ..
   "setup is backed up first."
 
--- The two choices, Add first (the recommended one): their names on this page's buttons and the setup panel's picks
+-- The two choices, Add first (the recommended one): their names on this page's buttons and the setup box's picks
 -- (Panel.lua), and each one's ask
 M.CHOICE_LABELS = { [M.MODE_ADD] = "Add to my profile", [M.MODE_FRESH] = "Start fresh" }
 M.CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
@@ -282,6 +283,31 @@ local function AddProfilePick(page, anchor)
   return profileLabel
 end
 
+-- The guided setup's face of the section: while it runs, the controls that write TSM at once (the
+-- profile pick, Add and Start fresh, `live`) are hidden and the setup's TSM box (Panel.lua's row, drawn here with
+-- S.SetupRowFrame: a draft until Set up) sits under the version line and its note, which stay, so the lit section
+-- is never empty (the box folds away on a rerun with nothing newer to apply). page.setupBox = the box.
+local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
+  local setupBox = S.SetupRowFrame("tsm", page.panel, function() page:Reload() end)
+  if setupBox then setupBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8) end
+  page.setupBox = setupBox
+  page:Loader(function()
+    local guided = S.IsGuided()
+    for _, region in ipairs(live) do region:SetShown(not guided) end
+    -- (the version line moves up under the header while the profile pick is hidden)
+    info:ClearAllPoints()
+    if guided then
+      info:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+    else
+      info:SetPoint("TOPLEFT", profileLabel, "BOTTOMLEFT", 0, -16)
+    end
+    if not setupBox then return end
+    local shown = guided and S.SetupRowShown(setupBox)
+    setupBox:SetShown(shown)
+    if shown and setupBox.Refresh then setupBox.Refresh() end
+  end)
+end
+
 -- RoboTools Preferred TSM Settings: both choices as buttons on the face (a dropdown hid the recommended
 -- one), Add first and wider, Start fresh beside it; each opens its own ask. What Add changes is on the face; Start
 -- fresh's preview is its button's tip. The one last applied (else Add) glows while it has something to do; when it
@@ -335,6 +361,8 @@ local function AddPreferredSection(page, anchor)
     Options.Glow(addButton, glowing == M.MODE_ADD)
     Options.Glow(freshButton, glowing == M.MODE_FRESH)
   end)
+  AddSetupFace(page, anchor, profileLabel, info, infoNote, { profileLabel, page.profilePick, preview, addButton,
+    freshButton })
   return addButton
 end
 
@@ -464,6 +492,25 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
+-- While the guided setup runs, Share a setup and Saved backups are hidden whole (Import and Restore write TSM at
+-- once), and the group ends under the setup's face of the Preferred settings (AddSetupFace), so what follows
+-- moves up. Runs after RefreshPickedBackup, which shows the backup's own parts by what is picked.
+local function HideWhileGuided(page)
+  local shown = not S.IsGuided()
+  for _, region in ipairs({ page.shareLabel, page.exportButton, page.importButton, page.backupLabel, page.savesNote,
+    page.backupButton }) do
+    region:SetShown(shown)
+  end
+  if not shown then
+    for _, region in ipairs({ page.backupPick, page.backupLine, page.backupLineTip }) do region:Hide() end
+    for _, button in pairs(page.backupButtons) do button:Hide() end
+  end
+  local last = page.backupButton
+  if not shown then last = page.setupBox and page.setupBox:IsShown() and page.setupBox or page.infoNote end
+  page.backupsEnd:ClearAllPoints()
+  page.backupsEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+end
+
 -- After the Preferred settings, in the same group: Share a setup (Export and Import), then Saved backups. Returns
 -- where the section ends (under Back up).
 local function AddShareAndBackupSections(page, anchor)
@@ -487,6 +534,7 @@ local function AddShareAndBackupSections(page, anchor)
     end
     page.activeBackup = M.ActiveSaveIndex()
     RefreshPickedBackup(page)
+    HideWhileGuided(page)
   end)
   return page.backupsEnd
 end

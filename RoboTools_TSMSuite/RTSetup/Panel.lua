@@ -1,8 +1,9 @@
--- RT Setup: the setup panel's row (/rts setup, the welcome page), after the modules, split off Options.lua by job:
--- "Use RoboTools' TSM settings", the Suite page's Apply in the setup's one click, with the two choices under the box
+-- RT Setup: the setup's row (/rts setup), split off Options.lua by job, drawn in the Suite page's TSM Sync and
+-- Backups while the guided setup runs (Options.lua's AddSetupFace): "Use RoboTools' TSM settings", the Suite page's
+-- Apply in the setup's one click, with the two choices under the box
 -- (Add to my profile, first and picked unless Start fresh was the one last applied; Start fresh). Ticked, Set up backs
 -- up, applies by the choice and reloads with the rest; unticked, nothing is written to TSM. What the choice changes
--- is on the panel's face, under it (the player agrees first): the counts when the player's TSM isn't brand new, each
+-- is on the box's face, under it (the player agrees first): the counts when the player's TSM isn't brand new, each
 -- naming what it changes and the shared ones saying every profile has them, Start fresh's move of every character to
 -- its profile, Add's "nothing of yours goes or moves", and where to restore the backup. Folded away when TSM isn't
 -- there or already holds them. Its value is the choice (M.MODE_ADD / M.MODE_FRESH) while ticked, false unticked;
@@ -13,19 +14,18 @@ local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 
 local function Dim() return Options.Code("dim") end -- (read as each line is written, so a theme switch shows)
-local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes, on the panel
+local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes
 local CHOICE_ROW = 26 -- each choice's line under the box
 -- (after each choice's name: why to pick it)
 local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = (" in a new profile, \"%s\""):format(
   M.PREFERRED_PROFILE) }
-local SETUP_SECTION = "Your TSM setup" -- (the welcome page's section)
 local SETUP_BOX_LABEL = "Use RoboTools' TSM settings (backed up first)"
 local UNTICKED_LINE = "Your TSM stays as it is. Without these settings most items get No Suggestion until you " ..
   "add your own."
 local UNTICKED_AFTER_LINE = "Your TSM was left as it is, so most items get No Suggestion until you add your own " ..
   "settings (/rts setup to use RoboTools')."
 
--- What the choice does, as the welcome page shows it under the box: short on a brand-new TSM (the long one read as
+-- What the choice does, as the setup shows it under the box: short on a brand-new TSM (the long one read as
 -- too much), the box's tip has the long form; on a TSM with the player's own things in it, the counts
 -- (why the box is ticked on a rerun, M.NewerNote, is a warn note above this text: Options.Note)
 local function SetupChangeText(mode)
@@ -64,7 +64,7 @@ local function Offered()
   return M.db.global.applied == nil and M.CanApplyPreferred(M.MODE_FRESH)
 end
 
-S.AddSetupRow(M, { key = "tsm", order = 10, section = SETUP_SECTION,
+S.AddSetupRow(M, { key = "tsm", order = 10,
   -- (ticked: the choice it starts on, the one last applied, else Add)
   fill = function() return TSMPickAtStart() and M.Choice() or false end,
   plan = function(value)
