@@ -17,7 +17,7 @@ local SIZE = Theme.SIZE
 -- ============================================================================
 
 local TEXT_POPUP_WIDTH, TEXT_POPUP_HEIGHT = 320, 112
-local TEXT_POPUP_EDGE = 12 -- the popup's edge to what's in it; also the gap between its two buttons
+local TEXT_POPUP_EDGE = SIZE.edge -- the popup's edge to what's in it
 
 ---@param name string the popup's global name (Esc closes windows by name)
 ---@param opts table|nil
@@ -35,9 +35,10 @@ function UI.TextPopup(name, opts)
   UI.AddDevInfo(dialog, "text popup", opts.module, function(self)
     return { { "Typed so far", self.box and self.box:GetText() or "" } }
   end, function(self) return self.title and self.title:GetText() end)
+  UI.PopupCloseButton(dialog, function() dialog:Hide() end, opts.module, "closing a popup")
   dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
   dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
-  dialog.title:SetPoint("RIGHT", dialog, "RIGHT", -TEXT_POPUP_EDGE, 0)
+  dialog.title:SetPoint("RIGHT", dialog.close, "LEFT", -SIZE.pad, 0)
   dialog.title:SetJustifyH("LEFT")
   local box = UI.TextBox(dialog, nil, SIZE.tsmRow, opts.module)
   box:SetTextInsets(8, 8, 0, 0)
@@ -49,15 +50,14 @@ function UI.TextPopup(name, opts)
     dialog:Hide()
     if onAccept then Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, text) end
   end
-  local buttonWidth = (TEXT_POPUP_WIDTH - 3 * TEXT_POPUP_EDGE) / 2
+  local buttonWidth = UI.FooterButtonWidth(TEXT_POPUP_WIDTH)
   dialog.accept = UI.Button(dialog, buttonWidth)
   dialog.accept:SetText(opts.accept or "OK")
-  dialog.accept:SetPoint("BOTTOMLEFT", dialog, "BOTTOMLEFT", TEXT_POPUP_EDGE, TEXT_POPUP_EDGE)
   dialog.accept:SetScript("OnClick", Accept)
   dialog.cancel = UI.Button(dialog, buttonWidth)
   dialog.cancel:SetText(CANCEL or "Cancel")
-  dialog.cancel:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -TEXT_POPUP_EDGE, TEXT_POPUP_EDGE)
   dialog.cancel:SetScript("OnClick", function() dialog:Hide() end)
+  UI.FooterRow(dialog, dialog.accept, dialog.cancel)
   box:SetScript("OnEnterPressed", Accept)
   box:SetScript("OnEscapePressed", function() dialog:Hide() end)
 
@@ -89,11 +89,11 @@ function UI.TextPopup(name, opts)
 end
 
 -- ============================================================================
--- Text window: a movable TSM-style window with a title, a hint line, the TSM close X, a big text box
+-- Text window: a movable TSM-style window with its chrome (UI.WindowChrome), a hint line, a big text box
 -- (TSM's font, a thin scrollbar) and the resize grip (its size kept under its name). UI.TextWindow(name, opts)
 -- makes one (Esc closes it):
 --   opts = { width (620), height (420), title, hint, readOnly = true (typing puts win.text back),
---   bottom = room left under the text box for buttons (12), strata ("FULLSCREEN_DIALOG"), module = M,
+--   bottom = room left under the text box for buttons (SIZE.edge), strata ("FULLSCREEN_DIALOG"), module = M,
 --   minWidth / minHeight = the smallest a drag makes it (360 x 240) }
 -- win.box is the text box, win.title / win.hint the lines on top, win.grip the grip.
 -- UI.OpenCopyWindow(title, text): read-only text to select and copy (the error report, a setup export).
@@ -101,8 +101,9 @@ end
 
 local TEXT_WINDOW_WIDTH, TEXT_WINDOW_HEIGHT = 620, 420 -- unless opts.width / opts.height say otherwise
 local TEXT_WINDOW_MIN_WIDTH, TEXT_WINDOW_MIN_HEIGHT = 360, 240 -- unless opts.minWidth / opts.minHeight say otherwise
-local TEXT_EDGE = 12 -- a text window's margin: its edge to the title, the text box and the buttons
-local TEXT_BOX_TOP = 54 -- the text box starts this far down, under the title and hint lines
+local TEXT_EDGE = SIZE.edge -- a text window's margin: its edge to the hint, the text box and the buttons
+local TEXT_HINT_HEIGHT = 14 -- the hint line, the first row under the title strip
+local TEXT_BOX_TOP = UI.WINDOW_BODY_TOP + TEXT_HINT_HEIGHT + SIZE.pad -- the text box starts under the hint line
 
 -- Keeps the cursor of a text window's box in view while typing. cursorY = the cursor's top edge, counted down from
 -- the top of the text (0 or negative).
@@ -190,16 +191,11 @@ function UI.TextWindow(name, opts)
     }
   end, function(self) return self.title and self.title:GetText() end)
 
-  win.close = UI.CloseButton(win, function() win:Hide() end, opts.module)
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  win.title:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -TEXT_EDGE)
-  win.title:SetPoint("RIGHT", win.close, "LEFT", -SIZE.pad, 0)
-  win.title:SetJustifyH("LEFT")
-  win.title:SetWordWrap(false)
-  win.title:SetText(opts.title or "")
+  UI.WindowChrome(win, { title = opts.title, module = opts.module, context = "closing a text window" })
   win.hint = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  win.hint:SetPoint("TOPLEFT", win.title, "BOTTOMLEFT", 0, -6)
+  win.hint:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -UI.WINDOW_BODY_TOP)
+  win.hint:SetPoint("RIGHT", win, "RIGHT", -TEXT_EDGE, 0)
+  win.hint:SetJustifyH("LEFT")
   win.hint:SetText(opts.hint or "")
 
   AddTextBox(win, opts, width)

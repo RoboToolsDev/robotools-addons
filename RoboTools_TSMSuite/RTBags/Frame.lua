@@ -44,11 +44,11 @@ function View:RefreshTopRow()
   if win.groups then win.groups:SetShown(hasGroupPanel) end
   win.search:ClearAllPoints()
   if hasGroupPanel then
-    win.search:SetPoint("TOPLEFT", win.groups, "TOPRIGHT", 6, 0)
+    win.search:SetPoint("TOPLEFT", win.groups, "TOPRIGHT", Theme.SIZE.gap, 0)
   else
     win.search:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -SEARCH_TOP)
   end
-  win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -6, 0)
+  win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -Theme.SIZE.gap, 0)
 end
 
 -- The tallest a window that sizes itself gets: MAX_SCREEN_SHARE of the screen's height (past that its sections
@@ -256,7 +256,7 @@ function View:CreateBuyButton()
   buyButton:SetText("Buy tab")
   AddBuyTip(buyButton, "Buy a bank tab", "Asks first. More bank slots, right away.")
   self.win.buy = buyButton
-  buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -4, 0)
+  buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -Theme.SIZE.gap, 0)
 end
 
 -- Where bank tabs are bag slots (WoW Forever): a square at the end of the bag slot strip that looks like
@@ -341,20 +341,17 @@ end
 
 function View:CreateTopRow()
   local win, view = self.win, self
-  -- The open strip on top: just the window's name, centered (grab anywhere on it to drag the window)
-  win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
-  UI.PlaceWindowTitle(win.title, win, PAD, PAD)
-  win.title:SetText(self.spec.title)
-  -- One row, right to left: close, settings, Sort, (bank: Buy tab); the search box takes the rest
-  win.close = UI.CloseButton(win, function() view:Close() end, M, "closing your bags", ROW_HEIGHT) -- as tall as the row
-  win.close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
-  win.settings = UI.SettingsButton(win, "roboTools", { height = ROW_HEIGHT, module = M, page = "RT Bags' page",
-    context = "opening RT Bags' settings", onClick = function() M.OpenOptions() end })
-  win.settings:SetPoint("RIGHT", win.close, "LEFT", -4, 0)
+  -- The title strip on top (grab anywhere on it to drag the window): the window's name, the gear and the X
+  UI.WindowChrome(win, { title = self.spec.title, module = M, context = "closing your bags",
+    onClose = function() view:Close() end,
+    gear = { target = "roboTools", page = "RT Bags' page", context = "opening RT Bags' settings",
+      onClick = function() M.OpenOptions() end } })
+  -- The search row under it, right to left: Sort, (bank: Buy tab); (bags: Groups at the left end); the search
+  -- box takes the rest
   if not self.spec.bank then self:CreateGroupsButton() end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("RIGHT", win.settings, "LEFT", -4, 0)
+  win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   UI.AddTip(win.sort, { module = M, context = "explaining Sort", text = function()
     local whichBags = view.spec.bank and "bank" or "bags"

@@ -200,7 +200,7 @@ end
 
 local CONFIRM_WIDTH = 380
 local COPY_WIDTH = 480 -- a copy popup: wide enough for a whole web address in its box
-local CONFIRM_EDGE = 14 -- the popup's edge to what's in it; also the gap between its two buttons
+local CONFIRM_EDGE = SIZE.edge -- the popup's edge to what's in it
 local CONFIRM_GAP = 10 -- between its title, text, box and buttons
 local CONFIRM_TITLE_HEIGHT = 16
 local DEFAULT_TITLE = "RoboTools"
@@ -255,8 +255,7 @@ local function AddCopyParts(popup, definition, inner)
     if key ~= "C" or not (IsControlKeyDown and IsControlKeyDown()) then return end
     C_Timer.After(0, function() if popup:IsShown() then Answer(popup, false) end end)
   end)
-  popup.close = UI.CloseButton(popup, function() Answer(popup, false) end, definition.module, "closing a popup")
-  popup.close:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -SIZE.pad, -SIZE.pad)
+  UI.PopupCloseButton(popup, function() Answer(popup, false) end, definition.module, "closing a popup")
   popup.title:SetWidth(inner - SIZE.button - SIZE.pad)
 end
 
@@ -306,16 +305,15 @@ local function CreatePopup(name, definition)
     popup.editBox:SetScript("OnEnterPressed", function() Answer(popup, true) end)
     popup.editBox:SetScript("OnEscapePressed", function() Answer(popup, false) end)
   end
-  local buttonWidth = (CONFIRM_WIDTH - 3 * CONFIRM_EDGE) / 2
+  local buttonWidth = UI.FooterButtonWidth(CONFIRM_WIDTH)
   popup.accept = UI.Button(popup, buttonWidth)
   popup.accept:SetText(definition.button1)
-  popup.accept:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE)
   popup.accept:SetScript("OnClick", function() Answer(popup, true) end)
   if definition.copy then AddCopyParts(popup, definition, inner) end
   popup.cancel = UI.Button(popup, buttonWidth)
   popup.cancel:SetText(definition.button2)
-  popup.cancel:SetPoint("BOTTOMRIGHT", popup, "BOTTOMRIGHT", -CONFIRM_EDGE, CONFIRM_EDGE)
   popup.cancel:SetScript("OnClick", function() Answer(popup, false) end)
+  UI.FooterRow(popup, popup.accept, popup.cancel)
   UI.SetDevOwner(popup.accept, definition.module) -- (the buttons answer for the popup's module in the dev tooltip)
   UI.SetDevOwner(popup.cancel, definition.module)
   -- Esc closes the popup and nothing else (the game's own Esc list closes every window in it at once, so the

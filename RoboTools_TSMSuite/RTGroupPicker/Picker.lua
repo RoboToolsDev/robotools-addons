@@ -22,7 +22,7 @@ local SIZE = Theme.SIZE
 -- when it's open), and the flag below
 M.isReloading = false -- Sync was clicked: whatever closes on the way must keep the waiting moves
 local FOOT_WIDTH, FOOT_HEIGHT = SIZE.panel, 62 -- the footer; its height with a one-line label
-local FOOT_EDGE = 10 -- the footer's edge to its label and buttons; also the gap between the two buttons
+local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons (it's the docked sidebar's foot)
 local FOOT_LABEL_LINE = 14 -- one line of the label: every line past the first makes the footer that much taller
 -- The pulse around Sync: how far it reaches past the button, how faint and how bright it gets, and
 -- how long one fade takes
@@ -41,14 +41,13 @@ local function AddWaitingControls(frame)
   frame.label:SetPoint("TOP", frame, "TOP", 0, -FOOT_EDGE)
   frame.label:SetWidth(FOOT_WIDTH - 2 * FOOT_EDGE)
   frame.label:SetJustifyH("LEFT")
-  local buttonWidth = (FOOT_WIDTH - 3 * FOOT_EDGE) / 2 -- two buttons side by side
+  local buttonWidth = UI.FooterButtonWidth(FOOT_WIDTH, FOOT_EDGE) -- two buttons side by side
   frame.confirm = UI.Button(frame, buttonWidth)
   frame.confirm:SetText("Sync")
-  frame.confirm:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", FOOT_EDGE, FOOT_EDGE)
   frame.confirm:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
   frame.cancel = UI.Button(frame, buttonWidth)
   frame.cancel:SetText("Cancel")
-  frame.cancel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -FOOT_EDGE, FOOT_EDGE)
+  UI.FooterRow(frame, frame.confirm, frame.cancel, { edge = FOOT_EDGE })
   frame.cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function()
     Core.Sync.Cancel()
     M.RefreshOpenPanel() -- (the cancelled new groups leave the tree, the item shows its old group)
@@ -153,9 +152,10 @@ end
 local PICKER_NAME = "RoboTools_RTGroupPickerWindow" -- the picker's global frame name (Esc closes windows by name)
 local PICKER_WIDTH = SIZE.panel
 local PICKER_MIN_WIDTH = 200 -- the narrowest its grip makes it (the item's name and the X still fit)
-local PICKER_EDGE = 10 -- the picker's edge to the item's line, the tree and the Ungroup button
-local PICKER_ICON_SIZE = 18 -- the item's icon, top left
-local SEARCH_TOP = 50 -- the search box's top, under the item's name and its group line
+local PICKER_EDGE = SIZE.edge -- the picker's edge to the group line, the tree and the Ungroup button
+local PICKER_ICON_SIZE = 18 -- the item's icon, at the title strip's left end
+local GROUP_LINE_HEIGHT = 14 -- the item's group line, the first row under the strip
+local SEARCH_TOP = UI.WINDOW_BODY_TOP + GROUP_LINE_HEIGHT + SIZE.pad -- the search box's top, under the group line
 local UNGROUP_ROOM = 32 -- the row under the tree: the Ungroup button
 local OPEN_LEVELS = 0 -- it opens with every group shut: only the top-level groups show
 local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorter than the screen (the list scrolls)
@@ -164,23 +164,24 @@ local SCREEN_MARGIN = 40 -- however tall it's dragged, it stays this much shorte
 -- picker.owner (the item's button) and picker.current (the item's group path now, nil = none).
 local picker
 
--- The item's line across the top: its icon, its name and the close X, and under the name its TSM group
+-- The title strip: the item's icon and name at its left end (the picker's title is the item, not a window name)
+-- and the close X; under the strip, its TSM group
 local function AddPickerItemLine()
+  -- (no settings button here: the only one the picker shows is the group list's TSM one)
+  UI.WindowChrome(picker, { ownTitle = true, module = M, context = "closing the group picker",
+    onClose = function() M.ClosePicker() end })
   picker.icon = picker:CreateTexture(nil, "ARTWORK")
   picker.icon:SetSize(PICKER_ICON_SIZE, PICKER_ICON_SIZE)
-  picker.icon:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -PICKER_EDGE)
-  picker.close = UI.CloseButton(picker, function() M.ClosePicker() end, M, "closing the group picker")
-  picker.close:SetPoint("TOPRIGHT", picker, "TOPRIGHT", -SIZE.pad, -SIZE.pad) -- centered on the item's line
-  -- (no settings button here: the only one the picker shows is the group list's TSM one)
+  UI.PlaceStripLeft(picker.icon, picker)
   picker.title = Theme.Text(picker:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
-  picker.title:SetPoint("LEFT", picker.icon, "RIGHT", 6, 0)
-  picker.title:SetPoint("RIGHT", picker.close, "LEFT", -6, 0)
+  picker.title:SetPoint("LEFT", picker.icon, "RIGHT", SIZE.gap, 0)
+  picker.title:SetPoint("RIGHT", picker.close, "LEFT", -SIZE.pad, 0)
   picker.title:SetJustifyH("LEFT")
   picker.title:SetWordWrap(false)
   UI.AddTip(picker.title, { kind = "reveal", module = M, context = "showing the item's full name" })
   -- Its TSM group, small and dim, under the item's name ("Not in a group" when ungrouped)
   picker.group = Theme.Text(picker:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  picker.group:SetPoint("TOPLEFT", picker.title, "BOTTOMLEFT", 0, -3)
+  picker.group:SetPoint("TOPLEFT", picker, "TOPLEFT", PICKER_EDGE, -UI.WINDOW_BODY_TOP)
   picker.group:SetPoint("RIGHT", picker, "RIGHT", -PICKER_EDGE, 0)
   picker.group:SetJustifyH("LEFT")
   picker.group:SetWordWrap(false)

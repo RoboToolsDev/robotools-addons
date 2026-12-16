@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Suite**
+- Every RoboTools window puts its parts in the same spot now: the name centered in a strip at the top, the X and the gear in that strip's right corner, and the main button (Sync, Apply, OK) bottom left with Cancel to its right. In RT Bags the X and the gear moved up next to the name.
+
 ## 2026-12-16
 
 **RoboTools TSM Suite 2.2.1**

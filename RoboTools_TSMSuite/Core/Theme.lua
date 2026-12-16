@@ -283,7 +283,12 @@ Theme.SIZE = {
   windowTitle = 26, -- the title strip on top of our own windows: windows docked side by side (the bags and the
                     -- groups sidebar) share it, so their names and the toolbar rows under them line up
   button = 22,      -- buttons, dropdowns, tabs
-  pad = 8,          -- padding inside a window
+  -- Spacing, all steps of 4 (UI.WindowChrome and UI.FooterRow place a window's parts with them; a window keeps
+  -- no edge of its own)
+  gap = 4,          -- between two controls in a row (the gear and the X, an icon and its label)
+  pad = 8,          -- inside a docked window or side panel; between stacked controls
+  edge = 12,        -- a standalone window's or popup's edge to what's in it
+  section = 16,     -- between two unrelated controls or groups
   gutter = 16,      -- room a scroll list leaves on its right for the thin scrollbar
   icon = 14,        -- TSM's icons
   radius = 4,       -- rounded corners of controls (buttons, inputs, menus, section boxes)

@@ -1,8 +1,9 @@
 -- RT Bags: the windows (Window.lua, Layout.lua, Frame.lua, Takeover.lua, in load order; this one: the sizes, the
 -- squares and the view class's buttons). The bags and the bank are two views made the same way (M.NewView), so
--- they look and work exactly alike. Top row: (bags: Groups), search, (bank: Buy tab), Sort, settings, close (one
--- line, TSM look). Then the boxes (a header over a grid of Blizzard item buttons; click a header to fold it), Full
--- Inventory among them (every slot, each square keeping its spot between sorts), and free slots + gold at the bottom.
+-- they look and work exactly alike. The title strip: the name, the gear and the X (the core's chrome). Under it one
+-- row: (bags: Groups), search, (bank: Buy tab), Sort (TSM look). Then the boxes (a header over a grid of Blizzard
+-- item buttons; click a header to fold it), Full Inventory among them (every slot, each square keeping its spot
+-- between sorts), and free slots + gold at the bottom.
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
 -- sections scroll. It sizes itself: about 3:4 (taller than wide), as wide as Full Inventory's squares want (the
 -- fewest blank filler squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or
@@ -20,11 +21,11 @@ local CELL = SLOT_SIZE + SLOT_GAP -- one step of the grid: from one square's lef
 local SMALL_SCALE = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
 -- PAD = the window's edge to its content; ROW_HEIGHT = the top and bottom rows; HEADER_HEIGHT = a section's
 -- header line; SECTION_GAP = between two lines of sections inside one box
-local PAD, ROW_HEIGHT, HEADER_HEIGHT, SECTION_GAP = 10, Theme.SIZE.tsmRow, 16, 12
--- Top: an open strip with the window's name (grab it to drag the window), then one row with search, Buy tab
--- (bank), Sort, settings and close, then the boxes. Bottom: a row with free slots, a warning and gold, 12px
--- off the edge. Rows are 24px, 8px from the boxes.
-local BOTTOM_EDGE, ROW_GAP = 12, 8
+local PAD, ROW_HEIGHT, HEADER_HEIGHT, SECTION_GAP = Theme.SIZE.edge, Theme.SIZE.tsmRow, 16, 12
+-- Top: the title strip with the window's name, the gear and the X (UI.WindowChrome; grab it to drag the window),
+-- then one row with Groups, search, Buy tab (bank) and Sort, then the boxes. Bottom: a row with free slots, Sync
+-- and Cancel, and gold, SIZE.edge off the edge. Rows are 24px, 8px from the boxes.
+local BOTTOM_EDGE, ROW_GAP = Theme.SIZE.edge, Theme.SIZE.pad
 local TITLE_HEIGHT = Theme.SIZE.windowTitle -- the open strip at the top (the groups sidebar's is the same)
 local SEARCH_TOP = TITLE_HEIGHT -- the row's distance from the top edge
 local TOP_BAND = SEARCH_TOP + ROW_HEIGHT + ROW_GAP -- where the sections start
@@ -521,14 +522,15 @@ function View:Look(button, item)
 end
 
 -- RoboTools' own edits waiting for Sync: the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
--- same two buttons sit in the middle of the bags' bottom row, and go back to the Picker when it opens. Sync's hover
--- has the footer's count list; Cancel shows only while something waits (a repair alone has nothing to cancel). The
--- note (a missing TSM source) moves left of them.
+-- same two buttons sit as a pair in the middle of the bags' bottom row, Sync on the left and Cancel on the right
+-- (the free slots and the gold hold the row's two ends; a pair hung off the free slots' text would slide whenever
+-- that text changes), and go back to the Picker when it opens. Sync's hover has the footer's count list; Cancel
+-- shows only while something waits (a repair alone has nothing to cancel).
 function View:CreateSyncNow()
   local win = self.win
   local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
   button:SetText("Sync")
-  button:SetPoint("RIGHT", win.foot, "CENTER", -3, 0)
+  button:SetPoint("RIGHT", win.foot, "CENTER", -Theme.SIZE.gap, 0)
   button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
   -- (its hover, a preview outside the window: what it does, then the waiting changes as plain lines; the footer
   -- line's own first line, its heading, stays in the footer)
@@ -544,7 +546,7 @@ function View:CreateSyncNow()
   end })
   local cancel = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
   cancel:SetText("Cancel")
-  cancel:SetPoint("LEFT", win.foot, "CENTER", 3, 0)
+  cancel:SetPoint("LEFT", win.foot, "CENTER", Theme.SIZE.gap, 0)
   cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
   UI.AddTip(cancel, { text = Core.Config.CANCEL_TIP, module = M })
   win.syncNow, win.syncCancel = button, cancel

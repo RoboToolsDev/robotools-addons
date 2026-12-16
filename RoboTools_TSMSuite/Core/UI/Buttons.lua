@@ -142,17 +142,16 @@ function UI.SettingsButton(parent, target, opts)
   return button
 end
 
--- The close X, the same on every window: TSM's X in a boxed button. onClose() runs on a click (through the
--- error capture; module = M and context = "closing your bags" name it in error messages). size defaults to
--- a button's height. The caller places it (a window's top-right corner).
+-- The close X, the same on every window: TSM's X in a boxed button, SIZE.button square. onClose() runs on a click
+-- (through the error capture; module = M and context = "closing your bags" name it in error messages). Only the
+-- chrome places it (UI.WindowChrome, UI.PopupCloseButton in UI/Chrome.lua).
 ---@param parent Frame
 ---@param onClose fun()
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
----@param size number|nil
 ---@return Button
-function UI.CloseButton(parent, onClose, module, context, size)
-  local button = UI.IconButton(parent, size or SIZE.button, "close", nil, nil, module)
+function UI.CloseButton(parent, onClose, module, context)
+  local button = UI.IconButton(parent, SIZE.button, "close", nil, nil, module)
   button:SetScript("OnClick", function() Core.SafeCall(module, context or "closing its window", onClose) end)
   UI.AddDevInfo(button, "close button", module, nil, "Close")
   return button

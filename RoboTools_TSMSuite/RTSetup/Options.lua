@@ -185,7 +185,7 @@ end
 local IMPORT_WIDTH, IMPORT_HEIGHT = 560, 440
 local IMPORT_BOTTOM = 150 -- room under the paste box for the summary and the buttons
 local IMPORT_MIN_HEIGHT = 320 -- the shortest its grip makes it: the paste box keeps a few lines
-local IMPORT_EDGE = 12 -- the window's edge to the summary and the buttons (a text window's own margin)
+local IMPORT_EDGE = Theme.SIZE.edge -- the window's edge to the summary (a text window's own margin)
 local IMPORT_BUTTON_WIDTH = 100
 function M.OpenImportWindow()
   if not M.importWin then
@@ -197,17 +197,17 @@ function M.OpenImportWindow()
     local pasteBox = win.box
     -- The summary under the paste box: the error, or which setup it is and what applying it changes
     win.status = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-    win.status:SetPoint("TOPLEFT", win, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - 8)
-    win.status:SetPoint("RIGHT", win, "RIGHT", -(IMPORT_BUTTON_WIDTH + 30), 0) -- (stops short of the buttons)
+    win.status:SetPoint("TOPLEFT", win, "BOTTOMLEFT", IMPORT_EDGE, IMPORT_BOTTOM - Theme.SIZE.pad)
+    win.status:SetPoint("RIGHT", win, "RIGHT", -IMPORT_EDGE, 0)
     win.status:SetJustifyH("LEFT")
     win.status:SetJustifyV("TOP")
+    -- (one footer row: Apply, the main action, on the left once Import has read a setup; Import on the right)
     win.import = UI.Button(win, IMPORT_BUTTON_WIDTH)
     win.import:SetText("Import")
-    win.import:SetPoint("BOTTOMRIGHT", -IMPORT_EDGE, IMPORT_EDGE)
     win.apply = UI.Button(win, IMPORT_BUTTON_WIDTH)
     win.apply:SetText("Apply")
-    win.apply:SetPoint("BOTTOM", win.import, "TOP", 0, 6)
     win.apply:Hide()
+    UI.FooterRow(win, win.apply, win.import, { grip = true })
     local function BackToImport()
       win.status:SetText("")
       win.apply:Hide()

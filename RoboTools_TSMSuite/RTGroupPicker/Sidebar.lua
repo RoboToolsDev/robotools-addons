@@ -32,7 +32,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 
 local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the core
 local PANEL_WIDTH = SIZE.panel
-local PANEL_EDGE = 10 -- the sidebar's edge to what's in it
+local PANEL_EDGE = SIZE.pad -- the sidebar's edge to what's in it (a docked panel's)
 local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: its icon, and the room the line gets
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
