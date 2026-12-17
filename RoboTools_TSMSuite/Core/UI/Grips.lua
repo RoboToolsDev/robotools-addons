@@ -31,7 +31,7 @@ local RESET_SIZE_TIP = "Right-click: back to the default size." -- (a split hand
 -- Not while it's being dragged (the mouse can leave it and come back mid-drag)
 local function NotDragging(handle) return not handle.dragging end
 
--- The table the core's own windows (text windows, group popups) keep their sizes in, by window name; nil
+-- The table the core's own windows (text windows, the settings window) keep their sizes in, by window name; nil
 -- until saved settings are loaded. The Suite points this at its setting.
 ---@return table<string, { width: number, height: number }>|nil
 function UI.SavedSizes()

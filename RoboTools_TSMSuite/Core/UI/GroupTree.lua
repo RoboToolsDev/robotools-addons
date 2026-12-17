@@ -1,6 +1,5 @@
--- RoboToolsCore, front end: the TSM group tree (UI widget, part of UI.lua). The popup that holds one is
--- UI/GroupPopup.lua; its rows are UI/GroupTreeRows.lua; dragging them is UI/GroupTreeDrag.lua; the switches other
--- modules offer it, UI/Offers.lua.
+-- RoboToolsCore, front end: the TSM group tree (UI widget, part of UI.lua). Its rows are UI/GroupTreeRows.lua;
+-- dragging them is UI/GroupTreeDrag.lua; the switches other modules offer it, UI/Offers.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,8 +12,8 @@ local SIZE = Theme.SIZE
 -- carets and checkmark). Click a group to pick it; its caret opens and closes its subgroups; typing searches
 -- every group by name (a flat list with full paths); Enter picks the first match of what's typed.
 -- UI.GroupTree(parent, opts): opts = { width, maxRows (14: more scroll), module = M, context = what picking
---   does ("moving an item to a TSM group"), onPick = fn(path), onEscape = fn() (Esc in the search box; without it, Esc
---   empties the search and leaves the box, like the bags' search),
+--   does ("moving an item to a TSM group"), onPick = fn(path) (Esc in the search box empties it and leaves
+--   the box, like the bags' search),
 --   isChecked = fn(path) -> true for a row that gets the checkmark (default: the current group),
 --   onLayout = fn(height) after every redraw (the tree is as tall as what it shows),
 --   openLevels = how many levels start open (2 = the top-level groups and their subgroups; default 0),
@@ -61,7 +60,6 @@ local SIZE = Theme.SIZE
 -- with. tree.rows = what's shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check,
 -- row.expander, row.icon, row.kind (the Group Type icon), row.count, row.sync), tree.collapsed = { [path] = true },
 -- tree.filter = the search text.
--- UI.GroupPopup(name, opts) is a popup that asks for a group: a title, the close X and the tree.
 -- ============================================================================
 
 local ROW_HEIGHT = SIZE.tsmRow
@@ -245,18 +243,13 @@ end
 -- Building one
 -- ============================================================================
 
--- Esc in the search box: opts.onEscape, else like the bags' search: it empties the search and leaves the box (the
--- tree shows every group again)
+-- Esc in the search box, like the bags' search: it empties the search and leaves the box (the tree shows every
+-- group again)
 local function OnSearchEscape(tree, box)
-  local opts = tree.opts
-  if opts.onEscape then
-    Core.SafeCall(opts.module, "closing the group list", opts.onEscape)
-  else
-    box:SetSearch("")
-    tree.filter = ""
-    tree:Refresh()
-    box:ClearFocus()
-  end
+  box:SetSearch("")
+  tree.filter = ""
+  tree:Refresh()
+  box:ClearFocus()
 end
 
 -- Enter in the search box picks the first match of what's typed. With nothing typed the first row is just the top
@@ -375,7 +368,3 @@ function UI.GroupTree(parent, opts)
   if opts.onMoveGroup or opts.onPlaceGroup or opts.onMoveFile then UI.AddGroupTreeDrag(tree) end
   return tree
 end
-
--- The tallest a group tree gets by default (its search box and TREE_MAX_ROWS rows)
-UI.GROUP_TREE_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MAX_ROWS * SIZE.tsmRow
-UI.GROUP_TREE_MIN_HEIGHT = SIZE.tsmRow + TREE_GAP + TREE_MIN_ROWS * SIZE.tsmRow
