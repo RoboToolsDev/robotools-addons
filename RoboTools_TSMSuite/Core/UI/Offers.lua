@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
 -- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the groups sidebar, the bags'
--- sections, the Flag Editor, the picked item. Also the eye those switches are drawn with.
+-- sections, the picked item. Also the eye those switches are drawn with.
 
 local _, ns = ...
 local Core = ns.Core
@@ -80,15 +80,6 @@ UI.viewRows = nil
 ---@param viewRows table|nil
 function UI.SetViewRows(viewRows)
   UI.viewRows = viewRows
-end
-
--- A window that shows the logic behind a RoboTools flag, as one module offers it (the Flag Editor), so
--- another module can have a button for it without the two calling each other. (No module has such a button today.)
--- UI.SetLogicEditor({ open = fn(flagKey) opens it on that flag, module = M }). One at a time; nil = none.
-UI.logicEditor = nil
----@param logicEditor table|nil
-function UI.SetLogicEditor(logicEditor)
-  UI.logicEditor = logicEditor
 end
 
 -- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
