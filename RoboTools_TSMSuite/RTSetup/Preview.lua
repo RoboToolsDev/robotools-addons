@@ -32,34 +32,46 @@ end
 
 -- The preview when it has no counts to give (nil when it has): nothing to change, or a brand-new TSM, which has
 -- nothing of the player's to replace (just what it does)
-local function PlainPreview(changes, isPreferred, isAdd)
-  if changes.total == 0 then
-    -- (Start fresh's settings sit in a profile of their own: with the account on another one, Apply is grey
-    -- because that profile is already full, not because nothing's wrong, so say where to switch to it)
-    if isPreferred and not isAdd and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
+-- plan = M.ApplyPlan's for the Preferred settings ({} for an imported setup)
+local function PlainPreview(changes, isPreferred, plan)
+  -- (a Keep that adds nothing still makes the copy: never "Already applied")
+  if changes.total == 0 and not plan.copyFrom then
+    -- (the settings sit in a profile of their own: with the account on another one, the buttons are grey because
+    -- that profile is already full, not because nothing's wrong, so say where to switch to it)
+    if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
       return Good() .. ("Already applied: the \"%s\" profile has them. To use it, pick it in " ..
         "\"Every character uses\".|r"):format(M.PREFERRED_PROFILE)
     end
     return Good() .. "Already applied. Nothing to change.|r"
   end
   if isPreferred and M.IsCleanTSM() then
-    if isAdd then
+    if plan.copyFrom then
+      return ("This copies your TSM profile \"%s\" to a new one, \"%s\", and adds RoboTools' recommended custom " ..
+        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE)
+    elseif plan.rules == M.MODE_ADD then
       return ("This adds RoboTools' recommended custom sources, groups and operations to your TSM profile \"%s\".")
-        :format(tostring(M.Profile()))
+        :format(M.PREFERRED_PROFILE)
     end
     return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings."
   end
 end
 
--- The preview's last lines, after the counts: what stays and where it goes (the profile move, Add's "nothing of
--- yours goes or moves"), and on the setup's box (short) where to restore
-local function AddClosingLines(lines, isPreferred, isAdd, short)
-  if isAdd then
-    -- (Add deletes and moves nothing of the player's: said on both pages, so the default choice reads as safe)
-    lines[#lines + 1] = Dim() .. "Your groups, items, operations and settings stay. No character changes profile." ..
+-- The preview's last lines, after the counts: what stays and where it goes (the profile move, the player-wins
+-- rules' "nothing of yours goes"), and on the setup's box (short) where to restore
+local function AddClosingLines(lines, isPreferred, plan, short)
+  local moves = isPreferred and M.AccountProfile() ~= M.PREFERRED_PROFILE
+  if plan.rules == M.MODE_ADD then
+    -- (nothing of the player's is deleted, and the profile they are on isn't written: said on both pages, so the
+    -- default choice reads as safe)
+    local stays = plan.copyFrom
+      and ("Your profile \"%s\" isn't changed, and the copy keeps your groups, items and operations."):format(
+        tostring(plan.copyFrom))
+      or "Your groups, items, operations and settings stay."
+    lines[#lines + 1] = Dim() .. stays ..
+      (moves and (" Every character moves to \"%s\"."):format(M.PREFERRED_PROFILE) or "") ..
       (short and " Restore anytime in RoboTools settings." or "") .. "|r"
   elseif short then
-    if M.AccountProfile() ~= M.PREFERRED_PROFILE then
+    if moves then
       lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
     end
     lines[#lines + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
@@ -76,21 +88,28 @@ end
 -- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
 -- one. short (the setup's box): each line names what it changes, the ones every profile shares say so,
 -- the profile move is one line (left out when every character is on that profile already), and the restore line
--- comes last. mode = M.MODE_ADD for the Preferred settings' Add to my profile (what it adds, and that nothing of
--- the player's goes or moves), else Start fresh.
+-- comes last. mode = the Preferred settings' choice, M.MODE_ADD for Keep my TSM groups, else Start fresh; what it
+-- says follows that choice's plan (M.ApplyPlan): the copy it makes first, what the player-wins rules add, or what
+-- Start fresh's empty profile gets.
 function M.PreviewText(snapshot, short, mode)
   local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
   if not setup then return ErrorRed() .. "This setup can't be read by this version.|r" end
   local ok, why = M.Check()
   if not ok then return ErrorRed() .. why .. "|r" end
   local isPreferred = snapshot == nil
-  local isAdd = isPreferred and mode == M.MODE_ADD
-  mode = isAdd and M.MODE_ADD or nil
-  local changes = M.Preview(setup, M.TargetProfile(snapshot, mode), mode)
-  local plainAnswer = PlainPreview(changes, isPreferred, isAdd)
+  local changes, plan
+  if isPreferred then changes, plan = M.PreferredPreview(mode) else changes, plan = M.Preview(setup), {} end
+  local isAdd = plan.rules == M.MODE_ADD
+  local plainAnswer = PlainPreview(changes, isPreferred, plan)
   if plainAnswer then return plainAnswer end
-  local lines = { Gold() .. (isAdd and ("Will add to your TSM profile \"%s\":"):format(tostring(M.Profile()))
-    or "Will change:") .. "|r" }
+  local header = "Will change:"
+  if plan.copyFrom then
+    header = ("Will copy your TSM profile \"%s\" to a new one, \"%s\"%s"):format(tostring(plan.copyFrom),
+      M.PREFERRED_PROFILE, changes.total > 0 and ", and add to the copy:" or ". It has RoboTools' settings already.")
+  elseif isAdd then
+    header = ("Will add to your TSM profile \"%s\":"):format(M.PREFERRED_PROFILE)
+  end
+  local lines = { Gold() .. header .. "|r" }
   -- "- 3 groups (detail)", left out when the count is 0
   local function AddLine(count, what, detail)
     if count == 0 then return end
@@ -143,8 +162,8 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- (Add writes no TSM setting; the gathering order only while it is still TSM's own, on a line of its own; a
-    -- source's format only comes with a new source, counted there)
+    -- (the player-wins rules write no TSM setting; the gathering order only while it is still TSM's own, on a line
+    -- of its own; a source's format only comes with a new source, counted there)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   elseif short then
     -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)
@@ -155,7 +174,7 @@ function M.PreviewText(snapshot, short, mode)
     -- (the gathering order and the source formats each count as one setting)
     AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
   end
-  AddClosingLines(lines, isPreferred, isAdd, short)
+  AddClosingLines(lines, isPreferred, plan, short)
   return table.concat(lines, "\n")
 end
 

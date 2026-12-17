@@ -9,6 +9,8 @@
 - Background Opacity matches what you see now: 50% looks about half see-through instead of almost gone. If you'd already changed it, your windows keep the look you had.
 - /rts setup is a tour of the settings window now, instead of a welcome page. A welcome asks first: Yes starts the tour, Cancel opens the settings with no tour. The part you're on glows, a note beside it says what it's for, and Continue moves on. Everything saves as you change it, and Skip tour stops anytime.
 - The tour's first stop asks before it writes anything to TSM, then reloads once and picks up where it left off.
+- The TSM question is one pick now: Keep my TSM groups or Start fresh. Both make a TSM profile named "RoboTools" and move every character to it. Keep copies the profile you're on into it first and adds RoboTools' groups beside your own. Start fresh has only RoboTools' groups. The profile you were on isn't changed, so picking it again under "Every character uses" takes you back. The two buttons on the Suite page do the same.
+- Had a "RoboTools Default" profile from an earlier version? It stays as it is. Nothing moves until you pick one of the two.
 
 **RT Bags**
 - RT Bags has its own stop on the tour: Look and Feel, then Item Groups, the same as on its page. The note about another bag addon sits under RT Bags in Modules.

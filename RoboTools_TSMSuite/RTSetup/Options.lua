@@ -1,11 +1,12 @@
 -- RT Setup: its parts of the Suite's page (it has no page of its own), all in the "TSM Sync and Backups" group:
--- RoboTools Preferred TSM Settings (the TSM profile every character uses, then the two choices, Add to my profile and
--- Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
+-- RoboTools Preferred TSM Settings (the TSM profile every character uses, then the two choices, Keep my TSM groups
+-- and Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
 -- dropdown of your backups, "Backup 01 - <when>" with the one in use marked, Restore / Rename / Delete beside it,
 -- Back up at the bottom). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper. While the tour is on the Suite's step, the Preferred settings show the setup's "Use RoboTools'
--- TSM settings" box (Panel.lua's row) in place of the controls that write TSM, and Share and Saved backups are
--- hidden (AddSetupFace, HideWhileGuided). What an Apply would change, in words (M.PreviewText), is Preview.lua's.
+-- TSM's App Helper. While the tour is on the Suite's step, the Preferred settings show the setup's TSM box
+-- (Panel.lua's row: the two choices as a pick of one) in place of the controls that write TSM, and Share and Saved
+-- backups are hidden (AddSetupFace, HideWhileGuided). What an Apply would change, in words (M.PreviewText), is
+-- Preview.lua's.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -79,49 +80,64 @@ local RELOADS = "\n\nYour UI will reload."
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
   "current setup is backed up first."
 
--- What the Preferred settings' Apply asks: it says what will happen before anything does
--- (the profile gets the groups your bags show, and the items RoboTools keeps move into theirs)
-local PREFERRED_ASK = ("This makes a TSM profile named \"%s\" with RoboTools' recommended pricing and posting " ..
-  "rules and the " ..
-  "groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, and switches every " ..
-  "character to it.\n\nThe profile you're on now keeps its groups and operations: pick it again in " ..
-  "\"Every character uses\" on this page to go back.\n\nCustom sources and TSM settings with the same names are " ..
-  "replaced (every profile shares them), and RoboTools' old custom sources that nothing uses are taken out, after " ..
-  "a backup."):format(
+-- What each choice of the Preferred settings asks: it says what will happen before anything does, and
+-- names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"). Three asks, by the choice's plan (M.ApplyPlan).
+-- Picking the old profile again undoes the groups and operations; custom sources (and Start fresh's TSM settings)
+-- are one set for every profile, so the asks say so.
+-- (what the player-wins rules still take over: RoboTools' own sources, a stock Base Group Auctioning; %s = "the
+-- copy's" or "its")
+local SHARED_SOURCES = "\n\nOnly RoboTools' own custom sources are updated and its old unused ones taken out (every " ..
+  "profile shares them), and %s Base Group gets our Auctioning if it uses TSM's stock one. Your setup is backed up " ..
+  "first."
+local BESIDE = "a group of yours with the same name as one of ours gets ours beside it, as \"<Name> " ..
+  Core.Config.RT_TAG .. "\"."
+local GO_BACK = "pick it again in \"Every character uses\" on this page to go back."
+-- Keep my TSM groups, the first time (the two %s are the profile this character is on)
+local KEEP_ASK = ("Keep my TSM groups?\n\nThis copies your TSM profile \"%%s\" to a new one named \"%s\", adds " ..
+  "RoboTools' recommended pricing and posting rules and the groups your bags show to the copy, and switches every " ..
+  "character to it. In the copy your groups, items and operations stay as they are; " .. BESIDE ..
+  "\n\nYour profile \"%%s\" isn't changed: " .. GO_BACK .. SHARED_SOURCES:format("the copy's")):format(
   M.PREFERRED_PROFILE)
+-- Start fresh, the first time (the profile gets the groups your bags show, and the items RoboTools keeps move into
+-- theirs)
+local FRESH_ASK = ("Start fresh?\n\nThis makes a TSM profile named \"%s\" with only RoboTools' recommended pricing " ..
+  "and posting rules and the groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, " ..
+  "and switches every character to it.\n\nThe profile you're on now keeps its groups and operations: " .. GO_BACK ..
+  "\n\nCustom sources and TSM settings with the same names are replaced (every profile shares them), and " ..
+  "RoboTools' old custom sources that nothing uses are taken out, after a backup."):format(M.PREFERRED_PROFILE)
+-- Either choice once TSM has that profile (a rerun): only what is missing there, by the player-wins rules
+local UPDATE_ASK = ("Update your TSM profile \"%s\"?\n\nTSM already has a profile named \"%s\", so this only adds " ..
+  "what it is missing of RoboTools' recommended pricing and posting rules and groups, and switches every character " ..
+  "to it. Nothing in it is renamed, moved or replaced; " .. BESIDE .. SHARED_SOURCES:format("its")):format(
+  M.PREFERRED_PROFILE, M.PREFERRED_PROFILE)
 
--- What Add to my profile's Apply asks (its title names the profile this character is on). Nothing of the player's
--- is deleted or moved; what it does take over is named (RoboTools' own sources and flag, a stock Base Group
--- Auctioning).
-local ADD_ASK = "This adds RoboTools' recommended pricing and posting rules and the groups your bags show to the " ..
-  "TSM profile you're on. Your groups, items, operations, custom sources and TSM settings stay as they " ..
-  "are; a group of yours with the same name as one of ours gets ours beside it, as \"<Name> " .. Core.Config.RT_TAG ..
-  "\".\n\nOnly RoboTools' own custom sources are updated and its old unused ones taken out (every profile shares " ..
-  "them), and your Base Group gets our Auctioning if it uses TSM's stock one. No character changes profile. Your " ..
-  "setup is backed up first."
+-- The ask for a choice (mode), by its plan
+local function AskText(mode)
+  local plan = M.ApplyPlan(mode)
+  if plan.copyFrom then return KEEP_ASK:format(tostring(plan.copyFrom), tostring(plan.copyFrom)) end
+  return plan.rules == M.MODE_ADD and UPDATE_ASK or FRESH_ASK
+end
 
--- The two choices, Add first (the recommended one): their names on this page's buttons and the setup box's picks
--- (Panel.lua), and each one's ask
-M.CHOICE_LABELS = { [M.MODE_ADD] = "Add to my profile", [M.MODE_FRESH] = "Start fresh" }
+-- The two choices, Keep my TSM groups first (the recommended one): their names on this page's buttons and the setup
+-- box's picks (Panel.lua), and each one's ask
+M.CHOICE_LABELS = { [M.MODE_ADD] = "Keep my TSM groups", [M.MODE_FRESH] = "Start fresh" }
 M.CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
 local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] = "ROBOTOOLS_RTSETUP_APPLY" }
 
--- Add's ask names the player's groups it keeps Do Not Sell (Compare.lua's AddedFields): "" when there are none
-local function DoNotSellNote()
-  local setup = M.UpgradeSnapshot(M.Preferred())
-  local count = setup and M.Check() and M.Preview(setup, M.TargetProfile(nil, M.MODE_ADD), M.MODE_ADD).doNotSell or 0
+-- The ask names the player's groups the player-wins rules keep Do Not Sell (Compare.lua's AddedFields): "" when
+-- there are none, or the choice doesn't write by them (Start fresh's own empty profile)
+local function DoNotSellNote(mode)
+  local changes = M.Check() and M.PreferredPreview(mode)
+  local count = changes and changes.doNotSell or 0
   if count == 0 then return "" end
   return ("\n\n%s of yours %s no operations, so %s set to stay Do Not Sell when Base Group gets ours."):format(
     Plural(count, "group"), count == 1 and "has" or "have", count == 1 and "it is" or "they are")
 end
 
--- Opens the ask for the Preferred settings' Apply by the choice (mode): Add names the profile it goes into
+-- Opens the ask for the Preferred settings' Apply by the choice (mode)
 local function AskApply(mode)
-  if mode == M.MODE_ADD then
-    UI.ShowConfirm(CHOICE_POPUPS[mode], tostring(M.Profile()), DoNotSellNote() .. M.WaitingNote())
-  else
-    UI.ShowConfirm(CHOICE_POPUPS[M.MODE_FRESH], M.WaitingNote())
-  end
+  mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
+  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), DoNotSellNote(mode) .. M.WaitingNote())
 end
 
 -- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's
@@ -148,15 +164,14 @@ local function CreatePopups()
       ApplyAndReload(function() return apply(popup, data) end)
     end
   end
-  -- (the %s is M.WaitingNote(): the group changes Apply cancels, or nothing)
-  Confirm("ROBOTOOLS_RTSETUP_APPLY", "Apply " .. M.PREFERRED .. "?\n\n" .. PREFERRED_ASK .. "%s" .. RELOADS,
+  -- (each choice's ask: the first %s is its text by its plan, AskText, the second its notes: the groups held Do Not
+  -- Sell and M.WaitingNote(), the group changes Apply cancels, or nothing)
+  Confirm("ROBOTOOLS_RTSETUP_APPLY", "%s%s" .. RELOADS,
     ApplyThen(function() return M.Apply(nil, M.MODE_FRESH) end),
-    { module = M, context = "applying the " .. M.PREFERRED })
-  -- (the first %s is the profile it goes into, the second the waiting note)
-  Confirm("ROBOTOOLS_RTSETUP_ADD",
-    "Add " .. M.PREFERRED .. " to your TSM profile \"%s\"?\n\n" .. ADD_ASK .. "%s" .. RELOADS,
+    { module = M, context = "starting fresh with the " .. M.PREFERRED })
+  Confirm("ROBOTOOLS_RTSETUP_ADD", "%s%s" .. RELOADS,
     ApplyThen(function() return M.Apply(nil, M.MODE_ADD) end),
-    { module = M, context = "adding the " .. M.PREFERRED .. " to your TSM profile" })
+    { module = M, context = "adding the " .. M.PREFERRED .. " to a copy of your TSM profile" })
   -- (the first %s is the setup's quoted name, in gold like the import window's summary)
   Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply %s?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
     ApplyThen(function()
@@ -250,7 +265,7 @@ end
 -- RT Setup lives on the Suite's page (no page of its own), in its "TSM Sync and Backups" group: the Preferred
 -- settings (the TSM profile pick first), then "Share a setup" and "Saved backups". M.page is the Suite's page.
 
--- The TSM profile pick, the first row of the Preferred settings (pick the profile, then Add to it): the profile
+-- The TSM profile pick, the first row of the Preferred settings (also the way back after either choice): the profile
 -- every character on the account uses (Apply sets it; picking one here switches you now). Returns its label, which
 -- the Preferred settings' text sits under.
 local function AddProfilePick(page, anchor)
@@ -284,9 +299,10 @@ local function AddProfilePick(page, anchor)
 end
 
 -- The tour's face of the section: while the tour is on the Suite's step, the controls that write TSM at once (the
--- profile pick, Add and Start fresh, `live`) are hidden and the setup's TSM box (Panel.lua's row, drawn here with
--- S.SetupRowFrame: held until the step's Continue) sits under the version line and its note, which stay, so the lit
--- section is never empty (the box folds away on a rerun with nothing newer to apply). page.setupBox = the box.
+-- profile pick, Keep my TSM groups and Start fresh, `live`) are hidden and the setup's TSM box (Panel.lua's row,
+-- drawn here with S.SetupRowFrame: held until the step's Continue) sits under the version line and its note, which
+-- stay, so the lit section is never empty (the box folds away when neither choice has anything to do).
+-- page.setupBox = the box.
 local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
   local setupBox = S.SetupRowFrame("tsm", page.panel, function() page:Reload() end)
   if setupBox then setupBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8) end
@@ -309,9 +325,12 @@ local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
 end
 
 -- RoboTools Preferred TSM Settings: both choices as buttons on the face (a dropdown hid the recommended
--- one), Add first and wider, Start fresh beside it; each opens its own ask. What Add changes is on the face; Start
--- fresh's preview is its button's tip. The one last applied (else Add) glows while it has something to do; when it
--- has nothing, nothing glows: a setup that's applied is finished, and the other choice stays a plain button.
+-- one), Keep my TSM groups first and wider, Start fresh beside it; each opens its own ask. What Keep changes is on
+-- the face; Start fresh's preview is its button's tip. Until TSM has the "RoboTools" profile both always have
+-- something to do (each makes it); once it does, both only add what it is missing, so they say and do the same and
+-- the face's one text is both's. The one last applied (else Keep) glows while it has something to do; when it has
+-- nothing, nothing glows: a setup that's applied is finished, and the other choice stays a plain button. Nor does one
+-- glow for a setup an older version applied into another profile (M.AppliedElsewhere) until a newer version is out.
 local ADD_WIDTH, FRESH_WIDTH = 200, 140
 local function AddPreferredSection(page, anchor)
   CreatePopups()
@@ -320,21 +339,21 @@ local function AddPreferredSection(page, anchor)
   -- (-16: room for the profile dropdown beside the label, which is taller than it)
   local info = page:Text(profileLabel, "", nil, -16)
   page:TipOver(info, M.PREFERRED, ("The custom sources, groups, operations and settings RoboTools recommends, in " ..
-    "one click. Add to my profile puts them in the TSM profile you're on, beside your own, and changes nothing of " ..
-    "yours. Start fresh puts them in a TSM profile of their own, \"%s\", and moves every character to it; the " ..
-    "profile you're on keeps its groups. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
+    "one click. Both choices put them in a TSM profile named \"%s\" and move every character to it; the profile " ..
+    "you're on isn't changed. Keep my TSM groups copies your profile into it first and adds ours beside your own. " ..
+    "Start fresh makes it with only ours. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
   local preview = page:Text(infoNote, "", nil, -8)
   local addButton = Options.SmallButton(page.panel, M.CHOICE_LABELS[M.MODE_ADD], ADD_WIDTH)
   addButton:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -8)
-  addButton:SetScript("OnClick", Core.Guard(M, "asking before adding the Preferred settings to your profile",
+  addButton:SetScript("OnClick", Core.Guard(M, "asking before keeping your TSM groups with the Preferred settings",
     function() AskApply(M.MODE_ADD) end))
   local freshButton = Options.SmallButton(page.panel, M.CHOICE_LABELS[M.MODE_FRESH], FRESH_WIDTH)
   freshButton:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
   freshButton:SetScript("OnClick", Core.Guard(M, "asking before starting fresh with the Preferred settings",
     function() AskApply(M.MODE_FRESH) end))
   UI.AddTip(freshButton, { kind = "preview", module = M, context = "previewing Start fresh",
-    title = ("Start fresh in a new profile, \"%s\""):format(M.PREFERRED_PROFILE),
+    title = ("In the TSM profile \"%s\""):format(M.PREFERRED_PROFILE),
     text = function() return M.PreviewText(nil, false, M.MODE_FRESH) end })
   page.addButton, page.freshButton, page.info, page.preview = addButton, freshButton, info, preview
   page.infoNote = infoNote
@@ -342,22 +361,16 @@ local function AddPreferredSection(page, anchor)
     info:SetText(M.InfoText())
     infoNote:Set(M.InfoNote(), "warn")
     local can = { [M.MODE_ADD] = M.HasChanges(nil, M.MODE_ADD), [M.MODE_FRESH] = M.HasChanges(nil, M.MODE_FRESH) }
-    -- (a greyed button shows no tip, so Start fresh's one line, "Already applied" and where to switch, goes on the
-    -- face while it has nothing to do)
-    local text = M.PreviewText(nil, false, M.MODE_ADD)
-    -- (and Add's line says it is Add's when it has nothing: a "Newer than the version you applied" above a bare
-    -- "Already applied" reads as a contradiction when the news is Start fresh's)
-    if not can[M.MODE_ADD] then text = M.CHOICE_LABELS[M.MODE_ADD] .. ": " .. text end
-    if not can[M.MODE_FRESH] then
-      text = text .. "\n" .. M.CHOICE_LABELS[M.MODE_FRESH] .. ": " .. M.PreviewText(nil, false, M.MODE_FRESH)
-    end
-    preview:SetText(text)
+    -- (Keep's preview. A greyed button shows no tip, and Start fresh is only ever greyed once TSM has the profile,
+    -- where its preview is this same text: "Already applied", and where to switch to it)
+    preview:SetText(M.PreviewText(nil, false, M.MODE_ADD))
     addButton:SetEnabled(can[M.MODE_ADD])
     freshButton:SetEnabled(can[M.MODE_FRESH])
     -- (a glow says "do this first", like a setup step still to do: on one button at most, and only the choice
-    -- already made, else Add; the other choice glowing after a setup made it look unfinished, v2.2.1-alpha)
+    -- already made, else Keep; the other choice glowing after a setup made it look unfinished, v2.2.1-alpha)
     local first = M.Choice()
-    local glowing = can[first] and first or nil
+    local stands = M.AppliedElsewhere() and not M.NewerThanApplied()
+    local glowing = can[first] and not stands and first or nil
     Options.Glow(addButton, glowing == M.MODE_ADD)
     Options.Glow(freshButton, glowing == M.MODE_FRESH)
   end)

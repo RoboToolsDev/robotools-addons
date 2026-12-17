@@ -110,6 +110,29 @@ function DNSGroup.PlanInto(profile)
   return plan
 end
 
+-- Copies a TSM profile under a new name with everything RoboTools saves for its groups (RT Setup's Keep my TSM
+-- groups, after the player's OK and the backup, before BuildInto writes the shape into the copy): TSM's own part
+-- (TSM.CopyProfile: its saved keys, and the operations kept for its Do Not Sell groups), the groups' jobs and held
+-- settings (FileSystem.CopyJobs), and the shape's state there (built, the jobs a group of the player's stood in the
+-- way of). So PlanInto reads the copy exactly as it reads the profile it came from, and what the setup's preview
+-- said of that profile is what gets written into the copy. `from` is left as it was. true, or false + why (TSM
+-- already has `to`, or its saved data isn't where this version expects).
+---@param from string the TSM profile to copy
+---@param to string the new profile's name
+---@return boolean ok, string|nil why
+function DNSGroup.CopyProfile(from, to)
+  local section = parts.Section()
+  if not section then return false, Core.Config.WHY_NOT_LOADED end
+  local copied, why = TSM.CopyProfile(from, to)
+  if not copied then return false, why end
+  FileSystem.CopyJobs(from, to)
+  section.profiles[to] = section.profiles[from] == "built" and "built" or nil
+  if type(section.skipped) == "table" then
+    section.skipped[to] = type(section.skipped[from]) == "table" and Core.Copy(section.skipped[from]) or nil
+  end
+  return true
+end
+
 -- Writes the shape straight into a TSM profile (RT Setup's Apply: the player's OK and a backup come first, every
 -- waiting change is cancelled first, and it reloads right after, the way its Restore writes into the profile in use),
 -- as DNSGroup.PlanInto works it out. Kept-item groups are made with no operations (Do Not Sell); blank ones take the

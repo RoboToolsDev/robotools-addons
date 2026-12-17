@@ -1,6 +1,7 @@
 -- RT Setup: comparing a setup with the player's TSM (RTSetup.lua is the module; this is part of it, split off it by
--- job). How a setup's group merges with the player's, Add to my profile's rules, the preview of
--- what an Apply would change (the same rules Saves.lua's Write follows), and which profile a setup goes into.
+-- job). How a setup's group merges with the player's, the player-wins rules (Keep my TSM groups writes by them
+-- into a copy of the player's profile), the preview of what an Apply would change (the same rules Saves.lua's Write
+-- follows), and where each choice lands (M.ApplyPlan).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
@@ -171,9 +172,11 @@ local function SourcesToRemove(theirs, profile)
   return names
 end
 
--- Add to my profile's rules, the one home of them: the parts of a setup that Add writes into a TSM profile,
--- as a snapshot's fields, so Preview counts and Write writes only these (both merging, as for any setup). The player
--- wins everywhere:
+-- The player-wins rules (2.2's Add to my profile; Keep my TSM groups writes by them into a copy of the player's
+-- profile, and so does any write into a Preferred profile TSM already has: M.ApplyPlan), the one home of them: the
+-- parts of a setup that are written into a TSM profile by them, as a snapshot's fields, so Preview counts and Write
+-- writes only these (both merging, as for any setup). `profile` = the one whose groups they meet. The player wins
+-- everywhere:
 --   sources and their formats: ours where the player has none of that name, where what is there is ours by its
 --     text (IsOurs: an old version of it, or our last write), and RoboTools' own flags; a same-named source of the
 --     player's otherwise stays theirs (`keptSources`, named in the preview and the report: TSM reads theirs there);
@@ -304,8 +307,9 @@ end
 --   RoboTools' own groups the core would make or take, the ones made with the (RT) tag, and the kept items that move;
 --   items count nowhere else, as a new one in the bags is the Sync's to group), doNotSell = groups of the player's Add
 --   keeps Do Not Sell (AddedFields), total = changes in all }
--- profile = the TSM profile its per-profile parts would go into (the active one when left out); mode = M.MODE_ADD
--- for the Preferred settings' Add to my profile (its own rules, AddedFields), else every part merges in
+-- profile = the TSM profile whose per-profile parts it is compared with (the active one when left out; for the
+-- Preferred settings M.ApplyPlan's `basis`, see M.PreferredPreview); mode = M.MODE_ADD for the player-wins rules
+-- (AddedFields), else every part merges in
 function M.Preview(snapshot, profile, mode)
   local db = TSMDB() or {}
   local isAdd = mode == M.MODE_ADD
@@ -410,22 +414,60 @@ function M.IsCleanTSM()
   return #TSM.GroupPaths() == 0 and #TSM.Profiles() <= 1
 end
 
--- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
--- given; mode = M.MODE_ADD for Add to my profile, else Start fresh) or an imported one. false too when the setup
--- can't be read or TSM's saved data isn't as expected (M.Check).
-function M.HasChanges(snapshot, mode)
-  local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
-  mode = snapshot == nil and mode or nil
-  return (setup ~= nil and M.Check() and M.Preview(setup, M.TargetProfile(snapshot, mode), mode).total > 0)
-    and true or false
+-- Where a choice of the Preferred settings lands, the one home of it: the ask, the preview and the write
+-- all read this, so what the player agrees to is what is written. Both choices write the TSM profile
+-- M.PREFERRED_PROFILE ("RoboTools") and move every character to it; the profile the player is on is never written.
+--   profile  = M.PREFERRED_PROFILE
+--   copyFrom = the profile Keep my TSM groups (mode = M.MODE_ADD) copies into it first, the one this character is on:
+--              only while TSM has no such profile yet
+--   basis    = the profile whose groups, items and operations the write meets, so the one a preview compares with:
+--              "RoboTools" once TSM has it; before that the copy's source for Keep, and for Start fresh "RoboTools"
+--              itself, which reads as empty
+--   rules    = M.MODE_ADD: the player wins (AddedFields, the strict shape); M.MODE_FRESH: every part merges in, only
+--              ever into the profile Start fresh makes empty in the same write. Once TSM has "RoboTools", whatever is
+--              in it is the player's (a rerun, or one they went back from), so either choice writes by the
+--              player-wins rules and nothing is copied over it.
+---@param mode string|nil M.MODE_ADD (Keep my TSM groups), else Start fresh
+---@return { profile: string, basis: string|nil, rules: string, copyFrom: string|nil }
+function M.ApplyPlan(mode)
+  local profile = M.PREFERRED_PROFILE
+  if TSM.HasProfile(profile) then return { profile = profile, basis = profile, rules = M.MODE_ADD } end
+  if mode == M.MODE_ADD then
+    local current = M.Profile()
+    return { profile = profile, basis = current, rules = M.MODE_ADD, copyFrom = current }
+  end
+  return { profile = profile, basis = profile, rules = M.MODE_FRESH }
 end
 
--- The TSM profile a setup's groups and operations go into: for the Preferred settings (no snapshot given), the
--- profile this character is on for Add to my profile (mode = M.MODE_ADD), else their own (Start fresh); nil for an
--- imported one (the active profile)
-function M.TargetProfile(snapshot, mode)
+-- What applying the Preferred settings by a choice would change (M.Preview's changes, by that choice's plan: the
+-- profile it compares with and its rules), and the plan; nil when they can't be read
+---@param mode string|nil
+---@return table|nil changes, table|nil plan
+function M.PreferredPreview(mode)
+  local setup = M.UpgradeSnapshot(M.Preferred())
+  if not setup then return nil end
+  local plan = M.ApplyPlan(mode)
+  return M.Preview(setup, plan.basis, plan.rules == M.MODE_ADD and M.MODE_ADD or nil), plan
+end
+
+-- Whether applying a setup would change anything in the current TSM: the Preferred settings (no snapshot
+-- given; mode = M.MODE_ADD for Keep my TSM groups, else Start fresh) or an imported one. Making the copy counts: a
+-- Keep that would add nothing to the player's profile still makes "RoboTools" and moves every character to it.
+-- false too when the setup can't be read or TSM's saved data isn't as expected (M.Check).
+function M.HasChanges(snapshot, mode)
+  if not M.Check() then return false end
+  if snapshot == nil then
+    local changes, plan = M.PreferredPreview(mode)
+    return changes ~= nil and (changes.total > 0 or plan.copyFrom ~= nil)
+  end
+  local setup = M.UpgradeSnapshot(snapshot)
+  return (setup ~= nil and M.Preview(setup).total > 0) and true or false
+end
+
+-- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given), whatever
+-- the choice; nil for an imported one (the active profile)
+function M.TargetProfile(snapshot)
   if snapshot ~= nil then return nil end
-  if mode == M.MODE_ADD then return M.Profile() end
   return M.PREFERRED_PROFILE
 end
 

@@ -149,6 +149,8 @@ Config.SYNC_TIP = "Writes your changes into TSM (backed up first), then reloads 
 
 -- What RT Setup's built-in setup is called everywhere (its page, its backups, the Suite page's heading)
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"
+-- ...and the TSM profile it goes into, whichever way the player sets up (their own profile is never written)
+Config.PREFERRED_PROFILE = "RoboTools"
 -- The backup Reset RoboTools Settings takes first (its name in Saved backups, and in Reset's ask)
 Config.BEFORE_RESET = "Before reset"
 -- The backup the levers page's Update TSM takes first (its name in Saved backups, and in Update TSM's ask)

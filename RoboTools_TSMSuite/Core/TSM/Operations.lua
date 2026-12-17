@@ -352,6 +352,19 @@ function TSM.PruneKept(profile)
   end
 end
 
+-- A profile's copy (TSM.CopyProfile) gets a copy of what RoboTools keeps for the profile's groups, so a Do Not Sell
+-- group there gets its operations back the same way in both
+---@param from string the TSM profile copied
+---@param to string its copy
+function TSM.CopyKeptOperations(from, to)
+  local store = Store()
+  if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
+  for _, name in ipairs({ "dnsStash", "dnsGiven" }) do
+    local saved = store[name][from]
+    if type(saved) == "table" then store[name][to] = Core.Copy(saved) end
+  end
+end
+
 -- A group renamed in TSM keeps what RoboTools kept for it, and the groups in it theirs (the sync matched the old
 -- path to the new)
 ---@param from string
