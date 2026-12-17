@@ -467,6 +467,7 @@ function Page:FitHeight()
   self:LayoutSections(top, lowest)
   if Options.PlaceGuide then Options.PlaceGuide(self, top) end -- (Options/Guided.lua)
   UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
+  if Options.ShowGuideUnit then Options.ShowGuideUnit(self, top) end -- (the tour's lit section, scrolled into view)
 end
 
 -- Colors one part of a section's box (its fill, an edge or its divider) in a role at an alpha

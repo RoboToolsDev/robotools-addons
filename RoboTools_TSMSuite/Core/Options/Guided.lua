@@ -160,6 +160,34 @@ function Options.PlaceGuideContinue(page)
   button:SetPoint("TOPRIGHT", edge, "TOPRIGHT", -SECTION.pad, -drop)
 end
 
+-- Scrolls the page so the current unit's top, and the Continue in it, is in view: once for each unit as it lights
+-- (after that the scrolling is the player's), and only when the unit isn't in view whole. A unit that starts under
+-- the fold would leave Skip tour the only tour button in sight. Asked once the page is laid out and its height set
+-- (Page:FitHeight; panelTop = the panel's top on screen, as it measured it).
+---@param page RoboTools.Page
+---@param panelTop number
+function Options.ShowGuideUnit(page, panelTop)
+  local current = page.guideCurrent
+  if page.guideShown == current then return end
+  if not current then
+    page.guideShown = nil
+    return
+  end
+  local scroll = page.scroll
+  local viewHeight = scroll and scroll:GetHeight()
+  if not current.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then return end -- (asked again once it is)
+  page.guideShown = current
+  local scrolled = tonumber(scroll:GetVerticalScroll()) or 0
+  local top, bottom = panelTop - (current.top + SECTION.pad), panelTop - current.bottom
+  if top >= scrolled and bottom <= scrolled + viewHeight then return end
+  local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
+  local target = math.max(0, math.min(top - SECTION.between, range))
+  if target == scrolled then return end
+  -- (the list first, then its bar's thumb)
+  scroll:SetVerticalScroll(target)
+  if scroll.ScrollBar then scroll.ScrollBar:SetValue(target) end
+end
+
 -- Sets what each unit shows by its state: the wash on, the edge on the current one with Continue inside it (Finish
 -- on the tour's last step); with no guide, or on a page the tour isn't on, all of it off. Run as the page loads
 -- (Page:Reload, after its rows), and by the window whenever the tour's place or flow may have changed (a module
