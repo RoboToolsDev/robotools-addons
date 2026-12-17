@@ -23,7 +23,7 @@ local function Good() return Options.Code("good") end -- (green: nothing left to
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
 local BACKUP_BUTTON_WIDTH = 70 -- Restore / Rename / Delete beside it
 local PROFILE_LIST_WIDTH = 250 -- the account's TSM profile dropdown
-local PROFILE_OFF = "Off (each character keeps its own)"
+local PROFILE_OFF = "Off (each keeps its own)" -- (short enough to show whole in the dropdown, kitchen C42)
 
 -- A newer version of the Preferred settings is out than the one applied: the words that say so, for a warn note
 -- (Page:Note) under the Suite page's version line, and on the setup's TSM box, which is ticked for that reason
@@ -87,7 +87,8 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
 -- (what the player-wins rules still take over: RoboTools' own sources, a stock Base Group Auctioning; %s = "the
 -- copy's" or "its")
 local SHARED_SOURCES = "\n\nOnly RoboTools' own custom sources are updated and its old unused ones taken out (every " ..
-  "profile shares them), and %s Base Group gets our Auctioning if it uses TSM's stock one. Your setup is backed up " ..
+  "profile shares them), and %s Base Group gets RoboTools' Auctioning operation if it still has TSM's default " ..
+  "one. Your setup is backed up " ..
   "first."
 local BESIDE = "a group of yours with the same name as one of ours gets ours beside it, as \"<Name> " ..
   Core.Config.RT_TAG .. "\"."

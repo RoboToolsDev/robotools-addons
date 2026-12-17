@@ -130,6 +130,8 @@ M.MOVES_LABEL = "Before group moves"
 M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools Settings (the same rules as moves)
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
+-- (and of the one an Apply makes first: the Preferred settings' two choices, or a setup someone shared)
+M.SETUP_LABEL, M.IMPORT_LABEL = "Before setup", "Before import"
 M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
 -- Whether the setup's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
 -- fresh when left out) would change something

@@ -147,7 +147,7 @@ function M.PreviewText(snapshot, short, mode)
     AddLine(groups.new + shape.made, "new group",
       #renamed > 0 and ("%d beside yours as \"%s\": %s"):format(#renamed, UI.RT_TAG, Names(renamed)) or nil)
     AddLine(shape.taken, "group", "yours, empty with our name: used for ours")
-    AddLine(groups.changed, "group", "Base Group gets our Auctioning: yours is TSM's stock one")
+    AddLine(groups.changed, "group", "Base Group: RoboTools' Auctioning operation replaces TSM's default one")
     if changes.doNotSell > 0 then
       lines[#lines + 1] = "- " .. Plural(changes.doNotSell, "group") .. " of yours stay Do Not Sell" .. Dim() ..
         " (they have no operations, so Base Group's new one won't reach them)|r"
