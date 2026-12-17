@@ -127,7 +127,7 @@ M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when 
 M.MAX_SAVES = 5
 M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
 M.MOVES_LABEL = "Before group moves"
-M.RESET_KIND = "reset" -- a save's `kind` for the backup before Reset RoboTools Settings (the same rules as moves)
+M.RESET_KIND = "reset" -- a save's `kind` for the backup before a reset (an older one stays, as an ordinary backup)
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
 -- (and of the one an Apply makes first: the Preferred settings' two choices, or a setup someone shared)
