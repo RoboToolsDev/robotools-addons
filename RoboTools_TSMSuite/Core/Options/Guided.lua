@@ -1,12 +1,11 @@
--- RoboToolsCore, front end: options pages, part of Options.lua: the guided mode a page shows while the setup walks
--- the settings window (the Suite's guide, Options.SetGuide). A page's units (page.units: its groups and the sections
--- outside one, top to bottom) each get a state from the guide, by their header's text:
---   "current"  the one to look at now: a gold edge that pulses, and Continue at its bottom middle (Set up on the last)
+-- RoboToolsCore, front end: options pages, part of Options.lua: what a page shows while the tour walks the settings
+-- window (the Suite's guide, Options.SetGuide). A page's units (page.units: its groups and the sections outside one,
+-- top to bottom) each get a state from the guide, by their header's text:
+--   "current"  the one to look at now: a gold edge that pulses
 --   "done"     looks as usual
 --   "ahead"    washed out, and takes no clicks
---   "off"      no part of the setup (Help, a page with no step): washed out the same way
--- The page makes room under the current unit by moving the next unit's header down (Page:Header keeps where it put
--- it, header.rtPlace). The window's side (the page list, the footer's Set up and Cancel) is Core/OptionsWindow.lua's.
+--   "off"      no part of the tour (Help, a page with no step): washed out the same way
+-- The window's side (the page list, the guide bubble with Continue and Skip tour) is Core/OptionsWindow.lua's.
 -- States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once it's laid out
 -- (Options.PlaceGuide, from Page:FitHeight).
 
@@ -15,25 +14,21 @@ local Core = ns.Core
 local Options = Core.Options
 local SECTION, GLOW = Options.SECTION, Options.GLOW
 
-local CONTINUE_WIDTH = 140
-local CONTINUE_PAD = Core.Theme.SIZE.pad -- Continue's air above and below, inside the current unit's box
-local CONTINUE_ROOM = Options.BUTTON_HEIGHT + 2 * CONTINUE_PAD -- the room the page makes for it
 local EDGE_LINE = 2 -- the current unit's gold edge
 local OVER_CONTENT = 20 -- frame levels above the page's own widgets: the wash and the edge
-local OVER_WASH = 5 -- and Continue above the wash
-local CONTINUE_TEXT, SET_UP_TEXT = "Continue", "Set up"
 
 -- ============================================================================
 -- The guide
 -- ============================================================================
 
--- The guide the window and the pages follow, or nil (no guided setup running)
+-- The guide the window and the pages follow, or nil (no tour running)
 local guide
 
--- The guided setup starts (a guide) or ends (nil). A guide is a table of functions:
+-- The tour starts (a guide) or ends (nil). A guide is a table of functions:
 --   PageState(page) and SectionState(page, headerText) -> "current" | "done" | "ahead" | "off"
---   CurrentPage() -> the page the setup is on; IsLast() -> whether Continue is the last one (it reads Set up)
---   Continue(), SetUp(), Cancel() -> the three clicks
+--   CurrentPage() -> the page the tour is on; IsLast() -> whether Continue is the last one (it reads Finish)
+--   Text() -> the lit section's line for the bubble
+--   Continue(), Skip() -> the two clicks
 -- The window and every open page show the change at once.
 ---@param newGuide table|nil
 function Options.SetGuide(newGuide)
@@ -54,7 +49,7 @@ end
 ---@return string|nil
 function Options.GuidePageState(page)
   if not guide then return nil end
-  return Core.SafeCall(nil, "checking the setup's page", guide.PageState, page)
+  return Core.SafeCall(nil, "checking the tour's page", guide.PageState, page)
 end
 
 -- Whether a page shows a unit (a group, or a section outside one) under this header: only those can light, so a
@@ -72,7 +67,7 @@ end
 -- A unit's state in the guide (nil with no guide)
 local function UnitState(page, unit)
   if not guide then return nil end
-  return Core.SafeCall(nil, "checking the setup's section", guide.SectionState, page, unit.header:GetText())
+  return Core.SafeCall(nil, "checking the tour's section", guide.SectionState, page, unit.header:GetText())
 end
 
 -- ============================================================================
@@ -126,61 +121,11 @@ local function Edge(page)
   return edge
 end
 
--- Continue (Set up on the last step) at the bottom middle of the current unit (one per page)
-local function ContinueButton(page)
-  if page.guideContinue then return page.guideContinue end
-  local button = Options.SmallButton(page.panel, CONTINUE_TEXT, CONTINUE_WIDTH)
-  button.rtSectionBox = true -- (it sits in the room the page made: not content to measure)
-  button:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT + OVER_WASH)
-  button:SetScript("OnClick", Core.Guard(nil, "moving on in the setup", function()
-    if not guide then return end
-    if guide.IsLast() then guide.SetUp() else guide.Continue() end
-  end))
-  button:Hide()
-  page.guideContinue = button
-  return button
-end
-
--- Every unit's header back where the page put it
-local function PlaceHeadersBack(page)
-  page.guideBottomRoom = nil
-  for _, unit in ipairs(page.units or {}) do
-    local place = unit.header.rtPlace
-    if place and unit.header.rtMoved then
-      unit.header:ClearAllPoints()
-      unit.header:SetPoint("TOPLEFT", place.anchor, "BOTTOMLEFT", place.x, place.y)
-      unit.header.rtMoved = nil
-    end
-  end
-end
-
--- Room for Continue under the current unit: the next unit showing moves down, or the page grows at its foot. A next
--- unit whose header the page places itself (Page:AddSection, no rtPlace) can't be moved: no room then, and Continue
--- sits over the unit's foot.
-local function PlaceRoomUnder(page, current)
-  local after = false
-  for _, unit in ipairs(page.units or {}) do
-    if unit == current then
-      after = true
-    elseif after and unit.header:IsShown() then
-      local place = unit.header.rtPlace
-      if place then
-        unit.header:ClearAllPoints()
-        unit.header:SetPoint("TOPLEFT", place.anchor, "BOTTOMLEFT", place.x, place.y - CONTINUE_ROOM)
-        unit.header.rtMoved = true
-      end
-      return
-    end
-  end
-  page.guideBottomRoom = CONTINUE_ROOM
-end
-
--- Sets what each unit shows by its state, as the page loads (Page:Reload, after its rows): the wash on, the edge and
--- Continue on the current one, its room made; with no guide, or on a page the setup isn't on, all of it off.
--- page.units' entries get .guideState.
+-- Sets what each unit shows by its state, as the page loads (Page:Reload, after its rows): the wash on, the edge on
+-- the current one; with no guide, or on a page the tour isn't on, all of it off. page.units' entries get
+-- .guideState; page.guideCurrent is the lit unit.
 ---@param page RoboTools.Page
 function Options.RefreshGuide(page)
-  PlaceHeadersBack(page)
   local current
   for _, unit in ipairs(page.units or {}) do
     local state = UnitState(page, unit)
@@ -190,7 +135,6 @@ function Options.RefreshGuide(page)
     if state == "current" and unit.header:IsShown() then current = unit end
   end
   page.guideCurrent = current
-  if current then PlaceRoomUnder(page, current) end
   if current or page.guideEdge then
     local edge = Edge(page)
     edge:SetShown(current ~= nil)
@@ -198,17 +142,11 @@ function Options.RefreshGuide(page)
       if current then edge.pulse:Play() else edge.pulse:Stop() end
     end
   end
-  if current or page.guideContinue then
-    local button = ContinueButton(page)
-    button:SetShown(current ~= nil)
-    button:SetText(guide and Core.SafeCall(nil, "checking the setup's last step", guide.IsLast) and SET_UP_TEXT
-      or CONTINUE_TEXT)
-  end
 end
 
--- Places the wash, the edge and Continue over the units as they are laid out now (Page:FitHeight, after the section
--- boxes; panelTop = the panel's top on screen, as FitHeight measured it). The colors are read again each time, so a
--- theme switch follows.
+-- Places the wash and the edge over the units as they are laid out now (Page:FitHeight, after the section boxes;
+-- panelTop = the panel's top on screen, as FitHeight measured it), then the window's bubble beside the lit one. The
+-- colors are read again each time, so a theme switch follows.
 ---@param page RoboTools.Page
 ---@param panelTop number
 function Options.PlaceGuide(page, panelTop)
@@ -230,8 +168,6 @@ function Options.PlaceGuide(page, panelTop)
     local edge = Edge(page)
     Over(edge, current)
     for _, line in ipairs(edge.lines) do line:SetColorTexture(Options.RGB("key")) end
-    local button = ContinueButton(page)
-    button:ClearAllPoints()
-    button:SetPoint("BOTTOM", page.panel, "TOPLEFT", Options.PAGE_WIDTH / 2, current.bottom - panelTop + CONTINUE_PAD)
   end
+  if Options.PlaceGuideBubble then Options.PlaceGuideBubble() end -- (Core/OptionsWindow.lua)
 end

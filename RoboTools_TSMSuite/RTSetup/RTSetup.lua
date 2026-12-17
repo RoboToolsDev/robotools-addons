@@ -437,7 +437,7 @@ function M:OnEnable()
     end))
   end
   -- The login lines (the Suite says them together): what the last Apply or Restore did (news), the profile switch
-  -- (left out right after Set up's reload: its line says what the Apply did, and the panel said every character
+  -- (left out right after the tour's reload: its line says what the Apply did, and its ask said every character
   -- moves), and every login until it's there, App Helper missing (a repeat: the Suggest can't work without it)
   local S = ns.Suite
   S.AddLoginLine(M, "saying what RT Setup did", M.TakeReportLine)

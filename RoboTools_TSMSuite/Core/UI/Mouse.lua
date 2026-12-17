@@ -143,8 +143,8 @@ end
 -- UI.AfterMouseUp(run): runs `run` now, or, while a mouse button is held, a frame after it is let go (one frame
 -- more than the release: nothing documents that the release's click comes before the timers of its frame). For a
 -- redraw a text box's focus lost sets off: the box loses its focus on a click's press, and a redraw then can move the
--- button under the mouse before the release, so the click never lands (RT Mail's setup line moved Set up
--- down by one line). `run` goes through the core's error capture.
+-- button under the mouse before the release, so the click never lands (a new mail line moved the button
+-- under it down by one line). `run` goes through the core's error capture.
 ---@param run fun()
 ---@param module RoboTools.Module|nil whose code it is, for error messages
 ---@param context string what it does, for error messages

@@ -70,7 +70,6 @@ Core\UI\Tabs.lua
 Core\Options.lua
 Core\Options\Gate.lua
 Core\Options\Rows.lua
-Core\Options\Draft.lua
 Core\Options\Dropdown.lua
 Core\Options\Guided.lua
 Core\Options\Profiles.lua

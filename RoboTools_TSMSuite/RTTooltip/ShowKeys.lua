@@ -3,8 +3,7 @@
 -- same-key note); this file only says which choices each offers and where it saves. Then the head of the
 -- "Tooltip Settings" group: its Reset button, the "Use RT Default Tooltip Settings" box and the Heading section
 -- (Options.lua adds Your lines and Add sources under it). Every pick saves right away, through the editor's working
--- copy (Options.lua). While the guided setup runs (/rts setup), the setup's own "Use RT Default Tooltip Settings"
--- box takes the head's place: a draft until Set up, the editor folded away while it's ticked.
+-- copy (Options.lua). The tour (/rts setup) lights "Tooltip Settings" as RT Tooltip's step.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
@@ -90,64 +89,6 @@ end
 -- Whether the working copy is RoboTools' defaults (RTTooltip.lua)
 local OnDefaults = M.OnDefaults
 
--- ============================================================================
--- The setup's row (the RT Tooltip step): drawn at the head of Tooltip Settings in place of the
--- Reset button and the page's own box while the guided setup runs, which save at once. "Use RT Default Tooltip
--- Settings": ticked, RoboTools' defaults (the editor folds away); unticked, the editor shows the draft's copy (the
--- defaults for a new player, their own lines on a rerun) and every edit goes into the draft (frame.Take, from
--- Options.lua's Changed). Its value and what Set up does with it: RTTooltip.lua's M.SetupTooltipFill and
--- M.ApplySetupTooltip. Ticking it puts the draft back to the defaults; it asks nothing, since nothing is saved yet.
--- ============================================================================
-
-local SETUP_DEFAULTS_TIP = "On: RoboTools' default lines, order and heading. Untick to pick your own."
-local DEFAULTS_THING = "RT Default Tooltip Settings" -- (the box's tip title: "Enable / Disable <thing>")
-local SETUP_CONTEXT = "picking the tooltip settings in the setup"
-
--- A setup value with this look, the box as given (copies throughout: the draft's own table is never edited)
-local function SetupValue(look, defaults)
-  return { defaults = defaults, heading = look.heading, headingColor = M.CopyColor(look.headingColor),
-    lines = M.CopyLines(look.lines) }
-end
-
-S.AddSetupRow(M, { key = "tooltip", order = 6,
-  fill = function() return M.SetupTooltipFill() end,
-  plan = function(value)
-    if M.SetupTooltipChanges(value) then return {} end
-  end,
-  apply = function(value) M.ApplySetupTooltip(value) end,
-  build = function(parent, get, set)
-    local function Value() return get() or M.SetupTooltipFill() end
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(RESET_WIDTH, Options.CHECKBOX_ROW)
-    local box = UI.Checkbox(frame, nil, M)
-    UI.SetDevName(box, "Set up " .. M.DEFAULTS_LABEL)
-    box:SetPoint("LEFT", frame, "LEFT", 0, 0)
-    local label = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-    label:SetPoint("LEFT", box, "RIGHT", 6, 0)
-    label:SetText(M.DEFAULTS_LABEL)
-    Options.AddTip(box, function() return Options.ToggleTitle(DEFAULTS_THING, box:GetChecked() and true or false) end,
-      SETUP_DEFAULTS_TIP, M, label)
-    box:SetScript("OnClick", Core.Guard(M, SETUP_CONTEXT, function(self)
-      if self:GetChecked() then
-        set(SetupValue({ heading = M.HEADING, lines = M.DEFAULT_LINES }, true))
-      else
-        set(SetupValue(Value(), false))
-      end
-    end))
-    function frame.Refresh() box:SetChecked(Value().defaults and true or false) end
-    -- The draft's value (the editor's working copy starts from it while guided)
-    function frame.Value() return Value() end
-    -- An edit in the editor while guided: its working copy goes into the draft, with no redraw (the editor drew it).
-    -- Ticked, the editor is folded away: nothing it hands over (a redraw of its own) is the player's.
-    function frame.Take(look)
-      if Value().defaults then return end
-      set(SetupValue(look, false), true)
-    end
-    frame.box, frame.label = box, label
-    return frame
-  end,
-})
-
 -- The Heading section: the block's heading text and its color. Returns its header, which the line editor sits
 -- under.
 local function AddHeadingSection(page, anchor, draftOf, changed)
@@ -209,39 +150,10 @@ function M.CreateSettingsHead(page, anchor, draftOf, changed, askReset)
     end,
     function() end,
     "On: RoboTools' default lines, order and heading. Ticking it resets yours; any change unticks it.")
-  defaultsRow.row.ownDraft = true -- (its own working copy and popup: a guided setup's row draft leaves it be)
   M.defaultsRow = defaultsRow
   local headingLabel = AddHeadingSection(page, defaultsRow, draftOf, changed)
-
-  -- While guided: the setup's box where the Reset button sits, the page's box hidden under it (moved up, so the
-  -- Heading section follows the setup's box with no gap); the setup's box ticked folds Heading and the editor away
-  local setupFace = S.SetupRowFrame("tooltip", page.panel, function() page:Reload() end)
-  if setupFace then setupFace:SetPoint("TOPLEFT", title, "BOTTOMLEFT", Options.GROUP.indent, -RESET_GAP) end
-  M.setupFace = setupFace
-  page:Loader(function()
-    local guided = setupFace ~= nil and S.IsGuided()
-    resetButton:SetShown(not guided)
-    defaultsRow:ClearAllPoints()
-    if guided then
-      defaultsRow:SetPoint("TOPLEFT", setupFace, "TOPLEFT", 0, 0)
-    else
-      defaultsRow:SetPoint("TOPLEFT", resetButton, "BOTTOMLEFT", 0, -4)
-    end
-    for _, part in ipairs({ defaultsRow, defaultsRow.label, defaultsRow.label.rtTipHover }) do
-      part:SetShown(not guided)
-    end
-    if setupFace then
-      setupFace:SetShown(guided)
-      if guided then setupFace.Refresh() end
-    end
-    local folded = guided and setupFace.Value().defaults == true
-    -- (the editor's two headers too: a section's box asks its own header, which a hidden parent doesn't hide)
-    for _, part in ipairs({ headingLabel, M.headingBox, M.headingSwatch, M.editor, M.editor.linesHeader,
-      M.editor.addHeader }) do
-      part:SetShown(not folded)
-    end
-  end)
-  -- (the guided setup's RT Tooltip step lights this group; Visibility Settings has none)
-  S.AddSetupStep(M, { M.SETTINGS_TITLE })
+  -- (the tour's RT Tooltip step lights this group; Visibility Settings has none)
+  S.AddSetupStep(M, { M.SETTINGS_TITLE },
+    { [M.SETTINGS_TITLE] = "The lines RoboTools adds to an item's tooltip. Add, remove or reorder them here." })
   return headingLabel, Refresh
 end

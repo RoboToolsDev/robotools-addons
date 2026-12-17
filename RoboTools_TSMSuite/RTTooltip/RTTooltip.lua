@@ -223,46 +223,12 @@ function M.OnDefaults(look)
     and M.SameLines(look.lines, DEFAULT_LINES)
 end
 
--- Saves the heading, its color and the lines (the page's editor, and Set up)
+-- Saves the heading, its color and the lines (the page's editor)
 function M.SaveLook(heading, headingColor, lines)
   local saved = M.db.global
   saved.heading = (heading and heading ~= "" and heading ~= M.HEADING) and heading or nil
   saved.headingColor = CopyColor(headingColor)
   M.SaveLines(lines)
-end
-
--- ============================================================================
--- The setup's RT Tooltip step (/rts setup): the heading, its color and the lines as a draft until Set up. Its
--- value: { defaults, heading, headingColor, lines }; defaults = "Use RT Default Tooltip Settings" ticked, which means
--- RoboTools' defaults whatever the copy holds. The keys (show, stackKey) aren't in it: Visibility Settings has no step.
--- ============================================================================
-
--- What the tooltip shows now, as a setup value: a rerun clears nothing (the player's own lines, the box unticked)
-function M.SetupTooltipFill()
-  local value = { heading = M.Heading(), headingColor = CopyColor(M.db.global.headingColor),
-    lines = M.CopyLines(M.Lines()) }
-  value.defaults = M.OnDefaults(value)
-  return value
-end
-
--- The look a setup value stands for: RoboTools' defaults while its box is ticked, else its copy
-local function SetupLook(value)
-  if value.defaults then return M.HEADING, nil, DEFAULT_LINES end
-  return value.heading, value.headingColor, value.lines
-end
-
--- Whether Set up would change the tooltip with this value
-function M.SetupTooltipChanges(value)
-  if type(value) ~= "table" then return false end
-  local heading, headingColor, lines = SetupLook(value)
-  heading = (heading and heading ~= "") and heading or M.HEADING
-  return heading ~= M.Heading() or not SameColor(headingColor, M.db.global.headingColor)
-    or not M.SameLines(lines, M.Lines())
-end
-
--- Set up: saves what the value stands for
-function M.ApplySetupTooltip(value)
-  M.SaveLook(SetupLook(value))
 end
 
 -- ============================================================================

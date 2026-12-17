@@ -176,7 +176,7 @@ function TabBarMethods:Select(key)
 end
 
 -- Locks tabs: each key in `keys` ({ [key] = the tip that says why }, nil = none) is dimmed and a click on it does
--- nothing (the guided setup: pages ahead of the step it's on, pages with no step). Call bar:Select after.
+-- nothing (the tour: pages ahead of the step it's on, pages with no step). Call bar:Select after.
 ---@param keys table<any, string>|nil
 function TabBarMethods:SetLockedTabs(keys)
   self.lockedTabs = keys

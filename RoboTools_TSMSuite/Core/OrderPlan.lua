@@ -17,28 +17,6 @@ local MADE_RANK = 99 -- a group with no job just made in a RoboTools window: aft
 local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8,
   vendor = 1, de = 2, ah = 3 }
 
--- The top level's default order, as the ranks its places have (the player's own groups, OWN_RANK, sit between the
--- fourth and the fifth)
-local TOP_ROLES = { "equipment", "suggest", "other", "quest", "junk", "inventory", "key" }
-
--- The ranks for the top level's jobs in an order the player picked (the setup's RT Bags step): the job in the n-th
--- place takes the rank the n-th place has by default, so the player's own groups stay between the fourth and the
--- fifth. nil for anything but each top-level job once.
----@param roles string[]
----@return table<string, integer>|nil rankOf
-function Order.RanksFor(roles)
-  if type(roles) ~= "table" or #roles ~= #TOP_ROLES then return nil end
-  local rankOf = {}
-  for place, role in ipairs(roles) do
-    if rankOf[role] or not RANK_OF_ROLE[role] then return nil end
-    rankOf[role] = RANK_OF_ROLE[TOP_ROLES[place]]
-  end
-  for _, role in ipairs(TOP_ROLES) do
-    if not rankOf[role] then return nil end
-  end
-  return rankOf
-end
-
 -- Where a group goes by its job. A top-level group with none is the player's own (an item class group an earlier
 -- build made counts as theirs); below the top level one with none keeps its place (0).
 ---@param path string
@@ -195,15 +173,13 @@ end
 -- number its neighbours leave free, placed by its job like Order.Plan places a group with no number (Equipment,
 -- Suggest, Other and Quest before the player's own groups, Junk, Full Inventory and Keys after them). With no free
 -- number at its place a new group keeps its plain name. Groups there with no number are left out: TSM lists them after
--- every numbered one anyway. Changes nothing. rankOf (optional, from Order.RanksFor) places the top level's jobs in an
--- order the player picked instead of the default one.
+-- every numbered one anyway. Changes nothing.
 ---@param isTop boolean the top level (below it a group of the player's keeps its place: ours go after theirs)
 ---@param existing { level: string, role: string|nil }[] the level's groups now, each one's last level and job
 ---@param added { name: string, role: string }[] the groups to make, by plain name and job
----@param rankOf table<string, integer>|nil a job's rank, in place of the default one
 ---@return string[] levels the level name for each added group, in the same order
-function Order.FreeLevels(isTop, existing, added, rankOf)
-  local function RankOf(role) return rankOf and rankOf[role or ""] or RANK_OF_ROLE[role or ""] end
+function Order.FreeLevels(isTop, existing, added)
+  local function RankOf(role) return RANK_OF_ROLE[role or ""] end
   local entries, fixed = {}, {}
   for _, group in ipairs(existing) do
     if Order.NumberOf(group.level) then

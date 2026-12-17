@@ -3,9 +3,9 @@
 -- Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
 -- dropdown of your backups, "Backup 01 - <when>" with the one in use marked, Restore / Rename / Delete beside it,
 -- Back up at the bottom). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper. While the guided setup runs, the Preferred settings show the setup's "Use RoboTools' TSM settings"
--- box (Panel.lua's row) in place of the controls that write TSM, and Share and Saved backups are hidden (AddSetupFace,
--- HideWhileGuided). What an Apply would change, in words (M.PreviewText), is Preview.lua's.
+-- TSM's App Helper. While the tour is on the Suite's step, the Preferred settings show the setup's "Use RoboTools'
+-- TSM settings" box (Panel.lua's row) in place of the controls that write TSM, and Share and Saved backups are
+-- hidden (AddSetupFace, HideWhileGuided). What an Apply would change, in words (M.PreviewText), is Preview.lua's.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -283,16 +283,16 @@ local function AddProfilePick(page, anchor)
   return profileLabel
 end
 
--- The guided setup's face of the section: while it runs, the controls that write TSM at once (the
+-- The tour's face of the section: while the tour is on the Suite's step, the controls that write TSM at once (the
 -- profile pick, Add and Start fresh, `live`) are hidden and the setup's TSM box (Panel.lua's row, drawn here with
--- S.SetupRowFrame: a draft until Set up) sits under the version line and its note, which stay, so the lit section
--- is never empty (the box folds away on a rerun with nothing newer to apply). page.setupBox = the box.
+-- S.SetupRowFrame: held until the step's Continue) sits under the version line and its note, which stay, so the lit
+-- section is never empty (the box folds away on a rerun with nothing newer to apply). page.setupBox = the box.
 local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
   local setupBox = S.SetupRowFrame("tsm", page.panel, function() page:Reload() end)
   if setupBox then setupBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8) end
   page.setupBox = setupBox
   page:Loader(function()
-    local guided = S.IsGuided()
+    local guided = S.OnSuiteStep()
     for _, region in ipairs(live) do region:SetShown(not guided) end
     -- (the version line moves up under the header while the profile pick is hidden)
     info:ClearAllPoints()
@@ -492,11 +492,11 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- While the guided setup runs, Share a setup and Saved backups are hidden whole (Import and Restore write TSM at
--- once), and the group ends under the setup's face of the Preferred settings (AddSetupFace), so what follows
+-- While the tour is on the Suite's step, Share a setup and Saved backups are hidden whole (Import and Restore write
+-- TSM at once), and the group ends under the setup's face of the Preferred settings (AddSetupFace), so what follows
 -- moves up. Runs after RefreshPickedBackup, which shows the backup's own parts by what is picked.
 local function HideWhileGuided(page)
-  local shown = not S.IsGuided()
+  local shown = not S.OnSuiteStep()
   for _, region in ipairs({ page.shareLabel, page.exportButton, page.importButton, page.backupLabel, page.savesNote,
     page.backupButton }) do
     region:SetShown(shown)

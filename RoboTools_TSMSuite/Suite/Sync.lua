@@ -15,7 +15,8 @@
 --   - Cancel: the waiting edits are thrown away. No reload, TSM untouched.
 --   - No answer (a /reload, log out or quit): the same as Cancel (the RT Group Picker's exit hook).
 --   - /rts sync: the same Sync from chat.
---   While the setup is pending, no repair is offered: Set up builds the shape. RoboTools' own edits still wait.
+--   While the setup is pending, no repair is offered: the tour's first step builds the shape. RoboTools' own edits
+--   still wait.
 -- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
 --
 -- Four places here use the RT Group Picker's own table (ns.RTGroupPicker), for three things: its "this reload
@@ -39,8 +40,9 @@ end
 -- What the shape needs repairing on this profile: { add = RoboTools' groups missing, strays = items in a blank
 -- one }. Offered on every profile, not only where Equipment is there: RT Bags draws a box for each of the shape's
 -- groups, so one TSM hasn't got (a profile set up on 2.0, a fresh one, Equipment deleted in TSM) is out of sync,
--- and without the offer it would show gray boxes and no Sync. Except while the setup is pending: Set up
--- writes the shape the way the player picks it there, so nothing is counted, queued or written until Set up or Cancel.
+-- and without the offer it would show gray boxes and no Sync. Except while the setup is pending: the tour's
+-- first step writes the shape the way the player picks it there, so nothing is counted, queued or written until that
+-- step is done or the tour is turned down or skipped.
 -- This is the one count behind the footer's line, Sync's write and /rts sync, so all three wait together.
 local function Repair()
   if S.SetupPending() then return { add = 0, strays = 0 } end
@@ -121,7 +123,7 @@ local function SyncCommand()
   Core.Sync.Check("command")
   if not Core.Sync.FooterLine() then
     if S.SetupPending() and (#Core.DNSGroup.Missing() > 0 or #Core.DNSGroup.Strays() > 0) then
-      S:Print("Your setup isn't finished: Set up adds RoboTools' groups to TSM. Type /rts setup.")
+      S:Print("Your setup isn't finished: the tour adds RoboTools' groups to TSM. Type /rts setup.")
       return
     end
     S:Print("RoboTools and TSM are in sync. Nothing to write.")

@@ -3,51 +3,14 @@
 -- renumbered, moved, given operations or emptied. A group of the shape already in that profile is used; a numbered
 -- group with a shape name in the shape's place is taken when it can take the job (DNSGroup.CanTakeJob); a group of
 -- the player's with that name that can't makes ours take the (RT) tag beside it (DNSGroup.Spot); ours are numbered
--- where the player's numbered groups leave room (Order.FreeLevels), in the order the setup picked when it picked one
--- (DNSGroup.SetSetupOrder). PlanInto works it out and changes nothing (the setup's preview and report read it);
--- BuildInto writes it. Nothing in here prints.
+-- where the player's numbered groups leave room (Order.FreeLevels). PlanInto works it out and changes nothing (the
+-- setup's preview and report read it); BuildInto writes it. Nothing in here prints.
 
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem = Core.TSM, Core.FileSystem
 local DNSGroup = Core.DNSGroup
 local parts = DNSGroup.parts
-
--- The top level's order picked in the setup (RT Bags' step, for a new player), as Order.RanksFor's ranks, or nil for
--- the default one. Held in memory while the setup is open (the step hands it over as it changes, so the setup's
--- preview reads it as well as Set up's Apply; the setup closing drops it): nothing saved.
-local setupRanks
-
--- Sets the order the shape's top-level groups are made in by the next write (DNSGroup.PlanInto / BuildInto): the
--- jobs in the player's order ("equipment", "suggest", ...: each top-level job once), or nil for the default. Returns
--- whether the order was taken.
----@param roles string[]|nil
----@return boolean
-function DNSGroup.SetSetupOrder(roles)
-  if roles == nil then
-    setupRanks = nil
-    return true
-  end
-  local ranks = Core.Order.RanksFor(roles)
-  if not ranks then return false end
-  setupRanks = ranks
-  return true
-end
-
--- Whether a setup can pick the order of the shape's top-level groups: the TSM profile in use holds none of them yet,
--- so a write would make every one (on a reinstall the groups are there and their numbers are the order, so an order
--- picked in the setup would move nothing, so the step shows no grips then). True when TSM's groups
--- aren't loaded (nothing there to keep an order).
----@return boolean
-function DNSGroup.CanPickOrder()
-  local plan = DNSGroup.PlanInto(TSM.ProfileName())
-  if not plan then return true end
-  local made = 0
-  for _, group in ipairs(plan.make) do
-    if TSM.ParentGroup(group.path) == "" then made = made + 1 end
-  end
-  return made == #DNSGroup.SHAPE
-end
 
 local function Count(map)
   local count = 0
@@ -117,7 +80,7 @@ function DNSGroup.PlanInto(profile)
         plan.clash[role] = spot.clash
       end
     end
-    local levels = Core.Order.FreeLevels(parent == "", existing, added, parent == "" and setupRanks or nil)
+    local levels = Core.Order.FreeLevels(parent == "", existing, added)
     for index, group in ipairs(added) do
       local path = parent == "" and levels[index] or (parent .. TSM.GROUP_SEPARATOR .. levels[index])
       pathOf[group.role] = path
