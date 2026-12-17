@@ -450,24 +450,17 @@ M.GROUP_TOGGLE = {
 -- The built-in rows: the parts of the window that aren't plain TSM groups, each with a switch, a name and a hover
 -- tip. The RT Bags page's tree and the Group Picker show them as views (M.VIEW_ROWS, BoxOrder.lua) or, once the TSM
 -- group for one is built, as that group's row: its eye and the row's switch are one setting. M.SECTION_LIST is
--- the same rows as one flat list, offered through the core; no window reads that offer today.
+-- the same rows as one flat list (BoxOrder.lua reads Suggest's parts from it).
 -- ============================================================================
 
 -- The rows, top to bottom: a section's key. The list mirrors the units: Equipment, Suggest with
 -- Vendor, Disenchant and AH inside it, Other, Quest, Junk and Keys. A parent row turns its children on or
 -- off too. "suggest" is only a parent: it has no section of its own.
-local SECTION_ROWS = { "gear", "suggest", { key = "vendor", indent = true }, { key = "de", indent = true },
-  { key = "ah", indent = true }, "dns", "quest", "junk", "keys" }
+local SECTION_ROWS = { "gear", "suggest", "vendor", "de", "ah", "dns", "quest", "junk", "keys" }
 local CHILDREN = { suggest = SUGGEST_PART_KEYS }
 local CHILD_OF = {}
 for _, key in ipairs(SUGGEST_PART_KEYS) do CHILD_OF[key] = "suggest" end
--- What the flat list (M.SECTION_LIST) says about a row, for a window that shows it; none does today.
--- A row that says what fills it, to show dim after its name
-local ROW_NOTES = { dns = "kept items in no group", gear = "sets, or you pick the items" }
--- The rows whose items the player picks (a hand-set list: Core.EquipmentList); the Equipment row is also filled by
--- the character's equipment sets
-local LIST_FLAG_OF_ROW = { gear = "equipment" }
--- A row's own name where it isn't its section's (the Equipment row says where its items come from in its note)
+-- A row's own name where it isn't its section's
 local ROW_LABELS = { suggest = "Suggest" }
 
 -- Whether a row is shown in the bags (Suggest: when any of its parts is)
@@ -523,38 +516,15 @@ function M.RowName(key)
   return ROW_LABELS[key] or DEFAULT_LABELS[key]
 end
 
--- Renames a row (an empty name, or its own name, puts its own back). Returns false for a key that isn't a row.
-function M.RenameRow(key, name)
-  local ownName = ROW_LABELS[key] or DEFAULT_LABELS[key]
-  if not ownName then return false end
-  name = type(name) == "string" and strtrim(name) or ""
-  Names()[key] = (name ~= "" and name ~= ownName and name ~= DEFAULT_LABELS[key]) and name or nil
-  M.Rebuild()
-  return true
-end
-
+-- rows() -> { { key, label (M.RowName: a name the player saved still shows), parent (Vendor, Disenchant and AH:
+-- "suggest") }, ... }, top to bottom
 M.SECTION_LIST = {
-  module = M,
-  title = "RT Flags",
   rows = function()
     local rows = {}
-    for index, row in ipairs(SECTION_ROWS) do
-      local key = type(row) == "table" and row.key or row
-      rows[index] = { key = key, label = M.RowName(key), isOn = M.IsRowShown(key), note = ROW_NOTES[key],
-        indent = type(row) == "table" and row.indent or nil,
-        parent = CHILD_OF[key], -- (Vendor, Disenchant and AH: Suggest's parts; the views read this)
-        listFlag = LIST_FLAG_OF_ROW[key], -- (the hand-set list a row's items come from)
-        flagKey = Core.Config.SOURCES[key] and key or nil } -- (the three flag rows: their flag)
+    for index, key in ipairs(SECTION_ROWS) do
+      rows[index] = { key = key, label = M.RowName(key), parent = CHILD_OF[key] }
     end
     return rows
-  end,
-  set = function(key, on)
-    M.SetRowShown(key, on)
-    M.SectionsChanged()
-  end,
-  rename = function(key, name)
-    M.RenameRow(key, name)
-    M.SectionsChanged()
   end,
 }
 
