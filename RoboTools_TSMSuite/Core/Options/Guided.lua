@@ -1,13 +1,13 @@
 -- RoboToolsCore, front end: options pages, part of Options.lua: what a page shows while the tour walks the settings
 -- window (the Suite's guide, Options.SetGuide). A page's units (page.units: its groups and the sections outside one,
 -- top to bottom) each get a state from the guide, by their header's text:
---   "current"  the one to look at now: a gold edge that pulses
+--   "current"  the one to look at now: a gold edge that pulses, with the tour's Continue inside it at its top right
 --   "done"     looks as usual
 --   "ahead"    washed out, and takes no clicks
 --   "off"      no part of the tour (Help, a page with no step): washed out the same way
--- The window's side (the page list, the guide bubble with Continue and Skip tour) is Core/OptionsWindow.lua's.
--- States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once it's laid out
--- (Options.PlaceGuide, from Page:FitHeight).
+-- The window's side (the page list, the guide bubble with the section's line and Skip tour) is
+-- Core/OptionsWindow.lua's. States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once
+-- it's laid out (Options.PlaceGuide, from Page:FitHeight).
 
 local _, ns = ...
 local Core = ns.Core
@@ -15,7 +15,10 @@ local Options = Core.Options
 local SECTION, GLOW = Options.SECTION, Options.GLOW
 
 local EDGE_LINE = 2 -- the current unit's gold edge
+Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick: Core/OptionsWindow.lua)
 local OVER_CONTENT = 20 -- frame levels above the page's own widgets: the wash and the edge
+local CONTINUE_WIDTH = 110 -- the tour's Continue, inside the current unit
+local CONTINUE_TEXT, FINISH_TEXT = "Continue", "Finish"
 
 -- ============================================================================
 -- The guide
@@ -121,9 +124,47 @@ local function Edge(page)
   return edge
 end
 
--- Sets what each unit shows by its state, as the page loads (Page:Reload, after its rows): the wash on, the edge on
--- the current one; with no guide, or on a page the tour isn't on, all of it off. page.units' entries get
--- .guideState; page.guideCurrent is the lit unit.
+-- The tour's Continue (Finish on the last step): inside the current unit, at its top right, over the unit's own
+-- widgets (one per page, moved with the edge). Beside the edge on the panel, never its child: the edge's pulse would
+-- fade it. page.guideContinue.
+local function ContinueButton(page)
+  if page.guideContinue then return page.guideContinue end
+  local button = Options.SmallButton(page.panel, CONTINUE_TEXT, CONTINUE_WIDTH)
+  button.rtSectionBox = true -- (not content: FitHeight skips it)
+  button:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT + 1)
+  button:SetScript("OnClick", Core.Guard(nil, "moving on in the tour", function()
+    if guide then guide.Continue() end
+  end))
+  -- (the page scrolls under it: it stays in view while its unit does)
+  button:SetScript("OnUpdate", function() Options.PlaceGuideContinue(page) end)
+  button:Hide()
+  page.guideContinue = button
+  return button
+end
+
+-- Continue's place: the current unit's top right, sliding down with the page while the unit's top is scrolled out of
+-- view, never past the unit's foot (a unit taller than the window keeps its Continue in reach)
+---@param page RoboTools.Page
+function Options.PlaceGuideContinue(page)
+  local button, edge = page.guideContinue, page.guideEdge
+  if not (button and edge and button:IsShown()) then return end
+  local edgeTop, edgeBottom, viewTop = edge:GetTop(), edge:GetBottom(), page.scroll and page.scroll:GetTop()
+  local drop = SECTION.pad
+  if type(edgeTop) == "number" and type(edgeBottom) == "number" and type(viewTop) == "number" then
+    local deepest = edgeTop - edgeBottom - Options.BUTTON_HEIGHT - SECTION.pad
+    drop = math.max(SECTION.pad, math.min(edgeTop - viewTop + SECTION.pad, deepest))
+  end
+  if button.drop == drop then return end
+  button.drop = drop
+  button:ClearAllPoints()
+  button:SetPoint("TOPRIGHT", edge, "TOPRIGHT", -SECTION.pad, -drop)
+end
+
+-- Sets what each unit shows by its state: the wash on, the edge on the current one with Continue inside it (Finish
+-- on the tour's last step); with no guide, or on a page the tour isn't on, all of it off. Run as the page loads
+-- (Page:Reload, after its rows), and by the window whenever the tour's place or flow may have changed (a module
+-- unticked on the way can make this step the last one). page.units' entries get .guideState; page.guideCurrent is
+-- the lit unit.
 ---@param page RoboTools.Page
 function Options.RefreshGuide(page)
   local current
@@ -140,6 +181,14 @@ function Options.RefreshGuide(page)
     edge:SetShown(current ~= nil)
     if edge.pulse then
       if current then edge.pulse:Play() else edge.pulse:Stop() end
+    end
+    local button = ContinueButton(page)
+    button:SetShown(current ~= nil)
+    button.drop = nil
+    Options.PlaceGuideContinue(page)
+    if current then
+      button:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT
+        or CONTINUE_TEXT)
     end
   end
 end
@@ -168,6 +217,10 @@ function Options.PlaceGuide(page, panelTop)
     local edge = Edge(page)
     Over(edge, current)
     for _, line in ipairs(edge.lines) do line:SetColorTexture(Options.RGB("key")) end
+    if page.guideContinue then
+      page.guideContinue.drop = nil
+      Options.PlaceGuideContinue(page)
+    end
   end
   if Options.PlaceGuideBubble then Options.PlaceGuideBubble() end -- (Core/OptionsWindow.lua)
 end

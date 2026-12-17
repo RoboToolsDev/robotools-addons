@@ -405,10 +405,14 @@ Options.SetGuideStarter(function()
 end)
 
 -- A rerun's tour (one started after the first setup) ends when its window is closed with Esc or the X, like Skip
--- tour; a new player's waits for the window to open again. Not our own reload's closing.
+-- tour (its own function, so the dev session log tells the two apart); a new player's waits for the window to open
+-- again. Not our own reload's closing.
+function S.EndTourWithWindow()
+  EndTour()
+end
 Options.OnWindowClosed(function()
   local tour = Tour()
-  if tour and tour.rerun and S.IsGuided() and not S.guideReloading then S.SkipTour() end
+  if tour and tour.rerun and S.IsGuided() and not S.guideReloading then S.EndTourWithWindow() end
 end)
 
 -- Ends the guide (S.CloseSetup calls this: Finish, Skip tour, a rerun's window closed)
