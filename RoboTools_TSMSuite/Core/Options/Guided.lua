@@ -1,7 +1,8 @@
 -- RoboToolsCore, front end: options pages, part of Options.lua: what a page shows while the tour walks the settings
 -- window (the Suite's guide, Options.SetGuide). A page's units (page.units: its groups and the sections outside one,
 -- top to bottom) each get a state from the guide, by their header's text:
---   "current"  the one to look at now: a gold edge that pulses, with the tour's Continue inside it at its top right
+--   "current"  the one to look at now: a gold edge that pulses, with the tour's Continue inside it, glowing, in a
+--              strip of its own at its foot
 --   "done"     looks as usual
 --   "ahead"    washed out, and takes no clicks
 --   "off"      no part of the tour (Help, a page with no step): washed out the same way
@@ -19,6 +20,8 @@ Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick
 local OVER_CONTENT = 20 -- frame levels above the page's own widgets: the wash and the edge
 local CONTINUE_WIDTH = 110 -- the tour's Continue, inside the current unit
 local CONTINUE_TEXT, FINISH_TEXT = "Continue", "Finish"
+-- the strip the current unit grows at its foot for Continue: the button, and the air between it and the unit's last row
+local CONTINUE_ROOM = Options.BUTTON_HEIGHT + SECTION.pad
 
 -- ============================================================================
 -- The guide
@@ -124,9 +127,10 @@ local function Edge(page)
   return edge
 end
 
--- The tour's Continue (Finish on the last step): inside the current unit, at its top right, over the unit's own
--- widgets (one per page, moved with the edge). Beside the edge on the panel, never its child: the edge's pulse would
--- fade it. page.guideContinue.
+-- The tour's Continue (Finish on the last step): inside the current unit, at its foot on the right, in the strip the
+-- unit grows for it (SetFootRoom), with the gold glow of a "do this next" button (Options.Glow, the tour's own), which
+-- pulses with the edge. One per page, moved with the edge. Beside the edge on the panel, never its child: the edge's
+-- pulse would fade it. page.guideContinue.
 local function ContinueButton(page)
   if page.guideContinue then return page.guideContinue end
   local button = Options.SmallButton(page.panel, CONTINUE_TEXT, CONTINUE_WIDTH)
@@ -142,28 +146,74 @@ local function ContinueButton(page)
   return button
 end
 
--- Continue's place: the current unit's top right, sliding down with the page while the unit's top is scrolled out of
--- view, never past the unit's foot (a unit taller than the window keeps its Continue in reach)
+-- Continue's place: the current unit's foot, on the right, sliding up with the page while the unit's foot is under
+-- the view, never past the unit's top (a unit taller than the window keeps its Continue in reach: there it lies over
+-- the unit's own rows until its strip scrolls into view)
 ---@param page RoboTools.Page
 function Options.PlaceGuideContinue(page)
   local button, edge = page.guideContinue, page.guideEdge
   if not (button and edge and button:IsShown()) then return end
-  local edgeTop, edgeBottom, viewTop = edge:GetTop(), edge:GetBottom(), page.scroll and page.scroll:GetTop()
-  local drop = SECTION.pad
-  if type(edgeTop) == "number" and type(edgeBottom) == "number" and type(viewTop) == "number" then
-    local deepest = edgeTop - edgeBottom - Options.BUTTON_HEIGHT - SECTION.pad
-    drop = math.max(SECTION.pad, math.min(edgeTop - viewTop + SECTION.pad, deepest))
+  local edgeTop, edgeBottom = edge:GetTop(), edge:GetBottom()
+  local viewBottom = page.scroll and page.scroll:GetBottom()
+  local rise = SECTION.pad
+  if type(edgeTop) == "number" and type(edgeBottom) == "number" and type(viewBottom) == "number" then
+    local highest = edgeTop - edgeBottom - Options.BUTTON_HEIGHT - SECTION.pad
+    rise = math.max(SECTION.pad, math.min(viewBottom - edgeBottom + SECTION.pad, highest))
   end
-  if button.drop == drop then return end
-  button.drop = drop
+  if button.rise == rise then return end
+  button.rise = rise
   button:ClearAllPoints()
-  button:SetPoint("TOPRIGHT", edge, "TOPRIGHT", -SECTION.pad, -drop)
+  button:SetPoint("BOTTOMRIGHT", edge, "BOTTOMRIGHT", -SECTION.pad, rise)
 end
 
--- Scrolls the page so the current unit's top, and the Continue in it, is in view: once for each unit as it lights
--- (after that the scrolling is the player's), and only when the unit isn't in view whole. A unit that starts under
--- the fold would leave Skip tour the only tour button in sight. Asked once the page is laid out and its height set
--- (Page:FitHeight; panelTop = the panel's top on screen, as it measured it).
+-- The unit under `current` on its page: the next one whose header shows (nil = current is the page's last)
+local function UnitUnder(page, current)
+  local found
+  for _, unit in ipairs(page.units) do
+    if found and unit.header:IsShown() then return unit end
+    if unit == current then found = true end
+  end
+end
+
+-- Hangs a unit's header where its page put it (unit.place: Page:Header / Page:Group), `drop` lower
+local function PlaceHeader(unit, drop)
+  local place = unit.place
+  unit.header:ClearAllPoints()
+  unit.header:SetPoint("TOPLEFT", place.anchor, "BOTTOMLEFT", place.x, place.y - drop)
+end
+
+-- Makes the room for Continue at the current unit's foot: the unit under it starts CONTINUE_ROOM lower, so the
+-- current one's box (and the edge on it) runs that much further down; the page's last unit grows by as much instead
+-- (Options.GuideFootRoom, asked as the page is fitted). A unit under it whose header its page placed itself (no
+-- unit.place) stays put: Continue then lies over the current unit's last row. With no current unit, or another one,
+-- the unit moved before goes back. page.guideLowered = the unit started lower; page.guideFootRoom = the last unit's
+-- extra. Returns whether the page's layout changed (it needs fitting again).
+local function SetFootRoom(page, current)
+  local under = current and UnitUnder(page, current)
+  local lowered = under and under.place and under or nil
+  local footRoom = (current and not under) and CONTINUE_ROOM or 0
+  local changed = page.guideLowered ~= lowered or (page.guideFootRoom or 0) ~= footRoom
+  if page.guideLowered ~= lowered then
+    if page.guideLowered then PlaceHeader(page.guideLowered, 0) end
+    if lowered then PlaceHeader(lowered, CONTINUE_ROOM) end
+    page.guideLowered = lowered
+  end
+  page.guideFootRoom = footRoom
+  return changed
+end
+
+-- How much taller the page's last unit is for the tour's Continue (0 with none there): Page:FitHeight lowers the
+-- page's foot by it
+---@param page RoboTools.Page
+---@return number
+function Options.GuideFootRoom(page)
+  return page.guideFootRoom or 0
+end
+
+-- Scrolls the page so the current unit's top is in view (its Continue stays at the view's foot until the unit's own
+-- foot is): once for each unit as it lights (after that the scrolling is the player's), and only when the unit isn't
+-- in view whole. A unit that starts under the fold would leave Skip tour the only tour button in sight. Asked once
+-- the page is laid out and its height set (Page:FitHeight; panelTop = the panel's top on screen, as it measured it).
 ---@param page RoboTools.Page
 ---@param panelTop number
 function Options.ShowGuideUnit(page, panelTop)
@@ -189,11 +239,13 @@ function Options.ShowGuideUnit(page, panelTop)
 end
 
 -- Sets what each unit shows by its state: the wash on, the edge on the current one with Continue inside it (Finish
--- on the tour's last step); with no guide, or on a page the tour isn't on, all of it off. Run as the page loads
--- (Page:Reload, after its rows), and by the window whenever the tour's place or flow may have changed (a module
--- unticked on the way can make this step the last one). page.units' entries get .guideState; page.guideCurrent is
--- the lit unit.
+-- on the tour's last step) and the room for it; with no guide, or on a page the tour isn't on, all of it off. Run as
+-- the page loads (Page:Reload, after its rows, before it is fitted), and by the window whenever the tour's place or
+-- flow may have changed (a module unticked on the way can make this step the last one). page.units' entries get
+-- .guideState; page.guideCurrent is the lit unit. Returns whether the page's layout changed (Continue's room came,
+-- went or moved): a caller that doesn't fit the page anyway does it then.
 ---@param page RoboTools.Page
+---@return boolean
 function Options.RefreshGuide(page)
   local current
   for _, unit in ipairs(page.units or {}) do
@@ -204,7 +256,9 @@ function Options.RefreshGuide(page)
     if state == "current" and unit.header:IsShown() then current = unit end
   end
   page.guideCurrent = current
+  local changed = false
   if current or page.guideEdge then
+    changed = SetFootRoom(page, current)
     local edge = Edge(page)
     edge:SetShown(current ~= nil)
     if edge.pulse then
@@ -212,13 +266,15 @@ function Options.RefreshGuide(page)
     end
     local button = ContinueButton(page)
     button:SetShown(current ~= nil)
-    button.drop = nil
+    Options.Glow(button, current ~= nil, true)
+    button.rise = nil
     Options.PlaceGuideContinue(page)
     if current then
       button:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT
         or CONTINUE_TEXT)
     end
   end
+  return changed
 end
 
 -- Places the wash and the edge over the units as they are laid out now (Page:FitHeight, after the section boxes;
@@ -246,7 +302,7 @@ function Options.PlaceGuide(page, panelTop)
     Over(edge, current)
     for _, line in ipairs(edge.lines) do line:SetColorTexture(Options.RGB("key")) end
     if page.guideContinue then
-      page.guideContinue.drop = nil
+      page.guideContinue.rise = nil
       Options.PlaceGuideContinue(page)
     end
   end

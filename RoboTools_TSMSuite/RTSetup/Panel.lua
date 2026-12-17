@@ -1,10 +1,10 @@
 -- RT Setup: the setup's row (/rts setup), split off Options.lua by job, drawn in the Suite page's TSM Sync and
--- Backups while the tour is on the Suite's step (Options.lua's AddSetupFace): the TSM step's one question,
+-- Backups while the tour runs (Options.lua's AddSetupFace): the TSM step's one question,
 -- Keep my TSM groups or Start fresh, as a pick of one. Both write the TSM profile "RoboTools" and move every character
 -- to it (M.ApplyPlan); there is no "leave my TSM alone" here: that is the welcome popup's Cancel. A new player's
 -- setup starts on Keep and one of the two stays picked; on a rerun neither is picked unless a newer version is out
 -- (then the one last applied is), and a click on the picked one takes the pick back, so a rerun never writes TSM
--- unasked. With a pick, the step's last Continue asks, then backs up, applies by it and reloads with the rest; with
+-- unasked. With a pick, the tour's Finish asks, then backs up, applies by it and reloads with the rest; with
 -- none, nothing is written to TSM. What the pick changes is on the face, under the picks (the player agrees first):
 -- the counts when the player's TSM isn't brand new, each naming what it changes and the shared ones saying every
 -- profile has them, the copy Keep makes, the move of every character, and where to restore the backup. Folded away
@@ -42,7 +42,7 @@ local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operation
   "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't changed, " ..
   "and your TSM is backed up first."):format(M.PREFERRED_PROFILE)
 
--- The pick's line in the ask before the Suite step's reload, by its plan: it names the profile it writes
+-- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
 local function AskLine(mode)
   local plan = M.ApplyPlan(mode)
   local move = M.AccountProfile() == plan.profile and "" or " and move every character to it"

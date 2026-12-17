@@ -307,6 +307,41 @@ function UI.SetEdgeRole(frame, role)
   if box then ApplyBox(frame, box) end
 end
 
+-- Pulses an outlined box's edge from its own color to a role's and back, `seconds` each way, for as long as the box
+-- shows (the tour's note and its Skip tour: to the text color and back); role nil = its own edge again. A redraw on
+-- the way (a button's hover, a theme change) paints the edge its own color for a frame; the pulse takes it back.
+---@param frame Frame a box with an outline (UI.PopupBox, UI.Button)
+---@param role RoboTools.ColorRole|string|nil a theme role (Theme.RGB), or nil to stop
+---@param seconds number|nil
+function UI.PulseEdge(frame, role, seconds)
+  if not frame then return end
+  local pulse = frame.rtEdgePulse
+  if not role then
+    if not pulse then return end
+    pulse.driver:Hide()
+    local box = Theme.boxes[frame]
+    if box then ApplyBox(frame, box) end
+    return
+  end
+  if not pulse then
+    -- (a child of the box: it runs only while the box shows)
+    pulse = { driver = CreateFrame("Frame", nil, frame), clock = 0 }
+    frame.rtEdgePulse = pulse
+    pulse.driver:SetScript("OnUpdate", function(_, elapsed)
+      local box, rounded = Theme.boxes[frame], frame.rtRound
+      if not (box and box.edge and rounded) then return end
+      pulse.clock = (pulse.clock + (tonumber(elapsed) or 0)) % (2 * pulse.seconds)
+      local share = pulse.clock / pulse.seconds -- 0 to 2: up to the role's color, then back down
+      if share > 1 then share = 2 - share end
+      local r, g, b = Theme.Color(box.edge)
+      local toR, toG, toB = Theme.RGB(pulse.role)
+      rounded.outer:SetColor(r + (toR - r) * share, g + (toG - g) * share, b + (toB - b) * share)
+    end)
+  end
+  pulse.role, pulse.seconds = role, seconds or 1
+  pulse.driver:Show()
+end
+
 -- Colors a button's or a text box's own words by a state ("positive" while they're good, "negative" while they
 -- aren't; nil = the text color again), held through every repaint (hover, enabling, a theme change). A disabled
 -- button stays dim. For a frame made by UI.Button (a dropdown too) or UI.TextBox.

@@ -4,9 +4,10 @@
 -- the Suite's page first, then each module with a step, in the module order (Core.CompareModules). On a step, the
 -- sections it names light one at a time, in its page's order, with a guide bubble beside the lit one (the window and
 -- the page draw it: Core/OptionsWindow.lua and Core/Options/Guided.lua; this file only says where the tour stands).
--- Every setting on the way saves as it changes. The Suite's step ends in the one reload (Suite/Setup.lua's
--- S.RunSetup: the TSM pick, another bag add-on off, modules switched), asked for first; the tour's place is saved,
--- so it carries on after it.
+-- Every setting on the way saves as it changes. What can't be done live (Suite/Setup.lua's S.RunSetup: the TSM pick,
+-- another bag add-on off, modules switched) is held to the end: Finish asks first, does it and reloads once, and the
+-- tour is over with that reload. The tour's place is saved as it moves, so a reload or a logout of the player's own
+-- on the way keeps it.
 -- Loads after Suite/Setup.lua; modules add their steps at load time with S.AddSetupStep.
 
 local _, ns = ...
@@ -22,13 +23,15 @@ local S = ns.Suite
 -- order ({ "Look and Feel", "Item Groups" }); texts = { [header] = the bubble's line for that section, or a function
 -- that returns it when what the section asks changes (the Suite's TSM section with nothing left to pick) }. A module
 -- that adds none has no step: its page is dimmed, like a page of the Suite's with none (Levers, Profiles, Debug).
+-- after = the module's own line in chat as the tour finishes (what is worth a look once the setup is in: S.SayTourEnd).
 -- One step per module.
 S.setupSteps = {}
 ---@param M table the module (the Suite for its own page)
 ---@param sections string[]
 ---@param texts table<string, string|fun(): string>|nil
-function S.AddSetupStep(M, sections, texts)
-  S.setupSteps[#S.setupSteps + 1] = { module = M, sections = sections, texts = texts or {} }
+---@param after string|nil
+function S.AddSetupStep(M, sections, texts, after)
+  S.setupSteps[#S.setupSteps + 1] = { module = M, sections = sections, texts = texts or {}, after = after }
 end
 
 -- The page a module's step lights: the Suite's own, or the module's settings page (nil before the pages are made)
@@ -54,8 +57,8 @@ local function ShownSections(step)
 end
 
 -- The flow: the steps of the modules that run this session and are on, in the tour's order, each with only the
--- sections its page shows. A module just ticked doesn't run until the reload, so its step comes after it. Worked out
--- again each time: unticking a module takes its step out.
+-- sections its page shows. A module just ticked doesn't run until the reload, and the tour ends with its reload, so
+-- it has no step on this tour. Worked out again each time: unticking a module takes its step out.
 ---@return table[] steps { module, sections, named = every section the step names, texts }
 function S.SetupFlow()
   local stepOf = {}
@@ -70,16 +73,6 @@ function S.SetupFlow()
     end
   end
   return flow
-end
-
--- The first module whose step comes after the Suite step's reload: one with a step that is switched on (the boxes
--- save at once, so a module just ticked counts and one just unticked doesn't). nil = the Suite's step is the last.
-local function FirstStepAfterReload()
-  local hasStep = {}
-  for _, step in ipairs(S.setupSteps) do hasStep[step.module] = true end
-  for _, M in ipairs(S.ModuleList()) do
-    if hasStep[M] and S.IsOn(M) then return M end
-  end
 end
 
 -- ============================================================================
@@ -118,8 +111,9 @@ local function SectionIndex(step, name)
 end
 
 -- The step and section the tour is on, as numbers in this flow. A place whose module left the flow moves on to the
--- next step still in it (its first section); with none after it, or a module this build doesn't know (a name saved
--- by another version), nil: the tour is over.
+-- next step still in it (its first section); with none after it, back to the flow's last section, so the tour still
+-- ends on a Finish (which does what the tour holds). A module this build doesn't know (a name saved by another
+-- version), nil: the tour is over.
 ---@return number|nil stepIndex, number|nil sectionIndex, table flow
 local function Place()
   local flow = S.SetupFlow()
@@ -134,7 +128,7 @@ local function Place()
   for index, step in ipairs(flow) do
     if (RankOf(order, step.module.name) or 0) > rank then return index, 1, flow end
   end
-  return nil, nil, flow
+  return #flow, #flow[#flow].sections, flow
 end
 
 -- Saves the place: a module's name and a section's header (nil = the step's first)
@@ -179,32 +173,12 @@ function S.GuideSectionState(page, name)
   return position == sectionIndex and "current" or "ahead"
 end
 
--- Whether the tour is on the Suite's own step (its page shows the setup's rows then: RT Setup's TSM box, RT Bags'
--- note; once the step is done the page is as usual)
----@return boolean
-function S.OnSuiteStep()
-  if not S.IsGuided() then return false end
-  local stepIndex, _, flow = Place()
-  return stepIndex ~= nil and flow[stepIndex].module == S
-end
-
--- Whether the tour is on the last section of the Suite's step: its Continue is the one that asks and reloads
-local function OnSuiteEnd()
-  local stepIndex, sectionIndex, flow = Place()
-  if not stepIndex then return false end
-  local step = flow[stepIndex]
-  return step.module == S and sectionIndex == #step.sections
-end
-
--- Whether Continue is the last one (it reads Finish): the last section of the last step, unless that is the Suite's
--- and a module's step follows its reload (a module ticked on this session has its step only after it)
+-- Whether Continue is the last one (it reads Finish): the last section of the last step
 ---@return boolean
 function S.GuideIsLast()
   local stepIndex, sectionIndex, flow = Place()
   if not stepIndex then return true end
-  if not (stepIndex == #flow and sectionIndex == #flow[stepIndex].sections) then return false end
-  if flow[stepIndex].module == S and S.SetupPlan(S.SetupDraft()).reload then return FirstStepAfterReload() == nil end
-  return true
+  return stepIndex == #flow and sectionIndex == #flow[stepIndex].sections
 end
 
 -- The page the tour is on
@@ -233,9 +207,7 @@ local FINISH_LINE = "That's the tour. Every setting: /rts opt."
 local WELCOME_POPUP, RELOAD_POPUP = "ROBOTOOLS_SUITE_WELCOME", "ROBOTOOLS_SUITE_TOUR_RELOAD"
 local WELCOME_TEXT = "Want a quick tour of the settings?\n\nIt walks you through the few that matter, one section " ..
   "at a time. RoboTools' own defaults are already in place either way."
-local RELOAD_ASK = "Ready for the next step? RoboTools will:\n\n%s\n\nYour UI will reload%s"
--- (the ask's last words: a module's step follows the reload, or the Suite's step was the last)
-local RELOAD_THEN_MORE, RELOAD_THEN_DONE = ", then the tour carries on.", ". That's the end of the tour."
+local RELOAD_ASK = "Ready to finish? RoboTools will:\n\n%s\n\nYour UI will reload. That's the end of the tour."
 
 -- What the window and pages ask (Options.SetGuide)
 local guide = {
@@ -255,7 +227,7 @@ function S.IsGuided()
 end
 
 -- Ends the tour: its place forgotten, the setup no longer pending, the window as usual on the page it shows.
--- Everything saved on the way stays; what the Suite's step still held for its Continue (the TSM pick) is dropped.
+-- Everything saved on the way stays; what the tour still held for its Finish (the TSM pick) is dropped.
 local function EndTour()
   S.db.global.tour = nil
   S.db.global.setupDone = true
@@ -267,58 +239,59 @@ function S.SkipTour()
   EndTour()
 end
 
--- Finish (the last step's Continue)
-function S.FinishTour()
-  EndTour()
+-- What chat says as the tour finishes: where every setting is, then each step's own line (S.AddSetupStep's `after`)
+-- for the modules that run. Said at Finish, or at the login after Finish's reload (S.StartLoginLines).
+function S.SayTourEnd()
   S:Print(FINISH_LINE)
+  for _, step in ipairs(S.setupSteps) do
+    local M = step.module
+    if step.after and (M == S or (M.enabled == true and S.IsOn(M))) then M:Print(step.after) end
+  end
 end
 
--- On to the step after this one, its page opened; with none, the tour is finished
+-- The tour is finished with no reload to wait for (Finish with nothing held that needs one)
+function S.FinishTour()
+  EndTour()
+  S.SayTourEnd()
+end
+
+-- On to the step after this one, its page opened
 local function NextStep(stepIndex, flow)
   local nextStep = flow[stepIndex + 1]
-  if not nextStep then return S.FinishTour() end
   MoveTo(nextStep.module.name, nextStep.sections[1])
   local page = StepPage(nextStep.module)
   if page then page:Open() end
   Options.RefreshGuideWindow()
 end
 
--- The Suite's step ends (Continue on its last section): what it held is done in one go. With a reload to do it asks
--- first, saying what changes (the popup's accept runs it); with none it does the rest now and moves on.
-local function EndSuiteStep(stepIndex, flow)
+-- Finish (the last section's Continue): what the tour held is done in one go. With a reload to do it asks first,
+-- saying what changes (the popup's accept runs it, and the tour ends with that reload); with none it does the rest
+-- now and the tour is over. In a fight nothing is done: the tour stays where it is.
+local function Finish()
+  if InCombatLockdown() then return S:Print(COMBAT_LINE) end
   local draft = S.SetupDraft()
   S.FreshenSetupDraft(draft)
   local plan = S.SetupPlan(draft)
   if plan.reload then
-    if InCombatLockdown() then return S:Print(COMBAT_LINE) end
-    UI.ShowConfirm(RELOAD_POPUP, "- " .. table.concat(plan.lines, "\n- "),
-      FirstStepAfterReload() and RELOAD_THEN_MORE or RELOAD_THEN_DONE)
+    UI.ShowConfirm(RELOAD_POPUP, "- " .. table.concat(plan.lines, "\n- "))
     return
   end
-  -- (in a fight nothing was done: the tour stays on this step)
-  if S.RunSetup(draft) == "combat" then return S:Print(COMBAT_LINE) end
-  NextStep(stepIndex, flow)
+  S.RunSetup(draft)
+  S.FinishTour()
 end
 
--- The reload's ask, answered yes: the place saved for after it is the first module's step there will be then (one
--- whose page shows none of its sections moves on to the next, Place; with no module's step the tour ends with the
--- reload), then the click's work and the reload (S.RunSetup)
+-- The reload's ask, answered yes: the click's work and the reload (S.RunSetup), the tour's place forgotten in the
+-- same click, so the game comes back with the tour over (the login after it says what was done: S.StartLoginLines)
 UI.Confirm(RELOAD_POPUP, RELOAD_ASK, function()
-  local first = FirstStepAfterReload()
   S.guideReloading = true -- (the window closing on the way isn't the player ending a rerun's tour)
-  local result = S.RunSetup(S.SetupDraft(), function()
-    if first then MoveTo(first.name, nil) else S.db.global.tour = nil end
-  end)
+  local result = S.RunSetup(S.SetupDraft(), function() S.db.global.tour = nil end)
   if result == "reloading" then return end
   S.guideReloading = nil
   if result == "combat" then return S:Print(COMBAT_LINE) end
-  -- (nothing left to reload for since the ask: the rest is done, so on to the next step now)
-  local stepIndex, _, flow = Place()
-  if stepIndex then NextStep(stepIndex, flow) end
-end, { accept = "Continue and reload", module = S, context = "ending the tour's first step" })
+  S.FinishTour() -- (nothing left to reload for since the ask: the rest is done, and the tour is over)
+end, { accept = "Finish and reload", module = S, context = "finishing the tour" })
 
--- Continue: the next section of the step, or the next step's first, its page opened; the Suite's last section ends
--- its step (EndSuiteStep); the last one of all is Finish
+-- Continue: the next section of the step, or the next step's first, its page opened; the last one of all is Finish
 function S.GuideContinue()
   local stepIndex, sectionIndex, flow = Place()
   if not stepIndex then return S.FinishTour() end
@@ -329,20 +302,21 @@ function S.GuideContinue()
     Options.ReloadOpenPages()
     return
   end
-  if OnSuiteEnd() then return EndSuiteStep(stepIndex, flow) end
-  NextStep(stepIndex, flow)
+  if flow[stepIndex + 1] then return NextStep(stepIndex, flow) end
+  Finish()
 end
 
--- A module was switched on or off while the tour runs: its step comes or goes; a tour left with no step ahead (the
--- last step's module unticked on its own page) is finished
+-- A module was switched on or off while the tour runs: its step comes or goes (the last step's module unticked on
+-- its own page: the tour stands on the step before it, whose last section now reads Finish)
 function S.TourModulesChanged()
   if not S.IsGuided() then return end
   if not Place() then return S.FinishTour() end
   Options.RefreshGuideWindow()
 end
 
--- Begins the tour, or picks a saved one up where it stood, without opening the window: the Suite step's rows as they
--- are now, the guide the window and pages follow. Already running: nothing changes. Returns whether a tour runs (a
+-- Begins the tour, or picks a saved one up where it stood, without opening the window: the setup's rows as they are
+-- now (a pick made before a reload of the player's own isn't kept: Finish's ask says what will be done), the guide
+-- the window and pages follow. Already running: nothing changes. Returns whether a tour runs (a
 -- saved one with no step left, every module with one turned off since, is over).
 ---@return boolean
 function S.BeginGuide()

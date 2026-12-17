@@ -464,6 +464,8 @@ function Page:FitHeight()
   end
   for _, region in ipairs({ panel:GetRegions() }) do Measure(region) end -- its text and textures
   for _, child in ipairs({ panel:GetChildren() }) do Measure(child) end -- its buttons, boxes, lists
+  -- (the tour's Continue under the page's last section, when that one is lit: Options/Guided.lua)
+  if Options.GuideFootRoom then lowest = lowest - Options.GuideFootRoom(self) end
   self:LayoutSections(top, lowest)
   if Options.PlaceGuide then Options.PlaceGuide(self, top) end -- (Options/Guided.lua)
   UI.SetListHeight(self.scroll, panel, math.max(top - lowest + PAGE_BOTTOM_MARGIN, PAGE_MIN_HEIGHT))
