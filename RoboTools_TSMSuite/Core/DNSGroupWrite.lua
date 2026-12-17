@@ -44,8 +44,15 @@ function DNSGroup.PlanInto(profile)
   -- earlier build's jobs: the group must still fit the job, or it is the player's)
   local section = parts.Section()
   local built = section ~= nil and section.profiles[profile] ~= nil
+  -- A saved group's job. A group move that waits has carried the job to the group's new path already, while TSM's
+  -- saved groups still hold the old one: read it where it is now, or one of ours under its saved name reads as a
+  -- group of the player's that can take the job ("1 group (yours, empty with our name: used for ours)")
+  local function RoleOf(path)
+    local shown = TSM.ShownGroupPath(path, profile)
+    return shown and FileSystem.FolderAttr(shown, ROLE, profile) or nil
+  end
   for _, path in ipairs(paths) do
-    local role = FileSystem.FolderAttr(path, ROLE, profile)
+    local role = RoleOf(path)
     if type(role) == "string" and DNSGroup.DefaultName(role) and not pathOf[role]
       and (built or DNSGroup.CanTakeJob(path, role, nil, profile, true)) then
       pathOf[role] = path
@@ -56,8 +63,7 @@ function DNSGroup.PlanInto(profile)
     for _, path in ipairs(paths) do
       if TSM.ParentGroup(path) == parent then
         siblings[#siblings + 1] = path
-        existing[#existing + 1] = { path = path, level = parts.LevelOf(path),
-          role = FileSystem.FolderAttr(path, ROLE, profile) }
+        existing[#existing + 1] = { path = path, level = parts.LevelOf(path), role = RoleOf(path) }
       end
     end
     local added = {}

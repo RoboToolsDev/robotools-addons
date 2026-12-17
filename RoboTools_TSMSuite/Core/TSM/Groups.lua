@@ -193,6 +193,18 @@ function TSM.GroupPaths()
   return all
 end
 
+-- A saved group's path as the Suite shows it now: its new path when a waiting move moved it, nil when a waiting delete
+-- took it away, itself otherwise (and in any profile but the one in use: nothing waits there). A reader of TSM's saved
+-- groups asks this before it looks up what RoboTools keeps for one: a group's job follows a waiting move at once.
+---@param path string
+---@param profile string|nil the TSM profile the path was read from (the one in use when left out)
+---@return string|nil
+function TSM.ShownGroupPath(path, profile)
+  if #waitingMoves == 0 or not OverlayOn() then return path end
+  if profile ~= nil and profile ~= TSM.ProfileName() then return path end
+  return TSM.MovedGroupPath(path, waitingMoves)
+end
+
 -- Every group TSM has saved in a profile as TSM has it: no waiting change laid over it (TSM.GroupPaths has them).
 -- What the sync compares against its last snapshot (Core/Sync.lua). nil + why when TSM's data isn't there.
 ---@param profile string|nil the TSM profile (the active one when left out)
