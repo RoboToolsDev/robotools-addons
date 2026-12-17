@@ -286,7 +286,7 @@ local function CreatePopup(name, definition)
     return fields
   end, function(self) return self.title and self.title:GetText() end)
   local inner = width - 2 * CONFIRM_EDGE
-  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  popup.title = Theme.Text(popup:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   popup.title:SetPoint("TOPLEFT", popup, "TOPLEFT", CONFIRM_EDGE, -CONFIRM_EDGE)
   popup.title:SetWidth(inner)
   popup.title:SetJustifyH("LEFT")

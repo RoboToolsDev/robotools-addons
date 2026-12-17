@@ -36,7 +36,7 @@ function UI.TextPopup(name, opts)
     return { { "Typed so far", self.box and self.box:GetText() or "" } }
   end, function(self) return self.title and self.title:GetText() end)
   UI.PopupCloseButton(dialog, function() dialog:Hide() end, opts.module, "closing a popup")
-  dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+  dialog.title = Theme.Text(dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "popupTitle")
   dialog.title:SetPoint("TOPLEFT", dialog, "TOPLEFT", TEXT_POPUP_EDGE, -TEXT_POPUP_EDGE)
   dialog.title:SetPoint("RIGHT", dialog.close, "LEFT", -SIZE.pad, 0)
   dialog.title:SetJustifyH("LEFT")
