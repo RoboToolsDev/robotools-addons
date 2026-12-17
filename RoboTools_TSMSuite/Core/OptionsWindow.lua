@@ -31,10 +31,10 @@ local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Option
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, SIZE.windows.settings.height
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
--- The tour's guide bubble, in the page list's free room: its pad, the air under its words and between its buttons
+-- The tour's guide bubble, in the page list: its pad, the air under its words and between its buttons
 local BUBBLE_PAD, BUBBLE_GAP, BUBBLE_BUTTON_GAP = SIZE.pad, 10, 6
 local BUBBLE_LEVEL = 30 -- frame levels above the page list's own buttons
-local CONTINUE_TEXT, FINISH_TEXT, BACK_TEXT = "Continue", "Finish", "Back to the tour"
+local BACK_TEXT = "Back to the tour"
 local AWAY_LINE = "The tour carries on at %s."
 local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the tour.", "Not part of the tour: open it after."
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
@@ -159,7 +159,7 @@ end
 -- ============================================================================
 -- The tour's part of the window (Options.SetGuide; a page's part is Options/Guided.lua): pages ahead, and pages with
 -- no step, are locked in the list; the step's page glows in the list while another page shows; the guide bubble
--- sits in the list's free room, beside the lit section; a page that is locked opens the step's page instead
+-- sits in the list, level with the lit section and linked to it; a page that is locked opens the step's page instead
 -- ============================================================================
 
 -- The page to show for `page` while guided: itself when it is done or current, else the step's page
@@ -171,10 +171,11 @@ local function GuidedPage(page)
   return Core.SafeCall(nil, "finding the setup's page", guide.CurrentPage) or page
 end
 
--- The guide bubble: a small box in the page list's free room, level with the lit section, that says what the section
--- is for, with Continue (Finish on the last step) and Skip tour under the words. While another page shows than the
--- one the tour is on, it says where the tour is and its first button goes back there. Made the first time a guide
--- shows.
+-- The guide bubble: a small box in the page list, level with the lit section and linked to it by a short gold line,
+-- that says what the section is for, with Skip tour under the words (Continue is inside the lit section itself:
+-- Options/Guided.lua). It may cover the list's page buttons. While another page shows than the one the tour is on, it
+-- sits under those buttons instead, says where the tour is and has a button back there. Made the first time a guide
+-- shows. bubble.text, .back, .skip, .link.
 local function GuideBubble()
   if win.guideBubble then return win.guideBubble end
   local bubble = CreateFrame("Frame", nil, win.pageList, UI.BACKDROP_TEMPLATE)
@@ -186,35 +187,36 @@ local function GuideBubble()
   text:SetPoint("TOPLEFT", bubble, "TOPLEFT", BUBBLE_PAD, -BUBBLE_PAD)
   text:SetWidth(PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
   text:SetJustifyH("LEFT")
-  local continue = Options.SmallButton(bubble, CONTINUE_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  continue:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
+  local back = Options.SmallButton(bubble, BACK_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  back:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
   local skip = Options.SmallButton(bubble, "Skip tour", PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
-  skip:SetPoint("TOPLEFT", continue, "BOTTOMLEFT", 0, -BUBBLE_BUTTON_GAP)
   Options.AddTip(skip, nil, "Ends the tour. What you changed stays. /rts setup brings it back.", nil)
-  continue:SetScript("OnClick", Core.Guard(nil, "moving on in the tour", function()
+  back:SetScript("OnClick", Core.Guard(nil, "going back to the tour's page", function()
     local guide = Options.Guide()
-    if not guide then return end
-    if bubble.away then
-      local page = guide.CurrentPage()
-      if page then page:Open() end
-    else
-      guide.Continue()
-    end
+    local page = guide and guide.CurrentPage()
+    if page then page:Open() end
   end))
   skip:SetScript("OnClick", Core.Guard(nil, "skipping the tour", function()
     local guide = Options.Guide()
     if guide then guide.Skip() end
   end))
+  -- (from the bubble's side to the lit section's edge, at the height of the section's header)
+  local link = bubble:CreateTexture(nil, "OVERLAY")
+  link:SetHeight(Options.GUIDE_LINE)
+  link:SetPoint("TOPLEFT", bubble, "TOPRIGHT", 0, -BUBBLE_PAD)
+  link:Hide()
   -- (the lit section moves as the page scrolls or the window is resized: the bubble follows it)
   bubble:SetScript("OnUpdate", function() Options.PlaceGuideBubble() end)
-  bubble.text, bubble.continue, bubble.skip = text, continue, skip
+  bubble.text, bubble.back, bubble.skip, bubble.link = text, back, skip, link
   bubble:Hide()
   win.guideBubble = bubble
   return bubble
 end
 
--- What the bubble says and where it sits now: beside the lit section's top, never over the page buttons above it and
--- never past the list's foot. Called as a page is laid out (Options.PlaceGuide) and while the bubble shows.
+-- Where the bubble sits now: level with the lit section's top, over the list's page buttons when that is where the
+-- section is, never past the list's top or foot; with no lit section to stand beside (another page shows, or the
+-- page isn't laid out yet), under the page buttons. Its link shows only while it is level with the section. Called
+-- as a page is laid out (Options.PlaceGuide) and while the bubble shows.
 function Options.PlaceGuideBubble()
   local bubble = win and win.guideBubble
   if not (bubble and bubble:IsShown()) then return end
@@ -222,14 +224,23 @@ function Options.PlaceGuideBubble()
   local listTop, edgeTop = win.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
   local tabsBottom = win.tabBar and win.tabBar:GetBottom()
   if type(listTop) ~= "number" then return end
-  local least = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
+  local beside = type(edgeTop) == "number"
+  local underTabs = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
+  local least = beside and LIST_PAD or underTabs
   local most = (tonumber(win.pageList:GetHeight()) or 0) - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
-  local offset = type(edgeTop) == "number" and (listTop - edgeTop) or least
-  offset = math.max(least, math.min(offset, math.max(most, least)))
+  local level = beside and (listTop - edgeTop) or underTabs
+  local offset = math.max(least, math.min(level, math.max(most, least)))
   if bubble.offset == offset then return end
   bubble.offset = offset
   bubble:ClearAllPoints()
   bubble:SetPoint("TOPLEFT", win.pageList, "TOPLEFT", LIST_PAD, -offset)
+  local edgeLeft, bubbleRight = beside and offset == level and edge:GetLeft(), bubble:GetRight()
+  local reach = type(edgeLeft) == "number" and type(bubbleRight) == "number" and (edgeLeft - bubbleRight) or 0
+  bubble.link:SetShown(reach > 0)
+  if reach > 0 then
+    bubble.link:SetWidth(reach)
+    bubble.link:SetColorTexture(Options.RGB("key"))
+  end
 end
 
 -- The bubble's words and buttons for where the tour stands, then its place
@@ -243,14 +254,23 @@ local function RefreshGuideBubble(guide)
   if bubble.away then
     local name = current and (current.opts.shortTitle or current.outer.name) or ""
     bubble.text:SetText(AWAY_LINE:format(name))
-    bubble.continue:SetText(BACK_TEXT)
   else
     bubble.text:SetText(Core.SafeCall(nil, "reading the tour's line", guide.Text) or "")
-    bubble.continue:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT
-      or CONTINUE_TEXT)
+    -- (the place or the flow may have changed since the page loaded: its lit section, and the Continue in it, which
+    -- reads Finish on the last step)
+    if win.page then Options.RefreshGuide(win.page) end
   end
-  bubble:SetHeight(BUBBLE_PAD + (tonumber(bubble.text:GetStringHeight()) or 0) + BUBBLE_GAP
-    + 2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP + BUBBLE_PAD)
+  -- (Back to the tour only away from the step's page; Skip tour under it, or right under the words)
+  bubble.back:SetShown(bubble.away)
+  bubble.skip:ClearAllPoints()
+  if bubble.away then
+    bubble.skip:SetPoint("TOPLEFT", bubble.back, "BOTTOMLEFT", 0, -BUBBLE_BUTTON_GAP)
+  else
+    bubble.skip:SetPoint("TOPLEFT", bubble.text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
+  end
+  local buttons = bubble.away and (2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP) or Options.BUTTON_HEIGHT
+  bubble:SetHeight(BUBBLE_PAD + (tonumber(bubble.text:GetStringHeight()) or 0) + BUBBLE_GAP + buttons + BUBBLE_PAD)
+  bubble.link:Hide()
   bubble.offset = nil
   Options.PlaceGuideBubble()
 end
