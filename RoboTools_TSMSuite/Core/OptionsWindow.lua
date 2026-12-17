@@ -31,9 +31,12 @@ local WINDOW_MIN_WIDTH = EDGE + LIST_BOX_WIDTH + BODY_GAP + CONTENT_PAD + Option
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW_MIN_WIDTH, SIZE.windows.settings.height
 local WINDOW_MIN_HEIGHT = WINDOW_HEIGHT
 local TITLE_SUFFIX = " - Settings Panel"
-local GUIDE_BUTTON_WIDTH, GUIDE_FOOTER_GAP = 140, 12 -- the guided setup's Set up and Cancel, side by side
-local GUIDE_FOOTER_LEVEL = 30 -- frame levels above the page under them
-local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the setup.", "Not part of the setup: open it after Set up."
+-- The tour's guide bubble, in the page list's free room: its pad, the air under its words and between its buttons
+local BUBBLE_PAD, BUBBLE_GAP, BUBBLE_BUTTON_GAP = SIZE.pad, 10, 6
+local BUBBLE_LEVEL = 30 -- frame levels above the page list's own buttons
+local CONTINUE_TEXT, FINISH_TEXT, BACK_TEXT = "Continue", "Finish", "Back to the tour"
+local AWAY_LINE = "The tour carries on at %s."
+local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the tour.", "Not part of the tour: open it after."
 local LINK_TEXT_WIDTH = 600 -- the text on the game's settings page, and its button's width
 local LINK_BUTTON_WIDTH = 220
 
@@ -79,7 +82,7 @@ local function ShowPage(page)
   Options.RefreshGuideWindow()
 end
 
--- Asked as the window opens with no guided setup running: it may begin one (Options.SetGuideStarter)
+-- Asked as the window opens with no tour running: it may begin one (Options.SetGuideStarter)
 local guideStarter
 
 -- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules in
@@ -143,10 +146,9 @@ local function CreateWindow()
   UI.WindowChrome(win, { context = "closing the settings window" })
 
   -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values; then
-  -- whoever wanted to know it closed is told, Options.OnWindowClosed; a draft left open shows what is saved meanwhile)
+  -- whoever wanted to know it closed is told, Options.OnWindowClosed)
   win:SetScript("OnHide", function(self)
     if self.page then self.page.outer:Hide() end
-    Options.ShowDraftPreviews(false)
     Options.TellWindowClosed()
   end)
   win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
@@ -155,9 +157,9 @@ local function CreateWindow()
 end
 
 -- ============================================================================
--- The guided setup's part of the window (Options.SetGuide; a page's part is Options/Guided.lua): pages ahead, and
--- pages with no step, are locked in the list; the step's page glows in the list while another page shows; Set up and
--- Cancel sit in the footer; a page that is locked opens the step's page instead
+-- The tour's part of the window (Options.SetGuide; a page's part is Options/Guided.lua): pages ahead, and pages with
+-- no step, are locked in the list; the step's page glows in the list while another page shows; the guide bubble
+-- sits in the list's free room, beside the lit section; a page that is locked opens the step's page instead
 -- ============================================================================
 
 -- The page to show for `page` while guided: itself when it is done or current, else the step's page
@@ -169,32 +171,91 @@ local function GuidedPage(page)
   return Core.SafeCall(nil, "finding the setup's page", guide.CurrentPage) or page
 end
 
--- Set up and Cancel along the page area's foot, over the page (made the first time a guide shows)
-local function GuideFooter()
-  if win.guideFooter then return win.guideFooter end
-  local footer = CreateFrame("Frame", nil, win.content)
-  footer:SetAllPoints(win.content)
-  footer:SetFrameLevel(win.content:GetFrameLevel() + GUIDE_FOOTER_LEVEL)
-  local setUp = Options.SmallButton(footer, "Set up", GUIDE_BUTTON_WIDTH)
-  setUp:SetPoint("BOTTOMRIGHT", footer, "BOTTOM", -GUIDE_FOOTER_GAP / 2, SIZE.edge)
-  local cancel = Options.SmallButton(footer, "Cancel", GUIDE_BUTTON_WIDTH)
-  cancel:SetPoint("BOTTOMLEFT", footer, "BOTTOM", GUIDE_FOOTER_GAP / 2, SIZE.edge)
-  Options.AddTip(setUp, nil, "Does what changed in one go, with one reload at most.", nil)
-  Options.AddTip(cancel, nil, "Changes nothing. /rts setup brings this back.", nil)
-  setUp:SetScript("OnClick", Core.Guard(nil, "running the setup", function()
+-- The guide bubble: a small box in the page list's free room, level with the lit section, that says what the section
+-- is for, with Continue (Finish on the last step) and Skip tour under the words. While another page shows than the
+-- one the tour is on, it says where the tour is and its first button goes back there. Made the first time a guide
+-- shows.
+local function GuideBubble()
+  if win.guideBubble then return win.guideBubble end
+  local bubble = CreateFrame("Frame", nil, win.pageList, UI.BACKDROP_TEMPLATE)
+  bubble:SetFrameLevel(win.pageList:GetFrameLevel() + BUBBLE_LEVEL)
+  bubble:SetWidth(PAGE_LIST_WIDTH)
+  UI.PopupBox(bubble)
+  UI.AddWindowMouse(bubble)
+  local text = Theme.Text(bubble:CreateFontString(nil, "ARTWORK"), "text")
+  text:SetPoint("TOPLEFT", bubble, "TOPLEFT", BUBBLE_PAD, -BUBBLE_PAD)
+  text:SetWidth(PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  text:SetJustifyH("LEFT")
+  local continue = Options.SmallButton(bubble, CONTINUE_TEXT, PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  continue:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -BUBBLE_GAP)
+  local skip = Options.SmallButton(bubble, "Skip tour", PAGE_LIST_WIDTH - 2 * BUBBLE_PAD)
+  skip:SetPoint("TOPLEFT", continue, "BOTTOMLEFT", 0, -BUBBLE_BUTTON_GAP)
+  Options.AddTip(skip, nil, "Ends the tour. What you changed stays. /rts setup brings it back.", nil)
+  continue:SetScript("OnClick", Core.Guard(nil, "moving on in the tour", function()
     local guide = Options.Guide()
-    if guide then guide.SetUp() end
+    if not guide then return end
+    if bubble.away then
+      local page = guide.CurrentPage()
+      if page then page:Open() end
+    else
+      guide.Continue()
+    end
   end))
-  cancel:SetScript("OnClick", Core.Guard(nil, "closing the setup", function()
+  skip:SetScript("OnClick", Core.Guard(nil, "skipping the tour", function()
     local guide = Options.Guide()
-    if guide then guide.Cancel() end
+    if guide then guide.Skip() end
   end))
-  footer.setUp, footer.cancel = setUp, cancel
-  win.guideFooter = footer
-  return footer
+  -- (the lit section moves as the page scrolls or the window is resized: the bubble follows it)
+  bubble:SetScript("OnUpdate", function() Options.PlaceGuideBubble() end)
+  bubble.text, bubble.continue, bubble.skip = text, continue, skip
+  bubble:Hide()
+  win.guideBubble = bubble
+  return bubble
 end
 
--- Shows the guide's state in the window: the list's locks and glow, the footer (or takes them away with no guide)
+-- What the bubble says and where it sits now: beside the lit section's top, never over the page buttons above it and
+-- never past the list's foot. Called as a page is laid out (Options.PlaceGuide) and while the bubble shows.
+function Options.PlaceGuideBubble()
+  local bubble = win and win.guideBubble
+  if not (bubble and bubble:IsShown()) then return end
+  local edge = not bubble.away and win.page and win.page.guideEdge
+  local listTop, edgeTop = win.pageList:GetTop(), edge and edge:IsShown() and edge:GetTop()
+  local tabsBottom = win.tabBar and win.tabBar:GetBottom()
+  if type(listTop) ~= "number" then return end
+  local least = type(tabsBottom) == "number" and (listTop - tabsBottom + BUBBLE_GAP) or LIST_PAD
+  local most = (tonumber(win.pageList:GetHeight()) or 0) - (tonumber(bubble:GetHeight()) or 0) - LIST_PAD
+  local offset = type(edgeTop) == "number" and (listTop - edgeTop) or least
+  offset = math.max(least, math.min(offset, math.max(most, least)))
+  if bubble.offset == offset then return end
+  bubble.offset = offset
+  bubble:ClearAllPoints()
+  bubble:SetPoint("TOPLEFT", win.pageList, "TOPLEFT", LIST_PAD, -offset)
+end
+
+-- The bubble's words and buttons for where the tour stands, then its place
+local function RefreshGuideBubble(guide)
+  if not (guide or win.guideBubble) then return end
+  local bubble = GuideBubble()
+  bubble:SetShown(guide ~= nil)
+  if not guide then return end
+  local current = Core.SafeCall(nil, "finding the tour's page", guide.CurrentPage)
+  bubble.away = win.page ~= current
+  if bubble.away then
+    local name = current and (current.opts.shortTitle or current.outer.name) or ""
+    bubble.text:SetText(AWAY_LINE:format(name))
+    bubble.continue:SetText(BACK_TEXT)
+  else
+    bubble.text:SetText(Core.SafeCall(nil, "reading the tour's line", guide.Text) or "")
+    bubble.continue:SetText(Core.SafeCall(nil, "checking the tour's last step", guide.IsLast) and FINISH_TEXT
+      or CONTINUE_TEXT)
+  end
+  bubble:SetHeight(BUBBLE_PAD + (tonumber(bubble.text:GetStringHeight()) or 0) + BUBBLE_GAP
+    + 2 * Options.BUTTON_HEIGHT + BUBBLE_BUTTON_GAP + BUBBLE_PAD)
+  bubble.offset = nil
+  Options.PlaceGuideBubble()
+end
+
+-- Shows the guide's state in the window: the list's locks and glow, the bubble (or takes them away with no guide)
 function Options.RefreshGuideWindow()
   if not win then return end
   local guide = Options.Guide()
@@ -212,11 +273,11 @@ function Options.RefreshGuideWindow()
       Options.Glow(button, states[index] == "current" and not button.selected, true)
     end
   end
-  if guide or win.guideFooter then
-    local footer = GuideFooter()
-    footer:SetShown(guide ~= nil) -- (Set up stays clickable: in combat it says it waits)
+  if guide and win:IsShown() and win.page and GuidedPage(win.page) ~= win.page then
+    ShowPage(GuidedPage(win.page)) -- (which comes back here for the bubble)
+    return
   end
-  if guide and win:IsShown() and win.page and GuidedPage(win.page) ~= win.page then ShowPage(GuidedPage(win.page)) end
+  RefreshGuideBubble(guide)
 end
 
 local function OpenWindowNow(page)
@@ -225,19 +286,21 @@ local function OpenWindowNow(page)
   if win.tabCount ~= #Options.windowPages then BuildTabs() end
   local first = Options.windowPages[1]
   win.title:SetText(first and (first.outer.name .. TITLE_SUFFIX) or "")
-  -- (centered as it opens; already up, it stays where the player put it: Cancel moving on to the Suite page)
+  -- (centered as it opens; already up, it stays where the player put it)
   if not win:IsShown() then SizeWindow(win.grip:SavedSize()) end
   win:Show()
   win:Raise()
-  if not Options.Guide() and guideStarter then Core.SafeCall(nil, "starting the setup", guideStarter) end
-  Options.ShowDraftPreviews(true)
-  ShowPage(GuidedPage(page or first))
+  if not Options.Guide() and guideStarter then Core.SafeCall(nil, "starting the tour", guideStarter) end
+  -- (no page asked for while a tour runs: the page it stands on, not the first one)
+  local guide = Options.Guide()
+  local toured = not page and guide and Core.SafeCall(nil, "finding the tour's page", guide.CurrentPage)
+  ShowPage(GuidedPage(page or toured or first))
 end
 
--- Asked each time the window opens with no guided setup running (every way in: a command, the minimap, the game's
--- AddOns button, a module's gear, a page reopened after a reload): fn() may begin one (Options.SetGuide), and the
--- window then shows the step's page instead of the one asked for when that one is ahead or has no step. One asker
--- (the Suite: a new player's setup still to do).
+-- Asked each time the window opens with no tour running (every way in: a command, the minimap, the game's AddOns
+-- button, a module's gear, a page reopened after a reload): fn() may begin one (Options.SetGuide), and the window
+-- then shows the step's page instead of the one asked for when that one is ahead or has no step. One asker (the
+-- Suite: a tour saved in the middle carries on; a new player's setup still to do gets the welcome popup).
 ---@param fn fun()
 function Options.SetGuideStarter(fn)
   guideStarter = fn

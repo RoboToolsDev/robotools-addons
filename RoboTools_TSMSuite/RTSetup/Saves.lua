@@ -426,7 +426,7 @@ function M.BackupFromOtherProfile(save)
 end
 
 -- After the reload: one line saying what was done, naming anything skipped (a login line, or the setup's line when
--- Set up did the Apply). Taken once: the report is cleared. nil when there's nothing to say.
+-- the tour's reload did the Apply). Taken once: the report is cleared. nil when there's nothing to say.
 ---@return string|nil
 function M.TakeReportLine()
   local report = M.db.global.report

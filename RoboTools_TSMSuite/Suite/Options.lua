@@ -78,23 +78,13 @@ function S.RefreshReloadNeeded()
   Options.SetReloadNeeded(S.NeedsReload())
 end
 
--- A module on or off as its boxes show it: while the guided setup runs, as the setup's draft has it (a tick there is
--- drafted, never saved: Suite/Guide.lua); otherwise as saved
-local function ShownOn(M)
-  if S.IsGuided() then return S.DraftIsOn(S.SetupDraft(), M) end
-  return IsOn(M)
-end
-
--- A tick in a module's box: into the setup's draft while guided (the steps follow it: a module unticked loses its
--- step), else saved
+-- A tick in a module's box: saved at once (it runs after a reload). While the tour runs, its steps follow: a module
+-- unticked loses its step, and the Suite step's Continue does the reload.
 local function TickModule(M, on)
-  if S.IsGuided() then
-    S.SetDraftModule(S.SetupDraft(), M, on)
-    Options.RefreshGuideWindow()
-  else
-    SetOn(M, on)
-  end
+  SetOn(M, on)
+  S.TourModulesChanged()
 end
+local ShownOn = IsOn
 
 -- Every module's own page gets an Enable checkbox on the left, under its title and description (the page
 -- puts page.enableRow just above its first section): the same setting as its box in the Suite page's
@@ -130,26 +120,23 @@ end
 -- Getting started (the steps a new player does once) is Suite/GettingStarted.lua's S.AddGettingStarted
 
 -- Look and Feel: the settings every module's windows share. The minimap box shows the saved "hide" turned
--- around (nothing saved changes, so an old choice carries over as it was). While the guided setup drafts them, both
--- show the drafted value at once without saving it (row.preview), and go back on Cancel.
+-- around (nothing saved changes, so an old choice carries over as it was).
 local function AddLookAndFeel(page, anchor)
   anchor = page:Header(anchor, Options.LOOK_AND_FEEL)
   local minimapRow = page:CheckRow(anchor, "Show minimap button",
     function() return not S.db.global.minimap.hide end,
     function(show) S.SetMinimapHidden(not show) end, function() end,
     { toggles = "minimap button" }, "global.minimap.hide (shown turned around)")
-  minimapRow.row.preview = S.PreviewMinimap
   local opacityRow = page:SliderRow(minimapRow, "Background Opacity", Core.Config.OPACITY_MIN, 1,
     Core.Config.OPACITY_STEP,
     function() return S.db.global.opacity end,
     function(opacity) S.db.global.opacity = opacity end,
     UI.RelayoutPanels, "Background Opacity of RT Windows", "global.opacity")
-  opacityRow.row.preview = S.PreviewOpacity
   return opacityRow
 end
 
--- A module's setup rows that sit under its box while the guided setup runs (S.AddSetupRow's underModule: RT Bags' note
--- about another bag add-on), each shown while the module is ticked in the draft and the row has something to say. Each
+-- A module's setup rows that sit under its box while the tour runs (S.AddSetupRow's underModule: RT Bags' note
+-- about another bag add-on), each shown while the module is ticked and the row has something to say. Each
 -- hangs in a holder at the boxes' left edge, folded to nothing while it's hidden, so the next box hangs under it.
 -- Returns what the next box hangs under.
 local UNDER_MODULE_INDENT = Options.CHECKBOX_ROW + 6 -- (under the module's name, not its box)
@@ -163,7 +150,7 @@ local function AddRowsUnder(page, M, anchor)
       if frame then
         frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
         page:Loader(function()
-          local shown = S.IsGuided() and S.DraftIsOn(S.SetupDraft(), M) and S.SetupRowShown(frame)
+          local shown = S.OnSuiteStep() and IsOn(M) and S.SetupRowShown(frame)
           if shown and frame.Refresh then frame.Refresh() end
           frame:SetShown(shown and true or false)
           holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
@@ -177,8 +164,8 @@ local function AddRowsUnder(page, M, anchor)
   return anchor
 end
 
--- Modules: each one on or off (a change shows the Reload UI button; while guided, a draft); what each does is in its
--- tooltip; while guided, a module's own setup rows under its box (AddRowsUnder)
+-- Modules: each one on or off (a change shows the Reload UI button; on the tour, the Suite step's Continue reloads);
+-- what each does is in its tooltip; on the tour, a module's own setup rows under its box (AddRowsUnder)
 local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, MODULES)
   for _, M in ipairs(S.ModuleList()) do
@@ -197,7 +184,6 @@ local function AddModuleChecks(page, anchor)
           S.RefreshReloadNeeded()
           page:Reload()
         end, { toggles = M.title, text = Line }, "global.enabled." .. M.name .. " (nothing saved = on)")
-      anchor.row.ownDraft = true -- (the setup's own draft holds the module ticks, not the core's row draft)
       anchor = AddRowsUnder(page, M, anchor)
     end
   end
@@ -249,7 +235,7 @@ end
 
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync and Backups
 -- (the Preferred TSM Settings, the TSM profile, share and backups: everything that writes TSM), Look and Feel, the
--- modules on and off, then Help. The guided setup (/rts setup) walks it first: TSM Sync and Backups (RT Setup shows
+-- modules on and off, then Help. The tour (/rts setup) walks it first: TSM Sync and Backups (RT Setup shows
 -- the setup's TSM box there in place of its controls that write TSM), Look and Feel, Modules.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
@@ -277,8 +263,12 @@ local function CreateSuitePage()
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
-  -- (the guided setup's first step lights these, in the page's order; Getting started and Help have no part in it)
-  S.AddSetupStep(S, { SYNC_AND_BACKUPS, Options.LOOK_AND_FEEL, MODULES })
+  -- (the tour's first step lights these, in the page's order; Getting started and Help have no part in it)
+  S.AddSetupStep(S, { SYNC_AND_BACKUPS, Options.LOOK_AND_FEEL, MODULES }, {
+    [SYNC_AND_BACKUPS] = "RoboTools works from TSM's prices and groups. Pick how its settings go into your TSM.",
+    [Options.LOOK_AND_FEEL] = "The look every RoboTools window shares.",
+    [MODULES] = "Each module is one tool. Untick the ones you don't want.",
+  })
 end
 
 -- Profiles: its own page under the Suite's. One profile for every module: each module's per-realm settings

@@ -1,8 +1,9 @@
 -- RT Setup: the setup's row (/rts setup), split off Options.lua by job, drawn in the Suite page's TSM Sync and
--- Backups while the guided setup runs (Options.lua's AddSetupFace): "Use RoboTools' TSM settings", the Suite page's
--- Apply in the setup's one click, with the two choices under the box
--- (Add to my profile, first and picked unless Start fresh was the one last applied; Start fresh). Ticked, Set up backs
--- up, applies by the choice and reloads with the rest; unticked, nothing is written to TSM. What the choice changes
+-- Backups while the tour is on the Suite's step (Options.lua's AddSetupFace): "Use RoboTools' TSM settings", the
+-- Suite page's Apply in the step's one reload, with the two choices under the box
+-- (Add to my profile, first and picked unless Start fresh was the one last applied; Start fresh). Ticked, the step's
+-- last Continue asks, then backs up, applies by the choice and reloads with the rest; unticked, nothing is written to
+-- TSM. What the choice changes
 -- is on the box's face, under it (the player agrees first): the counts when the player's TSM isn't brand new, each
 -- naming what it changes and the shared ones saying every profile has them, Start fresh's move of every character to
 -- its profile, Add's "nothing of yours goes or moves", and where to restore the backup. Folded away when TSM isn't
@@ -43,9 +44,18 @@ local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operation
   "puts them in the TSM profile you're on, beside your own. Start fresh makes a TSM profile, \"%s\", and moves " ..
   "every character to it. Your TSM is backed up first."):format(M.PREFERRED_PROFILE)
 
+-- The pick's line in the ask before the Suite step's reload (%s = the TSM profile it goes into)
+local ASK_LINES = {
+  [M.MODE_ADD] = "Back up your TSM, then add RoboTools' TSM settings to your profile \"%s\".",
+  [M.MODE_FRESH] = "Back up your TSM, then make the TSM profile \"%s\" and move every character to it.",
+}
+local function TargetProfileName(mode)
+  return mode == M.MODE_FRESH and M.PREFERRED_PROFILE or M.Profile()
+end
+
 -- Whether the box starts ticked: for a new player's setup; on a rerun only when a newer version of the Preferred
 -- settings is out than the one applied, so a rerun never re-applies them over the player's own TSM changes unless
--- they tick it (never applied, Not now included: unticked)
+-- they tick it (never applied, a skipped tour included: unticked)
 local function TSMPickAtStart()
   return S.SetupPending() or M.NewerThanApplied()
 end
@@ -69,7 +79,9 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
   fill = function() return TSMPickAtStart() and M.Choice() or false end,
   plan = function(value)
     local mode = ModeOf(value)
-    if mode and M.CanApplyPreferred(mode) then return { reload = true } end
+    if mode and M.CanApplyPreferred(mode) then
+      return { reload = true, line = ASK_LINES[mode]:format(tostring(TargetProfileName(mode))) }
+    end
     if (mode ~= nil) ~= (TSMPickAtStart() and true or false) then return {} end -- (only the line after the reload)
   end,
   -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it
@@ -97,7 +109,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
     Options.AddTip(checkbox, nil, SETUP_BOX_TIP, M, label)
     local textLeft = Options.CHECKBOX_ROW + 6
     -- The two choices, both on the face while the box is ticked (a dropdown hid the recommended one): a
-    -- pick of one, like radio buttons; picking one keeps the box ticked. Nothing is written until Set up.
+    -- pick of one, like radio buttons; picking one keeps the box ticked. Nothing is written until the step's reload.
     local choice = CreateFrame("Frame", nil, frame)
     choice:SetSize(SETUP_TEXT_WIDTH - textLeft, CHOICE_ROW * #M.CHOICE_ORDER)
     choice:SetPoint("TOPLEFT", checkbox, "BOTTOMLEFT", textLeft, -4)

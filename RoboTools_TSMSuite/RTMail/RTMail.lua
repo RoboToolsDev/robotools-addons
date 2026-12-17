@@ -3,9 +3,9 @@
 -- mail targets (Core.MailTargets) which character gets it.
 -- Was the standalone TSM Group Mail Fix addon (1.x - 2.2.0).
 --
--- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Lines.lua (the rows as the setup
--- panel's draft), Mail.lua (bag scan + sending),
--- Panel.lua (mailbox side panel), Options.lua (options page, /rts status, the setup's step).
+-- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Lines.lua (the page's helpers for
+-- the rows), Mail.lua (bag scan + sending),
+-- Panel.lua (mailbox side panel), Options.lua (options page, /rts status, the tour's step).
 
 local _, ns = ...
 local Core = ns.Core
@@ -379,7 +379,7 @@ function M.IsCurrentCharacter(name)
   return character ~= "" and character:lower() == Core.PlayerFullName():lower()
 end
 
--- (The mail lines as a draft, for the setup panel: Lines.lua)
+-- (The mail lines' helpers for the page: Lines.lua)
 
 -- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
 -- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.

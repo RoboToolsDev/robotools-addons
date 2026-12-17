@@ -181,9 +181,8 @@ function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
-  header.rtPlace = { anchor = anchor, x = (group and anchor == group.header) and GROUP.indent or 0,
-    y = (gap or HEADER_GAP) - SECTION.space } -- (the guided setup's room for Continue moves it down from here)
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", header.rtPlace.x, header.rtPlace.y)
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
+    (gap or HEADER_GAP) - SECTION.space)
   header:SetText(text)
   return self:AddSection(header)
 end
@@ -197,7 +196,7 @@ function Page:AddSection(header)
   self.sections = self.sections or {}
   local section = { header = header, box = SectionBox(self.panel), group = self.openGroup }
   self.sections[#self.sections + 1] = section
-  -- (page.units: the sections outside a group and the groups, top to bottom: what a guided setup step lights)
+  -- (page.units: the sections outside a group and the groups, top to bottom: what a step of the tour lights)
   if not section.group then self.units = self.units or {}; self.units[#self.units + 1] = section end
   return header
 end
@@ -211,8 +210,7 @@ end
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
-  header.rtPlace = { anchor = anchor, x = 0, y = (gap or HEADER_GAP) - SECTION.space - GROUP.space }
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, header.rtPlace.y)
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or HEADER_GAP) - SECTION.space - GROUP.space)
   header:SetText(text)
   local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
   self.groups = self.groups or {}
@@ -427,9 +425,7 @@ Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module p
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label: a text, or { toggles = "<thing>", text = a line under it (or a function) } for the tip every
 -- checkbox is moving to: "Enable <thing>" / "Disable <thing>" by the box's state (Options.ToggleTitle), sitting on
--- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check, the row holder.row (set
--- holder.row.ownDraft for a box whose getter and setter keep a draft of their own). While a draft is open
--- (Options/Draft.lua) a click goes into it and nothing is saved.
+-- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check, the row holder.row.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): boolean
@@ -445,8 +441,6 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   holder:SetSize(CHECKBOX_ROW, CHECKBOX_ROW)
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
   local row = {}
-  local savedGetter = getter
-  getter = function() return Options.DraftValue(row, savedGetter) end -- (the draft's value while one is open)
   local checkbox = UI.Checkbox(holder, nil, self.M)
   UI.SetDevName(checkbox, label)
   TagSetting(checkbox, savedKey, getter)
@@ -473,10 +467,6 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
   end
   checkbox:SetScript("OnClick", function(self)
     local on = self:GetChecked() and true or false
-    if Options.DraftsRow(row) then
-      Options.SetDraftValue(row, on, savedGetter, setter, after, label)
-      return
-    end
     Safe(page, "saving " .. label, function()
       setter(on)
       after()
@@ -486,7 +476,7 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
 end
 
 -- Label + slider + percent text, saving as it moves. after() runs on each step (default: the page's
--- onChange). tip = hover help. While a draft is open (Options/Draft.lua) a move goes into it and nothing is saved.
+-- onChange). tip = hover help.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param minValue number
@@ -502,8 +492,6 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
   local panel = self.panel
   after = after or self.onChange
   local row = {}
-  local savedGetter = getter
-  getter = function() return Options.DraftValue(row, savedGetter) end -- (the draft's value while one is open)
   local text = Core.Theme.Text(panel:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
   text:SetWidth(LABEL_WIDTH)
@@ -525,10 +513,6 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
     value = math.floor(value / step + 0.5) * step -- (snapped to a step: dragging can land in between)
     ShowPercent(value)
     if loading then return end
-    if Options.DraftsRow(row) then
-      Options.SetDraftValue(row, value, savedGetter, setter, after, label)
-      return
-    end
     Safe(page, "saving " .. label, function()
       setter(value)
       after()

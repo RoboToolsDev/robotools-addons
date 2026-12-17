@@ -1,5 +1,4 @@
--- RT Mail: options page (a child of the Suite's page; /rts mail opens it), the setup's row on it (the same mail lines,
--- as a draft, while the guided setup runs), /rts status.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it), /rts status.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -19,7 +18,7 @@ local LINES_GAP = 12 -- the checkbox above to the "Send" and "To" headers, on th
 -- log in (and the one you're on) are there
 local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local SEND_HEADER, TO_HEADER = "Send", "To"
-local WHO_HEADER = "Who gets the mail" -- the page's one section, which the setup's RT Mail step lights
+local WHO_HEADER = "Who gets the mail" -- the page's one section, which the tour's RT Mail step lights
 local PICKS_HINT, CHARACTER_BOX_HINT = "Item Groups", "Character" -- the two gray placeholders
 local PICKS_TIP = "Pick the groups to send."
 local CHARACTER_TIP = "Pick or type a character."
@@ -68,7 +67,7 @@ S.AddCommand("status", M, "RT Mail: which items get mailed to whom", PrintStatus
 S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
--- has someone who gets mail (no glow while the guided setup runs: its RT Mail step sets the same lines)
+-- has someone who gets mail (no glow while the tour runs: its RT Mail step sets the same lines)
 S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2, { optional = true })
 
@@ -268,8 +267,8 @@ local function CreateLines(parent, spec)
       self:ClearFocus()
     end)
     -- (the save redraws and can add a line: never while the click that took the focus is still held, or the
-    -- button under the mouse moves before its release. Asked again then: a minus or Set up may have
-    -- taken the name meanwhile)
+    -- button under the mouse moves before its release. Asked again then: a minus may have taken the name
+    -- meanwhile)
     local function SaveTyped()
       if not frame.removing and spec.canSave() and Typed() ~= Saved() then spec.setName(slot, Typed()) end
     end
@@ -378,17 +377,7 @@ local function AddPageLines(anchor)
   })
   lines:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -LINES_GAP)
   page.mailLines = lines
-  -- (while the guided setup runs the setup's lines take their place: the page's save at once. The boxes above them
-  -- go through the core's row draft, the ask-first box too)
-  local setupLines = S.SetupRowFrame("mail", page.panel, function() page:Reload() end)
-  if setupLines then setupLines:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -LINES_GAP) end
-  page.setupLines = setupLines
-  page:Loader(function()
-    local guided = setupLines ~= nil and S.IsGuided()
-    lines:SetShown(not guided)
-    if setupLines then setupLines:SetShown(guided) end
-    if guided then setupLines.Refresh() else lines.Refresh() end
-  end)
+  page:Loader(function() lines.Refresh() end)
 end
 
 -- From M:OnEnable (RTMail.lua)
@@ -403,73 +392,7 @@ function M.CreateOptions()
   AddPageLines(AddWhoHeader(description))
 
   page:Register()
-  -- (the guided setup's RT Mail step lights the one section: who gets the mail, and whether to ask first)
-  S.AddSetupStep(M, { WHO_HEADER })
+  -- (the tour's RT Mail step lights the one section: who gets the mail, and whether to ask first)
+  S.AddSetupStep(M, { WHO_HEADER },
+    { [WHO_HEADER] = "Which character gets which items by mail. Leave it empty if you don't mail to alts." })
 end
-
--- ============================================================================
--- The setup's row (the RT Mail step): drawn on this page in place of its lines while the guided setup runs. The same
--- lines as the page, all optional. Its value is a copy of them (M.CopyTargets); every change makes a new copy, and
--- Set up saves it in one go, no reload (Cancel changes nothing). The ask-first box above them is the page's own,
--- drafted by the core like every check box on a step.
--- ============================================================================
-
--- Whether a saved line has this character (so it isn't a new pick)
-local function IsSavedName(name)
-  name = strtrim(name or ""):lower()
-  for _, row in ipairs(Core.MailTargets.Rows()) do
-    if (row.name or ""):lower() == name then return true end
-  end
-  return false
-end
-
-S.AddSetupRow(M, { key = "mail", order = 2,
-  fill = function() return M.CopyTargets() end,
-  plan = function(value)
-    if type(value) == "table" and M.TargetsChange(value) then return {} end
-  end,
-  apply = function(value)
-    M.SetTargets(value)
-    M.Refresh()
-    return "RT Mail: " .. M.TargetsText() .. "."
-  end,
-  build = function(parent, get, set)
-    local function Lines() return type(get()) == "table" and get() or { { name = "", picks = {} } } end
-    -- (a new copy with one line changed: the draft's own table is never edited in place)
-    local function Change(slot, change, quiet)
-      local lines = M.CopyTargets(Lines())
-      local line = lines[slot]
-      if not line then return end
-      change(line)
-      set(M.CopyTargets(lines), quiet)
-    end
-    local frame = CreateLines(parent, {
-      devName = "Set up mail line",
-      getLines = Lines,
-      setPicks = function(slot, picks) Change(slot, function(line) line.picks = picks end) end,
-      setName = function(slot, name) Change(slot, function(line) line.name = strtrim(name or "") end) end,
-      remove = function(slot, typed)
-        local lines = M.CopyTargets(Lines())
-        for typedSlot, name in pairs(typed) do
-          if lines[typedSlot] then lines[typedSlot].name = name end
-        end
-        set(M.WithoutLine(lines, slot))
-      end,
-      -- (the panel closing hides a box that had the focus: nothing to pick then)
-      canSave = function() return S.SetupOpen() end,
-      isSaved = IsSavedName,
-    })
-    -- (at the Set up click: names typed with no Enter or click away go in too, all in one copy, with no redraw: one
-    -- emptied line mustn't move the others before their names are taken)
-    function frame.Commit()
-      local typed = frame.TypedNames()
-      if next(typed) == nil then return end
-      local copy = M.CopyTargets(Lines())
-      for slot, name in pairs(typed) do
-        if copy[slot] then copy[slot].name = name end
-      end
-      set(M.CopyTargets(copy), true)
-    end
-    return frame
-  end,
-})

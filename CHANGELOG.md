@@ -7,16 +7,17 @@
 - Notes on the settings pages, like "Newer than the version you applied" or another bag addon being on, sit on a colored strip with a bar now, so they don't look like section headers anymore.
 - Empty text boxes show their hint in italic, the same in every box.
 - Background Opacity matches what you see now: 50% looks about half see-through instead of almost gone. If you'd already changed it, your windows keep the look you had.
-- /rts setup walks you through the settings window itself now, instead of a welcome page: the part you're on glows with a Continue button, and nothing saves until you click Set up. Cancel changes nothing.
+- /rts setup is a tour of the settings window now, instead of a welcome page. A welcome asks first: Yes starts the tour, Cancel opens the settings with no tour. The part you're on glows, a note beside it says what it's for, and Continue moves on. Everything saves as you change it, and Skip tour stops anytime.
+- The tour's first stop asks before it writes anything to TSM, then reloads once and picks up where it left off.
 
 **RT Bags**
-- RT Bags has its own step in /rts setup: Sort, Look and Feel, and Use RT Default Item Groups. Untick that to pick which of RoboTools' groups show in your bags and, the first time you set up, their order. The note about another bag addon sits under RT Bags in Modules.
+- RT Bags has its own stop on the tour: Look and Feel, then Item Groups, the same as on its page. The note about another bag addon sits under RT Bags in Modules.
 
 **RT Tooltip**
-- RT Tooltip has its own step in /rts setup: Use RT Default Tooltip Settings. Untick it to pick your own lines and heading before anything saves.
+- RT Tooltip has its own stop on the tour: Tooltip Settings, the same as on its page.
 
 **RT Mail**
-- RT Mail is the last step in /rts setup: who gets your mail, and whether to ask before mailing a character that isn't yours. Set up sits right there at the end.
+- RT Mail is the last stop on the tour: who gets your mail. Finish sits right there at the end.
 
 ## 2026-12-16
 

@@ -3,7 +3,7 @@
 -- This file is the Suite itself: its saved settings (and where the core's shared pieces keep theirs), which modules
 -- are on, /rts, the minimap button and login. It loads before the modules, so it's the first module the core sets
 -- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the setup's logic
--- and the login lines), Guide.lua (the guided setup's steps), GettingStarted.lua, Debug.lua (debug mode), Sync.lua
+-- and the login lines), Guide.lua (the tour), GettingStarted.lua, Debug.lua (debug mode), Sync.lua
 -- (the sync with TSM).
 
 local _, ns = ...
@@ -50,14 +50,17 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
---   global.setupDone = true once the setup is over (Set up or Not now on the panel), false while a new install
---     still has it to do (the login line points at /rts setup)
+--   global.setupDone = true once the setup is over (the welcome answered no, the tour's first step done, Skip tour
+--     or Finish), false while a new install still has it to do (the login line points at /rts setup)
+--   global.tour = { module = a module's name, section = a section's header, rerun = true for one started after the
+--     first setup }: where the tour stands (Suite/Guide.lua), kept across a reload or a logout; nil = no tour. A new
+--     key with no default: no schema bump. A Reset drops it (the tour ends).
 --   global.welcomed, global.setupSkipped, global.setupReopen: the welcome popup's and the old setup steps' keys,
 --     dropped by schema 7. Never reuse them.
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
 --     after the next login (once)
---   global.setupRan = { first = true for a new player's first setup, lines = { what the rows said } }: the setup's
---     Set up reloaded; read once after that reload. A new key with no default: no schema bump.
+--   global.setupRan = { first = true for a new player's first setup, lines = { what the rows said } }: the tour's
+--     first step reloaded; read once after that reload. A new key with no default: no schema bump.
 --   global.windowSizes[window name] = { width, height }: the core's windows' sizes, once resized (UI.SavedSizes)
 --   global.dns[base item string] = true: the old hand-set DNS list. Left in the file and read by nothing since a
 --     name stopped meaning Do Not Sell (no schema bump; never reuse the key).
@@ -219,17 +222,9 @@ Core.UseDebugStore(function() return S.db and S.db.global end)
 Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
 Core.Prices.UseStore(function() return S.db and S.db.global end)
 
--- (S.previewOpacity: the opacity the guided setup shows while it drafts one, never saved: S.PreviewOpacity)
--- (the slider's number, saved and previewed as the player sees it; drawn through the curve)
+-- (the slider's number, saved as the player sees it; drawn through the curve)
 UI.Opacity = function()
-  return UI.OpacityAlpha(S.previewOpacity or S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
-end
--- Shows an opacity on every window without saving it; nil shows the saved one again (the Look and Feel slider's
--- preview while the guided setup drafts it: Core/Options/Draft.lua)
----@param opacity number|nil
-function S.PreviewOpacity(opacity)
-  S.previewOpacity = opacity
-  UI.RelayoutPanels()
+  return UI.OpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
 
@@ -304,27 +299,26 @@ function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
   table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
 
--- The setup's rows: what /rts setup's one Set up click does besides turning modules on or off (Suite/Setup.lua
--- holds the draft and the click). Modules add theirs at load time and draw them on their own page with
--- S.SetupRowFrame (shown there while the guided setup runs); the Suite only runs what it was given:
+-- The setup's rows: what the tour's Suite step holds until its last Continue, which does them in one go with the one
+-- reload (Suite/Setup.lua holds the draft and the click; everything else on the tour saves as it changes). Only for
+-- what can't be done live: a write to TSM, another add-on switched off. Modules add theirs at load time and draw
+-- them with S.SetupRowFrame (shown while the tour is on the Suite's step); the Suite only runs what it was given:
 --   S.AddSetupRow(M, { key (one per row), order (lowest first),
 --     fill = fn() -> the row's value in a new draft: what is in place now, so a rerun clears nothing,
---     plan = fn(value) -> nil when Set up has nothing to do for that value, else { reload = true when it needs the
---       reload }. Only reads: it is asked before the reload is, so it never writes,
+--     plan = fn(value) -> nil when the step has nothing to do for that value, else { reload = true when it needs the
+--       reload, line = what the ask before that reload says it does, in plain words }. Only reads: it is asked
+--       before the reload is, so it never writes,
 --     apply = fn(value) -> nil, or a line to say (inside the click, after the reload is asked for when there is one;
 --       a row that can fail checks in plan first, since a line said here is said after the reload),
 --     build = fn(parent, get, set) -> frame (optional, from the module's UI file: what the row shows on its page,
 --       drawn once into its own frame by S.SetupRowFrame, which sets its own height; get() is the draft's value,
 --       set(value) picks one and redraws the page, set(value, true) picks one without a redraw; frame.Refresh(), if
---       there is one, is the page's to run as it loads; frame.Commit(), if there is one, runs at the Set up click
---       before anything else, to put what is typed but not yet saved (no Enter, no click away) into the draft with
---       set(value, true): a click on a button doesn't take the focus from a box, and no frame may change before the
---       reload),
+--       there is one, is the page's to run as it loads),
 --     shown = fn() -> false folds the row away on its page (optional; what it shows only: plan still decides),
---     underModule = true: the Suite draws it under the module's box in its page's Modules while the guided setup runs
---       (RT Bags' note about another bag add-on), not the module's own page })
--- A row is asked and run only while its module is on in the draft (the Suite's and an always-on module's always),
--- and a row with a build only once a page drew it (nothing happens at Set up that the player couldn't see first).
+--     underModule = true: the Suite draws it under the module's box in its page's Modules while the tour is on the
+--       Suite's step (RT Bags' note about another bag add-on), not the module's own page })
+-- A row is asked and run only while its module is on (the Suite's and an always-on module's always), and a row with
+-- a build only once a page drew it (nothing happens at the reload that the player couldn't see first).
 S.setupRows = {}
 function S.AddSetupRow(M, row)
   row.module = M
@@ -417,7 +411,7 @@ S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
--- the guided setup runs, a page ahead of its step opens the step's page instead (Core/OptionsWindow.lua).
+-- the tour runs, a page ahead of its step opens the step's page instead (Core/OptionsWindow.lua).
 -- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
@@ -473,14 +467,6 @@ local function SetMinimapHidden(hide)
   ShowMinimapButton(not hide)
 end
 S.SetMinimapHidden = SetMinimapHidden -- (the Suite page's "Hide minimap button" box, Suite/Options.lua)
-
--- Shows or hides the minimap button without saving it; nil shows it as saved again (the Look and Feel box's preview
--- while the guided setup drafts it: Core/Options/Draft.lua)
----@param show boolean|nil
-function S.PreviewMinimap(show)
-  if show == nil then show = not S.db.global.minimap.hide end
-  ShowMinimapButton(show)
-end
 
 local function CreateMinimapButton()
   if not LibStub then return end
