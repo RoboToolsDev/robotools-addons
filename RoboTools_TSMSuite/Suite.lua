@@ -54,7 +54,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     or Finish), false while a new install still has it to do (the login line points at /rts setup)
 --   global.tour = { module = a module's name, section = a section's header, rerun = true for one started after the
 --     first setup }: where the tour stands (Suite/Guide.lua), kept across a reload or a logout; nil = no tour. A new
---     key with no default: no schema bump. A Reset drops it (the tour ends).
+--     key with no default: no schema bump. Never in a backup; a Reset or a Restore leaves it as it is (keepGlobal).
 --   global.welcomed, global.setupSkipped, global.setupReopen: the welcome popup's and the old setup steps' keys,
 --     dropped by schema 7. Never reuse them.
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
@@ -191,12 +191,13 @@ local S = Core:NewModule("Suite", {
       debug = false, devTooltip = false, levers = {} },
     profile = {},
   },
-  -- What Reset RoboTools Settings and a backup's Restore leave as they are (Core/Reset.lua): setup marked done, the
+  -- What Reset RoboTools Settings and a backup's Restore leave as they are (Core/Reset.lua): setup marked done, where
+  -- the tour stands (the tour's own backup is taken mid-tour: restoring it must not bring the tour back), the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
   -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
-  keepGlobal = { "setupDone", "setupRan", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync", "debug",
-    "devTooltip", "tsmWritten", "tsmWrittenBefore" },
+  keepGlobal = { "setupDone", "setupRan", "tour", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync",
+    "debug", "devTooltip", "tsmWritten", "tsmWrittenBefore" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "windowSizes" },
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned

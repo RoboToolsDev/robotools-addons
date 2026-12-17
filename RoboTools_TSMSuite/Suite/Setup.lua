@@ -205,7 +205,7 @@ function S.RunSetup(draft, beforeReload)
 end
 
 -- (S.StartGuide is Suite/Guide.lua's, which loads after this file: looked up when the command runs)
-S.AddCommand("setup", S, "run the quick setup", function() S.StartGuide() end)
+S.AddCommand("setup", S, "take the setup tour", function() S.StartGuide() end)
 S.AddCommand("runsetup", S, "set up RoboTools", function() S.StartGuide() end, true)
 
 -- ============================================================================
@@ -227,7 +227,7 @@ S.AddCommand("runsetup", S, "set up RoboTools", function() S.StartGuide() end, t
 -- (S.LOGIN_DELAY + 2), so what TSM picked up is said before anything compares with it
 S.LOGIN_LINES_DELAY = 4
 -- (each line goes out under the Suite's name, so it never names the Suite again)
-local SETUP_LINE = "Type /rts setup to run the quick setup."
+local SETUP_LINE = "Type /rts setup to take the setup tour."
 
 S.loginLines = {}
 
