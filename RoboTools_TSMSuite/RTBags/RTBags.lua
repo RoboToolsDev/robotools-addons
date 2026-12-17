@@ -174,6 +174,9 @@ local M = Core:NewModule("RTBags", {
   keepGlobal = { "layoutBefore", "refusingBags", "keptBagAddons" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "point", "bankPoint", "collapsed", "bankCollapsed", "sizes" },
+  -- (its page's Reset button says this in its ask: the boxes' switches and order are ours, the groups are TSM's)
+  resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go " ..
+    "back too. Your TSM groups keep their order.",
 })
 ns.RTBags = M
 

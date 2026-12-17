@@ -293,6 +293,8 @@ local M = Core:NewModule("RTMail", {
   },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "panel" },
+  -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
+  resetNote = "That clears who gets your mail, on every realm.",
 })
 ns.RTMail = M
 
@@ -369,14 +371,6 @@ function M.TargetChoices()
     if name:lower() ~= current then names[#names + 1] = name end
   end
   return names
-end
-
--- Whether a name is the character you're on (a "Name-Realm" typed in counts as Name)
----@param name string|nil
----@return boolean
-function M.IsCurrentCharacter(name)
-  local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
-  return character ~= "" and character:lower() == Core.PlayerFullName():lower()
 end
 
 -- (The mail lines' helpers for the page: Lines.lua)

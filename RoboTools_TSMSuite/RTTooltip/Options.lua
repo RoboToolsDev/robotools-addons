@@ -29,7 +29,6 @@ local ADD_BOX_PAD, ADD_BOX_GUTTER = Theme.SIZE.pad, Theme.SIZE.gutter
 local page, editor
 local draft -- { heading, headingColor, show, lines }: the editor's working copy, saved on every change
 local editorRow -- the editor's page row (Load / IsDirty / Commit)
-local refreshDefaultsBox -- redraws "Use RT Default Tooltip Settings" from the working copy (ShowKeys.lua)
 local sources = {} -- M.AllSources(), fetched when the page opens
 local sourceExists = {} -- source name (lowercase) -> whether TSM has it, checked once per page open
 local filter = "" -- the search text, lowercase
@@ -45,11 +44,7 @@ local function Changed()
   if draft and editorRow and editorRow.IsDirty() then
     Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
   end
-  if draft and refreshDefaultsBox then refreshDefaultsBox() end
 end
-
-UI.Confirm("ROBOTOOLS_RTTOOLTIP_RESET", "Put the tooltip lines and heading back to the defaults?",
-  function() M.ResetEditor() end, { module = M, context = "resetting the tooltip lines" })
 
 local function SourceExists(sourceName)
   local key = sourceName:lower()
@@ -399,16 +394,6 @@ end
 -- The page
 -- ============================================================================
 
--- Puts the lines and the heading back to the defaults (the Reset button's popup asks first: it saves right away)
-function M.ResetEditor()
-  draft.lines = M.CopyLines(M.DEFAULT_LINES)
-  draft.heading, draft.headingColor = M.HEADING, nil
-  M.headingBox:SetText(M.HEADING)
-  M.headingSwatch.Refresh()
-  Refresh()
-  Changed()
-end
-
 -- The line editor, under the Heading section: "Your lines", then "Add sources" with its search box. Refresh
 -- makes the rows of both lists as they're needed.
 local function CreateEditor(headingLabel)
@@ -473,9 +458,7 @@ function M.CreateOptions()
   local draftOf = function() return draft end
   anchor = page:Header(anchor, "Visibility Settings")
   local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
-  local headingLabel
-  headingLabel, refreshDefaultsBox = M.CreateSettingsHead(page, lastShowRow, draftOf, Changed,
-    function() UI.ShowConfirm("ROBOTOOLS_RTTOOLTIP_RESET") end)
+  local headingLabel = M.CreateSettingsHead(page, lastShowRow, draftOf, Changed)
   CreateEditor(headingLabel)
   page:EndGroup(editor)
   -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit

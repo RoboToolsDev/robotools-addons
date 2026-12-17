@@ -99,6 +99,8 @@ local M = Core:NewModule("RTTooltip", {
   },
   profiles = false,
   defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
+  -- (its page's Reset button says this in its ask)
+  resetNote = "Your tooltip lines, their order and the heading go back to RoboTools' own.",
 })
 ns.RTTooltip = M
 M.DEFAULT_LINES = DEFAULT_LINES
@@ -214,13 +216,6 @@ M.HEADING = "Pricing Info" -- the block's heading until the player renames it
 function M.Heading()
   local heading = M.db.global.heading
   return type(heading) == "string" and heading ~= "" and heading or M.HEADING
-end
-
--- Whether a look ({ heading, headingColor, lines }: the editor's working copy, a setup value) is RoboTools' defaults:
--- the default lines in their order, heading and heading color
-function M.OnDefaults(look)
-  return look ~= nil and (look.heading == "" or look.heading == M.HEADING) and look.headingColor == nil
-    and M.SameLines(look.lines, DEFAULT_LINES)
 end
 
 -- Saves the heading, its color and the lines (the page's editor)

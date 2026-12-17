@@ -11,12 +11,14 @@
 - The tour's first stop asks before it writes anything to TSM, then reloads once and picks up where it left off.
 - The TSM question is one pick now: Keep my TSM groups or Start fresh. Both make a TSM profile named "RoboTools" and move every character to it. Keep copies the profile you're on into it first and adds RoboTools' groups beside your own. Start fresh has only RoboTools' groups. The profile you were on isn't changed, so picking it again under "Every character uses" takes you back. The two buttons on the Suite page do the same.
 - Had a "RoboTools Default" profile from an earlier version? It stays as it is. Nothing moves until you pick one of the two.
+- Every module's page has its own Reset button now, like Reset RT Bags Settings, at the top right. It puts just that module back to its defaults. It asks first, backs up first, and never touches your TSM.
 
 **RT Bags**
 - RT Bags has its own stop on the tour: Look and Feel, then Item Groups, the same as on its page. The note about another bag addon sits under RT Bags in Modules.
 
 **RT Tooltip**
 - RT Tooltip has its own stop on the tour: Tooltip Settings, the same as on its page.
+- Use RT Default Tooltip Settings and the Reset inside Tooltip Settings are gone. Reset RT Tooltip Settings at the top of the page does both jobs.
 
 **RT Mail**
 - RT Mail is the last stop on the tour: who gets your mail. Finish sits right there at the end.

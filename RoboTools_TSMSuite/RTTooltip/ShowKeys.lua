@@ -1,9 +1,10 @@
 -- RT Tooltip: the top of its options page. "Visibility Settings": when the block shows, and which key prices the
 -- whole stack, each the core's key choice row (Options.KeyChoiceRow: the dropdown, the Custom key line and the
 -- same-key note); this file only says which choices each offers and where it saves. Then the head of the
--- "Tooltip Settings" group: its Reset button, the "Use RT Default Tooltip Settings" box and the Heading section
--- (Options.lua adds Your lines and Add sources under it). Every pick saves right away, through the editor's working
--- copy (Options.lua). The tour (/rts setup) lights "Tooltip Settings" as RT Tooltip's step.
+-- "Tooltip Settings" group: its title and the Heading section (Options.lua adds Your lines and Add sources under
+-- it). Every pick saves right away, through the editor's working copy (Options.lua). Back to the defaults is the
+-- page's own Reset RT Tooltip Settings button, beside its Enable box (the Suite adds it to every module's page).
+-- The tour (/rts setup) lights "Tooltip Settings" as RT Tooltip's step.
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
@@ -11,12 +12,8 @@ local Options, UI = Core.Options, Core.UI
 
 local FIRST_ROW_GAP = 8 -- the "Visibility Settings" header to its first row
 local STACK_ROW_GAP = 6 -- the Show Tooltip row to the Show Stack Prices row
-local RESET_GAP = 8 -- the "Tooltip Settings" title to its Reset button
-local RESET_WIDTH = 150
 local HEADING_BOX_WIDTH = 200
 M.SETTINGS_TITLE = "Tooltip Settings"
-M.DEFAULTS_LABEL = "Use RT Default Tooltip Settings"
-M.RESET_TIP = "Resets the tooltip lines and order to default."
 
 -- Builds the section's two rows under `anchor` (the "Visibility Settings" header). draftOf() gives the editor's
 -- working copy (nil until the page opens), changed() saves it. Returns refresh(): redraws both rows from the
@@ -86,9 +83,6 @@ function M.AddOriginTip(fontString, sourceOf)
     end })
 end
 
--- Whether the working copy is RoboTools' defaults (RTTooltip.lua)
-local OnDefaults = M.OnDefaults
-
 -- The Heading section: the block's heading text and its color. Returns its header, which the line editor sits
 -- under.
 local function AddHeadingSection(page, anchor, draftOf, changed)
@@ -119,41 +113,19 @@ local function AddHeadingSection(page, anchor, draftOf, changed)
   return headingLabel
 end
 
--- Opens the "Tooltip Settings" group under anchor: its title, the Reset button under it (askReset() asks first),
--- the "Use RT Default Tooltip Settings" box, then the Heading section. Ticking the box resets too (it asks the
--- same); any edit unticks it, since the box shows whether you're on the defaults. The page shows every setting
--- either way. Returns the Heading header (the line editor goes under it) and refresh(), which redraws the
--- box from the working copy. The caller closes the group (Page:EndGroup) once the editor is in it.
+-- Opens the "Tooltip Settings" group under anchor: its title, then the Heading section, the group's first. The page
+-- shows every setting, on the tour too. Returns the Heading header (the line editor goes under it). The caller
+-- closes the group (Page:EndGroup) once the editor is in it.
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
 ---@param draftOf fun(): table|nil
 ---@param changed fun()
----@param askReset fun()
 ---@return FontString headingLabel
----@return fun() refresh
-function M.CreateSettingsHead(page, anchor, draftOf, changed, askReset)
+function M.CreateSettingsHead(page, anchor, draftOf, changed)
   local title = page:Group(anchor, M.SETTINGS_TITLE)
-  local resetButton = Options.SmallButton(page.panel, "Reset to defaults", RESET_WIDTH)
-  resetButton:SetPoint("TOPLEFT", title, "BOTTOMLEFT", Options.GROUP.indent, -RESET_GAP)
-  resetButton:SetScript("OnClick", Core.Guard(M, "resetting the tooltip lines", askReset))
-  Options.AddTip(resetButton, nil, M.RESET_TIP, M)
-  M.resetButton = resetButton
-
-  local defaultsRow
-  local function Refresh()
-    if defaultsRow then defaultsRow.check:SetChecked(OnDefaults(draftOf())) end
-  end
-  defaultsRow = page:CheckRow(resetButton, M.DEFAULTS_LABEL, function() return OnDefaults(draftOf()) end,
-    function(on)
-      if on then askReset() end
-      Refresh() -- (shown as it is until the popup's yes resets it; unticking changes nothing)
-    end,
-    function() end,
-    "On: RoboTools' default lines, order and heading. Ticking it resets yours; any change unticks it.")
-  M.defaultsRow = defaultsRow
-  local headingLabel = AddHeadingSection(page, defaultsRow, draftOf, changed)
+  local headingLabel = AddHeadingSection(page, title, draftOf, changed)
   -- (the tour's RT Tooltip step lights this group; Visibility Settings has none)
   S.AddSetupStep(M, { M.SETTINGS_TITLE },
     { [M.SETTINGS_TITLE] = "The lines RoboTools adds to an item's tooltip. Add, remove or reorder them here." })
-  return headingLabel, Refresh
+  return headingLabel
 end

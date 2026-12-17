@@ -9,6 +9,17 @@ local SECTION, GROUP = Options.SECTION, Options.GROUP
 local SectionBox, PickArrow = Options.SectionBox, Options.PickArrow
 
 local TEXT_WIDTH = 600 -- a paragraph on a page, unless its caller says otherwise
+local BUTTON_TEXT_PAD = 12 -- the room each side of a button's text when the button is fitted to it
+
+-- Widens a settings-page button (Options.SmallButton) to fit its text (a name in it: an add-on's, a module's),
+-- never under minWidth
+---@param button Button
+---@param minWidth number
+function Options.FitButton(button, minWidth)
+  local textWidth = button.label and tonumber(button.label:GetStringWidth()) or 0
+  button:SetWidth(math.max(minWidth, textWidth + 2 * BUTTON_TEXT_PAD))
+end
+
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
 local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)

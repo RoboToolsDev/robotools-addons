@@ -43,6 +43,28 @@ UI.Confirm(RESET_POPUP, RESET_ASK, function()
   if reset then UI.Reload() else S:Print(why) end
 end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
+-- Reset <Module> Settings, on every module's own page beside its Enable box (Core.ResetSettings(M)): the same
+-- rules for one module. It asks first (what resets, the module's own line when it has one, spec.resetNote), backs
+-- up first into the same "Before reset" backup, resets that module only, then reloads. A module already on its
+-- defaults says so in chat and asks nothing. Not on the Suite's own pages (Reset RoboTools Settings is theirs) or a
+-- turned-off module's page (opts.noReset).
+local RESET_MODULE_BUTTON = "Reset %s Settings"
+local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
+local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default, in every profile.%s" ..
+  "\n\nYour TSM is not touched." ..
+  "\n\nYour setup is backed up first: restore \"" .. Core.Config.BEFORE_RESET .. "\" in Saved backups to undo." ..
+  "%s\n\nYour UI will reload."
+local RESET_MODULE_TIP = "Puts every %s setting back to its default, after a backup. Your TSM is not touched."
+local ALREADY_DEFAULT = "%s is already on its defaults."
+local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
+-- (its right end, from the Enable row's left: the page's width less the title's inset on both sides)
+local RESET_MODULE_RIGHT = Options.PAGE_WIDTH - 32
+-- (the popup's text is the whole ask, built per module at the click; its data is the module)
+UI.Confirm(RESET_MODULE_POPUP, "%s", function(_, M)
+  local reset, why = Core.ResetSettings(M)
+  if reset then UI.Reload() else S:Print(why) end
+end, { accept = "Reset", module = S, context = "resetting a module's settings" })
+
 -- ============================================================================
 -- What the pages share with the modules
 -- ============================================================================
@@ -86,21 +108,41 @@ local function TickModule(M, on)
 end
 local ShownOn = IsOn
 
--- Every module's own page gets an Enable checkbox on the left, under its title and description (the page
--- puts page.enableRow just above its first section): the same setting as its box in the Suite page's
--- Modules list (they always match)
+-- A module page's Reset <Module> Settings button, at the right end of its Enable row (page.resetModuleButton)
+local function AddResetButton(page, row)
+  local M = page.M
+  local button = Options.SmallButton(page.panel, RESET_MODULE_BUTTON:format(M.title), RESET_MODULE_WIDTH)
+  Options.FitButton(button, RESET_MODULE_WIDTH) -- (as wide as its text needs: the module's name is in it)
+  button:SetPoint("RIGHT", row, "LEFT", RESET_MODULE_RIGHT, 0)
+  button:SetScript("OnClick", Core.Guard(S, "asking before resetting a module's settings", function()
+    local canReset, whyNot = Core.CanResetSettings(M)
+    if not canReset then return S:Print(whyNot) end
+    if Core.SettingsAtDefaults(M) then return S:Print(ALREADY_DEFAULT:format(M.title)) end
+    local note = M.spec.resetNote and (" " .. M.spec.resetNote) or ""
+    UI.ShowConfirm(RESET_MODULE_POPUP, RESET_MODULE_ASK:format(M.title, M.title, note, WaitingNote()), nil, M)
+  end))
+  Options.AddTip(button, nil, RESET_MODULE_TIP:format(M.title), S)
+  page.resetModuleButton = button
+end
+
+-- Every module's own page gets a row under its title and description (the page puts page.enableRow just above its
+-- first section): an Enable checkbox on the left, the same setting as its box in the Suite page's Modules list (they
+-- always match), and Reset <Module> Settings on the right
 Options.EnableRow = function(page)
   local M = page.M
-  if not IsOptional(M) then return end
+  local canReset = M ~= S and not page.opts.noReset
+  if not (IsOptional(M) or canReset) then return end
   local row = CreateFrame("Frame", nil, page.panel)
   row:SetSize(ENABLE_ROW_WIDTH, Options.CHECKBOX_ROW)
+  page.enableRow = row
+  if canReset then AddResetButton(page, row) end
+  if not IsOptional(M) then return end
   local checkbox = UI.Checkbox(row, nil, M)
   UI.SetDevName(checkbox, "Enable " .. tostring(M.title))
   checkbox:SetPoint("LEFT", row, "LEFT", 0, 0)
   local text = Core.Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
   text:SetPoint("LEFT", checkbox, "RIGHT", 6, 0)
   text:SetText("Enable")
-  page.enableRow = row
   checkbox:SetScript("OnClick", Core.Guard(S, "turning a module on or off", function(self)
     TickModule(M, self:GetChecked() and true or false)
     S.RefreshReloadNeeded()
@@ -301,10 +343,11 @@ function S.CreateOptions()
   S.CreateLeversPage()
 end
 
--- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on
+-- A turned-off module still gets a child page, saying why it's off, with its Enable box to turn it back on (and no
+-- Reset button: that is on the page it gets while it runs)
 ---@param M RoboTools.Module
 function S.CreateOffPage(M)
-  local page = Options.NewPage(M, { parent = S.page })
+  local page = Options.NewPage(M, { parent = S.page, noReset = true })
   M.offPage = page
   local note = page:Text(page.title, "", "header", -12)
   page:EnableUnder(note)
