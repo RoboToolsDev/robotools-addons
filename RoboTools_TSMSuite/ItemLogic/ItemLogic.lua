@@ -390,20 +390,10 @@ ns.Suite.AddCommand("flags", M, "RT Item Flags: open the Flag Editor (\"flags <f
   OpenFlagEditor)
 ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
--- The source a flag key ("ah") is shown as, for opening the window on it: its name now, else the old name an old
--- TSM setup still has it under
-function M.FlagSource(flagKey)
-  local sources = M.Sources()
-  for _, name in ipairs(TSM.FlagNames(flagKey)) do
-    if sources[name] then return name end
-  end
-  return Core.Config.SOURCES[flagKey]
-end
-
 function M:OnEnable()
   M.CreateOptions()
   M.SayReport()
-  M.OfferToOthers() -- (Window.lua: what it offers other modules through the core, and what it follows)
+  M.OfferToOthers() -- (Window.lua: what it follows from other modules through the core)
   -- Shift-click an item while the window is open: it becomes the test item
   if hooksecurefunc then
     hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)

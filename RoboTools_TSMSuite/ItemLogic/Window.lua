@@ -337,12 +337,10 @@ function M.IsOpen()
   return win ~= nil and win:IsShown()
 end
 
--- Through the core, so no other module calls this one: a module that wants a button for a flag's logic asks the
--- core to open the window on that flag (no module has such a button today), and the item picked in RT Group
--- Picker's sidebar becomes the test item
+-- Through the core, so no other module calls this one: the item picked in RT Group Picker's sidebar becomes the
+-- test item
 local offered = false
 function M.OfferToOthers()
-  UI.SetLogicEditor({ module = M, open = function(flagKey) M.Open(M.FlagSource(flagKey)) end })
   if offered then return end -- (one listener a session)
   offered = true
   UI.OnPickedItem(Core.Guard(M, "following the item picked in the sidebar", function(link) M.SetTestItem(link) end))
