@@ -292,7 +292,7 @@ end
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
 --   * The Preferred settings (no snapshot given), by the player's choice:
 --     - Add to my profile (mode = M.MODE_ADD): into the profile this character is on, by Add's rules (the player's
---       groups, items, same-named operations and sources, TSM settings and gathering order stay theirs), with
+--       groups, items, same-named operations and sources, TSM settings and a changed gathering order stay theirs), with
 --       RoboTools' groups written beside theirs. Nobody moves profile.
 --     - Start fresh (mode left out or M.MODE_FRESH): into their own TSM profile (M.PREFERRED_PROFILE, made the first
 --       time), so the profile the player is on isn't touched; applying them again only tops that profile up.

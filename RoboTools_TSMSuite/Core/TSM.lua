@@ -194,6 +194,22 @@ TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
 TSM.WHY_NO_GROUP_NAME = "A group needs a name."
 TSM.WHY_INSIDE_ITSELF = "A group can't go inside itself."
 
+-- The gathering order TSM gives a new profile itself (its settings schema, TSM 4.15)
+local STOCK_GATHERING = { "vendor", "guildBank", "alt", "altGuildBank", "craftProfit", "auction", "craftNoProfit" }
+
+-- Whether a profile's saved gathering order is the one TSM gives a new profile itself, the player never having
+-- changed it. RT Setup's Add puts RoboTools' order in only then. None saved is false:
+-- there is no key to write into.
+---@param sources table|nil a profile's saved gathering order (TSM.KEYS.gatheringSources)
+---@return boolean
+function TSM.IsStockGathering(sources)
+  if type(sources) ~= "table" or #sources ~= #STOCK_GATHERING then return false end
+  for index, source in ipairs(STOCK_GATHERING) do
+    if sources[index] ~= source then return false end
+  end
+  return true
+end
+
 -- TSM's saved-data table, or nil when TSM isn't loaded
 ---@return table|nil
 function TSM.DB()
