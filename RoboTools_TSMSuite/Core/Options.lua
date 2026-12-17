@@ -279,7 +279,7 @@ function Options.SetReloadNeeded(needed)
   end
 end
 
--- Hooks the Suite sets: Options.EnableRow(page) adds a module page's Enable checkbox
+-- Hooks the Suite sets: Options.EnableRow(page) adds a module page's Enable checkbox and its Reset button
 Options.EnableRow = nil
 
 local PAGE_WIDTH = 650 -- the scrolling panel every page's content sits on
@@ -391,7 +391,8 @@ end
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
 -- opts.profileText = { copy = ..., reset = ... } overrides the confirm popups' wording,
 -- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
--- opts.noEnable = no Enable checkbox (pages that aren't a module's own, like Profiles),
+-- opts.noEnable = no Enable checkbox and no Reset button (pages that aren't a module's own, like Profiles),
+-- opts.noReset = no Reset <Module> Settings button beside the Enable checkbox (a turned-off module's page),
 -- opts.noReload = no Reload UI button (a page with a reload of its own).
 -- The footer, under the page's scroll area (Options.PAGE_FOOTER high): page.outer, for buttons a redraw must not move.
 -- Every setting saves right away; there's no Save button.

@@ -38,7 +38,7 @@ Everything is in the RoboTools settings window: type `/robotools opt`, click the
 
 **RT Mat Link:** no setup. Open a profession and shift-click a queue line or a recipe, then press Enter. Long lists come in parts: shift-click again for the next one. Want the plain recipe link back? Untick "Shift-click links mats instead of the recipe" on its settings page.
 
-**RT Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. On its page (the tour stops there too), untick **Use RT Default Tooltip Settings** to pick your own lines and heading: + adds a source, - takes it off, drag a row to reorder. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
+**RT Tooltip:** works out of the box with the custom sources from the Preferred TSM Settings. On its page (the tour stops there too), pick your own lines and heading: + adds a source, - takes it off, drag a row to reorder. **Reset RT Tooltip Settings** at the top puts RoboTools' lines back. Turn off the Custom Sources lines in TSM's tooltip settings (`/tsm` > Settings > Tooltip Settings) so they don't show twice.
 
 **RT Bags:** press B. If Baganator or another bag addon is on, the tour (`/rts setup`) turns it off in its one reload, and asks first (untick RT Bags there to keep it, and RT Bags stays out of the way). After the setup, one chat line at login says it's on, and `/rts bags` opens the page with a button to turn it off. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 

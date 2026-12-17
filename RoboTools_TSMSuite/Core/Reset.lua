@@ -5,7 +5,8 @@
 --   Core.CaptureSettings: a copy of every module's settings (a backup holds it next to the TSM setup).
 --   Core.PutBackSettings: puts such a copy back (Restore); Core.SettingsMatch: whether that would change nothing.
 --   Core.ResetSettings: backs up first (the backup maker RT Setup offers), then puts every setting back to what a
---     new install starts with. Nothing is queued, so nothing goes out of step.
+--     new install starts with. Nothing is queued, so nothing goes out of step. Handed a module, it resets that
+--     module's settings only (a module page's own Reset button): the same backup, the same rules, one module.
 -- All change the saved tables in place (modules hold M.db.global and M.db.profile) and print nothing; the caller
 -- reloads after, so every module starts again on what it now has. A later Backups service reuses these.
 --
@@ -98,18 +99,26 @@ local function Pruned(value)
   return next(copy) ~= nil and copy or nil
 end
 
--- Whether every setting is a new install's already (a reset would change nothing)
+-- Whether one module's settings are a new install's already
+local function ModuleAtDefaults(M)
+  local saved, kept = M.db.saved, NotCompared(M)
+  local now, fresh = {}, {}
+  PutIn(now, saved.global, kept)
+  PutIn(fresh, NewInstallGlobal(M), kept)
+  if not Core.Same(Pruned(now), Pruned(fresh)) then return false end
+  for _, profile in pairs(saved.profiles) do
+    if not Core.Same(Pruned(profile), Pruned(M.db:FillProfile({}))) then return false end
+  end
+  return true
+end
+
+-- Whether every setting is a new install's already (a reset would change nothing). only = a module: just its own
+-- (one a reset leaves alone this session reads as nothing to change).
+---@param only RoboTools.Module|nil
 ---@return boolean
-function Core.SettingsAtDefaults()
+function Core.SettingsAtDefaults(only)
   for _, M in ipairs(ResettableModules()) do
-    local saved, kept = M.db.saved, NotCompared(M)
-    local now, fresh = {}, {}
-    PutIn(now, saved.global, kept)
-    PutIn(fresh, NewInstallGlobal(M), kept)
-    if not Core.Same(Pruned(now), Pruned(fresh)) then return false end
-    for _, profile in pairs(saved.profiles) do
-      if not Core.Same(Pruned(profile), Pruned(M.db:FillProfile({}))) then return false end
-    end
+    if (only == nil or M == only) and not ModuleAtDefaults(M) then return false end
   end
   return true
 end
@@ -188,24 +197,49 @@ function Core.SettingsMatch(copy)
 end
 
 local NO_BACKUP = "Couldn't back up your setup first, so nothing was reset."
+-- (a module running on defaults this session, its saved settings a newer version's or unreadable: left alone)
+local NOT_THIS_SESSION = "%s's saved settings can't be changed this session, so nothing was reset."
 
--- Backs up first, then puts every module's settings back to a new install's, in every profile. Returns true, or
--- false + why (no backup made: then nothing changes).
+-- Puts one module's settings back to a new install's, in every profile, in place (its kept keys stay)
+local function ResetModule(M)
+  local saved, kept = M.db.saved, KeptKeys(M)
+  local fresh = NewInstallGlobal(M)
+  Wipe(saved.global, kept)
+  PutIn(saved.global, fresh, kept)
+  for _, profile in pairs(saved.profiles) do
+    Wipe(profile)
+    M.db:FillProfile(profile)
+  end
+end
+
+-- Whether a reset can change this module's settings this session (they're its own: not a newer version's, not
+-- unreadable). true, or false + why, in words for the player.
+---@param M RoboTools.Module
+---@return boolean canReset
+---@return string|nil why
+function Core.CanResetSettings(M)
+  for _, resettable in ipairs(ResettableModules()) do
+    if resettable == M then return true end
+  end
+  return false, NOT_THIS_SESSION:format(tostring(M.title))
+end
+
+-- Backs up first, then puts every module's settings back to a new install's, in every profile. only = a module:
+-- just that module's settings (the same backup first; every other module stays as it is). Returns true, or
+-- false + why (no backup made, or that module's settings aren't its own this session: then nothing changes).
+---@param only RoboTools.Module|nil
 ---@return boolean reset
 ---@return string|nil why
-function Core.ResetSettings()
+function Core.ResetSettings(only)
+  local modules = ResettableModules()
+  if only then
+    local canReset, whyNot = Core.CanResetSettings(only)
+    if not canReset then return false, whyNot end
+    modules = { only }
+  end
   if not backupMaker then return false, NO_BACKUP end
   local made, why = backupMaker(Core.SettingsAtDefaults())
   if not made then return false, why and ("%s (%s)"):format(NO_BACKUP, tostring(why)) or NO_BACKUP end
-  for _, M in ipairs(ResettableModules()) do
-    local saved, kept = M.db.saved, KeptKeys(M)
-    local fresh = NewInstallGlobal(M)
-    Wipe(saved.global, kept)
-    PutIn(saved.global, fresh, kept)
-    for _, profile in pairs(saved.profiles) do
-      Wipe(profile)
-      M.db:FillProfile(profile)
-    end
-  end
+  for _, M in ipairs(modules) do ResetModule(M) end
   return true
 end
