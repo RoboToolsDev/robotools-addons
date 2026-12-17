@@ -278,6 +278,19 @@ function TSM.Profiles()
   return Core.SortNames(names)
 end
 
+-- Whether TSM has a profile by that name (one can be made, renamed or deleted in TSM at any time): the one in use, or
+-- one on its list
+---@param name string|nil
+---@return boolean
+function TSM.HasProfile(name)
+  if type(name) ~= "string" or name == "" then return false end
+  if name == TSM.Profile() then return true end
+  for _, existing in ipairs(TSM.Profiles()) do
+    if existing == name then return true end
+  end
+  return false
+end
+
 -- Makes a TSM profile this character's active one, live (TSM's own call, no reload needed).
 -- true, or false + why. The profile has to exist and not be the active one already.
 ---@param name string

@@ -34,9 +34,11 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
 --   global.backupNumber = the last number a backup got (the next one gets one more; a deleted backup's number
 --     never comes back)
---   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = M.MODE_ADD (added to
---     the player's own profile) / M.MODE_FRESH (started fresh in M.PREFERRED_PROFILE), profile = the TSM profile they
---     went into } (mode and profile since schema 3; an older record is a fresh start in M.PREFERRED_PROFILE)
+--   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = the choice made,
+--     M.MODE_ADD (Keep my TSM groups) / M.MODE_FRESH (Start fresh), profile = the TSM profile they went into:
+--     M.PREFERRED_PROFILE, for both } (mode and profile since schema 3; an older record is a fresh start in
+--     "RoboTools Default", and one made in 2.2 names that profile, or for an "add" the player's own, which 2.2's
+--     Add to my profile wrote into)
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
 --     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared
 --   global.catalogApplied: left by "Add item groups to TSM", a button 1.x had; nothing reads it
@@ -64,10 +66,15 @@ local function IsPlain(save)
   return type(save) == "table" and save.kind == nil and save.label == save.date
 end
 
--- The Preferred settings' own TSM profile (Start fresh), and the two setup choices: Add puts RoboTools'
--- groups into the profile the player is on, Start fresh into that profile of its own. (Here, above the migrations,
--- which name them; the module's fields below are these.)
-local PREFERRED_PROFILE = "RoboTools Default"
+-- The TSM profile the Preferred settings go into (the core's name for it), and the two setup choices: both write
+-- that profile and move every character to it. Keep my TSM groups (MODE_ADD: its saved value, "add", and the name
+-- of its rules stay from when it was Add to my profile) copies the profile the player is on into it first and adds
+-- ours by the player-wins rules; Start fresh makes it with only ours. The profile the player was on is never
+-- written. (Here, above the migrations, which name the choices; the module's fields below are these.)
+local PREFERRED_PROFILE = Core.Config.PREFERRED_PROFILE
+-- (the profile Start fresh made in 2.2 and before. Only migration 3 names it: a profile by that name is the
+-- player's data now, read and written like any other of theirs)
+local FIRST_PROFILE = "RoboTools Default"
 local MODE_ADD, MODE_FRESH = "add", "fresh"
 
 local migrations = {
@@ -94,7 +101,7 @@ local migrations = {
     local applied = type(saved.global) == "table" and saved.global.applied
     if type(applied) ~= "table" or applied.mode ~= nil then return end
     applied.mode = MODE_FRESH
-    applied.profile = applied.profile or PREFERRED_PROFILE
+    applied.profile = applied.profile or FIRST_PROFILE
   end,
 }
 
@@ -129,13 +136,21 @@ M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
 ---@param mode string|nil
 ---@return boolean
 function M.CanApplyPreferred(mode) return (M.Check()) == true and M.HasChanges(nil, mode) and true or false end
--- The choice the setup's TSM box starts on: the one last applied (a rerun remembers it), else Add to my profile
+-- The choice the setup's TSM box starts on: the one last applied (a rerun remembers it), else Keep my TSM groups
 ---@return string
 function M.Choice()
   local applied = M.db.global.applied
   local mode = type(applied) == "table" and applied.mode
   if mode == MODE_ADD or mode == MODE_FRESH then return mode end
   return MODE_ADD
+end
+-- Whether the Preferred settings were applied by 2.2 or an earlier version, into another profile than
+-- M.PREFERRED_PROFILE ("RoboTools Default", or the player's own). That setup still stands where it went, so nothing
+-- on the page says "do this first" (no glow) until a newer version is out, though either choice is there to take.
+---@return boolean
+function M.AppliedElsewhere()
+  local applied = M.db.global.applied
+  return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE
 end
 -- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
 -- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
@@ -364,8 +379,9 @@ function M.Key(field, profile)
 end
 
 -- ============================================================================
--- The Preferred settings' own TSM profile. Applying them never touches the profile the player is on: they go
--- into a profile of their own (made the first time), and every character is moved to it. The player's old
+-- The Preferred settings' own TSM profile (one name, for both choices). Applying them never touches
+-- the profile the player is on: they go into that profile (made the first time: empty for Start fresh, a copy of the
+-- player's for Keep my TSM groups, Core.DNSGroup.CopyProfile), and every character is moved to it. The player's old
 -- profile stays exactly as it was, and picking it again in "Every character uses" on the Suite's page goes back.
 -- (An imported setup, a backup and a restore all work on the active profile, as before.)
 -- ============================================================================
@@ -373,9 +389,9 @@ end
 M.PREFERRED_PROFILE = PREFERRED_PROFILE
 local PROFILE_FIELDS = { "groups", "items", "operations", "gatheringSources" } -- the parts TSM keeps per profile
 
--- Makes that profile if TSM doesn't have it yet, with an empty table for each per-profile part it's missing
--- (operations: one per TSM module, like the active profile's), so the setup has somewhere to go. TSM fills in
--- everything else itself when it next loads. true, or false + why
+-- Start fresh's empty profile: makes that profile if TSM doesn't have it yet, with an empty table for each
+-- per-profile part it's missing (operations: one per TSM module, like the active profile's), so the setup has
+-- somewhere to go. TSM fills in everything else itself when it next loads. true, or false + why
 local function PreparePreferredProfile()
   local ok, why = TSM.CreateProfile(M.PREFERRED_PROFILE)
   if not ok then return false, why end

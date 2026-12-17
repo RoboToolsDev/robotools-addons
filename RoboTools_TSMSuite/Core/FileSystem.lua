@@ -379,6 +379,26 @@ function FileSystem.SaveFolderAttr(path, name, value, profile)
   SaveAttr(path, name, value, profile)
 end
 
+-- A TSM profile's copy (Core.DNSGroup.CopyProfile) gets a copy of what the file system saves for the profile's
+-- groups: their jobs, and an earlier build's Do Not Sell settings still held there (Core/FileSystem/DNSUpgrade.lua),
+-- so a group in the copy is ours, or kept, exactly as in the profile it came from. `from` keeps its own. While an
+-- earlier build's account-wide jobs aren't handed out yet there is nothing to copy: every profile reads that one table.
+---@param from string the TSM profile copied
+---@param to string its copy
+function FileSystem.CopyJobs(from, to)
+  local store = Store()
+  if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
+  local jobs = JobsOf(from)
+  if type(store.attrs) ~= "table" then
+    if type(store.groupAttrs) ~= "table" then store.groupAttrs = {} end
+    store.groupAttrs[to] = jobs and Core.Copy(jobs) or nil
+  end
+  local held = store.dnsBefore
+  if type(held) == "table" and type(held.profiles) == "table" and type(held.profiles[from]) == "table" then
+    held.profiles[to] = Core.Copy(held.profiles[from])
+  end
+end
+
 -- Sets (or clears, value nil / false) a group's attribute. Returns true, or false + why not. Do Not Sell isn't
 -- one (FileSystem.SetDNS, FileSystem/DNS.lua: an edit that waits for Sync), so that name is refused.
 ---@param path string

@@ -204,7 +204,7 @@ end
 -- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
 -- merge = false (restoring a save): every part becomes exactly what was saved.
 -- profile = the TSM profile its per-profile parts go into (the active one when left out). mode = M.MODE_ADD: only
--- what Add to my profile writes, by its rules (RTSetup.lua's AddedFields), merging.
+-- what the player-wins rules write (Compare.lua's AddedFields), merging.
 -- This file says which part goes where and how it merges; the writes into TSM's saved data are the core's.
 local function Write(snapshot, merge, report, profile, mode)
   local db = TSMDB()
@@ -290,20 +290,23 @@ function M.WaitingNote()
 end
 
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
---   * The Preferred settings (no snapshot given), by the player's choice:
---     - Add to my profile (mode = M.MODE_ADD): into the profile this character is on, by Add's rules (the player's
---       groups, items, same-named operations and sources, TSM settings and a changed gathering order stay theirs), with
---       RoboTools' groups written beside theirs. Nobody moves profile.
---     - Start fresh (mode left out or M.MODE_FRESH): into their own TSM profile (M.PREFERRED_PROFILE, made the first
---       time), so the profile the player is on isn't touched; applying them again only tops that profile up.
+--   * The Preferred settings (no snapshot given) go into their own TSM profile, M.PREFERRED_PROFILE, by the player's
+--     choice and its plan (M.ApplyPlan); the profile the player is on isn't touched:
+--     - Keep my TSM groups (mode = M.MODE_ADD): the profile this character is on is copied into it first
+--       (Core.DNSGroup.CopyProfile), then ours are added to the copy by the player-wins rules (the player's groups,
+--       items, same-named operations and sources, TSM settings and a changed gathering order stay theirs), with
+--       RoboTools' groups written beside theirs.
+--     - Start fresh (mode left out or M.MODE_FRESH): the profile is made empty and gets only ours.
+--     - Once TSM has that profile (a rerun), either choice only adds to it, by the player-wins rules.
 --   * An imported setup (snapshot = M.imported) goes into the active profile.
--- Start fresh and an import then move every character on the account to that profile, once. Custom sources and
--- TSM's settings are account-wide, whatever the profile.
+-- Every character on the account then moves to that profile, once. Custom sources and TSM's settings are
+-- account-wide, whatever the profile.
 function M.Apply(snapshot, mode)
   local isPreferred = snapshot == nil
   mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
-  local isAdd = mode == M.MODE_ADD
-  local profile = M.TargetProfile(snapshot, mode)
+  local plan = isPreferred and M.ApplyPlan(mode) or {}
+  local profile, rules = plan.profile, plan.rules
+  local isAdd = rules == M.MODE_ADD
   -- (the old TSM knobs a player tuned are read into the levers first, so the short list is made from them)
   if isPreferred then Core.Prices.ImportOldLevers() end
   snapshot = M.UpgradeSnapshot(snapshot or M.Preferred())
@@ -311,31 +314,41 @@ function M.Apply(snapshot, mode)
   local ok, why = M.Check()
   if not ok then return false, why end
   if isAdd then
-    -- (asked before anything is backed up or written: the shape has to fit the player's profile)
-    local plan, whyNot = Core.DNSGroup.PlanInto(profile)
-    if not plan then return false, whyNot end
+    -- (asked before anything is backed up or written: the shape has to fit the profile it meets, the copy's source
+    -- while the copy isn't made yet)
+    local shape, whyNot = Core.DNSGroup.PlanInto(plan.basis)
+    if not shape then return false, whyNot end
   end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   CancelWaitingMoves()
-  M.Save(true)
-  if mode == M.MODE_FRESH then
-    local prepared, whyNot = PreparePreferredProfile()
+  M.Save(true) -- (the profile this character is on: the player's own, which nothing below writes)
+  if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
+    local prepared, whyNot
+    if plan.copyFrom then
+      prepared, whyNot = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
+    else
+      prepared, whyNot = PreparePreferredProfile()
+    end
     if not prepared then return false, whyNot end
   end
-  local report = { what = "applied", label = label, skipped = {}, mode = mode, profile = profile }
-  -- (the old sources to take out, by the preview's own rule, before anything is written)
+  local report = { what = "applied", label = label, skipped = {}, mode = rules, profile = profile,
+    copied = plan.copyFrom }
+  -- (the old sources to take out, by the preview's own rule, before anything of the setup is written; after the
+  -- copy, which holds what its source held)
   local listed = isPreferred
     and SourcesToRemove(isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields, profile) or {}
-  Write(snapshot, true, report, profile, mode)
+  Write(snapshot, true, report, profile, rules)
   if isPreferred then
     WriteShortListAfter(snapshot, report, listed)
     -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
     local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
     if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
     M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile }
+    -- (this write is that profile's sync: the first login on it takes its groups as they are)
+    Core.Sync.MarkSyncing(profile)
   end
-  -- (every character on the account moves to this profile, once; never after an Add, which moves nobody)
-  if not isAdd then M.SetAccountProfile(profile or M.Profile()) end
+  -- (every character on the account moves to this profile, once)
+  M.SetAccountProfile(profile or M.Profile())
   M.db.global.report = report
   return true
 end
@@ -437,6 +450,9 @@ function M.TakeReportLine()
     line = ("Restored \"%s\"."):format(tostring(report.label))
   elseif report.what == "updated" then
     line = "TSM's custom sources now use your levers."
+  elseif report.copied then
+    line = ("Copied your TSM profile \"%s\" to \"%s\" and added %s to it."):format(tostring(report.copied),
+      tostring(report.profile), tostring(report.label))
   elseif report.mode == M.MODE_ADD then
     line = ("Added %s to your TSM profile \"%s\"."):format(tostring(report.label), tostring(report.profile))
   else
@@ -502,18 +518,13 @@ function M.SetAccountProfile(name)
   if profile then M.db.global.profilePick = ProfilePick() + 1 end
 end
 
--- Whether TSM still has a profile by that name (one can be renamed or deleted in TSM at any time)
-local function TSMHasProfile(profile)
-  for _, name in ipairs(TSM.Profiles()) do
-    if name == profile then return true end
-  end
-  return false
-end
+-- Whether TSM still has a profile by that name (one can be renamed or deleted in TSM at any time): the core's
+local TSMHasProfile = TSM.HasProfile
 
 -- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
 -- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
--- Never after an Add to my profile: its backup holds the player's own profile, and taking that would move every
--- character onto it, and an Add moves nobody.
+-- Never after an Add to my profile (2.2's, which moved nobody; every Apply sets the account profile itself now):
+-- its backup holds the player's own profile, and taking that would move every character onto it.
 function M.AdoptAccountProfile()
   local applied = M.db.global.applied
   if M.db.global.accountProfile ~= nil or not applied then return end

@@ -101,6 +101,37 @@ function TSM.CreateProfile(name)
   return true
 end
 
+-- Copies a TSM profile under a new name, the way TSM's own "Copy From" does: the name goes on TSM's saved list
+-- (TSM.CreateProfile) and everything TSM saves for `from` (every "p@<from>@..." key: its groups, items, operations,
+-- gathering order and whether TSM made its stock operations, the whole of a profile in TSM 4.15) is copied to the
+-- same key of `to`. `from` is left exactly as it was. The operations RoboTools keeps for that profile's Do Not Sell
+-- groups go along (TSM.CopyKeptOperations). TSM reads the copy when it next loads. Refused when TSM already has
+-- `to`: a profile is never written over. Who asks: the shape's own copy (Core.DNSGroup.CopyProfile, for RT Setup's
+-- Keep my TSM groups), after the backup and before the reload. true, or false + why
+---@param from string the TSM profile to copy
+---@param to string the new profile's name
+---@return boolean ok, string|nil why
+function TSM.CopyProfile(from, to)
+  local db = TSM.DB()
+  if not db then return false, TSM.WHY_NO_TSM end
+  if type(from) ~= "string" or from == "" then return false, TSM.WHY_NO_PROFILE end
+  if TSM.HasProfile(to) then return false, ("TSM already has a profile named \"%s\"."):format(tostring(to)) end
+  local ok, why = TSM.CreateProfile(to)
+  if not ok then return false, why end
+  -- (a plain compare, never a pattern: a profile's name can hold any character but the @ the keys are split by)
+  local prefix, target, copies = "p@" .. from .. "@", "p@" .. to .. "@", {}
+  for key, value in pairs(db) do
+    if type(key) == "string" and key:sub(1, #prefix) == prefix then
+      copies[target .. key:sub(#prefix + 1)] = type(value) == "table" and Core.Copy(value) or value
+    end
+  end
+  -- (rawset, as TSM.AddSavedKey: TSM locks its table against new keys. A key left under a name TSM has no profile
+  -- for is nobody's, so the copy takes its place)
+  for key, value in pairs(copies) do rawset(db, key, value) end
+  TSM.CopyKeptOperations(from, to)
+  return true
+end
+
 -- TSM's two custom source tables (texts, formats), or nil + why when TSM doesn't keep them where this version
 -- expects. Nothing is written when this fails.
 local function CustomSourceTables()
