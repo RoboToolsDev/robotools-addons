@@ -17,12 +17,13 @@ function M.Stamp()
 end
 
 -- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
-function M.Capture()
+-- profile = the TSM profile to read (left out: the one this character is on)
+function M.Capture(profile)
   local db = TSMDB() or {}
   local snapshot = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
     tsmDBVersion = M.DBVersion(), fields = { settings = {} } }
   for _, field in ipairs(M.FIELDS) do
-    local key = M.Key(field)
+    local key = M.Key(field, profile)
     if key and db[key] ~= nil then snapshot.fields[field] = Core.Copy(db[key]) end
   end
   for setting in pairs(M.SETTING_NAMES) do
@@ -66,8 +67,10 @@ end
 -- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and one of each kind is kept: the
 -- older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
 -- label = a name of its own instead of a number (Restore's "Before restore"); it's an ordinary backup otherwise.
-function M.Save(auto, kind, label)
-  local save = M.Capture()
+-- profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
+-- profile TSM already has: the backup holds what is about to change).
+function M.Save(auto, kind, label, profile)
+  local save = M.Capture(profile)
   save.label = M.KIND_LABELS[kind] or label or save.date
   save.auto = auto and true or nil
   save.kind = kind
@@ -76,7 +79,7 @@ function M.Save(auto, kind, label)
     global.backupNumber = (tonumber(global.backupNumber) or 0) + 1
     save.number = global.backupNumber
   end
-  save.profile = M.Profile()
+  save.profile = profile or M.Profile()
   save.roboTools = Core.CaptureSettings()
   local saves = M.db.global.saves
   for index = #saves, 1, -1 do
@@ -321,7 +324,10 @@ function M.Apply(snapshot, mode)
   end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   CancelWaitingMoves()
-  M.Save(true) -- (the profile this character is on: the player's own, which nothing below writes)
+  -- (the backup holds what is about to change: the profile written when TSM already has it, which may not be the
+  -- one this character is on; else the one this character is on, the player's own, which nothing below writes)
+  local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
+  M.Save(true, nil, nil, existing and profile or nil)
   if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
     local prepared, whyNot
     if plan.copyFrom then
