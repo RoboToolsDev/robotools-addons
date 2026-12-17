@@ -8,12 +8,22 @@
 --   "off"      no part of the tour (Help, a page with no step): washed out the same way
 -- The window's side (the page list, the guide bubble with the section's line and Skip tour) is
 -- Core/OptionsWindow.lua's. States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once
--- it's laid out (Options.PlaceGuide, from Page:FitHeight).
+-- it's laid out (Options.PlaceGuide, from Page:FitHeight). The "do this next" glow around a button (Options.Glow)
+-- is here too: the tour owns it while it runs, the pages use it the rest of the time.
 
 local _, ns = ...
 local Core = ns.Core
 local Options = Core.Options
-local SECTION, GLOW = Options.SECTION, Options.GLOW
+local SECTION = Options.SECTION
+
+-- The "do this next" glow: how far it reaches past its button, the width of each of its two ends, and its pulse
+-- (alpha low to high and back, seconds each way)
+local GLOW = { pad = 6, cap = 14, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 }
+Options.GLOW = GLOW -- (the bubble's edge pulses in the same time: Core/OptionsWindow.lua)
+local GLOW_ART = "Interface\\Buttons\\UI-Panel-Button-Glow"
+-- Across the picture: its left end, its middle and its right end, each from one number to the next
+local GLOW_CUTS = { 0, 0.125, 0.603, 0.728 }
+local GLOW_FOOT = 0.609375 -- down the picture: where the glow stops
 
 local EDGE_LINE = 2 -- the current unit's gold edge
 Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick: Core/OptionsWindow.lua)
@@ -22,6 +32,70 @@ local CONTINUE_WIDTH = 110 -- the tour's Continue, inside the current unit
 local CONTINUE_TEXT, FINISH_TEXT = "Continue", "Finish"
 -- the strip the current unit grows at its foot for Continue: the button, and the air between it and the unit's last row
 local CONTINUE_ROOM = Options.BUTTON_HEIGHT + SECTION.pad
+
+-- ============================================================================
+-- The glow
+-- ============================================================================
+
+-- A frame's or a texture's pulse between the glow's two alphas (nil where the client has none); the caller plays it
+local function AddPulse(region)
+  local pulse = region.CreateAnimationGroup and region:CreateAnimationGroup()
+  if not (pulse and pulse.CreateAnimation) then return nil end
+  pulse:SetLooping("BOUNCE")
+  local fade = pulse:CreateAnimation("Alpha")
+  if fade then
+    fade:SetFromAlpha(GLOW.alphaLow)
+    fade:SetToAlpha(GLOW.alphaHigh)
+    fade:SetDuration(GLOW.pulse)
+  end
+  return pulse
+end
+
+-- One of the glow's three parts (1 the left end, 2 the middle, 3 the right end), behind the button's own look
+local function GlowPart(button, index)
+  local part = button:CreateTexture(nil, "BACKGROUND")
+  part:SetTexture(GLOW_ART)
+  part:SetTexCoord(GLOW_CUTS[index], GLOW_CUTS[index + 1], 0, GLOW_FOOT)
+  part:SetBlendMode("ADD")
+  part:SetVertexColor(Options.RGB("key"))
+  part.pulse = AddPulse(part)
+  return part
+end
+
+-- A soft pulsing glow around a button: "do this next" (the Suite page's setup steps that aren't done yet, the tour's
+-- Continue, the tour's page in the list). Options.Glow(button, on) turns it on / off; made the first time it's
+-- turned on. While the tour runs it owns the one glow (Options.Guide), so the pages' own stay off; guided = true is
+-- its own. Three parts: two ends of a set width and a middle that stretches between them, so the glow goes all the
+-- way round a button of any width (one stretched picture pulled its right end inside a wide one). button.rtGlow is
+-- the middle, its .ends the other two.
+---@param button Button
+---@param on boolean
+---@param guided boolean|nil
+function Options.Glow(button, on, guided)
+  if on and not guided and Options.Guide() then on = false end
+  local glow = button.rtGlow
+  if not glow then
+    if not on then return end
+    local left, right = GlowPart(button, 1), GlowPart(button, 3)
+    glow = GlowPart(button, 2)
+    left:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
+    left:SetPoint("BOTTOMLEFT", -GLOW.pad, -GLOW.pad)
+    left:SetWidth(GLOW.cap)
+    right:SetPoint("TOPRIGHT", GLOW.pad, GLOW.pad)
+    right:SetPoint("BOTTOMRIGHT", GLOW.pad, -GLOW.pad)
+    right:SetWidth(GLOW.cap)
+    glow:SetPoint("TOPLEFT", left, "TOPRIGHT")
+    glow:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+    glow.ends = { left, right }
+    button.rtGlow = glow
+  end
+  for _, part in ipairs({ glow, glow.ends[1], glow.ends[2] }) do
+    part:SetShown(on and true or false)
+    if part.pulse then
+      if on then part.pulse:Play() else part.pulse:Stop() end
+    end
+  end
+end
 
 -- ============================================================================
 -- The guide
@@ -111,17 +185,7 @@ local function Edge(page)
     if isFlat then line:SetHeight(EDGE_LINE) else line:SetWidth(EDGE_LINE) end
     edge.lines[#edge.lines + 1] = line
   end
-  local pulse = edge.CreateAnimationGroup and edge:CreateAnimationGroup()
-  if pulse and pulse.CreateAnimation then
-    pulse:SetLooping("BOUNCE")
-    local fade = pulse:CreateAnimation("Alpha")
-    if fade then
-      fade:SetFromAlpha(GLOW.alphaLow)
-      fade:SetToAlpha(GLOW.alphaHigh)
-      fade:SetDuration(GLOW.pulse)
-    end
-    edge.pulse = pulse
-  end
+  edge.pulse = AddPulse(edge)
   edge:Hide()
   page.guideEdge = edge
   return edge

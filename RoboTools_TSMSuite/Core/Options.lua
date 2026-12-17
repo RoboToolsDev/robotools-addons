@@ -131,44 +131,7 @@ function Options.Safe(page, context, fn, ...)
   return Core.SafeCall(page.M, context, fn, ...)
 end
 
--- A soft pulsing glow around a button: "do this first" (the Suite page's setup steps that aren't done yet).
--- Options.Glow(button, on) turns it on / off; made the first time it's turned on. While the tour runs it
--- owns the one glow (Options.Guide), so the pages' own stay off; guided = true is its own.
-local GLOW = { pad = 6, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 } -- size past the button; pulse in seconds
-Options.GLOW = GLOW -- (the tour's section edge pulses the same way)
----@param button Button
----@param on boolean
----@param guided boolean|nil
-function Options.Glow(button, on, guided)
-  if on and not guided and Options.Guide and Options.Guide() then on = false end
-  local glow = button.rtGlow
-  if not glow then
-    if not on then return end
-    glow = button:CreateTexture(nil, "BACKGROUND")
-    glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Glow")
-    glow:SetTexCoord(0, 0.75, 0, 0.609375)
-    glow:SetBlendMode("ADD")
-    glow:SetVertexColor(Options.RGB("key"))
-    glow:SetPoint("TOPLEFT", -GLOW.pad, GLOW.pad)
-    glow:SetPoint("BOTTOMRIGHT", GLOW.pad, -GLOW.pad)
-    local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
-    if pulse and pulse.CreateAnimation then
-      pulse:SetLooping("BOUNCE")
-      local fade = pulse:CreateAnimation("Alpha")
-      if fade then
-        fade:SetFromAlpha(GLOW.alphaLow)
-        fade:SetToAlpha(GLOW.alphaHigh)
-        fade:SetDuration(GLOW.pulse)
-      end
-      glow.pulse = pulse
-    end
-    button.rtGlow = glow
-  end
-  glow:SetShown(on and true or false)
-  if glow.pulse then
-    if on then glow.pulse:Play() else glow.pulse:Stop() end
-  end
-end
+-- (The "do this next" glow around a button, Options.Glow, is in Options/Guided.lua.)
 
 local BUTTON_HEIGHT = 22 -- a settings-page button
 Options.BUTTON_HEIGHT = BUTTON_HEIGHT -- (the settings pages' drag ghosts, UI.DragGhost, are as tall)
