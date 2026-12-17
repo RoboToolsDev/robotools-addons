@@ -11,6 +11,9 @@ local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.Off
 local TITLE = Core.Config.TITLE
 local SYNC_AND_BACKUPS = "TSM Sync and Backups" -- the group that holds everything that writes TSM
 local MODULES = "Modules" -- the section of module boxes
+-- The tour's line for TSM Sync and Backups: its second sentence asks for a pick only while a setup row shows one
+local TSM_LINE = "RoboTools works from TSM's prices and groups. "
+local TSM_PICK, TSM_NO_PICK = "Pick how its settings go into your TSM.", "Nothing to pick here right now."
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
@@ -275,6 +278,15 @@ local function AddHelp(page, anchor)
   end)
 end
 
+-- Whether TSM Sync and Backups has a pick to make on the tour: a setup row drawn on the page itself (not one under a
+-- module's box in Modules) that shows now. With none, the section only says where things stand.
+local function HasSetupPick()
+  for _, drawn in ipairs(S.setupRowFrames) do
+    if not drawn.row.underModule and S.SetupRowShown(drawn.frame) then return true end
+  end
+  return false
+end
+
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync and Backups
 -- (the Preferred TSM Settings, the TSM profile, share and backups: everything that writes TSM), Look and Feel, the
 -- modules on and off, then Help. The tour (/rts setup) walks it first: TSM Sync and Backups (RT Setup shows
@@ -307,7 +319,7 @@ local function CreateSuitePage()
   page:Register()
   -- (the tour's first step lights these, in the page's order; Getting started and Help have no part in it)
   S.AddSetupStep(S, { SYNC_AND_BACKUPS, Options.LOOK_AND_FEEL, MODULES }, {
-    [SYNC_AND_BACKUPS] = "RoboTools works from TSM's prices and groups. Pick how its settings go into your TSM.",
+    [SYNC_AND_BACKUPS] = function() return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK) end,
     [Options.LOOK_AND_FEEL] = "The look every RoboTools window shares.",
     [MODULES] = "Each module is one tool. Untick the ones you don't want.",
   })

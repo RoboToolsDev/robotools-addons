@@ -1,4 +1,6 @@
--- The Suite, part of Suite/Setup.lua: the tour. /rts setup opens a welcome popup; Yes walks the real settings window:
+-- The Suite, part of Suite/Setup.lua: the tour. A new player's /rts setup (or their first click on any way into the
+-- settings) opens the settings window with a welcome popup over it; Yes walks that window (a finished setup's
+-- /rts setup starts the walk at once):
 -- the Suite's page first, then each module with a step, in the module order (Core.CompareModules). On a step, the
 -- sections it names light one at a time, in its page's order, with a guide bubble beside the lit one (the window and
 -- the page draw it: Core/OptionsWindow.lua and Core/Options/Guided.lua; this file only says where the tour stands).
@@ -17,13 +19,14 @@ local S = ns.Suite
 -- ============================================================================
 
 -- A module's step in the tour: sections = the headers of its own page's sections or groups it lights, in the page's
--- order ({ "Look and Feel", "Item Groups" }); texts = { [header] = the bubble's line for that section }. A module
+-- order ({ "Look and Feel", "Item Groups" }); texts = { [header] = the bubble's line for that section, or a function
+-- that returns it when what the section asks changes (the Suite's TSM section with nothing left to pick) }. A module
 -- that adds none has no step: its page is dimmed, like a page of the Suite's with none (Levers, Profiles, Debug).
 -- One step per module.
 S.setupSteps = {}
 ---@param M table the module (the Suite for its own page)
 ---@param sections string[]
----@param texts table<string, string>|nil
+---@param texts table<string, string|fun(): string>|nil
 function S.AddSetupStep(M, sections, texts)
   S.setupSteps[#S.setupSteps + 1] = { module = M, sections = sections, texts = texts or {} }
 end
@@ -216,7 +219,9 @@ function S.GuideText()
   local stepIndex, sectionIndex, flow = Place()
   if not stepIndex then return "" end
   local step = flow[stepIndex]
-  return step.texts[step.sections[sectionIndex]] or ""
+  local text = step.texts[step.sections[sectionIndex]]
+  if type(text) == "function" then text = Core.SafeCall(step.module, "wording the tour's line", text) end
+  return type(text) == "string" and text or ""
 end
 
 -- ============================================================================
@@ -367,8 +372,8 @@ local function OpenTour()
   end
 end
 
--- The welcome popup: Yes starts the tour; Cancel (or Esc) opens the settings unlocked, with no tour, and the setup
--- is no longer pending. Nothing is written to TSM either way.
+-- The welcome popup, a new player's only: Yes starts the tour; Cancel (or Esc) leaves the settings unlocked, with no
+-- tour, and the setup is no longer pending. Nothing is written to TSM either way.
 UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
   title = "Welcome to RoboTools", accept = "Yes", module = S, context = "answering the welcome",
   onCancel = function()
@@ -377,11 +382,14 @@ UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
   end,
 })
 
--- /rts setup (the old "runsetup" still works): the welcome popup, which offers the tour. A tour already begun (the
--- window closed on the way, or a reload in the middle) carries on where it was, with no popup.
+-- /rts setup (the old "runsetup" still works). A new player's first: the settings window opens and the welcome popup
+-- shows over it, the window dimmed behind (the window's starter below asks; with the window up already, here). A
+-- finished setup gets no welcome: the tour starts at once. A tour already begun (the window closed on the way, or a
+-- reload in the middle) carries on where it was.
 function S.StartGuide()
-  if S.IsGuided() or Tour() then return OpenTour() end
-  UI.ShowConfirm(WELCOME_POPUP)
+  if S.IsGuided() or Tour() or not S.SetupPending() then return OpenTour() end
+  if Options.ShownPageName() then return UI.ShowConfirm(WELCOME_POPUP) end
+  Options.OpenWindow(S.page)
 end
 
 -- The settings window opened any way (/rts opt, /rts <module>, the minimap, a gear, the game's AddOns list): a tour
