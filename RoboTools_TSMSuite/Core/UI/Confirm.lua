@@ -187,10 +187,8 @@ end
 -- frame, or a function that gives one; see UI.PlaceOn), dim = false (a popup that only tells something: the
 -- window it's about isn't darkened), title = the line on top ("RoboTools"), devFields = fn(popup) ->
 -- { { name, value }, ... } (more lines for the dev tooltip: the detail a player doesn't need in the text),
--- onCancel = fn(popup, data) when it is answered no or closed with Esc, clickOnly = true (Esc on the popup doesn't
--- answer it, for a no that undoes and reloads and so takes a click; not for a popup with a text box, whose box
--- still answers no on Esc; no popup sets it today), copy = true (a text to copy: the box holds `data`, selected
--- and read-only, no buttons, an X closes it, and Ctrl+C copies and closes it) }. window may
+-- onCancel = fn(popup, data) when it is answered no or closed with Esc, copy = true (a text to copy: the box holds
+-- `data`, selected and read-only, no buttons, an X closes it, and Ctrl+C copies and closes it) }. window may
 -- also be a list of
 -- windows: the popup centers
 -- over the shown ones together and darkens every one of them (one lock over both).
@@ -220,7 +218,6 @@ function UI.Confirm(name, text, onAccept, opts)
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     hasEditBox = (opts.editBox or opts.copy) or nil, copy = opts.copy, window = opts.window, dim = opts.dim,
     title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
-    clickOnly = opts.clickOnly,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -319,9 +316,7 @@ local function CreatePopup(name, definition)
   -- Esc closes the popup and nothing else (the game's own Esc list closes every window in it at once, so the
   -- popup isn't in that list): any other key goes on to the game. Out of combat only (UI.CloseOnEscapeAlone): in
   -- combat the popup takes no keys, its buttons answer it and Esc is the game's
-  UI.CloseOnEscapeAlone(popup, function(self)
-    if not (self.definition and self.definition.clickOnly) then Answer(self, false) end
-  end)
+  UI.CloseOnEscapeAlone(popup, function(self) Answer(self, false) end)
   popup:SetScript("OnHide", function(self) Release(self) end)
   popups[name] = popup
   return popup
