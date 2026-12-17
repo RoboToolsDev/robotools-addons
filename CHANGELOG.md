@@ -15,7 +15,7 @@
 - Every module's page has its own Reset button now, like Reset RT Bags Settings, at the top right. It puts just that module back to its defaults. It asks first, backs up first, and never touches your TSM.
 
 **RT Bags**
-- RT Bags has its own stop on the tour: Look and Feel, then Item Groups, the same as on its page. The note about another bag addon sits under RT Bags in Modules.
+- RT Bags has its own stop on the tour: Look and Feel, then Item Groups, the same as on its page. On the tour you tick what shows; dragging groups into your own order comes after it, so the tour only reloads once. The note about another bag addon sits under RT Bags in Modules.
 
 **RT Tooltip**
 - RT Tooltip has its own stop on the tour: Tooltip Settings, the same as on its page.
