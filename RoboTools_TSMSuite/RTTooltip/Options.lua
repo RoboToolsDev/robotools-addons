@@ -23,6 +23,8 @@ local ACTION_SIZE = 18 -- a row's + / - button
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 local ADD_HEADER_GAP, ADD_HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
 local ADD_LIST_MIN_ROWS = 6 -- the add list keeps room for this many rows even when the window is short
+-- The add list's box: its edge to the list, and the room on the list's right for its scrollbar
+local ADD_BOX_PAD, ADD_BOX_GUTTER = Theme.SIZE.pad, Theme.SIZE.gutter
 
 local page, editor
 local draft -- { heading, headingColor, show, lines }: the editor's working copy, saved on every change
@@ -312,7 +314,8 @@ local function AddableSources()
       for _, line in ipairs(draft.lines) do
         if (line.source or ""):lower() == source.key then rememberedLabel = line.label end
       end
-      local description = source.label or rememberedLabel or ""
+      -- (one TSM has no description for, a custom source, says what its From: hover says: never blank)
+      local description = source.label or rememberedLabel or select(2, M.SourceOrigin(source.key, nil, source.custom))
       if rememberedLabel and source.label then description = rememberedLabel .. "  -  " .. source.label end
       if filter == "" or source.key:find(filter, 1, true) or description:lower():find(filter, 1, true) then
         addable[#addable + 1] = { source = source, description = description }
@@ -327,17 +330,21 @@ end
 -- ============================================================================
 
 -- Sizes the add list to the room the page has left under it (never under ADD_LIST_MIN_ROWS, never taller than
--- its rows), so the page doesn't scroll and Heading and Your lines stay in view; then the editor to end with it.
--- Before the page is laid out, the whole list. The page runs it each time it re-fits (page.beforeFit).
+-- its rows), so the page doesn't scroll and Heading and Your lines stay in view; then its box and the editor to end
+-- with it. Before the page is laid out, the whole list. The page runs it each time it re-fits (page.beforeFit).
 local function FitAddList()
   if not editor.listTop then return end
   local scroll = editor.addScroll
   local listHeight = scroll.contentHeight or 0
   local room = page:RoomBelow(scroll)
-  local height = room and math.min(listHeight, math.max(room, ADD_LIST_MIN_ROWS * SOURCE_ROW_HEIGHT)) or listHeight
+  -- (the box's padding under the list comes out of the room too)
+  local height = room and math.min(listHeight, math.max(room - ADD_BOX_PAD, ADD_LIST_MIN_ROWS * SOURCE_ROW_HEIGHT))
+    or listHeight
   scroll:SetHeight(math.max(height, 1))
   scroll:EnableMouseWheel(listHeight > height + 1) -- (a list with nothing to scroll leaves the wheel to the page)
-  editor:SetHeight(editor.listTop + (listHeight > 0 and height or EMPTY_NOTE_HEIGHT))
+  local boxHeight = (listHeight > 0 and height or EMPTY_NOTE_HEIGHT) + ADD_BOX_PAD * 2
+  editor.addBox:SetHeight(boxHeight)
+  editor:SetHeight(editor.listTop + boxHeight)
 end
 
 function Refresh()
@@ -370,8 +377,8 @@ function Refresh()
   editor.addHeader:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
   y = y - ADD_HEADER_HEIGHT
   editor.listTop = -y
-  editor.addScroll:ClearAllPoints()
-  editor.addScroll:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
+  editor.addBox:ClearAllPoints()
+  editor.addBox:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, y)
   local addable = AddableSources()
   for index, item in ipairs(addable) do
     local row = SourceRow(index)
@@ -384,10 +391,6 @@ function Refresh()
   end
   for index = #addable + 1, #sourceRows do sourceRows[index]:Hide() end
   editor.noSources:SetShown(#addable == 0)
-  if #addable == 0 then
-    editor.noSources:ClearAllPoints()
-    editor.noSources:SetPoint("TOPLEFT", editor, "TOPLEFT", 4, y - 4)
-  end
   UI.SetListHeight(editor.addScroll, editor.addList, #addable * SOURCE_ROW_HEIGHT)
   FitAddList()
   page:Relayout() -- (the page's height and the section boxes follow the lines; it fits the add list again first)
@@ -426,10 +429,16 @@ local function CreateEditor(headingLabel)
   editor.addHeader = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "header")
   editor.addHeader:SetText("Add sources")
   page:AddSection(editor.addHeader)
-  -- (the list scrolls on its own under the header row, whose search box stays put; Refresh places it)
-  editor.addScroll, editor.addList = UI.ScrollList(editor, ROW_WIDTH, M)
+  -- (the list scrolls on its own in a box of its own under the header row, whose search box stays put; Refresh
+  -- places the box, FitAddList sizes it. The box leaves the scrollbar's gutter on the list's right, so the
+  -- scrollbar sits inside its edge.)
+  editor.addBox = CreateFrame("Frame", nil, editor, UI.BACKDROP_TEMPLATE)
+  UI.SectionBox(editor.addBox)
+  editor.addBox:SetWidth(ROW_WIDTH + ADD_BOX_PAD * 2 + ADD_BOX_GUTTER)
+  editor.addScroll, editor.addList = UI.ScrollList(editor.addBox, ROW_WIDTH, M)
+  editor.addScroll:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", ADD_BOX_PAD, -ADD_BOX_PAD)
   -- (one point anchors it, so it needs its own width: the game clips the rows to the scroll frame, and one with
-  -- no width showed none of them; the scrollbar sits just right of it, inside the editor)
+  -- no width showed none of them)
   editor.addScroll:SetWidth(ROW_WIDTH)
   local searchBox = UI.SearchBox(editor, { hint = "Search", module = M, context = "searching TSM sources",
     onChange = function(text)
@@ -446,8 +455,9 @@ local function CreateEditor(headingLabel)
     box:ClearFocus()
   end)
   M.searchBox = searchBox
-  editor.noSources = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
+  editor.noSources = Theme.Text(editor.addBox:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")
+  editor.noSources:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", ADD_BOX_PAD, -ADD_BOX_PAD)
   M.CreateDrag(page, editor)
   -- The add list fills the room left each time the page re-fits, and the page re-fits when the window resizes
   page.beforeFit = FitAddList
