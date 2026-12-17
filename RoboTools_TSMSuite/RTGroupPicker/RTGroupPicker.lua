@@ -14,7 +14,7 @@
 -- it as a section in the bags), and an item dragged onto a group goes into it.
 -- Files, in load order: RTGroupPicker.lua (this: settings, the callers into the core, the chat lines; no frames),
 -- DoNotSell.lua (the waiting moves into a Do Not Sell group; no frames), ListFlags.lua (Equipment set by hand; no
--- frames), Picker.lua (the footer's controls, the picker popup), Sidebar.lua (the sidebar and the start-up),
+-- frames), Picker.lua (the footer's controls), Sidebar.lua (the sidebar and the start-up),
 -- Options.lua (its page).
 
 local _, ns = ...
@@ -71,7 +71,8 @@ local M = Core:NewModule("RTGroupPicker", {
     end,
   },
   profiles = false,
-  -- (global.sizes[window name] = { width, height }: the picker's size once it's resized)
+  -- (global.sizes[window name] = { width, height }: the old picker popup's size once it was resized; nothing reads
+  -- it since that popup went)
   defaults = { global = { sizes = {} }, profile = {} },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
   windowState = { "sizes", "panelCollapsed" },
@@ -189,7 +190,7 @@ end
 -- Number of moves waiting for a reload
 M.PendingCount = TSM.WaitingItemCount
 
--- What the dev tooltip lists for a group's row in the picker's or the sidebar's tree, on top of the tree's own lines:
+-- What the dev tooltip lists for a group's row in the sidebar's tree, on top of the tree's own lines:
 -- how many items are waiting to move into the group, and whether the group itself is a new one waiting
 ---@param path string the group's path as shown now
 ---@return table fields { { name, value }, ... }
@@ -213,7 +214,7 @@ M.PendingMove = TSM.WaitingMove
 -- The move
 -- ============================================================================
 
--- What the picker and the sidebar say when an item is taken out of a group it isn't in (so it never reads like a
+-- What the sidebar says when an item is taken out of a group it isn't in (so it never reads like a
 -- click that did nothing); %s = the item's link
 M.NO_GROUP_LINE = "%s is in no group already."
 
@@ -238,7 +239,7 @@ end
 -- doesn't show it there.
 function M.Assign(itemString, path, link)
   -- (Equipment takes only gear and Keys only keys, whichever way the item came: a drop, a click with it in hand, a
-  -- drag of its row, the picker popup; RoboTools' own moves, like the shape's build, go straight to the file system)
+  -- drag of its row; RoboTools' own moves, like the shape's build, go straight to the file system)
   local refused = Core.DNSGroup.RefuseItem(itemString, path, link)
   if refused then
     M:Print(refused)

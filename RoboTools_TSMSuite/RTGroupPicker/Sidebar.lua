@@ -1,4 +1,4 @@
--- RT Group Picker: what you see, part 2 (Picker.lua has the footer's controls and the picker popup): the sidebar.
+-- RT Group Picker: what you see, part 2 (Picker.lua has the footer's controls): the sidebar.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -8,7 +8,7 @@ local Parts = M.pickerParts
 local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
 local RefreshWaiting, FitFoot = Parts.RefreshWaiting, Parts.FitFoot
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
-local FOOT_HEIGHT, OPEN_LEVELS = Parts.footHeight, Parts.openLevels
+local FOOT_HEIGHT = Parts.footHeight
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
 
 -- ============================================================================
@@ -24,8 +24,6 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- group and Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it
 -- (its line sits under the search box). A right-click in the bags only ever uses the item: nothing of ours is on
 -- it. TSM changes wait in its foot for Sync.
--- Where there's no bags window to dock on, M.OpenPicker would open the picker popup (Picker.lua; nothing calls it
--- today).
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
 -- ============================================================================
@@ -34,6 +32,7 @@ local DOCK_NAME = "bags" -- the window it docks on, as RT Bags names it for the 
 local PANEL_WIDTH = SIZE.windows.groupsSidebar.width
 local PANEL_EDGE = SIZE.pad -- the sidebar's edge to what's in it (a docked panel's)
 local PANEL_ICON_SIZE, PANEL_NOTE_ROOM = 18, 22 -- the picked item's line: its icon, and the room the line gets
+local OPEN_LEVELS = 0 -- the tree opens with every group shut: only the top-level groups show
 -- The tree's top: right under the title strip, so its search row is level with the bags' search row
 local PANEL_TREE_TOP = SIZE.windowTitle
 -- its height until the window it's docked on says its own
@@ -467,7 +466,7 @@ local function CreatePanel()
       end
     end, { accept = "Delete", module = M, context = "deleting a group",
       window = function() return panel and panel.win end })
-  -- (the file system changes from elsewhere too: the login upgrade, the picker popup)
+  -- (the file system changes from elsewhere too: the login upgrade, RT Setup's shape build)
   Core.FileSystem.OnChanged(function()
     if panel and PanelIsOpen() then
       RefreshPanelItem()
@@ -553,27 +552,6 @@ function M.TogglePanel()
   if not M.dockTarget then return end
   M.db.global.panelCollapsed = not M.IsPanelCollapsed()
   M.PanelChanged()
-end
-
--- Opens the sidebar on an item while the bags are open (M.OpenPicker asks it first). Returns false where there's no
--- bags window for it.
-function M.ShowInPanel(link)
-  if not M.dockTarget then return false end
-  local itemString = M.ItemString(link)
-  if not itemString then return false end
-  local canMove, why = M.CanMoveItems()
-  if not canMove then
-    M.Warn(why)
-    return true
-  end
-  M.db.global.panelCollapsed = false
-  if not panel then CreatePanel() end
-  local isNewItem = itemString ~= panel.itemString
-  panel.itemString, panel.link = itemString, link
-  UI.SetPickedItem(link)
-  M.PanelChanged()
-  if isNewItem then FlashPanelItem() end
-  return true
 end
 
 -- ============================================================================
