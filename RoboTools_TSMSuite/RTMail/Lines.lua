@@ -59,13 +59,12 @@ end
 -- What a line says, side by side. { picks = state, character = state, badGroups = { "Name", ... }, characterWhy }
 -- with state "good" (the whole line will mail: every group it picks exists and TSM has seen its character on this
 -- account), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is checked
--- on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "yourself" (a new
--- pick of the character you're on) or "notSeen" (TSM hasn't seen it on this account). isSaved = the name is already
--- on a saved line (the lines are shared by every character of the realm, so that one is fine on any of them).
+-- on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "notSeen" (TSM hasn't
+-- seen it on this account). The character you're on is never bad: the lines are shared by every character of the
+-- realm, so its line is fine on any of the others, and the pick list never offers it.
 ---@param line table|nil { name, picks }
----@param isSaved boolean|nil
 ---@return table
-function M.LineState(line, isSaved)
+function M.LineState(line)
   local state, picks = { badGroups = {} }, line and line.picks or {}
   local paths = M.GroupChoices()
   if #paths > 0 then -- (no groups at all = TSM isn't there yet: nothing to call bad)
@@ -81,11 +80,7 @@ function M.LineState(line, isSaved)
   local name = strtrim(line and line.name or "")
   local own = nil -- (true / false, or nil when TSM can't say or there's no name)
   if name ~= "" then own = M.IsOwnCharacter(name) end
-  if M.IsCurrentCharacter(name) and not isSaved then
-    state.characterWhy = "yourself"
-  elseif own == false then
-    state.characterWhy = "notSeen"
-  end
+  if own == false then state.characterWhy = "notSeen" end
   if #state.badGroups > 0 then state.picks = "bad" end
   if state.characterWhy then state.character = "bad" end
   if #picks > 0 and not state.picks and own == true and not state.characterWhy then
