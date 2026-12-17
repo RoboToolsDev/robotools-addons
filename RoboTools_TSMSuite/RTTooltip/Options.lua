@@ -428,6 +428,9 @@ local function CreateEditor(headingLabel)
   page:AddSection(editor.addHeader)
   -- (the list scrolls on its own under the header row, whose search box stays put; Refresh places it)
   editor.addScroll, editor.addList = UI.ScrollList(editor, ROW_WIDTH, M)
+  -- (one point anchors it, so it needs its own width: the game clips the rows to the scroll frame, and one with
+  -- no width showed none of them; the scrollbar sits just right of it, inside the editor)
+  editor.addScroll:SetWidth(ROW_WIDTH)
   local searchBox = UI.SearchBox(editor, { hint = "Search", module = M, context = "searching TSM sources",
     onChange = function(text)
       filter = strtrim(text):lower()
