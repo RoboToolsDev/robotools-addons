@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
 -- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the groups sidebar, the bags'
--- sections, the picked item. Also the eye those switches are drawn with.
+-- views, the picked item. Also the eye those switches are drawn with.
 
 local _, ns = ...
 local Core = ns.Core
@@ -50,19 +50,6 @@ function UI.OnGroupPanelChanged(fn)
 end
 function UI.GroupPanelChanged()
   for _, fn in ipairs(groupPanelListeners) do Core.SafeCall(nil, "following the groups sidebar", fn) end
-end
-
--- The parts of a window that aren't TSM groups, as rows one module offers (RT Bags: the RoboTools flags, then
--- Equipment sets, Quest, Keys), each with a switch and a name the player can change.
--- UI.SetSectionList({ rows = fn() -> { { key, label, isOn, flagKey (a row that is one of the RoboTools flags:
---   its key in Config.SOURCES) } or { heading = text } (a label that starts the next list), ... },
---   set = fn(key, on), rename = fn(key, label) ("" = its own name back), title = the list's heading,
---   module = M }).
--- One at a time; nil = none.
-UI.sectionList = nil
----@param sectionList table|nil
-function UI.SetSectionList(sectionList)
-  UI.sectionList = sectionList
 end
 
 -- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group
