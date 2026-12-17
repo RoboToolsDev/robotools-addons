@@ -18,7 +18,7 @@ local LINES_GAP = 12 -- the checkbox above to the "Send" and "To" headers, on th
 -- log in (and the one you're on) are there
 local CHARACTER_HINT = "Only characters you've logged into first show here.\nOr type the name."
 local SEND_HEADER, TO_HEADER = "Send", "To"
-local WHO_HEADER = "Who gets the mail" -- the page's one section, which the tour's RT Mail step lights
+local WHO_HEADER = "Mail Routing" -- the page's one section, which the tour's RT Mail step lights
 local PICKS_HINT, CHARACTER_BOX_HINT = "Item Groups", "Character" -- the two gray placeholders
 local PICKS_TIP = "Pick the groups to send."
 local CHARACTER_TIP = "Pick or type a character."
@@ -26,12 +26,13 @@ local BAD_GROUPS = "Invalid group(s):" -- then the names, one a line
 local NOT_SEEN = "This might not be your character. Double check spelling."
 local REMOVE_TIP = "Remove row"
 local ASK_LABEL = "Ask before mailing a character that isn't yours"
-local ASK_TIP = "Asks before mailing a character that isn't one of yours."
--- "Show junk items" (global.showJunk): its tip under the flipping Enable / Disable title (the off
--- and the on on two lines, and "groups", the word a player knows)
+-- The page's two checkboxes share one tip shape: the flipping Enable / Disable title, then one short line that
+-- doesn't say the label again
+local ASK_TOGGLES = "asking before a mail"
+local ASK_TIP = "Only for a character TSM hasn't seen on this account."
+-- "Show junk items" (global.showJunk)
 local JUNK_TOGGLES = "junk items in RT Mail"
-local JUNK_TIP = "Grey items. Off: they never show at the mailbox, even when a line picks their group.\n" ..
-  "On: they follow your groups."
+local JUNK_TIP = "Grey items. While off, they never show at the mailbox."
 -- A side's state (M.LineState) as the color of its words: green when the whole line is good, red when that side isn't
 local STATE_ROLES = { good = "positive", bad = "negative" }
 
@@ -303,7 +304,7 @@ end
 -- Options page
 -- ============================================================================
 
--- The top of "Who gets the mail": the section's header, which profile the lines belong to, the ask-first checkbox and
+-- The top of "Mail Routing": the section's header, which profile the lines belong to, the ask-first checkbox and
 -- "Show junk items". The mail lines follow (CreateLines): each is a tab on the mail window. Returns the last
 -- checkbox's row: the lines hang under it.
 local function AddWhoHeader(anchor)
@@ -321,7 +322,7 @@ local function AddWhoHeader(anchor)
   anchor = page:CheckRow(anchor, ASK_LABEL,
     function() return not M.db.global.trustAllRecipients end,
     function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
-    ASK_TIP, "global.trustAllRecipients (on = not asking)")
+    { toggles = ASK_TOGGLES, text = ASK_TIP }, "global.trustAllRecipients (on = not asking)")
   -- Grey items: off by default, and then never shown at the mailbox, even in a picked group. A
   -- change redraws the mailbox window (the page's onChange).
   anchor = page:CheckRow(anchor, "Show junk items",

@@ -66,7 +66,8 @@ end
 -- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/TSM/Moves.lua) or M.RESET_KIND (the
 -- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and one of each kind is kept: the
 -- older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
--- label = a name of its own instead of a number (Restore's "Before restore"); it's an ordinary backup otherwise.
+-- label = a name of its own instead of a number (Restore's "Before restore", an Apply's "Before setup" or "Before
+-- import"); it's an ordinary backup otherwise.
 -- profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
 -- profile TSM already has: the backup holds what is about to change).
 function M.Save(auto, kind, label, profile)
@@ -327,7 +328,7 @@ function M.Apply(snapshot, mode)
   -- (the backup holds what is about to change: the profile written when TSM already has it, which may not be the
   -- one this character is on; else the one this character is on, the player's own, which nothing below writes)
   local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
-  M.Save(true, nil, nil, existing and profile or nil)
+  M.Save(true, nil, isPreferred and M.SETUP_LABEL or M.IMPORT_LABEL, existing and profile or nil)
   if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
     local prepared, whyNot
     if plan.copyFrom then
