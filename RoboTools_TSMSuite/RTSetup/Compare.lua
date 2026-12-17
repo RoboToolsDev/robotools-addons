@@ -187,7 +187,7 @@ end
 --     lists them, so isn't held.
 --     { [path] = true }, written apart from the groups (a merge would keep the kinds the setup ships none for);
 --   items: only one the profile groups nowhere; operations: only a name the player has none of;
---   TSM settings and the gathering order: none.
+--   TSM settings: none; the gathering order: ours only while the profile's is still TSM's own (TSM.IsStockGathering).
 -- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
 local function AddedFields(theirs, profile)
   local db = TSMDB() or {}
@@ -265,6 +265,11 @@ local function AddedFields(theirs, profile)
       if next(moduleOperations) then part[module] = moduleOperations end
     end
     added.operations = part
+  end
+  -- (the gathering order only where TSM's own still stands: there is nothing of the player's to keep)
+  local key = M.Key("gatheringSources", profile)
+  if type(theirs.gatheringSources) == "table" and key and TSM.IsStockGathering(db[key]) then
+    added.gatheringSources = theirs.gatheringSources
   end
   return added
 end

@@ -143,8 +143,9 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- (no settings line: Add writes no TSM setting and no gathering order; a source's format only comes with a new
-    -- source, counted there)
+    -- (Add writes no TSM setting; the gathering order only while it is still TSM's own, on a line of its own; a
+    -- source's format only comes with a new source, counted there)
+    AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   elseif short then
     -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)
     local settingNames = M.SettingNames(changes)
