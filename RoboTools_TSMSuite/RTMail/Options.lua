@@ -24,7 +24,6 @@ local PICKS_TIP = "Pick the groups to send."
 local CHARACTER_TIP = "Pick or type a character."
 local BAD_GROUPS = "Invalid group(s):" -- then the names, one a line
 local NOT_SEEN = "This might not be your character. Double check spelling."
-local YOURSELF = "That's the character you're on."
 local REMOVE_TIP = "Remove row"
 local ASK_LABEL = "Ask before mailing a character that isn't yours"
 local ASK_TIP = "Asks before mailing a character that isn't one of yours."
@@ -181,7 +180,6 @@ end
 -- The character box's hover: why it's red, else what it's for
 local function CharacterTip(entry)
   local why = entry.state and entry.state.characterWhy
-  if why == "yourself" then return YOURSELF end
   if why == "notSeen" then return NOT_SEEN end
   return CHARACTER_TIP
 end
@@ -207,12 +205,10 @@ end
 -- The mail lines, drawn into a frame of their own: "Send" and "To" over the first line, then one line per character
 -- (the picks list, an arrow, the character box, a minus), and one empty line to add another. A line's words turn
 -- green when it's good, a bad side red (its hover says why). spec = {
---   getLines = fn() -> the lines it shows (the saved ones, or a draft),
+--   getLines = fn() -> the lines it shows (the saved ones),
 --   setPicks = fn(slot, picks), setName = fn(slot, name) -> save one change,
 --   remove = fn(slot, typed) -> take a line out; typed = { [slot] = name } for names typed but not saved yet, which
 --     go in with the same change (a click doesn't take the focus from a box, and the lines under it move up),
---   canSave = fn() -> false while a box losing the focus mustn't save (the setup panel closing),
---   isSaved = fn(name) -> whether that name is already on a saved line (only a new pick of yourself is red),
 --   devName = what the dev tooltip calls a line ("Mail line") }
 -- Returns the frame: frame.Refresh() redraws it (and sets its height), frame.lines[slot] = { gets, arrow, box,
 -- minus, state, Saved, Typed }, frame.TypedNames() = the typed-but-not-saved names.
@@ -270,7 +266,7 @@ local function CreateLines(parent, spec)
     -- button under the mouse moves before its release. Asked again then: a minus may have taken the name
     -- meanwhile)
     local function SaveTyped()
-      if not frame.removing and spec.canSave() and Typed() ~= Saved() then spec.setName(slot, Typed()) end
+      if not frame.removing and Typed() ~= Saved() then spec.setName(slot, Typed()) end
     end
     box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
       if frame.removing then return end
@@ -293,7 +289,7 @@ local function CreateLines(parent, spec)
         entry.gets:Refresh()
         if not entry.box:HasFocus() then entry.box:SetText(entry.Saved()) end
         entry.box.RefreshHint()
-        entry.state = M.LineState(current[slot], spec.isSaved(entry.Saved()))
+        entry.state = M.LineState(current[slot])
         Core.UI.SetTextRole(entry.gets, STATE_ROLES[entry.state.picks])
         Core.UI.SetTextRole(entry.box, STATE_ROLES[entry.state.character])
       end
@@ -372,8 +368,6 @@ local function AddPageLines(anchor)
       M.db.profile.targets = M.WithoutLine(rows, slot)
       LinesChanged()
     end,
-    canSave = function() return true end,
-    isSaved = function() return true end, -- (the page saves at once: every name on it is a saved one)
   })
   lines:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -LINES_GAP)
   page.mailLines = lines
