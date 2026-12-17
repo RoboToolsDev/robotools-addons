@@ -197,6 +197,8 @@ local function StartRowDrag(tree, row)
   local opts, node = tree.opts, row.node
   -- (the "Top level" row is no group, and an item in hand is dropped, not dragged)
   if tree.dragged or not node or node.isTopLevel or Core.Item.CursorLink() then return end
+  -- (a tree whose rows stay put for now: opts.canDrag)
+  if opts.canDrag and not Core.SafeCall(opts.module, "checking whether rows can move now", opts.canDrag) then return end
   if node.isView then -- (a view moves through the module that offers it; its parts stay under it)
     if not UI.CanDragViewRow(node) then return end
     tree.dragged = node
@@ -270,7 +272,8 @@ end
 -- top level already): a group dropped there goes to the top level, a file out of every group (toParent / toPath
 -- = ""); a file dropped in the empty room under the rows goes out of every group too. opts.canMoveGroup(from,
 -- toParent) says whether a place will do; a group never goes inside itself or where it already is, a file never
--- where it already is. Gives the tree StartRowDrag(row), FinishRowDrag(), ghost,
+-- where it already is. opts.canDrag() = whether any row can be dragged right now (left out: always; RT Bags' Item
+-- Groups says no while the setup tour runs). Gives the tree StartRowDrag(row), FinishRowDrag(), ghost,
 -- dropHighlight, dropHighlightFrame, placeLine and dragUpdater; tree.dragged is the node being dragged (nil when none
 -- is), and tree.showTopLevelRow is set while the "Top level" row is wanted.
 -- With opts.onPlaceGroup(from, beside, below), a group dropped on the top or bottom edge of a row beside it (same

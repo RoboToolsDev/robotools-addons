@@ -199,6 +199,9 @@ local function AddSectionsTree(page, anchor)
       end
     end,
     canPlaceGroup = function(path, beside, below) return M.CanPlaceGroup(path, beside, below) end,
+    -- (no drag while the setup tour runs: a group's new place waits for Sync, a second reload, and the tour has
+    -- one. The show boxes work there; the order is moved after it, here or in the bags.)
+    canDrag = function() return Options.Guide() == nil end,
     -- (the tree is as tall as its rows: the page and its box follow it when a group opens or shuts)
     onLayout = function() page:Relayout() end })
   tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
@@ -228,6 +231,7 @@ function M.CreateOptions()
   -- (the tour's RT Bags step lights these, in the page's order: Sort and the marks, then the groups)
   S.AddSetupStep(M, { Options.LOOK_AND_FEEL, ITEM_GROUPS }, {
     [Options.LOOK_AND_FEEL] = "When your bags sort, and the marks RT Bags puts on your items.",
-    [ITEM_GROUPS] = "Your bags show one box per group. Tick the ones to show; drag a row to move it.",
+    [ITEM_GROUPS] = "Your bags show one box per group. Tick the ones to show. You can drag them into your own " ..
+      "order after the tour, here or in your bags.",
   })
 end
