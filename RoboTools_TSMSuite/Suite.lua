@@ -50,8 +50,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
---   global.setupDone = true once the setup is over (the welcome answered no, the tour's first step done, Skip tour
---     or Finish), false while a new install still has it to do (the login line points at /rts setup)
+--   global.setupDone = true once the setup is over (the welcome answered no, Skip tour or Finish), false while a new
+--     install still has it to do (the login line points at /rts setup)
 --   global.tour = { module = a module's name, section = a section's header, rerun = true for one started after the
 --     first setup }: where the tour stands (Suite/Guide.lua), kept across a reload or a logout; nil = no tour. A new
 --     key with no default: no schema bump. Never in a backup; a Reset or a Restore leaves it as it is (keepGlobal).
@@ -300,13 +300,13 @@ function S.AddGettingStartedStep(M, label, isDone, open, order, opts)
   table.sort(S.gettingStartedSteps, function(a, b) return a.order < b.order end)
 end
 
--- The setup's rows: what the tour's Suite step holds until its last Continue, which does them in one go with the one
--- reload (Suite/Setup.lua holds the draft and the click; everything else on the tour saves as it changes). Only for
--- what can't be done live: a write to TSM, another add-on switched off. Modules add theirs at load time and draw
--- them with S.SetupRowFrame (shown while the tour is on the Suite's step); the Suite only runs what it was given:
+-- The setup's rows: what the tour holds until its Finish, which does them in one go with the one reload
+-- (Suite/Setup.lua holds the draft and the click; everything else on the tour saves as it changes). Only for what
+-- can't be done live: a write to TSM, another add-on switched off. Modules add theirs at load time and draw them
+-- with S.SetupRowFrame (shown on the Suite's page while the tour runs); the Suite only runs what it was given:
 --   S.AddSetupRow(M, { key (one per row), order (lowest first),
 --     fill = fn() -> the row's value in a new draft: what is in place now, so a rerun clears nothing,
---     plan = fn(value) -> nil when the step has nothing to do for that value, else { reload = true when it needs the
+--     plan = fn(value) -> nil when Finish has nothing to do for that value, else { reload = true when it needs the
 --       reload, line = what the ask before that reload says it does, in plain words }. Only reads: it is asked
 --       before the reload is, so it never writes,
 --     apply = fn(value) -> nil, or a line to say (inside the click, after the reload is asked for when there is one;
@@ -316,8 +316,8 @@ end
 --       set(value) picks one and redraws the page, set(value, true) picks one without a redraw; frame.Refresh(), if
 --       there is one, is the page's to run as it loads),
 --     shown = fn() -> false folds the row away on its page (optional; what it shows only: plan still decides),
---     underModule = true: the Suite draws it under the module's box in its page's Modules while the tour is on the
---       Suite's step (RT Bags' note about another bag add-on), not the module's own page })
+--     underModule = true: the Suite draws it under the module's box in its page's Modules while the tour runs (RT
+--       Bags' note about another bag add-on), not the module's own page })
 -- A row is asked and run only while its module is on (the Suite's and an always-on module's always), and a row with
 -- a build only once a page drew it (nothing happens at the reload that the player couldn't see first).
 S.setupRows = {}

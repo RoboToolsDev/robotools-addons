@@ -13,7 +13,8 @@ local SYNC_AND_BACKUPS = "TSM Sync and Backups" -- the group that holds everythi
 local MODULES = "Modules" -- the section of module boxes
 -- The tour's line for TSM Sync and Backups: its second sentence asks for a pick only while a setup row shows one
 local TSM_LINE = "RoboTools works from TSM's prices and groups. "
-local TSM_PICK, TSM_NO_PICK = "Pick how its settings go into your TSM.", "Nothing to pick here right now."
+local TSM_PICK = "Pick how its settings go into your TSM when the tour finishes."
+local TSM_NO_PICK = "Nothing to pick here right now."
 local ENABLE_ROW_WIDTH = 200 -- a module page's Enable row (its checkbox and label)
 local BUG_LINK_TEXT = "Report it on GitHub" -- (Help's gold link: a click opens the address to copy)
 local BUG_LINK_POPUP = "ROBOTOOLS_SUITE_BUG_LINK"
@@ -104,7 +105,7 @@ function S.RefreshReloadNeeded()
 end
 
 -- A tick in a module's box: saved at once (it runs after a reload). While the tour runs, its steps follow: a module
--- unticked loses its step, and the Suite step's Continue does the reload.
+-- unticked loses its step, and the tour's Finish does the reload.
 local function TickModule(M, on)
   SetOn(M, on)
   S.TourModulesChanged()
@@ -195,7 +196,7 @@ local function AddRowsUnder(page, M, anchor)
       if frame then
         frame:SetPoint("TOPLEFT", holder, "TOPLEFT", UNDER_MODULE_INDENT, -2)
         page:Loader(function()
-          local shown = S.OnSuiteStep() and IsOn(M) and S.SetupRowShown(frame)
+          local shown = S.IsGuided() and IsOn(M) and S.SetupRowShown(frame)
           if shown and frame.Refresh then frame.Refresh() end
           frame:SetShown(shown and true or false)
           holder:SetHeight(shown and (tonumber(frame:GetHeight()) or 0) + 4 or 1)
@@ -209,7 +210,7 @@ local function AddRowsUnder(page, M, anchor)
   return anchor
 end
 
--- Modules: each one on or off (a change shows the Reload UI button; on the tour, the Suite step's Continue reloads);
+-- Modules: each one on or off (a change shows the Reload UI button; on the tour, its Finish reloads);
 -- what each does is in its tooltip; on the tour, a module's own setup rows under its box (AddRowsUnder)
 local function AddModuleChecks(page, anchor)
   anchor = page:Header(anchor, MODULES)

@@ -3,10 +3,10 @@
 -- and Start fresh, with what each changes); Share a setup: Export and Import (each in its own window); Saved backups (a
 -- dropdown of your backups, "Backup 01 - <when>" with the one in use marked, Restore / Rename / Delete beside it,
 -- Back up at the bottom). Apply and Restore ask first, then reload the UI. Also here: the Getting started step for
--- TSM's App Helper. While the tour is on the Suite's step, the Preferred settings show the setup's TSM box
--- (Panel.lua's row: the two choices as a pick of one) in place of the controls that write TSM, and Share and Saved
--- backups are hidden (AddSetupFace, HideWhileGuided). What an Apply would change, in words (M.PreviewText), is
--- Preview.lua's.
+-- TSM's App Helper. While the tour runs (it holds the TSM pick until its Finish), the Preferred settings show the
+-- setup's TSM box (Panel.lua's row: the two choices as a pick of one) in place of the controls that write TSM, and
+-- Share and Saved backups are hidden (AddSetupFace, HideWhileGuided). What an Apply would change, in words
+-- (M.PreviewText), is Preview.lua's.
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -299,9 +299,9 @@ local function AddProfilePick(page, anchor)
   return profileLabel
 end
 
--- The tour's face of the section: while the tour is on the Suite's step, the controls that write TSM at once (the
+-- The tour's face of the section: while the tour runs, the controls that write TSM at once (the
 -- profile pick, Keep my TSM groups and Start fresh, `live`) are hidden and the setup's TSM box (Panel.lua's row,
--- drawn here with S.SetupRowFrame: held until the step's Continue) sits under the version line and its note, which
+-- drawn here with S.SetupRowFrame: held until the tour's Finish) sits under the version line and its note, which
 -- stay, so the lit section is never empty (the box folds away when neither choice has anything to do).
 -- page.setupBox = the box.
 local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
@@ -309,7 +309,7 @@ local function AddSetupFace(page, anchor, profileLabel, info, infoNote, live)
   if setupBox then setupBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8) end
   page.setupBox = setupBox
   page:Loader(function()
-    local guided = S.OnSuiteStep()
+    local guided = S.IsGuided()
     for _, region in ipairs(live) do region:SetShown(not guided) end
     -- (the version line moves up under the header while the profile pick is hidden)
     info:ClearAllPoints()
@@ -506,11 +506,11 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- While the tour is on the Suite's step, Share a setup and Saved backups are hidden whole (Import and Restore write
+-- While the tour runs, Share a setup and Saved backups are hidden whole (Import and Restore write
 -- TSM at once), and the group ends under the setup's face of the Preferred settings (AddSetupFace), so what follows
 -- moves up. Runs after RefreshPickedBackup, which shows the backup's own parts by what is picked.
 local function HideWhileGuided(page)
-  local shown = not S.OnSuiteStep()
+  local shown = not S.IsGuided()
   for _, region in ipairs({ page.shareLabel, page.exportButton, page.importButton, page.backupLabel, page.savesNote,
     page.backupButton }) do
     region:SetShown(shown)

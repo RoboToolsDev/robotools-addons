@@ -1,4 +1,4 @@
--- The Suite, part of Suite.lua: the setup (/rts setup: what the tour's Suite step holds for its one reload; the tour
+-- The Suite, part of Suite.lua: the setup (/rts setup: what the tour holds for its Finish and the one reload; the tour
 -- through the settings window is Suite/Guide.lua) and the login lines (S.AddLoginLine). Loads after Suite.lua;
 -- modules add their rows at load time with S.AddSetupRow (defined in Suite.lua) and draw them on the Suite's page
 -- with S.SetupRowFrame.
@@ -32,8 +32,8 @@ function S.ModuleList()
 end
 
 -- ============================================================================
--- The tour's Suite step: what it holds until its Continue (the setup rows: the TSM pick, another bag add-on going
--- off), done in one go with the one reload. Everything else on the tour saves as it changes.
+-- What the tour holds until its Finish (the setup rows, picked on the Suite's page: the TSM pick, another bag add-on
+-- going off), done in one go with the one reload. Everything else on the tour saves as it changes.
 -- ============================================================================
 
 -- Whether a setup is still to do: a new install that hasn't answered the welcome yet (the login line points at
@@ -43,8 +43,8 @@ function S.SetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
--- A new draft: each row's value as it is now (S.AddSetupRow's fill). Nothing of it is done until the Suite step's
--- Continue. `touched` holds the rows picked in on the tour: the others follow what is set now (S.FreshenSetupDraft).
+-- A new draft: each row's value as it is now (S.AddSetupRow's fill). Nothing of it is done until the tour's Finish.
+-- `touched` holds the rows picked in on the tour: the others follow what is set now (S.FreshenSetupDraft).
 ---@return table draft { rows = { [row key] = value }, touched = { rows } }
 function S.FillSetupDraft()
   local draft = { rows = {}, touched = { rows = {} } }
@@ -54,7 +54,7 @@ function S.FillSetupDraft()
   return draft
 end
 
--- Every row not picked in on the tour, read again from what is set now (at the Suite step's Continue)
+-- Every row not picked in on the tour, read again from what is set now (at the tour's Finish)
 ---@param draft table
 function S.FreshenSetupDraft(draft)
   local touched = draft.touched or { rows = {} }
@@ -83,10 +83,10 @@ end
 
 S.setupRowFrames = {}
 
--- A setup row drawn on a settings page, for that page to show while the tour is on the Suite's step (RT Setup's TSM
--- box in TSM Sync and Backups): the row's build, its get() reading the draft and its set(value, quiet) picking one
--- there, then onChange() unless quiet. Drawn once, as the page is made; the row is then one the step's Continue runs
--- (a row with something to show runs only once it is on a page: S.SetupPlan). Returns the frame, or nil (no such
+-- A setup row drawn on a settings page, for that page to show while the tour runs (RT Setup's TSM box in TSM Sync
+-- and Backups): the row's build, its get() reading the draft and its set(value, quiet) picking one there, then
+-- onChange() unless quiet. Drawn once, as the page is made; the row is then one the tour's Finish runs (a row with
+-- something to show runs only once it is on a page: S.SetupPlan). Returns the frame, or nil (no such
 -- row, or its build failed). S.setupRowFrames = the drawn rows ({ row, frame }).
 ---@param key string the row's key
 ---@param parent Frame
@@ -113,7 +113,7 @@ function S.SetupRowFrame(key, parent, onChange)
 end
 
 -- Whether a drawn row has something to show now (its row.shown; none = always: the TSM box folds away when TSM
--- isn't there or already holds RoboTools' settings). What it shows only: the step's plan still decides.
+-- isn't there or already holds RoboTools' settings). What it shows only: the setup's plan still decides.
 ---@param frame Frame from S.SetupRowFrame
 ---@return boolean
 function S.SetupRowShown(frame)
@@ -129,7 +129,7 @@ function S.CloseSetup()
   S.StopGuide()
 end
 
--- Whether the step's Continue runs a row: one with something to show (a build) only once a page drew it
+-- Whether the tour's Finish runs a row: one with something to show (a build) only once a page drew it
 -- (S.SetupRowFrame), so nothing happens that the player couldn't see first; a row with nothing to show always
 local function RowRuns(row)
   return row.build == nil or row.drawn == true
@@ -137,7 +137,7 @@ end
 
 local MODULE_ON_LINE, MODULE_OFF_LINE = "Turn %s on.", "Turn %s off."
 
--- What the Suite step's Continue would do with this draft, worked out without writing anything: the rows with
+-- What the tour's Finish would do with this draft, worked out without writing anything: the rows with
 -- something to do (RowRuns, their module on), whether a reload is needed (a row says so, or a module switched on
 -- this page, or elsewhere, still waits for its reload: the boxes save at once, M.enabled is what runs), and what the
 -- ask before that reload lists (a row's `line`, a line per module switch).
@@ -165,7 +165,7 @@ function S.SetupPlan(draft)
   return plan
 end
 
--- The step's work: each row on its own, so one that fails leaves the others done. Returns what the rows said.
+-- The setup's work: each row on its own, so one that fails leaves the others done. Returns what the rows said.
 local function DoSetup(draft, plan)
   local lines = {}
   for _, row in ipairs(plan.rows) do
@@ -176,11 +176,11 @@ local function DoSetup(draft, plan)
   return lines
 end
 
--- The Suite step's end: does what its rows hold and reloads only when that, or a module switch, needs it, the reload
--- asked for first (UI.Reload: the click's work runs after it, so nothing redrawn on the way can block it);
--- beforeReload() runs in that click too (the tour saves where it carries on). Returns "reloading", "saved" (no
--- reload needed, and the rows' lines are said now), "nothing" (nothing to do) or "combat" (not in a fight: a reload
--- and an add-on switch from a click in combat are unproven). The tour stays open either way.
+-- The tour's Finish: does what the setup's rows hold and reloads only when that, or a module switch, needs it, the
+-- reload asked for first (UI.Reload: the click's work runs after it, so nothing redrawn on the way can block it);
+-- beforeReload() runs in that click too (the tour forgets its place). Returns "reloading", "saved" (no reload
+-- needed, and the rows' lines are said now), "nothing" (nothing to do) or "combat" (not in a fight: a reload and an
+-- add-on switch from a click in combat are unproven). Ending the tour is the caller's.
 ---@param draft table from S.FillSetupDraft
 ---@param beforeReload (fun())|nil
 ---@return string
@@ -212,7 +212,7 @@ S.AddCommand("runsetup", S, "set up RoboTools", function() S.StartGuide() end, t
 -- Login lines: what the modules say in chat at login, together, a few seconds in (TSM's own lines come first).
 -- Nothing of ours pops up on its own: a problem found at login is one of these lines. Two logins are quiet: while
 -- the setup is pending ("Type /rts setup ..." is said; the pages show the rest) and right after the tour's reload
--- (its one line, what its first step did). On those, a line added with skipWhenQuiet isn't asked for:
+-- (what its Finish did, then the tour's closing lines). On those, a line added with skipWhenQuiet isn't asked for:
 --   a repeat, said at every login until the player acts (another bag add-on, App Helper missing): it comes at the
 --     next login anyway;
 --   a line the setup's own line covers (this character moved to the profile the tour's Apply made).
@@ -244,8 +244,8 @@ function S.AddLoginLine(M, context, say, skipWhenQuiet)
     skipWhenQuiet = skipWhenQuiet == true }
 end
 
--- What the tour's Suite step did, in one line after its reload: whatever the rows said (what the Apply did, or why
--- it couldn't, or that TSM was left as it is); nil when they said nothing (the tour itself carries on in the window)
+-- What the tour's Finish did, in one line after its reload: whatever the rows said (what the Apply did, or why it
+-- couldn't, or that TSM was left as it is); nil when they said nothing
 ---@param lines table|nil what the rows said
 ---@return string|nil
 function S.SetupLine(lines)
@@ -271,7 +271,8 @@ local function SayModuleLines(quiet)
 end
 
 -- At login (after every module's OnEnable): the setup's line after its reload (read and cleared now, so it's said
--- once), else the pending setup's line, then the modules' lines (on those two logins, only their news)
+-- once) and the tour's closing lines (S.SayTourEnd, Suite/Guide.lua: that reload was the tour's Finish), else the
+-- pending setup's line, then the modules' lines (on those two logins, only their news)
 function S.StartLoginLines()
   local ran = S.db.global.setupRan
   S.db.global.setupRan = nil
@@ -280,6 +281,7 @@ function S.StartLoginLines()
     if type(ran) == "table" then
       local line = S.SetupLine(ran.lines)
       if line then S:Print(line) end
+      S.SayTourEnd()
     elseif S.SetupPending() then
       S:Print(SETUP_LINE)
     else
@@ -290,7 +292,7 @@ function S.StartLoginLines()
 end
 
 -- After one of our reloads that ran while the settings showed a page (UI.Reload): that page opens again (once). With
--- a tour in the middle (the reload was its Suite step's), the window opens on the step it carries on at instead.
+-- a tour in the middle (a module's Reset on the way), the window opens on the step it carries on at instead.
 function S.ReopenPage()
   local page = S.reopenPage and Options.PageNamed(S.reopenPage)
   S.reopenPage = nil
@@ -302,9 +304,10 @@ function S.ReopenPage()
   S.reopening = nil
 end
 
--- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours)
+-- Our reloads remember the settings page that was up (not the player's own /reload, which isn't ours; nor the
+-- tour's Finish, S.guideReloading: the tour is over, so the game comes back with no window and chat says the rest)
 UI.OnReload(function()
   if not S.db then return end
-  S.db.global.reopenPage = Options.ShownPageName()
+  S.db.global.reopenPage = not S.guideReloading and Options.ShownPageName() or nil
 end)
 

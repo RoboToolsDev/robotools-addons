@@ -192,20 +192,24 @@ function Page:Header(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local group = self.openGroup
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "header")
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", (group and anchor == group.header) and GROUP.indent or 0,
-    (gap or HEADER_GAP) - SECTION.space)
+  local place = { anchor = anchor, x = (group and anchor == group.header) and GROUP.indent or 0,
+    y = (gap or HEADER_GAP) - SECTION.space }
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", place.x, place.y)
   header:SetText(text)
-  return self:AddSection(header)
+  return self:AddSection(header, place)
 end
 
 -- A header a page places itself (inside a frame that lays itself out, like RT Tooltip's line editor) that
 -- starts a section like Page:Header's. Leave Options.SECTION_SPACE extra room above it for the box edges.
+-- place = { anchor, x, y }: where Page:Header hung the header (TOPLEFT under the anchor's BOTTOMLEFT), kept so the
+-- tour can start the section lower for a while (Options/Guided.lua); a header a page placed itself has none.
 Options.SECTION_SPACE = SECTION.space
 ---@param header FontString
+---@param place table|nil
 ---@return FontString header
-function Page:AddSection(header)
+function Page:AddSection(header, place)
   self.sections = self.sections or {}
-  local section = { header = header, box = SectionBox(self.panel), group = self.openGroup }
+  local section = { header = header, box = SectionBox(self.panel), group = self.openGroup, place = place }
   self.sections[#self.sections + 1] = section
   -- (page.units: the sections outside a group and the groups, top to bottom: what a step of the tour lights)
   if not section.group then self.units = self.units or {}; self.units[#self.units + 1] = section end
@@ -221,9 +225,10 @@ end
 function Page:Group(anchor, text, gap)
   anchor = PlaceEnableRow(self, anchor)
   local header = Core.Theme.Text(self.panel:CreateFontString(nil, "ARTWORK"), "title")
-  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, (gap or HEADER_GAP) - SECTION.space - GROUP.space)
+  local place = { anchor = anchor, x = 0, y = (gap or HEADER_GAP) - SECTION.space - GROUP.space }
+  header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", place.x, place.y)
   header:SetText(text)
-  local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true }
+  local group = { header = header, box = SectionBox(self.panel, GROUP.edgeAlpha), isGroup = true, place = place }
   self.groups = self.groups or {}
   self.groups[#self.groups + 1] = group
   self.units = self.units or {}

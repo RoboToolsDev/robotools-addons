@@ -11,7 +11,7 @@ local SECTIONS_WIDTH = 400 -- the Item Groups tree (its scrollbar room included:
 local SECTIONS_OPEN_LEVELS = 0 -- it opens with every group shut, like the Group Picker
 local SORT_WIDTH = 260 -- the sort dropdown
 local SORT_TIP = "Select when your bags will be sorted." -- Sort's hover, on its label and its dropdown
-local ITEM_GROUPS = "Item Groups" -- the tree's section (the tour lights it by this header)
+local ITEM_GROUPS = "Item Groups" -- the tree's section
 
 -- Every switch for a box in the bags titles its tip by what a click does: "Hide in bags" while it's on, "Show in
 -- bags" while it's off. Set on the two offers here (the logic files never name a window's words), so the Group
@@ -35,9 +35,9 @@ Core.UI.Confirm(TURN_OFF_POPUP, "Turn off %s for all your characters and reload?
 
 -- The setup's row under RT Bags' box in the Suite page's Modules while the tour runs (underModule: the Suite draws it
 -- there; /rts setup; at login it's only a chat line, Takeover.lua: nothing of ours pops up on its own): with another
--- bag add-on on, one line says the tour turns it off in its reload. RT Bags unticked keeps it (the row is only shown
+-- bag add-on on, one line says the tour turns it off as it finishes. RT Bags unticked keeps it (the row is only shown
 -- and asked while RT Bags is ticked). ElvUI's bags can't be turned off from here: the line says where instead.
--- Its value is unused: what it does is read from the game when the Suite step ends.
+-- Its value is unused: what it does is read from the game at the tour's Finish.
 local NOTE_WIDTH = 460 -- the note line under RT Bags' box on the setup panel
 local function OtherAddonToTurnOff()
   local name = M.otherAddon or M.OtherBagAddon()
@@ -47,7 +47,7 @@ end
 local function SetupNote()
   local name = OtherAddonToTurnOff()
   if name then
-    return ("%s goes off in the reload so RT Bags can take your bags. Untick RT Bags to keep it."):format(name)
+    return ("%s goes off when the tour finishes so RT Bags can take your bags. Untick RT Bags to keep it."):format(name)
   end
   local other = M.otherAddon or M.OtherBagAddon()
   if other and not M.CanTurnOff(other) then return M.OtherBagAddonNote() end
@@ -94,7 +94,7 @@ local function AddOtherAddonNote(page)
     local other = M.otherAddon or M.OtherBagAddon()
     local note = M.OtherBagAddonNote()
     status:Set(note, "bad")
-    -- (hidden while the tour runs: its Suite step turns it off in its reload, and the note under RT Bags' box in
+    -- (hidden while the tour runs: its Finish turns it off in its reload, and the note under RT Bags' box in
     -- the Suite page's Modules says so)
     local canTurnOff = M.CanTurnOff(other) and not S.IsGuided()
     turnOff:SetText(canTurnOff and ("Turn off %s for all characters and reload"):format(other) or "")
@@ -199,9 +199,6 @@ local function AddSectionsTree(page, anchor)
       end
     end,
     canPlaceGroup = function(path, beside, below) return M.CanPlaceGroup(path, beside, below) end,
-    -- (no drag while the setup tour runs: a group's new place waits for Sync, a second reload, and the tour has
-    -- one. The show boxes work there; the order is moved after it, here or in the bags.)
-    canDrag = function() return Options.Guide() == nil end,
     -- (the tree is as tall as its rows: the page and its box follow it when a group opens or shuts)
     onLayout = function() page:Relayout() end })
   tree:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
@@ -228,10 +225,9 @@ function M.CreateOptions()
   anchor = AddLookSection(page, anchor)
   AddSectionsTree(page, anchor)
   page:Register()
-  -- (the tour's RT Bags step lights these, in the page's order: Sort and the marks, then the groups)
-  S.AddSetupStep(M, { Options.LOOK_AND_FEEL, ITEM_GROUPS }, {
-    [Options.LOOK_AND_FEEL] = "When your bags sort, and the marks RT Bags puts on your items.",
-    [ITEM_GROUPS] = "Your bags show one box per group. Tick the ones to show. You can drag them into your own " ..
-      "order after the tour, here or in your bags.",
-  })
+  -- (the tour's RT Bags step lights Sort and the marks. Item Groups is no stop: RoboTools' groups reach TSM only
+  -- with the tour's Finish and its reload, so the tour's closing line points here instead)
+  S.AddSetupStep(M, { Options.LOOK_AND_FEEL },
+    { [Options.LOOK_AND_FEEL] = "When your bags sort, and the marks RT Bags puts on your items." },
+    "Type /rts bags to pick the groups your bags show.")
 end

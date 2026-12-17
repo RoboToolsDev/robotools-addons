@@ -34,6 +34,7 @@ local TITLE_SUFFIX = " - Settings Panel"
 -- The tour's guide bubble, in the page list: its pad, the air under its words and between its buttons
 local BUBBLE_PAD, BUBBLE_GAP, BUBBLE_BUTTON_GAP = SIZE.pad, 10, 6
 local BUBBLE_LEVEL = 30 -- frame levels above the page list's own buttons
+local BUBBLE_PULSE_ROLE = "text" -- what the bubble's edge and its Skip tour pulse to, and back to their own gray
 local BACK_TEXT = "Back to the tour"
 local AWAY_LINE = "The tour carries on at %s."
 local AHEAD_TAB_TIP, OFF_TAB_TIP = "Comes later in the tour.", "Not part of the tour: open it after."
@@ -173,9 +174,9 @@ end
 
 -- The guide bubble: a small box in the page list, level with the lit section and linked to it by a short gold line,
 -- that says what the section is for, with Skip tour under the words (Continue is inside the lit section itself:
--- Options/Guided.lua). It may cover the list's page buttons. While another page shows than the one the tour is on, it
--- sits under those buttons instead, says where the tour is and has a button back there. Made the first time a guide
--- shows. bubble.text, .back, .skip, .link.
+-- Options/Guided.lua). Its edge and Skip tour's pulse white and back. It may cover the list's page buttons. While
+-- another page shows than the one the tour is on, it sits under those buttons instead, says where the tour is and
+-- has a button back there. Made the first time a guide shows. bubble.text, .back, .skip, .link.
 local function GuideBubble()
   if win.guideBubble then return win.guideBubble end
   local bubble = CreateFrame("Frame", nil, win.pageList, UI.BACKDROP_TEMPLATE)
@@ -208,6 +209,10 @@ local function GuideBubble()
   -- (the lit section moves as the page scrolls or the window is resized: the bubble follows it)
   bubble:SetScript("OnUpdate", function() Options.PlaceGuideBubble() end)
   bubble.text, bubble.back, bubble.skip, bubble.link = text, back, skip, link
+  -- (the note's own edge and Skip tour's pulse to the text color and back, in step, at the lit section's pace: the
+  -- section and its Continue pulse gold, the note beside them white)
+  UI.PulseEdge(bubble, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
+  UI.PulseEdge(skip, BUBBLE_PULSE_ROLE, Options.GLOW.pulse)
   bubble:Hide()
   win.guideBubble = bubble
   return bubble
@@ -257,8 +262,8 @@ local function RefreshGuideBubble(guide)
   else
     bubble.text:SetText(Core.SafeCall(nil, "reading the tour's line", guide.Text) or "")
     -- (the place or the flow may have changed since the page loaded: its lit section, and the Continue in it, which
-    -- reads Finish on the last step)
-    if win.page then Options.RefreshGuide(win.page) end
+    -- reads Finish on the last step; the page is fitted again when Continue's room moved)
+    if win.page and Options.RefreshGuide(win.page) then win.page:Relayout() end
   end
   -- (Back to the tour only away from the step's page; Skip tour under it, or right under the words)
   bubble.back:SetShown(bubble.away)
