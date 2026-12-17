@@ -15,8 +15,7 @@
 --   UI/Confirm.lua (the confirm popup and the dim behind it), UI/TextWindows.lua (text popup, text window),
 --   UI/Offers.lua (what one module offers the others through the core),
 --   UI/GroupTreeViews.lua, UI/GroupTreeDrag.lua, UI/GroupTree.lua, UI/GroupTreeRows.lua (the group tree: its view
---   rows, dragging, the tree itself, its rows), UI/GroupPopup.lua (a popup that asks for a group),
---   UI/Tabs.lua (tab bar, sectioned list).
+--   rows, dragging, the tree itself, its rows), UI/Tabs.lua (tab bar, sectioned list).
 
 -- Naming: a field we add to a frame that isn't ours alone (a Blizzard template's, or one a test looks at)
 -- starts with "rt" (frame.rtRound), so it can't collide with the game's own fields.

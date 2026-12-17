@@ -307,7 +307,6 @@ Theme.SIZE.windows = {
   import = { width = 560, height = 440, minHeight = 320 }, -- RT Setup's Import a setup (a text window)
   textPopup = { width = 320, height = 112 },
   confirm = { width = 380, copyWidth = 480 }, -- height: its text; a copy popup is wider, for a whole web address
-  groupList = { width = PANEL, minWidth = PANEL * 0.75 }, -- height: its tree
   properties = { width = 340, height = 230 }, -- RT Group Picker's Properties
   bags = { height = 400, minHeight = 160 }, -- width: whole columns; height: what it shows, after it first opens
   groupsSidebar = { width = PANEL, height = 400, minHeight = 502 }, -- height: the bags' it docks on
@@ -323,7 +322,7 @@ Theme.TIP = {
   maxWidth = 320,
 }
 
--- How solid a popup's background is (group popups, text windows, menus, small info boxes). Windows docked to
+-- How solid a popup's background is (text windows, menus, small info boxes). Windows docked to
 -- TSM's use the player's Window background setting instead (UI.Opacity).
 Theme.POPUP_ALPHA = 0.97
 
