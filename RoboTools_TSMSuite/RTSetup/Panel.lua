@@ -81,14 +81,16 @@ end
 -- The box's title, the two picks and what the pick changes: one builder for the tour's row (below) and the Suite
 -- page's own box outside the tour (Options.lua), so the full settings mirror the tour. get() = the value now (a
 -- mode, true = the one it starts on, or false / nil = none), set(value) = a pick, canUnpick() = whether a click on the
--- picked one takes it back (the tour's rerun; never on the page). Returns the frame, with Refresh(), label, changes,
--- choice (its picks) and newerNote.
+-- picked one takes it back (the tour's rerun; never on the page), noNewerNote = true leaves out the box's own note on
+-- a newer version (the page: its version line's note says it already). Returns the frame, with Refresh(), label,
+-- changes, choice (its picks) and newerNote.
 ---@param parent Frame
 ---@param get fun(): any
 ---@param set fun(value: any)
 ---@param canUnpick fun(): boolean
+---@param noNewerNote boolean|nil
 ---@return Frame
-function M.ChoiceBox(parent, get, set, canUnpick)
+function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
   -- (the box's title: a line of text with the long form in its tip, no box to tick)
@@ -130,7 +132,7 @@ function M.ChoiceBox(parent, get, set, canUnpick)
     local mode = ModeOf(get())
     for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
     changes:ClearAllPoints()
-    local newer = mode and M.NewerNote() or ""
+    local newer = mode and not noNewerNote and M.NewerNote() or ""
     newerNote:Set(newer, "warn")
     newerNote:SetShown(newer ~= "")
     local noteRoom = 0

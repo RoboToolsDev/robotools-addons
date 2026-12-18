@@ -149,7 +149,8 @@ function Options.SmallButton(parent, text, width)
 end
 
 -- A settings-page button that opens a small menu under it (UI.OpenMenu's look: More on the Suite page), with
--- TSM's caret at its right end so it reads as a menu. entries() -> the menu's entries, read at each click (an entry
+-- TSM's caret at its right end so it reads as a menu; a second click closes it. entries() -> the menu's entries,
+-- read at each click (an entry
 -- that can't be used now: disabled = true, why = the reason). module / context name it in error messages.
 local MENU_CARET_INSET = 6 -- the caret in from the button's right end
 ---@param parent Frame
@@ -165,6 +166,11 @@ function Options.MenuButton(parent, text, width, entries, module, context)
   button.caret:SetPoint("RIGHT", button, "RIGHT", -MENU_CARET_INSET, 0)
   UI.SetIcon(button.caret, "caretDown", "textDim")
   button:SetScript("OnClick", Core.Guard(module, context, function(self)
+    local open = UI.menu -- (a second click on the button closes its own menu, like a dropdown's)
+    if open and open:IsShown() and open.owner == self then
+      open:Hide()
+      return
+    end
     UI.OpenMenu(self, entries(), module, context, nil, true)
   end))
   return button
