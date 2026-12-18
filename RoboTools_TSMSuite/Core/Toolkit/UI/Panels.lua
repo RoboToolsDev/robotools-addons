@@ -114,22 +114,25 @@ end
 -- asks to hear (UI.OnDockWindow("bags", fn): fn(win) when it opens, fn(nil) when it closes).
 -- ============================================================================
 
-local dockWindows, dockListeners = {}, {} -- name -> the window showing now; name -> { fn, ... }
+-- (the error line's words, for the list and for the call to a listener that comes late)
+local DOCK_CONTEXT = "following a window that opened or closed"
+local dockWindows, dockListeners = {}, {} -- name -> the window showing now; name -> its listener list
 
 ---@param name string the window's name for docking ("bags")
 ---@param win Frame|nil the window that just opened, or nil when it closed
 function UI.SetDockWindow(name, win)
   if dockWindows[name] == win then return end
   dockWindows[name] = win
-  for _, listener in ipairs(dockListeners[name] or {}) do listener(win) end
+  if dockListeners[name] then dockListeners[name].Tell(win) end
 end
 
+-- fn(win) from now on; told at once when the window is open already (a listener that comes late)
 ---@param name string
 ---@param fn fun(win: Frame|nil)
 function UI.OnDockWindow(name, fn)
-  dockListeners[name] = dockListeners[name] or {}
-  table.insert(dockListeners[name], fn)
-  if dockWindows[name] then fn(dockWindows[name]) end
+  dockListeners[name] = dockListeners[name] or Core.Listeners.New(nil, DOCK_CONTEXT)
+  dockListeners[name].Add(fn)
+  if dockWindows[name] then Core.SafeCall(nil, DOCK_CONTEXT, fn, dockWindows[name]) end
 end
 
 -- The window open under a docking name right now, or nil

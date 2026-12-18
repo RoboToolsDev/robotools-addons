@@ -72,15 +72,15 @@ end
 -- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
 -- that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
 -- hears it: fn(link) each time a new item is picked.
-local pickedItemListeners = {}
+local pickedItemListeners = Core.Listeners.New(nil, "following the picked item")
 ---@param link string an item link
 function UI.SetPickedItem(link)
   if type(link) ~= "string" then return end
-  for _, listener in ipairs(pickedItemListeners) do listener(link) end
+  pickedItemListeners.Tell(link)
 end
 ---@param fn fun(link: string)
 function UI.OnPickedItem(fn)
-  pickedItemListeners[#pickedItemListeners + 1] = fn
+  pickedItemListeners.Add(fn)
 end
 
 local EYE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet
