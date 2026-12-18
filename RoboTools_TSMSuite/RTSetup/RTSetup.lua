@@ -20,8 +20,9 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
 -- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
---   schema = 3 (3: what was applied says which choice and into which profile; 2: every plain backup gets
---     its number for good, oldest first; 1: first saved settings)
+--   schema = 4 (4: global.catalogApplied goes, the mark 1.x's "Add item groups to TSM" button left and nothing
+--     read; never reuse the key; 3: what was applied says which choice and into which profile; 2: every plain
+--     backup gets its number for good, oldest first; 1: first saved settings)
 --   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
 --     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
@@ -41,7 +42,6 @@ local TSMDB, KEYS = TSM.DB, TSM.KEYS
 --     Add to my profile wrote into)
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
 --     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared
---   global.catalogApplied: left by "Add item groups to TSM", a button 1.x had; nothing reads it
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a
@@ -103,6 +103,11 @@ local migrations = {
     applied.mode = MODE_FRESH
     applied.profile = applied.profile or FIRST_PROFILE
   end,
+  -- 4: the mark 1.x's "Add item groups to TSM" button left goes: the button and its catalog are long gone and
+  -- nothing read the mark. (Also runs on a backup's own settings part and on a new install, where there is none.)
+  [4] = function(saved)
+    if type(saved.global) == "table" then saved.global.catalogApplied = nil end
+  end,
 }
 
 -- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
@@ -111,7 +116,7 @@ local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
   description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
   alwaysOn = true,
-  schema = 3,
+  schema = 4,
   migrations = migrations,
   profiles = false,
   defaults = { global = { saves = {} }, profile = {} },
