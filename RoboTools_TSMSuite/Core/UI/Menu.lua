@@ -14,9 +14,11 @@ local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 -- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
 -- An entry that can't be picked now: { label, disabled = true, why = "the reason" }. It is drawn faint, its hover
 -- shows why, and a click on it does nothing (the menu stays open). The row stays a live button, so its hover works.
+-- An entry that can be picked may carry tip = "what it does" for its hover.
 local menu -- the one menu every caller shares (made on first use)
 local escButton -- the hidden button Esc is bound to while the menu shows (made on first use)
 local MENU_NAME, MENU_ROW_WIDTH = "RoboTools_Menu", 170
+local UNDER_GAP = 2 -- (a menu opened under its owner: the room between them, like a dropdown's list)
 
 -- Its caller's onClose, once (whichever way it shuts: Shut, or its OnHide for a click elsewhere)
 local function RunOnClose()
@@ -27,9 +29,10 @@ end
 
 local ReleaseEsc -- (below)
 
--- A grayed entry's tip: why it's off (nothing for an entry that's on)
+-- An entry's tip: why it's off for a grayed one, else its own tip if it has one
 local function WhyOff(row)
   if row.disabled then return row.why end
+  return row.tip
 end
 
 -- The module whose menu is open (the rows are shared by every menu)
@@ -123,19 +126,23 @@ end
 local function FillRow(row, entry)
   local disabled = entry.disabled == true
   row.onPick, row.disabled, row.why = entry.onPick, disabled, disabled and entry.why or nil
+  row.tip = entry.tip
   row.text:SetText(entry.label)
   row.text:SetTextColor(Theme.Color(disabled and "textDim" or "text"))
   row.text:SetAlpha(disabled and Theme.DISABLED_ALPHA or 1)
   UI.SetHover(row, false)
 end
 
--- onClose = fn() once the menu shuts, however it does (a row keeps its lit look while its menu is open).
+-- onClose = fn() once the menu shuts, however it does (a row keeps its lit look while its menu is open). under =
+-- true: it opens under its owner, left edges lined up, like a dropdown's list (a button's menu, More on the Suite
+-- page); left out, at the cursor (a right-click menu).
 ---@param owner Frame
----@param entries table[] { label = string, onPick = fun(), disabled = boolean|nil, why = string|nil }
+---@param entries table[] { label = string, onPick = fun(), disabled = boolean|nil, why = string|nil, tip = string|nil }
 ---@param module RoboTools.Module|nil
 ---@param context string|nil
 ---@param onClose fun()|nil
-function UI.OpenMenu(owner, entries, module, context, onClose)
+---@param under boolean|nil
+function UI.OpenMenu(owner, entries, module, context, onClose, under)
   if menu then Shut() end -- (a menu already open elsewhere shuts first: its onClose runs, its click-away restarts)
   if not menu then
     menu = CreateFrame("Frame", MENU_NAME, UIParent, UI.BACKDROP_TEMPLATE)
@@ -185,10 +192,15 @@ function UI.OpenMenu(owner, entries, module, context, onClose)
     row:Show()
   end
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
+  menu:ClearAllPoints()
+  if under then
+    menu:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -UNDER_GAP)
+    menu:Show()
+    return
+  end
   local cursorX, cursorY = 0, 0
   if GetCursorPosition then cursorX, cursorY = GetCursorPosition() end
   local scale = tonumber(UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-  menu:ClearAllPoints()
   menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
   menu:Show()
 end

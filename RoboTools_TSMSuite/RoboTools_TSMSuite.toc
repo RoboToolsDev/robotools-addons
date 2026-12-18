@@ -111,6 +111,7 @@ RTSetup\Saves.lua
 RTSetup\Share.lua
 RTSetup\Preview.lua
 RTSetup\Options.lua
+RTSetup\Backups.lua
 RTSetup\Panel.lua
 ItemLogic\Python.lua
 ItemLogic\Compile.lua

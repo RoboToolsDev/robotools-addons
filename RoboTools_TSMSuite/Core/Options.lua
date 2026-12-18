@@ -148,6 +148,28 @@ function Options.SmallButton(parent, text, width)
   return button
 end
 
+-- A settings-page button that opens a small menu under it (UI.OpenMenu's look: More on the Suite page), with
+-- TSM's caret at its right end so it reads as a menu. entries() -> the menu's entries, read at each click (an entry
+-- that can't be used now: disabled = true, why = the reason). module / context name it in error messages.
+local MENU_CARET_INSET = 6 -- the caret in from the button's right end
+---@param parent Frame
+---@param text string
+---@param width number
+---@param entries fun(): table[]
+---@param module RoboTools.Module
+---@param context string
+---@return Button
+function Options.MenuButton(parent, text, width, entries, module, context)
+  local button = Options.SmallButton(parent, text, width)
+  button.caret = button:CreateTexture(nil, "ARTWORK")
+  button.caret:SetPoint("RIGHT", button, "RIGHT", -MENU_CARET_INSET, 0)
+  UI.SetIcon(button.caret, "caretDown", "textDim")
+  button:SetScript("OnClick", Core.Guard(module, context, function(self)
+    UI.OpenMenu(self, entries(), module, context, nil, true)
+  end))
+  return button
+end
+
 -- Opens the game's color picker on color = { r, g, b }; onPick({ r, g, b }) runs as it changes, and
 -- onPick(the starting color, true) if it's cancelled. Modern picker where the client has it, else the old one.
 ---@param color number[] { r, g, b }, each 0 to 1
