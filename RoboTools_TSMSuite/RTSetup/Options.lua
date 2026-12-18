@@ -32,17 +32,24 @@ function M.NewerNote()
 end
 local NewerNote = M.NewerNote
 
--- Version line for the Preferred settings, with " - applied" when this version is the one applied
+-- Version line for the Preferred settings, with " - applied to "<profile>"" when this version is the one applied (the
+-- record is one per account and names the profile it went to). The TSM version they were made with is in the line's
+-- hover, and in the note under it only when it explains something (three TSM versions on one page read like a
+-- mismatch).
 function M.InfoText()
   local preferred = ns.RTSetupData
   if type(preferred) ~= "table" then return "" end
-  local text = ("Version %s (TSM %s)"):format(tostring(preferred.date), tostring(preferred.tsmVersion))
-  if M.db.global.applied and not M.NewerThanApplied() then text = text .. Good() .. " - applied|r" end
+  local text = ("Version %s"):format(tostring(preferred.date))
+  local applied = M.db.global.applied
+  if applied and not M.NewerThanApplied() then
+    local where = type(applied.profile) == "string" and (" to \"%s\""):format(applied.profile) or ""
+    text = text .. Good() .. " - applied" .. where .. "|r"
+  end
   return text
 end
 
 -- The warn note under the version line (Page:Note): a newer version than the one applied, and settings made with
--- another TSM version. "" when there's neither.
+-- another TSM version (named there: it explains the skip). "" when there's neither.
 function M.InfoNote()
   local lines = {}
   if NewerNote() ~= "" then lines[#lines + 1] = NewerNote() end
@@ -50,7 +57,8 @@ function M.InfoNote()
   local installedDBVersion = M.DBVersion()
   if type(preferred) == "table" and installedDBVersion and preferred.tsmDBVersion
     and installedDBVersion ~= preferred.tsmDBVersion then
-    lines[#lines + 1] = "Made with another TSM version: anything that doesn't fit is skipped."
+    lines[#lines + 1] = ("Made with TSM %s: anything this TSM keeps another way is skipped."):format(
+      tostring(preferred.tsmVersion))
   end
   return table.concat(lines, "\n")
 end
@@ -65,33 +73,29 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
 -- names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"). Three asks, by the choice's plan (M.ApplyPlan).
 -- Picking the old profile again undoes the groups and operations; custom sources (and Start fresh's TSM settings)
 -- are one set for every profile, so the asks say so.
+-- (each ask is short, and still names everything it changes before Accept: what it makes, where every character
+-- goes, the way back, what every profile shares, Base Group, the backup. The groups held Do Not Sell and the
+-- waiting moves come after, DoNotSellNote.)
 -- (what the player-wins rules still take over: RoboTools' own sources, a stock Base Group Auctioning; %s = "the
 -- copy's" or "its")
-local SHARED_SOURCES = "\n\nOnly RoboTools' own custom sources are updated and its old unused ones taken out (every " ..
-  "profile shares them), and %s Base Group gets RoboTools' Auctioning operation if it still has TSM's default " ..
-  "one. Your setup is backed up " ..
-  "first."
-local BESIDE = "a group of yours with the same name as one of ours gets ours beside it, as \"<Name> " ..
+local SHARED_SOURCES = "\n\nCustom sources are shared by every profile: only RoboTools' own are updated or taken " ..
+  "out. If %s Base Group still has TSM's default Auctioning operation, it gets ours. Your setup is backed up first."
+local BESIDE = "A group with the same name as one of ours gets ours beside it, as \"<Name> " ..
   Core.Config.RT_TAG .. "\"."
-local GO_BACK = "pick it again in \"Every character uses\" on this page to go back."
+local GO_BACK = "pick it again in \"Every character uses\" to go back."
 -- Keep my TSM groups, the first time (the two %s are the profile this character is on)
-local KEEP_ASK = ("Keep my TSM groups?\n\nThis copies your TSM profile \"%%s\" to a new one named \"%s\", adds " ..
-  "RoboTools' recommended pricing and posting rules and the groups your bags show to the copy, and switches every " ..
-  "character to it. In the copy your groups, items and operations stay as they are; " .. BESIDE ..
-  "\n\nYour profile \"%%s\" isn't changed: " .. GO_BACK .. SHARED_SOURCES:format("the copy's")):format(
-  M.PREFERRED_PROFILE)
--- Start fresh, the first time (the profile gets the groups your bags show, and the items RoboTools keeps move into
--- theirs)
-local FRESH_ASK = ("Start fresh?\n\nThis makes a TSM profile named \"%s\" with only RoboTools' recommended pricing " ..
-  "and posting rules and the groups your bags show, moves the items RoboTools keeps into Equipment, Quest and Keys, " ..
-  "and switches every character to it.\n\nThe profile you're on now keeps its groups and operations: " .. GO_BACK ..
-  "\n\nCustom sources and TSM settings with the same names are replaced (every profile shares them), and " ..
-  "RoboTools' old custom sources that nothing uses are taken out, after a backup."):format(M.PREFERRED_PROFILE)
+local KEEP_ASK = ("Keep my TSM groups?\n\nCopies your TSM profile \"%%s\" to a new one, \"%s\", adds RoboTools' " ..
+  "pricing and posting rules and groups to the copy, and moves every character to it. " .. BESIDE ..
+  "\n\n\"%%s\" isn't changed: " .. GO_BACK .. SHARED_SOURCES:format("the copy's")):format(M.PREFERRED_PROFILE)
+-- Start fresh, the first time: it replaces what every profile shares, so that stays in the ask
+local FRESH_ASK = ("Start fresh?\n\nMakes a new TSM profile, \"%s\", with only RoboTools' pricing and posting " ..
+  "rules and groups, and moves every character to it.\n\nThe profile you're on keeps its groups: " .. GO_BACK ..
+  "\n\nEvery profile shares custom sources and TSM settings: ours replace same-named ones, and RoboTools' old " ..
+  "unused ones are taken out. Your setup is backed up first."):format(M.PREFERRED_PROFILE)
 -- Either choice once TSM has that profile (a rerun): only what is missing there, by the player-wins rules
-local UPDATE_ASK = ("Update your TSM profile \"%s\"?\n\nTSM already has a profile named \"%s\", so this only adds " ..
-  "what it is missing of RoboTools' recommended pricing and posting rules and groups, and switches every character " ..
-  "to it. Nothing in it is renamed, moved or replaced; " .. BESIDE .. SHARED_SOURCES:format("its")):format(
-  M.PREFERRED_PROFILE, M.PREFERRED_PROFILE)
+local UPDATE_ASK = ("Update your TSM profile \"%s\"?\n\nAdds only what it's missing of RoboTools' pricing and " ..
+  "posting rules and groups, and moves every character to it. Nothing in it is renamed, moved or replaced. " ..
+  BESIDE .. SHARED_SOURCES:format("its")):format(M.PREFERRED_PROFILE)
 
 -- The ask for a choice (mode), by its plan
 local function AskText(mode)
@@ -274,9 +278,20 @@ local function AddProfilePick(page)
       page:Reload()
     end))
   profileDropdown:SetPoint("LEFT", profileLabel, "RIGHT", 8, 0)
-  page.profileLabel, page.profilePick = profileLabel, profileDropdown
+  -- (a warn note under it while this character is on another profile than the account's pick: the player moved it in
+  -- TSM after the pick, which moves each character once; folded away otherwise. Clears the dropdown, which is
+  -- taller than its label.)
+  local profileNote = page:Note(profileLabel, "", nil, -12)
+  page.profileLabel, page.profilePick, page.profileNote = profileLabel, profileDropdown, profileNote
   page:Loader(refreshProfile)
-  return profileLabel
+  return profileLabel, profileNote
+end
+
+-- The profile note's words: "" unless the account has a pick and this character is on another profile
+local function OtherProfileLine()
+  local accountProfile, current = M.AccountProfile(), M.Profile()
+  if not (accountProfile and current) or current == accountProfile then return "" end
+  return ("This character is on TSM profile \"%s\"."):format(current)
 end
 
 -- The tour's face of the section: while the tour runs, the setup's TSM box (Panel.lua's row, drawn here with
@@ -307,10 +322,15 @@ local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
-  page:TipOver(info, M.PREFERRED, ("The custom sources, groups, operations and settings RoboTools recommends, in " ..
-    "one click. Both choices put them in a TSM profile named \"%s\" and move every character to it; the profile " ..
-    "you're on isn't changed. Keep my TSM groups copies your profile into it first and adds ours beside your own. " ..
-    "Start fresh makes it with only ours. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
+  local infoTip = ("The custom sources, groups, operations and settings RoboTools recommends, in one click. Both " ..
+    "choices put them in a TSM profile named \"%s\" and move every character to it; the profile you're on isn't " ..
+    "changed. Keep my TSM groups copies your profile into it first and adds ours beside your own. Start fresh makes " ..
+    "it with only ours. Your setup is backed up first."):format(M.PREFERRED_PROFILE)
+  page:TipOver(info, M.PREFERRED, function()
+    local preferred = ns.RTSetupData
+    local made = type(preferred) == "table" and ("\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
+    return infoTip .. made
+  end)
   local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
   -- (the note while there's nothing to do: a good one, Already applied; a bad one, why it can't be applied at all)
   local preview = page:Note(infoNote, "", nil, -8)
@@ -323,9 +343,10 @@ local function AddPreferredSection(page, anchor)
   applyButton:SetPoint("TOPLEFT", choiceBox, "BOTTOMLEFT", 0, -8)
   applyButton:SetScript("OnClick", Core.Guard(M, "asking before applying the Preferred settings",
     function() AskApply(page.pick) end))
-  local profileLabel = AddProfilePick(page)
-  -- (what the next section hangs under: the profile pick, with room for its dropdown, taller than the label)
-  local sectionEnd = page:Marker(profileLabel, 0, -8)
+  local profileLabel, profileNote = AddProfilePick(page)
+  -- (what the next section hangs under: the profile pick, with room for its dropdown, taller than the label, or the
+  -- note under it; a folded note sits right at the label's foot)
+  local sectionEnd = page:Marker(profileNote, 0, -8)
   sectionEnd.rtAnchorOnly = true
   page.choiceBox, page.applyButton, page.info, page.preview = choiceBox, applyButton, info, preview
   page.infoNote = infoNote
@@ -348,6 +369,7 @@ local function AddPreferredSection(page, anchor)
     profileLabel:SetPoint("TOPLEFT", offered and applyButton or preview, "BOTTOMLEFT", 0, -16)
     profileLabel:SetShown(not guided)
     page.profilePick:SetShown(not guided)
+    profileNote:Set(guided and "" or OtherProfileLine(), "warn")
   end)
   AddSetupFace(page, infoNote)
   return sectionEnd

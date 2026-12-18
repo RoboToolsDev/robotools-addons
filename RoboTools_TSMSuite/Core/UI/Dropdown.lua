@@ -49,6 +49,11 @@ local DROPDOWN_GAP, SCREEN_MARGIN = 2, 8 -- between the box and its list; kept f
 local MENU_EDGE = 4 -- a dropdown menu's edge to its rows
 UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE = DROPDOWN_ROW_HEIGHT, MENU_EDGE -- (the right-click menu, UI/Menu.lua, uses both)
 local MENU_SCROLL_ROOM = 10 -- a scrolling list's rows stop this far short of its right edge, for the thin bar
+-- The open list grows past its box's width to show its longest choice whole, up to this (a renamed backup was cut
+-- with dots); a choice longer still keeps its row's reveal. A row's words sit ROW_TEXT_LEFT from its left
+-- edge and stop ROW_TEXT_RIGHT short of its right one (room for the checkmark).
+local DROPDOWN_MAX_LIST_WIDTH = 520
+local ROW_TEXT_LEFT, ROW_TEXT_RIGHT = 6, 24
 
 -- opts.items as { { key, label }, ... }: a plain name is its own key; { heading = "text" } is a label row that
 -- can't be picked (multi-select lists use it to group their choices)
@@ -100,8 +105,8 @@ local function MenuRow(dropdown, index)
   row:SetPoint("TOPRIGHT", menu.content, "TOPRIGHT", 0, rowTop)
   UI.HoverFill(row)
   row.text = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
-  row.text:SetPoint("LEFT", row, "LEFT", 6, 0)
-  row.text:SetPoint("RIGHT", row, "RIGHT", -24, 0) -- (stops short of the checkmark)
+  row.text:SetPoint("LEFT", row, "LEFT", ROW_TEXT_LEFT, 0)
+  row.text:SetPoint("RIGHT", row, "RIGHT", -ROW_TEXT_RIGHT, 0) -- (stops short of the checkmark)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
   row.check = row:CreateTexture(nil, "ARTWORK")
@@ -119,9 +124,21 @@ local function MenuRow(dropdown, index)
   return row
 end
 
--- Fills the list from the items as they are now, and sizes it: its own height up to the most it shows. A list
--- opens at its top; keepScroll (a redraw while it's open, like a tick in a long multi-select) keeps where it was
--- scrolled to, as far as the list still reaches.
+-- The list's width: the box's, or wider to show its longest choice whole, up to DROPDOWN_MAX_LIST_WIDTH (room = the
+-- scroll bar's, when it scrolls). Reads the rows' words as set; a client that can't measure them keeps the box's.
+local function ListWidth(dropdown, count, room)
+  local widest = 0
+  for index = 1, count do
+    local text = dropdown.menu.rows[index].text
+    widest = math.max(widest, tonumber(text.GetUnboundedStringWidth and text:GetUnboundedStringWidth()) or 0)
+  end
+  local needed = math.ceil(widest) + ROW_TEXT_LEFT + ROW_TEXT_RIGHT + 2 * MENU_EDGE + room
+  return math.max(dropdown.boxWidth, math.min(needed, DROPDOWN_MAX_LIST_WIDTH))
+end
+
+-- Fills the list from the items as they are now, and sizes it: its own height up to the most it shows, and wide
+-- enough for its longest choice (ListWidth). A list opens at its top; keepScroll (a redraw while it's open, like a
+-- tick in a long multi-select) keeps where it was scrolled to, as far as the list still reaches.
 local function Populate(dropdown, keepScroll)
   local opts, menu = dropdown.opts, dropdown.menu
   local scroll, content = menu.scroll, menu.content
@@ -136,7 +153,6 @@ local function Populate(dropdown, keepScroll)
   scroll:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -MENU_EDGE - room, -MENU_EDGE)
   scroll:SetHeight(math.max(viewHeight, 1))
   menu:SetHeight(viewHeight + 2 * MENU_EDGE)
-  content:SetWidth(menu.listWidth - room)
   for index, entry in ipairs(entries) do
     local row = MenuRow(dropdown, index)
     row.key, row.isHeading = entry.key, entry.heading ~= nil
@@ -155,6 +171,10 @@ local function Populate(dropdown, keepScroll)
     row:Show()
   end
   for index = #entries + 1, #menu.rows do menu.rows[index]:Hide() end
+  local width = ListWidth(dropdown, #entries, room)
+  menu:SetWidth(width)
+  menu.listWidth = width - 2 * MENU_EDGE
+  content:SetWidth(menu.listWidth - room)
   UI.SetListHeight(scroll, content, contentHeight)
   if type(scrolled) ~= "number" then scrolled = 0 end
   scroll:SetVerticalScroll(math.max(0, math.min(scrolled, contentHeight - viewHeight)))
@@ -212,13 +232,15 @@ local function DropdownFields(dropdown)
   return { { "Picked", tostring(picked) }, { "Entries", tostring(#entries) } }
 end
 
--- The list that opens under the box: a child of UIParent (UI.FloatList: never cut off), with a scroll list in it
+-- The list that opens under the box: a child of UIParent (UI.FloatList: never cut off), with a scroll list in it.
+-- Its left edge lines up with the box's; its width is the box's until Populate widens it for a long choice.
 local function CreateMenu(dropdown, width)
   local menu = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
   dropdown.menu = menu
   menu:SetFrameStrata("FULLSCREEN_DIALOG")
   menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -DROPDOWN_GAP)
-  menu:SetPoint("TOPRIGHT", dropdown, "BOTTOMRIGHT", 0, -DROPDOWN_GAP)
+  menu:SetWidth(width)
+  menu:SetClampedToScreen(true) -- (a list widened for a long choice stays on screen by a window at the screen's edge)
   menu:EnableMouse(true)
   menu:Hide()
   UI.MenuBox(menu)
@@ -234,7 +256,7 @@ end
 function UI.Dropdown(parent, opts)
   local width = opts.width or DROPDOWN_WIDTH
   local dropdown = UI.Button(parent, width)
-  dropdown.opts = opts
+  dropdown.opts, dropdown.boxWidth = opts, width
   dropdown.label:ClearAllPoints()
   dropdown.label:SetPoint("LEFT", dropdown, "LEFT", 8, 0)
   dropdown.label:SetPoint("RIGHT", dropdown, "RIGHT", -24, 0) -- (stops short of the caret)

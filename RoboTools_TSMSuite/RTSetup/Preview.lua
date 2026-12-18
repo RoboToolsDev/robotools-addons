@@ -76,8 +76,9 @@ local function PlainPreview(changes, isPreferred, plan)
 end
 
 -- The preview's last lines, after the counts: what stays and where it goes (the profile move, the player-wins
--- rules' "nothing of yours goes"), and on the setup's box (short) where to restore
-local function AddClosingLines(lines, isPreferred, plan, short)
+-- rules' "nothing of yours goes"), and on the setup's box (short) where to restore. closing = where the closing
+-- sentence goes: on the box its own paragraph, else the same list as the counts.
+local function AddClosingLines(lines, closing, isPreferred, plan, short)
   local moves = isPreferred and M.AccountProfile() ~= M.PREFERRED_PROFILE
   if plan.rules == M.MODE_ADD then
     -- (nothing of the player's is deleted, and the profile they are on isn't written: said on both pages, so the
@@ -86,14 +87,14 @@ local function AddClosingLines(lines, isPreferred, plan, short)
       and ("Your profile \"%s\" isn't changed, and the copy keeps your groups, items and operations."):format(
         tostring(plan.copyFrom))
       or "Your groups, items, operations and settings stay."
-    lines[#lines + 1] = Dim() .. stays ..
+    closing[#closing + 1] = Dim() .. stays ..
       (moves and (" Every character moves to \"%s\"."):format(M.PREFERRED_PROFILE) or "") ..
       (short and " Restore anytime in RoboTools settings." or "") .. "|r"
   elseif short then
     if moves then
       lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
     end
-    lines[#lines + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
+    closing[#closing + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
     -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
     lines[#lines + 1] = Dim() .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
@@ -106,8 +107,9 @@ end
 
 -- What applying a setup changes, as a short list: the Preferred settings (no snapshot given) or an imported
 -- one. short (the setup's box): each line names what it changes, the ones every profile shares say so,
--- the profile move is one line (left out when every character is on that profile already), and the restore line
--- comes last. mode = the Preferred settings' choice, M.MODE_ADD for Keep my TSM groups, else Start fresh; what it
+-- the profile move is one line (left out when every character is on that profile already), and the closing sentence
+-- (what stays, the restore line) comes back as a second value, its own paragraph on the box ("" or nil when none).
+-- mode = the Preferred settings' choice, M.MODE_ADD for Keep my TSM groups, else Start fresh; what it
 -- says follows that choice's plan (M.ApplyPlan): the copy it makes first, what the player-wins rules add, or what
 -- Start fresh's empty profile gets.
 function M.PreviewText(snapshot, short, mode)
@@ -192,7 +194,10 @@ function M.PreviewText(snapshot, short, mode)
     -- (the gathering order and the source formats each count as one setting)
     AddLine(#changes.settings.changed + (changes.gathering and 1 or 0) + (changes.formats > 0 and 1 or 0), "setting")
   end
-  AddClosingLines(lines, isPreferred, plan, short)
+  -- (short: the closing sentence comes back apart, the box's own paragraph under the list; else it ends the list)
+  local closing = short and {} or lines
+  AddClosingLines(lines, closing, isPreferred, plan, short)
+  if short then return table.concat(lines, "\n"), table.concat(closing, "\n") end
   return table.concat(lines, "\n")
 end
 

@@ -187,11 +187,13 @@ local function AddBackupSection(page, anchor)
   end
   function page.PickedBackup() return page.backupIndex end
   page:Loader(function()
-    -- (a warn note while TSM changed since the last backup, else a plain line while there's none yet)
+    -- (a warn note while TSM changed since the last backup, else a plain line while there's none yet; it names the
+    -- TSM installed now first)
     local versionAtLastBackup = M.TSMChangedSince()
     local none = #Saves() == 0 and NO_BACKUPS or nil
     if versionAtLastBackup then
-      local text = ("TSM updated since your last backup (was %s). Check your setup."):format(versionAtLastBackup)
+      local text = ("TSM updated to %s since your last backup (%s)."):format(tostring(M.TSMVersion()),
+        versionAtLastBackup)
       page.savesNote:Set(none and (text .. "\n" .. none) or text, "warn")
     else
       page.savesNote:Set(none or "")
