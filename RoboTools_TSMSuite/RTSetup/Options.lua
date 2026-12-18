@@ -312,7 +312,7 @@ local function AddPreferredSection(page, anchor)
     "you're on isn't changed. Keep my TSM groups copies your profile into it first and adds ours beside your own. " ..
     "Start fresh makes it with only ours. Your setup is backed up first."):format(M.PREFERRED_PROFILE))
   local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
-  -- (the note while there's nothing to do: a good one, Already applied; a bad one, why TSM can't be read)
+  -- (the note while there's nothing to do: a good one, Already applied; a bad one, why it can't be applied at all)
   local preview = page:Note(infoNote, "", nil, -8)
   local choiceBox = M.ChoiceBox(page.panel, function() return page.pick end, function(mode)
     if mode then page.pick = mode end
@@ -334,8 +334,8 @@ local function AddPreferredSection(page, anchor)
     infoNote:Set(M.InfoNote(), "warn")
     if page.pick ~= M.MODE_ADD and page.pick ~= M.MODE_FRESH then page.pick = M.Choice() end
     local guided, offered = S.IsGuided(), M.ChoiceOffered()
-    local readable, why = M.Check()
-    if readable then preview:Set(M.AppliedLine(true), "good") else preview:Set(tostring(why), "bad") end
+    local why = M.CantApplyWhy()
+    if why then preview:Set(why, "bad") else preview:Set(M.AppliedLine(true), "good") end
     preview:SetShown(not guided and not offered)
     choiceBox:SetShown(not guided and offered)
     applyButton:SetShown(not guided and offered)

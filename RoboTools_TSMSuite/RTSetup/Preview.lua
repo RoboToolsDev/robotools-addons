@@ -30,6 +30,17 @@ local function Names(names)
   return text
 end
 
+-- Why a setup can't be applied at all, uncolored (nil when it can): this version can't read the setup (the Preferred
+-- settings when snapshot is nil), or TSM's saved data isn't where it expects
+---@param snapshot table|nil
+---@return string|nil
+function M.CantApplyWhy(snapshot)
+  if not M.UpgradeSnapshot(snapshot or M.Preferred()) then return "This setup can't be read by this version." end
+  local ok, why = M.Check()
+  if not ok then return tostring(why) end
+  return nil
+end
+
 -- What a preview says when there's nothing to change, uncolored (the Suite page shows it as a good note, a preview
 -- in green): the settings sit in a profile of their own, so with the account on another one (isPreferred: the
 -- Preferred settings, not a shared setup) it's because that profile is already full, not because nothing's wrong,
@@ -100,10 +111,9 @@ end
 -- says follows that choice's plan (M.ApplyPlan): the copy it makes first, what the player-wins rules add, or what
 -- Start fresh's empty profile gets.
 function M.PreviewText(snapshot, short, mode)
+  local why = M.CantApplyWhy(snapshot)
+  if why then return ErrorRed() .. why .. "|r" end
   local setup = M.UpgradeSnapshot(snapshot or M.Preferred())
-  if not setup then return ErrorRed() .. "This setup can't be read by this version.|r" end
-  local ok, why = M.Check()
-  if not ok then return ErrorRed() .. why .. "|r" end
   local isPreferred = snapshot == nil
   local changes, plan
   if isPreferred then changes, plan = M.PreferredPreview(mode) else changes, plan = M.Preview(setup), {} end
