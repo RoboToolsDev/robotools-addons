@@ -11,6 +11,7 @@
 ## X-Curse-Project-ID: 1845835
 
 Core\Engine\Core.lua
+Core\Engine\Listeners.lua
 Core\Engine\Realm.lua
 Core\Engine\Config.lua
 Core\Engine\Levers.lua

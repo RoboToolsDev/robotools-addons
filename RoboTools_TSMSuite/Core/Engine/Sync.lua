@@ -197,17 +197,15 @@ end
 
 -- The modules offer a check point (the bags opening, login...) and the Suite answers it. Sync.Check(reason) runs
 -- every listener, each guarded.
-local checkListeners = {}
+local checkListeners = Core.Listeners.New("Sync", "checking whether TSM and RoboTools agree")
 ---@param fn fun(reason: string)
 function Sync.OnCheck(fn)
-  checkListeners[#checkListeners + 1] = fn
+  checkListeners.Add(fn)
 end
 
 ---@param reason string
 function Sync.Check(reason)
-  for _, fn in ipairs(checkListeners) do
-    Core.SafeCall("Sync", "checking whether TSM and RoboTools agree", fn, reason)
-  end
+  checkListeners.Tell(reason)
 end
 
 -- ============================================================================
@@ -215,7 +213,7 @@ end
 -- ============================================================================
 
 local offer = {} -- { sync = fn, cancel = fn, line = fn() -> string|nil }
-local footerListeners = {}
+local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync")
 
 -- The Suite says what Sync and Cancel do and what the footer says (Suite/Sync.lua, once)
 ---@param definition { sync: fun(), cancel: fun(), line: fun(): string|nil }
@@ -250,21 +248,19 @@ end
 -- Runs fn whenever the footer may have changed: a RoboTools edit made or cancelled, or a check point that read TSM
 ---@param fn fun()
 function Sync.OnFooterChanged(fn)
-  footerListeners[#footerListeners + 1] = fn
+  footerListeners.Add(fn)
   TSM.OnWaitingChanged(fn)
 end
 
 -- The same, but only after a check point (for a footer that already redraws on every waiting change)
 ---@param fn fun()
 function Sync.OnFooterChecked(fn)
-  footerListeners[#footerListeners + 1] = fn
+  footerListeners.Add(fn)
 end
 
 -- The Suite tells the footers to look again (a check point read TSM: a shape repair may be due, or done)
 function Sync.FooterChanged()
-  for _, fn in ipairs(footerListeners) do
-    Core.SafeCall("Sync", "showing what waits for Sync", fn)
-  end
+  footerListeners.Tell()
 end
 
 -- ============================================================================

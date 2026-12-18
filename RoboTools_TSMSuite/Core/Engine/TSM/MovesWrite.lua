@@ -9,7 +9,8 @@ local TSM = Core.TSM
 local Store, Changed, WaitingTotal = TSM.parts.Moves.Store, TSM.parts.Moves.Changed, TSM.parts.Moves.WaitingTotal
 local DNSEdits = TSM.parts.Moves.DNSEdits
 
-local cancelListeners = {} -- called with the cancelled group moves' path mapper (TSM.OnWaitingCancelled)
+-- told with the cancelled group moves' path mapper (TSM.OnWaitingCancelled)
+local cancelListeners = Core.Listeners.New("TSM groups", "taking your groups back with the cancelled moves")
 local toVerify -- { moves = { [key] = move }, profile } from the last session, until VerifyMoves says what TSM kept
 local started = false -- StartMoves ran this session
 local cancelledLast = 0 -- from the last session: how many waiting changes its reload or logout cancelled
@@ -19,7 +20,7 @@ local cancelledLast = 0 -- from the last session: how many waiting changes its r
 -- back with it, in that profile)
 ---@param fn fun(unmove: fun(path: string): string, profile: string|nil)
 function TSM.OnWaitingCancelled(fn)
-  cancelListeners[#cancelListeners + 1] = fn
+  cancelListeners.Add(fn)
 end
 
 -- ============================================================================
@@ -160,9 +161,7 @@ function TSM.CancelWaiting(keep)
   Changed()
   if #moves > 0 then
     local function Unmove(path) return TSM.UnmovedPath(path, moves) end
-    for _, listener in ipairs(cancelListeners) do
-      Core.SafeCall("TSM groups", "taking your groups back with the cancelled moves", listener, Unmove, profile)
-    end
+    cancelListeners.Tell(Unmove, profile)
   end
   return undone
 end

@@ -172,7 +172,7 @@ end
 -- ============================================================================
 
 local debugStore -- fn() -> the saved table that holds the switches (nil until the saved settings are ready)
-local debugListeners = {} -- fn(isOn) called after debug mode changed
+local debugListeners = Core.Listeners.New("debug mode", "telling a listener debug mode changed") -- fn(key, isOn)
 
 -- The Suite says where the switches are saved: read() returns that table (or nil before it's loaded)
 ---@param read fun(): table|nil
@@ -205,9 +205,7 @@ function Core.SetDebugSetting(key, on)
   if key == "devTooltip" and on and not Core.IsDebugOn() then return false end
   saved[key] = on and true or false
   if key == "debug" and not on then saved.devTooltip = false end
-  for _, listener in ipairs(debugListeners) do
-    Core.SafeCall("debug mode", "telling a listener debug mode changed", listener, key, on)
-  end
+  debugListeners.Tell(key, on)
   return true
 end
 
@@ -221,7 +219,7 @@ end
 -- fn(key, isOn) runs after "debug" or "devTooltip" changed
 ---@param fn fun(key: string, isOn: boolean)
 function Core.OnDebugChanged(fn)
-  debugListeners[#debugListeners + 1] = fn
+  debugListeners.Add(fn)
 end
 
 -- ============================================================================

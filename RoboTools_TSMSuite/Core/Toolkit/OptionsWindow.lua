@@ -331,24 +331,25 @@ function Options.SetGuideStarter(fn)
   guideStarter = fn
 end
 
-local openedListeners, closedListeners = {}, {}
+local openedListeners = Core.Listeners.New(nil, "telling who wanted to know the window opened")
+local closedListeners = Core.Listeners.New(nil, "telling who wanted to know the window closed")
 
 -- Whoever needs to know the settings window was opened (the Suite's sync check)
 ---@param fn fun()
 function Options.OnWindowOpened(fn)
-  openedListeners[#openedListeners + 1] = fn
+  openedListeners.Add(fn)
 end
 
 -- Whoever needs to know the settings window closed, by Esc, its X or anything else that hid it (the Suite: a rerun
 -- of the setup closed that way is cancelled)
 ---@param fn fun()
 function Options.OnWindowClosed(fn)
-  closedListeners[#closedListeners + 1] = fn
+  closedListeners.Add(fn)
 end
 
 -- Tells them (the window's OnHide)
 function Options.TellWindowClosed()
-  for _, fn in ipairs(closedListeners) do Core.SafeCall(nil, "telling who wanted to know the window closed", fn) end
+  closedListeners.Tell()
 end
 
 -- Opens the settings window on a page (the Suite's first page when none is given). Not blocked in combat:
@@ -356,7 +357,7 @@ end
 ---@param page RoboTools.Page|nil
 function Options.OpenWindow(page)
   Core.SafeCall(page and page.M, "opening the settings window", OpenWindowNow, page)
-  for _, fn in ipairs(openedListeners) do Core.SafeCall(nil, "telling who wanted to know the window opened", fn) end
+  openedListeners.Tell()
 end
 
 -- The name of the page the settings window shows (its name in the page list), or nil when the window is closed
