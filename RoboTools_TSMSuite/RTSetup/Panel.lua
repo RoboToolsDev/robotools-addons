@@ -1,5 +1,6 @@
 -- RT Setup: the setup's row (/rts setup), split off Options.lua by job, drawn in the Suite page's TSM Sync and
--- Backups while the tour runs (Options.lua's AddSetupFace): the TSM step's one question,
+-- Backups while the tour runs (Options.lua's AddSetupFace; outside the tour the page draws the same box with a pick
+-- of its own, M.ChoiceBox): the TSM step's one question,
 -- Keep my TSM groups or Start fresh, as a pick of one. Both write the TSM profile "RoboTools" and move every character
 -- to it (M.ApplyPlan); there is no "leave my TSM alone" here: that is the welcome popup's Cancel. A new player's
 -- setup starts on Keep and one of the two stays picked; on a rerun neither is picked unless a newer version is out
@@ -77,6 +78,79 @@ local function Offered()
   return M.CanApplyPreferred(M.MODE_ADD) or M.CanApplyPreferred(M.MODE_FRESH)
 end
 
+-- The box's title, the two picks and what the pick changes: one builder for the tour's row (below) and the Suite
+-- page's own box outside the tour (Options.lua), so the full settings mirror the tour. get() = the value now (a
+-- mode, true = the one it starts on, or false / nil = none), set(value) = a pick, canUnpick() = whether a click on the
+-- picked one takes it back (the tour's rerun; never on the page). Returns the frame, with Refresh(), label, changes,
+-- choice (its picks) and newerNote.
+---@param parent Frame
+---@param get fun(): any
+---@param set fun(value: any)
+---@param canUnpick fun(): boolean
+---@return Frame
+function M.ChoiceBox(parent, get, set, canUnpick)
+  local frame = CreateFrame("Frame", nil, parent)
+  frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
+  -- (the box's title: a line of text with the long form in its tip, no box to tick)
+  local head = CreateFrame("Frame", nil, frame)
+  head:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
+  head:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+  local label = Theme.Text(head:CreateFontString(nil, "ARTWORK"), "text")
+  label:SetPoint("LEFT", head, "LEFT", 0, 0)
+  label:SetText(SETUP_BOX_LABEL)
+  Options.AddTip(head, nil, SETUP_BOX_TIP, M, label)
+  -- The two choices, both on the face: a pick of one, like radio buttons. Nothing is written by a pick (the tour's
+  -- Finish or the page's Apply asks first). On a tour's rerun a click on the picked one takes it back.
+  local choice = CreateFrame("Frame", nil, frame)
+  choice:SetSize(SETUP_TEXT_WIDTH, CHOICE_ROW * #M.CHOICE_ORDER)
+  choice:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
+  local picks = {}
+  for index, mode in ipairs(M.CHOICE_ORDER) do
+    local pick = UI.Checkbox(choice, nil, M)
+    UI.SetDevName(pick, "Set up " .. M.CHOICE_LABELS[mode])
+    pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW)
+    local pickLabel = Theme.Text(choice:CreateFontString(nil, "ARTWORK"), "text")
+    pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
+    pickLabel:SetText(M.CHOICE_LABELS[mode] .. Dim() .. CHOICE_NOTES[mode] .. "|r")
+    pick:SetScript("OnClick", Core.Guard(M, "picking how to set up TSM", function()
+      local unpick = ModeOf(get()) == mode and canUnpick()
+      set(not unpick and mode)
+    end))
+    pick.mode, pick.label = mode, pickLabel
+    picks[index] = pick
+  end
+  choice.picks = picks
+  local textLeft = Options.CHECKBOX_ROW + 6
+  local newerNote = Options.Note(frame, SETUP_TEXT_WIDTH - textLeft) -- (a newer version: why one is picked)
+  newerNote:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
+  local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+  changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
+  changes:SetJustifyH("LEFT")
+  function frame.Refresh()
+    local mode = ModeOf(get())
+    for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
+    changes:ClearAllPoints()
+    local newer = mode and M.NewerNote() or ""
+    newerNote:Set(newer, "warn")
+    newerNote:SetShown(newer ~= "")
+    local noteRoom = 0
+    if newer ~= "" then
+      noteRoom = (tonumber(newerNote:GetHeight()) or 0) + 6
+      changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -6)
+    else
+      changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
+    end
+    changes:SetText(mode and SetupChangeText(mode) or (Dim() .. UNPICKED_LINE .. "|r"))
+    frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + 6 + noteRoom
+      + (tonumber(changes:GetStringHeight()) or 0))
+  end
+  frame.label, frame.changes, frame.choice, frame.newerNote = label, changes, choice, newerNote
+  return frame
+end
+
+-- Whether the box has something to offer (the tour's row and the page's own box alike)
+M.ChoiceOffered = Offered
+
 S.AddSetupRow(M, { key = "tsm", order = 10,
   -- (picked: the choice it starts on, the one last applied, else Keep)
   fill = function() return TSMPickAtStart() and M.Choice() or false end,
@@ -95,63 +169,8 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
     return M.TakeReportLine()
   end,
   shown = Offered,
+  -- (a new player's setup keeps one picked; a rerun's pick can be taken back)
   build = function(parent, get, set)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
-    -- (the box's title: a line of text with the long form in its tip, no box to tick)
-    local head = CreateFrame("Frame", nil, frame)
-    head:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
-    head:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    local label = Theme.Text(head:CreateFontString(nil, "ARTWORK"), "text")
-    label:SetPoint("LEFT", head, "LEFT", 0, 0)
-    label:SetText(SETUP_BOX_LABEL)
-    Options.AddTip(head, nil, SETUP_BOX_TIP, M, label)
-    -- The two choices, both on the face: a pick of one, like radio buttons. Nothing is written until the step's
-    -- reload. On a rerun a click on the picked one takes it back (a new player's setup keeps one picked).
-    local choice = CreateFrame("Frame", nil, frame)
-    choice:SetSize(SETUP_TEXT_WIDTH, CHOICE_ROW * #M.CHOICE_ORDER)
-    choice:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -4)
-    local picks = {}
-    for index, mode in ipairs(M.CHOICE_ORDER) do
-      local pick = UI.Checkbox(choice, nil, M)
-      UI.SetDevName(pick, "Set up " .. M.CHOICE_LABELS[mode])
-      pick:SetPoint("TOPLEFT", choice, "TOPLEFT", 0, -(index - 1) * CHOICE_ROW)
-      local pickLabel = Theme.Text(choice:CreateFontString(nil, "ARTWORK"), "text")
-      pickLabel:SetPoint("LEFT", pick, "RIGHT", 6, 0)
-      pickLabel:SetText(M.CHOICE_LABELS[mode] .. Dim() .. CHOICE_NOTES[mode] .. "|r")
-      pick:SetScript("OnClick", Core.Guard(M, "picking how to set up TSM in the setup", function()
-        local unpick = ModeOf(get()) == mode and not S.SetupPending()
-        set(not unpick and mode)
-      end))
-      pick.mode, pick.label = mode, pickLabel
-      picks[index] = pick
-    end
-    choice.picks = picks
-    local textLeft = Options.CHECKBOX_ROW + 6
-    local newerNote = Options.Note(frame, SETUP_TEXT_WIDTH - textLeft) -- (a newer version: why one is picked)
-    newerNote:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
-    local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-    changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
-    changes:SetJustifyH("LEFT")
-    function frame.Refresh()
-      local mode = ModeOf(get())
-      for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
-      changes:ClearAllPoints()
-      local newer = mode and M.NewerNote() or ""
-      newerNote:Set(newer, "warn")
-      newerNote:SetShown(newer ~= "")
-      local noteRoom = 0
-      if newer ~= "" then
-        noteRoom = (tonumber(newerNote:GetHeight()) or 0) + 6
-        changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -6)
-      else
-        changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
-      end
-      changes:SetText(mode and SetupChangeText(mode) or (Dim() .. UNPICKED_LINE .. "|r"))
-      frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + 6 + noteRoom
-        + (tonumber(changes:GetStringHeight()) or 0))
-    end
-    frame.label, frame.changes, frame.choice, frame.newerNote = label, changes, choice, newerNote
-    return frame
+    return M.ChoiceBox(parent, get, set, function() return not S.SetupPending() end)
   end,
 })
