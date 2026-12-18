@@ -5,11 +5,11 @@
 -- Run's output with each line's value, and the bottom row that writes into TSM.
 
 local _, ns = ...
-local Core, M = ns.Core, ns.ItemLogic
+local Core, M = ns.Core, ns.RTItemFlags
 local UI, Theme, Item = Core.UI, Core.Theme, Core.Item
 local SIZE = Theme.SIZE
 
-local WINDOW_NAME = "RoboToolsItemLogic"
+local WINDOW_NAME = "RoboTools_RTItemFlagsWindow"
 local WINDOW = SIZE.windows.flagEditor
 local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW.width, WINDOW.height
 local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = WINDOW.minWidth, WINDOW.minHeight
@@ -77,7 +77,7 @@ local function AddList(win)
   end)
   win.new = SmallButton(win, "+ New source", LIST_WIDTH)
   win.new:SetPoint("BOTTOMLEFT", win.listBox, "BOTTOMLEFT", BOX_PAD, BOX_PAD)
-  win.newPopup = UI.TextPopup("RoboToolsItemLogicNew", { module = M, context = "starting a new source",
+  win.newPopup = UI.TextPopup("RoboTools_RTItemFlagsNewPopup", { module = M, context = "starting a new source",
     window = function() return win end })
   win.new:SetScript("OnClick", Core.Guard(M, "starting a new source", function()
     win.newPopup:Ask("New source: a name, letters only", "", function(text)

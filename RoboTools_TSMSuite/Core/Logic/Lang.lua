@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: the logic's language, TSM's own custom-string syntax. Pure Lua (no game calls), so it's
 -- tested offline. The core's formulas are written in it (Logic/Formulas.lua), worked out by Logic/Eval.lua and
--- written for TSM by Logic/Generate.lua; the Flag Editor shows and reads it as Python (ItemLogic/Python.lua,
--- ItemLogic/Compile.lua).
+-- written for TSM by Logic/Generate.lua; the Flag Editor shows and reads it as Python (RTItemFlags/Python.lua,
+-- RTItemFlags/Compile.lua).
 --   TSM custom source string  <->  syntax tree
 -- The grammar follows TSM 4.15's own (LibTSMTypes CustomString): numbers, money (1g50s20c), source names,
 -- item arguments (i:123, item:123, baseitem), functions, + - * / % ^ (in that order of strength, left to
@@ -344,7 +344,7 @@ end
 
 Lang.Trim = Trim
 
--- What the Flag Editor's two language files (ItemLogic/Python.lua, the Python view; ItemLogic/Compile.lua, reading
+-- What the Flag Editor's two language files (RTItemFlags/Python.lua, the Python view; RTItemFlags/Compile.lua, reading
 -- Python back) and the core's evaluator and generator take from this one; each lists what it uses at its top, under
 -- these names
 Lang.parts = {

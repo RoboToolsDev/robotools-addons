@@ -16,8 +16,12 @@ local TSM = Core.TSM
 local Lang = ns.Core.Logic.Lang
 
 -- ============================================================================
--- Saved settings: RoboTools_TSMSuiteDB.modules.ItemLogic (account-wide, like TSM's custom sources)
---   schema = 1 (1: first saved settings)
+-- Saved settings: RoboTools_TSMSuiteDB.modules.RTItemFlags (account-wide, like TSM's custom sources; the key was
+-- ItemLogic until the module took its RT name, the root migration 3 in Suite.lua moves it. A backup made before
+-- then keeps its part under the old key, and a Restore leaves this module as it is: that part held only how the
+-- window was left, never the undo list)
+--   schema = 2 (1: first saved settings;
+--     2: the window's saved size follows its new frame name)
 --   global.testItem = the last test item's link
 --   global.sizes = { [window name] = { width, height } } the window's grip keeps its size here
 --   global.undo = { newest first: { label, date, sources = { [name] = { text, format } or { gone = true } } } }
@@ -25,11 +29,23 @@ local Lang = ns.Core.Logic.Lang
 --   global.report = the chat line to say after the reload that wrote into TSM (said once, then cleared)
 -- ============================================================================
 
-local M = Core:NewModule("ItemLogic", {
+-- What migration 2 renames (frozen: migrations never change): the window's old frame name, which keyed global.sizes
+local OLD_SIZE_KEY, SIZE_KEY = "RoboToolsItemLogic", "RoboTools_RTItemFlagsWindow"
+
+local M = Core:NewModule("RTItemFlags", {
   title = "RT Item Flags",
   description = "Read the logic behind every RoboTools flag, and write your own, in Python.",
-  schema = 1,
-  migrations = {},
+  schema = 2,
+  migrations = {
+    -- 2: the window's saved size moves to its new frame name (a size already saved under the new name wins). A new
+    -- install has no global table yet.
+    [2] = function(saved)
+      local sizes = type(saved.global) == "table" and saved.global.sizes
+      if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then return end
+      if sizes[SIZE_KEY] == nil then sizes[SIZE_KEY] = sizes[OLD_SIZE_KEY] end
+      sizes[OLD_SIZE_KEY] = nil
+    end,
+  },
   profiles = false,
   devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
   defaults = { global = { sizes = {}, undo = {} }, profile = {} },
@@ -38,7 +54,7 @@ local M = Core:NewModule("ItemLogic", {
   -- them, Core/Reset.lua)
   windowState = { "sizes", "testItem", "report" },
 })
-ns.ItemLogic = M
+ns.RTItemFlags = M
 
 local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM shows a source's value
 

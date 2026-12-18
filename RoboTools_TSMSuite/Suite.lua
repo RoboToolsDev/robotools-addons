@@ -1,5 +1,5 @@
 -- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
--- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/).
+-- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/, RTItemFlags/).
 -- This file is the Suite itself: its saved settings (and where the core's shared pieces keep theirs), which modules
 -- are on, /rts, the minimap button and login. It loads before the modules, so it's the first module the core sets
 -- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the setup's logic
@@ -15,10 +15,10 @@ local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
 local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
 
--- RoboTools_TSMSuiteDB = { schema = 2, modules = { [module name] = that module's settings },
+-- RoboTools_TSMSuiteDB = { schema = 3, modules = { [module name] = that module's settings },
 --   errors = { the error log, newest first (Core/Errors.lua) } }.
 -- Root migrations are only for the file's own layout; each module migrates its own settings.
---   schema = 2 (the modules' keys became their RT names)
+--   schema = 3 (2: the modules' keys became their RT names; 3: RT Item Flags' key, the last old one, did too)
 
 -- The modules' saved keys before the RT rename -> now (frozen for migrations: they never change). Root migration 2
 -- moves each module's settings; the Suite's schema 5 moves the on / off switches keyed by the same names.
@@ -26,10 +26,12 @@ local OLD_MODULE_KEYS = {
   MailFix = "RTMail", TSMBags = "RTBags", CraftLinks = "RTMatLink",
   GroupPicker = "RTGroupPicker", PriceTooltip = "RTTooltip", QuickSetup = "RTSetup",
 }
+-- ...and the one renamed later (frozen too): root migration 3 and the Suite's schema 11 (RTItemFlags.lua has the rest)
+local OLD_ITEM_FLAGS_KEY = { ItemLogic = "RTItemFlags" }
 
 -- Moves each saved[oldKey] to saved[newKey] (an entry already there wins), clearing the old key. Safe to run twice.
-local function MoveOldKeys(saved)
-  for oldKey, newKey in pairs(OLD_MODULE_KEYS) do
+local function MoveOldKeys(saved, keys)
+  for oldKey, newKey in pairs(keys) do
     if saved[oldKey] ~= nil then
       if saved[newKey] == nil then saved[newKey] = saved[oldKey] end
       saved[oldKey] = nil
@@ -38,11 +40,12 @@ local function MoveOldKeys(saved)
 end
 
 Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
-  schema = 2,
+  schema = 3,
   migrations = {
     [2] = function(root)
-      if type(root.modules) == "table" then MoveOldKeys(root.modules) end
+      if type(root.modules) == "table" then MoveOldKeys(root.modules, OLD_MODULE_KEYS) end
     end,
+    [3] = function(root) MoveOldKeys(type(root.modules) == "table" and root.modules or {}, OLD_ITEM_FLAGS_KEY) end,
   },
 })
 
@@ -92,7 +95,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     hold.) New keys with no default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 10 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--   schema = 11 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
 --     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
 --     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key;
@@ -106,12 +109,13 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --        draws the same as before;
 --     10: three saved keys nothing read go: global.moves.lastMoves and lastProfile (the group moves the last Sync
 --        wrote, kept for an Undo that is gone) and global.fileSystem.dnsGroup.declined (an older build's "Not now"
---        to the shape), with the shapeDeclined before it. Never reuse those keys)
+--        to the shape), with the shapeDeclined before it. Never reuse those keys;
+--     11: RT Item Flags' on / off switch follows its new key, global.enabled.RTItemFlags)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 10,
+  schema = 11,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -129,7 +133,7 @@ local S = Core:NewModule("Suite", {
     [5] = function(saved)
       local global = saved.global
       if type(global) ~= "table" then return end
-      if type(global.enabled) == "table" then MoveOldKeys(global.enabled) end
+      if type(global.enabled) == "table" then MoveOldKeys(global.enabled, OLD_MODULE_KEYS) end
       local sizes = global.windowSizes
       if type(sizes) == "table" and sizes.RoboToolsQuickSetupImport ~= nil then
         if sizes.RoboTools_RTSetupImportWindow == nil then
@@ -196,6 +200,10 @@ local S = Core:NewModule("Suite", {
       if type(global.moves) == "table" then global.moves.lastMoves, global.moves.lastProfile = nil, nil end
       local shape = type(global.fileSystem) == "table" and global.fileSystem.dnsGroup
       if type(shape) == "table" then shape.declined, shape.shapeDeclined = nil, nil end
+    end,
+    [11] = function(saved) -- RT Item Flags turned off stays off under its new key (a new install: no global yet)
+      local enabled = type(saved.global) == "table" and saved.global.enabled
+      if type(enabled) == "table" then MoveOldKeys(enabled, OLD_ITEM_FLAGS_KEY) end
     end,
   },
   defaults = {

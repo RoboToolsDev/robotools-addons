@@ -3,10 +3,10 @@
 -- TSM, a test item, and Run's output (the value, what it saves, variable changes, each line's value), then Save &
 -- Reload, Delete and Undo last save along the bottom (each asks first in a popup on this window). Frame.lua builds
 -- the window once; the rows of the list and of Run's lines are made here, as they are needed. Every question
--- about TSM goes to the module's logic (ItemLogic.lua, Edit.lua).
+-- about TSM goes to the module's logic (RTItemFlags.lua, Edit.lua).
 
 local _, ns = ...
-local Core, M = ns.Core, ns.ItemLogic
+local Core, M = ns.Core, ns.RTItemFlags
 local UI, Theme, Item = Core.UI, Core.Theme, Core.Item
 
 local LIST_ROW_HEIGHT, CODE_ROW_HEIGHT, CODE_INDENT = 20, 17, 14
@@ -239,7 +239,8 @@ end
 -- Save, Delete, Undo: each asks in a popup on the window, saying what will change; yes writes and reloads
 -- ============================================================================
 
-local SAVE_POPUP, DELETE_POPUP, UNDO_POPUP = "ROBOTOOLS_LOGIC_SAVE", "ROBOTOOLS_LOGIC_DELETE", "ROBOTOOLS_LOGIC_UNDO"
+local SAVE_POPUP, DELETE_POPUP = "ROBOTOOLS_RTITEMFLAGS_SAVE", "ROBOTOOLS_RTITEMFLAGS_DELETE"
+local UNDO_POPUP = "ROBOTOOLS_RTITEMFLAGS_UNDO"
 local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI will reload."
 
 -- Runs write(data); reloads when it worked, else says why. The reload comes straight away: this runs inside the
