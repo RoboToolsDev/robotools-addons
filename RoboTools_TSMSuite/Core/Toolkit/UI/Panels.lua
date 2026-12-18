@@ -486,14 +486,15 @@ end
 -- group changes redraws the Group Picker's foot): it runs right after the reload is asked for and before the
 -- listeners, never before (a footer that hid itself first got the reload blocked in the game). The game
 -- reloads once this click's code is done, so whatever it saves is in the reload.
-local reloadListeners = {} -- fn() for whoever asked to hear of a reload (UI.OnReload)
+-- whoever asked to hear of a reload (UI.OnReload); made as the file loads, so nothing new is made inside the click
+local reloadListeners = Core.Listeners.New(nil, "getting ready for the reload")
 
 ---@param frame Frame|nil
 ---@param prepare fun()|nil
 function UI.Reload(frame, prepare)
   ReloadUI()
   if prepare then Core.SafeCall(nil, "getting the reload's changes ready", prepare) end
-  for _, fn in ipairs(reloadListeners) do Core.SafeCall(nil, "getting ready for the reload", fn) end
+  reloadListeners.Tell()
   if frame and frame.Hide then frame:Hide() end
 end
 
@@ -501,6 +502,6 @@ end
 -- click still counts; saved settings are written when the reload happens)
 ---@param fn fun()
 function UI.OnReload(fn)
-  reloadListeners[#reloadListeners + 1] = fn
+  reloadListeners.Add(fn)
 end
 

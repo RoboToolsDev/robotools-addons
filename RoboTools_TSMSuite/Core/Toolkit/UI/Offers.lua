@@ -21,13 +21,13 @@ end
 
 -- What shows an eye (a group tree, the RT Bags page's checkboxes) asks to hear when one changes anywhere, so every
 -- place that shows the one setting redraws at once; whoever changes one calls UI.GroupToggleChanged.
-local groupToggleListeners = {}
+local groupToggleListeners = Core.Listeners.New(nil, "redrawing a group's switch")
 ---@param fn fun()
 function UI.OnGroupToggleChanged(fn)
-  groupToggleListeners[#groupToggleListeners + 1] = fn
+  groupToggleListeners.Add(fn)
 end
 function UI.GroupToggleChanged()
-  for _, fn in ipairs(groupToggleListeners) do Core.SafeCall(nil, "redrawing a group's switch", fn) end
+  groupToggleListeners.Tell()
 end
 
 -- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's
@@ -43,13 +43,13 @@ end
 
 -- Whoever offers the sidebar calls UI.GroupPanelChanged() each time it opens or shuts; a window that shows something
 -- in its place while it's shut (the bags' Sync and Cancel) hears it with UI.OnGroupPanelChanged(fn)
-local groupPanelListeners = {}
+local groupPanelListeners = Core.Listeners.New(nil, "following the groups sidebar")
 ---@param fn fun()
 function UI.OnGroupPanelChanged(fn)
-  groupPanelListeners[#groupPanelListeners + 1] = fn
+  groupPanelListeners.Add(fn)
 end
 function UI.GroupPanelChanged()
-  for _, fn in ipairs(groupPanelListeners) do Core.SafeCall(nil, "following the groups sidebar", fn) end
+  groupPanelListeners.Tell()
 end
 
 -- The boxes a window shows that are no TSM group (RT Bags: Suggest, Other, Junk, Full Inventory), offered so a group

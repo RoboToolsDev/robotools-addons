@@ -46,7 +46,8 @@ local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > F
 
 local getStore -- fn() -> the saved table above, or nil
 local backupMaker -- fn() -> something true when the backup was made
-local changeListeners = {} -- called after the waiting changes changed
+-- told after the waiting changes changed
+local changeListeners = Core.Listeners.New("TSM groups", "redrawing the waiting changes")
 -- The order new groups were made in this session, { [saved path in newGroups] = n }: several go last in the order
 -- made. Not saved: a waiting new group never outlives a reload but by Sync, and Sync
 -- numbers it in this order before the reload writes it (Suite/Sync.lua's UI.OnReload).
@@ -68,7 +69,7 @@ end
 -- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
 ---@param fn fun()
 function TSM.OnWaitingChanged(fn)
-  changeListeners[#changeListeners + 1] = fn
+  changeListeners.Add(fn)
 end
 
 -- The saved batch (its tables made when missing), or nil when the Suite hasn't offered one
@@ -126,9 +127,7 @@ local function Changed()
   local moves = {}
   for key, move in pairs(store.pending) do moves[key] = TSM.MovedPath(move.to, store.groupMoves, move.rev or 0) end
   TSM.SetWaitingGroups(moves)
-  for _, listener in ipairs(changeListeners) do
-    Core.SafeCall("TSM groups", "redrawing the waiting changes", listener)
-  end
+  changeListeners.Tell()
 end
 
 -- (what Core/Engine/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)

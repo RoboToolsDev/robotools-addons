@@ -44,7 +44,8 @@ FileSystem.ROLE_ATTR = "dnsRole" -- a group's job inside the DNS tree: "root", "
 FileSystem.DNS_BLIZZARD = "blizzard" -- DNSFrom's answer for an item Blizzard makes DNS (no group needed)
 
 local getStore -- fn() -> the saved table above, or nil
-local listeners = {} -- called after a group, a file's group or an attribute changed
+-- told after a group, a file's group or an attribute changed
+local listeners = Core.Listeners.New(FileSystem, "redrawing after your groups changed")
 
 -- The Suite offers where the file system is saved (called once when the Suite loads; Core.UseMovesStore's pattern)
 ---@param get fun(): table|nil
@@ -55,13 +56,13 @@ end
 -- fn() runs after the file system changed (RT Bags and the sidebar redraw)
 ---@param fn fun()
 function FileSystem.OnChanged(fn)
-  listeners[#listeners + 1] = fn
+  listeners.Add(fn)
 end
 
 local function Changed()
   -- (Core/Engine/FileSystem/DNS.lua, loaded next: what it kept of the groups' Do Not Sell is read again)
   if FileSystem.ClearInferred then FileSystem.ClearInferred() end
-  for _, fn in ipairs(listeners) do Core.SafeCall(FileSystem, "redrawing after your groups changed", fn) end
+  listeners.Tell()
 end
 
 local function Store()

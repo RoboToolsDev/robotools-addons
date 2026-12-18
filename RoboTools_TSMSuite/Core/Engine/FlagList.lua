@@ -15,7 +15,7 @@ Core.FlagList = FlagList
 function FlagList.New(description)
   local list = {}
   local getStore -- fn() -> the saved list { [base item string] = true }, or nil
-  local listeners = {}
+  local listeners = Core.Listeners.New(list, "redrawing after the " .. description .. " changed")
 
   -- The Suite offers where the list is saved (called once when the Suite loads)
   ---@param get fun(): table|nil
@@ -26,11 +26,11 @@ function FlagList.New(description)
   -- Whoever shows these items asks to hear when the list changes (RT Bags redraws)
   ---@param fn fun()
   function list.OnChanged(fn)
-    listeners[#listeners + 1] = fn
+    listeners.Add(fn)
   end
 
   local function Changed()
-    for _, fn in ipairs(listeners) do Core.SafeCall(list, "redrawing after the " .. description .. " changed", fn) end
+    listeners.Tell()
   end
 
   local function Store()
