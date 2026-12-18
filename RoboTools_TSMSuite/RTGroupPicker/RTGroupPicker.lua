@@ -25,11 +25,13 @@ local TSM = Core.TSM
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTGroupPicker (account-wide: TSM groups are per TSM
 -- profile, not per realm, so no profiles here; the key was GroupPicker until the RT rename, the root migration 2 in
 -- Suite.lua moves it)
---   schema = 4 (1: first saved settings; 2: global.sizes key follows the picker's new frame name;
+--   schema = 5 (1: first saved settings; 2: global.sizes key follows the picker's new frame name;
 --     3: the hover box and its Hover key setting are gone (the core's RT Dev Tooltip replaced them): drops
 --     global.focusKey. Never reuse that key;
 --     4: the waiting moves moved to the Suite's settings (global.moves, Core/TSM/Moves.lua): drops global.pending,
---     global.newGroups, global.groupMoves and global.lastMoves. Never reuse those keys.)
+--     global.newGroups, global.groupMoves and global.lastMoves. Never reuse those keys;
+--     5: the picker popup is gone, and its size was all global.sizes ever held: drops global.sizes (a
+--     window of this module's that gets a size grip later starts the table again, under its own frame name).)
 --   global.buttonPos: where the waiting-moves bar was dragged to, up to 1.6.8. Not used any more: the waiting
 --     changes show in the sidebar's footer.
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
@@ -48,7 +50,7 @@ local M = Core:NewModule("RTGroupPicker", {
   partOf = "RTBags", -- (it docks on RT Bags: listed under it, off with it)
   -- (its one line: on its page, in the setup and in its tips)
   description = "RT Group Picker allows you to drag items from your bags into your TSM groups.",
-  schema = 4,
+  schema = 5,
   migrations = {
     -- 2: the RT rename renamed the picker's frame, and global.sizes is keyed by frame name: move its saved size
     -- over (a size already saved under the new name wins; the old key is cleared either way)
@@ -69,13 +71,16 @@ local M = Core:NewModule("RTGroupPicker", {
       saved.global.pending, saved.global.newGroups = nil, nil
       saved.global.groupMoves, saved.global.lastMoves = nil, nil
     end,
+    -- 5: the saved window sizes go: the picker popup was the module's one sized window (the sidebar has no size of
+    -- its own), and it went. Only this table is touched (it also runs on a backup's own settings part).
+    [5] = function(saved)
+      if type(saved.global) == "table" then saved.global.sizes = nil end
+    end,
   },
   profiles = false,
-  -- (global.sizes[window name] = { width, height }: the old picker popup's size once it was resized; nothing reads
-  -- it since that popup went)
-  defaults = { global = { sizes = {} }, profile = {} },
+  defaults = { global = {}, profile = {} },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
-  windowState = { "sizes", "panelCollapsed" },
+  windowState = { "panelCollapsed" },
 })
 ns.RTGroupPicker = M
 

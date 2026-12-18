@@ -21,10 +21,13 @@ local TSM = Core.TSM
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTBags (account-wide; the key was TSMBags before the modules were
 -- renamed, the root migration 2 in Suite.lua moves it)
---   schema = 8 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
+--   schema = 9 (1: first saved settings; 2: your own sections and containers; 3: the sections follow TSM's
 --     group tree and each group's eye, so the saved sections, containers, order and names are gone; 4: a new
 --     install starts with Other on; 5: ...off again; 6: global.sizes keys follow the windows' new frame names;
---     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once)
+--     7: a new install starts folded except Suggest; 8: Junk starts off, for everyone once; 9: two saved keys
+--     nothing could set any more go: global.names (a player's own name for a built-in section: a renamed section
+--     reads its own name again) and global.sizes.RoboToolsBagsGroupPopup (the size of 1.x's "Add a section for a
+--     TSM group" popup). Never reuse those keys)
 --   global.shown = { [a TSM group's path without its order numbers, lowercase] = true / false }: the eyes the
 --     player flipped (the eye on each group in a group tree: on = that group is a section in your bags). Missing =
 --     that group's default: on for a kept group (Do Not Sell), off for any other.
@@ -37,8 +40,6 @@ local TSM = Core.TSM
 --   global.boxOrder = { box key, ... }: the boxes' order as the page last saved it (missing = the default;
 --     BoxOrder.lua). A first setup's picked order is saved here too, with "*groups*" standing for the player's own
 --     groups (between the fourth and the fifth default box)
---   global.names = { [built-in section key] = name }: a player's own name for a section (missing = its own name).
---     The Suggest box reads "actions", its row "suggest". No window has a name box today; a saved name still shows.
 --   global.layoutBefore = { customSections, containers, order, labels, nextId }: the layout from before
 --     schema 3, kept as it was. Nothing reads it.
 --   global.autoSort = "open" (sort when the bags open) / "button" (only the Sort button); read it with
@@ -75,7 +76,7 @@ local M = Core:NewModule("RTBags", {
   title = "RT Bags",
   order = 1, -- (every module list: RT Bags, RT Group Picker, RT Tooltip, RT Mail, RT Mat Link)
   description = "RT Bags allows you to see your bags and bank in sections by what to do with each item.",
-  schema = 8,
+  schema = 9,
   migrations = {
     -- 2: sections and containers the player makes. The flag container was built in before; now it's saved,
     -- under the same key, so the saved order and folds still fit.
@@ -160,6 +161,15 @@ local M = Core:NewModule("RTBags", {
       saved.global = saved.global or {}
       if type(saved.global.hidden) ~= "table" then saved.global.hidden = {} end
       saved.global.hidden.junk = true
+    end,
+    -- 9: saved keys with no way left to set them. A built-in section's own name (no window has had a name box since
+    -- 1.x) and the size of 1.x's "Add a section for a TSM group" popup (frozen here: the popup's frame name). Only
+    -- this table is touched (it also runs on a backup's own settings part). A new install has no global table yet.
+    [9] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" then return end
+      global.names = nil
+      if type(global.sizes) == "table" then global.sizes.RoboToolsBagsGroupPopup = nil end
     end,
   },
   profiles = false,

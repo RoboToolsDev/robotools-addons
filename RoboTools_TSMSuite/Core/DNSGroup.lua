@@ -40,14 +40,11 @@ local BLANK_NAMES = { suggest = "Suggest", vendor = "Vendor", de = "Disenchant",
 
 -- What's been offered and built, saved per TSM profile: { profiles = { [profile] = "waiting" (queued, not written
 -- yet) or "built" }, made = { [profile] = the roles a waiting build made }, skipped = { [profile] = { [role] = true } }
--- (groups of the player's own hold both of that job's names, DNSGroup.Spot), declined = { [profile] = true } (an
--- older build's "Not now" to the shape; the Sync footer offers it anyway, and a Sync clears it) }
+-- (groups of the player's own hold both of that job's names, DNSGroup.Spot) }. (An older build also saved a "Not
+-- now" to the shape, declined and before it shapeDeclined: the Suite's schema 10 took them out. Never reuse them)
 local function Section()
   local section = FileSystem.Section("dnsGroup")
   if section and type(section.profiles) ~= "table" then section.profiles = {} end
-  if section and type(section.declined) ~= "table" then section.declined = {} end
-  -- (an early build saved one "Not now" for every profile; it is kept per TSM profile now, so that one is dropped)
-  if section then section.shapeDeclined = nil end
   return section
 end
 
@@ -58,29 +55,6 @@ local ProfileName = TSM.ProfileName -- (the name the profile in use is saved und
 function DNSGroup.State()
   local section = Section()
   return section and section.profiles[ProfileName()] or nil
-end
-
--- Whether an older build saved a "Not now" to the shape, on the TSM profile in use
----@return boolean
-function DNSGroup.IsDeclined()
-  local section = Section()
-  return section ~= nil and section.declined[ProfileName()] == true
-end
-
--- Saves a "Not now" to the shape on this profile, the way an older build did; declined = false takes it back (the
--- Suite's Sync does, before it builds what is missing)
----@param declined boolean|nil
-function DNSGroup.Decline(declined)
-  local section = Section()
-  if section then section.declined[ProfileName()] = declined ~= false or nil end
-end
-
--- How many of the shape's groups Sync would add on this profile: 0 when it has them all, when the player
--- turned the shape down, or when nothing is loaded yet
----@return integer
-function DNSGroup.ShapeOffer()
-  if not Section() or DNSGroup.IsDeclined() then return 0 end
-  return #DNSGroup.Missing()
 end
 
 -- ============================================================================

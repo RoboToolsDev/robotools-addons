@@ -93,7 +93,6 @@ local function DoSync()
     local repair = Repair()
     if repair.add > 0 or repair.strays > 0 then
       -- (the shape's missing groups, their numbers, the kept items moved in and the strays taken out, in one go)
-      Core.DNSGroup.Decline(false)
       local _, why = Core.DNSGroup.Build()
       if why then S:Print(("Couldn't queue every change: %s"):format(why)) end
     end

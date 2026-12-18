@@ -72,7 +72,7 @@ M.SECTIONS = {
   { key = "keys", label = "Keys", keyItems = true, check = CHECK.keys, small = true },
 }
 
--- The built-in sections' own names (global.names[key] renames one on screen; its key never changes)
+-- The built-in sections' own names, by key
 local DEFAULT_LABELS = {}
 for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
 
@@ -135,14 +135,6 @@ local function NoteNewGroups(paths)
   end
 end
 
--- The player's names for the built-in rows: { [key] = name } (saved; missing = its own name)
-local function Names()
-  local saved = Saved()
-  if not saved then return {} end
-  if type(saved.names) ~= "table" then saved.names = {} end
-  return saved.names
-end
-
 function M.AllSections()
   return sections
 end
@@ -180,9 +172,8 @@ local function RebuildSections()
     sectionByKey[section.key] = section
     checkOrder[section.index] = section
   end
-  local hidden, names = Hidden(), Names()
+  local hidden = Hidden()
   for _, section in ipairs(M.SECTIONS) do
-    section.label = type(names[section.key]) == "string" and names[section.key] or DEFAULT_LABELS[section.key]
     -- (a section turned off still claims its items, so they land in no other section and show in Full Inventory
     -- only; it just isn't drawn: Units skips it)
     section.off = hidden[section.key] == true
@@ -285,9 +276,7 @@ local function RebuildUnits()
   for _, sectionKey in ipairs(SUGGEST.parts) do
     if On(sectionKey) then suggestParts[#suggestParts + 1] = sectionKey end
   end
-  local suggestName = Names()[SUGGEST.key]
-  local suggest = { key = SUGGEST.key, label = type(suggestName) == "string" and suggestName or SUGGEST.label,
-    parts = suggestParts, container = true }
+  local suggest = { key = SUGGEST.key, label = SUGGEST.label, parts = suggestParts, container = true }
   -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
   local groupKeys = {}
   for _, top in ipairs(M.TopBoxKeys()) do groupKeys[#groupKeys + 1] = top.key end
@@ -509,14 +498,12 @@ function M.SetRowShown(key, on)
   M.Rebuild()
 end
 
--- A row's name on screen: the player's (it names its section in the bags too), else its own
+-- A row's name on screen: its own (the names a player could give one in 1.x went with RT Bags schema 9)
 function M.RowName(key)
-  local name = Names()[key]
-  if type(name) == "string" then return name end
   return ROW_LABELS[key] or DEFAULT_LABELS[key]
 end
 
--- rows() -> { { key, label (M.RowName: a name the player saved still shows), parent (Vendor, Disenchant and AH:
+-- rows() -> { { key, label (M.RowName), parent (Vendor, Disenchant and AH:
 -- "suggest") }, ... }, top to bottom
 M.SECTION_LIST = {
   rows = function()
