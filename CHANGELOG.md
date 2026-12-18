@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Suite**
+- TSM Sync and Backups says it in fewer words: shorter asks for Keep my TSM groups and Start fresh, one TSM version on the page instead of three, and a note when this character is on another TSM profile than every character uses.
+- Long names show whole in the backups list and every other dropdown.
+
 ## 2026-12-17
 
 **RoboTools TSM Suite 2.3.1**

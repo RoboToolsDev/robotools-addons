@@ -19,6 +19,7 @@ local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
 local function Dim() return Options.Code("dim") end -- (read as each line is written, so a theme switch shows)
 local SETUP_TEXT_WIDTH = 520 -- the box's text and what it changes
 local CHOICE_ROW = 26 -- each choice's line under the box's title
+local PARAGRAPH_GAP = Theme.SIZE.pad -- between the text's list and its closing paragraph
 -- (after each choice's name: why to pick it)
 local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = " with only RoboTools' groups" }
 local SETUP_BOX_LABEL = "Your TSM groups (backed up first)"
@@ -27,16 +28,22 @@ local UNPICKED_LINE = "Pick one to update TSM. With neither picked, your TSM sta
 -- What the choice does, as the setup shows it under the picks: short on a brand-new TSM (the long one read as
 -- too much), the title's tip has the long form; on a TSM with the player's own things in it, the counts
 -- (why one is picked on a rerun, M.NewerNote, is a warn note above this text: Options.Note)
+-- Returns the text and its closing paragraph (what stays, where to restore, the waiting moves: "" when none), which
+-- the box puts SIZE.pad under it (paragraphs are font strings of their own, never a blank line inside one).
 local function SetupChangeText(mode)
   local plan = M.ApplyPlan(mode)
+  local waiting = (M.WaitingNote():gsub("^\n+", ""))
   if M.IsCleanTSM() and plan.copyFrom then
     return ("Copies your TSM profile \"%s\" to \"%s\", adds our price sources, groups and operations, and moves " ..
-      "every character to it."):format(tostring(plan.copyFrom), plan.profile) .. M.WaitingNote()
+      "every character to it."):format(tostring(plan.copyFrom), plan.profile), waiting
   elseif M.IsCleanTSM() and plan.rules == M.MODE_FRESH then
     return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
-      "and settings."):format(plan.profile) .. M.WaitingNote()
+      "and settings."):format(plan.profile), waiting
   end
-  return M.PreviewText(nil, true, mode) .. M.WaitingNote()
+  local text, closing = M.PreviewText(nil, true, mode)
+  closing = closing or ""
+  if waiting ~= "" then closing = closing ~= "" and (closing .. "\n" .. waiting) or waiting end
+  return text, closing
 end
 local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operations and settings go into a TSM " ..
   "profile named \"%s\", and every character moves to it. Keep my TSM groups copies the profile you're on into it " ..
@@ -128,6 +135,11 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
   local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
   changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
   changes:SetJustifyH("LEFT")
+  -- (the closing paragraph: what stays and where to restore, a pad under the list)
+  local closing = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
+  closing:SetWidth(SETUP_TEXT_WIDTH - textLeft)
+  closing:SetJustifyH("LEFT")
+  closing:SetPoint("TOPLEFT", changes, "BOTTOMLEFT", 0, -PARAGRAPH_GAP)
   function frame.Refresh()
     local mode = ModeOf(get())
     for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
@@ -142,11 +154,17 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
     else
       changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
     end
-    changes:SetText(mode and SetupChangeText(mode) or (Dim() .. UNPICKED_LINE .. "|r"))
+    local text, closingText = "", ""
+    if mode then text, closingText = SetupChangeText(mode) else text = Dim() .. UNPICKED_LINE .. "|r" end
+    changes:SetText(text)
+    closing:SetText(closingText)
+    closing:SetShown(closingText ~= "")
+    local closingRoom = closingText ~= "" and (PARAGRAPH_GAP + (tonumber(closing:GetStringHeight()) or 0)) or 0
     frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + 6 + noteRoom
-      + (tonumber(changes:GetStringHeight()) or 0))
+      + (tonumber(changes:GetStringHeight()) or 0) + closingRoom)
   end
   frame.label, frame.changes, frame.choice, frame.newerNote = label, changes, choice, newerNote
+  frame.closing = closing
   return frame
 end
 
