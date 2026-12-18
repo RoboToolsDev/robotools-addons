@@ -12,35 +12,16 @@
 
 **Suite**
 - /rts setup is a tour of the settings window now, instead of a welcome page. The first time, the settings open with a welcome over them: Yes starts the tour, Cancel leaves you in the settings with no tour. After that, /rts setup starts the tour right away.
-- The part of the tour you're on glows, with Continue at the bottom of it and a note beside it saying what it's for. Everything saves as you change it, and Skip tour stops anytime.
-- The tour doesn't reload in the middle. Nothing is written to TSM until Finish: it asks first, says what it's about to do, backs up, then reloads once. After the reload, chat says what it did.
-- The TSM question is one pick now: Keep my TSM groups or Start fresh. Both make a TSM profile named "RoboTools" and move every character to it. Keep copies the profile you're on into it first and adds RoboTools' groups beside your own; Start fresh has only RoboTools' groups.
-- The profile you were on isn't changed, so picking it again under Every character uses takes you back. The Suite page has the same pick, with one Apply.
-- Had a "RoboTools Default" profile from an earlier version? It stays as it is. Nothing moves until you pick one of the two.
-- TSM Sync and Backups is lighter. When there's nothing to change it says so in one line, with Every character uses right under it. Backups has Restore, Back up now and More, which holds Rename, Delete, Export and Import.
 - The backup taken before a setup is named Before setup now, not Backup 01, and Before import for a setup someone shared.
 - Preferred TSM Settings list all ten TSM price sources in the gathering order. Keep my TSM groups brings that order too, but only while your profile still has TSM's own, and it says so before you click.
-- Every module's page has its own Reset button at the top right, like Reset RT Bags Settings. It puts just that module back to its defaults, asks first, backs up first and never touches your TSM.
-- Every RoboTools window puts its parts in the same spot now: the name centered in a strip at the top, the X and the gear in that strip's right corner, and the main button (Sync, Apply, OK) bottom left with Cancel to its right. In RT Bags the X and the gear moved up next to the name.
-- Popup titles show in gold, like the section headers.
-- Notes on the settings pages, like "Newer than the version you applied" or another bag addon being on, sit on a colored strip with a bar now, so they don't look like section headers anymore.
-- Empty text boxes show their hint in italic, the same in every box.
-- Background Opacity matches what you see now: 50% looks about half see-through instead of almost gone. If you'd already changed it, your windows keep the look you had.
-
-**RT Bags**
-- RT Bags has its own stop on the tour: Look and Feel, the same as on its page. Item Groups comes after the tour, once your TSM groups are in: chat points you to /rts bags.
-- Item Groups on RT Bags' page shows your groups as the same tree as the Group Picker.
-- The note about another bag addon sits under RT Bags in Modules.
+- Every module's page has its own Reset button within it's module settings panel.
 
 **RT Tooltip**
-- RT Tooltip has its own stop on the tour: Tooltip Settings, the same as on its page.
-- In Tooltip Settings, Heading and Your lines stay put and only Add sources scrolls, in a box of its own under its search box.
-- A custom price source in Add sources says where it comes from, so no row is blank.
-- Use RT Default Tooltip Settings and the Reset inside Tooltip Settings are gone. Reset RT Tooltip Settings at the top of the page does both jobs.
+- The settings panel should be easier to use.
+- A custom price source now gives you a description of where it is from in the hover tooltip.
 
 **RT Mail**
-- RT Mail is the last stop on the tour: who gets your mail. Finish sits right there at the end.
-- Who gets the mail is called Mail Routing now, and the hover tips on its two checkboxes read the same way.
+- RT Mail setup should be more user friendly.
 
 **Bug Fixes**
 - **Suite:** Sync no longer offers RoboTools' groups before you've finished /rts setup.
