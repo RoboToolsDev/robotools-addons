@@ -1,10 +1,10 @@
 -- RT Item Flags: options page (a child of the Suite's page).
 
 local _, ns = ...
-local Core, M, S = ns.Core, ns.ItemLogic, ns.Suite
+local Core, M, S = ns.Core, ns.RTItemFlags, ns.Suite
 local Options = Core.Options
 
--- From M:OnEnable (ItemLogic.lua)
+-- From M:OnEnable (RTItemFlags.lua)
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
