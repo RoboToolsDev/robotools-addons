@@ -14,7 +14,7 @@
 - /rts setup is a tour of the settings window now, instead of a welcome page. The first time, the settings open with a welcome over them: Yes starts the tour, Cancel leaves you in the settings with no tour. After that, /rts setup starts the tour right away.
 - The backup taken before a setup is named Before setup now, not Backup 01, and Before import for a setup someone shared.
 - Preferred TSM Settings list all ten TSM price sources in the gathering order. Keep my TSM groups brings that order too, but only while your profile still has TSM's own, and it says so before you click.
-- Every module's page has its own Reset button within it's module settings panel.
+- Every module's page has its own Reset button within its module settings panel.
 
 **RT Tooltip**
 - The settings panel should be easier to use.
