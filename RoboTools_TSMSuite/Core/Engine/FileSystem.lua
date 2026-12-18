@@ -4,13 +4,13 @@
 --
 -- Groups. The Suite's groups ARE TSM's groups: TSM is the disk, our windows are views of it. Every change made here
 -- (a new group, rename, move, delete, an item in or out, Do Not Sell) shows at once and reaches TSM only at Sync
--- (Core/TSM/Moves.lua: one batch, backup first, Cancel).
+-- (Core/Engine/TSM/Moves.lua: one batch, backup first, Cancel).
 -- Files. An item is in at most one group (TSM's own rule). Attributes: a group's covers every file and group under it
 -- until a deeper group answers. Do Not Sell is not one of them: it is read from TSM's operations, and a click on it
--- here is an edit that waits for Sync like the rest (Core/FileSystem/DNS.lua has all of it, an item's Do Not Sell
+-- here is an edit that waits for Sync like the rest (Core/Engine/FileSystem/DNS.lua has it all, an item's Do Not Sell
 -- included). The hand-set file attribute is the Equipment list; the game's own facts (Core.Item.Info) are an item's
 -- Blizzard layer. What an earlier build saved (its own folders, the hand-set Do Not Sell list) is read only by the
--- upgrade, Core/FileSystem/Upgrade.lua.
+-- upgrade, Core/Engine/FileSystem/Upgrade.lua.
 --
 -- Where it's saved is the Suite's call (Core.UseFileSystemStore, global.fileSystem, account-wide):
 --   groupAttrs = { [TSM profile] = { [group path] = { dnsRole = "equipment" } } }  group attributes, per TSM profile
@@ -18,12 +18,13 @@
 --             as shown (a waiting rename takes them along at once; a Cancel brings them back in the batch's profile,
 --             TSM.OnWaitingCancelled)
 --   attrs   = what an earlier build saved for the whole account, the same shape without the profile: handed out to the
---             profiles once (Core/FileSystem/JobUpgrade.lua), then gone; until then every profile reads it, as before.
+--             profiles once (Core/Engine/FileSystem/JobUpgrade.lua), then gone; until then every profile reads it,
+--             as before.
 --             An earlier build also saved `dns` here: the Suite's settings upgrade moved those out, into dnsBefore
 --   jobsHeld = { [TSM profile] = that table } a profile TSM couldn't read at the hand-out keeps its share here (and
 --             reads it) until it can
 --   dnsBefore = those saved Do Not Sell settings, held until each is compared with TSM once per TSM profile
---             (Core/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
+--             (Core/Engine/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
 --   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 
@@ -58,7 +59,7 @@ function FileSystem.OnChanged(fn)
 end
 
 local function Changed()
-  -- (Core/FileSystem/DNS.lua, loaded next: what it kept of the groups' Do Not Sell is read again)
+  -- (Core/Engine/FileSystem/DNS.lua, loaded next: what it kept of the groups' Do Not Sell is read again)
   if FileSystem.ClearInferred then FileSystem.ClearInferred() end
   for _, fn in ipairs(listeners) do Core.SafeCall(FileSystem, "redrawing after your groups changed", fn) end
 end
@@ -107,7 +108,7 @@ local function Repath(jobs, where)
   for path in pairs(jobs) do jobs[path] = nil end
   for path, values in pairs(moved) do jobs[path] = values end
 end
-FileSystem.parts = { Store = Store, Changed = Changed } -- (what Core/FileSystem/Upgrade.lua takes at its top)
+FileSystem.parts = { Store = Store, Changed = Changed } -- (what Core/Engine/FileSystem/Upgrade.lua takes at its top)
 
 -- A small table the file system keeps beside its attributes for a core piece of its own (Core.DNSGroup keeps what it
 -- has offered and built here), made when first asked. nil until the Suite's settings are ready.
@@ -155,7 +156,7 @@ function FileSystem.CarryAttrs(from, to)
   local store = Store()
   if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
   RepathAttrs(from, to)
-  -- (Core/FileSystem/DNSUpgrade.lua, loaded later: a Do Not Sell setting of an earlier build it still holds follows)
+  -- (Core/Engine/FileSystem/DNSUpgrade.lua, loaded later: an earlier build's Do Not Sell setting it holds follows)
   if FileSystem.CarryDNSUpgrade then FileSystem.CarryDNSUpgrade(from, to) end
 end
 
@@ -200,8 +201,8 @@ end
 -- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
--- children = {} }. Every node has kind too: equipment, quest, key or nil (FileSystem.KindOf, Core/DNSGroup.lua), and
--- groupType: its group's type, Config.GROUP_TYPES' key (FileSystem.GroupTypeOf, Core/DNSGroup.lua).
+-- children = {} }. Every node has kind: equipment, quest, key or nil (FileSystem.KindOf, Core/Engine/DNSGroup.lua),
+-- and groupType: its group's type, Config.GROUP_TYPES' key (FileSystem.GroupTypeOf, Core/Engine/DNSGroup.lua).
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
@@ -293,7 +294,7 @@ end
 -- Renames a group (everything in it keeps its place in it), waiting like a move. Returns the new path, or nil + why.
 ---@param path string
 ---@param name string the new name
----@param exact boolean|nil the name is the whole level, number included (the order's numbering, Core/OrderPlan.lua)
+---@param exact boolean|nil the name is the whole level, number too (the order's numbering, Core/Engine/OrderPlan.lua)
 ---@return string|nil path, string|nil why
 function FileSystem.RenameFolder(path, name, exact)
   local store = Store()
@@ -380,7 +381,7 @@ function FileSystem.SaveFolderAttr(path, name, value, profile)
 end
 
 -- A TSM profile's copy (Core.DNSGroup.CopyProfile) gets a copy of what the file system saves for the profile's
--- groups: their jobs, and an earlier build's Do Not Sell settings still held there (Core/FileSystem/DNSUpgrade.lua),
+-- groups: their jobs, and an earlier build's Do Not Sell settings held there (Core/Engine/FileSystem/DNSUpgrade.lua),
 -- so a group in the copy is ours, or kept, exactly as in the profile it came from. `from` keeps its own. While an
 -- earlier build's account-wide jobs aren't handed out yet there is nothing to copy: every profile reads that one table.
 ---@param from string the TSM profile copied

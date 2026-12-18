@@ -5,7 +5,7 @@
 -- the kept items in Base Group move in. The rest are blank shape groups: they never take an item (their boxes fill on
 -- their own), and an item put in one in TSM is taken back out at the next Sync.
 -- Built at /rts setup (RT Setup's Apply writes it straight into a profile: DNSGroup.BuildInto in
--- Core/DNSGroupWrite.lua), or, for a profile that hasn't got it, offered in the Sync footer (DNSGroup.Build: waiting
+-- Core/Engine/DNSGroupWrite.lua), or, for a profile without it, offered in the Sync footer (DNSGroup.Build: waiting
 -- changes through Core.FileSystem, backup first, kept only by Sync). A group of the player's that has a shape name
 -- and can't take the job is never touched: ours is made beside it with the (RT) tag on its name (DNSGroup.Spot).
 -- Nothing in here prints. A group's job is a folder attribute (FileSystem.ROLE_ATTR), saved per TSM profile, so a
@@ -399,7 +399,7 @@ end
 
 -- A group's kept kind ("equipment", "quest", "key": the job of it or a group above it), or nil. The file system's tree
 -- puts it on each row, for the RT Group Picker's kind column. (This and the two functions after it are the file
--- system's, defined here because the shape's jobs answer them; Core/FileSystem.lua checks they're there.)
+-- system's, defined here because the shape's jobs answer them; Core/Engine/FileSystem.lua checks they're there.)
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.KindOf(path)
@@ -433,8 +433,8 @@ function FileSystem.RefuseItems(path)
 end
 
 -- Queues what this profile is missing of the shape (a backup first, then every change waits for Sync), numbers it
--- (Core/OrderPlan.lua: in the gaps TSM's numbered groups leave; the player's own groups are never renamed), moves
--- the kept Base Group items into their groups and
+-- (Core/Engine/OrderPlan.lua: in the gaps TSM's numbered groups leave; the player's own groups are never renamed),
+-- moves the kept Base Group items into their groups and
 -- takes any item out of a blank shape group. Returns the Candidates counts plus added (groups made) and strays (items
 -- taken out), or nil + why (in plain words) when something couldn't be queued; what was queued before then waits like
 -- any change and Cancel takes it back.
@@ -485,7 +485,7 @@ function DNSGroup.Build()
   return candidates.counts
 end
 
--- (what Core/DNSGroupWrite.lua, the setup's write straight into a profile, shares with this file)
+-- (what Core/Engine/DNSGroupWrite.lua, the setup's write straight into a profile, shares with this file)
 DNSGroup.parts = { Section = Section, EachShapeGroup = EachShapeGroup, NameFor = NameFor, LevelOf = LevelOf }
 
 -- ============================================================================

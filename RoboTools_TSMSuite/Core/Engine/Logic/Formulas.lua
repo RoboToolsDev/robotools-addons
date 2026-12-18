@@ -1,5 +1,5 @@
 -- RoboToolsCore, back end: the default logic's formulas, the one home of the math behind the Suggest and TSM's post
--- prices. Each is a TSM custom string; a lever is named "rtvar<name>" (Core/Levers.lua) and gets its value from the
+-- prices. Each is a TSM custom string; a lever is named "rtvar<name>" (Core/Engine/Levers.lua) with its value from the
 -- registry. The Suite works every formula out itself (Logic/Eval.lua) from TSM's own price sources; only the names
 -- in SHORT_LIST are written into TSM, with every other formula and every lever typed into them
 -- (Logic/Generate.lua). rtvendor and rtdisenchant stay here as the record of the rule: the Suggest works those two

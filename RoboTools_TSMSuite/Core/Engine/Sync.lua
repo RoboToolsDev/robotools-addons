@@ -1,6 +1,6 @@
 -- RoboToolsCore, back end: the sync between TSM and RoboTools. It works like a file system: TSM's groups are the
 -- disk and RoboTools' windows are views of them. An edit made in TSM is saved: the views redraw, nothing is asked.
--- Only RoboTools' own edits wait (Core/TSM/Moves.lua), until the player clicks Sync (written, backup first, one
+-- Only RoboTools' own edits wait (Core/Engine/TSM/Moves.lua), until the player clicks Sync (written, backup first, one
 -- reload) or Cancel (thrown away). Three jobs, kept in one place:
 --
 -- 1. Who wins. Which source is the authority for each kind of thing is DATA, not a code path: TSM is the truth
@@ -85,7 +85,7 @@ end
 local NO_MOVES = {}
 
 -- Runs fn(itemString, path) for every item TSM has in a group. A RoboTools item move that waits for Sync is written
--- into the same table at once (Core/TSM/Moves.lua), so an item with one is read as the group TSM last had it in
+-- into the same table at once (Core/Engine/TSM/Moves.lua), so an item with one is read as the group TSM last had it in
 -- (its `from`): our own edits never read as TSM's. false when TSM's items aren't there.
 local function EachItemInTSM(profile, fn)
   local items = TSM.ProfileTable("groupItems", profile)

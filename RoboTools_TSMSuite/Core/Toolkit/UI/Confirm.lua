@@ -30,7 +30,7 @@ local function ShownWindows(window)
 end
 
 -- The window a popup belongs to: `window` (a frame, a function giving one, or a list of those: the first one shown)
--- while it's shown; else our settings window while that's open (UI.settingsWindow, made by Core/OptionsWindow.lua:
+-- while it's shown; else our settings window while open (UI.settingsWindow, made by Core/Toolkit/OptionsWindow.lua:
 -- every popup raised from a settings page, wherever the player dragged it); else nil (the screen)
 ---@param window any
 ---@return Frame|nil

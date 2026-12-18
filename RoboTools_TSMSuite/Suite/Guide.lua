@@ -3,7 +3,8 @@
 -- /rts setup starts the walk at once):
 -- the Suite's page first, then each module with a step, in the module order (Core.CompareModules). On a step, the
 -- sections it names light one at a time, in its page's order, with a guide bubble beside the lit one (the window and
--- the page draw it: Core/OptionsWindow.lua and Core/Options/Guided.lua; this file only says where the tour stands).
+-- the page draw it: Core/Toolkit/OptionsWindow.lua and Core/Toolkit/Options/Guided.lua; this file only says where the
+-- tour stands).
 -- Every setting on the way saves as it changes. What can't be done live (Suite/Setup.lua's S.RunSetup: the TSM pick,
 -- another bag add-on off, modules switched) is held to the end: Finish asks first, does it and reloads once, and the
 -- tour is over with that reload. The tour's place is saved as it moves, so a reload or a logout of the player's own
@@ -367,7 +368,7 @@ function S.StartGuide()
 end
 
 -- The settings window opened any way (/rts opt, /rts <module>, the minimap, a gear, the game's AddOns list): a tour
--- that was begun carries on, so the window shows its step's page (Core/OptionsWindow.lua); a new player's setup still
+-- that was begun carries on, so it shows its step's page (Core/Toolkit/OptionsWindow.lua); a new player's setup still
 -- to do gets the welcome popup over the window (their own click opened it; never as the window comes back by itself
 -- after a reload, S.ReopenPage). A finished setup only comes back with /rts setup.
 Options.SetGuideStarter(function()

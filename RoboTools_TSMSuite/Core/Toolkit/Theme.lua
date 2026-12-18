@@ -422,7 +422,7 @@ end
 local styledTexts = setmetatable({}, { __mode = "k" }) -- FontString -> the role it's styled for
 local italicTexts = setmetatable({}, { __mode = "k" }) -- FontString -> true while it's styled italic
 local refreshCallbacks = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
-Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/UI.lua fills it)
+Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/Toolkit/UI.lua fills it)
 
 local function ApplyText(fontString, role)
   local font = Theme.Font(role, italicTexts[fontString])

@@ -44,7 +44,7 @@ end
 ---@return string
 function Order.PlainPath(path)
   if type(path) ~= "string" then return "" end
-  local separator = Core.TSM.GROUP_SEPARATOR -- (asked for when called: Core/TSM/Groups.lua loads after this file)
+  local separator = Core.TSM.GROUP_SEPARATOR -- (asked when called: Core/Engine/TSM/Groups.lua loads after this file)
   local levels = {}
   for level in (path .. separator):gmatch("(.-)" .. separator) do levels[#levels + 1] = Order.PlainName(level) end
   return table.concat(levels, separator)

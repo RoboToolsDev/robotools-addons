@@ -1,7 +1,7 @@
 -- RoboToolsCore, back end: the writes into TSM's saved data that aren't a group change (a group change is written
 -- by Groups.lua, Operations.lua and the waiting moves). TSM_API can't make a profile or change sources, operations
 -- or settings, so these put the value into the table TSM saves, and TSM loads it at the next reload. Each one says
--- who asks for it and what comes first. The keys are in TSM.KEYS (Core/TSM.lua).
+-- who asks for it and what comes first. The keys are in TSM.KEYS (Core/Engine/TSM.lua).
 
 local _, ns = ...
 local Core = ns.Core

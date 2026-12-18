@@ -4,14 +4,14 @@
 -- the shape through DNSGroup.BuildInto), after cancelling what waits here. TSM_API can read groups but not change
 -- them, so a change is written where TSM keeps them, in the saved data of a TSM profile. TSM only reads it when it
 -- loads, so the change waits for Sync (a reload or logout without it cancels the changes,
--- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/TSM/Groups.lua's overlay).
+-- TSM.CancelWaitingOnExit), and until then the Suite shows it already (Core/Engine/TSM/Groups.lua's overlay).
 --
 -- A batch is the changes made since the last reload: items moved into groups, new groups, groups moved inside
 -- groups, renamed or deleted, groups whose operations go or come back (Do Not Sell). Each batch belongs to ONE TSM
 -- profile (the one TSM was on when its first change was made). Its writes and its Cancel go to that profile's
 -- tables, and the Suite shows it only while TSM is on that profile. The first change of a batch takes a backup of
 -- the player's TSM setup (the core offers the hook, TSM.SetBackupMaker; RT Setup supplies it): no backup, no change.
--- This file: the batch, its reads and the changes. Core/TSM/MovesWrite.lua: writing it, Cancel, and login.
+-- This file: the batch, its reads and the changes. Core/Engine/TSM/MovesWrite.lua: writing it, Cancel, and login.
 --
 -- Where the batch is saved is the Suite's call (Core.UseMovesStore, the FlagList.UseStore pattern); the table
 -- holds:
@@ -30,7 +30,7 @@
 --   dnsGiven     { [TSM profile] = { [group path] = true } }: groups set to not Do Not Sell inside a Do Not Sell group
 --                  that RoboTools gave operations of their own; they aren't the player's own, so Do Not Sell on a
 --                  group above can take them away again (a new key with no default: no schema bump)
---                (Both are looked after in Core/TSM/Operations.lua: they follow a group TSM renamed, and a check
+--                (Both are looked after in Core/Engine/TSM/Operations.lua: they follow a group TSM renamed, and a check
 --                  point drops what belongs to a group that is gone or that the player gave operations in TSM)
 --   (lastMoves and lastProfile, the group moves the last reload wrote, were kept for an Undo that is gone: the
 --                Suite's schema 10 took them out. Never reuse those keys)
@@ -131,7 +131,7 @@ local function Changed()
   end
 end
 
--- (what Core/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
+-- (what Core/Engine/TSM/MovesWrite.lua, the second part of this file, takes: it lists them at its top)
 TSM.parts.Moves = { Store = Store, Changed = Changed, WaitingTotal = WaitingTotal, DNSEdits = DNSEdits }
 
 -- Why an off edit can't be made: nothing kept for the group, and no group above lists an operation (the grayed

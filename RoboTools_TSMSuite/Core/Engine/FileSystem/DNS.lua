@@ -1,11 +1,11 @@
--- RoboToolsCore, back end: Do Not Sell, the part of the file system (Core/FileSystem.lua) that answers "is this kept"
--- for a group and for an item. Split out of FileSystem.lua to keep it short.
+-- RoboToolsCore, back end: Do Not Sell, the part of the file system (Core/Engine/FileSystem.lua) that answers
+-- "is this kept" for a group and for an item. Split out of FileSystem.lua to keep it short.
 --
 -- One source. A group is Do Not Sell when TSM lists no operation of any kind for it, in the TSM profile in use.
 -- Nothing of ours is saved for it, so nothing can be left behind under a path that is gone, and nothing makes a group
 -- Do Not Sell for what it is called. Base Group and an item in no group never are.
 -- A click is an edit. "Do Not Sell" (or its removal) in a RoboTools window is a waiting edit like a move or a rename
--- (Core/TSM/Moves.lua): the windows show it at once, Sync writes it (on: the operations come off the group and the
+-- (Core/Engine/TSM/Moves.lua): the windows show it at once, Sync writes it (on: operations come off the group and the
 -- groups in it, kept to give back; off: they come back, for the whole branch), Cancel drops it and leaves nothing.
 -- The one reading, FileSystem.IsDNSGroup, is what TSM will say once the waiting edits are written: the nearest edit
 -- on the group or above it answers, else TSM's operations do.
@@ -122,8 +122,8 @@ function FileSystem.SetDNS(path, on)
     local set, whyNot = TSM.SetDNSEdit(path, on)
     if not set then return false, whyNot end
   end
-  -- (Core/FileSystem/DNSUpgrade.lua, loaded next: Do Not Sell removed here is the player's answer to a setting an
-  -- earlier build saved for this group, so the upgrade stops holding it)
+  -- (Core/Engine/FileSystem/DNSUpgrade.lua, loaded next: Do Not Sell removed here is the player's answer to a setting
+  -- an earlier build saved for this group, so the upgrade stops holding it)
   if not on and FileSystem.AnswerDNSUpgrade then FileSystem.AnswerDNSUpgrade(path) end
   Changed()
   return true

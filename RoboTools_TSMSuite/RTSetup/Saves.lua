@@ -63,9 +63,9 @@ end
 -- Saves the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
 -- the second; Rename changes it). A plain backup gets the next number, for good ("Backup 04").
 -- auto = made before an Apply / Restore (those go first when there are too many).
--- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/TSM/Moves.lua) or M.RESET_KIND (the
--- one before Reset RoboTools Settings, Core/Reset.lua). It's named for that, and one of each kind is kept: the
--- older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
+-- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/Engine/TSM/Moves.lua) or M.RESET_KIND
+-- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua). It's named for that, and one of each kind is kept:
+-- the older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
 -- label = a name of its own instead of a number (Restore's "Before restore", an Apply's "Before setup" or "Before
 -- import"); it's an ordinary backup otherwise.
 -- profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another

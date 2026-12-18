@@ -1,4 +1,4 @@
--- RoboToolsCore, back end: the waiting group moves, second part (Core/TSM/Moves.lua is the first: the batch, its
+-- RoboToolsCore, back end: the waiting group moves, second part (Core/Engine/TSM/Moves.lua is the first: the batch, its
 -- reads and the changes). This part writes the batch into TSM, takes it back (Cancel, and the reload or logout that
 -- came without Sync) and picks up at login what the last session left. Nothing in here prints: a call
 -- that can't do it returns why (the module that asked says it in chat).

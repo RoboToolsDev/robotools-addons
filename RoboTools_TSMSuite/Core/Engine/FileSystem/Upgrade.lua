@@ -1,4 +1,4 @@
--- RoboToolsCore, back end: the file system's upgrade, the part of Core/FileSystem.lua that reads what an earlier
+-- RoboToolsCore, back end: the file system's upgrade, the part of Core/Engine/FileSystem.lua that reads what an earlier
 -- build saved (its RoboTools-only folders) and turns it into waiting changes. Called at login, after the last
 -- session's moves are TSM's. Split out of FileSystem.lua to keep it short.
 -- Nothing in here prints: the module that called says what waits.

@@ -13,8 +13,8 @@ Options.windowPages = {}
 Options.pendingChildren = {}
 Options.childrenRegistered = false
 
--- Adds the page to the settings window (Core/OptionsWindow.lua): the parentless page (the Suite's) right away; a
--- child under opts.parent once Options.RegisterChildren runs (or right away, if that already happened)
+-- Adds the page to the settings window (Core/Toolkit/OptionsWindow.lua): the parentless page (the Suite's) right away;
+-- a child under opts.parent once Options.RegisterChildren runs (or right away, if that already happened)
 function Page:Register()
   if self.opts.parent and not Options.childrenRegistered then
     Options.pendingChildren[#Options.pendingChildren + 1] = self
@@ -60,7 +60,7 @@ function Options.SetPageListed(page, on)
 end
 
 -- Puts the page in the settings window's tabs now. The first (parentless) page also adds the game's one
--- Options > AddOns entry, which is only a button that opens the window (Core/OptionsWindow.lua).
+-- Options > AddOns entry, which is only a button that opens the window (Core/Toolkit/OptionsWindow.lua).
 function Page:RegisterNow()
   Options.windowPages[#Options.windowPages + 1] = self
   if not self.opts.parent then Options.RegisterLink(self.outer.name) end

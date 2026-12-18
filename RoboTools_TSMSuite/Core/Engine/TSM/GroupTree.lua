@@ -1,4 +1,4 @@
--- RoboToolsCore, back end: TSM's groups as a tree, the part of Core/TSM/Groups.lua that lists them (nodes for
+-- RoboToolsCore, back end: TSM's groups as a tree, the part of Core/Engine/TSM/Groups.lua that lists them (nodes for
 -- anything that draws or walks the groups; UI.GroupTree draws it). Split out of Groups.lua to keep both files short.
 
 local _, ns = ...

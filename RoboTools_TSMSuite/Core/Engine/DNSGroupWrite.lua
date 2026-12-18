@@ -1,5 +1,6 @@
 -- RoboToolsCore, back end: the shape written straight into a TSM profile (RT Setup's Apply), split off
--- Core/DNSGroup.lua by job. One strict rule for any profile, the player's own included: nothing of theirs is renamed,
+-- Core/Engine/DNSGroup.lua by job.
+-- One strict rule for any profile, the player's own included: nothing of theirs is renamed,
 -- renumbered, moved, given operations or emptied. A group of the shape already in that profile is used; a numbered
 -- group with a shape name in the shape's place is taken when it can take the job (DNSGroup.CanTakeJob); a group of
 -- the player's with that name that can't makes ours take the (RT) tag beside it (DNSGroup.Spot); ours are numbered

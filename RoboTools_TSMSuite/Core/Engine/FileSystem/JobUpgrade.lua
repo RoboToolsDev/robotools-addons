@@ -1,10 +1,10 @@
--- RoboToolsCore, back end: the jobs hand-out, the part of the file system (Core/FileSystem.lua) that brings an earlier
--- build's group jobs over, and the check point's prune of jobs whose group is gone (FileSystem.PruneJobs, at the
--- end). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
+-- RoboToolsCore, back end: the jobs hand-out, the part of the file system (Core/Engine/FileSystem.lua) that brings an
+-- earlier build's group jobs over, and the check point's prune of jobs whose group is gone (FileSystem.PruneJobs,
+-- at the end). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
 -- earlier build saved it under the path for the whole account (global.fileSystem.attrs), so two profiles with the
 -- same path shared it. That table is handed out once, at the first read of a job once TSM lists its profiles (the
 -- file system asks for it; a check point asks too, for a share still held):
---   a profile with a shape state (the shape was built or offered there, Core/DNSGroup.lua)
+--   a profile with a shape state (the shape was built or offered there, Core/Engine/DNSGroup.lua)
 --                                  keeps every job on a path it has, as before (our own Other with a stray item keeps
 --                                  its job)
 --   any other profile              gets a job only where that group can take it (DNSGroup.CanTakeJob for that

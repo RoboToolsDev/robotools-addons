@@ -1,8 +1,8 @@
--- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/TSM/ (the saved-data
+-- RoboToolsCore, back end: TSM. Every TSM_API call is in this file and the files of Core/Engine/TSM/ (the saved-data
 -- writes, the groups, the waiting moves, operations, inventory, the Crafting window's frames), and no code outside
 -- them names TSM_API or TradeSkillMasterDB. What these files hand out (TSM.DB, TSM.ProfileTable) is TSM's own
--- table: code outside only reads it, and changes it through a function of theirs (Core/TSM/SavedData.lua for
--- everything that isn't a group change). (The game's own item, bag, money and chat helpers: Core/Item.lua.)
+-- table: code outside only reads it, and changes it through a function of theirs (Core/Engine/TSM/SavedData.lua for
+-- everything that isn't a group change). (The game's own item, bag, money and chat helpers: Core/Engine/Item.lua.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -47,8 +47,8 @@ local function Call(name, ...)
   end
   return unpack(results, 1, table.maxn(results))
 end
--- What the files of Core/TSM/ share with each other (each takes what it needs at its top; more is added below and
--- by Groups.lua and Moves.lua)
+-- What the files of Core/Engine/TSM/ share with each other (each takes what it needs at its top; more is added
+-- below and by Groups.lua and Moves.lua)
 TSM.parts = { Call = Call }
 
 -- TSM's item string for a link, or "i:<id>" if TSM can't make one
@@ -58,7 +58,7 @@ function TSM.ItemString(link)
   local ok, itemString = Call("ToItemString", link)
   if ok and itemString then return itemString end
   -- TSM couldn't: the link's own item, by its ID. Only a link answers here (an item string or a pet's link gives
-  -- nothing, as it always has). Core.Item is asked for when called: Core/Item.lua loads after this file.
+  -- nothing, as it always has). Core.Item is asked for when called: Core/Engine/Item.lua loads after this file.
   return Core.Item.Key(Core.Item.LinkItemID(link))
 end
 
@@ -71,7 +71,7 @@ function TSM.PriceValue(source, itemString)
   return ok and type(value) == "number" and value or nil
 end
 
--- TSM's own price sources as TSM holds them, for the Suite's math (Core/Prices.lua). GetCustomPriceValue hands back
+-- TSM's own price sources as it holds them, for the Suite's math (Core/Engine/Prices.lua). GetCustomPriceValue returns
 -- whole copper only and drops a 0: a region sale rate of 0.123 would come back as nothing, and so would a vendor price
 -- of 0. So each source is asked for as `name*1000+1` and taken back: a 0 comes back as 1, the two region numbers TSM
 -- keeps in thousandths come back whole (and then as the very number TSM holds), a crafting cost keeps three decimals.
@@ -109,7 +109,7 @@ function TSM.IsPriceValid(source)
 end
 
 -- ============================================================================
--- The RoboTools flags' names (Core/Config.lua): which flag a name is, under its new name or the one it had before
+-- The RoboTools flags' names (Core/Engine/Config.lua): which flag a name is, under its new name or its name before
 -- the rename (a tooltip line or an old TSM setup may still carry that). Nothing reads a flag's value from TSM: the
 -- Suite works the flags out itself (Core.Prices, Core.Suggest).
 -- ============================================================================
@@ -158,7 +158,7 @@ end
 
 -- ============================================================================
 -- TSM's saved data (TradeSkillMasterDB). Where TSM_API has no call for something, it's read here. The writes are
--- in Core/TSM/SavedData.lua; a group change is written by Groups.lua, Operations.lua and the waiting moves
+-- in Core/Engine/TSM/SavedData.lua; a group change is written by Groups.lua, Operations.lua and the waiting moves
 -- (Moves.lua, MovesWrite.lua). Every key lives in TSM.KEYS, so a TSM update that moves one is one edit.
 -- Keys are "g@ @<key>" for account-wide data and "p@<TSM profile>@<key>" for the active TSM profile's.
 -- ============================================================================
@@ -190,7 +190,7 @@ TSM.KEYS = {
 TSM.WHY_NO_TSM = "TradeSkillMaster isn't loaded."
 TSM.WHY_NO_PROFILE = "TSM didn't say which profile is active."
 -- Why a group couldn't be made, renamed or moved, for the two reasons a waiting change and the write itself both
--- return (Core/TSM/Moves.lua checks when the player asks, Core/TSM/Groups.lua again when it is written)
+-- return (Core/Engine/TSM/Moves.lua checks when the player asks, Core/Engine/TSM/Groups.lua again when it is written)
 TSM.WHY_NO_GROUP_NAME = "A group needs a name."
 TSM.WHY_INSIDE_ITSELF = "A group can't go inside itself."
 
@@ -395,7 +395,7 @@ local function CharacterOf(savedKey, ...)
     if savedKey:sub(-#suffix) == suffix then return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1) end
   end
 end
-TSM.parts.CharacterOf = CharacterOf -- (Core/TSM/Inventory.lua reads per-character keys too)
+TSM.parts.CharacterOf = CharacterOf -- (Core/Engine/TSM/Inventory.lua reads per-character keys too)
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it

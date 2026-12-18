@@ -16,7 +16,7 @@ local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDat
 local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
 
 -- RoboTools_TSMSuiteDB = { schema = 3, modules = { [module name] = that module's settings },
---   errors = { the error log, newest first (Core/Errors.lua) } }.
+--   errors = { the error log, newest first (Core/Engine/Errors.lua) } }.
 -- Root migrations are only for the file's own layout; each module migrates its own settings.
 --   schema = 3 (2: the modules' keys became their RT names; 3: RT Item Flags' key, the last old one, did too)
 
@@ -70,28 +70,28 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
 --     this list or an equipment set). A new key with a default needs no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
---     to the TSM profile it was made in (Core/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
+--     to the TSM profile it was made in (Core/Engine/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.
---   global.fileSystem = the Suite's file system (Core/FileSystem.lua says what it holds: the groups' attributes, a
+--   global.fileSystem = the Suite's file system (Core/Engine/FileSystem.lua lists it: the groups' attributes, a
 --     group's job; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
 --     The core makes its tables as it needs them. A new key with a default: no schema bump (that upgrade needs
 --     TSM loaded, so it runs at login, not as a migration).
---   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Sync.lua): which groups there were
---     and which had operations of their own. A new key with a default: no schema bump.
---   global.debug, global.devTooltip = the two debug switches (/rts debug on|off, /rts dtt on|off; Core/Errors.lua
+--   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Engine/Sync.lua): which groups
+--     there were and which had operations of their own. A new key with a default: no schema bump.
+--   global.debug, global.devTooltip = two debug switches (/rts debug on|off, /rts dtt on|off; Core/Engine/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
 --   global.resetUndo: a dev build's undo copy of Reset RoboTools Settings, never in a release (a backup holds the
 --     settings now). Not kept, so the next Reset clears a dev file's; the name is never reused.
---   global.levers[lever name] = the value the player wants a lever of the default logic at (Core/Levers.lua; only
---     the ones changed from the default). Account-wide, like TSM's custom sources. A new key with a default: no
+--   global.levers[lever name] = the value the player wants a lever of the default logic at (Core/Engine/Levers.lua;
+--     only the ones changed from the default). Account-wide, like TSM's custom sources. A new key with a default: no
 --     schema bump.
 --   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from: kept
 --     through Reset and Restore, it says what TSM holds, not a setting (Core.Prices.Levers checks it against TSM).
 --   global.tsmWrittenBefore = the writes before it, newest first (a restored backup puts one back into TSM): kept the
 --     same way. A new key with no default: no schema bump.
 --   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset, or a backup
---     from before it, takes both), so the knobs TSM still holds are read again. (Core/Prices.lua says what both
+--     from before it, takes both), so the knobs TSM still holds are read again. (Core/Engine/Prices.lua says what both
 --     hold.) New keys with no default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
@@ -212,14 +212,14 @@ local S = Core:NewModule("Suite", {
       debug = false, devTooltip = false, levers = {} },
     profile = {},
   },
-  -- What Reset RoboTools Settings and a backup's Restore leave as they are (Core/Reset.lua): setup marked done, where
+  -- What Reset RoboTools Settings and a backup's Restore leave alone (Core/Engine/Reset.lua): setup marked done, where
   -- the tour stands (the tour's own backup is taken mid-tour: restoring it must not bring the tour back), the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
   -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "tour", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync",
     "debug", "devTooltip", "tsmWritten", "tsmWrittenBefore" },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
   windowState = { "windowSizes" },
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned
   -- knobs again, but writing it at login isn't a change of settings)
@@ -231,11 +231,11 @@ S.LOGIN_DELAY = LOGIN_DELAY
 
 -- The list of items marked Equipment by hand (Core.EquipmentList) is saved here, account-wide
 Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
--- ...and the waiting group moves (Core/TSM/Moves.lua), tied to the TSM profile they were made in
+-- ...and the waiting group moves (Core/Engine/TSM/Moves.lua), tied to the TSM profile they were made in
 Core.UseMovesStore(function() return S.db and S.db.global.moves end)
--- ...and the Suite's file system (Core/FileSystem.lua): the groups' attributes
+-- ...and the Suite's file system (Core/Engine/FileSystem.lua): the groups' attributes
 Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
--- ...and what the sync last saw of each TSM profile's groups (Core/Sync.lua), to tell which side changed
+-- ...and what the sync last saw of each TSM profile's groups (Core/Engine/Sync.lua), to tell which side changed
 Core.UseSyncStore(function() return S.db and S.db.global.sync end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
@@ -413,13 +413,13 @@ local function PrintHelp()
 end
 
 -- The Suite's page (the top of the list; a new player's setup still to do begins as the window opens, and a guided
--- setup shows its step's page: Suite/Guide.lua, Core/OptionsWindow.lua)
+-- setup shows its step's page: Suite/Guide.lua, Core/Toolkit/OptionsWindow.lua)
 local function OpenOptions()
   if S.page then S.page:Open() end
 end
 S.OpenOptions = OpenOptions
 
--- The error log as copyable text (Core/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
+-- The error log as copyable text (Core/Engine/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
 local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() ~= "clear" then
     UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
@@ -433,7 +433,7 @@ S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
--- the tour runs, a page ahead of its step opens the step's page instead (Core/OptionsWindow.lua).
+-- the tour runs, a page ahead of its step opens the step's page instead (Core/Toolkit/OptionsWindow.lua).
 -- (/robotools is the long name for /rts, and works the same)
 S:RegisterSlash(Core.SLASH_KEY, { "/robotools", "/rts" }, function(message)
   local name, rest = strtrim(message or ""):match("^(%S*)%s*(.-)$")
@@ -531,8 +531,8 @@ local function CreateMinimapButton()
 end
 
 -- The Do Not Sell settings an earlier version saved per group, brought over for the TSM profile in use
--- (Core/FileSystem/DNSUpgrade.lua has the rule: never a Keep into a sell without the player). Run on the frame after
--- login and at every check point (a TSM profile switched to later is done the first time it's in use); it does
+-- (Core/Engine/FileSystem/DNSUpgrade.lua has the rule: never a Keep into a sell without the player). Run on the frame
+-- after login and at every check point (a TSM profile switched to later is done the first time it's in use); it does
 -- nothing once every profile is done. The core queues and returns, the Suite says it: one line when changes wait for
 -- Sync, one naming the groups that were set to sell but list no operation in TSM, so they are Do Not Sell now.
 function S.UpgradeDNS()

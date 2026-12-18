@@ -295,7 +295,7 @@ function TSM.SyncGroupOperations(profile, edits, stash, given)
 end
 
 -- ============================================================================
--- The kept operations (global.moves.dnsStash and dnsGiven, per TSM profile; Core/TSM/Moves.lua says what they hold)
+-- Kept operations (global.moves.dnsStash and dnsGiven, per TSM profile; Core/Engine/TSM/Moves.lua says what they hold)
 -- ============================================================================
 
 -- A profile's kept operations and the groups RoboTools gave operations, or nil for each one never saved
