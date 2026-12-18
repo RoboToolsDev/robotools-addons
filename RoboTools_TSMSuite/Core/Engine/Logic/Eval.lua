@@ -1,6 +1,6 @@
 -- RoboToolsCore, back end: works a TSM custom string out in Lua, by TSM's own rules, so the Suite gets the value TSM
--- would. Pure Lua: the prices come in through a function the caller hands over (Core/TSM.lua's reads in the game,
--- fixtures in the tests); nothing here calls TSM or the game.
+-- would. Pure Lua: the prices come in through a function the caller hands over (Core/Engine/TSM.lua's reads
+-- in the game, fixtures in the tests); nothing here calls TSM or the game.
 -- TSM's rules, read from its custom-string code (4.15) and held by the tests against that code itself:
 --   * a source that is missing is nothing, and so is any sum with nothing in it;
 --   * a named custom source is rounded to whole copper, and 0 or below reads as nothing; a TSM price source is used

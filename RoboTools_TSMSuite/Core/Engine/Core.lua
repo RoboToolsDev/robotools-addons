@@ -113,7 +113,7 @@ function Core.IsAddOnLoaded(name)
   return isAddOnLoaded ~= nil and isAddOnLoaded(name) and true or false
 end
 
--- (The realm, faction and character names are Core/Realm.lua's.)
+-- (The realm, faction and character names are Core/Engine/Realm.lua's.)
 
 -- ============================================================================
 -- Events: one frame for the whole core. Owners (modules, the tooltip helper) register
@@ -175,11 +175,11 @@ Module.__index = Module
 -- spec = { title, description, schema, migrations = { [n] = fn(saved, startedAt) },
 --          defaults = { global = {}, profile = {} }, profiles = false (no per realm + faction profiles),
 --          devOnly = true (only the dev copy runs it, Core.IsHidden), order = its place in every module list
---          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Reset.lua },
+--          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Engine/Reset.lua },
 --          windowState = { global keys that only remember how a window was left (its place, size, folds, last tab):
 --          a backup's "(Active)" doesn't compare them, Core.SettingsMatch },
 --          loginRecords = { global keys a login writes as a record, not a setting: Reset clears them, no compare
---          counts them, Core/Reset.lua },
+--          counts them, Core/Engine/Reset.lua },
 --          resetNote = one line its page's Reset button adds to its ask: what a player would miss most }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
@@ -274,7 +274,7 @@ end
 
 -- Runs migrations[n] for every schema after saved.schema up to `latest`, in order.
 -- Returns false (and changes nothing) if `saved` is from a newer version than this code knows.
--- (Core/Reset.lua builds a new install's settings, and upgrades a backup's settings, the same way.)
+-- (Core/Engine/Reset.lua builds a new install's settings, and upgrades a backup's settings, the same way.)
 ---@param saved table
 ---@param latest number
 ---@param migrations table<number, fun(saved: table, startedAt: number)>|nil

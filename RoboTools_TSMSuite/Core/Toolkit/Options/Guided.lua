@@ -7,9 +7,9 @@
 --   "ahead"    washed out, and takes no clicks
 --   "off"      no part of the tour (Help, a page with no step): washed out the same way
 -- The window's side (the page list, the guide bubble with the section's line and Skip tour) is
--- Core/OptionsWindow.lua's. States are set as the page loads (Options.RefreshGuide, from Page:Reload); places once
--- it's laid out (Options.PlaceGuide, from Page:FitHeight). The "do this next" glow around a button (Options.Glow)
--- is here too: the tour owns it while it runs, the pages use it the rest of the time.
+-- Core/Toolkit/OptionsWindow.lua's. States are set as the page loads (Options.RefreshGuide, from Page:Reload); places
+-- once it's laid out (Options.PlaceGuide, from Page:FitHeight). The "do this next" glow around a button
+-- (Options.Glow) is here too: the tour owns it while it runs, the pages use it the rest of the time.
 
 local _, ns = ...
 local Core = ns.Core
@@ -19,14 +19,14 @@ local SECTION = Options.SECTION
 -- The "do this next" glow: how far it reaches past its button, the width of each of its two ends, and its pulse
 -- (alpha low to high and back, seconds each way)
 local GLOW = { pad = 6, cap = 14, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 }
-Options.GLOW = GLOW -- (the bubble's edge pulses in the same time: Core/OptionsWindow.lua)
+Options.GLOW = GLOW -- (the bubble's edge pulses in the same time: Core/Toolkit/OptionsWindow.lua)
 local GLOW_ART = "Interface\\Buttons\\UI-Panel-Button-Glow"
 -- Across the picture: its left end, its middle and its right end, each from one number to the next
 local GLOW_CUTS = { 0, 0.125, 0.603, 0.728 }
 local GLOW_FOOT = 0.609375 -- down the picture: where the glow stops
 
 local EDGE_LINE = 2 -- the current unit's gold edge
-Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick: Core/OptionsWindow.lua)
+Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick: Core/Toolkit/OptionsWindow.lua)
 local OVER_CONTENT = 20 -- frame levels above the page's own widgets: the wash and the edge
 local CONTINUE_WIDTH = 110 -- the tour's Continue, inside the current unit
 local CONTINUE_TEXT, FINISH_TEXT = "Continue", "Finish"
@@ -370,5 +370,5 @@ function Options.PlaceGuide(page, panelTop)
       Options.PlaceGuideContinue(page)
     end
   end
-  if Options.PlaceGuideBubble then Options.PlaceGuideBubble() end -- (Core/OptionsWindow.lua)
+  if Options.PlaceGuideBubble then Options.PlaceGuideBubble() end -- (Core/Toolkit/OptionsWindow.lua)
 end

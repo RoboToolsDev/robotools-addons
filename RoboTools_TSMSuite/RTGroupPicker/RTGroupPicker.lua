@@ -1,10 +1,10 @@
 -- RT Group Picker (RoboTools: TSM Enhancement Suite module; was Group Picker): your TSM groups beside RT Bags, like
 -- a file browser: drag an item from the bags onto a group to move it, drag a group onto another, right-click a
 -- group for New subgroup / Rename / Delete / Do Not Sell. The groups are the core's file system
--- (Core/FileSystem.lua: TSM's groups, every change waiting for Sync). No click on a bag item does anything of
+-- (Core/Engine/FileSystem.lua: TSM's groups, every change waiting for Sync). No click on a bag item does anything of
 -- ours: a right-click in the bags only uses the item.
 --
--- How a change gets to TSM is the core's (Core/TSM/Moves.lua: the waiting changes, the backup before the first
+-- How a change gets to TSM is the core's (Core/Engine/TSM/Moves.lua: the waiting changes, the backup before the first
 -- one, the TSM profile a batch belongs to, writing, cancelling). TSM only reads its groups when it loads, so a
 -- change waits: it is counted in the sidebar's footer (Sync writes it and reloads, Cancel throws it away), the rest
 -- of the Suite shows it already, and after the reload one chat line says what TSM picked up. This file is the
@@ -28,7 +28,7 @@ local TSM = Core.TSM
 --   schema = 5 (1: first saved settings; 2: global.sizes key follows the picker's new frame name;
 --     3: the hover box and its Hover key setting are gone (the core's RT Dev Tooltip replaced them): drops
 --     global.focusKey. Never reuse that key;
---     4: the waiting moves moved to the Suite's settings (global.moves, Core/TSM/Moves.lua): drops global.pending,
+--     4: the waiting moves are the Suite's now (global.moves, Core/Engine/TSM/Moves.lua): drops global.pending,
 --     global.newGroups, global.groupMoves and global.lastMoves. Never reuse those keys;
 --     5: the picker popup is gone, and its size was all global.sizes ever held: drops global.sizes (a
 --     window of this module's that gets a size grip later starts the table again, under its own frame name).)
@@ -37,7 +37,7 @@ local TSM = Core.TSM
 --   global.panelCollapsed = false while the sidebar beside your bags is open (missing = shut)
 --   global.panelSplit: where the line between the groups and the rows under them was dragged to. Not used any
 --     more: the sidebar has no rows under its groups (it was added without a schema bump; never reuse the key).
---   (The waiting moves, new groups and group moves are the Suite's: Core/TSM/Moves.lua.)
+--   (The waiting moves, new groups and group moves are the Suite's: Core/Engine/TSM/Moves.lua.)
 -- ============================================================================
 
 -- What migration 2 renames (frozen: migrations never change): the picker window's old and new frame names
@@ -79,7 +79,7 @@ local M = Core:NewModule("RTGroupPicker", {
   },
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
   windowState = { "panelCollapsed" },
 })
 ns.RTGroupPicker = M
@@ -94,7 +94,7 @@ function M.PendingChanged() end
 -- goes). TSM can't take a new group mid-session, so it waits
 -- like a move does: the Suite shows it right away, and it's written to TSM's saved groups as the UI reloads or the
 -- game closes (PLAYER_LOGOUT), starting with its parent group's operations, like a group made on TSM's own Groups
--- page. All of it is the core's (Core/TSM/Moves.lua); these are the module's names for it.
+-- page. All of it is the core's (Core/Engine/TSM/Moves.lua); these are the module's names for it.
 -- ============================================================================
 
 -- The group a new group goes inside: `parent` when TSM has a group by that path (waiting ones count), else ""
@@ -155,7 +155,7 @@ local function OnLogout()
 end
 
 -- ============================================================================
--- TSM's group data, as the core hands it out (Core/TSM.lua and Core/TSM/)
+-- TSM's group data, as the core hands it out (Core/Engine/TSM.lua and Core/Engine/TSM/)
 -- ============================================================================
 
 -- TSM's item string for a link (or nil)
@@ -275,7 +275,7 @@ function M.TakeOut(itemString, link)
 end
 
 -- ============================================================================
--- Groups (the core's file system, Core/FileSystem.lua): the sidebar's right-click menu and its drags. Each waits
+-- Groups (the core's file system, Core/Engine/FileSystem.lua): the sidebar's right-click menu and its drags. Each waits
 -- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 

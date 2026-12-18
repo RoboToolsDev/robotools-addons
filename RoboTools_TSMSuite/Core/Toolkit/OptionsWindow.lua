@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: the Suite's own settings window.
 --
--- Every options page (Core/Options.lua) draws into its own frame; this window just hosts them: one button per
+-- Every options page (Core/Toolkit/Options.lua) draws into its own frame; this window just hosts them: one button per
 -- page in a list down the left, the page itself filling the rest. The game's Options > AddOns shows one small
 -- page of ours instead, with a button that opens this window (Options.RegisterLink).
 --

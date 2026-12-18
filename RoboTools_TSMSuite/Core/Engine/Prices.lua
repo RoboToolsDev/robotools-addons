@@ -344,7 +344,7 @@ function Prices.IsFormula(source)
 end
 
 -- The Suite's value for one of the default logic's names (nil for any other name, or when it has no value). A
--- RoboTools flag's name, new or old (Core/Config.lua), reads as that flag: 1 when it's on, else nil.
+-- RoboTools flag's name, new or old (Core/Engine/Config.lua), reads as that flag: 1 when it's on, else nil.
 ---@param source string|nil
 ---@param itemString string|nil
 ---@return number|nil

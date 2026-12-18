@@ -1,5 +1,5 @@
 -- RoboToolsCore, back end: items, bags, money and chat (game helpers that more than one module needs), as
--- Core.Item. Nothing here calls TSM: that's Core/TSM.lua.
+-- Core.Item. Nothing here calls TSM: that's Core/Engine/TSM.lua.
 
 local _, ns = ...
 local Core = ns.Core

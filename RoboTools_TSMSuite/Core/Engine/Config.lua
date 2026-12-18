@@ -134,7 +134,7 @@ Config.LINE_COLORS = {
 Config.BUG_URL = "github.com/RoboToolsDev/robotools-addons/issues"
 
 -- Why a change to the groups couldn't be made, for the reasons core files outside the TSM folder return too (the
--- module that asked says it in chat). The reasons only the TSM files return are TSM.WHY_... (Core/TSM.lua).
+-- module that asked says it in chat). The reasons only the TSM files return are TSM.WHY_... (Core/Engine/TSM.lua).
 Config.WHY_NOT_LOADED = "The Suite's settings aren't loaded. Nothing was changed."
 Config.WHY_GROUP_GONE = "That group isn't there any more."
 Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."

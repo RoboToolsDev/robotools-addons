@@ -1,6 +1,6 @@
--- RoboToolsCore, back end: TSM's groups, the second half of Core/TSM.lua: reading them (with the changes waiting
+-- RoboToolsCore, back end: TSM's groups, the second half of Core/Engine/TSM.lua: reading them (with the changes waiting
 -- for a reload laid over what TSM has), and making, moving and deleting them in TSM's saved data. (Who else may
--- touch TSM's saved data is in Core/TSM.lua's header.)
+-- touch TSM's saved data is in Core/Engine/TSM.lua's header.)
 
 local _, ns = ...
 local Core = ns.Core
@@ -24,7 +24,7 @@ local IsUnder = TSM.IsUnder
 local waitingGroups = {}
 local groupListeners = {} -- called after the waiting moves change
 
--- The TSM profile the waiting changes were made in (Core/TSM/Moves.lua hands it over; nil = none waiting). They
+-- The TSM profile the waiting changes were made in (Core/Engine/TSM/Moves.lua hands it over; nil = none waiting). They
 -- are shown only while TSM is on that profile: another profile's groups are not the ones that were changed.
 local waitingProfile
 
@@ -206,7 +206,7 @@ function TSM.ShownGroupPath(path, profile)
 end
 
 -- Every group TSM has saved in a profile as TSM has it: no waiting change laid over it (TSM.GroupPaths has them).
--- What the sync compares against its last snapshot (Core/Sync.lua). nil + why when TSM's data isn't there.
+-- What the sync compares against its last snapshot (Core/Engine/Sync.lua). nil + why when TSM's data isn't there.
 ---@param profile string|nil the TSM profile (the active one when left out)
 ---@return string[]|nil paths, string|nil why
 function TSM.RawGroupPaths(profile)
@@ -261,7 +261,7 @@ function TSM.GroupLevels(path)
   return levels
 end
 
--- A group path's levels without their order numbers (Core/Order.lua): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }.
+-- A group path's levels without order numbers (Core/Engine/Order.lua): "010 - Sell`020 - Mats" -> { "Sell", "Mats" }.
 -- What anything shows or matches by name uses these; the paths themselves keep the numbers.
 ---@param path string|nil
 ---@return string[]
@@ -290,13 +290,13 @@ end
 
 -- ============================================================================
 -- Writing TSM's groups. TSM_API reads groups but can't change them, so a change goes into TSM's saved data for a
--- profile, and TSM loads it on the next reload. Callers: the waiting moves at Sync (Core/TSM/MovesWrite.lua) and
+-- profile, and TSM loads it on the next reload. Callers: the waiting moves at Sync (Core/Engine/TSM/MovesWrite.lua) and
 -- RT Setup's Apply and Restore.
 -- ============================================================================
 
 -- A TSM profile's saved table under a TSM.KEYS name ("groups", "groupItems"; the active profile's unless
 -- `profile` names another), or nil + why not (said in plain words). The table is TSM's own: a caller outside
--- Core/TSM/ only reads it (the sync's snapshot, the shape's build), and changes it through a function in here.
+-- Core/Engine/TSM/ only reads it (the sync's snapshot, the shape's build), and changes it through a function in here.
 ---@param name string
 ---@param profile string|nil
 ---@return table|nil saved, string|nil why
@@ -380,7 +380,7 @@ end
 
 -- Sorts group paths from the top level down (a group before the groups in it), then by the path's own text: the order
 -- for table.sort wherever parents have to come first (re-inheriting operations here, giving groups their operations
--- in Core/TSM/Operations.lua, the sync matching renamed groups)
+-- in Core/Engine/TSM/Operations.lua, the sync matching renamed groups)
 ---@param a string
 ---@param b string
 ---@return boolean
@@ -408,7 +408,7 @@ local function Reinherit(groups, paths)
     end
   end
 end
-TSM.parts.Groups = { Reinherit = Reinherit } -- (what Core/TSM/Operations.lua takes at its top)
+TSM.parts.Groups = { Reinherit = Reinherit } -- (what Core/Engine/TSM/Operations.lua takes at its top)
 
 -- Moves a TSM group, and every group under it, to a new path the way TSM's own Groups page does (its
 -- GroupOperation.MoveGroup): the groups take the new paths, every item in them follows, and a group that doesn't
@@ -491,7 +491,7 @@ end
 
 -- Writes whole groups or group items into a TSM profile's saved data (RT Setup's Apply and Restore, and the core's
 -- DNSGroup.BuildInto, which that Apply asks for; the one write path for groups besides the waiting moves,
--- Core/TSM/Moves.lua). part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`,
+-- Core/Engine/TSM/Moves.lua). part = "groups" or "groupItems". merge = true adds and replaces the entries in `value`,
 -- never removing yours; merge = false makes the part exactly `value`. The part has to be there already and be a
 -- table (TSM.WriteSaved's rules). true, or false + why (plain words, the way RT Setup's report says what it
 -- skipped).

@@ -51,7 +51,7 @@ end
 -- migration 2 in Suite.lua moves it)
 --   profiles[name] = { targets = { { key, name, picks = { { group = "Sell`Mats" } or { role = "ah" }, ... } }, ... },
 --     flags = {ah, de}; alts = {ah, de} is the old shape, left as it was }
---     A pick { role = job } is one of the Suggest's groups, saved by its job (schema 12; Core/MailTargets.lua).
+--     A pick { role = job } is one of the Suggest's groups, saved by its job (schema 12; Core/Engine/MailTargets.lua).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
 --     Suggest decides what an item is, and player-made flags are a later feature. (dnmGroups, skipUngrouped and
 --     flags.vendor = "" were the Do Not Mail groups, Skip ungrouped and the vendor hold: schema 11 takes them out.)
@@ -291,7 +291,7 @@ local M = Core:NewModule("RTMail", {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Reset.lua)
+  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
   windowState = { "panel" },
   -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
   resetNote = "That clears who gets your mail, on every realm.",

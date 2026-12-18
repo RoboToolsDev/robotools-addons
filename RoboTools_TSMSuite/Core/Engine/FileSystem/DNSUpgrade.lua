@@ -1,6 +1,7 @@
--- RoboToolsCore, back end: the Do Not Sell upgrade, the part of the file system (Core/FileSystem.lua) that brings an
--- earlier build's saved Do Not Sell settings over. Do Not Sell is read from TSM's operations now (Core/FileSystem/
--- DNS.lua), so a setting saved per group has nothing to say any more. The Suite's settings upgrade sets them aside
+-- RoboToolsCore, back end: the Do Not Sell upgrade, the part of the file system (Core/Engine/FileSystem.lua) that
+-- brings an earlier build's saved Do Not Sell settings over. Do Not Sell is read from TSM's operations now
+-- (Core/Engine/FileSystem/DNS.lua), so a setting saved per group has nothing to say any more. The Suite's settings
+-- upgrade sets them aside
 -- (Suite.lua, schema 6), and this file compares each one with TSM, once per TSM profile, the first time that profile
 -- is in use.
 --
@@ -14,7 +15,7 @@
 --   off, TSM lists operations             dropped (TSM says the same); under a group whose "on" is still held it
 --                                         gets a waiting "off" edit, so that group's edit doesn't cover it
 --   off, TSM lists no operation           dropped: it is Do Not Sell now, and the caller names it in chat once
--- An earlier build's RoboTools-only folder that TSM doesn't have yet (Core/FileSystem/Upgrade.lua makes it a waiting
+-- An earlier build's RoboTools-only folder TSM doesn't have yet (Core/Engine/FileSystem/Upgrade.lua makes it a waiting
 -- group at each login) keeps its "on" held until TSM has the group, with the edit on its waiting group meanwhile.
 -- Another profile than the one in use gets only the drops that need no edit and no chat line; the rest waits for it.
 --

@@ -1,4 +1,4 @@
--- RoboToolsCore, front end: options pages (shown in the settings window, Core/OptionsWindow.lua) and the
+-- RoboToolsCore, front end: options pages (shown in the settings window, Core/Toolkit/OptionsWindow.lua) and the
 -- Ace3-style profile section.
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
