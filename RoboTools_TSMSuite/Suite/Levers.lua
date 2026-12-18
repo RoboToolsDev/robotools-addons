@@ -56,7 +56,7 @@ local function AskText(plan)
       table.concat(plan.kept, ", "), Plural(#plan.kept, "stays", "stay"))
   end
   text = text .. "\n\nYour TSM setup and RoboTools settings are backed up first: restore \""
-    .. Core.Config.BEFORE_UPDATE .. "\" in Saved backups to undo."
+    .. Core.Config.BEFORE_UPDATE .. "\" in Backups to undo."
   local note = updater.waitingNote and Core.SafeCall(updater.module, "counting waiting group moves",
     updater.waitingNote)
   return text .. (note or "") .. "\n\nYour UI will reload."

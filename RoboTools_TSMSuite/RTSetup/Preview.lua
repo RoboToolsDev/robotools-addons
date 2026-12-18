@@ -30,19 +30,27 @@ local function Names(names)
   return text
 end
 
+-- What a preview says when there's nothing to change, uncolored (the Suite page shows it as a good note, a preview
+-- in green): the settings sit in a profile of their own, so with the account on another one (isPreferred: the
+-- Preferred settings, not a shared setup) it's because that profile is already full, not because nothing's wrong,
+-- so it says where to switch to it
+---@param isPreferred boolean|nil
+---@return string
+function M.AppliedLine(isPreferred)
+  if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
+    return ("Already applied: the \"%s\" profile has them. To use it, pick it in \"Every character uses\"."):format(
+      M.PREFERRED_PROFILE)
+  end
+  return "Already applied. Nothing to change."
+end
+
 -- The preview when it has no counts to give (nil when it has): nothing to change, or a brand-new TSM, which has
 -- nothing of the player's to replace (just what it does)
 -- plan = M.ApplyPlan's for the Preferred settings ({} for an imported setup)
 local function PlainPreview(changes, isPreferred, plan)
   -- (a Keep that adds nothing still makes the copy: never "Already applied")
   if changes.total == 0 and not plan.copyFrom then
-    -- (the settings sit in a profile of their own: with the account on another one, the buttons are grey because
-    -- that profile is already full, not because nothing's wrong, so say where to switch to it)
-    if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
-      return Good() .. ("Already applied: the \"%s\" profile has them. To use it, pick it in " ..
-        "\"Every character uses\".|r"):format(M.PREFERRED_PROFILE)
-    end
-    return Good() .. "Already applied. Nothing to change.|r"
+    return Good() .. M.AppliedLine(isPreferred) .. "|r"
   end
   if isPreferred and M.IsCleanTSM() then
     if plan.copyFrom then
