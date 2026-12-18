@@ -421,7 +421,8 @@ end
 
 local styledTexts = setmetatable({}, { __mode = "k" }) -- FontString -> the role it's styled for
 local italicTexts = setmetatable({}, { __mode = "k" }) -- FontString -> true while it's styled italic
-local refreshCallbacks = {} -- fn() run after a refresh (e.g. a tab bar re-coloring its open tab)
+-- told after a refresh (e.g. a tab bar re-coloring its open tab)
+local refreshCallbacks = Core.Listeners.New("Theme", "painting the theme's colors again")
 Theme.boxes = setmetatable({}, { __mode = "k" }) -- frame -> its UI.Box args (Core/Toolkit/UI.lua fills it)
 
 local function ApplyText(fontString, role)
@@ -446,7 +447,7 @@ end
 -- Runs fn after every Theme.Refresh, for anything that paints its own colors
 ---@param fn fun()
 function Theme.OnRefresh(fn)
-  refreshCallbacks[#refreshCallbacks + 1] = fn
+  refreshCallbacks.Add(fn)
 end
 
 -- Re-applies the current theme to everything styled (cheap; a few dozen font strings and frames)
@@ -454,5 +455,5 @@ function Theme.Refresh()
   Theme.ReadTSMTheme()
   for fontString, role in pairs(styledTexts) do ApplyText(fontString, role) end
   if Theme.ApplyBoxes then Theme.ApplyBoxes() end
-  for _, fn in ipairs(refreshCallbacks) do fn() end
+  refreshCallbacks.Tell()
 end

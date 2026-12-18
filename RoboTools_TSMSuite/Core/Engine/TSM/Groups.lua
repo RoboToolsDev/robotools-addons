@@ -22,7 +22,8 @@ local IsUnder = TSM.IsUnder
 -- table] = group path, or false for "out of its group" }. Inside the Suite they count right away, so the bags,
 -- the tooltip and the mailbox show an item in its new group the moment it's moved.
 local waitingGroups = {}
-local groupListeners = {} -- called after the waiting moves change
+-- told after the waiting moves change
+local groupListeners = Core.Listeners.New("TSM groups", "redrawing after an item's group changed")
 
 -- The TSM profile the waiting changes were made in (Core/Engine/TSM/Moves.lua hands it over; nil = none waiting). They
 -- are shown only while TSM is on that profile: another profile's groups are not the ones that were changed.
@@ -44,7 +45,7 @@ end
 function TSM.SetWaitingGroups(moves)
   waitingGroups = {}
   for key, path in pairs(moves) do waitingGroups[key] = path or false end
-  for _, listener in ipairs(groupListeners) do listener() end
+  groupListeners.Tell()
 end
 
 -- The group move waiting for an item (RT Group Picker's, until TSM reloads): its path, false for "out of its
@@ -59,7 +60,7 @@ end
 -- fn() runs whenever an item's group changed inside the Suite (a waiting move made or cancelled)
 ---@param fn fun()
 function TSM.OnItemGroupChanged(fn)
-  groupListeners[#groupListeners + 1] = fn
+  groupListeners.Add(fn)
 end
 
 -- Group moves TSM hasn't loaded yet (a group dragged into another in the RT Group Picker's sidebar, renamed or
@@ -131,7 +132,7 @@ end
 function TSM.SetWaitingGroupMoves(moves)
   waitingMoves = {}
   for index, move in ipairs(moves) do waitingMoves[index] = { from = move.from, to = move.to } end
-  for _, listener in ipairs(groupListeners) do listener() end
+  groupListeners.Tell()
 end
 
 -- The TSM group an item is in ("Farming`DNS"), or nil when it's in none. A waiting move counts already.
@@ -166,7 +167,7 @@ local waitingPaths = {}
 function TSM.SetWaitingGroupPaths(paths)
   waitingPaths = {}
   for index, path in ipairs(paths) do waitingPaths[index] = path end
-  for _, listener in ipairs(groupListeners) do listener() end
+  groupListeners.Tell()
 end
 
 -- Every TSM group's path, the ones waiting to be made included, the ones a waiting move moved under their new
