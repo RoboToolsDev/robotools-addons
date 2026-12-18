@@ -51,7 +51,13 @@ Formulas.SOURCES = {
   rtvendor = "ifgte(vendorsell,1c,ifgte(vendornet,denet,first(ifgt(vendorfloor,ahnet,1),iflte(ahnet,1c,1))))",
   -- What TSM's Crafting and Destroying settings read
   craftvalue = "ifgte(ahnet,max(vendorfloor,denet),ahnet,max(vendornet,denet))",
-  matcostestimate = "min(minbuyoutcorrected,crafting,vendorbuy)",
+  -- (the cheapest way to get a material: AH, crafting or vendor. A crafting cost far under the AH price isn't a
+  -- price you can buy at again, like a craft on a cooldown (Mooncloth: 2 Felcloth against its AH price), so crafting
+  -- counts only from the craftfloor lever's share of the AH price up; under it the material costs its AH price. With
+  -- no AH price, crafting counts as it is. TSM reads a source once per string, so naming crafting three times is one
+  -- read.)
+  matcostestimate = "min(minbuyoutcorrected,first(ifgte(crafting,rtvarcraftfloor%minbuyoutcorrected,crafting,"
+    .. "minbuyoutcorrected),crafting),vendorbuy)",
   defloor = "ifgte(ahnet,vendorfloor,ahnet,vendornet)/0.95",
 }
 

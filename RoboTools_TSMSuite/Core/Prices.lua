@@ -91,7 +91,8 @@ end
 --   * else short-list names RoboTools never wrote as they are (a hand edit, an imported setup): the levers as the
 --     player set them, the best guess, and the next Update TSM writes them;
 --   * else (none of ours in TSM): the levers as the player set them.
--- Also says which: "written", "old", "unmatched" or "wanted" (TSM can't be read counts as "wanted").
+-- Also says which: "written", "old", "unmatched" or "wanted" (TSM can't be read counts as "wanted"), and for
+-- "written" the write TSM still holds.
 local function WorkOutLevers(texts, saved)
   if not texts then return Levers.Values(), "wanted" end
   local writes = { saved and saved.tsmWritten }
@@ -105,7 +106,7 @@ local function WorkOutLevers(texts, saved)
         local value = written.levers[lever.name]
         values[lever.name] = Levers.Check(lever.name, value) and value or lever.default
       end
-      return values, "written"
+      return values, "written", written
     end
   end
   local old = Prices.OldLevers(texts)
@@ -123,7 +124,10 @@ end
 -- (worked out again at most once a second, or at once when TSM's sources, the wanted levers or the last write is
 -- another table, or after Prices.Clear: every price read asks)
 local LEVERS_REUSE_SECONDS = 1
-local leversMemo = { values = nil, from = nil, time = 0, texts = nil, wanted = nil, written = nil }
+-- (`write` = the write TSM still holds, for "written"; `changed` = Prices.FormulasChanged's answer for it, worked
+-- out only when asked)
+local leversMemo = { values = nil, from = nil, write = nil, changed = nil, time = 0, texts = nil, wanted = nil,
+  written = nil }
 
 local function Memo()
   local texts, saved, now = TSMTexts(), Saved(), Core.Now()
@@ -131,7 +135,8 @@ local function Memo()
   local memo = leversMemo
   if not (memo.values and memo.texts == texts and memo.wanted == wanted and memo.written == written
     and now - memo.time < LEVERS_REUSE_SECONDS) then
-    memo.values, memo.from = WorkOutLevers(texts, saved)
+    memo.values, memo.from, memo.write = WorkOutLevers(texts, saved)
+    memo.changed = nil
     memo.time, memo.texts, memo.wanted, memo.written = now, texts, wanted, written
   end
   return memo
@@ -150,11 +155,35 @@ function Prices.LeversFrom()
   return Memo().from
 end
 
--- Whether Update TSM has something to do: a lever waits (Prices.Waiting), or TSM holds short-list names RoboTools
--- never wrote as they are ("unmatched")
+-- Whether a formula of the default logic changed since RoboTools wrote TSM (a newer RoboTools): TSM still
+-- holds a short-list name as that write left it, and the formulas now give another text for it with the very levers
+-- of that write. A name of that write TSM no longer has doesn't count, and a TSM that holds no write of ours as it
+-- was written never does (a name the player made their own reads "unmatched", above). The Suite reads such a name
+-- from TSM while TSM has it (Prices.Value), so the two agree until the next write.
+---@return boolean
+function Prices.FormulasChanged()
+  local memo = Memo()
+  if memo.changed == nil then
+    memo.changed = false
+    local write, held = memo.write, TSMTexts()
+    if memo.from == "written" and write and held then
+      local now = Core.Logic.Generate.ShortList(memo.values)
+      for name, text in pairs(write.sources) do
+        if held[name] == text and now[name] ~= nil and now[name] ~= text then
+          memo.changed = true
+          break
+        end
+      end
+    end
+  end
+  return memo.changed
+end
+
+-- Whether Update TSM has something to do: a lever waits (Prices.Waiting), TSM holds short-list names RoboTools
+-- never wrote as they are ("unmatched"), or a formula changed since the write TSM holds (Prices.FormulasChanged)
 ---@return boolean
 function Prices.OutOfDate()
-  return Prices.LeversFrom() == "unmatched" or #Prices.Waiting() > 0
+  return Prices.LeversFrom() == "unmatched" or #Prices.Waiting() > 0 or Prices.FormulasChanged()
 end
 
 -- The out-of-date check (the levers page and its Update TSM): every lever the player set to a value TSM's strings

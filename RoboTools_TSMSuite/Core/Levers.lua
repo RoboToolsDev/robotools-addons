@@ -23,6 +23,7 @@ Levers.SECTIONS = {
   { key = "expected", title = "Expected Sale Price" },
   { key = "post", title = "Post Prices" },
   { key = "cost", title = "What a Post Costs" },
+  { key = "material", title = "What a Material Costs" },
 }
 
 -- The levers, in the order the levers page lists them. title = what players read, section = its SECTIONS key,
@@ -98,6 +99,10 @@ Levers.LIST = {
   { name = "depositsalerate", title = "Lowest deposit sale rate", section = "cost", default = 5, min = 1,
     max = 100, kind = "percent",
     line = "The lowest sale rate the deposit it may lose is worked out from, so an item that never sells has an end." },
+  { name = "craftfloor", title = "Crafting cost floor", section = "material", default = 50, min = 1, max = 100,
+    kind = "percent",
+    line = "A crafting cost under this share of the AH price isn't counted, like a craft on a cooldown: the material "
+      .. "costs its AH price, or a vendor's when that's lower." },
 }
 
 local byName = {}

@@ -476,14 +476,17 @@ end
 -- name or what is there is ours by its text, the flags always; a same-named one of the player's stays, `kept`), and
 -- RoboTools' old sources that nothing reads once those are written (SourcesToRemove), so the ask and the write can't
 -- disagree. `waiting` = the levers TSM's strings don't have yet (Core.Prices.Waiting); `outOfDate` = there is
--- something to write (a lever waits, or TSM's short-list names aren't any write of ours: Core.Prices.OutOfDate).
--- nil when the Preferred settings can't be read.
----@return { waiting: table[], outOfDate: boolean, fields: table, levers: table, removed: string[], kept: string[] }|nil
+-- something to write (a lever waits, TSM's short-list names aren't any write of ours, or a formula changed since
+-- the write TSM holds: Core.Prices.OutOfDate); `formulasChanged` = that last one alone (Core.Prices.FormulasChanged),
+-- for the ask's wording. nil when the Preferred settings can't be read.
+---@return { waiting: table[], outOfDate: boolean, formulasChanged: boolean, fields: table, levers: table,
+--- removed: string[], kept: string[] }|nil
 function M.PlanLeverWrite()
   local preferred = M.Preferred()
   if type(preferred) ~= "table" or type(preferred.fields) ~= "table" then return nil end
   local fields = AddedFields({ sources = preferred.fields.sources, sourceFormats = preferred.fields.sourceFormats })
-  return { waiting = Core.Prices.Waiting(), outOfDate = Core.Prices.OutOfDate(), fields = fields,
+  return { waiting = Core.Prices.Waiting(), outOfDate = Core.Prices.OutOfDate(),
+    formulasChanged = Core.Prices.FormulasChanged(), fields = fields,
     levers = preferred.levers, removed = SourcesToRemove(fields), kept = fields.keptSources or {} }
 end
 

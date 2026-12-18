@@ -44,6 +44,12 @@ local function AskText(plan)
   local text = "Update TSM?\n\nRoboTools writes its custom sources in TSM again with your levers"
   if #lines > 0 then
     text = text .. ":\n" .. table.concat(lines, "\n")
+    if plan.formulasChanged then
+      text = text .. "\nThis version of RoboTools changed its default logic too, so they get that as well."
+    end
+  elseif plan.formulasChanged then
+    text = text .. ". This version of RoboTools changed its default logic, and TSM still has its custom sources "
+      .. "from before."
   else
     text = text .. ". The ones in TSM now aren't any RoboTools wrote (an edit in TSM or an imported setup)."
   end
@@ -68,7 +74,8 @@ UI.Confirm(UPDATE_POPUP, "%s", function()
   if ok then UI.Reload() else S:Print(why) end
 end, { accept = UPDATE_BUTTON, module = S, context = "updating TSM with your levers" })
 
--- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while a lever waits)
+-- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while it has something
+-- to write: a lever waits, TSM's short list isn't a write of ours, or a formula changed since that write)
 local function AddUpdateSection(page, anchor)
   anchor = page:Header(anchor, "Your Levers in TSM")
   local stateNote = page:Note(anchor)
@@ -97,11 +104,14 @@ local function AddUpdateSection(page, anchor)
         .. "setup). Update TSM writes them from these levers.", "warn"
     elseif from == "wanted" then
       text = "Your TSM has none of RoboTools' custom sources, so the Suggest uses these levers as you change them."
+    elseif Prices.FormulasChanged() then
+      text, state = "This version of RoboTools changed its default logic. Update TSM writes its custom sources in "
+        .. "TSM again from these levers.", "warn"
     else
       text = "TSM and the Suggest use these levers."
     end
     stateNote:Set(text, state)
-    local can = updater ~= nil and (#waiting > 0 or from == "unmatched")
+    local can = updater ~= nil and Prices.OutOfDate()
     button:SetEnabled(can)
     Options.Glow(button, can)
   end
