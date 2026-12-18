@@ -91,7 +91,7 @@ function Core.CaptureSettings()
 end
 
 -- A copy without its empty tables, at every depth (nil when nothing is left): a module that makes a table the first
--- time it reads it (RT Bags' names at login) hasn't changed a setting
+-- time it reads it (RT Bags' shown eyes at login) hasn't changed a setting
 local function Pruned(value)
   if type(value) ~= "table" then return value end
   local copy = {}

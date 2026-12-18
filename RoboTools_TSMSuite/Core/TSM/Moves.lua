@@ -32,9 +32,8 @@
 --                  group above can take them away again (a new key with no default: no schema bump)
 --                (Both are looked after in Core/TSM/Operations.lua: they follow a group TSM renamed, and a check
 --                  point drops what belongs to a group that is gone or that the player gave operations in TSM)
---   lastMoves    { { from, to }, ... } the group moves the last reload wrote, and lastProfile, the profile they were
---                made in. Still saved by every write that had group moves, read by nothing: the Undo they were
---                kept for is gone
+--   (lastMoves and lastProfile, the group moves the last reload wrote, were kept for an Undo that is gone: the
+--                Suite's schema 10 took them out. Never reuse those keys)
 --   cancelledOnExit  how many waiting changes the last reload or logout cancelled (it came without Sync), until
 --                    the next login says so once (TSM.TakeCancelledOnExit)
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
@@ -76,7 +75,7 @@ end
 local function Store()
   local saved = getStore and getStore()
   if type(saved) ~= "table" then return nil end
-  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "lastMoves", "dnsChanges", "dnsStash", "dnsGiven" }) do
+  for _, name in ipairs({ "pending", "newGroups", "groupMoves", "dnsChanges", "dnsStash", "dnsGiven" }) do
     if type(saved[name]) ~= "table" then saved[name] = {} end
   end
   return saved

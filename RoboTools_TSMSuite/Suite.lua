@@ -92,7 +92,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     hold.) New keys with no default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
---   schema = 7 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
+--   schema = 10 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
 --     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
 --     5: the modules' names are their RT names: global.enabled keys and the setup import window's size key;
@@ -103,12 +103,15 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     8: RoboTools numbers only its own groups: drops global.sync["numbering:<profile>"], an older
 --        build's yes or no to numbering the player's groups. Never reuse that key;
 --     9: the opacity slider's number is drawn through a curve: global.opacity moves to the number that
---        draws the same as before)
+--        draws the same as before;
+--     10: three saved keys nothing read go: global.moves.lastMoves and lastProfile (the group moves the last Sync
+--        wrote, kept for an Undo that is gone) and global.fileSystem.dnsGroup.declined (an older build's "Not now"
+--        to the shape), with the shapeDeclined before it. Never reuse those keys)
 -- ============================================================================
 
 local S = Core:NewModule("Suite", {
   title = TITLE,
-  schema = 9,
+  schema = 10,
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -183,6 +186,16 @@ local S = Core:NewModule("Suite", {
       if type(global) ~= "table" or type(global.opacity) ~= "number" then return end
       local same = math.floor(global.opacity ^ 2 / 0.05 + 0.5) * 0.05
       global.opacity = math.max(0.2, math.min(1, same))
+    end,
+    -- 10: saved keys nothing read. The last Sync's group moves were kept for an Undo that went; the shape's "Not
+    -- now" was an older build's answer, and the Sync footer offered the shape whatever it said. Only this table is
+    -- touched (it also runs on a backup's own settings part). A new install has no global table yet.
+    [10] = function(saved)
+      local global = saved.global
+      if type(global) ~= "table" then return end
+      if type(global.moves) == "table" then global.moves.lastMoves, global.moves.lastProfile = nil, nil end
+      local shape = type(global.fileSystem) == "table" and global.fileSystem.dnsGroup
+      if type(shape) == "table" then shape.declined, shape.shapeDeclined = nil, nil end
     end,
   },
   defaults = {

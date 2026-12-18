@@ -42,7 +42,7 @@ function TSM.WriteGroupChanges()
   store.dnsStash[profile] = type(store.dnsStash[profile]) == "table" and store.dnsStash[profile] or {}
   local stash = store.dnsStash[profile]
   store.dnsGiven[profile] = type(store.dnsGiven[profile]) == "table" and store.dnsGiven[profile] or {}
-  local moves, written, wroteDelete = store.groupMoves, {}, false
+  local moves = store.groupMoves
   local function WriteNewGroupsMadeAt(rev)
     local paths = {}
     for path, madeAt in pairs(store.newGroups) do
@@ -64,16 +64,14 @@ function TSM.WriteGroupChanges()
     end
     if move.to == false then
       local ok, why = TSM.DeleteGroup(move.from, newerThanMove, profile)
-      if ok then
-        wroteDelete = true -- (its kept operations go with it: the last step below drops what TSM has no more)
-      else
+      -- (a deleted group's kept operations go with it: the last step below drops what TSM has no more)
+      if not ok then
         problems[#problems + 1] = ("Couldn't delete the group %s: %s"):format(TSM.FormatGroup(move.from),
           tostring(why))
       end
     else
       local ok, why = TSM.MoveGroup(move.from, move.to, newerThanMove, profile)
       if ok then
-        written[#written + 1] = { from = move.from, to = move.to }
         local moved = {} -- (kept operations follow their group)
         for path, operations in pairs(stash) do moved[TSM.MovePath(path, move.from, move.to)] = operations end
         store.dnsStash[profile], stash = moved, moved
@@ -86,11 +84,6 @@ function TSM.WriteGroupChanges()
       end
     end
     WriteNewGroupsMadeAt(index)
-  end
-  if #moves > 0 then
-    -- (the list an Undo read before it was taken out, emptied when a delete was written; nothing reads them now)
-    store.lastMoves = wroteDelete and {} or written
-    store.lastProfile = profile
   end
   -- Last, the Do Not Sell edits, under the paths the moves above gave their groups (one a delete took is gone)
   local edits, groups = {}, TSM.ProfileTable("groups", profile)
@@ -180,7 +173,7 @@ end
 
 -- At login the moves of the last session are TSM's (it loads them as it starts): nothing waits any more, and
 -- the item moves are kept to be checked once, VerifyMoves. The new groups, group moves, deletes and DNS changes
--- are gone (written as the last session ended; lastMoves stays as it was saved). Safe to call more than once: only
+-- are gone (written as the last session ended). Safe to call more than once: only
 -- the first call does it. Returns whether there is a line to say after login (item moves to check, or changes the
 -- last exit cancelled).
 ---@return boolean
