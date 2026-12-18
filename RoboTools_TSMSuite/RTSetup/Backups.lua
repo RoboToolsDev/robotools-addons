@@ -1,9 +1,9 @@
--- RT Setup: the Backups section of the Suite's page, split off Options.lua by job, in the "TSM Sync and Backups"
--- group under the Preferred settings: the dropdown of your backups ("Before setup - <when>", "Backup 03 - <when>",
--- the one in use marked) with Restore beside it, a line for a backup made with another TSM version, then Back up now
--- and More (a menu under it: Rename, Delete, Export a setup, Import a setup), so the box stays light: three buttons
--- on its face. Restore, Rename and Delete ask first (their popups are Options.lua's). While
--- the tour runs the section is hidden whole and the group ends under the setup's box (HideWhileGuided).
+-- RT Setup: the Backups section of the Suite's page, split off Options.lua by job, a section of its own right above
+-- Help (used less often than the sync at the top): the dropdown of your backups ("Before setup - <when>",
+-- "Backup 03 - <when>", the one in use marked) with Restore beside it, a line for a backup made with another TSM
+-- version, then Back up now and More (a menu under it: Rename, Delete, Export a setup, Import a setup), so the box
+-- stays light: three buttons on its face. Restore, Rename and Delete ask first (their popups are Options.lua's).
+-- While the tour runs the section is hidden whole and Help moves up under what's above it (HideWhileGuided).
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -158,10 +158,10 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- While the tour runs, Backups is hidden whole (Restore, Import and the rest write TSM at once), and the group ends
--- under the setup's face of the Preferred settings (Options.lua's AddSetupFace), so what follows moves up. Runs after
+-- While the tour runs, Backups is hidden whole (Restore, Import and the rest write TSM at once), header included, so
+-- it has no box, and the section ends right under `above` (what it hangs under), so Help moves up. Runs after
 -- RefreshPickedBackup, which shows the backup's own parts by what is picked.
-local function HideWhileGuided(page)
+local function HideWhileGuided(page, above)
   local shown = not S.IsGuided()
   for _, region in ipairs({ page.backupLabel, page.savesNote, page.backupButton, page.moreButton }) do
     region:SetShown(shown)
@@ -171,16 +171,16 @@ local function HideWhileGuided(page)
       region:Hide()
     end
   end
-  local last = page.backupButton
-  if not shown then last = page.setupBox and page.setupBox:IsShown() and page.setupBox or page.infoNote end
   page.backupsEnd:ClearAllPoints()
-  page.backupsEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+  page.backupsEnd:SetPoint("TOPLEFT", shown and page.backupButton or above, "BOTTOMLEFT", 0, 0)
 end
 
--- After the Preferred settings, in the same group: Backups. Returns where the section ends (under Back up now).
+-- Backups, a section of its own under `anchor` (the Suite puts it right above Help). Returns where the section ends
+-- (under Back up now, or under `anchor` while the tour hides it).
 local function AddBackupSection(page, anchor)
   AddBackupList(page, anchor)
   page.backupsEnd = page:Marker(page.backupButton)
+  page.backupsEnd.rtAnchorOnly = true -- (no height of its own: hidden, the section keeps no room)
   function page.PickBackup(index)
     page.backupIndex = index
     RefreshPickedBackup(page)
@@ -200,9 +200,9 @@ local function AddBackupSection(page, anchor)
     end
     page.activeBackup = M.ActiveSaveIndex()
     RefreshPickedBackup(page)
-    HideWhileGuided(page)
+    HideWhileGuided(page, anchor)
   end)
   return page.backupsEnd
 end
 
-S.AddPageSection("main", M, AddBackupSection)
+S.AddPageSection("end", M, AddBackupSection)

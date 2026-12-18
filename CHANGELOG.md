@@ -3,7 +3,9 @@
 ## Unreleased
 
 **Suite**
-- TSM Sync and Backups says it in fewer words: shorter asks for Keep my TSM groups and Start fresh, one TSM version on the page instead of three, and a note when this character is on another TSM profile than every character uses.
+- TSM Sync and Backups is two sections now: TSM Sync stays on top, and Backups moved down next to Help, since you use it less.
+- TSM Sync says it in fewer words: shorter asks for Keep my TSM groups and Start fresh, one TSM version on the page instead of three, and a note when this character is on another TSM profile than every character uses. The version line names the TSM profile it was applied to.
+- After Update TSM, chat says "Your levers are now applied in TSM."
 - Long names show whole in the backups list and every other dropdown.
 - A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
 

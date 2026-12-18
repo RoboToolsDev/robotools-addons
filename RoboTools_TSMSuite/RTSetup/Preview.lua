@@ -49,7 +49,7 @@ end
 ---@return string
 function M.AppliedLine(isPreferred)
   if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
-    return ("Already applied: the \"%s\" profile has them. To use it, pick it in \"Every character uses\"."):format(
+    return ("Already applied: TSM profile \"%s\" has them. To use it, pick it in \"Every character uses\"."):format(
       M.PREFERRED_PROFILE)
   end
   return "Already applied. Nothing to change."
