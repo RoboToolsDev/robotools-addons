@@ -1,4 +1,5 @@
--- RoboToolsCore: modules, saved settings (profiles), events, addon info (realm helpers: Realm.lua).
+-- RoboToolsCore: modules, saved settings (profiles), the event frame, addon info (realm helpers: Realm.lua; the
+-- event handlers and every listener list: Listeners.lua).
 -- The core's files load in the TOC's order (the TOC is the full list), back end first. The main ones: this file,
 -- Config.lua (shared values), Errors.lua (error capture), TSM.lua and the TSM folder (every TSM call), Item.lua (the
 -- game's item, bag, money and chat helpers), then the files that answer questions about an item (FileSystem.lua: its
@@ -116,46 +117,13 @@ end
 -- (The realm, faction and character names are Core/Engine/Realm.lua's.)
 
 -- ============================================================================
--- Events: one frame for the whole core. Owners (modules, the tooltip helper) register
--- handlers; the game event is only registered while someone listens.
+-- Events: one frame for the whole core. Owners (modules, the tooltip helper) register handlers with
+-- Core.RegisterEvent (Core/Engine/Listeners.lua keeps them, in the order they registered); the frame's script
+-- stays here, so the core's start-up below runs first, then the event's handlers.
 -- ============================================================================
 
 local frame = CreateFrame("Frame")
 Core.frame = frame
-local handlers = {} -- handlers[event][owner] = { fn = fn(event, ...), context = "opening the mailbox" }
-local LIFECYCLE = { ADDON_LOADED = true, PLAYER_LOGIN = true }
-
--- context = what the handler does, in plain words, for error messages ("opening the mailbox");
--- defaults to "reacting to EVENT_NAME"
----@param owner table the module (or any table) the handler belongs to: one handler per owner per event
----@param event string
----@param fn fun(event: string, ...: any)
----@param context string|nil
-function Core.RegisterEvent(owner, event, fn, context)
-  local list = handlers[event]
-  if not list then
-    list = {}
-    handlers[event] = list
-  end
-  if not next(list) and not LIFECYCLE[event] then frame:RegisterEvent(event) end
-  list[owner] = { fn = fn, context = context or ("reacting to " .. event) }
-end
-
----@param owner table
----@param event string
-function Core.UnregisterEvent(owner, event)
-  local list = handlers[event]
-  if not list or not list[owner] then return end
-  list[owner] = nil
-  if not next(list) and not LIFECYCLE[event] then frame:UnregisterEvent(event) end
-end
-
----@param owner table
----@param event string
----@return boolean
-function Core.IsRegistered(owner, event)
-  return handlers[event] ~= nil and handlers[event][owner] ~= nil
-end
 
 -- ============================================================================
 -- Modules
@@ -577,8 +545,6 @@ frame:SetScript("OnEvent", function(_, event, ...)
       if M.enabled and M.OnEnable then Core.SafeCall(M, "starting up", M.OnEnable, M) end
     end
   end
-  local list = handlers[event]
-  if list then
-    for owner, handler in pairs(list) do Core.SafeCall(owner, handler.context, handler.fn, event, ...) end
-  end
+  -- (after the start-up above: a handler a module registered in its OnEnable runs in this same login)
+  Core.Listeners.TellEvent(event, ...)
 end)
