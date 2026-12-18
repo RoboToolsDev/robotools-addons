@@ -9,9 +9,9 @@ local S = ns.Suite
 local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.OffMessage
 
 local TITLE = Core.Config.TITLE
-local SYNC_AND_BACKUPS = "TSM Sync and Backups" -- the group that holds everything that writes TSM
+local TSM_SYNC = "TSM Sync" -- the group that holds the Preferred settings and the TSM profile pick
 local MODULES = "Modules" -- the section of module boxes
--- The tour's line for TSM Sync and Backups: its second sentence asks for a pick only while a setup row shows one
+-- The tour's line for TSM Sync: its second sentence asks for a pick only while a setup row shows one
 local TSM_LINE = "RoboTools works from TSM's prices and groups. "
 local TSM_PICK = "Pick how its settings go into your TSM when the tour finishes."
 local TSM_NO_PICK = "Nothing to pick here right now."
@@ -73,11 +73,11 @@ end, { accept = "Reset", module = S, context = "resetting a module's settings" }
 -- What the pages share with the modules
 -- ============================================================================
 
--- Sections other modules put on the Suite's page (RT Setup's Preferred settings, sharing, backups), all in the
--- "TSM Sync and Backups" group. slot = "start" (inside its RoboTools Preferred TSM Settings section) or "main"
--- (sections of their own after it, each starting with page:Header); build(page, anchor) adds them and returns the
--- new anchor. Added at load time, built with the page.
-S.pageSections = { start = {}, main = {} }
+-- Sections other modules put on the Suite's page (RT Setup's Preferred settings and its backups). slot = "start"
+-- (inside the "TSM Sync" group's RoboTools Preferred TSM Settings section) or "end" (sections of their own right
+-- above Help, each starting with page:Header); build(page, anchor) adds them and returns the new anchor. Added at
+-- load time, built with the page.
+S.pageSections = { start = {}, ["end"] = {} }
 function S.AddPageSection(slot, M, build)
   table.insert(S.pageSections[slot], { module = M, build = build })
 end
@@ -279,7 +279,7 @@ local function AddHelp(page, anchor)
   end)
 end
 
--- Whether TSM Sync and Backups has a pick to make on the tour: a setup row drawn on the page itself (not one under a
+-- Whether TSM Sync has a pick to make on the tour: a setup row drawn on the page itself (not one under a
 -- module's box in Modules) that shows now. With none, the section only says where things stand.
 local function HasSetupPick()
   for _, drawn in ipairs(S.setupRowFrames) do
@@ -288,10 +288,10 @@ local function HasSetupPick()
   return false
 end
 
--- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync and Backups
--- (the Preferred TSM Settings, the TSM profile, share and backups: everything that writes TSM), Look and Feel, the
--- modules on and off, then Help. The tour (/rts setup) walks it first: TSM Sync and Backups (RT Setup shows
--- the setup's TSM box there in place of its controls that write TSM), Look and Feel, Modules.
+-- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync (the Preferred
+-- TSM Settings and the TSM profile), Look and Feel, the modules on and off, Backups (RT Setup's: used less often
+-- than the sync, so it sits low), then Help. The tour (/rts setup) walks it first: TSM Sync (RT Setup shows the
+-- setup's TSM box there in place of its controls that write TSM), Look and Feel, Modules; Backups hides meanwhile.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -304,23 +304,22 @@ local function CreateSuitePage()
 
   anchor = S.AddGettingStarted(page, anchor)
 
-  -- (everything in this group changes TSM itself: the Preferred settings, the TSM profile, share and backups, from
-  -- RT Setup)
-  anchor = page:Group(anchor, SYNC_AND_BACKUPS)
+  -- (this group syncs RoboTools' settings into TSM: the Preferred settings and the TSM profile, from RT Setup)
+  anchor = page:Group(anchor, TSM_SYNC)
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
   anchor = AddModuleSections(page, "start", anchor)
-  anchor = AddModuleSections(page, "main", anchor)
   anchor = page:EndGroup(anchor)
 
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
+  anchor = AddModuleSections(page, "end", anchor)
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
-  -- (the tour's first step lights these, in the page's order; Getting started and Help have no part in it)
-  S.AddSetupStep(S, { SYNC_AND_BACKUPS, Options.LOOK_AND_FEEL, MODULES }, {
-    [SYNC_AND_BACKUPS] = function() return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK) end,
+  -- (the tour's first step lights these, in the page's order; Getting started, Backups and Help have no part in it)
+  S.AddSetupStep(S, { TSM_SYNC, Options.LOOK_AND_FEEL, MODULES }, {
+    [TSM_SYNC] = function() return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK) end,
     [Options.LOOK_AND_FEEL] = "The look every RoboTools window shares.",
     [MODULES] = "Each module is one tool. Untick the ones you don't want.",
   })

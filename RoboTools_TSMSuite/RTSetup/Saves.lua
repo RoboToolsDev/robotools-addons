@@ -456,7 +456,7 @@ function M.TakeReportLine()
   if report.what == "restored" then
     line = ("Restored \"%s\"."):format(tostring(report.label))
   elseif report.what == "updated" then
-    line = "TSM's custom sources now use your levers."
+    line = "Your levers are now applied in TSM."
   elseif report.copied then
     line = ("Copied your TSM profile \"%s\" to \"%s\" and added %s to it."):format(tostring(report.copied),
       tostring(report.profile), tostring(report.label))

@@ -1,9 +1,10 @@
--- RT Setup: its parts of the Suite's page (it has no page of its own), all in the "TSM Sync and Backups" group:
+-- RT Setup: its parts of the Suite's page (it has no page of its own). In the "TSM Sync" group:
 -- RoboTools Preferred TSM Settings, which mirrors the tour's TSM step: the version line, then the tour's own
 -- box (Panel.lua's M.ChoiceBox: Keep my TSM groups or Start fresh as a pick of one, with what it changes) and one
 -- Apply while either choice has something to do, else the one line that says so; then the TSM profile every
--- character uses. The Backups section under it is Backups.lua's. Apply and Restore ask first, then reload the UI; the
--- asks (popups) for both live here, with the import window. Also here: the Getting started step for TSM's App Helper.
+-- character uses. The Backups section, low on the page, is Backups.lua's. Apply and Restore ask first, then reload
+-- the UI; the asks (popups) for both live here, with the import window. Also here: the Getting started step for
+-- TSM's App Helper.
 -- While the tour runs (it holds the TSM pick until its Finish), the tour's own row takes the box's place and the
 -- controls that write TSM hide (AddSetupFace). What an Apply would change, in words (M.PreviewText), is Preview.lua's.
 -- Keep the player-facing text short.
@@ -32,17 +33,18 @@ function M.NewerNote()
 end
 local NewerNote = M.NewerNote
 
--- Version line for the Preferred settings, with " - applied to "<profile>"" when this version is the one applied (the
--- record is one per account and names the profile it went to). The TSM version they were made with is in the line's
--- hover, and in the note under it only when it explains something (three TSM versions on one page read like a
--- mismatch).
+-- Version line for the Preferred settings, with " - applied to TSM profile: <profile>" when this version is the one
+-- applied (the record is one per account and names the profile it went to, never the "Every character uses" pick:
+-- on another pick the line stays true, and M.AppliedLine says where to switch). The TSM version they were made with
+-- is in the line's hover, and in the note under it only when it explains something (three TSM versions on one page
+-- read like a mismatch).
 function M.InfoText()
   local preferred = ns.RTSetupData
   if type(preferred) ~= "table" then return "" end
   local text = ("Version %s"):format(tostring(preferred.date))
   local applied = M.db.global.applied
   if applied and not M.NewerThanApplied() then
-    local where = type(applied.profile) == "string" and (" to \"%s\""):format(applied.profile) or ""
+    local where = type(applied.profile) == "string" and (" to TSM profile: %s"):format(applied.profile) or ""
     text = text .. Good() .. " - applied" .. where .. "|r"
   end
   return text
@@ -248,8 +250,8 @@ function M.OpenImportWindow()
   return win
 end
 
--- RT Setup lives on the Suite's page (no page of its own), in its "TSM Sync and Backups" group: the Preferred
--- settings, then "Backups" (Backups.lua). M.page is the Suite's page.
+-- RT Setup lives on the Suite's page (no page of its own): the Preferred settings in its "TSM Sync" group, and
+-- "Backups" low on the page (Backups.lua). M.page is the Suite's page.
 
 -- The TSM profile pick, the last row of the Preferred settings, right under Apply or the line that says
 -- there's nothing to change (also the way back after either choice): the profile every character on the
@@ -322,13 +324,17 @@ local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
-  local infoTip = ("The custom sources, groups, operations and settings RoboTools recommends, in one click. Both " ..
-    "choices put them in a TSM profile named \"%s\" and move every character to it; the profile you're on isn't " ..
-    "changed. Keep my TSM groups copies your profile into it first and adds ours beside your own. Start fresh makes " ..
-    "it with only ours. Your setup is backed up first."):format(M.PREFERRED_PROFILE)
+  -- (a paragraph per thought, and the profile named as a TSM profile each time)
+  local profile = ("TSM profile \"%s\""):format(M.PREFERRED_PROFILE)
+  local infoTip = "The custom sources, groups, operations and settings RoboTools recommends, in one click." ..
+    "\n\nBoth choices put them in " .. profile .. " and move every character to it. The profile you're on isn't " ..
+    "changed." ..
+    "\n\nKeep my TSM groups copies your profile into " .. profile .. " first and adds ours beside your own. Start " ..
+    "fresh makes " .. profile .. " with only ours." ..
+    "\n\nYour setup is backed up first."
   page:TipOver(info, M.PREFERRED, function()
     local preferred = ns.RTSetupData
-    local made = type(preferred) == "table" and ("\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
+    local made = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
     return infoTip .. made
   end)
   local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
@@ -345,9 +351,11 @@ local function AddPreferredSection(page, anchor)
     function() AskApply(page.pick) end))
   local profileLabel, profileNote = AddProfilePick(page)
   -- (what the next section hangs under: the profile pick, with room for its dropdown, taller than the label, or the
-  -- note under it; a folded note sits right at the label's foot)
-  local sectionEnd = page:Marker(profileNote, 0, -8)
+  -- note under it; a folded note sits right at the label's foot. Placed at each load, below: while the tour runs
+  -- the pick hides and the section ends under the tour's face of it)
+  local sectionEnd = page:Marker(nil)
   sectionEnd.rtAnchorOnly = true
+  page.preferredEnd = sectionEnd
   page.choiceBox, page.applyButton, page.info, page.preview = choiceBox, applyButton, info, preview
   page.infoNote = infoNote
   page:Loader(function()
@@ -372,6 +380,16 @@ local function AddPreferredSection(page, anchor)
     profileNote:Set(guided and "" or OtherProfileLine(), "warn")
   end)
   AddSetupFace(page, infoNote)
+  -- (after the setup face's own load, which shows or hides the tour's box)
+  page:Loader(function()
+    sectionEnd:ClearAllPoints()
+    if S.IsGuided() then
+      local last = page.setupBox and page.setupBox:IsShown() and page.setupBox or infoNote
+      sectionEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+    else
+      sectionEnd:SetPoint("TOPLEFT", profileNote, "BOTTOMLEFT", 0, -8)
+    end
+  end)
   return sectionEnd
 end
 
