@@ -45,7 +45,7 @@ local function AskText(plan)
   if #lines > 0 then
     text = text .. ":\n" .. table.concat(lines, "\n")
     if plan.formulasChanged then
-      text = text .. "\nThis version of RoboTools changed its default logic too, so they get that as well."
+      text = text .. "\nIt also brings TSM up to this version of RoboTools' default logic."
     end
   elseif plan.formulasChanged then
     text = text .. ". This version of RoboTools changed its default logic, and TSM still has its custom sources "
