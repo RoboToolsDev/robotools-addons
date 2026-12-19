@@ -215,7 +215,7 @@ local UNUSABLE_GLOW_ALPHA, UNUSABLE_TINT_ALPHA = 0.9, 0.3
 -- Fills a button from its bag slot, the way the default bags do (an empty slot shows just its square; an
 -- empty slot in a special bag (reagent, soul, quiver...) shows that bag's icon, faint)
 local function RefreshButton(button)
-  local info = C_Container.GetContainerItemInfo(button.bag, button.slot) -- nil for an empty slot
+  local info = Core.Bags.SlotAt(button.bag, button.slot) -- nil for an empty slot
   local isSpecialEmpty = not info and not button.rtBank and M.specialBags[button.bag]
   -- an open bank bag slot: a faint bag ("one goes here")
   local isOpenBagSlot = not info and button.area == BAG_SLOT_AREA
@@ -228,7 +228,7 @@ local function RefreshButton(button)
   button.rtSpecialEmpty = isSpecialEmpty and true or false
   CallGlobal("ClearItemButtonOverlay", button)
   SetNewGlow(button, info ~= nil and M.IsNewItem(button.bag, button.slot), info and info.quality)
-  local isUnusable = info ~= nil and M.UnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.hyperlink)
+  local isUnusable = info ~= nil and M.UnusableMarkOn() and M.IsUnusable(button.bag, button.slot, info.link)
   if isUnusable then
     local r, g, b = Theme.RGB("negative")
     local marks = button.rtUnusable
@@ -257,23 +257,19 @@ local function RefreshButton(button)
     return
   end
   button.rtEmpty = false
-  CallMethod(button, "SetHasItem", info.iconFileID)
-  if button.icon then button.icon:SetTexture(info.iconFileID) end
-  CallGlobal("SetItemButtonCount", button, info.stackCount, (info.stackCount or 0) > MAX_SHOWN_COUNT)
+  CallMethod(button, "SetHasItem", info.icon)
+  if button.icon then button.icon:SetTexture(info.icon) end
+  CallGlobal("SetItemButtonCount", button, info.count, info.count > MAX_SHOWN_COUNT)
   CallGlobal("SetItemButtonDesaturated", button, info.isLocked)
   if button.SetItemButtonQuality then
-    button:SetItemButtonQuality(info.quality, info.hyperlink, false, info.isBound)
+    button:SetItemButtonQuality(info.quality, info.link, false, info.isBound)
   else
-    CallGlobal("SetItemButtonQuality", button, info.quality, info.hyperlink)
+    CallGlobal("SetItemButtonQuality", button, info.quality, info.link)
   end
   CallMethod(button, "UpdateJunkItem", info.quality, info.hasNoValue)
   CallMethod(button, "SetReadable", info.isReadable)
-  if C_Container.GetContainerItemQuestInfo then
-    local questInfo = C_Container.GetContainerItemQuestInfo(button.bag, button.slot)
-    if questInfo then
-      CallMethod(button, "UpdateQuestItem", questInfo.isQuestItem, questInfo.questID, questInfo.isActive)
-    end
-  end
+  local quest = info.quest
+  if quest then CallMethod(button, "UpdateQuestItem", quest.isQuestItem, quest.questID, quest.isActive) end
   if type(button.Cooldown) == "table" and C_Container.GetContainerItemCooldown then
     local start, duration, enable = C_Container.GetContainerItemCooldown(button.bag, button.slot)
     if enable and enable ~= 0 and (start or 0) > 0 and (duration or 0) > 0 then

@@ -115,8 +115,8 @@ local function StackCount(tooltip, data)
   local location = Core.Item.TooltipBagLocation(data)
   if location then
     if C_Item.GetStackCount then return C_Item.GetStackCount(location) end
-    local slotInfo = C_Container and C_Container.GetContainerItemInfo(location.bagID, location.slotIndex)
-    return slotInfo and slotInfo.stackCount
+    local entry = Core.Bags.SlotAt(location.bagID, location.slotIndex)
+    return entry and entry.count
   end
   -- Otherwise ask the game function that filled the tooltip, with the arguments it was called with
   local filledBy = Core.Item.TooltipSource(tooltip)
@@ -128,9 +128,9 @@ local function StackCount(tooltip, data)
   if getter == "GetSendMailItem" and GetSendMailItem then -- (attachment index)
     return (select(STACK_COUNT_RETURN, GetSendMailItem(args[1])))
   end
-  if getter == "GetBagItem" and C_Container then -- (bag, slot)
-    local slotInfo = C_Container.GetContainerItemInfo(args[1], args[2])
-    return slotInfo and slotInfo.stackCount
+  if getter == "GetBagItem" then -- (bag, slot)
+    local entry = Core.Bags.SlotAt(args[1], args[2])
+    return entry and entry.count
   end
   return 1
 end

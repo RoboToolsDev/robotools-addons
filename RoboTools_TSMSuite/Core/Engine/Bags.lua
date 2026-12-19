@@ -123,27 +123,44 @@ end
 -- What sits in the slots
 -- ============================================================================
 
+-- The game's quest facts for a slot ({ isQuestItem, questID, isActive }), nil where it has none or can't say
+local function QuestAt(bag, slot)
+  if C_Container and C_Container.GetContainerItemQuestInfo then
+    local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
+    return type(questInfo) == "table" and questInfo or nil
+  end
+  if GetContainerItemQuestInfo then
+    local isQuestItem, questID, isActive = GetContainerItemQuestInfo(bag, slot)
+    return { isQuestItem = isQuestItem, questID = questID, isActive = isActive }
+  end
+  return nil
+end
+
 -- One occupied slot, as the game says it: { bag, slot, link, itemID (the slot's own, nil where the game doesn't say),
--- count, quality (nil where the game doesn't say), isBound, isLocked, isKeyring, isReagentBag }. nil for an empty
--- slot. Old clients without C_Container read the old global (its returns, in order).
+-- count, quality (nil where the game doesn't say), isBound, isLocked, isKeyring, isReagentBag, and for drawing it:
+-- icon, isReadable, hasNoValue (sells for nothing), quest (the game's quest facts, nil where it has none) }. nil for
+-- an empty slot. Old clients without C_Container read the old globals (their returns, in order).
 ---@param bag number
 ---@param slot number
 ---@return table|nil
 function Bags.SlotAt(bag, slot)
-  local link, itemID, count, quality, isBound, isLocked
+  local link, itemID, count, quality, isBound, isLocked, icon, isReadable, hasNoValue
   if C_Container and C_Container.GetContainerItemInfo then
     local info = C_Container.GetContainerItemInfo(bag, slot)
     if not info then return nil end
     link, itemID, count, quality = info.hyperlink, info.itemID, info.stackCount, info.quality
     isBound, isLocked = info.isBound, info.isLocked
+    icon, isReadable, hasNoValue = info.iconFileID, info.isReadable, info.hasNoValue
   elseif GetContainerItemInfo then
     local _
-    _, count, isLocked, quality, _, _, link, _, _, itemID, isBound = GetContainerItemInfo(bag, slot)
+    icon, count, isLocked, quality, isReadable, _, link, _, hasNoValue, itemID, isBound =
+      GetContainerItemInfo(bag, slot)
   end
   if not link then return nil end
   return { bag = bag, slot = slot, link = link, itemID = itemID, count = count or 1, quality = quality,
     isBound = isBound and true or false, isLocked = isLocked and true or false,
-    isKeyring = Bags.IsKeyring(bag), isReagentBag = Bags.IsReagentBag(bag) }
+    isKeyring = Bags.IsKeyring(bag), isReagentBag = Bags.IsReagentBag(bag),
+    icon = icon, isReadable = isReadable, hasNoValue = hasNoValue, quest = QuestAt(bag, slot) }
 end
 
 -- Every slot of the bags you carry ("bags": the reagent bag and the keyring included) or of the bank ("bank"), read
