@@ -84,7 +84,7 @@ local SHARED_SOURCES = "\n\nCustom sources are shared by every profile: only Rob
   "out. If %s Base Group still has TSM's default Auctioning operation, it gets ours. Your setup is backed up first."
 local BESIDE = "A group with the same name as one of ours gets ours beside it, as \"<Name> " ..
   Core.Config.RT_TAG .. "\"."
-local GO_BACK = "pick it again in \"Every character uses\" to go back."
+local GO_BACK = "pick it again in RoboTools' \"Every character uses\" or in TSM's profiles to go back."
 -- Keep my TSM groups, the first time (the two %s are the profile this character is on)
 local KEEP_ASK = ("Keep my TSM groups?\n\nCopies your TSM profile \"%%s\" to a new one, \"%s\", adds RoboTools' " ..
   "pricing and posting rules and groups to the copy, and moves every character to it. " .. BESIDE ..
@@ -253,9 +253,10 @@ end
 -- RT Setup lives on the Suite's page (no page of its own): the Preferred settings in its "TSM Sync" group, and
 -- "Backups" low on the page (Backups.lua). M.page is the Suite's page.
 
--- The TSM profile pick, the last row of the Preferred settings, right under Apply or the line that says
--- there's nothing to change (also the way back after either choice): the profile every character on the
--- account uses (Apply sets it; picking one here switches you now). Placed by the section's loader. Returns its label.
+-- The TSM profile pick: right under the two choices while there is something to apply (in the box's room for it,
+-- so what the pick changes and Apply come after it), else under the line that says there's nothing to change (also
+-- the way back after either choice): the profile every character on the account uses (Apply sets it; picking one
+-- here switches you now). Placed by the section's loader. Returns its label.
 local function AddProfilePick(page)
   local profileLabel = Theme.Text(page.panel:CreateFontString(nil, "ARTWORK"), "text")
   profileLabel:SetText("Every character uses")
@@ -320,6 +321,7 @@ end
 -- pick is the choice last made (else Keep) and has something to do, never for a setup an older version applied into
 -- another profile (M.AppliedElsewhere) until a newer version is out: a setup that's applied is finished.
 local APPLY_WIDTH = 140
+local PROFILE_GAP = 8 -- above and below the profile pick, where it sits under the two choices
 local function AddPreferredSection(page, anchor)
   CreatePopups()
   M.page = page
@@ -340,10 +342,17 @@ local function AddPreferredSection(page, anchor)
   local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
   -- (the note while there's nothing to do: a good one, Already applied; a bad one, why it can't be applied at all)
   local preview = page:Note(infoNote, "", nil, -8)
+  -- (the room the profile pick takes under the two choices: its dropdown, and its note when that shows)
+  local function ProfileRoom()
+    local dropdown, note = page.profilePick, page.profileNote
+    local room = PROFILE_GAP + (tonumber(dropdown and dropdown:GetHeight()) or 0) + PROFILE_GAP
+    if note and note:IsShown() then room = room + (tonumber(note:GetHeight()) or 0) end
+    return room
+  end
   local choiceBox = M.ChoiceBox(page.panel, function() return page.pick end, function(mode)
     if mode then page.pick = mode end
     page:Reload()
-  end, function() return false end, true)
+  end, function() return false end, true, ProfileRoom)
   choiceBox:SetPoint("TOPLEFT", infoNote, "BOTTOMLEFT", 0, -8)
   local applyButton = Options.SmallButton(page.panel, "Apply", APPLY_WIDTH)
   applyButton:SetPoint("TOPLEFT", choiceBox, "BOTTOMLEFT", 0, -8)
@@ -368,16 +377,21 @@ local function AddPreferredSection(page, anchor)
     preview:SetShown(not guided and not offered)
     choiceBox:SetShown(not guided and offered)
     applyButton:SetShown(not guided and offered)
+    profileNote:Set(guided and "" or OtherProfileLine(), "warn") -- (before the box: its room counts the note)
     if offered then choiceBox.Refresh() end
     local can = M.HasChanges(nil, page.pick)
     applyButton:SetEnabled(can)
     local stands = M.AppliedElsewhere() and not M.NewerThanApplied()
     Options.Glow(applyButton, can and page.pick == M.Choice() and not stands)
     profileLabel:ClearAllPoints()
-    profileLabel:SetPoint("TOPLEFT", offered and applyButton or preview, "BOTTOMLEFT", 0, -16)
+    if offered then
+      local dropdownHeight = tonumber(page.profilePick:GetHeight()) or 0
+      profileLabel:SetPoint("LEFT", choiceBox.slot, "TOPLEFT", 0, -(PROFILE_GAP + dropdownHeight / 2))
+    else
+      profileLabel:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", 0, -16)
+    end
     profileLabel:SetShown(not guided)
     page.profilePick:SetShown(not guided)
-    profileNote:Set(guided and "" or OtherProfileLine(), "warn")
   end)
   AddSetupFace(page, infoNote)
   -- (after the setup face's own load, which shows or hides the tour's box)
@@ -386,6 +400,8 @@ local function AddPreferredSection(page, anchor)
     if S.IsGuided() then
       local last = page.setupBox and page.setupBox:IsShown() and page.setupBox or infoNote
       sectionEnd:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, 0)
+    elseif page.applyButton:IsShown() then
+      sectionEnd:SetPoint("TOPLEFT", page.applyButton, "BOTTOMLEFT", 0, -8)
     else
       sectionEnd:SetPoint("TOPLEFT", profileNote, "BOTTOMLEFT", 0, -8)
     end
