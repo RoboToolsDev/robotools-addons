@@ -22,7 +22,7 @@ local CHOICE_ROW = 26 -- each choice's line under the box's title
 local PARAGRAPH_GAP = Theme.SIZE.pad -- between the text's list and its closing paragraph
 -- (after each choice's name: why to pick it)
 local CHOICE_NOTES = { [M.MODE_ADD] = " (recommended)", [M.MODE_FRESH] = " with only RoboTools' groups" }
-local SETUP_BOX_LABEL = "Your TSM groups (backed up first)"
+local SETUP_BOX_LABEL = "How to use your TSM groups"
 local UNPICKED_LINE = "Pick one to update TSM. With neither picked, your TSM stays as it is."
 
 -- What the choice does, as the setup shows it under the picks: short on a brand-new TSM (the long one read as
@@ -89,15 +89,17 @@ end
 -- page's own box outside the tour (Options.lua), so the full settings mirror the tour. get() = the value now (a
 -- mode, true = the one it starts on, or false / nil = none), set(value) = a pick, canUnpick() = whether a click on the
 -- picked one takes it back (the tour's rerun; never on the page), noNewerNote = true leaves out the box's own note on
--- a newer version (the page: its version line's note says it already). Returns the frame, with Refresh(), label,
--- changes, choice (its picks) and newerNote.
+-- a newer version (the page: its version line's note says it already), slotHeight() = the room to keep right under
+-- the picks for what the caller puts there (the page: "Every character uses"; nil = none). Returns the frame, with
+-- Refresh(), label, changes, choice (its picks), slot (the room under the picks) and newerNote.
 ---@param parent Frame
 ---@param get fun(): any
 ---@param set fun(value: any)
 ---@param canUnpick fun(): boolean
 ---@param noNewerNote boolean|nil
+---@param slotHeight (fun(): number)|nil
 ---@return Frame
-function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
+function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(SETUP_TEXT_WIDTH, Options.CHECKBOX_ROW)
   -- (the box's title: a line of text with the long form in its tip, no box to tick)
@@ -129,20 +131,25 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
     picks[index] = pick
   end
   choice.picks = picks
-  local textLeft = Options.CHECKBOX_ROW + 6
-  local newerNote = Options.Note(frame, SETUP_TEXT_WIDTH - textLeft) -- (a newer version: why one is picked)
-  newerNote:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
+  -- (the room under the picks the caller fills; what the pick changes sits under it, flush with the title)
+  local slot = CreateFrame("Frame", nil, frame)
+  slot:SetSize(SETUP_TEXT_WIDTH, 0)
+  slot:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", 0, 0)
+  local newerNote = Options.Note(frame, SETUP_TEXT_WIDTH) -- (a newer version: why one is picked)
+  newerNote:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -6)
   local changes = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-  changes:SetWidth(SETUP_TEXT_WIDTH - textLeft)
+  changes:SetWidth(SETUP_TEXT_WIDTH)
   changes:SetJustifyH("LEFT")
   -- (the closing paragraph: what stays and where to restore, a pad under the list)
   local closing = Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "text")
-  closing:SetWidth(SETUP_TEXT_WIDTH - textLeft)
+  closing:SetWidth(SETUP_TEXT_WIDTH)
   closing:SetJustifyH("LEFT")
   closing:SetPoint("TOPLEFT", changes, "BOTTOMLEFT", 0, -PARAGRAPH_GAP)
   function frame.Refresh()
     local mode = ModeOf(get())
     for _, pick in ipairs(choice.picks) do pick:SetChecked(pick.mode == mode) end
+    local slotRoom = slotHeight and slotHeight() or 0
+    slot:SetHeight(slotRoom)
     changes:ClearAllPoints()
     local newer = mode and not noNewerNote and M.NewerNote() or ""
     newerNote:Set(newer, "warn")
@@ -152,7 +159,7 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
       noteRoom = (tonumber(newerNote:GetHeight()) or 0) + 6
       changes:SetPoint("TOPLEFT", newerNote, "BOTTOMLEFT", 0, -6)
     else
-      changes:SetPoint("TOPLEFT", choice, "BOTTOMLEFT", textLeft, -6)
+      changes:SetPoint("TOPLEFT", slot, "BOTTOMLEFT", 0, -6)
     end
     local text, closingText = "", ""
     if mode then text, closingText = SetupChangeText(mode) else text = Dim() .. UNPICKED_LINE .. "|r" end
@@ -160,11 +167,11 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote)
     closing:SetText(closingText)
     closing:SetShown(closingText ~= "")
     local closingRoom = closingText ~= "" and (PARAGRAPH_GAP + (tonumber(closing:GetStringHeight()) or 0)) or 0
-    frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + 6 + noteRoom
+    frame:SetHeight(Options.CHECKBOX_ROW + 4 + CHOICE_ROW * #M.CHOICE_ORDER + slotRoom + 6 + noteRoom
       + (tonumber(changes:GetStringHeight()) or 0) + closingRoom)
   end
   frame.label, frame.changes, frame.choice, frame.newerNote = label, changes, choice, newerNote
-  frame.closing = closing
+  frame.closing, frame.slot = closing, slot
   return frame
 end
 

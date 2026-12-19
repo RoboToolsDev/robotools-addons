@@ -7,10 +7,14 @@
 - TSM Sync says it in fewer words: shorter asks for Keep my TSM groups and Start fresh, one TSM version on the page instead of three, and a note when this character is on another TSM profile than every character uses. The version line names the TSM profile it was applied to.
 - After Update TSM, chat says "Your levers are now applied in TSM."
 - Long names show whole in the backups list and every other dropdown.
+- In TSM Sync, Every character uses sits right under Keep my TSM groups and Start fresh, and Apply comes last. Both asks say you can switch back in Every character uses or in TSM's profiles.
 - A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
 
 **RT Bags**
 - A built-in section you renamed back in 1.x shows its own name again. Nothing could rename one any more, so the old name was stuck.
+
+**Bug Fixes**
+- **RT Group Picker:** A /reload with your bags open now tells you it cancelled your waiting group changes.
 
 ## 2026-12-17
 
