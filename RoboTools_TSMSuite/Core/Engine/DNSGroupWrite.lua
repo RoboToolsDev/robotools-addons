@@ -23,9 +23,9 @@ end
 -- cancels what waits first): { take = { { role, path } } (a group of the player's that takes a job), make = { { role,
 -- path, kept } } (groups to make, top level first, each with its number when one is free), clash = { [role] = the
 -- player's group whose name made ours take the (RT) tag }, left = { role } (both of its names are the player's, or
--- the group it goes in is left out), items = { [item string] = path } (the kept items in your bags that sit in no
--- group there, into Equipment, Quest and Keys), pathOf = { [role] = path } (every job's group once written) }, or
--- nil + why. Changes nothing.
+-- the group it goes in is left out), items = { [item key] = path } (the kept items in your bags that sit in no
+-- group there, into Equipment, Quest and Keys; each keyed by TSM.NewItemKey), pathOf = { [role] = path } (every
+-- job's group once written) }, or nil + why. Changes nothing.
 ---@param profile string the TSM profile
 ---@return table|nil plan, string|nil why
 function DNSGroup.PlanInto(profile)
@@ -110,9 +110,11 @@ function DNSGroup.PlanInto(profile)
       end
     end
   end
+  -- (an item is filed under the key TSM's own Groups page would give it, TSM.NewItemKey, as the Sync footer's build
+  -- files it)
   local isFree = function(itemString) return TSM.StoredItemKey(itemString, items) == nil end
   for _, entry in ipairs(DNSGroup.Candidates(isFree).items) do
-    if pathOf[entry.role] then plan.items[entry.itemString] = pathOf[entry.role] end
+    if pathOf[entry.role] then plan.items[TSM.NewItemKey(entry.itemString)] = pathOf[entry.role] end
   end
   return plan
 end
