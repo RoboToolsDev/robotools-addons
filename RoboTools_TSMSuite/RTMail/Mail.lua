@@ -64,10 +64,11 @@ function M.Scan()
         if itemString then
           seen[itemString] = true
           if not locked then
-            -- The item's record, read once (Core.FileSystem.Stat): its folder and its Suggest. Bound items never get
-            -- here, so isBound is false. Asked fresh: a scan is a click's worth of work.
-            local facts = Item.SlotFacts(link, bag, slot, false, setSlots)
-            facts.fresh = true
+            -- The item's record, read once (Core.FileSystem.Stat): its folder and its Suggest, over the slot's facts
+            -- (Core.Bags.FactsOf, the one way a bag copy is asked). Bound items never get here. The flags are the
+            -- session's kept ones, as in every window: the mailbox opening and Send ask for fresh prices first
+            -- (M.FreshPrices).
+            local facts = Core.Bags.FactsOf(slotEntry, setSlots)
             local record = Core.FileSystem.Stat(itemString, facts)
             local info = Item.Info(itemString)
             -- Blizzard first: an item the game binds the moment you have it (bind on pickup, a quest item) can never
@@ -130,6 +131,13 @@ function M.Sort(entries)
     end
   end
   return view
+end
+
+-- New prices before the mailbox lists or mails anything: the mailbox opening and Send have the core read the flags
+-- again for every window (Core.Suggest.Refresh), so what RT Mail lists and mails comes from fresh prices
+-- and the bags and the tooltip agree with it. In between, a rescan uses the session's kept flags, as every window does.
+function M.FreshPrices()
+  Core.Suggest.Refresh()
 end
 
 -- What a click on this kind's Send button mails: its tab's Items to Send (none for a kind with no row, like the tab
@@ -212,6 +220,7 @@ function M.SendBatch(kind)
     end
   end
 
+  M.FreshPrices() -- (what it mails comes from new prices)
   local toSend = M.Collect(kind) -- one entry per stack (see M.Scan)
   if #toSend == 0 then
     M:Print("Nothing to send to " .. alt .. ".")

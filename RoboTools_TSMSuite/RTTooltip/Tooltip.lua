@@ -161,14 +161,15 @@ local function AddBlock(tooltip, data)
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
-  local isBound = Core.Item.TooltipIsBound(data) -- (a soulbound copy may get Vendor Item for Disenchant)
-  -- Is this copy in an equipment set? By its bag slot when the tooltip knows it, else by the item
+  -- The copy in a bag slot is asked about through the core's entry for that slot (bound, in a set, its quality and
+  -- quest facts: the same answer the bags and the mailbox give); anything else by the item (M.SuggestForCopy)
   local location = Core.Item.TooltipBagLocation(data)
-  local bag, slot = nil, nil
-  if location and location.GetBagAndSlot then bag, slot = location:GetBagAndSlot() end
-  local facts = Core.Item.SlotFacts(link, bag, slot, isBound)
+  local entry = nil
+  if location and location.GetBagAndSlot then entry = Core.Bags.SlotAt(location:GetBagAndSlot()) end
+  if entry and M.ItemString(entry.link) ~= itemString then entry = nil end -- (the slot changed under the tooltip)
+  local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data))
   -- (each priced line: { line, source, value, reference })
-  local copyLines, suggest = M.LinesForCopy(M.BuildLines(itemString), itemString, facts)
+  local copyLines = M.LinesForCopy(M.BuildLines(itemString), suggest)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)

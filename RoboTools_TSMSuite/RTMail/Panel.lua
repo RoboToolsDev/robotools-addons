@@ -517,6 +517,7 @@ function M.EnablePanel()
     M:RegisterEvent("BAG_UPDATE_DELAYED", function()
       if M.pending then M.Invalidate() else M.Refresh() end
     end, "updating the mailbox window after your bags changed")
+    M.FreshPrices() -- (what the list shows comes from new prices, and every window agrees with it)
     M.Refresh()
   end, "opening the mailbox window")
 

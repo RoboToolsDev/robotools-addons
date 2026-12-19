@@ -33,16 +33,14 @@ M.couldDisenchant = true
 -- say after the core's rule (a DE flag on something that can't be disenchanted goes to AH, or Vendor when
 -- soulbound; a soulbound DE item on a character without Enchanting to Vendor; a grey item to Vendor), and whether
 -- it's something you keep (the DNS flag, an equipment set). A kept item never shows under a flag, even while its
--- own section is turned off. It is asked with the game's own facts (item.facts), not the scan's widened ones: the
--- core reads the hand-marked Equipment list and the group's job itself, so the bags and the tooltip give one answer.
+-- own section is turned off. It is asked the one way for a bag copy (Core.Bags.SuggestOf, over the slot's entry), with
+-- the game's own facts, not the scan's widened ones: the core reads the hand-marked Equipment list and the group's
+-- job itself, so the bags, RT Mail and the tooltip give one answer.
 local function SuggestOf(item)
-  if not item.suggest then
-    local facts = item.facts or item
-    item.suggest = Core.Suggest.For(item.itemString, { itemID = item.itemID, isBound = item.isBound,
-      inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey, quality = item.quality })
-  end
+  if not item.suggest then item.suggest = Bags.SuggestOf(item.entry, item.itemString) end
   return item.suggest
 end
+M.SuggestOf = SuggestOf
 
 local function Matches(section, item)
   if section.dnsFlag then return Core.FileSystem.IsDNS(item.itemString, item.isBound) end
@@ -154,11 +152,12 @@ end
 -- Item.EquipmentSetSlots().
 local function ItemFromSlot(entry, order, setSlots)
   local bag, slot, link = entry.bag, entry.slot, entry.link
-  local facts = Item.SlotFacts(link, bag, slot, entry.isBound, setSlots)
+  local facts = Bags.FactsOf(entry, setSlots)
   local itemString = TSM.ItemString(link)
   return {
     bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemString = itemString,
-    itemID = entry.itemID or facts.itemID or 0,
+    entry = entry, -- (the core's entry: the Suggest is asked over it, SuggestOf)
+    itemID = facts.itemID or 0,
     count = entry.count, quality = entry.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
     classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,

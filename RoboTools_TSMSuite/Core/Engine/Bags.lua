@@ -1,6 +1,7 @@
 -- RoboToolsCore, back end: the bags, as Core.Bags. The one place that walks the bag slots: which
 -- containers there are (bags, keyring, bank), what each one takes, and what sits in each slot, as the game says it.
--- Game facts only: no TSM, no group, no Suggest (they change without a bag change; the callers ask the core for them).
+-- An entry holds game facts only: no group, no price, no Suggest (they change without a bag change). A bag copy's
+-- Suggest is asked one way, Bags.SuggestOf, over the entry's facts (Bags.FactsOf).
 
 local _, ns = ...
 local Core = ns.Core
@@ -161,6 +162,36 @@ function Bags.SlotAt(bag, slot)
     isBound = isBound and true or false, isLocked = isLocked and true or false,
     isKeyring = Bags.IsKeyring(bag), isReagentBag = Bags.IsReagentBag(bag),
     icon = icon, isReadable = isReadable, hasNoValue = hasNoValue, quest = QuestAt(bag, slot) }
+end
+
+-- ============================================================================
+-- Asking about a copy: the one way
+-- ============================================================================
+
+-- What the game says about the copy in a slot, as the Suggest and the file system's record take it (Core.Item.SlotFacts
+-- with the slot's own answers: its item ID, quality and quest facts win). Kept on the entry, so the game is asked
+-- once per copy however many times a window asks. setSlots = Item.EquipmentSetSlots(), when the caller has it.
+---@param entry table Bags.SlotAt's or Bags.Read's entry
+---@param setSlots table<number, table<number, boolean>>|nil
+---@return table facts
+function Bags.FactsOf(entry, setSlots)
+  if not entry.facts then
+    entry.facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots, entry)
+  end
+  return entry.facts
+end
+
+-- The Suggest for the copy in a slot: the one way every window asks it for a bag copy, so the same copy gets the same
+-- answer in RT Bags, RT Mail, RT Tooltip and the shape. Never stored on the entry: it changes without a bag change (a
+-- group, a price, a lever). itemString = TSM's item string for the entry's link, when the caller has it already.
+-- Returns Core.Suggest.For's answer and the facts it was asked with.
+---@param entry table Bags.SlotAt's or Bags.Read's entry
+---@param itemString string|nil
+---@param setSlots table<number, table<number, boolean>>|nil
+---@return table answer, table facts
+function Bags.SuggestOf(entry, itemString, setSlots)
+  local facts = Bags.FactsOf(entry, setSlots)
+  return Core.Suggest.For(itemString or Core.TSM.ItemString(entry.link), facts), facts
 end
 
 -- Every slot of the bags you carry ("bags": the reagent bag and the keyring included) or of the bank ("bank"), read
