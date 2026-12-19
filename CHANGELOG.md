@@ -8,6 +8,7 @@
 - After Update TSM, chat says "Your levers are now applied in TSM."
 - Long names show whole in the backups list and every other dropdown.
 - In TSM Sync, Every character uses sits right under Keep my TSM groups and Start fresh, and Apply comes last. Both asks say you can switch back in Every character uses or in TSM's profiles.
+- When there's nothing to cancel, Sync sits centered on its own in the Group Picker and the bags.
 - A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
 
 **RT Bags**
