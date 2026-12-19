@@ -20,6 +20,7 @@ Core.Flags = Flags
 Flags.WHY_READ_ONLY = "RoboTools' own flags can't be changed or removed, only copied."
 Flags.WHY_NO_ROW = "There's no flag by that name."
 Flags.WHY_KEY_TAKEN = "That name is taken: a flag or a RoboTools box already has it."
+Flags.WHY_SOURCE_TAKEN = "Another flag already goes by that formula name."
 Flags.WHY_BAD_ROW = "A flag needs a name, a label, the words it suggests, a priority and what decides it."
 Flags.WHY_DECIDER_TAKEN = "A decider by that name is already there."
 Flags.WHY_BAD_DECIDER = "A decider needs a name, the answers it gives and a function."
@@ -202,16 +203,23 @@ local function Put(row)
   changed.Tell()
 end
 
--- Adds a player's row (editable, not saved yet). Refused when a field is missing, the decider isn't there, or
--- the key is a row's or a built-in box's.
----@param row table the row's fields (see the top of this file); readOnly is ignored
+-- Whether a formula name (any case) is already another row's, new or old
+local function SourceTaken(name)
+  return type(name) == "string" and bySource[name:lower()] ~= nil
+end
+
+-- Adds a player's row (editable, not saved yet). Refused when a field is missing, the decider isn't there, the key
+-- is a row's or a built-in box's, or a formula name is another row's. A new row is never the junk row (a grey item
+-- says RoboTools' Vendor).
+---@param row table the row's fields (see the top of this file); readOnly and takesJunk are ignored
 ---@return boolean ok
 ---@return string|nil why
 function Flags.Add(row)
   if not CheckRow(row) then return false, Flags.WHY_BAD_ROW end
   if rows[row.key] or Reserved(row.key) then return false, Flags.WHY_KEY_TAKEN end
+  if SourceTaken(row.source) or SourceTaken(row.oldSource) then return false, Flags.WHY_SOURCE_TAKEN end
   local added = Core.Copy(row)
-  added.readOnly = false
+  added.readOnly, added.takesJunk = false, nil
   Put(added)
   return true
 end
@@ -345,18 +353,21 @@ end
 
 -- ============================================================================
 -- RoboTools' own rows: Vendor beats Disenchant beats AH (the default logic flags one action by gold value, so the
--- priority only breaks a tie between custom formulas; rules.md section 2)
+-- priority only breaks a tie between custom formulas). color = its RT Tooltip line's default color (r, g, b from 0
+-- to 1), a saved-settings default the player can change on that page, like Config.LINE_COLORS.
 -- ============================================================================
 
 Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = DefaultInputs(), decide = DefaultDecide })
 for _, row in ipairs({
   { key = "vendor", label = "Vendor", suggestion = "Vendor Item", source = "rtvendor", oldSource = "zvendornow",
-    priority = 10, takesJunk = true, color = Config.LINE_COLORS.vendor,
+    priority = 10, takesJunk = true, color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
     meaning = "Flag: selling to a vendor pays the most." },
   { key = "de", label = "Disenchant", suggestion = "Disenchant", source = "rtdisenchant", oldSource = "zdenow",
-    priority = 20, color = Config.LINE_COLORS.de, meaning = "Flag: disenchanting pays more than the AH or vendor." },
+    priority = 20, color = { 0.459, 0.016, 0.494 }, -- (purple)
+    meaning = "Flag: disenchanting pays more than the AH or vendor." },
   { key = "ah", label = "AH", suggestion = "Post Auction", source = "rtauction", oldSource = "zpostaucnow",
-    priority = 30, color = Config.LINE_COLORS.ah, meaning = "Flag: posting on the AH pays the most." },
+    priority = 30, color = { 0.969, 0.388, 0 }, -- (orange)
+    meaning = "Flag: posting on the AH pays the most." },
 }) do
   row.decider, row.readOnly = "default", true
   rows[row.key] = row

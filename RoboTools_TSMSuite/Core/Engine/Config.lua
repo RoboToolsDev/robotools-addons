@@ -101,13 +101,11 @@ Config.CHAT = {
 }
 
 -- RT Tooltip's default line colors (r, g, b from 0 to 1). They're saved-settings defaults its logic reads,
--- not part of a TSM theme: the player can change any line's color on its page.
+-- not part of a TSM theme: the player can change any line's color on its page. (Each flag's own "Suggest: ..." line
+-- color is its row's, Core.Flags.)
 Config.LINE_COLORS = {
   vendorBuy = { 0.957, 0.871, 0 },     -- yellow
   vendorSell = { 0.31, 0.969, 0.129 }, -- green
-  ah = { 0.969, 0.388, 0 },            -- orange (Suggest: Post Auction)
-  de = { 0.459, 0.016, 0.494 },        -- purple (Suggest: Disenchant)
-  vendor = { 0.31, 0.969, 0.129 },     -- green, like Vendor Sell (Suggest: Vendor Item)
 }
 
 -- Where bug reports go (the error report and the Suite page point here)
