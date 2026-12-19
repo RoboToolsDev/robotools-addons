@@ -203,7 +203,7 @@ end
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
 -- children = {} }. Every node has kind: equipment, quest, key or nil (FileSystem.KindOf, Core/Engine/DNSGroup.lua),
--- and groupType: its group's type, Config.GROUP_TYPES' key (FileSystem.GroupTypeOf, Core/Engine/DNSGroup.lua).
+-- and groupType: its group's type, GroupTypeInfo's key (FileSystem.GroupTypeOf, Core/Engine/DNSGroup.lua).
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)

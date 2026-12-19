@@ -346,10 +346,9 @@ function M.SetAlt(kind, name)
   name = strtrim(name or "")
   local row = M.RowOf(kind)
   if not row then
-    -- (the tests' way in: the "ah" or "de" row comes back with its Suggest group, as 2.x had its flag)
+    -- (the tests' way in: a 2.x row comes back with the Suggest group of the flag its key named, as 2.x had its flag)
     local rows = Core.MailTargets.Rows()
-    row = { key = kind.key, name = "", picks = kind.key == "ah" and { { role = "ah" } }
-      or kind.key == "de" and { { role = "de" } } or {} }
+    row = { key = kind.key, name = "", picks = Core.Flags.Has(kind.key) and { { role = kind.key } } or {} }
     table.insert(rows, math.max(#rows, 1), row)
   end
   row.name = name
@@ -414,7 +413,7 @@ end
 local function KindOf(row)
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
-    if Core.MailTargets.PickRole(pick) ~= "de" then onlyDisenchant = false end
+    if Core.MailTargets.PickMove(pick) ~= Core.Flags.MOVE.disenchant then onlyDisenchant = false end
   end
   return { key = row.key, label = row.name or "", heldBoEOnly = onlyDisenchant }
 end

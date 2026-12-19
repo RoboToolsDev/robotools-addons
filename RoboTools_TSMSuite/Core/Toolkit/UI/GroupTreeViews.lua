@@ -35,7 +35,7 @@ local function ViewPath(key)
 end
 
 -- A view's node: { isView = true, viewKey, name, path (ViewPath), children (its parts' nodes), fixed, noGroup,
--- groupType (its Group Type icon, Config.GROUP_TYPES' key, or nil), tip, offer, parentView (a part's: its view's key),
+-- groupType (its Group Type icon, GroupTypeInfo's key, or nil), tip, offer, parentView (a part's: its view's key),
 -- underGroup (one under a real group: that group's path) }
 local function ViewNode(view, offer, parentKey)
   local node = { isView = true, viewKey = view.key, name = tostring(view.label or view.key), path = ViewPath(view.key),
