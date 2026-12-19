@@ -177,8 +177,7 @@ end
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table facts
 function Bags.FactsOf(entry, setSlots)
-  -- (read again while the game hadn't said the item's class: an item it hadn't loaded yet, which it may have now)
-  if not entry.facts or entry.facts.classID == nil then
+  if not entry.facts then
     entry.facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots, entry)
   end
   return entry.facts
@@ -215,12 +214,17 @@ local function ForgetAll() allDirty = true end
 
 local function WalkBag(bag, size)
   walks = walks + 1
-  local entries = {}
+  local entries, unnamed = {}, false
   for slot = 1, size do
     local entry = Bags.SlotAt(bag, slot)
-    if entry then entries[#entries + 1] = entry end
+    if entry then
+      entries[#entries + 1] = entry
+      -- (a link with no name yet: the game hadn't loaded the item, as just after login; RT Bags sorts and searches
+      -- by the name)
+      if entry.link:find("[]", 1, true) then unnamed = true end
+    end
   end
-  return { size = size, entries = entries }
+  return { size = size, entries = entries, unnamed = unnamed }
 end
 
 -- A bag's slots changed (BAG_UPDATE names it). A bag the snapshot doesn't hold dirties them all (it may be one just
@@ -290,8 +294,9 @@ function Bags.Read(where, fresh)
       isReagentBag = not bank and Bags.IsReagentBag(bag) }
     result.slots = result.slots + size
     local held = not bank and snapshot[bag]
-    -- (a bag whose size changed was swapped, even if the game didn't say so)
-    if bank or fresh or allDirty or dirty[bag] or not held or held.size ~= size then
+    -- (a bag whose size changed was swapped, even if the game didn't say so; one holding an item with no name yet is
+    -- read again until the game has them all)
+    if bank or fresh or allDirty or dirty[bag] or not held or held.size ~= size or held.unnamed then
       held = WalkBag(bag, size)
       if not bank then snapshot[bag] = held end
     end
