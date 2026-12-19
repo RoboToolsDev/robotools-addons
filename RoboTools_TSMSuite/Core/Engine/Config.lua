@@ -11,22 +11,8 @@ Core.Config = Config
 -- The addon's name as players see it (the TOC's Title): page titles, the error report, the minimap button
 Config.TITLE = "RoboTools: TSM Enhancement Suite"
 
--- The RoboTools flags: the default logic's formulas (Logic/Formulas.lua) that each give 1 for an item to post on
--- the AH, mail to the disenchanter, or vendor. The Suite works them out itself (Core.Prices); only rtauction is also
--- written into TSM, as its post gate. Nothing reads a flag by these names from TSM: what to do with an item is
--- Core.Suggest's answer (TSM.FlagKey says which flag a name is).
-Config.SOURCES = {
-  ah = "rtauction",
-  de = "rtdisenchant",
-  vendor = "rtvendor",
-}
--- What the flags were called before they were renamed. A tooltip line saved then still names a flag by these
--- (TSM.FlagKey reads them as the flag).
-Config.OLD_SOURCES = {
-  ah = "zpostaucnow",
-  de = "zdenow",
-  vendor = "zvendornow",
-}
+-- The RoboTools flags (Vendor, Disenchant, AH), their formula names in TSM, now and before the rename, and their
+-- words are rows of the flag registry (Core.Flags, Core/Engine/Flags.lua).
 
 -- The names the three flags are worked out from: the net from selling on the AH, from disenchanting and from
 -- vendoring, the bar the AH has to clear over the vendor price (the default logic's formulas, worked out by the
@@ -40,14 +26,8 @@ Config.NET_SOURCES = {
   vendorSell = "vendorsell",
 }
 
--- What each of the flags suggests, in words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box), in
--- the order they're listed; NO_SUGGESTION when none of them says 1
-Config.SUGGESTION_ORDER = { "ah", "de", "vendor" }
-Config.SUGGESTIONS = {
-  ah = "Post Auction",
-  de = "Disenchant",
-  vendor = "Vendor Item",
-}
+-- What goes before a Suggest's words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box: each flag row's
+-- words are Core.Flags.Suggestion), and the words when no flag says yes
 Config.SUGGEST_PREFIX = "Suggest: "
 Config.NO_SUGGESTION = "No Suggestion"
 

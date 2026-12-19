@@ -35,8 +35,8 @@ end
 -- Whether a custom source is one of RoboTools' own flags (the Suggest and posting read them, so Add replaces a
 -- same-named one of the player's)
 local function IsFlagSource(name)
-  for _, source in pairs(Core.Config.SOURCES) do
-    if source == name then return true end
+  for _, key in ipairs(Core.Flags.Keys()) do
+    if Core.Flags.IsDefault(key) and Core.Flags.Source(key) == name then return true end
   end
   return false
 end

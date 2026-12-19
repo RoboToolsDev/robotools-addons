@@ -108,39 +108,6 @@ function TSM.IsPriceValid(source)
   return valid, err
 end
 
--- ============================================================================
--- The RoboTools flags' names (Core/Engine/Config.lua): which flag a name is, under its new name or its name before
--- the rename (a tooltip line or an old TSM setup may still carry that). Nothing reads a flag's value from TSM: the
--- Suite works the flags out itself (Core.Prices, Core.Suggest).
--- ============================================================================
-
--- source name (new or old, lowercase) -> which flag it is ("ah" / "de" / "vendor")
-local flagKeyBySource = {}
-for _, names in ipairs({ Core.Config.SOURCES, Core.Config.OLD_SOURCES }) do
-  for key, source in pairs(names) do flagKeyBySource[source] = key end
-end
-
--- Which flag a source name is ("ah" / "de" / "vendor"), under its new or its old name; nil for any other source
----@param source string|nil
----@return string|nil
-function TSM.FlagKey(source)
-  if type(source) ~= "string" then return nil end
-  return flagKeyBySource[strtrim(source):lower()]
-end
-
--- Every name a flag goes by: its name now, then the name it had before the rename (for a list of every source
--- that is that flag, like the Flag Editor's)
----@param key string "ah" / "de" / "vendor"
----@return string[]
-function TSM.FlagNames(key)
-  local names = {}
-  local source, oldSource = Core.Config.SOURCES[key], Core.Config.OLD_SOURCES[key]
-  if source then names[#names + 1] = source end
-  if oldSource then names[#names + 1] = oldSource end
-  return names
-end
-
-
 -- TSM's built-in price sources: { { key = "dbmarket", label = "AuctionDB - Market Value" }, ... }
 ---@return { key: string, label: string|nil }[]
 function TSM.PriceSources()

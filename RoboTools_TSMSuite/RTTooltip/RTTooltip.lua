@@ -44,17 +44,19 @@ end
 -- The default lines' own colors (the player can change any of them on the page; nil = TSM's text color)
 local LINE_COLORS = Core.Config.LINE_COLORS
 
-local SOURCES, SUGGESTIONS, SUGGEST = Core.Config.SOURCES, Core.Config.SUGGESTIONS, Core.Config.SUGGEST_PREFIX
+local Flags, SUGGEST = Core.Flags, Core.Config.SUGGEST_PREFIX
 local NET_SOURCES = Core.Config.NET_SOURCES
 
 -- A suggestion's line as the defaults have it: the flag's source, "Suggest: <what>", in that flag's color
 local function DefaultSuggestionLine(key)
-  return Line(SOURCES[key], SUGGEST .. SUGGESTIONS[key], "flag", true, true, LINE_COLORS[key])
+  local row = Flags.Row(key)
+  return Line(row.source, SUGGEST .. row.suggestion, "flag", true, true, row.color)
 end
 
--- The guide's sources, grouped: vendor prices, AH prices, market activity, best action, then the extras (off).
--- A value TSM has a source of its own for is read from that source (dbminbuyout, dbnumauctions...), never from a
--- custom source that only copies it. Each is Line(source, label, format, on, hideZero, color).
+-- The guide's sources, grouped: vendor prices, AH prices, market activity, best action (a line per flag row, in
+-- the flags' list order), then the extras (off). A value TSM has a source of its own for is read from that source
+-- (dbminbuyout, dbnumauctions...), never from a custom source that only copies it. Each is Line(source, label,
+-- format, on, hideZero, color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -63,9 +65,9 @@ local DEFAULT_LINES = {
   Line("dbnumauctions", "Current Listings", "number", true),
   Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
-  DefaultSuggestionLine("ah"),
-  DefaultSuggestionLine("de"),
-  DefaultSuggestionLine("vendor"),
+}
+for _, key in ipairs(Flags.ListOrder()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
+for _, line in ipairs({
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line(NET_SOURCES.ahNet, "AH Net", "gold", false),
@@ -77,14 +79,11 @@ local DEFAULT_LINES = {
   Line("normalpostprice", "Normal Post", "gold", false),
   Line("maxpostprice", "Max Post", "gold", false),
   Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
-}
+}) do DEFAULT_LINES[#DEFAULT_LINES + 1] = line end
 
--- The suggestion lines as the defaults have them: what M.LinesForCopy adds for a suggestion when the player's own
--- list has no line for it
+-- The suggestion lines as the defaults have them, made the first time each is asked for: what M.LinesForCopy adds
+-- for a suggestion when the player's own list has no line for it
 local DEFAULT_SUGGESTION_LINES = {}
-for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
-  DEFAULT_SUGGESTION_LINES[key] = DefaultSuggestionLine(key)
-end
 
 local M = Core:NewModule("RTTooltip", {
   title = "RT Tooltip",
@@ -303,13 +302,10 @@ M.INFO_SOURCES["rt:tsmgroup"] = { label = "TSM Group", text = function(item) ret
 
 local FROM_RT = Core.Config.TITLE:match("^[^:]+") -- (the Suite's own name, before the ": TSM ...")
 local FROM_TSM, FROM_GAME = "TSM", "Blizzard"
-local SOURCES, NET_SOURCES = Core.Config.SOURCES, Core.Config.NET_SOURCES
--- key -> { from, line }. RoboTools' are the sources RT Setup adds to TSM (the flags and the nets they're worked
--- out from by their names in Core.Config); an add-on's say which add-on (TSM reads their prices for it).
+-- key -> { from, line }. RoboTools' are the sources RT Setup adds to TSM (the flags, each row's meaning in
+-- Core.Flags, and the nets they're worked out from by their names in Core.Config); an add-on's say which add-on (TSM
+-- reads their prices for it).
 local SOURCE_ORIGINS = {
-  [SOURCES.ah] = { FROM_RT, "Flag: posting on the AH pays the most." },
-  [SOURCES.de] = { FROM_RT, "Flag: disenchanting pays more than the AH or vendor." },
-  [SOURCES.vendor] = { FROM_RT, "Flag: selling to a vendor pays the most." },
   [NET_SOURCES.ahNet] = { FROM_RT, "What you'd net selling it on the AH." },
   ahprofit = { FROM_RT, "Predicted sale price after the AH cut and deposits." },
   craftvalue = { FROM_RT, "The best of its AH, disenchant or vendor value." },
@@ -392,9 +388,13 @@ local SOURCE_ORIGINS = {
   ahdbminbid = { "AHDB", "Lowest bid the AHDB add-on saw." },
   ahdbmedianbuyout = { "AHDB", "Median buyout the AHDB add-on saw." },
 }
--- The flags' names from before their rename (a TSM setup from then still has them)
-for key, oldName in pairs(Core.Config.OLD_SOURCES) do
-  SOURCE_ORIGINS[oldName] = { FROM_RT, "Old name of RoboTools' " .. Core.Config.SUGGESTIONS[key] .. " flag." }
+-- The flags, under their names now and from before their rename (a TSM setup from then still has them)
+for _, key in ipairs(Flags.Keys()) do
+  local row = Flags.Row(key)
+  if row.source and row.meaning then SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning } end
+  if row.oldSource then
+    SOURCE_ORIGINS[row.oldSource] = { FROM_RT, "Old name of RoboTools' " .. row.suggestion .. " flag." }
+  end
 end
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
@@ -436,7 +436,7 @@ end
 -- has it
 function M.SourceExists(source)
   if M.INFO_SOURCES[strtrim(source or ""):lower()] then return true end
-  if TSM.FlagKey(source) or Core.Prices.IsFormula(source) then return true end
+  if Flags.KeyOf(source) or Core.Prices.IsFormula(source) then return true end
   return TSM.IsPriceValid(source) and true or false
 end
 
@@ -456,8 +456,8 @@ function M.BuildLines(itemString)
     end
     -- (a RoboTools flag's line, saved under its new or its old name, reads the flag; it and the default logic's
     -- other names have the Suite's value whether TSM has them or not: Core.Prices.Value)
-    local flagKey = TSM.FlagKey(source)
-    if flagKey then source = Core.Config.SOURCES[flagKey] end
+    local flagKey = Flags.KeyOf(source)
+    if flagKey then source = Flags.Source(flagKey) end
     local fromSuite = flagKey or Core.Prices.IsFormula(source)
     if line.on and not info and source ~= "" and (fromSuite or IsValid(source)) then
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
@@ -474,17 +474,18 @@ function M.BuildLines(itemString)
   return priced
 end
 
--- Which of the guide's flags a priced line is ("ah" / "de" / "vendor"), or nil for any other line
+-- Which flag row a priced line is (its key), or nil for any other line
 local function EntryFlagKey(entry)
   if entry.line.format ~= "flag" then return nil end
-  return TSM.FlagKey(entry.source)
+  return Flags.KeyOf(entry.source)
 end
 
 -- The player's own flag line for a suggestion (under the flag's new or old name), else the default one
 local function SuggestionLine(key)
   for _, line in ipairs(M.Lines()) do
-    if line.format == "flag" and TSM.FlagKey(line.source) == key then return line end
+    if line.format == "flag" and Flags.KeyOf(line.source) == key then return line end
   end
+  DEFAULT_SUGGESTION_LINES[key] = DEFAULT_SUGGESTION_LINES[key] or DefaultSuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
@@ -519,7 +520,7 @@ function M.LinesForCopy(priced, suggest)
   end
   -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the Suggest's
   -- other flags are the session's kept ones and could be older than these lines)
-  local changed = suggest.isJunk and not flagged.vendor
+  local changed = suggest.isJunk and not flagged[Flags.JunkKey()]
   for key in pairs(flagged) do
     if not says[key] then changed = true end
   end
@@ -536,9 +537,9 @@ function M.LinesForCopy(priced, suggest)
     end
   end
   spot = spot or ownSpot or (#forCopy + 1)
-  for _, key in ipairs(Core.Config.SUGGESTION_ORDER) do
+  for _, key in ipairs(Flags.ListOrder()) do
     if says[key] and not flagged[key] then
-      table.insert(forCopy, spot, { line = SuggestionLine(key), source = Core.Config.SOURCES[key], value = 1 })
+      table.insert(forCopy, spot, { line = SuggestionLine(key), source = Flags.Source(key), value = 1 })
       spot = spot + 1
     end
   end
