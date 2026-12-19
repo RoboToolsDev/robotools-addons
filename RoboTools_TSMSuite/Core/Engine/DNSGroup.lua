@@ -128,8 +128,7 @@ function DNSGroup.Candidates(isFree)
     if key and not seen[key] then
       seen[key] = true
       if isFree(itemString) then
-        local facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots)
-        local answer = Core.Suggest.For(itemString, facts)
+        local answer, facts = Bags.SuggestOf(entry, itemString, setSlots)
         local role = answer.isKept and RoleFor(answer.sub, facts.classID)
         if role then
           result.items[#result.items + 1] = { itemString = itemString, link = entry.link, role = role }

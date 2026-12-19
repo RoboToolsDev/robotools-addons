@@ -45,6 +45,23 @@ function Suggest.Clear()
   Core.FileSystem.ClearInferred() -- (TSM's operations may have been changed too)
 end
 
+-- told after Suggest.Refresh: every window that shows a Suggest asks again
+local refreshed = Core.Listeners.New(Suggest, "redrawing after the Suggest was read again from new prices")
+
+-- fn() runs after Suggest.Refresh (RT Bags redraws, so an open window agrees with the mailbox's list)
+---@param fn fun()
+function Suggest.OnRefreshed(fn)
+  refreshed.Add(fn)
+end
+
+-- New prices for every window: clears the kept flags (Suggest.Clear) and tells every window that shows a Suggest to
+-- ask again. The mailbox opening and Send call it, so what RT Mail lists and mails comes from fresh prices, and the
+-- bags agree with it. (A window clearing for itself, like RT Bags' sort, calls Clear: it redraws anyway.)
+function Suggest.Refresh()
+  Suggest.Clear()
+  refreshed.Tell()
+end
+
 local NO_FLAGS = { flagged = {}, says = {} } -- (an item TSM has no item string for: nothing to price)
 local NO_FACTS = {} -- (an item nobody holds a copy of: not bound, in no set, no slot to ask about)
 
@@ -88,13 +105,14 @@ local function FlagFormulas(read)
   return flagged
 end
 
--- The flags for an item, from the cache or worked out now (fresh = now, whatever the cache holds)
-local function FlagsFor(itemString, itemID, isBound, fresh)
+-- The flags for an item, from the cache or worked out now. Every caller gets the session's kept flags, so every
+-- window gives one answer: to see new prices, a caller clears them first (Suggest.Refresh, Suggest.Clear).
+local function FlagsFor(itemString, itemID, isBound)
   if not itemString then return NO_FLAGS end
   local key = itemString .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
-  local flags = not fresh and cache[key] or nil
+  local flags = cache[key]
   if not flags then
-    local read = Core.Prices.Reader(itemString, fresh)
+    local read = Core.Prices.Reader(itemString)
     local inputs = Inputs(read)
     local flagged = inputs and Suggest.FlagsFromInputs(inputs, Item.CanBeDisenchanted(itemID or itemString), isBound)
       or FlagFormulas(read)
@@ -126,9 +144,9 @@ end
 
 -- The Suggest for one item.
 -- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isQuest,
--- isKey, itemID }. Left out, the item counts as not bound, in no set, no quest item and no key. A caller may add
--- quality (the bag slot's; else the game's item info is asked) and fresh = true (work the flags out now instead of
--- using what's kept for the session: one item being looked at, where new prices should show).
+-- isKey, itemID, quality }; a bag copy's come from Core.Bags.FactsOf, and its Suggest is asked through
+-- Core.Bags.SuggestOf, so every window gives it one answer. Left out, the item counts as not bound, in no set, no
+-- quest item and no key, and its quality is the game's item info. The flags are the ones kept this session.
 -- Returns { kind = "keep" / "vendor" / "de" / "ah" / nil (nothing to suggest), why = the reason for the kind:
 -- Suggest.WHY_DNS, WHY_EQUIPMENT, WHY_QUEST or WHY_KEY for a keep, WHY_JUNK for a grey item, else the flag's key
 -- ("vendor" / "de" / "ah"), isKept, isDNS (kept because it's Do Not Sell, FileSystem.DNSFrom: the first reason),
@@ -142,7 +160,7 @@ end
 function Suggest.For(itemString, facts)
   facts = facts or NO_FACTS
   local isBound = facts.isBound and true or false
-  local flags = FlagsFor(itemString, facts.itemID, isBound, facts.fresh)
+  local flags = FlagsFor(itemString, facts.itemID, isBound)
   -- Keep has reasons, applied before any flag, in this order: Do Not Sell, equipment (a set, or marked by hand), a
   -- key, a quest item (a key that the game also flags as a quest item says Key). The flags never change.
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (the game's own limit, else its group's)

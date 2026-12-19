@@ -469,7 +469,8 @@ end
 -- ============================================================================
 
 -- Everything the Suite knows about an item, in one record. facts = what only the bag slot knows ({ isBound, inSet,
--- isQuest, isKey, itemID }), when the caller has a slot; left out, they're false. Returns
+-- isQuest, isKey, itemID, quality }: Core.Bags.FactsOf for a bag copy), when the caller has a slot; left out, they're
+-- false. Returns
 -- { key, itemString, folder, grouped, isDNS, dnsFrom (FileSystem.DNS_BLIZZARD, the group that made it DNS, or nil),
 -- isEquipment, isBound, inSet, isQuest, isKey, info (the game's facts, Core.Item.Info), suggest (Suggest.For's) }.
 ---@param itemString string
@@ -489,7 +490,7 @@ function FileSystem.Stat(itemString, facts)
     info = Item.Info(itemString) or {},
   }
   record.suggest = Core.Suggest.For(itemString, { itemID = facts.itemID, isBound = record.isBound,
-    inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, fresh = facts.fresh })
+    inSet = record.inSet, isQuest = record.isQuest, isKey = record.isKey, quality = facts.quality })
   return record
 end
 

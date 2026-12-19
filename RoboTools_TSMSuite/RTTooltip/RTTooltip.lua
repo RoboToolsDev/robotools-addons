@@ -488,6 +488,20 @@ local function SuggestionLine(key)
   return DEFAULT_SUGGESTION_LINES[key]
 end
 
+-- The core's Suggest for the copy being hovered. A copy in a bag slot is asked the one way for a bag copy
+-- (Core.Bags.SuggestOf over the slot's entry), so the tooltip says what RT Bags and RT Mail say; anything else (a link
+-- in chat, the auction house, a worn item) by the item alone. entry = the core's entry for the bag slot the tooltip
+-- shows (Core.Bags.SlotAt), or nil; isBound = whether a copy outside the bags is soulbound.
+---@param itemString string
+---@param link string
+---@param entry table|nil
+---@param isBound boolean|nil
+---@return table
+function M.SuggestForCopy(itemString, link, entry, isBound)
+  if entry then return (Core.Bags.SuggestOf(entry, itemString)) end
+  return Core.Suggest.For(itemString, Core.Item.SlotFacts(link, nil, nil, isBound))
+end
+
 -- The lines for the copy being hovered, after the core's Suggest (Core.Suggest.For: the answer RT Bags, RT Mail and
 -- RT Group Picker go by, and the one home of its rules). TSM's flags only know the item. The Suggest also knows what
 -- you keep (a Do Not Sell group, equipment, a key, a quest item), junk, and this copy (soulbound, in an equipment
@@ -495,9 +509,8 @@ end
 -- takes away goes; what it adds shows in the spot of the first line it took away, else where your own line for it
 -- sits, else at the end (your line for it, else the default one). priced = M.BuildLines(...); it's cached, so a
 -- changed list is a new one.
--- facts = what the game says about this copy (Core.Item.SlotFacts). Returns the lines and the Suggest.
-function M.LinesForCopy(priced, itemString, facts)
-  local suggest = Core.Suggest.For(itemString, facts)
+-- suggest = the copy's Suggest (M.SuggestForCopy). Returns the lines.
+function M.LinesForCopy(priced, suggest)
   local says = suggest.isKept and {} or suggest.says
   local flagged = {}
   for _, entry in ipairs(priced) do
@@ -510,7 +523,7 @@ function M.LinesForCopy(priced, itemString, facts)
   for key in pairs(flagged) do
     if not says[key] then changed = true end
   end
-  if not changed then return priced, suggest end
+  if not changed then return priced end
   local forCopy, spot, ownSpot = {}, nil, nil
   for _, entry in ipairs(priced) do
     local key = EntryFlagKey(entry)
@@ -529,7 +542,7 @@ function M.LinesForCopy(priced, itemString, facts)
       spot = spot + 1
     end
   end
-  return forCopy, suggest
+  return forCopy
 end
 
 -- TSM's item string for a link (or nil)

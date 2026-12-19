@@ -403,12 +403,18 @@ end
 
 -- Whether an item is a quest item: class Quest, or the game's own container quest flag for that slot (some quest
 -- items sit in another class). classID = Item.ClassID(link), passed in so a scan asks the game once per item.
+-- questInfo = the slot's quest facts the caller has already read (Core.Bags.SlotAt's `quest`; false = it has none),
+-- so the slot isn't asked twice.
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param classID number|nil
+---@param questInfo table|false|nil
 ---@return boolean
-function Item.IsQuestItem(bag, slot, classID)
+function Item.IsQuestItem(bag, slot, classID, questInfo)
   if classID == CLASS.quest then return true end
+  if questInfo ~= nil then
+    return questInfo ~= false and (questInfo.isQuestItem or questInfo.questID) and true or false
+  end
   if bag and slot and C_Container and C_Container.GetContainerItemQuestInfo then
     local questInfo = C_Container.GetContainerItemQuestInfo(bag, slot)
     return type(questInfo) == "table" and (questInfo.isQuestItem or questInfo.questID) and true or false
@@ -455,20 +461,25 @@ end
 
 -- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
 -- Core.MailTargets.For take. The one place the game is asked for them, so every window starts from the same
--- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isQuest, isKey }.
+-- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isQuest, isKey, quality (the
+-- slot's, nil without one) }.
 -- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
 -- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
 -- only on their slot. Without a slot the answer is by the item alone.
 -- isBound and setSlots are what the caller's scan has already read, so the game is asked once per scan, not once
--- per item.
+-- per item. entry = the core's entry for that slot (Core.Bags.SlotAt; a bag copy is asked only through
+-- Core.Bags.FactsOf, which hands it over): the slot's own answers win (game data first), its item ID (a caged pet's
+-- slot says Pet Cage, its link names the species), its quality (facts.quality: a grey item the game hasn't loaded yet
+-- is junk at once) and its quest facts (read once, with the slot).
 ---@param link string the copy's link
 ---@param bag number|nil
 ---@param slot number|nil
 ---@param isBound boolean|nil whether this copy is soulbound
 ---@param setSlots table<number, table<number, boolean>>|nil Item.EquipmentSetSlots(), when the caller has it
+---@param entry table|nil Core.Bags.SlotAt's entry for bag, slot
 ---@return table facts
-function Item.SlotFacts(link, bag, slot, isBound, setSlots)
-  local itemID = Item.ItemID(link)
+function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry)
+  local itemID = entry and entry.itemID or Item.ItemID(link)
   local classID, subclassID = Item.ClassID(link)
   local inSet
   if bag and slot then
@@ -477,8 +488,11 @@ function Item.SlotFacts(link, bag, slot, isBound, setSlots)
   else
     inSet = Item.IsInEquipmentSet(itemID)
   end
+  local questInfo = nil
+  if entry then questInfo = entry.quest or false end
   return { itemID = itemID, classID = classID, subclassID = subclassID, isBound = isBound and true or false,
-    inSet = inSet, isQuest = Item.IsQuestItem(bag, slot, classID), isKey = Item.IsKey(bag, classID) }
+    inSet = inSet, isQuest = Item.IsQuestItem(bag, slot, classID, questInfo), isKey = Item.IsKey(bag, classID),
+    quality = entry and entry.quality or nil }
 end
 
 -- (a set saved, changed or deleted: worked out again the next time it's asked)
