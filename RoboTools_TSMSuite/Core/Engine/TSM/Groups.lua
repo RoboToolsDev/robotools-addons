@@ -157,6 +157,45 @@ function TSM.GroupPath(itemString)
   return TSM.MovedPath(path, waitingMoves) -- (TSM's path, under the name a waiting group move gave it)
 end
 
+local NO_PENDING = {}
+
+-- Runs fn(key, path) for every item in TSM's items table, path = the group it shows in inside the Suite: the same
+-- answer as TSM.GroupPath(key), read from the table's own values (each one already is the item's group) instead of
+-- one TSM call per item. A key a waiting move wrote holds the group TSM had before it (the move's `from`), which is
+-- what TSM would answer for it. The base-item rule is TSM.GroupPath's, copied as it is: a variant under its own key,
+-- in the same group as its base item, follows the base item's waiting move (tech-debt.md, Sync). false when TSM's
+-- items aren't there.
+---@param fn fun(key: string, path: string|nil)
+---@return boolean read
+function TSM.EachGroupedItem(fn)
+  local items = TSM.ProfileTable("groupItems")
+  if type(items) ~= "table" then return false end
+  local overlay = OverlayOn()
+  local anyWaiting = overlay and next(waitingGroups) ~= nil
+  local pending = anyWaiting and TSM.WaitingMoves() or NO_PENDING
+  local function InTSM(key) -- (what TSM itself has for a key)
+    local move = pending[key]
+    if move then return move.from or nil end
+    return items[key]
+  end
+  for key, saved in pairs(items) do
+    local path = saved
+    if overlay then
+      local waiting = waitingGroups[key]
+      local base = anyWaiting and waiting == nil and Core.Item.Key(key)
+      if waiting ~= nil then
+        path = waiting or nil
+      elseif base and base ~= key and waitingGroups[base] ~= nil and InTSM(base) == path then
+        path = waitingGroups[base] or nil
+      else
+        path = TSM.MovedPath(path, waitingMoves)
+      end
+    end
+    fn(key, path)
+  end
+  return true
+end
+
 -- Groups the Suite will make in TSM at the next reload (RT Group Picker's New group): TSM doesn't have them
 -- yet, but inside the Suite they count as groups right away, like a waiting move.
 local waitingPaths = {}
