@@ -231,7 +231,7 @@ end
 -- Everything saved on the way stays; what the tour still held for its Finish (the TSM pick) is dropped.
 local function EndTour()
   S.db.global.tour = nil
-  S.db.global.setupDone = true
+  S.SetupOver()
   S.CloseSetup()
 end
 
@@ -330,7 +330,7 @@ function S.BeginGuide()
   end
   if not Place() then
     S.db.global.tour = nil
-    S.db.global.setupDone = true
+    S.SetupOver()
     return false
   end
   S.setupDraft = S.FillSetupDraft()
@@ -352,7 +352,7 @@ end
 UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
   title = "Welcome to RoboTools", accept = "Yes", module = S, context = "answering the welcome",
   onCancel = function()
-    S.db.global.setupDone = true
+    S.SetupOver()
     if not Options.ShownPageName() then Options.OpenWindow(S.page) end
   end,
 })

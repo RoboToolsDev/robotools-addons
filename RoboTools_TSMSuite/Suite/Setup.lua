@@ -43,6 +43,13 @@ function S.SetupPending()
   return S.db ~= nil and S.db.global.setupDone == false
 end
 
+-- The setup is over (the welcome answered no, Skip tour, or the tour's end). The Sync footers look again: while the
+-- setup was pending they offered no repair of RoboTools' groups, now they may.
+function S.SetupOver()
+  S.db.global.setupDone = true
+  Core.Sync.FooterChanged()
+end
+
 -- A new draft: each row's value as it is now (S.AddSetupRow's fill). Nothing of it is done until the tour's Finish.
 -- `touched` holds the rows picked in on the tour: the others follow what is set now (S.FreshenSetupDraft).
 ---@return table draft { rows = { [row key] = value }, touched = { rows } }
