@@ -190,12 +190,23 @@ function UI.SyncFooter(frame, opts)
     frame.label:SetJustifyH("LEFT")
   end
   AddSyncButtons(frame, opts)
-  if isFoot then
-    UI.FooterRow(frame, frame.confirm, frame.cancel, { edge = opts.edge })
-  else
-    frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
-    frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
+  -- Sync and Cancel as a pair (the foot's share its row, the row's sit either side of its middle), or Sync alone in
+  -- the middle when there is nothing of the player's to cancel (a repair alone)
+  local function PlaceButtons(withCancel)
+    frame.confirm:ClearAllPoints()
+    if isFoot and withCancel then
+      UI.FooterRow(frame, frame.confirm, frame.cancel, { edge = opts.edge })
+    elseif isFoot then
+      frame.confirm:SetPoint("BOTTOM", frame, "BOTTOM", 0, opts.edge)
+    elseif withCancel then
+      frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
+      frame.cancel:ClearAllPoints()
+      frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
+    else
+      frame.confirm:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    end
   end
+  PlaceButtons(true)
   AddSyncPulse(frame)
   local built = false -- (the first draw is part of the build: no onResize before the module has its frame back)
   function frame.Draw()
@@ -210,6 +221,7 @@ function UI.SyncFooter(frame, opts)
     frame:SetShown(shown)
     frame.confirm:SetShown(shown)
     frame.cancel:SetShown(shown and state.canCancel == true)
+    if shown then PlaceButtons(state.canCancel == true) end
     if built and opts.onResize and (shown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
       opts.onResize()
     end

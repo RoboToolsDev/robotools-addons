@@ -39,7 +39,7 @@ local GROUPS_WIDTH = 92 -- the Groups button (the bags window): its name in the 
 local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on its side
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
-local SYNC_NOW_WIDTH = 90 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
+local SYNC_NOW_WIDTH = 110 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
 local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
