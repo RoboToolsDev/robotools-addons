@@ -512,6 +512,22 @@ end
 -- cancels them, one chat line saying so: no floating confirm box is left in the middle of the screen.
 -- Except the DNS moves (an item on its way into a Do Not Sell group): those stay waiting, with one line saying so,
 -- because cancelling them would leave TSM free to post a DNS item (the bags close when the auction house opens).
+-- The cancel waits one frame: a reload or logout hides the bags on its way out too, and no frame runs after that, so
+-- its own exit hook cancels them instead and the next login says how many.
+local function CancelAfterBagsClosed()
+  if M.dockTarget ~= nil or Core.Sync.IsReloading() or M.WaitingCount() == 0 then return end
+  local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
+  local dnsWaiting = M.DNSWaiting()
+  M.CancelPending(true)
+  if M.WaitingCount() == 0 then
+    M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
+  elseif dnsWaiting > 0 then
+    M:Print(("Bags closed. %d %s item%s still waiting to reach %s group (kept, not cancelled): Confirm & " ..
+      "Reload puts %s there."):format(dnsWaiting, Core.Config.DNS_NAME, dnsWaiting == 1 and "" or "s",
+      dnsWaiting == 1 and "its" or "their", dnsWaiting == 1 and "it" or "them"))
+  end
+end
+
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
   if win then
@@ -520,16 +536,7 @@ local function OnBagsWindow(win)
   M.dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
   if wasClosed and not Core.Sync.IsReloading() and M.WaitingCount() > 0 then
-    local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
-    local dnsWaiting = M.DNSWaiting()
-    M.CancelPending(true)
-    if M.WaitingCount() == 0 then
-      M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
-    elseif dnsWaiting > 0 then
-      M:Print(("Bags closed. %d %s item%s still waiting to reach %s group (kept, not cancelled): Confirm & " ..
-        "Reload puts %s there."):format(dnsWaiting, Core.Config.DNS_NAME, dnsWaiting == 1 and "" or "s",
-        dnsWaiting == 1 and "its" or "their", dnsWaiting == 1 and "it" or "them"))
-    end
+    C_Timer.After(0, Core.Guard(M, "cancelling the group changes your bags closed on", CancelAfterBagsClosed))
   end
   M.PanelChanged()
   -- (the bags are open: do TSM's groups and ours match? Suite/Sync.lua asks if not. Asked once the sidebar has docked,
