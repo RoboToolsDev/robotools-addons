@@ -287,6 +287,7 @@ function Flags.Copy(key, newKey, fields)
   local copy = Core.Copy(row)
   copy.key, copy.answersAs = newKey, row.answersAs or row.key
   copy.source, copy.oldSource, copy.takesJunk, copy.shape, copy.groupName = nil, nil, nil, nil, nil
+  copy.holds = nil -- (its words name the original: a copy's RT Bags tip reads from its own label)
   for field, value in pairs(fields or {}) do
     if CHANGEABLE[field] then copy[field] = value end
   end

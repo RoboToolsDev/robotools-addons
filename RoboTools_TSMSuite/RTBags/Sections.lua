@@ -369,9 +369,15 @@ function M.Rebuild()
 end
 M.Rebuild() -- (the built-in layout, until the saved settings are there)
 
--- A flag row added, changed or removed: its section, its place in the Suggest box and its page row follow at once
+-- A flag row added, changed or removed: its section, its place in the Suggest box and its page row follow at once. A
+-- row added while Suggest is off starts off too (Suggest's switch turns all its parts).
 Flags.OnChanged(function()
+  local suggestOff, had = not M.IsRowShown("suggest"), {}
+  for _, key in ipairs(flagKeys) do had[key] = true end
   ReadFlagRows()
+  for _, key in ipairs(flagKeys) do
+    if suggestOff and not had[key] then Hidden()[key] = true end
+  end
   M.Rebuild()
   M.SectionsChanged()
 end)
