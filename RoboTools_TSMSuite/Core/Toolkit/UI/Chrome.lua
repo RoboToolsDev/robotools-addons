@@ -104,3 +104,118 @@ function UI.FooterButtonWidth(width, edge)
   edge = edge or SIZE.edge
   return (width - 2 * edge - SIZE.section) / 2
 end
+
+-- ============================================================================
+-- The Sync footer: "RT and TSM are out of sync!", a count per kind, Sync and Cancel. One widget; the RT
+-- Group Picker's sidebar places it in its foot, RT Bags in the middle of its bottom row (while the sidebar is shut).
+-- What it says comes from Core.Sync.FooterState, worked out once per redraw for every footer.
+-- ============================================================================
+
+-- The gold pulse around Sync while the footer shows, so a waiting reload isn't missed: how far it reaches past the
+-- button, how faint and how bright it gets, how long one fade takes
+local SYNC_GLOW_SPREAD, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS = 3, 0.05, 0.6, 1.2
+
+-- The pulse: a gold square behind Sync that fades in and out while the footer's frame is shown
+local function AddSyncPulse(frame)
+  local glow = frame:CreateTexture(nil, "BORDER")
+  glow:SetPoint("TOPLEFT", frame.confirm, "TOPLEFT", -SYNC_GLOW_SPREAD, SYNC_GLOW_SPREAD)
+  glow:SetPoint("BOTTOMRIGHT", frame.confirm, "BOTTOMRIGHT", SYNC_GLOW_SPREAD, -SYNC_GLOW_SPREAD)
+  local function PaintGlow() glow:SetColorTexture(Theme.Color("accent")) end -- (gold, like the header's flash)
+  PaintGlow()
+  Theme.OnRefresh(PaintGlow)
+  frame.glow = glow
+  local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
+  if not (pulse and pulse.CreateAnimation) then return end
+  pulse:SetLooping("BOUNCE")
+  local fade = pulse:CreateAnimation("Alpha")
+  fade:SetFromAlpha(SYNC_GLOW_MIN_ALPHA)
+  fade:SetToAlpha(SYNC_GLOW_MAX_ALPHA)
+  fade:SetDuration(SYNC_GLOW_SECONDS)
+  fade:SetSmoothing("IN_OUT")
+  frame.pulse = pulse
+  frame:HookScript("OnShow", function() pulse:Play() end)
+  frame:HookScript("OnHide", function() pulse:Stop() end)
+end
+
+-- Sync and Cancel with their clicks and hovers. Sync's click is the guard and Core.Sync.Sync, nothing else: the
+-- reload has to be asked for before anything is shown or hidden in the click (addon-code.md, ReloadUI). Its hover,
+-- the same in both places, is a preview: what Sync does, then the waiting changes, one line per kind.
+local function AddSyncButtons(frame, opts)
+  local module = opts.module
+  frame.confirm = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
+  frame.confirm:SetText("Sync")
+  frame.confirm:SetScript("OnClick", Core.Guard(module, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
+  UI.AddTip(frame.confirm, { kind = "preview", module = module, context = "previewing the waiting changes",
+    text = function()
+      local lines, state = { Core.Config.SYNC_TIP }, Core.Sync.FooterState()
+      for _, line in ipairs(state and state.lines or {}) do lines[#lines + 1] = line end
+      return table.concat(lines, "\n")
+    end })
+  frame.cancel = UI.Button(frame, opts.buttonWidth, opts.buttonHeight)
+  frame.cancel:SetText("Cancel")
+  frame.cancel:SetScript("OnClick", Core.Guard(module, "cancelling the waiting changes", function()
+    Core.Sync.Cancel()
+    if opts.onCancel then opts.onCancel() end
+  end))
+  UI.AddTip(frame.cancel, { text = Core.Config.CANCEL_TIP, module = module })
+end
+
+-- The text the foot's label shows: the title, then one line per kind
+local function FooterText(state)
+  local text = { state.title }
+  for _, line in ipairs(state.lines) do text[#text + 1] = line end
+  return table.concat(text, "\n")
+end
+
+-- The Sync footer, built into `frame`, which the module has placed; the widget shows and hides it. opts = {
+--   module = M (whose name the clicks' error lines carry),
+--   layout = "foot" (the sidebar's: the label, then Sync and Cancel under it in a footer row, the frame's height
+--     fitted to the label) or "row" (RT Bags': Sync and Cancel side by side in the middle of the frame, no label),
+--   width, height, edge, lineHeight = the foot's width, its height with a one-line label, its edge, one label line,
+--   buttonWidth, buttonHeight = the row's buttons (the foot's share its width evenly),
+--   showIf = fn() -> false while the place is taken (RT Bags' row while the sidebar is open),
+--   onCancel = fn() after a Cancel, onResize = fn() after the frame was shown, hidden or resized }.
+-- Gives frame.confirm, frame.cancel, frame.label (foot), frame.glow, frame.pulse, and frame.Draw() (draws it from the
+-- kept state, no new ask: the module calls it when its place opens or shuts).
+---@param frame Frame
+---@param opts table
+---@return Frame frame
+function UI.SyncFooter(frame, opts)
+  local isFoot = opts.layout == "foot"
+  if isFoot then
+    opts.buttonWidth = UI.FooterButtonWidth(opts.width, opts.edge)
+    frame.label = Theme.Text(frame:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "title")
+    frame.label:SetPoint("TOP", frame, "TOP", 0, -opts.edge)
+    frame.label:SetWidth(opts.width - 2 * opts.edge)
+    frame.label:SetJustifyH("LEFT")
+  end
+  AddSyncButtons(frame, opts)
+  if isFoot then
+    UI.FooterRow(frame, frame.confirm, frame.cancel, { edge = opts.edge })
+  else
+    frame.confirm:SetPoint("RIGHT", frame, "CENTER", -SIZE.gap, 0)
+    frame.cancel:SetPoint("LEFT", frame, "CENTER", SIZE.gap, 0)
+  end
+  AddSyncPulse(frame)
+  local built = false -- (the first draw is part of the build: no onResize before the module has its frame back)
+  function frame.Draw()
+    local state = Core.Sync.FooterState()
+    local shown = state ~= nil and (not opts.showIf or opts.showIf() ~= false)
+    local heightBefore, shownBefore = frame:GetHeight(), frame:IsShown() and true or false
+    if isFoot and state then
+      frame.label:SetText(FooterText(state))
+      local labelHeight = tonumber(frame.label:GetStringHeight()) or 0
+      frame:SetHeight(math.max(opts.height, labelHeight + opts.height - opts.lineHeight))
+    end
+    frame:SetShown(shown)
+    frame.confirm:SetShown(shown)
+    frame.cancel:SetShown(shown and state.canCancel == true)
+    if built and opts.onResize and (shown ~= shownBefore or heightBefore ~= frame:GetHeight()) then
+      opts.onResize()
+    end
+  end
+  Core.Sync.OnFooterChanged(frame.Draw)
+  frame.Draw()
+  built = true
+  return frame
+end

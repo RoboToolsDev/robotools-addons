@@ -195,8 +195,43 @@ function Sync.TakeSyncing(profile)
   return true
 end
 
+-- ============================================================================
+-- Sync and Cancel: the Suite offers them, the footers show them
+-- ============================================================================
+
+local offer = {} -- { sync = fn, cancel = fn, footer = fn() -> { title, lines }|nil }
+local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync")
+-- What the footers show: worked out once per redraw, on the first read after it (Sync.FooterState), so every footer
+-- shows the same answer from one ask. dirty = a redraw since the last ask; busy = inside Sync, Cancel or a check
+-- point, whose own waiting changes only mark it dirty: they redraw once, at the end.
+local footer = { dirty = true, state = nil, busy = 0 }
+
+-- The footers look again: the next read works the state out anew
+local function Redraw()
+  footer.dirty = true
+  if footer.busy == 0 then footerListeners.Tell() end
+end
+
+-- fn, with the footers redrawn once when it's done, however many waiting changes it made
+local function OneRedraw(fn, ...)
+  footer.busy = footer.busy + 1
+  local ok, why = pcall(fn, ...)
+  footer.busy = footer.busy - 1
+  Redraw()
+  if not ok then error(why, 0) end
+end
+
+-- Every waiting change; every Cancel once its groups' jobs are back (the cancel listeners run after the waiting
+-- change, and the file system's, which puts the jobs back, signed up before this one); and every change the file
+-- system tells, which comes after a renamed or moved group's job went with it (the waiting change is told before, while
+-- the job still sits under the old path and the group would read as missing)
+TSM.OnWaitingChanged(Redraw)
+TSM.OnWaitingCancelled(Redraw)
+Core.FileSystem.OnChanged(Redraw)
+
 -- The modules offer a check point (the bags opening, login...) and the Suite answers it. Sync.Check(reason) runs
--- every listener, each guarded.
+-- every listener, each guarded, then the footers redraw once (whatever the listeners did: a check that found TSM not
+-- loaded yet still clears a state worked out before it).
 local checkListeners = Core.Listeners.New("Sync", "checking whether TSM and RoboTools agree")
 ---@param fn fun(reason: string)
 function Sync.OnCheck(fn)
@@ -205,30 +240,25 @@ end
 
 ---@param reason string
 function Sync.Check(reason)
-  checkListeners.Tell(reason)
+  OneRedraw(checkListeners.Tell, reason)
 end
-
--- ============================================================================
--- Sync and Cancel: the Suite offers them, the footers show them
--- ============================================================================
-
-local offer = {} -- { sync = fn, cancel = fn, line = fn() -> string|nil }
-local footerListeners = Core.Listeners.New("Sync", "showing what waits for Sync")
 
 -- The Suite says what Sync and Cancel do and what the footer says (Suite/Sync.lua, once)
----@param definition { sync: fun(), cancel: fun(), line: fun(): string|nil }
+---@param definition { sync: fun(), cancel: fun(), footer: fun(): table|nil }
 function Sync.Offer(definition)
   offer = definition or {}
+  Redraw()
 end
 
--- Writes RoboTools' waiting edits (and a shape repair) to TSM, backup first, and reloads: the footer's Sync
+-- Writes RoboTools' waiting edits (and a shape repair) to TSM, backup first, and reloads: the footer's Sync. The
+-- reload is asked for first, inside the click (the Suite's UI.Reload(nil, prepare)); the footers redraw after it.
 function Sync.Sync()
-  if offer.sync then Core.SafeCall("Sync", "syncing TSM and RoboTools", offer.sync) end
+  if offer.sync then OneRedraw(Core.SafeCall, "Sync", "syncing TSM and RoboTools", offer.sync) end
 end
 
 -- Throws RoboTools' waiting edits away; TSM is untouched, no reload: the footer's Cancel
 function Sync.Cancel()
-  if offer.cancel then Core.SafeCall("Sync", "cancelling RoboTools' waiting changes", offer.cancel) end
+  if offer.cancel then OneRedraw(Core.SafeCall, "Sync", "cancelling RoboTools' waiting changes", offer.cancel) end
 end
 
 -- Whether a RoboTools edit waits (the footer's Cancel shows only then)
@@ -237,30 +267,51 @@ function Sync.HasWaiting()
   return TSM.WaitingCount() > 0
 end
 
--- What the footer says (its title and a count per kind), or nil while nothing waits and nothing needs repairing: the
--- RT Group Picker's footer, or RT Bags' bottom row while the Picker is shut
----@return string|nil
-function Sync.FooterLine()
-  if not offer.line then return nil end
-  return Core.SafeCall("Sync", "saying what Sync writes", offer.line)
+-- What the footer says, asked of the Suite now: { title, lines, canCancel }, or nil while nothing waits and nothing
+-- needs repairing. While something waits and the Suite can't say, the plain count stands in.
+local function AskFooter()
+  local said = offer.footer and Core.SafeCall("Sync", "saying what Sync writes", offer.footer)
+  local waiting = TSM.WaitingCount()
+  if type(said) ~= "table" then
+    if waiting == 0 then return nil end
+    said = { title = ("%d TSM group %s waiting"):format(waiting, waiting == 1 and "change" or "changes"), lines = {} }
+  end
+  return { title = tostring(said.title or ""), lines = type(said.lines) == "table" and said.lines or {},
+    canCancel = waiting > 0 }
 end
 
--- Runs fn whenever the footer may have changed: a RoboTools edit made or cancelled, or a check point that read TSM
+-- What the footers show (the RT Group Picker's foot, or RT Bags' bottom row while the Picker is shut): the state
+-- the last redraw worked out, worked out now if it hasn't been. { title, lines = { "2 group changes", ... },
+-- canCancel }, or nil = in sync, no footer.
+---@return table|nil
+function Sync.FooterState()
+  if footer.dirty then
+    footer.state, footer.dirty = AskFooter(), false
+  end
+  return footer.state
+end
+
+-- The footer's text asked fresh, title and lines joined by line breaks (`/rts sync` after its own check point reads
+-- the kept state instead; this is for the tests and the dev copy's session log), or nil when in sync
+---@return string|nil
+function Sync.FooterLine()
+  local state = AskFooter()
+  if not state then return nil end
+  local text = { state.title }
+  for _, line in ipairs(state.lines) do text[#text + 1] = line end
+  return table.concat(text, "\n")
+end
+
+-- Runs fn whenever the footers redraw: a RoboTools edit made or cancelled, a check point, Sync or Cancel. fn reads
+-- Sync.FooterState().
 ---@param fn fun()
 function Sync.OnFooterChanged(fn)
   footerListeners.Add(fn)
-  TSM.OnWaitingChanged(fn)
 end
 
--- The same, but only after a check point (for a footer that already redraws on every waiting change)
----@param fn fun()
-function Sync.OnFooterChecked(fn)
-  footerListeners.Add(fn)
-end
-
--- The Suite tells the footers to look again (a check point read TSM: a shape repair may be due, or done)
+-- The footers look again (a check point read TSM: a shape repair may be due, or done)
 function Sync.FooterChanged()
-  footerListeners.Tell()
+  Redraw()
 end
 
 -- ============================================================================
