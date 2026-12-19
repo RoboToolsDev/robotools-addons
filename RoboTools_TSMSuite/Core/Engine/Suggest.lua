@@ -33,7 +33,7 @@ Suggest.WHY_KEY = "key"
 Suggest.WHY_JUNK = "junk"
 Suggest.FLAG_ORDER = { "vendor", "de", "ah" }
 
--- What the flags say for an item, kept for the session: "<item string>|<bound or not>|<can this character
+-- What the flags say for an item, kept for the session: "<item string>|<item ID>|<bound or not>|<can this character
 -- disenchant>" -> { flagged = what the flags say, says = that after the core's rule }. Working them out is the slow
 -- part (TSM's prices for each item, then a tree of formulas); Suggest.Clear() empties it, so new prices (and levers)
 -- are read again.
@@ -109,7 +109,10 @@ end
 -- window gives one answer: to see new prices, a caller clears them first (Suggest.Refresh, Suggest.Clear).
 local function FlagsFor(itemString, itemID, isBound)
   if not itemString then return NO_FLAGS end
-  local key = itemString .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
+  -- (the item ID is in the key: whether the item can be disenchanted is asked by it, and a caged pet's slot says Pet
+  -- Cage where its item string names the species, so a copy asked by the item alone must not answer for the slot's)
+  local key = itemString .. "|" .. tostring(itemID or Item.ItemID(itemString) or "")
+    .. (isBound and "|bound" or "|free") .. (Item.CanDisenchant() and "|enchanter" or "|none")
   local flags = cache[key]
   if not flags then
     local read = Core.Prices.Reader(itemString)
