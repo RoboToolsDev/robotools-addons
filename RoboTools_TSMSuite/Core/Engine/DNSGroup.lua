@@ -341,14 +341,14 @@ function DNSGroup.IsDefault(path, profile)
   return IS_ROLE[role] == true or BLANK_NAMES[role] ~= nil
 end
 
--- The items that sit in a blank shape group (put there in TSM): { { itemString, path } }, sorted
+-- The items that sit in a blank shape group (put there in TSM): { { itemString, path } }, sorted. One walk of TSM's
+-- items table (TSM.EachGroupedItem), no TSM call per item: it runs every time the Sync footer's line is worked out.
 ---@return table[]
 function DNSGroup.Strays()
   local strays = {}
-  for itemString in pairs(TSM.ProfileTable("groupItems") or {}) do
-    local path = FileSystem.FolderOf(itemString)
+  TSM.EachGroupedItem(function(itemString, path)
     if DNSGroup.IsBlank(path) then strays[#strays + 1] = { itemString = itemString, path = path } end
-  end
+  end)
   table.sort(strays, function(a, b) return a.itemString < b.itemString end)
   return strays
 end
