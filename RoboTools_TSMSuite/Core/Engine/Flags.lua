@@ -301,19 +301,11 @@ function Flags.Row(key)
   return rows[key] and Core.Copy(rows[key]) or nil
 end
 
--- The row keys by priority: the order the Suggest walks them
+-- The row keys by priority: the order the Suggest walks them, and the one order every list shows them in (Vendor,
+-- Disenchant, AH)
 ---@return string[]
 function Flags.Keys()
   return Core.Copy(order)
-end
-
--- The order lists show the flags in today: AH, Disenchant, Vendor, the walk's order turned around (every list will
--- read the walk's order instead, Vendor first)
----@return string[]
-function Flags.ListOrder()
-  local list = {}
-  for index = #order, 1, -1 do list[#list + 1] = order[index] end
-  return list
 end
 
 -- The keys of the rows with a group in the shape (blank groups under Suggest in TSM), by priority: RoboTools' three,

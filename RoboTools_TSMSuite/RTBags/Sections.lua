@@ -114,7 +114,7 @@ local function ReadFlagRows()
   for key in pairs(CHECK) do CHECK[key] = nil end
   for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
   local flagSections = {}
-  for _, key in ipairs(Flags.ListOrder()) do
+  for _, key in ipairs(flagKeys) do
     flagSections[#flagSections + 1] = { key = key, label = Flags.Label(key), flag = key }
   end
   Refill(M.SECTIONS, BEFORE_FLAGS, flagSections, AFTER_FLAGS)

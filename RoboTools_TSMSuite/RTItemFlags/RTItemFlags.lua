@@ -115,7 +115,7 @@ end
 function M.Defaults()
   local sources = M.Sources()
   local defaults, queue = {}, {}
-  for _, flagKey in ipairs(Core.Flags.ListOrder()) do
+  for _, flagKey in ipairs(Core.Flags.Keys()) do
     for _, name in ipairs(Core.Flags.Names(flagKey)) do
       if sources[name] and not defaults[name] then
         defaults[name] = "flag"
@@ -163,7 +163,7 @@ function M.Listing()
   for name in pairs(M.drafts) do
     if not sources[name] then yours[#yours + 1] = name end
   end
-  for _, flagKey in ipairs(Core.Flags.ListOrder()) do
+  for _, flagKey in ipairs(Core.Flags.Keys()) do
     for _, name in ipairs(Core.Flags.Names(flagKey)) do
       if kinds[name] == "flag" then flags[#flags + 1] = name end
     end

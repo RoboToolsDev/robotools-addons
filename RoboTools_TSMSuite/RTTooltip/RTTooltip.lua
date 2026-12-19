@@ -54,9 +54,9 @@ local function DefaultSuggestionLine(key)
 end
 
 -- The guide's sources, grouped: vendor prices, AH prices, market activity, best action (a line per flag row, in
--- the flags' list order), then the extras (off). A value TSM has a source of its own for is read from that source
--- (dbminbuyout, dbnumauctions...), never from a custom source that only copies it. Each is Line(source, label,
--- format, on, hideZero, color).
+-- the flags' one order: Vendor, Disenchant, AH), then the extras (off). A value TSM has a source of its own for is
+-- read from that source (dbminbuyout, dbnumauctions...), never from a custom source that only copies it. Each is
+-- Line(source, label, format, on, hideZero, color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -66,7 +66,7 @@ local DEFAULT_LINES = {
   Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
 }
-for _, key in ipairs(Flags.ListOrder()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
+for _, key in ipairs(Flags.Keys()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
 for _, line in ipairs({
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
@@ -537,7 +537,7 @@ function M.LinesForCopy(priced, suggest)
     end
   end
   spot = spot or ownSpot or (#forCopy + 1)
-  for _, key in ipairs(Flags.ListOrder()) do
+  for _, key in ipairs(Flags.Keys()) do
     if says[key] and not flagged[key] then
       table.insert(forCopy, spot, { line = SuggestionLine(key), source = Flags.Source(key), value = 1 })
       spot = spot + 1

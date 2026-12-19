@@ -14,6 +14,9 @@
 **RT Bags**
 - A built-in section you renamed back in 1.x shows its own name again. Nothing could rename one any more, so the old name was stuck.
 
+**RT Tooltip**
+- The Suggest lines read Vendor, Disenchant, AH now, the same order RoboTools decides in. If you changed your tooltip lines, yours stay the way you set them.
+
 **Bug Fixes**
 - **RT Group Picker:** A /reload with your bags open now tells you it cancelled your waiting group changes.
 
