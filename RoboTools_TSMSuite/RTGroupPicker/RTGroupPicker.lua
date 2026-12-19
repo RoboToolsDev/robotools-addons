@@ -153,6 +153,8 @@ local function OnLogout()
   if not Core.Sync.IsReloading() then M.CancelOnExit() end
   WriteGroupChanges()
 end
+-- (this hook is what writes what waits: the core asks whether it is on before Sync from chat reloads)
+Core.Sync.SetExitWriter(function() return M.enabled and true or false end)
 
 -- ============================================================================
 -- TSM's group data, as the core hands it out (Core/Engine/TSM.lua and Core/Engine/TSM/)
