@@ -1,4 +1,5 @@
--- RT Bags: the order of the boxes (RTBags.lua is the module; this is part of it, logic only). One order everywhere:
+-- RT Bags: the order of the boxes and their folds (RTBags.lua is the module; this is part of it, logic only). One
+-- order everywhere:
 -- every TSM group's box (Equipment, Quest and Keys included) sits where TSM's numbered
 -- order puts it, so a drag in the Group Picker, on the RT Bags page or in /tsm moves it in the bags too. The boxes
 -- that are no TSM group (Suggest, Other, Junk, Full Inventory, and Equipment / Quest / Keys before their groups are
@@ -217,17 +218,23 @@ local function NoSuggestionPart(under)
   return { key = NO_SUGGESTION_ROW, label = M.RowName(NO_SUGGESTION_ROW), tip = M.SectionTip(NO_SUGGESTION_ROW),
     noGroup = true, under = under, groupType = NO_SUGGESTION_TYPE }
 end
--- Suggest's parts (Vendor, Disenchant, AH, then No Suggestion) as its view's children: the rows under it in a group
--- tree, each its own switch (the RT Bags page's Item Groups read like the Group Picker's tree)
-local function SuggestParts()
+-- Suggest's parts (its flag rows, Vendor, Disenchant, AH, then No Suggestion) as its view's children: the rows under
+-- it in a group tree, each its own switch (the RT Bags page's Item Groups read like the Group Picker's tree). With
+-- Suggest's group built (under = its path), only the parts no TSM group stands for: a flag row added after the shape
+-- (Core.Flags.ShapeKeys has RoboTools' three), then No Suggestion.
+local function SuggestParts(under)
+  local built = {}
+  if under then
+    for _, key in ipairs(Core.Flags.ShapeKeys()) do built[key] = true end
+  end
   local parts = {}
   for _, row in ipairs(M.SECTION_LIST.rows()) do
-    if row.parent == SUGGEST_ROW then
+    if row.parent == SUGGEST_ROW and not built[row.key] then
       parts[#parts + 1] = { key = row.key, label = row.label, tip = M.SectionTip(row.key),
-        groupType = M.SectionRole(row.key) }
+        groupType = M.SectionRole(row.key), noGroup = under and true or nil, under = under }
     end
   end
-  parts[#parts + 1] = NoSuggestionPart()
+  parts[#parts + 1] = NoSuggestionPart(under)
   return parts
 end
 M.VIEW_ROWS = {
@@ -244,8 +251,11 @@ M.VIEW_ROWS = {
       else -- (the views waiting for a group to sit above: this one)
         for _, view in ipairs(waiting) do view.before = box.path end
         waiting = {}
-        -- (Suggest's group built: its subgroups are Vendor, Disenchant and AH, and No Suggestion goes under it)
-        if box.key == SUGGEST_BOX then rows[#rows + 1] = NoSuggestionPart(box.path) end
+        -- (Suggest's group built: its subgroups are Vendor, Disenchant and AH; a later flag row and No Suggestion go
+        -- under it)
+        if box.key == SUGGEST_BOX then
+          for _, part in ipairs(SuggestParts(box.path)) do rows[#rows + 1] = part end
+        end
       end
     end
     return rows
@@ -267,3 +277,33 @@ M.VIEW_ROWS = {
     if besideKey and M.PlaceBox(key, besideKey, below) then M.SectionsChanged() end
   end,
 }
+
+-- ============================================================================
+-- The folds: which boxes are folded, kept per window (viewKey "bags", the default, or "bank")
+-- ============================================================================
+
+local function CollapsedTable(viewKey)
+  local setting = viewKey == "bank" and "bankCollapsed" or "collapsed"
+  if type(M.db.global[setting]) ~= "table" then M.db.global[setting] = {} end
+  return M.db.global[setting]
+end
+
+-- The boxes a new install starts with folded, per window: what you keep (Equipment, Quest, Keys; in the bank Other
+-- too). What you act on starts open: Suggest, Other in the bags, Full Inventory and your own groups' boxes.
+local FOLDED_AT_START = {
+  bags = { gear = true, quest = true, keys = true },
+  bank = { gear = true, quest = true, keys = true, dns = true },
+}
+
+function M.IsCollapsed(unitKey, viewKey)
+  local saved = CollapsedTable(viewKey)[unitKey]
+  if saved ~= nil then return saved == true end
+  -- (a new install: global.foldNew. Anyone who had the bags before schema 7 keeps every unsaved box open.)
+  return M.db.global.foldNew == true and FOLDED_AT_START[viewKey == "bank" and "bank" or "bags"][unitKey] == true
+end
+
+-- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections
+-- start folded, and one left out would fold again at the next login.
+function M.ToggleCollapsed(unitKey, viewKey)
+  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey)
+end

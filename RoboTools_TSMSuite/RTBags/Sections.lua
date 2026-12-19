@@ -1,5 +1,5 @@
--- RT Bags: the sections, the units the window shows, each group's eye, the built-in rows and the folds (RTBags.lua
--- is the module; this is part of it, logic only).
+-- RT Bags: the sections (a flag row's read from Core.Flags), the units the window shows, each group's eye and the
+-- built-in rows (RTBags.lua is the module; this is part of it, logic only).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
@@ -15,8 +15,8 @@ local TSM = Core.TSM
 -- flags' rule: a DE flag on something that can't be disenchanted (an enchanting mat) goes to AH, or Vendor when
 -- soulbound; on a character without Enchanting, soulbound items flagged for DE go to Vendor. Something you keep
 -- never shows under a flag, whatever is turned off.
--- An item no section matches is only in Full Inventory. A section's rule is one field: flag = a RoboTools flag
--- ("ah" / "de" / "vendor"), dnsFlag = kept items (Core.FileSystem.IsDNS), junk, path = one TSM group and its
+-- An item no section matches is only in Full Inventory. A section's rule is one field: flag = a flag row's key
+-- (Core.Flags), dnsFlag = kept items (Core.FileSystem.IsDNS), junk, path = one TSM group and its
 -- subgroups (a group section), grouped (in any group), quest, keyItems, sets (equipment). small = smaller squares
 -- (Keys, so the window stays compact).
 --
@@ -29,10 +29,13 @@ local TSM = Core.TSM
 
 -- The order an item is matched in, first to last. "keptGroups" and "groups" stand for the group sections: a kept
 -- group is more specific than the Other section (the DNS flag's items) and goes before it, or its section would
--- always stay empty. Written once; the sections' `check` is their place in it.
-M.PRIORITY = { "keys", "quest", "keptGroups", "gear", "dns", "junk", "groups", "vendor", "de", "ah", "other" }
+-- always stay empty. Then the flag rows' sections (Core.Flags, by priority: Vendor beats Disenchant beats AH, like
+-- RT Mail), then No Suggestion. Written once; the sections' `check` is their place in it (ReadFlagRows fills both).
+local Flags = Core.Flags
+local MATCH_BEFORE_FLAGS = { "keys", "quest", "keptGroups", "gear", "dns", "junk", "groups" }
+local MATCH_AFTER_FLAGS = { "other" }
+M.PRIORITY = {}
 local CHECK = {}
-for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
 -- What a group section's key and a group box's key start with, before the group's lowercase path
 local GROUP_PREFIX, BOX_PREFIX = "group:", "box:"
 
@@ -44,13 +47,15 @@ end
 -- The built-in section (or box) a group with a job stands for (Core.DNSGroup gives RoboTools' own groups their
 -- jobs): its eye and that section's checkbox on the RT Bags page are one setting (global.hidden[key]), and the group
 -- isn't a second box. Suggest's group is its box ("actions"), Full Inventory's is "all" (shown or hidden like the
--- rest).
-local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys", suggest = "actions", vendor = "vendor",
-  de = "de", ah = "ah", other = "dns", junk = "junk", inventory = "all" }
-local SUGGEST_PART_KEYS = { "vendor", "de", "ah" } -- (Suggest's group shows and hides these)
+-- rest). A flag row's group (a Suggest part) is that row's section: its job is the row's key.
+local ROLE_SECTION = { equipment = "gear", quest = "quest", key = "keys", suggest = "actions", other = "dns",
+  junk = "junk", inventory = "all" }
+local function SectionOfRole(role)
+  return ROLE_SECTION[role] or (Flags.Has(role) and role) or nil
+end
 local function RoleSection(path)
   local role = Core.FileSystem.FolderAttr(path, Core.FileSystem.ROLE_ATTR)
-  return role and ROLE_SECTION[role] or nil
+  return role and SectionOfRole(role) or nil
 end
 -- The built-in box a group is by its job ("gear", "keys", "all"...), or nil for one of the player's own groups
 M.RoleSection = RoleSection
@@ -58,28 +63,68 @@ M.RoleSection = RoleSection
 -- "suggest", "all" -> "inventory"), or nil. A group tree's view rows show its type icon.
 local SECTION_ROLE = {}
 for role, key in pairs(ROLE_SECTION) do SECTION_ROLE[key] = role end
-function M.SectionRole(key) return SECTION_ROLE[key] end
+function M.SectionRole(key) return SECTION_ROLE[key] or (Flags.Has(key) and key) or nil end
 
-M.SECTIONS = {
-  { key = "dns", label = "Other", dnsFlag = true, check = CHECK.dns },
-  { key = "gear", label = "Equipment", sets = true, check = CHECK.gear },
-  { key = "ah", label = "AH", flag = "ah", check = CHECK.ah },
-  { key = "de", label = "Disenchant", flag = "de", check = CHECK.de },
-  { key = "vendor", label = "Vendor", flag = "vendor", check = CHECK.vendor },
-  { key = "junk", label = "Junk", junk = true, check = CHECK.junk },
-  { key = "other", label = Core.Config.NO_SUGGESTION, grouped = true, check = CHECK.other },
-  { key = "quest", label = "Quest", quest = true, check = CHECK.quest },
-  { key = "keys", label = "Keys", keyItems = true, check = CHECK.keys, small = true },
+-- The built-in sections that are no flag's, around where the flag rows' sections go (M.SECTIONS has them all)
+local BEFORE_FLAGS = {
+  { key = "dns", label = "Other", dnsFlag = true },
+  { key = "gear", label = "Equipment", sets = true },
 }
+local AFTER_FLAGS = {
+  { key = "junk", label = "Junk", junk = true },
+  { key = "other", label = Core.Config.NO_SUGGESTION, grouped = true },
+  { key = "quest", label = "Quest", quest = true },
+  { key = "keys", label = "Keys", keyItems = true, small = true },
+}
+M.SECTIONS = {}
 
--- The built-in sections' own names, by key
-local DEFAULT_LABELS = {}
-for _, section in ipairs(M.SECTIONS) do DEFAULT_LABELS[section.key] = section.label end
+-- The built-in sections' own names, by key (a flag row's is its label)
+local DEFAULT_LABELS = { suggest = "Suggest" }
+for _, list in ipairs({ BEFORE_FLAGS, AFTER_FLAGS }) do
+  for _, section in ipairs(list) do DEFAULT_LABELS[section.key] = section.label end
+end
 
--- What the Suggest box shows, in order: the three flag sections, then No Suggestion (grouped, no flag: nothing to act
--- on, but it's the same "what's left to deal with" question). Junk (grey items) has a box of its own: it's a
--- Blizzard attribute, not something to act on.
-local SUGGEST_SECTIONS = { "vendor", "de", "ah", "other" }
+-- RT Bags' own keys share one list with the flag rows' (a section, a box, a hidden setting), so none of them can ever
+-- be a new flag's
+local OWN_KEYS = { "actions", "all", "groups", "keptGroups" }
+for key in pairs(DEFAULT_LABELS) do OWN_KEYS[#OWN_KEYS + 1] = key end
+Flags.Reserve(OWN_KEYS)
+
+-- The flag rows as RT Bags shows them, filled in place by ReadFlagRows: their keys by priority (Vendor, Disenchant,
+-- AH: the parts Suggest's group shows and hides); what the Suggest box shows, in order (the flag sections, then No
+-- Suggestion: grouped, no flag, nothing to act on, but the same "what's left to deal with" question; Junk, grey items,
+-- has a box of its own: it's a Blizzard attribute, not something to act on); the RT Bags page's rows, top to bottom
+-- (a section's key: Equipment, Suggest with the flag rows inside it, Other, Quest, Junk and Keys, like the units;
+-- "suggest" is only a parent, with no section of its own); and the rows under Suggest.
+local flagKeys, suggestSections, sectionRows, CHILD_OF = {}, {}, {}, {}
+
+-- Fills `list` in place with the entries of each list given, in order
+local function Refill(list, ...)
+  for index = #list, 1, -1 do list[index] = nil end
+  for _, part in ipairs({ ... }) do
+    for _, entry in ipairs(part) do list[#list + 1] = entry end
+  end
+end
+
+-- Reads the flag rows again (at load, and when a row is added, changed or removed): their sections (each row's key
+-- is its section's and its hidden setting's, saved names), the match order, the Suggest box and the page's rows
+local function ReadFlagRows()
+  Refill(flagKeys, Flags.Keys())
+  Refill(M.PRIORITY, MATCH_BEFORE_FLAGS, flagKeys, MATCH_AFTER_FLAGS)
+  for key in pairs(CHECK) do CHECK[key] = nil end
+  for place, key in ipairs(M.PRIORITY) do CHECK[key] = place end
+  local flagSections = {}
+  for _, key in ipairs(Flags.ListOrder()) do
+    flagSections[#flagSections + 1] = { key = key, label = Flags.Label(key), flag = key }
+  end
+  Refill(M.SECTIONS, BEFORE_FLAGS, flagSections, AFTER_FLAGS)
+  for _, section in ipairs(M.SECTIONS) do section.check = CHECK[section.key] end
+  Refill(suggestSections, flagKeys, { "other" })
+  Refill(sectionRows, { "gear", "suggest" }, flagKeys, { "dns", "quest", "junk", "keys" })
+  for key in pairs(CHILD_OF) do CHILD_OF[key] = nil end
+  for _, key in ipairs(flagKeys) do CHILD_OF[key] = "suggest" end
+end
+ReadFlagRows()
 
 -- Every section that's on (the built-in ones that aren't turned off, then the group sections), by key, and in
 -- the order they're checked. Filled by M.Rebuild, which runs at login, after every change to what's shown, and
@@ -217,8 +262,9 @@ end
 local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
   tip = "Every slot, each in its real bag spot, so nothing shifts when you loot or sell. Items already " ..
     "shown in an open section above are dimmed here." }
--- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays)
-local SUGGEST = { key = "actions", label = "Suggest", parts = SUGGEST_SECTIONS }
+-- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays); its
+-- parts are suggestSections
+local SUGGEST = { key = "actions", label = "Suggest" }
 -- The built-in sections that stand for a group with a job in Core.DNSGroup, and which job each one is
 local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
 
@@ -273,7 +319,7 @@ local function RebuildUnits()
     end
   end
   local suggestParts = {}
-  for _, sectionKey in ipairs(SUGGEST.parts) do
+  for _, sectionKey in ipairs(suggestSections) do
     if On(sectionKey) then suggestParts[#suggestParts + 1] = sectionKey end
   end
   local suggest = { key = SUGGEST.key, label = SUGGEST.label, parts = suggestParts, container = true }
@@ -322,6 +368,13 @@ function M.Rebuild()
   RebuildUnits()
 end
 M.Rebuild() -- (the built-in layout, until the saved settings are there)
+
+-- A flag row added, changed or removed: its section, its place in the Suggest box and its page row follow at once
+Flags.OnChanged(function()
+  ReadFlagRows()
+  M.Rebuild()
+  M.SectionsChanged()
+end)
 
 function M:OnSettingsLoaded()
   M.Rebuild()
@@ -374,7 +427,7 @@ end
 local function SaveGroupShown(path, on)
   local roleKey = RoleSection(path)
   if roleKey == SUGGEST.key then
-    for _, key in ipairs(SUGGEST_PART_KEYS) do Hidden()[key] = (not on) or nil end
+    for _, key in ipairs(flagKeys) do Hidden()[key] = (not on) or nil end
     return
   end
   if roleKey then
@@ -442,15 +495,8 @@ M.GROUP_TOGGLE = {
 -- the same rows as one flat list (BoxOrder.lua reads Suggest's parts from it).
 -- ============================================================================
 
--- The rows, top to bottom: a section's key. The list mirrors the units: Equipment, Suggest with
--- Vendor, Disenchant and AH inside it, Other, Quest, Junk and Keys. A parent row turns its children on or
--- off too. "suggest" is only a parent: it has no section of its own.
-local SECTION_ROWS = { "gear", "suggest", "vendor", "de", "ah", "dns", "quest", "junk", "keys" }
-local CHILDREN = { suggest = SUGGEST_PART_KEYS }
-local CHILD_OF = {}
-for _, key in ipairs(SUGGEST_PART_KEYS) do CHILD_OF[key] = "suggest" end
--- A row's own name where it isn't its section's
-local ROW_LABELS = { suggest = "Suggest" }
+-- The rows, top to bottom, are sectionRows (ReadFlagRows). A parent row turns its children on or off too.
+local CHILDREN = { suggest = flagKeys }
 
 -- Whether a row is shown in the bags (Suggest: when any of its parts is)
 function M.IsRowShown(key)
@@ -463,29 +509,35 @@ function M.IsRowShown(key)
   return not Hidden()[key]
 end
 
--- What a section holds, for its checkbox's hover tip on the RT Bags page
+-- What a section holds, for its checkbox's hover tip on the RT Bags page (a flag row's: what the row says it holds;
+-- Suggest's: its parts)
 local SECTION_TIPS = {
   dns = "Items RoboTools keeps (the game won't let you sell or move them, or their group is Do Not Sell) that sit " ..
     "in no group of yours. They stay in your bags.",
-  vendor = "Items your vendor flag says to sell to a vendor.",
-  de = "Items your disenchant flag says to disenchant.",
-  ah = "Items your auction flag says to post on the auction house.",
   other = "Items in a group of yours that no flag has a Suggest for. They show in the Suggest box.",
   gear = "Items in your equipment sets, and any you mark as Equipment.",
   quest = "Quest items.",
   keys = "Keys.",
-  suggest = "The Suggest box: Vendor, Disenchant and AH.",
   all = "Every slot, each in its real bag spot.\nOff: no Full Inventory box in your bags.",
   junk = "Grey (junk) items: a Blizzard attribute, so they never get a group. On: a Junk box, and they show in " ..
     "Full Inventory too.\nOff: they show nowhere in the bags. Their Suggest stays Vendor. Either way they never " ..
     "show in the Group Picker, and RT Mail has its own Show junk items box.",
 }
+local function HoldsTip(key)
+  if Flags.Has(key) then return Flags.Holds(key) or ("Items your %s flag suggests."):format(Flags.Label(key)) end
+  if key ~= "suggest" then return SECTION_TIPS[key] or "" end
+  local labels = {} -- ("Vendor, Disenchant and AH")
+  for index, flagKey in ipairs(flagKeys) do labels[index] = Flags.Label(flagKey) end
+  local last = table.remove(labels) or ""
+  return "The Suggest box: " .. (#labels > 0 and table.concat(labels, ", ") .. " and " or "") .. last .. "."
+end
 ---@param key string a section row's key
 ---@return string
 function M.SectionTip(key)
   if key == "junk" or key == "all" then return SECTION_TIPS[key] end
-  local tip = (SECTION_TIPS[key] or "") .. "\nOff: it isn't drawn; its items still show in Full Inventory."
-  if key == "suggest" or CHILD_OF[key] then -- (Suggest and its parts: views, with no items in their TSM group)
+  local tip = HoldsTip(key) .. "\nOff: it isn't drawn; its items still show in Full Inventory."
+  -- (Suggest and its parts: views, with no items in their TSM group; a flag row added later has no TSM group at all)
+  if key == "suggest" or (CHILD_OF[key] and Flags.GroupName(key)) then
     tip = tip .. "\nIts TSM group stays empty: what shows here is worked out item by item."
   end
   return tip
@@ -500,15 +552,14 @@ end
 
 -- A row's name on screen: its own (the names a player could give one in 1.x went with RT Bags schema 9)
 function M.RowName(key)
-  return ROW_LABELS[key] or DEFAULT_LABELS[key]
+  return DEFAULT_LABELS[key] or Flags.Label(key)
 end
 
--- rows() -> { { key, label (M.RowName), parent (Vendor, Disenchant and AH:
--- "suggest") }, ... }, top to bottom
+-- rows() -> { { key, label (M.RowName), parent (the flag rows: "suggest") }, ... }, top to bottom
 M.SECTION_LIST = {
   rows = function()
     local rows = {}
-    for index, key in ipairs(SECTION_ROWS) do
+    for index, key in ipairs(sectionRows) do
       rows[index] = { key = key, label = M.RowName(key), parent = CHILD_OF[key] }
     end
     return rows
@@ -520,34 +571,7 @@ function M.Units()
   return units
 end
 
--- Folded sections are kept per window: viewKey "bags" (default) or "bank"
-local function CollapsedTable(viewKey)
-  local setting = viewKey == "bank" and "bankCollapsed" or "collapsed"
-  if type(M.db.global[setting]) ~= "table" then M.db.global[setting] = {} end
-  return M.db.global[setting]
-end
-
--- The boxes a new install starts with folded, per window: what you keep (Equipment, Quest, Keys; in the bank Other
--- too). What you act on starts open: Suggest, Other in the bags, Full Inventory and your own groups' boxes.
-local FOLDED_AT_START = {
-  bags = { gear = true, quest = true, keys = true },
-  bank = { gear = true, quest = true, keys = true, dns = true },
-}
-
-function M.IsCollapsed(unitKey, viewKey)
-  local saved = CollapsedTable(viewKey)[unitKey]
-  if saved ~= nil then return saved == true end
-  -- (a new install: global.foldNew. Anyone who had the bags before schema 7 keeps every unsaved box open.)
-  return M.db.global.foldNew == true and FOLDED_AT_START[viewKey == "bank" and "bank" or "bags"][unitKey] == true
-end
-
--- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections
--- start folded, and one left out would fold again at the next login.
-function M.ToggleCollapsed(unitKey, viewKey)
-  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey)
-end
-
--- Whether an item is on show in an open section above (so Full Inventory dims it)
+-- Whether an item is on show in an open section above (so Full Inventory dims it; the folds: BoxOrder.lua)
 function M.ShownAbove(item, viewKey)
   local unit = item and item.section and unitOfSection[item.section]
   return unit ~= nil and not M.IsCollapsed(unit.key, viewKey)

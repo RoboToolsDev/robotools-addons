@@ -7,8 +7,8 @@
 -- row a grey item says), shape (it has a blank group under Suggest in TSM, Core.DNSGroup.SHAPE: RoboTools' three
 -- only, so a row added later never makes a TSM group), groupName (the name that group is built with: written into
 -- TSM and found there by it, so it never follows the label), icon (its group type's icon), move (what doing it is:
--- Flags.MOVE; RT Mail's disenchanter check reads it), color (RT Tooltip's default line color) and meaning (RT
--- Tooltip's origin line).
+-- Flags.MOVE; RT Mail's disenchanter check reads it), color (RT Tooltip's default line color), meaning (RT
+-- Tooltip's origin line) and holds (what its section in RT Bags holds: the hover tip of its row there).
 -- RoboTools' three rows are read-only: changing or removing one is refused with a reason, and the registry only ever
 -- hands out copies of a row. Flags.Copy makes an editable row that answers like its default. Nothing here is saved:
 -- a player's own row, its editor and a Copy button come later.
@@ -194,13 +194,23 @@ end
 -- The rows
 -- ============================================================================
 
--- A key a built-in box already has can't be a new flag's (a group type, Keep)
+-- A key a built-in box already has can't be a new flag's: a group type, Keep, or a name a module reserved
+-- (Flags.Reserve: RT Bags' own boxes and sections, which share one list of keys with the flag rows)
+local reserved = { keep = true }
 local function Reserved(key)
-  return Config.GROUP_TYPES[key] ~= nil or key == "keep"
+  return Config.GROUP_TYPES[key] ~= nil or reserved[key] == true
 end
 
+-- Keeps names a module uses beside the flag keys (a section or box key) from ever being a new flag's
+---@param keys string[]
+function Flags.Reserve(keys)
+  for _, key in ipairs(keys) do reserved[key] = true end
+end
+
+-- (a key is a plain name, letters, digits and _, so it never reads like a group section's "group:<path>")
 local function CheckRow(row)
-  return type(row) == "table" and type(row.key) == "string" and row.key ~= "" and type(row.label) == "string"
+  return type(row) == "table" and type(row.key) == "string" and row.key:find("^[%w_]+$") ~= nil
+    and type(row.label) == "string"
     and type(row.suggestion) == "string" and type(row.priority) == "number" and deciders[row.decider] ~= nil
 end
 
@@ -385,6 +395,14 @@ function Flags.Names(key)
   return names
 end
 
+-- What a row's section in RT Bags holds, in words (its row's hover tip); nil for no such row or a row that doesn't
+-- say
+---@param key string|nil
+---@return string|nil
+function Flags.Holds(key)
+  return key and rows[key] and rows[key].holds
+end
+
 -- What a row suggests, in words (the words after "Suggest: "); nil for no such row
 ---@param key string|nil
 ---@return string|nil
@@ -418,13 +436,16 @@ for _, row in ipairs({
   { key = "vendor", label = "Vendor", suggestion = "Vendor Item", source = "rtvendor", oldSource = "zvendornow",
     groupName = "Vendor", priority = 10, takesJunk = true, move = Flags.MOVE.vendor,
     color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
-    meaning = "Flag: selling to a vendor pays the most." },
+    meaning = "Flag: selling to a vendor pays the most.",
+    holds = "Items your vendor flag says to sell to a vendor." },
   { key = "de", label = "Disenchant", suggestion = "Disenchant", source = "rtdisenchant", oldSource = "zdenow",
     groupName = "Disenchant", priority = 20, move = Flags.MOVE.disenchant, color = { 0.459, 0.016, 0.494 }, -- (purple)
-    meaning = "Flag: disenchanting pays more than the AH or vendor." },
+    meaning = "Flag: disenchanting pays more than the AH or vendor.",
+    holds = "Items your disenchant flag says to disenchant." },
   { key = "ah", label = "AH", suggestion = "Post Auction", source = "rtauction", oldSource = "zpostaucnow",
     groupName = "AH", priority = 30, move = Flags.MOVE.auction, color = { 0.969, 0.388, 0 }, -- (orange)
-    meaning = "Flag: posting on the AH pays the most." },
+    meaning = "Flag: posting on the AH pays the most.",
+    holds = "Items your auction flag says to post on the auction house." },
 }) do
   row.decider, row.readOnly, row.shape, row.icon = "default", true, true, Config.SUGGEST_ICON
   rows[row.key] = row
