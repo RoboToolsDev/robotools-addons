@@ -217,9 +217,10 @@ local function ListenForBank()
   M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
 end
 
--- The bags themselves: what's in them changed, an item locked or unlocked, the game refused a move, a cooldown began
+-- The bags themselves: what's in them changed (the core's one Bags.OnChanged, so every window reads one walk), an
+-- item locked or unlocked, the game refused a move, a cooldown began
 local function ListenForBags()
-  M:RegisterEvent("BAG_UPDATE_DELAYED", function()
+  Core.Bags.OnChanged(Core.Guard(M, "updating your bags", function()
     CreateBagButtons() -- (a new bag's slots get theirs before they're ever shown; does nothing in combat)
     -- (view.dirty = it has to redraw when it next can: when it opens, or when its Sort is done)
     for _, view in pairs(M.views) do
@@ -233,7 +234,7 @@ local function ListenForBags()
     end
     M.BagsChanged()
     M.TidyCheck()
-  end, "updating your bags")
+  end))
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
     if bag and slot then EachButton(bag, slot, RefreshButton) end
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)

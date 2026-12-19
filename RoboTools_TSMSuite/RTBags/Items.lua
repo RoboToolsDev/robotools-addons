@@ -181,7 +181,8 @@ end
 -- bag item, each way the game says what it holds, and what the tidy makes of it (0 = takes anything,
 -- Core.Bags.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
 function M.BagReport()
-  local lines = { ("RoboTools: TSM Enhancement Suite %s: bag report"):format(Core.Version()) }
+  local lines = { ("RoboTools: TSM Enhancement Suite %s: bag report (bag walks this session: %d)"):format(
+    Core.Version(), Bags.WalkCount()) }
   local tidyReads = {}
   for _, tidyBag in ipairs(M.TidyState("bags").bags) do
     tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family

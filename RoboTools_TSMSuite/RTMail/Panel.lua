@@ -512,23 +512,24 @@ function M.EnablePanel()
     currentAnchor, mailShownAt, stuckSince, stuckSaid = false, Core.Now(), nil, nil
     dockWatcher:Show()
     WatchMailWindow() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
-    -- bag changes only matter while the mailbox is open
-    -- (while a mail is on its way its items leave the bags: rescan later, draw once when it's done)
-    M:RegisterEvent("BAG_UPDATE_DELAYED", function()
-      if M.pending then M.Invalidate() else M.Refresh() end
-    end, "updating the mailbox window after your bags changed")
     M.FreshPrices() -- (what the list shows comes from new prices, and every window agrees with it)
     M.Refresh()
   end, "opening the mailbox window")
 
   M:RegisterEvent("MAIL_CLOSED", function()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
-    M:UnregisterEvent("BAG_UPDATE_DELAYED")
     M.Invalidate()
     drawn = {} -- (the next mailbox draws both lists, whatever they showed)
     if dockWatcher then dockWatcher:Hide() end
     if panel then panel:Dock(nil) end
   end, "closing the mailbox window")
+
+  -- The bags changed (the core's one Bags.OnChanged, so the bags and this list read one walk). Only while the
+  -- mailbox is open; while a mail is on its way its items leave the bags: rescan later, draw once when it's done.
+  Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", function()
+    if not mailOpen then return end
+    if M.pending then M.Invalidate() else M.Refresh() end
+  end))
 
   M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone, "updating after a mail was sent")
   M:RegisterEvent("MAIL_FAILED", MailDone, "updating after a mail failed to send")
