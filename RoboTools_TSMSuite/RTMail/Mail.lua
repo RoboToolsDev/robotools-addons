@@ -15,15 +15,6 @@ M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCE
 -- Core.Bags.Read)
 local PickupItem = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
 
-local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
-local BIND_TYPE_RETURN = 14 -- the game's GetItemInfo gives an item's bind type as its 14th return
-
--- Bind on Equip, "BoE" (from the item's info, which the client has for anything in your bags)
-local function IsBoE(link)
-  local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  return getItemInfo ~= nil and select(BIND_TYPE_RETURN, getItemInfo(link)) == BIND_ON_EQUIP
-end
-
 -- Moves made with + / - in the mailbox panel, per item (every stack of it moves):
 --   moves[itemString] = "ignored"    a grouped item sent to Do Not Send with -
 --   moves[itemString] = a tab's key  an item no line takes (Not on any line, Ungrouped) moved into that tab with +
@@ -49,7 +40,7 @@ local NO_KINDS = {} -- the `kinds` of an entry no line takes
 --     the line's key; empty when none does), kinds = { "Bankalt" } (that line's label), why, group, boe }
 --   why = nil (a line takes it: that tab's Items to Send), "unpicked" (in a group no line picks: group = the group as
 --   players read it) or "ungrouped" (in no group). Both go to the bottom list, where + sends one with the open tab.
---   (boe = Bind on Equip, for a disenchant-only tab's Do Not Send)
+--   (boe = Bind on Equip, from the core's item info, for a disenchant-only tab's Do Not Send)
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
 function M.Scan()
   local entries, seen = {}, {}
@@ -99,7 +90,8 @@ function M.Scan()
                 why = "ungrouped"
               end
               entries[#entries + 1] = { bag = bag, slot = slot, link = link, count = count or 1,
-                item = itemString, flagged = flagged, kinds = kinds, why = why, group = group, boe = IsBoE(link) }
+                item = itemString, flagged = flagged, kinds = kinds, why = why, group = group,
+                boe = info ~= nil and Item.BindsOnEquip(info.bindType) }
             end
           end
         end

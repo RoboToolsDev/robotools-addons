@@ -76,8 +76,9 @@ end
 
 -- What the game says about an item (its Blizzard attributes, the layer under every flag and group): { name, link,
 -- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
--- bindType, expansionID }, or nil when it isn't an item or the game hasn't loaded it yet (the name and the rest come
--- once it has; the class and where it's worn come at once).
+-- bindType, expansionID, isReagent (the reagent bag takes it) }, or nil when it isn't an item or the game hasn't
+-- loaded it yet (the name and the rest come once it has; the class and where it's worn come at once). This is the
+-- Suite's one read of the game's item info (test_layout).
 ---@param item string|number|nil an item string, a link or the game's item ID
 ---@return table|nil
 function Item.Info(item)
@@ -86,11 +87,11 @@ function Item.Info(item)
   local info = {}
   if GetItemInfo then
     local name, link, quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, _, sellPrice,
-      classID, subclassID, bindType, expansionID = GetItemInfo(itemID)
+      classID, subclassID, bindType, expansionID, _, isReagent = GetItemInfo(itemID)
     info = { name = name, link = link, quality = quality, itemLevel = itemLevel, requiredLevel = requiredLevel,
       itemType = itemType, itemSubType = itemSubType, stackSize = stackSize, equipLoc = equipLoc,
       sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType,
-      expansionID = expansionID }
+      expansionID = expansionID, isReagent = isReagent }
   end
   if info.classID == nil and C_Item and C_Item.GetItemInfoInstant then
     -- (the 4th return is where it's worn, the 6th and 7th its class and subclass)
@@ -106,6 +107,23 @@ end
 ---@return boolean
 function Item.BindsOnPickup(bindType)
   return bindType == 1 or bindType == 4
+end
+
+-- Whether the game binds an item when it's worn, "BoE" (Item.Info's bindType)
+local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
+---@param bindType number|nil
+---@return boolean
+function Item.BindsOnEquip(bindType)
+  return bindType == BIND_ON_EQUIP
+end
+
+-- An item's bag family: a bit per kind of special bag it fits (soul shards, arrows, herbs, ...), 0 for none. An item
+-- that is a bag says the family of what it holds. nil where the client doesn't say.
+---@param item number|string the game's item ID, a link or the item's name
+---@return number|nil
+function Item.Family(item)
+  local family = C_Item and C_Item.GetItemFamily and C_Item.GetItemFamily(item)
+  return type(family) == "number" and family or nil
 end
 
 -- Copper as money text, the one look everywhere (RT Bags' gold, RT Tooltip's prices, the Flag Editor's values): the

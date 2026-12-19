@@ -36,9 +36,6 @@ local SETTLE_SECONDS = 1 -- after a tidy, bag updates this soon are still its ow
 -- Blizzard's equip slots of bags (an item that is a bag reports the family of what it holds, not where it fits)
 local BAG_EQUIP_SLOTS = { INVTYPE_BAG = true, INVTYPE_QUIVER = true }
 
--- Where the game's GetItemInfo gives what the tidy needs, among its many returns
-local MAX_STACK_RETURN, EQUIP_SLOT_RETURN, IS_REAGENT_RETURN = 8, 9, 17
-
 local Now, SlotKey, BagAndSlot = Core.Now, M.SlotKey, M.BagAndSlot
 
 -- ============================================================================
@@ -46,23 +43,19 @@ local Now, SlotKey, BagAndSlot = Core.Now, M.SlotKey, M.BagAndSlot
 -- ============================================================================
 
 -- What decides where an item can go, its fit: { max = its max stack, reagent = whether the reagent bag takes it,
--- family = its bag family (a bit per kind of special bag it fits) }. Remembered per item ID once the game
--- knows the item.
+-- family = its bag family (a bit per kind of special bag it fits) }, from the core's item info (Core.Item.Info,
+-- Core.Item.Family). Remembered per item ID once the game knows the item.
 local UNKNOWN_ITEM = { max = 1, reagent = false, family = 0 } -- until then: treated as fitting nowhere special
 local knownItems = {}
-local function FitOf(itemID, link)
+local function FitOf(itemID)
   local known = knownItems[itemID]
   if known then return known end
-  if not (C_Item and C_Item.GetItemInfo) then return UNKNOWN_ITEM end
-  local info = { C_Item.GetItemInfo(link) }
-  local maxStack = info[MAX_STACK_RETURN]
+  local info = Core.Item.Info(itemID)
+  local maxStack = info and info.stackSize
   if type(maxStack) ~= "number" then return UNKNOWN_ITEM end -- (not loaded yet: ask again)
   local family = 0
-  if not BAG_EQUIP_SLOTS[info[EQUIP_SLOT_RETURN] or ""] and C_Item.GetItemFamily then
-    family = C_Item.GetItemFamily(itemID)
-  end
-  known = { max = maxStack, reagent = info[IS_REAGENT_RETURN] and true or false,
-    family = type(family) == "number" and family or 0 }
+  if not BAG_EQUIP_SLOTS[info.equipLoc or ""] then family = Core.Item.Family(itemID) or 0 end
+  known = { max = maxStack, reagent = info.isReagent and true or false, family = family }
   knownItems[itemID] = known
   return known
 end
@@ -127,7 +120,7 @@ function M.TidyState(where)
   for _, entry in ipairs(read.entries) do
     if tidied[entry.bag] then
       local itemID = entry.itemID or Core.Item.ItemID(entry.link) or 0
-      local fit = FitOf(itemID, entry.link)
+      local fit = FitOf(itemID)
       state.items[SlotKey(entry.bag, entry.slot)] = { id = itemID, count = entry.count, max = fit.max,
         reagent = fit.reagent, family = fit.family, locked = entry.isLocked }
     end

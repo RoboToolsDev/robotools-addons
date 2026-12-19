@@ -110,8 +110,8 @@ function Bags.BagFamily(bag)
   local bagItem = Bags.BagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
   if not (bagItem and C_Item) then return 0 end
   -- (an item that is a bag reports the family of what it holds)
-  local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItem)
-  if type(family) == "number" and family ~= 0 then return family end
+  local family = Item.Family(bagItem)
+  if family and family ~= 0 then return family end
   local classID, subclassID = Item.ClassID(bagItem)
   if classID == CLASS.quiver or (classID == CLASS.container and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
     return Bags.UNKNOWN_FAMILY
