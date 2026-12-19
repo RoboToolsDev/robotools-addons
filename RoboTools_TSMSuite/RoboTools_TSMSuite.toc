@@ -33,6 +33,7 @@ Core\Engine\TSM\Inventory.lua
 Core\Engine\TSM\Operations.lua
 Core\Engine\TSM\CraftingWindow.lua
 Core\Engine\Item.lua
+Core\Engine\Bags.lua
 Core\Engine\Prices.lua
 Core\Engine\FlagList.lua
 Core\Engine\EquipmentList.lua

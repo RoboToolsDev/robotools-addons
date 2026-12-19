@@ -480,8 +480,9 @@ end
 function View:CreateAllButtons()
   if InCombatLockdown and InCombatLockdown() then return false end
   if not self.win then self:CreateWindow() end
-  for _, bag in ipairs(self.spec.bank and M.BankIDs() or M.BagIDs()) do
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+  local Bags = Core.Bags
+  for _, bag in ipairs(self.spec.bank and Bags.BankIDs() or Bags.BagIDs()) do
+    for slot = 1, Bags.SlotCount(bag) do
       for _, area in ipairs(BUTTON_AREAS) do
         local isNew = self.buttons[ButtonKey(area, SlotKey(bag, slot))] == nil
         local button = self:Button(area, bag, slot)

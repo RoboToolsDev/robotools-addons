@@ -1,9 +1,9 @@
--- RT Bags: matching items to sections, their order, the bag IDs and the scan, arranging squares and search
+-- RT Bags: matching items to sections, their order, the scan (over the core's walk), arranging squares and search
 -- (RTBags.lua is the module; this is part of it, logic only).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
-local TSM, Item = Core.TSM, Core.Item
+local TSM, Item, Bags = Core.TSM, Core.Item, Core.Bags
 
 -- ============================================================================
 -- Matching
@@ -23,7 +23,6 @@ local function InPath(group, path)
 end
 
 local CLASS = Item.CLASS -- the game's item classes
-local PLAIN_BAG_SUBCLASS = 0 -- a Container that takes anything; its other subclasses are soul, herb, ... bags
 
 -- Whether this character can disenchant (the core's check). Read each time the bags are arranged and kept in
 -- M.couldDisenchant (what it said at the last arrange), so learning Enchanting shows up right away.
@@ -148,58 +147,19 @@ end
 -- Reading the bags
 -- ============================================================================
 
--- Every bag the window shows: backpack, bags, reagent bag, keyring (where the client has them)
-function M.BagIDs()
-  local ids = {}
-  for bag = 0, Item.LastBag() do ids[#ids + 1] = bag end
-  if Enum and Enum.BagIndex and Enum.BagIndex.Keyring then ids[#ids + 1] = Enum.BagIndex.Keyring end
-  return ids
-end
+-- (Which containers there are, what each takes and what sits in each slot are the core's: Core.Bags.)
 
--- The reagent bag sits after the normal bags (the last bag ID, where the client has one)
-function M.IsReagentBag(bag)
-  local lastBag = Item.LastBag()
-  return bag <= lastBag and bag > lastBag - Item.ReagentBagCount()
-end
-
-function M.IsKeyring(bag)
-  return Enum and Enum.BagIndex and bag == Enum.BagIndex.Keyring or false
-end
-
--- Every bank container: WoW Forever's bank tabs (CharacterBankTab_1..9, retail style; no warband bank),
--- or the old bank + bank bags where a client doesn't have tabs
-local MAX_BANK_TABS = 9 -- the game's bank tab containers are CharacterBankTab_1 .. _9
--- Old clients, where the game's own constants aren't there: the bank's container ID, its bag slots, and the
--- bags you carry
-local OLD_BANK_CONTAINER, OLD_BANK_BAG_SLOTS, OLD_BAG_SLOTS = -1, 7, 4
-
-function M.BankIDs()
-  local ids, bagIndex = {}, Enum and Enum.BagIndex
-  if bagIndex and bagIndex.CharacterBankTab_1 then
-    for tab = 1, MAX_BANK_TABS do
-      local id = bagIndex["CharacterBankTab_" .. tab]
-      if id then ids[#ids + 1] = id end
-    end
-    return ids
-  end
-  ids[1] = BANK_CONTAINER or OLD_BANK_CONTAINER
-  for bankBag = 1, NUM_BANKBAGSLOTS or OLD_BANK_BAG_SLOTS do
-    ids[#ids + 1] = (NUM_BAG_SLOTS or OLD_BAG_SLOTS) + bankBag
-  end
-  return ids
-end
-
--- One item in a bag slot, with everything the sections and the sort need. info = the game's info for that
--- slot; order = where it comes in the scan (the last tie-breaker when sorting); setSlots = the scan's
+-- One item in a bag slot, with everything the sections and the sort need. entry = the core's entry for that slot
+-- (Core.Bags.Read); order = where it comes in the scan (the last tie-breaker when sorting); setSlots = the scan's
 -- Item.EquipmentSetSlots().
-local function ItemFromSlot(bag, slot, info, order, setSlots)
-  local link = info.hyperlink
-  local facts = Item.SlotFacts(link, bag, slot, info.isBound, setSlots)
+local function ItemFromSlot(entry, order, setSlots)
+  local bag, slot, link = entry.bag, entry.slot, entry.link
+  local facts = Item.SlotFacts(link, bag, slot, entry.isBound, setSlots)
   local itemString = TSM.ItemString(link)
   return {
     bag = bag, slot = slot, key = M.SlotKey(bag, slot), link = link, itemString = itemString,
-    itemID = info.itemID or facts.itemID or 0,
-    count = info.stackCount or 1, quality = info.quality or -1,
+    itemID = entry.itemID or facts.itemID or 0,
+    count = entry.count, quality = entry.quality or -1,
     name = (link:match("%[(.-)%]") or ""):lower(),
     classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
     subclassID = facts.subclassID or 0,
@@ -211,68 +171,27 @@ local function ItemFromSlot(bag, slot, info, order, setSlots)
   }
 end
 
--- The item ID of the bag that makes up a container (nil for the backpack, the bank itself, an empty slot).
--- A bag you carry sits in an inventory slot of its own; a bank tab's bag is an item in the bank's bag
--- container, tab N's in slot N.
-function M.BagItemID(bag)
-  local bagIndex = Enum and Enum.BagIndex
-  if bagIndex and bagIndex.Characterbanktab then
-    for tab = 1, MAX_BANK_TABS do
-      if bagIndex["CharacterBankTab_" .. tab] == bag then
-        local info = C_Container.GetContainerItemInfo(bagIndex.Characterbanktab, tab)
-        return info and info.itemID or nil
-      end
-    end
-  end
-  if bag < 1 or not (C_Container.ContainerIDToInventoryID and GetInventoryItemID) then return nil end
-  local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- (it throws on a bag it doesn't know)
-  return ok and inventorySlot and GetInventoryItemID("player", inventorySlot) or nil
-end
-
--- What a bag takes: 0 = anything (a normal bag), else its bag family (a bit per kind of special bag: soul
--- shards, arrows, bullets, herbs, ...), or M.UNKNOWN_FAMILY for a special bag whose family the game won't
--- say (nothing is ever put in that one). The game's free-slots call says it, but not on every client for every
--- bag (a warlock's soul bag read as normal on WoW Forever, robotools-addons#4), so the bag item is asked too.
-M.UNKNOWN_FAMILY = -1 -- (shares no bit with any item's family: nothing fits it)
-function M.BagFamily(bag)
-  if C_Container.GetContainerNumFreeSlots then
-    local _, family = C_Container.GetContainerNumFreeSlots(bag)
-    if type(family) == "number" and family ~= 0 then return family end
-  end
-  -- (the bag item's ID, or else its name: both calls below take either)
-  local bagItem = M.BagItemID(bag) or (bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag)) or nil
-  if not (bagItem and C_Item) then return 0 end
-  -- (an item that is a bag reports the family of what it holds)
-  local family = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItem)
-  if type(family) == "number" and family ~= 0 then return family end
-  local classID, subclassID = Item.ClassID(bagItem)
-  if classID == CLASS.quiver or (classID == CLASS.container and subclassID and subclassID ~= PLAIN_BAG_SUBCLASS) then
-    return M.UNKNOWN_FAMILY
-  end
-  return 0
-end
-
 -- Bags that only hold some items (reagent bag, soul bag, quiver / ammo pouch, herb / enchanting bags...): a
--- bag family of their own; the reagent bag always counts
+-- bag family of their own (Core.Bags.BagFamily); the reagent bag always counts
 M.specialBags = {} -- bag -> true, from the last bags scan (their empty slots show the bag's icon)
 function M.IsSpecialBag(bag)
-  return M.IsReagentBag(bag) or M.BagFamily(bag) ~= 0
+  return Bags.IsReagentBag(bag) or Bags.BagFamily(bag) ~= 0
 end
 
 -- Every bag you carry as the game describes it, as text for a bug report (/rts debug bags): its size, the
 -- bag item, each way the game says what it holds, and what the tidy makes of it (0 = takes anything,
--- M.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
+-- Core.Bags.UNKNOWN_FAMILY = takes nothing, "reagent" = the reagent bag)
 function M.BagReport()
   local lines = { ("RoboTools: TSM Enhancement Suite %s: bag report"):format(Core.Version()) }
   local tidyReads = {}
   for _, tidyBag in ipairs(M.TidyState("bags").bags) do
     tidyReads[tidyBag.id] = tidyBag.reagent and "reagent" or tidyBag.family
   end
-  for _, bag in ipairs(M.BagIDs()) do
-    local size = C_Container.GetContainerNumSlots(bag) or 0
+  for _, bag in ipairs(Bags.BagIDs()) do
+    local size = Bags.SlotCount(bag)
     local slotsFamily
     if C_Container.GetContainerNumFreeSlots then slotsFamily = select(2, C_Container.GetContainerNumFreeSlots(bag)) end
-    local bagItemID = M.BagItemID(bag)
+    local bagItemID = Bags.BagItemID(bag)
     local bagName = bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag) or nil
     local itemFamily, classID, subclassID
     if bagItemID and C_Item then
@@ -292,17 +211,22 @@ end
 function M.Scan(bank)
   local scan = { items = {}, byKey = {}, all = {}, free = 0, reagentFree = 0, slots = 0, special = {} }
   local setSlots = Item.EquipmentSetSlots()
-  for _, bag in ipairs(bank and M.BankIDs() or M.BagIDs()) do
-    local keyring = not bank and M.IsKeyring(bag)
-    local reagent = not bank and M.IsReagentBag(bag)
+  local read = Bags.Read(bank and "bank" or "bags") -- (the core's one walk over the slots)
+  local entryAt = {} -- [bag][slot] = the core's entry for an occupied slot
+  for _, entry in ipairs(read.entries) do
+    entryAt[entry.bag] = entryAt[entry.bag] or {}
+    entryAt[entry.bag][entry.slot] = entry
+  end
+  scan.slots = read.slots
+  for _, bagInfo in ipairs(read.bags) do
+    local bag, keyring, reagent = bagInfo.id, bagInfo.isKeyring, bagInfo.isReagentBag
     if not bank and not keyring and M.IsSpecialBag(bag) then scan.special[bag] = true end
-    for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-      scan.slots = scan.slots + 1
+    for slot = 1, bagInfo.size do
       local key = M.SlotKey(bag, slot)
       if not keyring then scan.all[#scan.all + 1] = key end
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.hyperlink then
-        local item = ItemFromSlot(bag, slot, info, #scan.items + 1, setSlots)
+      local entry = entryAt[bag] and entryAt[bag][slot]
+      if entry then
+        local item = ItemFromSlot(entry, #scan.items + 1, setSlots)
         -- The sections, the sort and the set mark read these three fields, so what else puts an item in Equipment,
         -- Quest or Keys is added here: marked Equipment by hand (Core.EquipmentList), or sitting in the TSM group that
         -- has that job. Where it is filed only: the Suggest reads item.facts, the game's own
