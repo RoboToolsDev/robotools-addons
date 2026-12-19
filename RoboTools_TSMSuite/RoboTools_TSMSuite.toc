@@ -14,6 +14,7 @@ Core\Engine\Core.lua
 Core\Engine\Listeners.lua
 Core\Engine\Realm.lua
 Core\Engine\Config.lua
+Core\Engine\Flags.lua
 Core\Engine\Levers.lua
 Core\Engine\Logic\Lang.lua
 Core\Engine\Logic\Eval.lua

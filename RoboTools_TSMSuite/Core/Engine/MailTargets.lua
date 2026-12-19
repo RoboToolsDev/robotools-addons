@@ -27,9 +27,9 @@ local TSM = Core.TSM
 local MailTargets = {}
 Core.MailTargets = MailTargets
 
--- The Suggest's groups a pick can name by job, and the RT flags each one takes (Config.SUGGESTION_ORDER's keys)
+-- The Suggest's groups a pick can name by job, and the RT flags each one takes (Core.Flags' rows)
 local SUGGEST_ROLES = {
-  suggest = Core.Config.SUGGESTION_ORDER,
+  suggest = Core.Flags.ListOrder(),
   ah = { "ah" },
   de = { "de" },
   vendor = { "vendor" },

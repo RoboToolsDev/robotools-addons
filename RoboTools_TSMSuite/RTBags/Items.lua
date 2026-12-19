@@ -92,7 +92,7 @@ function M.ItemDevFields(scan, button)
   local suggest = SuggestOf(item)
   Add("Suggest", ("%s (%s)"):format(tostring(suggest.kind or "nothing to suggest"), tostring(suggest.why or "-")))
   local says = {}
-  for _, flagKey in ipairs(Core.Config.SUGGESTION_ORDER) do
+  for _, flagKey in ipairs(Core.Flags.ListOrder()) do
     if suggest.says[flagKey] then says[#says + 1] = flagKey end
   end
   Add("Flags say", #says > 0 and table.concat(says, ", ") or "none")

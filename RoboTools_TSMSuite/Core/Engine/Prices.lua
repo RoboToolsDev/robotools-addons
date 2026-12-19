@@ -344,15 +344,15 @@ function Prices.IsFormula(source)
 end
 
 -- The Suite's value for one of the default logic's names (nil for any other name, or when it has no value). A
--- RoboTools flag's name, new or old (Core/Engine/Config.lua), reads as that flag: 1 when it's on, else nil.
+-- RoboTools flag's name, new or old (Core.Flags), reads as that flag: 1 when it's on, else nil.
 ---@param source string|nil
 ---@param itemString string|nil
 ---@return number|nil
 function Prices.Formula(source, itemString)
   if not itemString then return nil end
   local name = Plain(source)
-  local flagKey = TSM.FlagKey(name)
-  if flagKey then name = Core.Config.SOURCES[flagKey] end
+  local flagKey = Core.Flags.KeyOf(name)
+  if flagKey then name = Core.Flags.Source(flagKey) end
   if not Formulas.SOURCES[name] then return nil end
   return Prices.Reader(itemString)(name)
 end
@@ -370,7 +370,7 @@ end
 function Prices.Value(source, itemString, tsmHas)
   if not itemString then return nil end
   local name = Plain(source)
-  if TSM.FlagKey(name) then return Prices.Formula(name, itemString) end
+  if Core.Flags.KeyOf(name) then return Prices.Formula(name, itemString) end
   if Formulas.SOURCES[name] and not (tsmHas or TSM.IsPriceValid)(name) then
     return Prices.Formula(name, itemString)
   end
