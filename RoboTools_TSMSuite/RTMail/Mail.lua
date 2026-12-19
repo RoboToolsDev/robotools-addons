@@ -42,7 +42,8 @@ local NO_KINDS = {} -- the `kinds` of an entry no line takes
 --   players read it) or "ungrouped" (in no group). Both go to the bottom list, where + sends one with the open tab.
 --   (boe = Bind on Equip, from the core's item info, for a disenchant-only tab's Do Not Send)
 -- Second return: seen[itemString] = true for every unbound item in the bags, locked ones too.
-function M.Scan()
+-- fresh = true walks the bags now (Send); else the core's snapshot, walked again only where the bags changed.
+function M.Scan(fresh)
   local entries, seen = {}, {}
   local showJunk = M.db.global.showJunk == true
   local setSlots = Item.EquipmentSetSlots() -- (by slot: a spare of the same ring that's in no set is no Equipment)
@@ -55,7 +56,7 @@ function M.Scan()
     labelsOf[kind.key] = labels
   end
   -- (the core's walk: the reagent bag included, same as TSM's own bag scan; the keyring left out)
-  for _, slotEntry in ipairs(Core.Bags.Read("bags").entries) do
+  for _, slotEntry in ipairs(Core.Bags.Read("bags", fresh).entries) do
     if not slotEntry.isKeyring then
       local bag, slot, link, locked, count = slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked,
         slotEntry.count
@@ -141,9 +142,9 @@ function M.FreshPrices()
 end
 
 -- What a click on this kind's Send button mails: its tab's Items to Send (none for a kind with no row, like the tab
--- shown while nobody gets mail). Always a fresh scan.
+-- shown while nobody gets mail). Always a fresh scan, the bags walked now.
 function M.Collect(kind)
-  local tab = M.Sort((M.Scan())).send[kind.key]
+  local tab = M.Sort((M.Scan(true))).send[kind.key]
   return tab and tab.all or {}
 end
 

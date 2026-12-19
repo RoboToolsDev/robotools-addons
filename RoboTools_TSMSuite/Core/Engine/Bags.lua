@@ -1,7 +1,9 @@
 -- RoboToolsCore, back end: the bags, as Core.Bags. The one place that walks the bag slots: which
 -- containers there are (bags, keyring, bank), what each one takes, and what sits in each slot, as the game says it.
 -- An entry holds game facts only: no group, no price, no Suggest (they change without a bag change). A bag copy's
--- Suggest is asked one way, Bags.SuggestOf, over the entry's facts (Bags.FactsOf).
+-- Suggest is asked one way, Bags.SuggestOf, over the entry's facts (Bags.FactsOf). The bags you carry are kept as a
+-- snapshot, walked again only where they changed, and every window redraws from one Bags.OnChanged, so a bag change
+-- is one walk however many windows are open.
 
 local _, ns = ...
 local Core = ns.Core
@@ -175,7 +177,8 @@ end
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table facts
 function Bags.FactsOf(entry, setSlots)
-  if not entry.facts then
+  -- (read again while the game hadn't said the item's class: an item it hadn't loaded yet, which it may have now)
+  if not entry.facts or entry.facts.classID == nil then
     entry.facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots, entry)
   end
   return entry.facts
@@ -194,13 +197,91 @@ function Bags.SuggestOf(entry, itemString, setSlots)
   return Core.Suggest.For(itemString, facts), facts
 end
 
--- Every slot of the bags you carry ("bags": the reagent bag and the keyring included) or of the bank ("bank"), read
--- now, in bag order: { bags = { { id, size, isKeyring, isReagentBag } }, entries = { Bags.SlotAt's entry for each
--- occupied slot }, slots = how many slots there are }. A caller filters (the keyring, bound or locked stacks) and
--- never walks the bags itself. The tables are the caller's.
+-- ============================================================================
+-- The snapshot: the bags you carry, walked once per change
+-- ============================================================================
+
+-- What the bags you carry held at their last walk: snapshot[bag] = { size, entries = { Bags.SlotAt's entry, ... } }.
+-- A bag the game says changed is dirty and walked again at the next ask, alone; a change the game doesn't place
+-- dirties every bag. The bank isn't kept: only the bank window reads it, so it is walked at each ask.
+local snapshot, dirty, allDirty = {}, {}, true
+local named = false -- a BAG_UPDATE in this burst named its bag
+local walks = 0 -- bag walks this session (/rts debug bags; the tests count them)
+local changed = Core.Listeners.New(Bags, "redrawing after your bags changed")
+
+-- Every bag is walked again at the next ask (a change the game doesn't place: a bag put on or taken off, a quest
+-- taken or handed in, an equipment set saved, the world loaded)
+local function ForgetAll() allDirty = true end
+
+local function WalkBag(bag, size)
+  walks = walks + 1
+  local entries = {}
+  for slot = 1, size do
+    local entry = Bags.SlotAt(bag, slot)
+    if entry then entries[#entries + 1] = entry end
+  end
+  return { size = size, entries = entries }
+end
+
+-- A bag's slots changed (BAG_UPDATE names it). A bag the snapshot doesn't hold dirties them all (it may be one just
+-- put on); a bank bag is let be (the bank isn't kept).
+Core.RegisterEvent(Bags, "BAG_UPDATE", function(_, bag)
+  if type(bag) ~= "number" then return ForgetAll() end
+  named = true
+  if snapshot[bag] then dirty[bag] = true return end
+  for _, bankBag in ipairs(Bags.BankIDs()) do
+    if bankBag == bag then return end
+  end
+  ForgetAll()
+end, "noting which bag changed")
+-- The burst is over: every window redraws once (Bags.OnChanged). A burst that named no bag dirties them all
+-- (the game said something changed, not where). The keyring is walked again with any change: whether the game names
+-- it in BAG_UPDATE on every client isn't known.
+Core.RegisterEvent(Bags, "BAG_UPDATE_DELAYED", function()
+  if not named then ForgetAll() end
+  named = false
+  local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
+  if keyring then dirty[keyring] = true end
+  changed.Tell()
+end, "updating your bags")
+-- An item locked or unlocked (picked up, in a mail, in a trade): the entry says isLocked. No slot: an equipped item.
+Core.RegisterEvent(Bags, "ITEM_LOCK_CHANGED", function(_, bag, slot)
+  if bag and slot and snapshot[bag] then dirty[bag] = true end
+end, "noting an item locked or unlocked")
+-- What the entry's facts say without a bag change: a bag put on or off, the equipment sets (inSet: a set's saved
+-- places move when gear is put on or taken off, maybe after the bags' own update), quests (quest).
+-- No window is told: they read the new facts at their next redraw, as before the snapshot.
+for _, event in ipairs({ "BAG_CONTAINER_UPDATE", "EQUIPMENT_SETS_CHANGED", "PLAYER_EQUIPMENT_CHANGED",
+    "PLAYER_ENTERING_WORLD", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN" }) do
+  -- (a client that doesn't have an event refuses it outright: asked first where the game can say)
+  if not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid(event) then
+    Core.RegisterEvent(Bags, event, ForgetAll, "noting your bags need reading again")
+  end
+end
+
+-- Tell fn once per change to the bags you carry (the game's burst of bag updates is over), after the snapshot knows
+-- which bags to walk again. Every window that shows the bags redraws from here, so a change is one walk.
+---@param fn fun()
+function Bags.OnChanged(fn)
+  changed.Add(fn)
+end
+
+-- How many bag walks this session (one per bag read from the game, not per ask)
+---@return number
+function Bags.WalkCount()
+  return walks
+end
+
+-- Every slot of the bags you carry ("bags": the reagent bag and the keyring included) or of the bank ("bank"), in bag
+-- order: { bags = { { id, size, isKeyring, isReagentBag } }, entries = { Bags.SlotAt's entry for each occupied slot },
+-- slots = how many slots there are }. The bags come from the snapshot (only the bags that changed are walked again);
+-- fresh = true walks every bag now (the bag sort and RT Mail's Send, which act on what is there this moment). A caller
+-- filters (the keyring, bound or locked stacks) and never walks the bags itself. The lists are the caller's; the
+-- entries are shared by every window: read them, never change them (Bags.FactsOf keeps their facts on them).
 ---@param where "bags"|"bank"
+---@param fresh boolean|nil
 ---@return table
-function Bags.Read(where)
+function Bags.Read(where, fresh)
   local bank = where == "bank"
   local result = { bags = {}, entries = {}, slots = 0 }
   for _, bag in ipairs(bank and Bags.BankIDs() or Bags.BagIDs()) do
@@ -208,9 +289,21 @@ function Bags.Read(where)
     result.bags[#result.bags + 1] = { id = bag, size = size, isKeyring = not bank and Bags.IsKeyring(bag),
       isReagentBag = not bank and Bags.IsReagentBag(bag) }
     result.slots = result.slots + size
-    for slot = 1, size do
-      local entry = Bags.SlotAt(bag, slot)
-      if entry then result.entries[#result.entries + 1] = entry end
+    local held = not bank and snapshot[bag]
+    -- (a bag whose size changed was swapped, even if the game didn't say so)
+    if bank or fresh or allDirty or dirty[bag] or not held or held.size ~= size then
+      held = WalkBag(bag, size)
+      if not bank then snapshot[bag] = held end
+    end
+    for _, entry in ipairs(held.entries) do result.entries[#result.entries + 1] = entry end
+  end
+  if not bank then
+    allDirty, dirty = false, {}
+    -- (a bag no longer carried leaves the snapshot)
+    local carried = {}
+    for _, bagInfo in ipairs(result.bags) do carried[bagInfo.id] = true end
+    for bag in pairs(snapshot) do
+      if not carried[bag] then snapshot[bag] = nil end
     end
   end
   return result

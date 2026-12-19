@@ -99,10 +99,11 @@ end
 --     Core.Bags.UNKNOWN_FAMILY = takes nothing from the tidy) },
 --     ... } in bag order (the keyring left out),
 --   items = { ["bag:slot"] = { id, count, max, reagent, family, locked } } (an empty slot has none)
--- Read fresh from the core's walk (Core.Bags.Read) each time: the run asks again as its moves land.
+-- Read fresh from the core's walk (Core.Bags.Read, every bag walked now) each time: the run asks again as its moves
+-- land.
 function M.TidyState(where)
   local state = { bags = {}, items = {} }
-  local read = Bags.Read(where == "bank" and "bank" or "bags")
+  local read = Bags.Read(where == "bank" and "bank" or "bags", true)
   local tidied = {} -- [bag] = true for a bag the tidy works on
   for _, bagInfo in ipairs(read.bags) do
     local bag = bagInfo.id
