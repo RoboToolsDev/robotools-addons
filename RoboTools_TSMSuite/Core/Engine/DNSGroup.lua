@@ -14,7 +14,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Item, FileSystem, Config = Core.TSM, Core.Item, Core.FileSystem, Core.Config
+local TSM, Item, Bags, FileSystem, Config = Core.TSM, Core.Item, Core.Bags, Core.FileSystem, Core.Config
 
 local DNSGroup = {}
 Core.DNSGroup = DNSGroup
@@ -122,7 +122,7 @@ function DNSGroup.Candidates(isFree)
     result.roles[index], result.names[role], result.counts.byRole[role] = role, NameFor(role), 0
   end
   local setSlots, seen = Item.EquipmentSetSlots(), {}
-  for _, entry in ipairs(Item.BagSlots()) do
+  for _, entry in ipairs(Bags.Read("bags").entries) do -- (the keyring included)
     local itemString = TSM.ItemString(entry.link)
     local key = itemString and Item.Key(itemString)
     if key and not seen[key] then

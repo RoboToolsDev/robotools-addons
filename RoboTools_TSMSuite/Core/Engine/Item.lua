@@ -1,5 +1,5 @@
 -- RoboToolsCore, back end: items, bags, money and chat (game helpers that more than one module needs), as
--- Core.Item. Nothing here calls TSM: that's Core/Engine/TSM.lua.
+-- Core.Item. Nothing here calls TSM: that's Core/Engine/TSM.lua. The walk over the bag slots is Core.Bags (Bags.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -32,27 +32,6 @@ end
 ---@return number
 function Item.LastBag()
   return (NUM_BAG_SLOTS or DEFAULT_BAG_SLOTS) + Item.ReagentBagCount()
-end
-
--- Every item in your bags (the reagent bag and the keyring included), one entry per slot: { bag, slot, link, isBound }.
--- Empty slots are left out.
----@return table[]
-function Item.BagSlots()
-  local slots = {}
-  if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return slots end
-  local keyring = Enum and Enum.BagIndex and Enum.BagIndex.Keyring
-  local bags = {}
-  for bag = 0, Item.LastBag() do bags[#bags + 1] = bag end
-  if keyring then bags[#bags + 1] = keyring end -- (keys sit there, not in a bag)
-  for _, bag in ipairs(bags) do
-    for slot = 1, (C_Container.GetContainerNumSlots(bag) or 0) do
-      local info = C_Container.GetContainerItemInfo(bag, slot)
-      if info and info.hyperlink then
-        slots[#slots + 1] = { bag = bag, slot = slot, link = info.hyperlink, isBound = info.isBound and true or false }
-      end
-    end
-  end
-  return slots
 end
 
 -- The digits of the item ID in an item link ("|Hitem:9292:...", or a bare "item:9292:..."), or nil

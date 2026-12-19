@@ -11,21 +11,9 @@ M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCE
 -- Bags + TSM
 -- ============================================================================
 
--- Container API: C_Container on newer clients, old globals as fallback
-local GetNumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+-- Container API: C_Container on newer clients, old globals as fallback (what the slots hold is the core's walk,
+-- Core.Bags.Read)
 local PickupItem = (C_Container and C_Container.PickupContainerItem) or PickupContainerItem
-
--- What a bag slot holds: its link, whether it's locked, whether it's soulbound, its stack size (nothing when
--- it's empty)
-local function SlotInfo(bag, slot)
-  if C_Container and C_Container.GetContainerItemInfo then
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    if info then return info.hyperlink, info.isLocked, info.isBound, info.stackCount end
-    return
-  end
-  local _, count, locked, _, _, _, link, _, _, _, isBound = GetContainerItemInfo(bag, slot)
-  return link, locked, isBound, count
-end
 
 local BIND_ON_EQUIP = (Enum and Enum.ItemBind and Enum.ItemBind.OnEquip) or 2
 local BIND_TYPE_RETURN = 14 -- the game's GetItemInfo gives an item's bind type as its 14th return
@@ -75,10 +63,12 @@ function M.Scan()
     labels[#labels + 1] = kind.label
     labelsOf[kind.key] = labels
   end
-  for bag = 0, Item.LastBag() do -- the reagent bag included (same as TSM's own bag scan)
-    for slot = 1, (GetNumSlots(bag) or 0) do
-      local link, locked, bound, count = SlotInfo(bag, slot)
-      if link and not bound then
+  -- (the core's walk: the reagent bag included, same as TSM's own bag scan; the keyring left out)
+  for _, slotEntry in ipairs(Core.Bags.Read("bags").entries) do
+    if not slotEntry.isKeyring then
+      local bag, slot, link, locked, count = slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked,
+        slotEntry.count
+      if not slotEntry.isBound then
         local itemString = TSM.ItemString(link)
         if itemString then
           seen[itemString] = true

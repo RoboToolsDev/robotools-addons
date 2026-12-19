@@ -24,6 +24,7 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
+local Bags = Core.Bags
 
 local MOVES_PER_PASS = 16 -- moves sent at once (each on slots of its own); the next ones wait for these
 local MAX_PASSES = 200 -- a run never goes on longer than this
@@ -71,7 +72,7 @@ end
 -- into that spot is read afresh. For good: the bag item itself (global.refusingBags), wherever it's worn.
 local refusedBags = {}
 local function BagSessionKey(bag)
-  return bag .. ":" .. (M.BagItemID(bag) or 0)
+  return bag .. ":" .. (Bags.BagItemID(bag) or 0)
 end
 
 local function RefusingBagItems()
@@ -84,13 +85,13 @@ end
 -- Whether a bag refused an item it read as taking (this session, or its bag item ever)
 local function IsRefusingBag(bag)
   if refusedBags[BagSessionKey(bag)] then return true end
-  local bagItemID = M.BagItemID(bag)
+  local bagItemID = Bags.BagItemID(bag)
   return bagItemID ~= nil and RefusingBagItems()[bagItemID] == true
 end
 
 local function RememberRefusingBag(bag)
   refusedBags[BagSessionKey(bag)] = true
-  local bagItemID = M.BagItemID(bag)
+  local bagItemID = Bags.BagItemID(bag)
   if bagItemID then RefusingBagItems()[bagItemID] = true end
 end
 
@@ -102,31 +103,33 @@ end
 
 -- The bags (where = "bags") or the bank's ("bank") as the tidy sees them:
 --   bags = { { id, size, reagent = true for the reagent bag, family = its bag family (0 = takes anything,
---     M.UNKNOWN_FAMILY = takes nothing from the tidy) },
+--     Core.Bags.UNKNOWN_FAMILY = takes nothing from the tidy) },
 --     ... } in bag order (the keyring left out),
 --   items = { ["bag:slot"] = { id, count, max, reagent, family, locked } } (an empty slot has none)
+-- Read fresh from the core's walk (Core.Bags.Read) each time: the run asks again as its moves land.
 function M.TidyState(where)
   local state = { bags = {}, items = {} }
-  local isBank = where == "bank"
-  for _, bag in ipairs(isBank and M.BankIDs() or M.BagIDs()) do
-    local size = not M.IsKeyring(bag) and C_Container.GetContainerNumSlots(bag) or 0
-    if size > 0 then
-      local isReagentBag, bagFamily = not isBank and M.IsReagentBag(bag), 0
+  local read = Bags.Read(where == "bank" and "bank" or "bags")
+  local tidied = {} -- [bag] = true for a bag the tidy works on
+  for _, bagInfo in ipairs(read.bags) do
+    local bag = bagInfo.id
+    if not bagInfo.isKeyring and bagInfo.size > 0 then
+      local isReagentBag, bagFamily = bagInfo.isReagentBag, 0
       if IsRefusingBag(bag) then
-        bagFamily = M.UNKNOWN_FAMILY -- (it refused an item while read as a normal bag: nothing goes in it now)
+        bagFamily = Bags.UNKNOWN_FAMILY -- (it refused an item while read as a normal bag: nothing goes in it now)
       elseif not isReagentBag then
-        bagFamily = M.BagFamily(bag)
+        bagFamily = Bags.BagFamily(bag)
       end
-      state.bags[#state.bags + 1] = { id = bag, size = size, reagent = isReagentBag, family = bagFamily }
-      for slot = 1, size do
-        local info = C_Container.GetContainerItemInfo(bag, slot)
-        if info and info.hyperlink then
-          local itemID = info.itemID or Core.Item.ItemID(info.hyperlink) or 0
-          local fit = FitOf(itemID, info.hyperlink)
-          state.items[SlotKey(bag, slot)] = { id = itemID, count = info.stackCount or 1, max = fit.max,
-            reagent = fit.reagent, family = fit.family, locked = info.isLocked and true or false }
-        end
-      end
+      state.bags[#state.bags + 1] = { id = bag, size = bagInfo.size, reagent = isReagentBag, family = bagFamily }
+      tidied[bag] = true
+    end
+  end
+  for _, entry in ipairs(read.entries) do
+    if tidied[entry.bag] then
+      local itemID = entry.itemID or Core.Item.ItemID(entry.link) or 0
+      local fit = FitOf(itemID, entry.link)
+      state.items[SlotKey(entry.bag, entry.slot)] = { id = itemID, count = entry.count, max = fit.max,
+        reagent = fit.reagent, family = fit.family, locked = entry.isLocked }
     end
   end
   return state
