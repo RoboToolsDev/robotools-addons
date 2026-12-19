@@ -210,6 +210,21 @@ function Sync.IsReloading()
   return reloading
 end
 
+-- What waits reaches TSM only through a module's exit hook (as the UI reloads or the game closes): that module says
+-- so here, with a function that answers whether it is on now, and Sync from chat asks before it reloads (with no
+-- writer on, nothing would write it). One at a time; nil = none.
+local exitWriter -- fn() -> boolean
+
+---@param isOn (fun(): boolean)|nil
+function Sync.SetExitWriter(isOn)
+  exitWriter = isOn
+end
+
+---@return boolean
+function Sync.HasExitWriter()
+  return exitWriter ~= nil and exitWriter() == true
+end
+
 -- ============================================================================
 -- Sync and Cancel: the Suite offers them, the footers show them
 -- ============================================================================

@@ -19,8 +19,8 @@
 --   still wait.
 -- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
 --
--- One place here uses the RT Group Picker's own table (ns.RTGroupPicker): /rts sync asks whether it is on, because
--- its exit hook is what writes the waiting changes into TSM. The rest of the Suite never reaches into a module.
+-- The RT Group Picker's exit hook is what writes the waiting changes into TSM; it offers itself through the core
+-- (Core.Sync.SetExitWriter), and /rts sync asks the core whether it is on. The Suite never reaches into a module.
 
 local _, ns = ...
 local Core = ns.Core
@@ -118,8 +118,7 @@ Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, footer = SyncFooter })
 -- /rts sync: the footer's Sync from chat, for a player who can't see the footer. Reads TSM first (a check point),
 -- then the same Sync: backup, write, reload. Nothing to write: says so, no reload.
 local function SyncCommand()
-  local picker = ns.RTGroupPicker
-  if not (picker and picker.enabled) then
+  if not Core.Sync.HasExitWriter() then -- (the RT Group Picker's exit hook writes what waits)
     S:Print("Sync needs RT Bags on (the RT Group Picker is part of it). Turn it on under Modules on the RoboTools "
       .. "page.")
     return
