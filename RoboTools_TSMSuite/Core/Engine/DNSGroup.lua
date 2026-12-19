@@ -24,19 +24,36 @@ local NOT_LOADED = Config.WHY_NOT_LOADED
 -- The kept-item groups (their items are kept), in the order they're made
 DNSGroup.ROLES = { "equipment", "quest", "key" }
 local IS_ROLE = { equipment = true, quest = true, key = true }
--- The whole shape, top level in its default order, Suggest's parts under it. kept = a kept-item group; the rest are
--- blank shape groups.
+-- The whole shape, top level in its default order, Suggest's parts under it (the flag rows that have a group in the
+-- shape, by priority: Core.Flags.ShapeKeys; a row added later never gets one). kept = a kept-item group; the rest
+-- are blank shape groups.
 DNSGroup.SHAPE = {
   { role = "equipment", kept = true },
-  { role = "suggest", parts = { "vendor", "de", "ah" } },
+  { role = "suggest", parts = Core.Flags.ShapeKeys() },
   { role = "other" },
   { role = "quest", kept = true },
   { role = "junk" },
   { role = "inventory" },
   { role = "key", kept = true },
 }
-local BLANK_NAMES = { suggest = "Suggest", vendor = "Vendor", de = "Disenchant", ah = "AH", other = "Other",
-  junk = "Junk", inventory = "Full Inventory" }
+-- The names the blank shape groups are built with (Suggest's parts: their flag rows' groupName, never the label)
+local BLANK_NAMES = { suggest = "Suggest", other = "Other", junk = "Junk", inventory = "Full Inventory" }
+local PART_OF = {} -- a Suggest part's job -> the job of the group it sits under
+local PART_TYPES = {} -- a Suggest part's job -> its group type ({ name, icon }, FileSystem.GroupTypeInfo)
+for _, entry in ipairs(DNSGroup.SHAPE) do
+  for _, part in ipairs(entry.parts or {}) do
+    BLANK_NAMES[part] = Core.Flags.GroupName(part)
+    PART_OF[part] = entry.role
+    PART_TYPES[part] = { name = Core.Flags.Label(part), icon = Core.Flags.Icon(part) }
+  end
+end
+
+-- The job of the group a shape part sits under (Suggest, for its flag rows), or nil for a top-level job or none
+---@param role string|nil
+---@return string|nil
+function DNSGroup.PartOf(role)
+  return role and PART_OF[role]
+end
 
 -- What's been offered and built, saved per TSM profile: { profiles = { [profile] = "waiting" (queued, not written
 -- yet) or "built" }, made = { [profile] = the roles a waiting build made }, skipped = { [profile] = { [role] = true } }
@@ -102,7 +119,7 @@ local function NameFor(role)
   if IS_ROLE[role] then return Config.DNS_SUBTYPES[role] end
   return BLANK_NAMES[role]
 end
--- The name a shape group is built with ("AH" for the role "ah"), or nil for a role the shape hasn't got
+-- The name a shape group is built with ("AH" for the AH flag's group), or nil for a role the shape hasn't got
 ---@param role string
 ---@return string|nil
 DNSGroup.DefaultName = NameFor
@@ -166,7 +183,7 @@ end
 -- before it writes). heldToo = asked of a group that already holds a job (the setup's write, in a profile the shape
 -- was never built in: whether that group really fits it there), so holding one doesn't refuse it.
 ---@param path string
----@param role string a role of the shape ("equipment", "suggest", "vendor"...)
+---@param role string a role of the shape ("equipment", "suggest", a Suggest part's flag key...)
 ---@param waitingToo boolean|nil
 ---@param profile string|nil
 ---@param heldToo boolean|nil
@@ -407,16 +424,25 @@ function FileSystem.KindOf(path)
   return IS_ROLE[role] and role or nil
 end
 
--- A group's type (Config.GROUP_TYPES' key), or nil for no group: its own job or the job of a group above it (the
--- shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns" when it is Do Not
--- Sell (FileSystem.IsDNSGroup: a waiting edit counts at once), else "own" (a group of the player's RoboTools has no
--- job for).
+-- A group type's name and icon: { name, icon, atlas } (Config.GROUP_TYPES' entry, or a Suggest part's from its flag
+-- row), or nil for no such type. Every reader of a type's look asks here.
+---@param groupType string|nil
+---@return { name: string, icon: string, atlas: string|nil }|nil
+function FileSystem.GroupTypeInfo(groupType)
+  if groupType == nil then return nil end
+  return Config.GROUP_TYPES[groupType] or PART_TYPES[groupType]
+end
+
+-- A group's type (FileSystem.GroupTypeInfo's key), or nil for no group: its own job or the job of a group above it
+-- (the shape's: Equipment, Suggest and its parts, Other, Quest, Junk, Full Inventory, Keys), else "dns" when it is Do
+-- Not Sell (FileSystem.IsDNSGroup: a waiting edit counts at once), else "own" (a group of the player's RoboTools has
+-- no job for).
 ---@param path string|nil
 ---@return string|nil
 function FileSystem.GroupTypeOf(path)
   if type(path) ~= "string" or path == "" then return nil end
   local role = FileSystem.InheritedAttr(path, FileSystem.ROLE_ATTR)
-  if type(role) == "string" and Config.GROUP_TYPES[role] and role ~= "dns" and role ~= "own" then return role end
+  if type(role) == "string" and FileSystem.GroupTypeInfo(role) and role ~= "dns" and role ~= "own" then return role end
   if FileSystem.IsDNSGroup(path) then return "dns" end
   return "own"
 end

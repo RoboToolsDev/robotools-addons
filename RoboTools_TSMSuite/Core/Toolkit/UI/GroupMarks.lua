@@ -23,13 +23,13 @@ function UI.TaggedName(name)
   return name
 end
 
--- A group type's icon (Config.GROUP_TYPES' key) on a texture, gray like RT Bags' marks; hidden for none. RT Bags puts
+-- A group type's icon (GroupTypeInfo's key) on a texture, gray like RT Bags' marks; hidden for none. RT Bags puts
 -- it on a box's heading too.
 ---@param texture Texture
 ---@param groupType string|nil
 ---@return boolean shown
 function UI.SetGroupTypeIcon(texture, groupType)
-  local info = groupType and Core.Config.GROUP_TYPES[groupType]
+  local info = groupType and Core.FileSystem.GroupTypeInfo(groupType)
   texture:SetShown(info ~= nil)
   if not info then return false end
   local atlas = info.atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(info.atlas)
@@ -51,11 +51,11 @@ end
 function UI.AddGroupTypeTip(frame, module)
   UI.AddTip(frame, {
     title = function(self)
-      local info = self.groupType and Core.Config.GROUP_TYPES[self.groupType]
+      local info = self.groupType and Core.FileSystem.GroupTypeInfo(self.groupType)
       return info and info.name
     end,
     text = function(self)
-      if self.isDNS and self.groupType ~= "dns" and Core.Config.GROUP_TYPES[self.groupType] then
+      if self.isDNS and self.groupType ~= "dns" and Core.FileSystem.GroupTypeInfo(self.groupType) then
         return Core.Config.DNS_TIP
       end
     end,

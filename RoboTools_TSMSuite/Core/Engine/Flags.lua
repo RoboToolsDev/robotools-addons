@@ -4,7 +4,11 @@
 -- suggestion (the words after "Suggest: "), source / oldSource (the flag's formula name in TSM now and before the
 -- rename; optional for a player's row), priority (lowest first), readOnly, decider (the id of what answers it),
 -- answersAs (the key its decider answers it under: a copy answers like the row it was copied from), takesJunk (the
--- row a grey item says), color (RT Tooltip's default line color) and meaning (RT Tooltip's origin line).
+-- row a grey item says), shape (it has a blank group under Suggest in TSM, Core.DNSGroup.SHAPE: RoboTools' three
+-- only, so a row added later never makes a TSM group), groupName (the name that group is built with: written into
+-- TSM and found there by it, so it never follows the label), icon (its group type's icon), move (what doing it is:
+-- Flags.MOVE; RT Mail's disenchanter check reads it), color (RT Tooltip's default line color) and meaning (RT
+-- Tooltip's origin line).
 -- RoboTools' three rows are read-only: changing or removing one is refused with a reason, and the registry only ever
 -- hands out copies of a row. Flags.Copy makes an editable row that answers like its default. Nothing here is saved:
 -- a player's own row, its editor and a Copy button come later.
@@ -27,6 +31,9 @@ Flags.WHY_BAD_DECIDER = "A decider needs a name, the answers it gives and a func
 
 -- What a player's row may change (Flags.Change); its key, readOnly and what it answers as never change
 local CHANGEABLE = { label = true, suggestion = true, priority = true, color = true }
+
+-- What doing a flag is (a row's move): the words a reader compares with, never a flag's key
+Flags.MOVE = { vendor = "vendor", disenchant = "disenchant", auction = "auction" }
 
 local rows = {}     -- key -> row (never handed out: Flags.Row copies)
 local deciders = {} -- id -> { id, answers, inputs, decide }
@@ -210,8 +217,8 @@ end
 
 -- Adds a player's row (editable, not saved yet). Refused when a field is missing, the decider isn't there, the key
 -- is a row's or a built-in box's, or a formula name is another row's. A new row is never the junk row (a grey item
--- says RoboTools' Vendor).
----@param row table the row's fields (see the top of this file); readOnly and takesJunk are ignored
+-- says RoboTools' Vendor) and never has a group in the shape (nothing is made in TSM for it).
+---@param row table the row's fields (see the top of this file); readOnly, takesJunk, shape and groupName are ignored
 ---@return boolean ok
 ---@return string|nil why
 function Flags.Add(row)
@@ -219,7 +226,7 @@ function Flags.Add(row)
   if rows[row.key] or Reserved(row.key) then return false, Flags.WHY_KEY_TAKEN end
   if SourceTaken(row.source) or SourceTaken(row.oldSource) then return false, Flags.WHY_SOURCE_TAKEN end
   local added = Core.Copy(row)
-  added.readOnly, added.takesJunk = false, nil
+  added.readOnly, added.takesJunk, added.shape, added.groupName = false, nil, nil, nil
   Put(added)
   return true
 end
@@ -257,7 +264,8 @@ function Flags.Remove(key)
 end
 
 -- Copies a row under a new key: editable, answered by the same decider the same way, without the flag's formula
--- names (they stay the original's) and not the junk row. fields = what the copy changes (as Flags.Change).
+-- names (they stay the original's), not the junk row and with no group in the shape. fields = what the copy changes
+-- (as Flags.Change).
 ---@param key string the row to copy
 ---@param newKey string
 ---@param fields table|nil
@@ -268,7 +276,7 @@ function Flags.Copy(key, newKey, fields)
   if not row then return false, Flags.WHY_NO_ROW end
   local copy = Core.Copy(row)
   copy.key, copy.answersAs = newKey, row.answersAs or row.key
-  copy.source, copy.oldSource, copy.takesJunk = nil, nil, nil
+  copy.source, copy.oldSource, copy.takesJunk, copy.shape, copy.groupName = nil, nil, nil, nil, nil
   for field, value in pairs(fields or {}) do
     if CHANGEABLE[field] then copy[field] = value end
   end
@@ -295,6 +303,53 @@ function Flags.ListOrder()
   local list = {}
   for index = #order, 1, -1 do list[#list + 1] = order[index] end
   return list
+end
+
+-- The keys of the rows with a group in the shape (blank groups under Suggest in TSM), by priority: RoboTools' three,
+-- Vendor, Disenchant, AH. Fixed once the file has loaded (a row added later never has one), so the shape reads it
+-- at load.
+---@return string[]
+function Flags.ShapeKeys()
+  local keys = {}
+  for _, key in ipairs(order) do
+    if rows[key].shape then keys[#keys + 1] = key end
+  end
+  return keys
+end
+
+-- Whether a key is a row's
+---@param key string|nil
+---@return boolean
+function Flags.Has(key)
+  return key ~= nil and rows[key] ~= nil
+end
+
+-- A row's label ("Disenchant"); nil for no such row
+---@param key string|nil
+---@return string|nil
+function Flags.Label(key)
+  return key and rows[key] and rows[key].label
+end
+
+-- What doing a row's flag is (one of Flags.MOVE); nil for no such row or a row that doesn't say
+---@param key string|nil
+---@return string|nil
+function Flags.Move(key)
+  return key and rows[key] and rows[key].move
+end
+
+-- The name a row's blank group under Suggest is built with in TSM; nil for a row with no group in the shape
+---@param key string|nil
+---@return string|nil
+function Flags.GroupName(key)
+  return key and rows[key] and rows[key].groupName
+end
+
+-- A row's group type icon; nil for no such row or a row without one
+---@param key string|nil
+---@return string|nil
+function Flags.Icon(key)
+  return key and rows[key] and rows[key].icon
 end
 
 -- Whether a row is one of RoboTools' own (read-only)
@@ -354,22 +409,24 @@ end
 -- ============================================================================
 -- RoboTools' own rows: Vendor beats Disenchant beats AH (the default logic flags one action by gold value, so the
 -- priority only breaks a tie between custom formulas). color = its RT Tooltip line's default color (r, g, b from 0
--- to 1), a saved-settings default the player can change on that page, like Config.LINE_COLORS.
+-- to 1), a saved-settings default the player can change on that page, like Config.LINE_COLORS. Each has its blank
+-- group under Suggest in TSM, with Suggest's gold coin.
 -- ============================================================================
 
 Flags.AddDecider({ id = "default", answers = DEFAULT_ANSWERS, inputs = DefaultInputs(), decide = DefaultDecide })
 for _, row in ipairs({
   { key = "vendor", label = "Vendor", suggestion = "Vendor Item", source = "rtvendor", oldSource = "zvendornow",
-    priority = 10, takesJunk = true, color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
+    groupName = "Vendor", priority = 10, takesJunk = true, move = Flags.MOVE.vendor,
+    color = Config.LINE_COLORS.vendorSell, -- (green, like Vendor Sell)
     meaning = "Flag: selling to a vendor pays the most." },
   { key = "de", label = "Disenchant", suggestion = "Disenchant", source = "rtdisenchant", oldSource = "zdenow",
-    priority = 20, color = { 0.459, 0.016, 0.494 }, -- (purple)
+    groupName = "Disenchant", priority = 20, move = Flags.MOVE.disenchant, color = { 0.459, 0.016, 0.494 }, -- (purple)
     meaning = "Flag: disenchanting pays more than the AH or vendor." },
   { key = "ah", label = "AH", suggestion = "Post Auction", source = "rtauction", oldSource = "zpostaucnow",
-    priority = 30, color = { 0.969, 0.388, 0 }, -- (orange)
+    groupName = "AH", priority = 30, move = Flags.MOVE.auction, color = { 0.969, 0.388, 0 }, -- (orange)
     meaning = "Flag: posting on the AH pays the most." },
 }) do
-  row.decider, row.readOnly = "default", true
+  row.decider, row.readOnly, row.shape, row.icon = "default", true, true, Config.SUGGEST_ICON
   rows[row.key] = row
 end
 Rebuild()

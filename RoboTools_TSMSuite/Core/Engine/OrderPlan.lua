@@ -12,10 +12,13 @@ local TSM, FileSystem, Order = Core.TSM, Core.FileSystem, Core.Order
 
 local OWN_RANK = 5 -- the rank of a top-level group with no job: the player's own
 local MADE_RANK = 99 -- a group with no job just made in a RoboTools window: after the last group
--- Where a group with a job goes by default: the top level's, then Suggest's parts (ranked among themselves). Only a
--- group with no number yet is placed by this: once a group has a number, TSM's numbers are the order.
-local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8,
-  vendor = 1, de = 2, ah = 3 }
+-- Where a group with a job goes by default: the top level's, then Suggest's parts (ranked among themselves, in the
+-- shape's order: Core.DNSGroup.SHAPE). Only a group with no number yet is placed by this: once a group has a number,
+-- TSM's numbers are the order.
+local RANK_OF_ROLE = { equipment = 1, suggest = 2, other = 3, quest = 4, junk = 6, inventory = 7, key = 8 }
+for _, entry in ipairs(Core.DNSGroup.SHAPE) do
+  for place, part in ipairs(entry.parts or {}) do RANK_OF_ROLE[part] = place end
+end
 
 -- Where a group goes by its job. A top-level group with none is the player's own (an item class group an earlier
 -- build made counts as theirs); below the top level one with none keeps its place (0).

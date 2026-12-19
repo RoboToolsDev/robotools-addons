@@ -54,16 +54,15 @@ Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "In
 -- name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = RoboTools has no job for it
 -- (Other, the player's own groups, and No Suggestion: a part of Suggest that is never a group, so only its row in a
 -- group tree wears it: nobody knows what to do with it); an X = a group of theirs set to Do Not Sell. atlas: used
--- when the game has it (the bags' junk coin), else icon.
-local COIN, QUESTION = "Interface\\Icons\\INV_Misc_Coin_01", "Interface\\Icons\\INV_Misc_QuestionMark"
+-- when the game has it (the bags' junk coin), else icon. Suggest's parts aren't here: each is a flag row with a group
+-- in the shape (Core.Flags, its label and icon); read every type through FileSystem.GroupTypeInfo.
+Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- (Suggest's and its parts' gold coin)
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 Config.GROUP_TYPES = {
   equipment = { name = Config.EQUIPMENT_NAME, icon = Config.KIND_ICONS.equipment },
   quest = { name = "Quest", icon = Config.KIND_ICONS.quest },
   key = { name = "Keys", icon = Config.KIND_ICONS.key },
-  suggest = { name = "Suggest", icon = COIN },
-  vendor = { name = "Vendor", icon = COIN },
-  de = { name = "Disenchant", icon = COIN },
-  ah = { name = "AH", icon = COIN },
+  suggest = { name = "Suggest", icon = Config.SUGGEST_ICON },
   nosuggestion = { name = Config.NO_SUGGESTION, icon = QUESTION },
   junk = { name = "Junk", atlas = "bags-junkcoin", icon = "Interface\\Icons\\INV_Misc_Bone_01" },
   inventory = { name = "Full Inventory", icon = "Interface\\Icons\\INV_Misc_Bag_08" },

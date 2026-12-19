@@ -22,7 +22,12 @@ local TSM, FileSystem = Core.TSM, Core.FileSystem
 local Store = FileSystem.parts.Store
 
 local ROLE = FileSystem.ROLE_ATTR
-local PART_OF = { vendor = "suggest", de = "suggest", ah = "suggest" } -- (the shape's parts and the job they sit under)
+
+-- The job a shape part sits under (Suggest, for its flag rows), or nil (asked when it runs: Core/Engine/DNSGroup.lua
+-- loads after this file)
+local function PartOf(role)
+  return Core.DNSGroup.PartOf(role)
+end
 
 -- (busy: the hand-out reads jobs itself; failed: it hit an error, not tried again; unlisted: TSM named a profile but
 -- listed none, so only a check point asks again, not every read of a job)
@@ -60,9 +65,10 @@ local function HandOut(share, profile, groups, jobs, built)
       if not has[role] and not Has(jobs[path]) then
         local fits = pass == 2 or (built and count[role] == 1)
         if not fits then
-          local parent = PART_OF[role] and jobs[TSM.ParentGroup(path)]
+          local partOf = PartOf(role)
+          local parent = partOf and jobs[TSM.ParentGroup(path)]
           fits = Core.DNSGroup.CanTakeJob(path, role, true, profile, true)
-            and (built or not PART_OF[role] or (type(parent) == "table" and parent[ROLE] == PART_OF[role]))
+            and (built or not partOf or (type(parent) == "table" and parent[ROLE] == partOf))
         end
         if fits then
           local own = type(jobs[path]) == "table" and jobs[path] or {}

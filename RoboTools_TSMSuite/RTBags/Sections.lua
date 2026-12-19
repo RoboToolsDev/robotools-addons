@@ -54,7 +54,7 @@ local function RoleSection(path)
 end
 -- The built-in box a group is by its job ("gear", "keys", "all"...), or nil for one of the player's own groups
 M.RoleSection = RoleSection
--- The other way round: the job (Config.GROUP_TYPES' key) a built-in box or Suggest part stands for ("actions" ->
+-- The other way round: the job (GroupTypeInfo's key) a built-in box or Suggest part stands for ("actions" ->
 -- "suggest", "all" -> "inventory"), or nil. A group tree's view rows show its type icon.
 local SECTION_ROLE = {}
 for role, key in pairs(ROLE_SECTION) do SECTION_ROLE[key] = role end
