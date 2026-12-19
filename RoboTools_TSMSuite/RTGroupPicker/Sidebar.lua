@@ -515,11 +515,11 @@ end
 local function OnBagsWindow(win)
   local wasClosed = win == nil and M.dockTarget ~= nil
   if win then
-    M.isReloading = false -- (a reload the game refused doesn't keep the moves safe for ever)
+    Core.Sync.SetReloading(false) -- (a reload the game refused doesn't keep the moves safe for ever)
   end
   M.dockTarget = win
   if not win and panel then panel.itemString, panel.link, panel.selected = nil, nil, nil end
-  if wasClosed and not M.isReloading and M.WaitingCount() > 0 then
+  if wasClosed and not Core.Sync.IsReloading() and M.WaitingCount() > 0 then
     local waiting = WaitingText(M.WaitingCount()) -- ("2 TSM group changes waiting", said before they're gone)
     local dnsWaiting = M.DNSWaiting()
     M.CancelPending(true)

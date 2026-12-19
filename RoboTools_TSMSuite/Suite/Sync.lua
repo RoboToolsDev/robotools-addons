@@ -19,9 +19,8 @@
 --   still wait.
 -- RT Setup's Apply and restore write through the same Sync mark (Core.Sync.MarkSyncing), so their reload reads as ours.
 --
--- Four places here use the RT Group Picker's own table (ns.RTGroupPicker), for three things: its "this reload
--- keeps what's waiting" flag (set by Sync, read by the reload hook), whether it is on (/rts sync), and whether its
--- sidebar is open (the watcher). The rest of the Suite never reaches into a module.
+-- One place here uses the RT Group Picker's own table (ns.RTGroupPicker): /rts sync asks whether it is on, because
+-- its exit hook is what writes the waiting changes into TSM. The rest of the Suite never reaches into a module.
 
 local _, ns = ...
 local Core = ns.Core
@@ -94,8 +93,7 @@ end
 -- the game reloads once this click's code is done, so everything is written in that reload. Queueing first redrew the
 -- Group Picker, and the game blocks a reload asked for after a frame was shown or hidden in the same click.
 local function DoSync()
-  local picker = ns.RTGroupPicker
-  if picker then picker.isReloading = true end -- (a reload that keeps what's waiting, RT Group Picker's flag)
+  Core.Sync.SetReloading(true) -- (a reload that keeps what's waiting)
   UI.Reload(nil, function()
     local repair = Repair()
     if repair.add > 0 or repair.strays > 0 then
@@ -198,11 +196,10 @@ Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 local WATCH_EVERY = 1
 local watch = { elapsed = 0 }
 
+-- (the groups sidebar needs no look of its own: it only shows docked on the open bags)
 local function AnyWindowOpen()
   local bags = UI.DockWindow("bags")
   if bags and bags:IsShown() then return true end
-  local picker = ns.RTGroupPicker and ns.RTGroupPicker.panel
-  if picker and picker.win and picker.win:IsShown() then return true end
   local settings = UI.settingsWindow
   return settings ~= nil and settings.IsShown ~= nil and settings:IsShown() == true
 end
@@ -229,8 +226,7 @@ S.syncWatcher = watcher -- (tests tick it)
 -- (a group made here goes last; the player's own groups are never renamed), and the next login takes TSM's
 -- groups as the new snapshot
 UI.OnReload(function()
-  local picker = ns.RTGroupPicker
-  if not (picker and picker.isReloading) then return end
+  if not Core.Sync.IsReloading() then return end
   if IsManaged() then
     local plan = Core.Order.Plan()
     if #plan.renames > 0 then Core.Order.Apply(plan) end
