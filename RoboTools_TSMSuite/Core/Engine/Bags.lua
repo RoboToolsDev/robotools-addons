@@ -183,15 +183,15 @@ end
 
 -- The Suggest for the copy in a slot: the one way every window asks it for a bag copy, so the same copy gets the same
 -- answer in RT Bags, RT Mail, RT Tooltip and the shape. Never stored on the entry: it changes without a bag change (a
--- group, a price, a lever). itemString = TSM's item string for the entry's link, when the caller has it already.
--- Returns Core.Suggest.For's answer and the facts it was asked with.
+-- group, a price, a lever). itemString = TSM's item string for the entry's link, as the caller made it (nil when TSM
+-- has none: no flag says anything). Returns Core.Suggest.For's answer and the facts it was asked with.
 ---@param entry table Bags.SlotAt's or Bags.Read's entry
 ---@param itemString string|nil
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table answer, table facts
 function Bags.SuggestOf(entry, itemString, setSlots)
   local facts = Bags.FactsOf(entry, setSlots)
-  return Core.Suggest.For(itemString or Core.TSM.ItemString(entry.link), facts), facts
+  return Core.Suggest.For(itemString, facts), facts
 end
 
 -- Every slot of the bags you carry ("bags": the reagent bag and the keyring included) or of the bank ("bank"), read
