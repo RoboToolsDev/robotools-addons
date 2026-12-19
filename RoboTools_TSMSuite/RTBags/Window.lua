@@ -523,44 +523,21 @@ function View:Look(button, item)
 end
 
 -- RoboTools' own edits waiting for Sync: the Group Picker's footer has Sync and Cancel; while the Picker is shut, the
--- same two buttons sit as a pair in the middle of the bags' bottom row, Sync on the left and Cancel on the right
--- (the free slots and the gold hold the row's two ends; a pair hung off the free slots' text would slide whenever
--- that text changes), and go back to the Picker when it opens. Sync's hover has the footer's count list; Cancel
--- shows only while something waits (a repair alone has nothing to cancel).
+-- core's Sync footer (UI.SyncFooter, row layout) sits as a pair in the middle of the bags' bottom row, Sync on the
+-- left and Cancel on the right (the free slots and the gold hold the row's two ends; a pair hung off the free slots'
+-- text would slide whenever that text changes), and goes back to the Picker when it opens. This only places it.
 function View:CreateSyncNow()
   local win = self.win
-  local button = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
-  button:SetText("Sync")
-  button:SetPoint("RIGHT", win.foot, "CENTER", -Theme.SIZE.gap, 0)
-  button:SetScript("OnClick", Core.Guard(M, "syncing TSM and RoboTools", function() Core.Sync.Sync() end))
-  -- (its hover, a preview outside the window: what it does, then the waiting changes as plain lines; the footer
-  -- line's own first line, its heading, stays in the footer)
-  UI.AddTip(button, { kind = "preview", module = M, context = "previewing the waiting changes", text = function()
-    local lines = { Core.Config.SYNC_TIP }
-    local footer = tostring(Core.Sync.FooterLine() or "")
-    local first = true
-    for line in footer:gmatch("[^\n]+") do
-      if not first then lines[#lines + 1] = (line:gsub("^%s+", "")) end
-      first = false
-    end
-    return table.concat(lines, "\n")
-  end })
-  local cancel = UI.Button(win.foot, SYNC_NOW_WIDTH, ROW_HEIGHT)
-  cancel:SetText("Cancel")
-  cancel:SetPoint("LEFT", win.foot, "CENTER", Theme.SIZE.gap, 0)
-  cancel:SetScript("OnClick", Core.Guard(M, "cancelling the waiting changes", function() Core.Sync.Cancel() end))
-  UI.AddTip(cancel, { text = Core.Config.CANCEL_TIP, module = M })
-  win.syncNow, win.syncCancel = button, cancel
-  local function Refresh()
-    local groupPanel = UI.groupPanel
-    local pickerOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen() and true or false
-    local shown = not pickerOpen and Core.Sync.FooterLine() ~= nil
-    button:SetShown(shown)
-    cancel:SetShown(shown and Core.Sync.HasWaiting())
-  end
-  Core.Sync.OnFooterChanged(Refresh)
-  UI.OnGroupPanelChanged(Refresh)
-  Refresh()
+  local holder = CreateFrame("Frame", nil, win.foot)
+  holder:SetPoint("CENTER", win.foot, "CENTER", 0, 0)
+  holder:SetSize(2 * (SYNC_NOW_WIDTH + Theme.SIZE.gap), ROW_HEIGHT)
+  UI.SyncFooter(holder, { module = M, layout = "row", buttonWidth = SYNC_NOW_WIDTH, buttonHeight = ROW_HEIGHT,
+    showIf = function()
+      local groupPanel = UI.groupPanel
+      return not (groupPanel and groupPanel.isOpen and groupPanel.isOpen())
+    end })
+  win.syncFooter, win.syncNow, win.syncCancel = holder, holder.confirm, holder.cancel
+  UI.OnGroupPanelChanged(holder.Draw) -- (the sidebar opened or shut: the row from the kept state, no new ask)
 end
 
 -- What the other window files (Layout.lua, Frame.lua, Takeover.lua) share with this one: the view class, the

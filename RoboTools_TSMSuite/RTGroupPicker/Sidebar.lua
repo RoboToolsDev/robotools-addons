@@ -6,7 +6,7 @@ local UI, Theme = Core.UI, Core.Theme
 local SIZE = Theme.SIZE
 local Parts = M.pickerParts
 local AddWaitingControls, WaitingText = Parts.AddWaitingControls, Parts.WaitingText
-local RefreshWaiting, FitFoot = Parts.RefreshWaiting, Parts.FitFoot
+local RefreshWaiting = Parts.RefreshWaiting
 local PanelIsOpen, OpensOnLeft = Parts.PanelIsOpen, Parts.OpensOnLeft
 local FOOT_HEIGHT = Parts.footHeight
 local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel; also M.panel, for Picker.lua)
@@ -229,7 +229,7 @@ end
 -- The sidebar was just opened: your groups as they are now (the item's branch open)
 local function OpenPanelTree()
   RefreshPanelItem()
-  panel.RefreshFoot(M.WaitingCount(), true)
+  panel.foot.Draw() -- (from the state the last redraw worked out: opening asks for nothing new)
   panel.tree:Open(panel.current or panel.selected)
   LayoutPanel()
   -- (the picked item's line in view: its group lists all it holds, so the line can be far down)
@@ -474,28 +474,18 @@ local function CreatePanel()
     end
   end)
   -- The footer: "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while RoboTools'
-  -- own edits wait or one of its groups needs repairing (Core.Sync.FooterLine; shut, RT Bags' bottom row has it)
+  -- own edits wait or one of its groups needs repairing (the core's UI.SyncFooter, placed here; it redraws itself.
+  -- Shut, RT Bags' bottom row has it)
   panel.foot = CreateFrame("Frame", nil, body)
   panel.foot:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
   panel.foot:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
   panel.foot:SetHeight(FOOT_HEIGHT)
   panel.foot:Hide()
-  AddWaitingControls(panel.foot)
-  -- (every change to what's waiting: the foot, and the tree's sync marks and items; opening = the sidebar opens its
-  -- tree itself right after)
-  function panel.RefreshFoot(count, opening)
-    local heightBefore = panel.foot:GetHeight()
-    -- (asked once per redraw: working the line out reads every grouped item's group from TSM)
-    local line = Core.Sync.FooterLine()
-    FitFoot(panel.foot, count, line)
-    local shouldShow = line ~= nil or count > 0
-    local changed = shouldShow ~= (panel.foot:IsShown() and true or false) or heightBefore ~= panel.foot:GetHeight()
-    panel.foot:SetShown(shouldShow)
-    if not opening and PanelIsOpen() and panel.target then ReloadTree() end
-    if changed then LayoutPanel() end
+  AddWaitingControls(panel.foot, function() LayoutPanel() end)
+  -- (every change to what's waiting: the tree's sync marks and items, while the sidebar is open)
+  function panel.RefreshTree()
+    if PanelIsOpen() and panel.target then ReloadTree() end
   end
-  -- (a check point read TSM: a repair may be due, or done)
-  Core.Sync.OnFooterChecked(function() panel.RefreshFoot(M.WaitingCount()) end)
   -- (it follows the height of the window it's docked on)
   panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
     if panel.target and not M.IsPanelCollapsed() then LayoutPanel() end

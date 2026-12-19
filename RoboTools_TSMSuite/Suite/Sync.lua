@@ -71,16 +71,23 @@ function S.WaitingChanges()
   return TSM.WaitingCount()
 end
 
--- The footer's text: its title, then one line per kind ("2 group changes"); nil while nothing waits and nothing
--- needs repairing
----@return string|nil
-function S.SyncLine()
+-- What the footer says: { title, lines = one per kind ("2 group changes") }; nil while nothing waits and nothing
+-- needs repairing. Core.Sync asks it once per redraw and hands it to every footer.
+---@return table|nil
+local function SyncFooter()
   local lines = {}
   for _, entry in ipairs(SyncCounts()) do
     lines[#lines + 1] = ("%d %s %s"):format(entry.count, entry.kind, entry.count == 1 and "change" or "changes")
   end
   if #lines == 0 then return nil end
-  return TITLE .. "\n" .. table.concat(lines, "\n")
+  return { title = TITLE, lines = lines }
+end
+
+-- The same as text: the title, then the lines (the tests read it)
+---@return string|nil
+function S.SyncLine()
+  local said = SyncFooter()
+  return said and (said.title .. "\n" .. table.concat(said.lines, "\n")) or nil
 end
 
 -- Sync: the reload is asked for FIRST, inside the click, and the repair is queued right after (UI.Reload's prepare):
@@ -108,7 +115,7 @@ local function DoCancel()
   Core.FileSystem.Refresh()
 end
 
-Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, line = S.SyncLine })
+Core.Sync.Offer({ sync = DoSync, cancel = DoCancel, footer = SyncFooter })
 
 -- /rts sync: the footer's Sync from chat, for a player who can't see the footer. Reads TSM first (a check point),
 -- then the same Sync: backup, write, reload. Nothing to write: says so, no reload.
@@ -120,7 +127,7 @@ local function SyncCommand()
     return
   end
   Core.Sync.Check("command")
-  if not Core.Sync.FooterLine() then
+  if not Core.Sync.FooterState() then -- (what that check point's redraw worked out)
     if S.SetupPending() and (#Core.DNSGroup.Missing() > 0 or #Core.DNSGroup.Strays() > 0) then
       S:Print("Your setup isn't finished: the tour adds RoboTools' groups to TSM. Type /rts setup.")
       return
