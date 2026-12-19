@@ -147,10 +147,10 @@ local function WriteGroupChanges()
   for _, problem in ipairs(TSM.WriteGroupChanges()) do M:Print(problem) end
 end
 
--- The reload or logout is under way. Only Sync (M.isReloading) keeps the waiting changes: any other reload,
+-- The reload or logout is under way. Only Sync (Core.Sync.IsReloading) keeps the waiting changes: any other reload,
 -- /reload, logout or quit cancels them first (moves into a Do Not Sell group stay), and the next login says how many.
 local function OnLogout()
-  if not M.isReloading then M.CancelOnExit() end
+  if not Core.Sync.IsReloading() then M.CancelOnExit() end
   WriteGroupChanges()
 end
 

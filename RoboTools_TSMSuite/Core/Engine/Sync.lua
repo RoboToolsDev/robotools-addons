@@ -195,6 +195,21 @@ function Sync.TakeSyncing(profile)
   return true
 end
 
+-- Sync asked for the reload under way, so whatever closes on its way (the bags, the reload's exit hook) keeps what
+-- waits. This session only: the game reloads at once, or it refused (the bags opening again clear it). Apart from
+-- MarkSyncing, which is saved for the next login and set by RT Setup's writes too.
+local reloading = false
+
+---@param on boolean
+function Sync.SetReloading(on)
+  reloading = on == true
+end
+
+---@return boolean
+function Sync.IsReloading()
+  return reloading
+end
+
 -- ============================================================================
 -- Sync and Cancel: the Suite offers them, the footers show them
 -- ============================================================================

@@ -17,8 +17,7 @@ local SIZE = Theme.SIZE
 
 -- What this file shares with Sidebar.lua, as fields of the module: M.panel (the sidebar beside the bags, a
 -- UI.SidePanel), M.dockTarget (the window it docks on), M.RefreshOpenPanel() (shows the sidebar's groups and item again
--- when it's open), and the flag below
-M.isReloading = false -- Sync was clicked: whatever closes on the way must keep the waiting moves
+-- when it's open). Whether Sync asked for the reload under way is the core's (Core.Sync.IsReloading).
 local FOOT_WIDTH, FOOT_HEIGHT = SIZE.panel, 62 -- the footer; its height with a one-line label
 local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons (it's the docked sidebar's foot)
 local FOOT_LABEL_LINE = 14 -- one line of the label: every line past the first makes the footer that much taller
