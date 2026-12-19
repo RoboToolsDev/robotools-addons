@@ -195,7 +195,7 @@ function M.BagReport()
     local bagName = bag > 0 and C_Container.GetBagName and C_Container.GetBagName(bag) or nil
     local itemFamily, classID, subclassID
     if bagItemID and C_Item then
-      itemFamily = C_Item.GetItemFamily and C_Item.GetItemFamily(bagItemID)
+      itemFamily = Item.Family(bagItemID)
       classID, subclassID = Item.ClassID(bagItemID)
     end
     lines[#lines + 1] = ("bag %d: %d slots | item %s (%s) | free-slots family %s | item family %s | class %s/%s | " ..
