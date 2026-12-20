@@ -39,21 +39,20 @@ function M.Capture(profile)
   return snapshot
 end
 
--- A new backup of the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
--- the second; Rename changes it), for the setup shelf's capture. Refused (nil + why) when it would be half a
--- backup: TSM not loaded (nothing to copy). opts:
+-- A new backup of the current TSM setup and every module's RoboTools settings, for the setup shelf's capture. Every
+-- new backup is named the same way, whatever made it (Back up now, an Apply, Restore, Update TSM, a reset, group
+-- moves): its number for good and when it was made, "Backup 04 - <when>" (Rename changes it). An
+-- older one named for what it came before ("Before setup") keeps that name. Refused (nil + why) when it would be half
+-- a backup: TSM not loaded (nothing to copy). opts:
 --   auto = made before an Apply / Restore (those go first when there are too many).
---   label = a name of its own instead of a number (Restore's "Before restore", an Apply's "Before setup" or "Before
---     import"); it's an ordinary backup otherwise.
 --   profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
 --     profile TSM already has: the backup holds what is about to change).
 -- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/Engine/TSM/Moves.lua) or M.RESET_KIND
--- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua): named for that. A plain backup gets the next
--- number for good ("Backup 04") when it joins the shelf.
+-- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua): only how it's kept and counted, never its name.
 local function CaptureBackup(kind, opts)
   if not TSM.HasSavedData() then return nil, "TSM isn't loaded" end
   local save = M.Capture(opts.profile)
-  save.label = M.KIND_LABELS[kind] or opts.label or save.date
+  save.label = save.date
   save.auto = opts.auto and true or nil
   save.kind = kind
   save.profile = opts.profile or M.Profile()
@@ -76,7 +75,7 @@ Backups.AddShelf(SETUP, {
     return true
   end,
   max = M.MAX_SAVES,
-  numbered = M.IsPlainSave,
+  numbered = function(entry) return entry.label == entry.date end, -- (every new backup, a kind's included)
   keepOlder = { [M.RESET_KIND] = true },
   capture = CaptureBackup,
 })
@@ -95,10 +94,10 @@ function M.Saves()
   return Backups.List(SETUP)
 end
 
--- Backs up now and puts it on the shelf (Back up now, and the tests): auto, kind, label and profile as
--- CaptureBackup's. Returns the save, or nil + why.
-function M.Save(auto, kind, label, profile)
-  return Backups.Make(SETUP, kind, { auto = auto, label = label, profile = profile })
+-- Backs up now and puts it on the shelf (Back up now, and the tests): auto, kind and profile as CaptureBackup's.
+-- Returns the save, or nil + why.
+function M.Save(auto, kind, profile)
+  return Backups.Make(SETUP, kind, { auto = auto, profile = profile })
 end
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
@@ -137,8 +136,9 @@ function M.BackupWhen(save)
 end
 
 -- A save's name as the backups list shows it: "Backup 03 - <when>" by the number it got when it was made (it never
--- moves), or the name the player gave it (Rename), its kind's name ("Before group moves") or Restore's
--- "Before restore", with its time. index = its spot, only for a save with no number (none since RT Setup schema 2).
+-- moves; every backup made now has one), or the name the player gave it (Rename), or an older one's name for what
+-- it came before ("Before group moves", "Before restore"), with its time. index = its spot, only for a save with no
+-- number (none since RT Setup schema 2).
 function M.BackupName(save, index)
   local when = M.BackupWhen(save)
   if save.label ~= nil and save.label ~= save.date then return ("%s - %s"):format(tostring(save.label), when) end
@@ -324,8 +324,8 @@ function M.Apply(snapshot, mode)
   -- (the backup holds what is about to change: the profile written when TSM already has it, which may not be the
   -- one this character is on; else the one this character is on, the player's own, which nothing below writes)
   local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
-  return Backups.Before(SETUP, nil, { auto = true, label = isPreferred and M.SETUP_LABEL or M.IMPORT_LABEL,
-    profile = existing and profile or nil, context = "applying a setup to TSM" }, function()
+  return Backups.Before(SETUP, nil, { auto = true, profile = existing and profile or nil,
+    context = "applying a setup to TSM" }, function()
     if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
       local prepared, whyNot
       if plan.copyFrom then
@@ -366,7 +366,7 @@ function M.WriteLevers()
   if not ok then return false, why end
   local plan = M.PlanLeverWrite()
   CancelWaitingMoves()
-  return Backups.Before(SETUP, nil, { label = Core.Config.BEFORE_UPDATE, context = "updating TSM with your levers" },
+  return Backups.Before(SETUP, nil, { context = "updating TSM with your levers" },
     function()
       local report = { what = "updated", skipped = {} }
       local snapshot = { fields = plan.fields, levers = plan.levers }
@@ -395,7 +395,7 @@ function M.Restore(index)
   local snapshot = M.UpgradeSnapshot(save)
   local label = M.BackupName(save) -- (the chat line after the reload names it as the list does)
   CancelWaitingMoves()
-  return Backups.Before(SETUP, nil, { auto = true, label = M.RESTORE_LABEL, context = "restoring a TSM backup" },
+  return Backups.Before(SETUP, nil, { auto = true, context = "restoring a TSM backup" },
     function()
       local report = { what = "restored", label = label, skipped = {} }
       Write(snapshot, false, report)

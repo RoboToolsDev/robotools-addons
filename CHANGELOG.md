@@ -10,6 +10,7 @@
 - In TSM Sync, Every character uses sits right under Keep my TSM groups and Start fresh, and Apply comes last. Both asks say you can switch back in Every character uses or in TSM's profiles.
 - When there's nothing to cancel, Sync sits centered on its own in the Group Picker and the bags.
 - Your backups are kept apart from your settings now. The backups you already have move over on their own the first time you log in, with the same numbers and names.
+- Every new backup is named Backup 08, Backup 09 and so on, with its date and time, also the ones RoboTools takes before a setup, a restore, a reset, Update TSM or group moves. Backups you already have keep their names.
 - A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
 
 **RT Bags**
