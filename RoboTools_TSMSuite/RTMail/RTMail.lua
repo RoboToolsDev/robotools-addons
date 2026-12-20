@@ -357,7 +357,7 @@ end
 
 -- Whether TSM is loaded (so the mailbox should be TSM's mail window, or Blizzard's with TSM's switch button)
 function M.TSMLoaded()
-  return TSM.DB() ~= nil
+  return TSM.HasSavedData()
 end
 
 -- The characters a mail can go to, for the pick lists (the page's and the setup panel's): yours on this realm +

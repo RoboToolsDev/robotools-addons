@@ -4,10 +4,10 @@
 -- strings, and keeps backups of your own setup (handy after a TSM update or before trying something new).
 --
 -- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes into the table
--- TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. This module says which part goes where
--- (the key map below: a TSM update that moves a key is one new map entry) and how it merges with what's there. The
--- writes themselves are the core's (Core.TSM: WriteSaved, MergeOperations, WriteGroupData), and each first checks
--- that the value fits what the installed TSM keeps there.
+-- TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. This module says which parts a setup
+-- has and how they merge with what's there. Where each part lives in TSM's saved data, the reads and the writes are
+-- the core's (Core.TSM: SetupKey, SetupPart; WriteSaved, MergeOperations, WriteGroupData), and each write first
+-- checks that the value fits what the installed TSM keeps there.
 -- The Preferred settings: RTSetup/Data.lua (generated, never hand-edited) with the short list of custom sources made
 -- from the levers (M.Preferred).
 -- Page: RTSetup/Options.lua.
@@ -15,7 +15,6 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
-local TSMDB, KEYS = TSM.DB, TSM.KEYS
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
@@ -325,66 +324,16 @@ function M.UpgradeSnapshot(snapshot)
   return snapshot
 end
 
--- ============================================================================
--- Key map: where each part lives in TradeSkillMasterDB, by TSM's saved-data version
--- (TradeSkillMasterDB._version, which TSM bumps when it changes its layout). Newest first: a TSM update that
--- moves a key gets a new entry with minDB = the version it moved in, and older saves keep restoring.
--- The keys themselves live in Core/Engine/TSM.lua (TSM.KEYS), shared with the rest of the Suite.
--- Each part says its scope and key:
---   scope "global" = account-wide, "profile" = the active TSM profile,
---   "operations" = TSM's "store operations globally" setting picks shared or per-profile operations
---   (operationsAreGlobal = that setting's key; sharedOperations / profileOperations = the two places).
--- ============================================================================
-
-local KEY_MAPS = {
-  { minDB = 0, -- checked against saved-data v155 (TSM 4.15.10)
-    sources = { scope = "global", key = KEYS.customSources },
-    sourceFormats = { scope = "global", key = KEYS.customFormats },
-    groups = { scope = "profile", key = KEYS.groups },
-    items = { scope = "profile", key = KEYS.groupItems },
-    operations = { scope = "operations" },
-    gatheringSources = { scope = "profile", key = KEYS.gatheringSources },
-    operationsAreGlobal = KEYS.globalOperations,
-    sharedOperations = KEYS.sharedOperations,
-    profileOperations = KEYS.operations,
-  },
-}
+-- (Where each part lives in TSM's saved data, by TSM's saved-data version, and the reads of those parts are the
+-- core's: Core/Engine/TSM/Setup.lua, TSM.SetupKey and TSM.SetupPart. A TSM update that moves a key is one new entry
+-- in its key map.)
 
 -- TSM's saved-data version (nil when TSM isn't loaded), and the installed TSM's version
 M.DBVersion = TSM.DBVersion
 M.TSMVersion = TSM.Version
 
--- The key map for the installed TSM's saved-data version
-local function KeyMap()
-  local dbVersion = M.DBVersion() or 0
-  for _, map in ipairs(KEY_MAPS) do
-    if dbVersion >= map.minDB then return map end
-  end
-  return KEY_MAPS[#KEY_MAPS]
-end
-
 -- The active TSM profile's name, or nil
 M.Profile = TSM.Profile
-
--- TSM's key for a part ("groups") or a setting ("namespace@key"), or nil + why not. profile = the TSM profile
--- a per-profile part is asked for (the active one when it's left out).
-function M.Key(field, profile)
-  local db = TSMDB()
-  if not db then return nil, TSM.WHY_NO_TSM end
-  if field:find("@", 1, true) then return TSM.GlobalKey(field) end -- (a setting: they're all account-wide)
-  local map = KeyMap()
-  local location = map[field]
-  if not location then return nil, "this version doesn't know where TSM keeps it" end
-  local scope, key = location.scope, location.key
-  if scope == "operations" then
-    if db[TSM.GlobalKey(map.operationsAreGlobal)] then return TSM.GlobalKey(map.sharedOperations) end
-    scope, key = "profile", map.profileOperations
-  end
-  if scope == "global" then return TSM.GlobalKey(key) end
-  local profileKey = TSM.ProfileKey(key, profile)
-  if not profileKey then return nil, TSM.WHY_NO_PROFILE end
-  return profileKey
-end
 
 -- ============================================================================
 -- The Preferred settings' own TSM profile (one name, for both choices). Applying them never touches
@@ -395,38 +344,22 @@ end
 -- ============================================================================
 
 M.PREFERRED_PROFILE = PREFERRED_PROFILE
-local PROFILE_FIELDS = { "groups", "items", "operations", "gatheringSources" } -- the parts TSM keeps per profile
 
--- Start fresh's empty profile: makes that profile if TSM doesn't have it yet, with an empty table for each
--- per-profile part it's missing (operations: one per TSM module, like the active profile's), so the setup has
--- somewhere to go. TSM fills in everything else itself when it next loads. true, or false + why
+-- Start fresh's empty profile: makes that profile if TSM doesn't have it yet, with an empty part for each one TSM
+-- keeps per profile (the core's, TSM.CreateSetupProfile), so the setup has somewhere to go. true, or false + why
 local function PreparePreferredProfile()
-  local ok, why = TSM.CreateProfile(M.PREFERRED_PROFILE)
-  if not ok then return false, why end
-  local db = TSMDB()
-  for _, field in ipairs(PROFILE_FIELDS) do
-    local key, activeKey = M.Key(field, M.PREFERRED_PROFILE), M.Key(field)
-    if key and key ~= activeKey and db[key] == nil then
-      local part = {}
-      if field == "operations" and type(db[activeKey]) == "table" then
-        for module in pairs(db[activeKey]) do part[module] = {} end
-      end
-      TSM.AddSavedKey(key, part)
-    end
-  end
-  return true
+  return TSM.CreateSetupProfile(M.PREFERRED_PROFILE)
 end
 
 -- Whether TSM's saved data looks the way this version expects: ok, or false + one plain-words reason.
 -- Nothing is ever written when this fails.
 function M.Check()
-  local db = TSMDB()
-  if not db then return false, TSM.WHY_NO_TSM end
+  if not TSM.HasSavedData() then return false, TSM.WHY_NO_TSM end
   for _, field in ipairs(M.FIELDS) do
     if M.REQUIRED[field] then
-      local key, why = M.Key(field)
-      if not key then return false, why end
-      if type(db[key]) ~= "table" then
+      local value, why = TSM.SetupPart(field)
+      if why then return false, why end
+      if type(value) ~= "table" then
         local builtFor = ns.RTSetupData and ns.RTSetupData.tsmVersion or TSM.BUILT_FOR
         return false, ("TSM doesn't keep its %s where this version expects (built for TSM %s). Nothing was changed; "
           .. "set TSM up by hand instead."):format(M.FIELD_NAMES[field], builtFor)
