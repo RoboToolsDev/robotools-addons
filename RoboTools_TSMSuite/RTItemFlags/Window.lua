@@ -293,14 +293,14 @@ function M.AskDelete()
   UI.ShowConfirm(DELETE_POPUP, selected, nil, { name = selected })
 end
 
--- Undo last save: asks with what it puts back
+-- Undo last save: asks with what it puts back, or says why it can't
 function M.AskUndo()
-  local text = M.UndoText()
-  if not text then
-    M:Print("There's nothing to undo.")
+  local ok, why = M.CanUndo()
+  if not ok then
+    M:Print(why)
     return
   end
-  UI.ShowConfirm(UNDO_POPUP, text)
+  UI.ShowConfirm(UNDO_POPUP, M.UndoText())
 end
 
 -- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)

@@ -3,7 +3,7 @@
 -- when it loads (Backups.AddShelf: where its list is kept, how it captures one, how many are kept), and everyone else
 -- asks the service by the shelf's name, core to core: the waiting group moves (Core/Engine/TSM/Moves.lua) and Reset
 -- RoboTools Settings (Core/Engine/Reset.lua) back up the setup shelf before they change anything, and RT Setup's
--- Apply, Restore, Update TSM and Back up now use it too.
+-- Apply, Restore, Update TSM and Back up now use it too. The Flag Editor's Save and Delete back up on its own shelf.
 --
 -- Shelves:
 --   Backups.SETUP  whole setups: the TSM setup plus every module's settings (RT Setup offers it; RTSetup/Saves.lua).
@@ -11,6 +11,9 @@
 --     group move of a batch) and Backups.RESET_KIND (the one before a reset): one of each is kept and neither counts
 --     toward the shelf's max; a new "moves" replaces the older one, a new "reset" turns the older one into an
 --     ordinary backup that counts.
+--   Backups.SOURCES  custom sources: what each source one Flag Editor save, delete or undo touched held just before
+--     (RT Item Flags offers it; RTItemFlags/Edit.lua). 10 kept, no numbers, no kinds; Undo last save puts the newest
+--     back. Not listed in RT Setup's Backups.
 --
 -- A refused write leaves every backup as it was: Backups.Before takes the backup, runs the write,
 -- and puts the backup on its shelf (numbering it and pruning the oldest) only when the write went in. A write that
@@ -25,6 +28,7 @@ local Backups = {}
 Core.Backups = Backups
 
 Backups.SETUP = "setup" -- the shelf of whole setups
+Backups.SOURCES = "sources" -- the shelf of custom sources (the Flag Editor's)
 Backups.MOVES_KIND = "moves" -- an entry's `kind`: the backup before group moves (one kept, not counted)
 Backups.RESET_KIND = "reset" -- an entry's `kind`: the backup before a reset (an older one stays, counted)
 -- why a write that stopped on an error didn't go through (its backup is kept)

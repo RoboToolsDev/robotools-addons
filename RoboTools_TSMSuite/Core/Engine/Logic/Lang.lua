@@ -37,6 +37,14 @@ function Lang.IsUvar(name)
   return type(name) == "string" and name:sub(1, #Lang.UVAR_PREFIX) == Lang.UVAR_PREFIX
 end
 
+-- Whether a name is one TSM takes for a custom source: lowercase letters a to z only. The one home of that rule:
+-- the cell's names (Lang.TSMName) and every write into TSM (TSM.SetCustomSource, TSM.CanWriteCustomSources) ask it.
+---@param name any
+---@return boolean
+function Lang.IsTSMName(name)
+  return type(name) == "string" and name:match("^[a-z]+$") ~= nil
+end
+
 -- A name as a player types it, as a TSM name: lowercase letters only (underscores dropped). nil + why when it
 -- can't be one.
 ---@param name string the name as typed
@@ -44,7 +52,7 @@ end
 ---@return string|nil why
 function Lang.TSMName(name)
   local tsmName = name:lower():gsub("_", "")
-  if not tsmName:match("^[a-z]+$") then
+  if not Lang.IsTSMName(tsmName) then
     return nil, ("\"%s\": TSM names can only use letters (a-z)"):format(name)
   end
   return tsmName
