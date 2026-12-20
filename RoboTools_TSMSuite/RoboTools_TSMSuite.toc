@@ -64,6 +64,7 @@ Core\Toolkit\UI\Dropdown.lua
 Core\Toolkit\UI\Menu.lua
 Core\Toolkit\UI\Buttons.lua
 Core\Toolkit\UI\Chrome.lua
+Core\Toolkit\UI\Window.lua
 Core\Toolkit\UI\Panels.lua
 Core\Toolkit\UI\Confirm.lua
 Core\Toolkit\UI\TextWindows.lua

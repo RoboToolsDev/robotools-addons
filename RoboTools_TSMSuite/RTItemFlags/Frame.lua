@@ -29,27 +29,6 @@ local function SmallButton(parent, text, width)
   return button
 end
 
--- The window itself: a box you can drag, with its title strip, name and close X (UI.WindowChrome)
-local function CreateWindowFrame()
-  local win = CreateFrame("Frame", WINDOW_NAME, UIParent, UI.BACKDROP_TEMPLATE)
-  M.win = win
-  win:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
-  win:SetPoint("CENTER")
-  win:SetFrameStrata("DIALOG")
-  win:SetClampedToScreen(true)
-  UI.AddWindowMouse(win, M)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
-  win:Hide()
-  UI.WindowBox(win)
-  UI.CloseOnEscape(WINDOW_NAME)
-
-  UI.WindowChrome(win, { title = "Flag Editor", module = M, context = "closing the Flag Editor" })
-  return win
-end
-
 -- Two boxes with the theme's outline hold the two halves, like the settings window's: the list down the left,
 -- the picked source on the right. (Made before what goes in them, so they sit behind it.)
 local function AddBoxes(win)
@@ -254,15 +233,19 @@ end
 -- pane, the test item to the cell's box, Run's output to the test slot and the Undo button. And among frames on
 -- the same level the game draws the one made later on top: the boxes come before what sits in them.
 function M.CreateWindow()
-  local win = CreateWindowFrame()
-  AddBoxes(win)
-  AddList(win)
-  AddPane(win)
-  AddCell(win)
-  AddTestItem(win)
-  AddBottomRow(win)
-  AddOutput(win)
-  win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { module = M, context = "resizing the Flag Editor",
-    sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
-    defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
+  UI.Window(WINDOW_NAME, { width = WINDOW_WIDTH, height = WINDOW_HEIGHT, strata = "DIALOG", module = M,
+    onCreate = function(win) M.win = win end,
+    chrome = { title = "Flag Editor", module = M, context = "closing the Flag Editor" },
+    build = function(win)
+      AddBoxes(win)
+      AddList(win)
+      AddPane(win)
+      AddCell(win)
+      AddTestItem(win)
+      AddBottomRow(win)
+      AddOutput(win)
+    end,
+    grip = { module = M, context = "resizing the Flag Editor",
+      sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
+      defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT } })
 end
