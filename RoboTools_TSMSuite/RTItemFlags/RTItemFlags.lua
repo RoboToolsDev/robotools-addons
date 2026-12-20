@@ -330,7 +330,7 @@ function M.View(text, itemString, extra, rename, extraFormats)
   local values = {}
   local function ValueOf(node)
     if values[node] == nil then
-      values[node] = TSM.PriceValue(Lang.ToTSM(node, substitute), itemString) or false
+      values[node] = Core.Prices.Provided(Lang.ToTSM(node, substitute), itemString) or false
     end
     return values[node] or nil
   end

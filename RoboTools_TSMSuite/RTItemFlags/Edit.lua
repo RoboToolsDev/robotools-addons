@@ -1,7 +1,7 @@
 -- Flag Editor: names, cells, running, saving and undo (RTItemFlags.lua is the module; this is part of it).
 
 local _, ns = ...
-local TSM, Backups = ns.Core.TSM, ns.Core.Backups
+local TSM, Prices, Backups = ns.Core.TSM, ns.Core.Prices, ns.Core.Backups
 local M, Lang = ns.RTItemFlags, ns.Core.Logic.Lang
 local UVAR_PREFIX = Lang.UVAR_PREFIX
 local SOURCES = Backups.SOURCES -- the shelf this module offers (Undo last save's backups)
@@ -18,7 +18,7 @@ local builtIns -- TSM's built-in price source names, as a set (read once a sessi
 function M.BuiltIns()
   if not builtIns then
     builtIns = {}
-    for _, source in ipairs(TSM.PriceSources()) do builtIns[source.key:lower()] = true end
+    for _, source in ipairs(Prices.SourceList()) do builtIns[source.key:lower()] = true end
   end
   return builtIns
 end
@@ -126,10 +126,10 @@ function M.Run(name, cell, itemString)
   local expanded = Lang.ToTSM(compiled.result, function(other)
     if other ~= name then return substitute and substitute(other) end
   end)
-  local valid, why = TSM.IsPriceValid(expanded)
+  local valid, why = Prices.IsValid(expanded)
   run.valid, run.why = valid and true or false, why
   for _, uvar in ipairs(run.uvars) do
-    local uvarValid, uvarWhy = TSM.IsPriceValid(Lang.ToTSM(uvar.tree, substitute))
+    local uvarValid, uvarWhy = Prices.IsValid(Lang.ToTSM(uvar.tree, substitute))
     if not uvarValid then
       run.valid, run.why = false, ("%s: %s"):format(uvar.name, tostring(uvarWhy))
       break
@@ -149,8 +149,8 @@ function M.Run(name, cell, itemString)
   end
   run.canSave = run.valid and run.whyNot == nil
   if itemString then
-    run.value = TSM.PriceValue(expanded, itemString)
-    for _, uvar in ipairs(run.uvars) do uvar.value = TSM.PriceValue(Lang.ToTSM(uvar.tree, substitute), itemString) end
+    run.value = Prices.Provided(expanded, itemString)
+    for _, uvar in ipairs(run.uvars) do uvar.value = Prices.Provided(Lang.ToTSM(uvar.tree, substitute), itemString) end
     run.lines = M.View(compiled.result, itemString, run.pending, M.Rename, run.formats)
   else
     run.lines = M.View(compiled.result, nil, nil, M.Rename)
