@@ -19,6 +19,9 @@ local UI, Theme = Core.UI, Core.Theme
 local SLOT_SIZE, SLOT_GAP = 37, 4 -- an item square, and the space between two of them
 local CELL = SLOT_SIZE + SLOT_GAP -- one step of the grid: from one square's left edge to the next one's
 local SMALL_SCALE = 0.7 -- size of buttons in a small section (Keys), so the window stays compact
+-- How many slot buttons CreateAllButtons makes in one frame before it puts the rest off to the next: each is a
+-- secure item button with two backdrops, and every slot at once ran past the game's time limit for one script
+M.BUTTONS_PER_FRAME = 40
 -- PAD = the window's edge to its content; ROW_HEIGHT = the top and bottom rows; HEADER_HEIGHT = a section's
 -- header line; SECTION_GAP = between two lines of sections inside one box
 local PAD, ROW_HEIGHT, HEADER_HEIGHT, SECTION_GAP = Theme.SIZE.edge, Theme.SIZE.tsmRow, 16, 12
@@ -471,21 +474,37 @@ end
 -- Every slot's item buttons (the sections' and Full Inventory's), made ahead while out of combat. An item
 -- button made during combat can't use items for the rest of the session: the game blocks it ("blocked from an
 -- action only available to the Blizzard UI"), so right-clicking a potion or scroll did nothing. Bags can't
--- change size in combat, so making them all up front covers every slot (Baganator does the same). Returns
--- false in combat: the caller tries again once it ends.
+-- change size in combat, so making them all up front covers every slot (Baganator does the same). At most
+-- M.BUTTONS_PER_FRAME a frame: the rest are made over the next frames, out of combat (a window that opens first
+-- makes the ones it lays out on the spot, as ever). Returns false in combat: the caller tries again once it ends.
 function View:CreateAllButtons()
   if InCombatLockdown and InCombatLockdown() then return false end
   if not self.win then self:CreateWindow() end
   local Bags = Core.Bags
+  local made = 0
   for _, bag in ipairs(self.spec.bank and Bags.BankIDs() or Bags.BagIDs()) do
     for slot = 1, Bags.SlotCount(bag) do
       for _, area in ipairs(BUTTON_AREAS) do
-        local isNew = self.buttons[ButtonKey(area, SlotKey(bag, slot))] == nil
-        local button = self:Button(area, bag, slot)
-        if isNew then button:Hide() end -- (shown when the window lays it out)
+        if self.buttons[ButtonKey(area, SlotKey(bag, slot))] == nil then
+          if made >= M.BUTTONS_PER_FRAME and C_Timer then return self:CreateRestNextFrame() end
+          self:Button(area, bag, slot):Hide() -- (shown when the window lays it out)
+          made = made + 1
+        end
       end
     end
   end
+  return true
+end
+
+-- Puts the next batch of CreateAllButtons off to the next frame (one waiting at a time)
+function View:CreateRestNextFrame()
+  if self.makingButtons then return true end
+  self.makingButtons = true
+  local view = self
+  C_Timer.After(0, Core.Guard(M, "getting your bag slots ready", function()
+    view.makingButtons = false
+    view:CreateAllButtons()
+  end))
   return true
 end
 
