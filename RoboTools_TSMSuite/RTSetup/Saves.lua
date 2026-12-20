@@ -3,7 +3,7 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
-local TSMDB = TSM.DB
+local SetupKey, SetupPart = TSM.SetupKey, TSM.SetupPart
 local MergedGroup, PreparePreferredProfile = M.setupParts.MergedGroup, M.setupParts.PreparePreferredProfile
 local AddedFields, SourcesToRemove = M.setupParts.AddedFields, M.setupParts.SourcesToRemove
 
@@ -19,17 +19,15 @@ end
 -- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
 -- profile = the TSM profile to read (left out: the one this character is on)
 function M.Capture(profile)
-  local db = TSMDB() or {}
   local snapshot = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
     tsmDBVersion = M.DBVersion(), fields = { settings = {} } }
   for _, field in ipairs(M.FIELDS) do
-    local key = M.Key(field, profile)
-    if key and db[key] ~= nil then snapshot.fields[field] = Core.Copy(db[key]) end
+    local value = SetupPart(field, profile)
+    if value ~= nil then snapshot.fields[field] = Core.Copy(value) end
   end
   for setting in pairs(M.SETTING_NAMES) do
-    local key = M.Key(setting)
-    if key and db[key] ~= nil then
-      local value = db[key]
+    local value = SetupPart(setting)
+    if value ~= nil then
       snapshot.fields.settings[setting] = type(value) == "table" and Core.Copy(value) or value
     end
   end
@@ -110,7 +108,7 @@ end
 -- a throwaway one that is never saved), or TSM not loaded (nothing to copy). auto as M.Save's.
 local function CreateBackup(kind, auto)
   if M.newerSettings or M.brokenSettings then return false, "RT Setup's saved settings couldn't be read" end
-  if not TSMDB() then return false, "TSM isn't loaded" end
+  if not TSM.HasSavedData() then return false, "TSM isn't loaded" end
   return M.Save(auto, kind)
 end
 
@@ -179,7 +177,7 @@ end
 -- nil when none matches. Reads TSM once; call it on a redraw, not per row.
 function M.ActiveSaveIndex()
   local saves = M.db.global.saves
-  if #saves == 0 or not TSMDB() then return nil end
+  if #saves == 0 or not TSM.HasSavedData() then return nil end
   local now = M.Capture().fields
   for index, save in ipairs(saves) do
     if type(save.fields) == "table" and M.Same(save.fields, now)
@@ -211,20 +209,20 @@ end
 -- what the player-wins rules write (Compare.lua's AddedFields), merging.
 -- This file says which part goes where and how it merges; the writes into TSM's saved data are the core's.
 local function Write(snapshot, merge, report, profile, mode)
-  local db = TSMDB()
   local theirs = mode == M.MODE_ADD and AddedFields(snapshot.fields, profile) or snapshot.fields
   for _, field in ipairs(M.FIELDS) do
     local value, name = theirs[field], M.FIELD_NAMES[field]
-    local key, why = M.Key(field, profile)
+    local key, why = SetupKey(field, profile)
     if value == nil then
       -- not in this snapshot: nothing to do
     elseif not key then
       Skip(report, name, why)
     elseif field == "groups" or field == "items" then
       local part = field == "items" and "groupItems" or "groups"
-      if merge and field == "groups" and type(db[key]) == "table" then
+      local myGroups = merge and field == "groups" and SetupPart(field, profile)
+      if type(myGroups) == "table" then
         -- (what the setup ships, not what Add keeps of it: a group takes a kind the setup has operations for)
-        local myGroups, shippedOperations, merged = db[key], snapshot.fields.operations or {}, {}
+        local shippedOperations, merged = snapshot.fields.operations or {}, {}
         for path, group in pairs(value) do merged[path] = MergedGroup(group, myGroups[path], shippedOperations) end
         value = merged
       end
@@ -248,7 +246,7 @@ local function Write(snapshot, merge, report, profile, mode)
   end
   -- Only the allow-listed settings are ever written, whatever a snapshot (or an import string) holds
   for setting, value in pairs(theirs.settings or {}) do
-    local key = M.SETTING_NAMES[setting] and M.Key(setting)
+    local key = M.SETTING_NAMES[setting] and SetupKey(setting)
     if key then NoteWrite(report, M.SettingName(setting), TSM.WriteSaved(key, value)) end
   end
 end
@@ -414,19 +412,20 @@ end
 -- The backups list says it under a backup made with another TSM version (naming what, not "parts").
 ---@return string[]
 function M.WontFit(save)
-  local snapshot, db, names = M.UpgradeSnapshot(save), TSMDB(), {}
-  if not (snapshot and db) then return names end
-  local function Check(name, key, value)
-    if value ~= nil and (not key or db[key] == nil or type(db[key]) ~= type(value)) then names[#names + 1] = name end
+  local snapshot, names = M.UpgradeSnapshot(save), {}
+  if not (snapshot and TSM.HasSavedData()) then return names end
+  local function Check(name, part, value)
+    local mine = SetupPart(part) -- (nil too when this TSM has no key for it)
+    if value ~= nil and (mine == nil or type(mine) ~= type(value)) then names[#names + 1] = name end
   end
-  for _, field in ipairs(M.FIELDS) do Check(M.FIELD_NAMES[field], (M.Key(field)), snapshot.fields[field]) end
+  for _, field in ipairs(M.FIELDS) do Check(M.FIELD_NAMES[field], field, snapshot.fields[field]) end
   local settings = {}
   for setting in pairs(snapshot.fields.settings or {}) do
     if M.SETTING_NAMES[setting] then settings[#settings + 1] = setting end
   end
   table.sort(settings)
   for _, setting in ipairs(settings) do
-    Check(M.SettingName(setting), (M.Key(setting)), snapshot.fields.settings[setting])
+    Check(M.SettingName(setting), setting, snapshot.fields.settings[setting])
   end
   return names
 end

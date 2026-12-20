@@ -6,7 +6,14 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
-local TSMDB = TSM.DB
+local SetupKey, SetupPart = TSM.SetupKey, TSM.SetupPart
+
+-- What TSM holds for a setup part right now, in a profile ({} when it has none, or holds no table there). TSM's own
+-- table: read it, never write into it.
+local function TablePart(field, profile)
+  local value = SetupPart(field, profile)
+  return type(value) == "table" and value or {}
+end
 
 -- Whether two values are the same, tables compared by what's in them (at every depth; the core's)
 local Same = Core.Same
@@ -102,15 +109,15 @@ end
 -- whole, and the operations with the setup's taking the place of same-named ones (as TSM.MergeOperations writes
 -- them). For TSM.PriceStrings, so the removal is worked out on what TSM holds after the write, before it happens.
 local function AfterWrite(theirs, profile)
-  local db, instead = TSMDB() or {}, {}
+  local instead = {}
   for setting, value in pairs(theirs.settings or {}) do
-    local key = M.SETTING_NAMES[setting] and M.Key(setting)
+    local key = M.SETTING_NAMES[setting] and SetupKey(setting)
     if key then instead[key] = value end
   end
-  local key = type(theirs.operations) == "table" and M.Key("operations", profile)
+  local key = type(theirs.operations) == "table" and SetupKey("operations", profile)
   if key then
     local merged = {}
-    for module, operations in pairs(type(db[key]) == "table" and db[key] or {}) do
+    for module, operations in pairs(TablePart("operations", profile)) do
       merged[module] = {}
       for name, operation in pairs(type(operations) == "table" and operations or {}) do
         merged[module][name] = operation
@@ -193,11 +200,7 @@ end
 --   TSM settings: none; the gathering order: ours only while the profile's is still TSM's own (TSM.IsStockGathering).
 -- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
 local function AddedFields(theirs, profile)
-  local db = TSMDB() or {}
-  local function Mine(field)
-    local key = M.Key(field, profile)
-    return key and type(db[key]) == "table" and db[key] or {}
-  end
+  local function Mine(field) return TablePart(field, profile) end
   local added = {}
   if type(theirs.sources) == "table" then
     local mine, part, kept = Mine("sources"), {}, {}
@@ -270,8 +273,7 @@ local function AddedFields(theirs, profile)
     added.operations = part
   end
   -- (the gathering order only where TSM's own still stands: there is nothing of the player's to keep)
-  local key = M.Key("gatheringSources", profile)
-  if type(theirs.gatheringSources) == "table" and key and TSM.IsStockGathering(db[key]) then
+  if type(theirs.gatheringSources) == "table" and TSM.IsStockGathering(SetupPart("gatheringSources", profile)) then
     added.gatheringSources = theirs.gatheringSources
   end
   return added
@@ -311,7 +313,6 @@ end
 -- Preferred settings M.ApplyPlan's `basis`, see M.PreferredPreview); mode = M.MODE_ADD for the player-wins rules
 -- (AddedFields), else every part merges in
 function M.Preview(snapshot, profile, mode)
-  local db = TSMDB() or {}
   local isAdd = mode == M.MODE_ADD
   local theirs = isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields
   local changes = {
@@ -333,10 +334,7 @@ function M.Preview(snapshot, profile, mode)
     end
   end
   -- What the current TSM has for a part ({} when it has none)
-  local function Mine(field)
-    local key = M.Key(field, profile)
-    return key and type(db[key]) == "table" and db[key] or {}
-  end
+  local function Mine(field) return TablePart(field, profile) end
   CountSources(changes.sources, theirs, Mine("sources"), M.IsPreferred(snapshot), profile)
   local myFormats = Mine("sourceFormats")
   for name, format in pairs(theirs.sourceFormats or {}) do
@@ -374,8 +372,7 @@ function M.Preview(snapshot, profile, mode)
   table.sort(changes.operations.replaced)
   -- Settings: only the allow-listed ones this TSM has, kept the same way (the ones Write's TSM.WriteSaved takes)
   for setting, value in pairs(theirs.settings or {}) do
-    local tsmKey = M.SETTING_NAMES[setting] and M.Key(setting)
-    local myValue = tsmKey and db[tsmKey]
+    local myValue = M.SETTING_NAMES[setting] and SetupPart(setting)
     if myValue ~= nil and type(myValue) == type(value) and not Same(myValue, value) then
       changes.settings.changed[#changes.settings.changed + 1] = setting
     end
@@ -401,11 +398,8 @@ function M.SettingNames(changes)
 end
 
 -- Whether TSM keeps a part ("operations", when its store-operations-globally setting is on) once for every
--- profile, not per profile
-function M.IsSharedPart(field)
-  local key = M.Key(field)
-  return type(key) == "string" and key:sub(1, 2) == "g@"
-end
+-- profile, not per profile (the core's)
+M.IsSharedPart = TSM.IsSharedSetupPart
 
 -- Whether TSM is brand new to this player: no groups of their own and only its stock profile. Nothing of theirs
 -- could be replaced, so the Preferred settings' preview says what it does and skips the counts.

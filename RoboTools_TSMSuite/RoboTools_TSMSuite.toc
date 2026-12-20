@@ -26,6 +26,7 @@ Core\Engine\Keybinds.lua
 Core\Engine\Order.lua
 Core\Engine\TSM.lua
 Core\Engine\TSM\SavedData.lua
+Core\Engine\TSM\Setup.lua
 Core\Engine\TSM\Groups.lua
 Core\Engine\TSM\GroupTree.lua
 Core\Engine\TSM\Moves.lua
