@@ -187,8 +187,6 @@ end
 -- frame, or a function that gives one; see UI.PlaceOn), dim = false (a popup that only tells something: the
 -- window it's about isn't darkened), title = the line on top ("RoboTools"), devFields = fn(popup) ->
 -- { { name, value }, ... } (more lines for the dev tooltip: the detail a player doesn't need in the text),
--- bodyTip = fn(data) -> { line, ... } or nil (a hover over the popup's text that shows these lines beside it: the
--- detail the text can only say in brief, like a formula laid out with its indents),
 -- onCancel = fn(popup, data) when it is answered no or closed with Esc, copy = true (a text to copy: the box holds
 -- `data`, selected and read-only, no buttons, an X closes it, and Ctrl+C copies and closes it) }. window may
 -- also be a list of
@@ -219,7 +217,7 @@ function UI.Confirm(name, text, onAccept, opts)
   confirms[name] = {
     text = text, button1 = opts.accept or ACCEPT, button2 = opts.cancel or CANCEL,
     hasEditBox = (opts.editBox or opts.copy) or nil, copy = opts.copy, window = opts.window, dim = opts.dim,
-    title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields, bodyTip = opts.bodyTip,
+    title = opts.title or DEFAULT_TITLE, module = opts.module, devFields = opts.devFields,
     OnAccept = function(popup, data)
       Core.SafeCall(opts.module, opts.context or "answering a popup", onAccept, popup, data)
     end,
@@ -301,17 +299,6 @@ local function CreatePopup(name, definition)
   -- (a word wider than the popup, like a TSM formula with no spaces in the Flag Editor's Save ask, wraps too: cut
   -- off with "...", it hid the lines under it)
   popup.body:SetNonSpaceWrap(true)
-  if definition.bodyTip then
-    -- (a frame over the text: a FontString takes no mouse; its lines are worked out as the popup shows)
-    popup.bodyHover = CreateFrame("Frame", nil, popup)
-    popup.bodyHover:SetPoint("TOPLEFT", popup.body, "TOPLEFT")
-    popup.bodyHover:SetPoint("BOTTOMRIGHT", popup.body, "BOTTOMRIGHT")
-    UI.AddTip(popup.bodyHover, { kind = "preview", module = definition.module, context = "showing a popup's detail",
-      when = function() return popup.tipLines ~= nil end,
-      lines = function(tooltip)
-        for _, line in ipairs(popup.tipLines or {}) do tooltip:AddLine(line, Theme.Color("text")) end
-      end })
-  end
   if definition.hasEditBox then
     popup.editBox = UI.TextBox(popup, inner)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
@@ -356,8 +343,6 @@ local function Show(name, textArg1, textArg2, data)
   popup.accept:SetText(definition.button1)
   popup.cancel:SetText(definition.button2)
   popup.body:SetText(definition.text:format(tostring(textArg1 or ""), tostring(textArg2 or "")))
-  popup.tipLines = definition.bodyTip
-    and Core.SafeCall(definition.module, "working out a popup's detail", definition.bodyTip, data) or nil
   if popup.editBox then popup.editBox:SetText(definition.copy and tostring(data or "") or "") end
   popup.accept:SetShown(not definition.copy) -- (a text to copy has no buttons: the X closes it)
   popup.cancel:SetShown(not definition.copy)

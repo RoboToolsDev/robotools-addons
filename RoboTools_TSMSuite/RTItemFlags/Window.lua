@@ -252,43 +252,15 @@ local function WriteThen(write)
   end
 end
 
--- The hover over the Save and Delete asks' text: each source the ask is about, by name, and its formula laid out the
--- way the editor shows it (a line a step, indented by depth), where the ask can only fit it on one line
-local TIP_INDENT = "    "
-local function AddFormulaLines(out, name, text)
-  out[#out + 1] = Gold() .. name .. "|r"
-  local lines = M.View(text, nil, nil, M.Rename)
-  if type(lines) ~= "table" then
-    out[#out + 1] = TIP_INDENT .. tostring(text)
-    return
-  end
-  for _, line in ipairs(lines) do out[#out + 1] = TIP_INDENT:rep((line.depth or 0) + 1) .. Paint(line.text) end
-end
-local function SaveTip(data)
-  local writes = data and M.SavePlan(data.name, data.run)
-  if not writes then return nil end
-  local out = {}
-  for _, write in ipairs(writes) do AddFormulaLines(out, write.name, write.text) end
-  return out
-end
-local function DeleteTip(data)
-  local text = data and M.Sources()[data.name]
-  if not text then return nil end
-  local out = {}
-  AddFormulaLines(out, data.name, text)
-  return out
-end
-
 -- (registering a popup makes no frame: the core makes one when a popup is first shown)
 local function RegisterPopups()
   local window = function() return win end
   UI.Confirm(SAVE_POPUP, "Save to TSM?\n\n%s\n\n" .. KEPT_LINE,
     WriteThen(function(data) return M.Save(data.name, data.run) end),
-    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window, bodyTip = SaveTip })
+    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window })
   UI.Confirm(DELETE_POPUP, "Delete %s from TSM?\n\n" .. KEPT_LINE,
     WriteThen(function(data) return M.Delete(data.name) end),
-    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window,
-      bodyTip = DeleteTip })
+    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window })
   UI.Confirm(UNDO_POPUP, "%s\n\nYour UI will reload.", WriteThen(function() return M.Undo() end),
     { accept = "Undo & Reload", module = M, context = "undoing the last save", window = window })
 end
