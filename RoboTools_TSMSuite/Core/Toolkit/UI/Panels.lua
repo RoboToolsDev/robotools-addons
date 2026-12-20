@@ -158,7 +158,9 @@ local function CheckWatchedDocks()
 end
 
 -- Watch a window under a docking name from now on: asked at once, then every DOCK_WATCH_SECONDS until
--- UI.StopWatchingDockWindow(name). module + context ("docking its window to the mailbox") name it in errors.
+-- UI.StopWatchingDockWindow(name). The first answer is always told, even the same window as before or none (a
+-- mailbox opened again places its panel afresh). module + context ("docking its window to the mailbox") name it
+-- in errors.
 ---@param name string the window's name for docking ("mail")
 ---@param find fun(): Frame|nil the window showing now, or nil
 ---@param module RoboTools.Module|nil
@@ -172,6 +174,7 @@ function UI.WatchDockWindow(name, find, module, context)
     UI.dockWatcher = dockWatcher -- (for the tests, which tick it)
   end
   dockWatcher:Show()
+  dockWindows[name] = false -- (not placed yet: whatever find answers counts as a change)
   UI.SetDockWindow(name, Core.SafeCall(module, watchedDocks[name].context, find))
 end
 
