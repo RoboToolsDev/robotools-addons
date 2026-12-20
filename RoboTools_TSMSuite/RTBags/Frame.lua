@@ -339,15 +339,20 @@ function View:CreateGroupsButton()
     "to put it there, and click a group's eye to show it as a section here.", module = M })
 end
 
-function View:CreateTopRow()
-  local win, view = self.win, self
-  -- The title strip on top (grab anywhere on it to drag the window): the window's name, the gear and the X
-  UI.WindowChrome(win, { title = self.spec.title, module = M, context = "closing your bags",
+-- The title strip on top (grab anywhere on it to drag the window): the window's name, the gear and the X
+-- (UI.WindowChrome's opts, for UI.Window)
+function View:ChromeSpec()
+  local view = self
+  return { title = self.spec.title, module = M, context = "closing your bags",
     onClose = function() view:Close() end,
     gear = { target = "roboTools", page = "RT Bags' page", context = "opening RT Bags' settings",
-      onClick = function() M.OpenOptions() end } })
-  -- The search row under it, right to left: Sort, (bank: Buy tab); (bags: Groups at the left end); the search
-  -- box takes the rest
+      onClick = function() M.OpenOptions() end } }
+end
+
+function View:CreateTopRow()
+  local win, view = self.win, self
+  -- The search row under the title strip, right to left: Sort, (bank: Buy tab); (bags: Groups at the left end);
+  -- the search box takes the rest
   if not self.spec.bank then self:CreateGroupsButton() end
   win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
   win.sort:SetText("Sort")
@@ -454,36 +459,31 @@ function View:CreateBottomRow()
   win.goldTile = goldArea
 end
 
+-- Makes the window, hidden, through the core's one window call. It has no spot and no box yet: View:Open places it
+-- (View:Place) and puts its box on at each open. Its grip is made behind the chrome, as it always was, so the
+-- corner's frames keep their order.
 function View:CreateWindow()
-  local view, name = self, self.spec.frameName
-  local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  self.win = win
-  win:SetSize(self.width, START_HEIGHT)
-  win:SetFrameStrata("MEDIUM")
-  win:SetToplevel(true)
-  win:SetClampedToScreen(true)
-  UI.AddWindowMouse(win, M)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", Core.Guard(M, "saving where your bags window sits", function(dragged)
-    dragged:StopMovingOrSizing()
-    view:SavePoint()
-  end))
-  win:Hide()
-  UI.CloseOnEscape(name)
-  self:CreateGrip()
-  self:CreateTopRow()
-  if self.spec.bank then self:CreateBagStrip() end
-  self:CreateScroll()
-  self:CreateBottomRow()
-  -- Closing (X, Esc, walking away): the search clears and new items' glow goes
-  win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
-  Theme.OnRefresh(function()
-    for _, button in pairs(view.buttons) do PaintSlot(button) end
-    if win.buySlot then PaintSlot(win.buySlot) end
-  end)
-  if self.key == "bags" then M.win = win end
+  local view = self
+  UI.Window(self.spec.frameName, { width = self.width, height = START_HEIGHT, point = false, box = false,
+    toplevel = true, module = M,
+    onMoved = function() view:SavePoint() end, movedContext = "saving where your bags window sits",
+    onCreate = function(win) view.win = win end,
+    behind = function() view:CreateGrip() end,
+    chrome = self:ChromeSpec(),
+    build = function(win)
+      view:CreateTopRow()
+      if view.spec.bank then view:CreateBagStrip() end
+      view:CreateScroll()
+      view:CreateBottomRow()
+      -- Closing (X, Esc, walking away): the search clears and new items' glow goes
+      win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
+      Theme.OnRefresh(function()
+        for _, button in pairs(view.buttons) do PaintSlot(button) end
+        if win.buySlot then PaintSlot(win.buySlot) end
+      end)
+      if view.key == "bags" then M.win = win end
+    end,
+    grip = function(win) return win.grip end }) -- (View:CreateGrip made it, behind the chrome)
 end
 
 -- Saves where the window sits, as { point, x, y, screenPoint }: its own corner, the offset, and the corner of
