@@ -111,6 +111,7 @@ RTGroupPicker\Options.lua
 RTSetup\Data.lua
 RTSetup\RTSetup.lua
 RTSetup\Compare.lua
+RTSetup\Plan.lua
 RTSetup\Saves.lua
 RTSetup\Share.lua
 RTSetup\Preview.lua

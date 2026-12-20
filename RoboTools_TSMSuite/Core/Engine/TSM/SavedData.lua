@@ -38,17 +38,30 @@ function TSM.WriteSaved(key, value, merge)
   local db = TSM.DB()
   if not db then return false, TSM.WHY_NO_TSM end
   local current = db[key]
+  local whyNot = TSM.WriteRefusal(current, value, merge)
+  if whyNot then return false, whyNot end
   if merge then
-    if type(current) ~= "table" then return false, WHY_OTHER_KIND end
     for entryKey, entry in pairs(value) do
       current[entryKey] = type(entry) == "table" and Core.Copy(entry) or entry
     end
     return true
   end
-  if current == nil then return false, WHY_MISSING end
-  if type(current) ~= type(value) then return false, WHY_OTHER_KIND end
   db[key] = type(value) == "table" and Core.Copy(value) or value
   return true
+end
+
+-- Why TSM.WriteSaved would refuse to write `value` over `current` (what the key holds now), or nil when it would
+-- write: the one home of that rule, so a plan can say what a write will skip before anything is written. merge =
+-- true needs a table there; a whole write needs something there, of the same kind. Who asks: TSM.WriteSaved, and
+-- RT Setup's plan (RTSetup/Plan.lua), with what the key will hold by then (TSM.SetupPartOrNew).
+---@param current any
+---@param value any
+---@param merge boolean|nil
+---@return string|nil whyNot
+function TSM.WriteRefusal(current, value, merge)
+  if merge then return type(current) ~= "table" and WHY_OTHER_KIND or nil end
+  if current == nil then return WHY_MISSING end
+  if type(current) ~= type(value) then return WHY_OTHER_KIND end
 end
 
 -- Adds operations to the ones saved at a key ({ [TSM module] = { [name] = operation } }: a profile's, or the
@@ -62,16 +75,26 @@ function TSM.MergeOperations(key, operationsByModule)
   local db = TSM.DB()
   if not db then return nil, TSM.WHY_NO_TSM end
   local saved = db[key]
-  if type(saved) ~= "table" then return nil, WHY_OTHER_KIND end
+  local whyNot = TSM.WriteRefusal(saved, operationsByModule, true)
+  if whyNot then return nil, whyNot end
   local skippedModules = {}
   for module, operations in pairs(operationsByModule) do
-    if type(saved[module]) ~= "table" then
+    if not TSM.KeepsOperationsFor(saved, module) then
       skippedModules[#skippedModules + 1] = module
     else
       for name, operation in pairs(operations) do saved[module][name] = Core.Copy(operation) end
     end
   end
   return skippedModules
+end
+
+-- Whether operations saved as `saved` ({ [TSM module] = { [name] = operation } }) have a place for that module's:
+-- TSM.MergeOperations leaves out a module they don't. Who asks: it, and RT Setup's plan, before writing.
+---@param saved table|nil
+---@param module string
+---@return boolean
+function TSM.KeepsOperationsFor(saved, module)
+  return type(saved) == "table" and type(saved[module]) == "table"
 end
 
 -- Makes a TSM profile. TSM_API can switch profiles but not make one, so the name goes on TSM's saved list of

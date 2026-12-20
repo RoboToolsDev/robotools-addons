@@ -1,5 +1,5 @@
 -- RT Setup: what an Apply would change, in words (RTSetup.lua is the module; this is part of its UI, split off
--- Options.lua by job). The counts come from Compare.lua's M.Preview; this file only says them: the Suite
+-- Options.lua by job). The counts come from Plan.lua's M.Preview; this file only says them: the Suite
 -- page's preview and its Start fresh tip, and the setup's short box (Panel.lua). Loads before Options.lua,
 -- which takes M.Plural from here. Keep the player-facing text short.
 
