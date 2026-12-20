@@ -30,8 +30,9 @@ local TSM = Core.TSM
 --     (Saves.lua offers the shelf; only the service adds, numbers, prunes or removes one). A save is a snapshot
 --     (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
---     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
---     backup of a kind or Restore's own "Before restore"),
+--     number (its own number, given once when it's made: "Backup 03" stays 03; every backup made now has
+--     one, a kind's included; an older one of a kind or named for what it came before, like "Before
+--     restore", has none and keeps that name),
 --     kind ("moves" = made before the first group move of a batch, Core/Engine/TSM/Moves.lua; "reset" = made before
 --     Reset RoboTools Settings, Core/Engine/Reset.lua; one of each kind is kept and they don't count toward
 --     MAX_SAVES, and an older "Before reset" stays as an ordinary backup, its kind taken off. A new key with no
@@ -144,7 +145,6 @@ local M = Core:NewModule("RTSetup", {
   -- that off or makes Apply read as never done, and the line said after the reload)
   keepGlobal = { Core.Backups.WAITING_KEY, "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
-M.IsPlainSave = IsPlain
 ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
@@ -152,12 +152,7 @@ M.MAX_SAVES = 5
 -- (a save's `kind`, the core's names: the backup before group moves, one kept and not counted in MAX_SAVES; the one
 -- before a reset, an older one staying as an ordinary backup. Core.Backups keeps them that way)
 M.MOVES_KIND = Core.Backups.MOVES_KIND
-M.MOVES_LABEL = "Before group moves"
 M.RESET_KIND = Core.Backups.RESET_KIND
-M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
-M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
--- (and of the one an Apply makes first: the Preferred settings' two choices, or a setup someone shared)
-M.SETUP_LABEL, M.IMPORT_LABEL = "Before setup", "Before import"
 M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
 -- Whether the setup's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
 -- fresh when left out) would change something

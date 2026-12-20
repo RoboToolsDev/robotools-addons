@@ -33,7 +33,7 @@ local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
   "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
   "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." ..
-  "\n\nYour setup is backed up first: restore \"" .. Core.Config.BEFORE_RESET .. "\" in Backups to undo." ..
+  "\n\nYour setup is backed up first: " .. Core.Config.UNDO_FROM_BACKUP .. "." ..
   "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
 -- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
@@ -49,14 +49,14 @@ end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" }
 
 -- Reset <Module> Settings, on every module's own page beside its Enable box (Core.ResetSettings(M)): the same
 -- rules for one module. It asks first (what resets, the module's own line when it has one, spec.resetNote), backs
--- up first into the same "Before reset" backup, resets that module only, then reloads. A module already on its
--- defaults says so in chat and asks nothing. Not on the Suite's own pages (Reset RoboTools Settings is theirs) or a
--- turned-off module's page (opts.noReset).
+-- up first (the backup of the reset kind, Core/Engine/Reset.lua), resets that module only, then reloads. A module
+-- already on its defaults says so in chat and asks nothing. Not on the Suite's own pages (Reset RoboTools Settings
+-- is theirs) or a turned-off module's page (opts.noReset).
 local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
 local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default, in every profile.%s" ..
   "\n\nYour TSM is not touched." ..
-  "\n\nYour setup is backed up first: restore \"" .. Core.Config.BEFORE_RESET .. "\" in Backups to undo." ..
+  "\n\nYour setup is backed up first: " .. Core.Config.UNDO_FROM_BACKUP .. "." ..
   "%s\n\nYour UI will reload."
 local RESET_MODULE_TIP = "Puts every %s setting back to its default, after a backup. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
