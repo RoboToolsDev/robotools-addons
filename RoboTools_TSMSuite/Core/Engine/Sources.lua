@@ -150,21 +150,40 @@ local function ExpressionProvider()
   return expressionProvider or nil
 end
 
--- What a price string (one column's name, or a whole formula) gives for an item, in copper, or nil
+-- With two providers or more on: the provider other than the one that works out price strings that answers a
+-- string that is one column's name, and that name (nil for a whole formula, a column of the string worker's own, or
+-- one provider on)
+local function ColumnOwner(text)
+  if type(text) ~= "string" or #OnProviders() < 2 then return nil end
+  local column = text:match("^%s*(%a[%w]*)%s*$")
+  if not column then return nil end
+  column = column:lower()
+  local provider = Answerer(column)
+  if provider and provider ~= ExpressionProvider() then return provider, column end
+end
+
+-- What a price string (one column's name, or a whole formula) gives for an item, in copper, or nil: a column another
+-- provider answers comes from that provider's row, anything else from the provider that works out strings
 ---@param text string
 ---@param itemString string
 ---@return number|nil
 function Sources.Value(text, itemString)
+  local owner, column = ColumnOwner(text)
+  if owner then
+    local value = SafeRead(owner, itemString)(column)
+    return type(value) == "number" and value or nil
+  end
   local provider = ExpressionProvider()
   if not provider then return nil end
   local value = Ask(provider, "working out a price", provider.spec.expression, text, itemString)
   return type(value) == "number" and value or nil
 end
 
--- Whether a price string can be worked out: true, or false + why
+-- Whether a price string can be worked out: true, or false + why (a column another provider answers is)
 ---@param text string
 ---@return boolean valid, string|nil why
 function Sources.IsValid(text)
+  if ColumnOwner(text) then return true end
   local provider = ExpressionProvider()
   if not provider then return false, "No price source is loaded." end
   if not provider.spec.valid then return true end
