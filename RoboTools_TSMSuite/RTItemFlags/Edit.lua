@@ -14,11 +14,12 @@ local NOTHING_TO_UNDO = "There's nothing to undo."
 -- Names
 -- ============================================================================
 
-local builtIns -- TSM's built-in price source names, as a set (read once a session)
+local builtIns -- TSM's built-in price source names, as a set (read once a session; TSM's only: a source here is
+-- written into TSM, so another price provider's columns are no names here)
 function M.BuiltIns()
   if not builtIns then
     builtIns = {}
-    for _, source in ipairs(Prices.SourceList()) do builtIns[source.key:lower()] = true end
+    for _, source in ipairs(Prices.SourceList(true)) do builtIns[source.key:lower()] = true end
   end
   return builtIns
 end
@@ -126,10 +127,10 @@ function M.Run(name, cell, itemString)
   local expanded = Lang.ToTSM(compiled.result, function(other)
     if other ~= name then return substitute and substitute(other) end
   end)
-  local valid, why = Prices.IsValid(expanded)
+  local valid, why = Prices.IsValid(expanded, true)
   run.valid, run.why = valid and true or false, why
   for _, uvar in ipairs(run.uvars) do
-    local uvarValid, uvarWhy = Prices.IsValid(Lang.ToTSM(uvar.tree, substitute))
+    local uvarValid, uvarWhy = Prices.IsValid(Lang.ToTSM(uvar.tree, substitute), true)
     if not uvarValid then
       run.valid, run.why = false, ("%s: %s"):format(uvar.name, tostring(uvarWhy))
       break
