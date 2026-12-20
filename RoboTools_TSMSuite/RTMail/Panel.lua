@@ -59,7 +59,7 @@ local function TSMMailStuckLook()
   if not (mailShownAt and Core.Now() - mailShownAt >= TSM_STUCK_AFTER_SECONDS and M.TSMLoaded()) then
     return false
   end
-  return MailFrame:IsVisible() and not UI.FindTSMWindow("MAILING") and not UI.TSMSwitchButton(MailFrame)
+  return MailFrame:IsVisible() and not UI.FindTSMWindow(M.TSMMailOpen()) and not UI.TSMSwitchButton(MailFrame)
 end
 M.frames = {}
 
@@ -455,7 +455,7 @@ end
 -- settings and the mail together, robotools-addons#5): docked to that, the panel vanished at every mailbox
 -- until /reload. TSM's goes first, so that can't happen.
 local function VisibleMailWindow()
-  local tsmWindow = UI.FindTSMWindow("MAILING")
+  local tsmWindow = UI.FindTSMWindow(M.TSMMailOpen())
   if tsmWindow then return tsmWindow end
   if MailFrame:IsVisible() then return MailFrame end
 end
