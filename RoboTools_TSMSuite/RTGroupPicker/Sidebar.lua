@@ -385,6 +385,7 @@ end
 -- The tree: your groups and the items in them (the core's file system)
 local function CreateTree(body)
   panel.tree = UI.GroupTree(body, { width = PANEL_WIDTH - 2 * PANEL_EDGE, module = M, listName = "Group Picker list",
+    model = Core.FileSystem.TreeModel(),
     context = "moving an item to a group", openLevels = OPEN_LEVELS, groupToggle = true, note = true,
     noteRoom = PANEL_NOTE_ROOM,
     columns = true, fill = true, tsmEntry = false,

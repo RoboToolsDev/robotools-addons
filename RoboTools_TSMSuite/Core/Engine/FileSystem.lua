@@ -525,3 +525,21 @@ function FileSystem.Get(itemString, name, facts)
   end
   return Core.Prices.Value(name, itemString)
 end
+
+-- What the core's group tree (UI.GroupTree's opts.model) reads its groups through, so the widget itself never asks
+-- where the folders come from: TSM's groups today. Nodes() = the default tree (TSM.GroupTree's shape), Rows(nodes,
+-- collapsed, filter) = the rows shown, Collapsed(nodes, current, openLevels) = what starts shut, IsUnder(path, group),
+-- Parent(path), Format(path) = a group's name as the tree shows it. Each asks TSM when it is called.
+local treeModel = {
+  Nodes = function() return TSM.GroupTree() end,
+  Rows = function(nodes, collapsed, filter) return TSM.GroupRows(nodes, collapsed, filter) end,
+  Collapsed = function(nodes, current, openLevels) return TSM.CollapsedGroups(nodes, current, openLevels) end,
+  IsUnder = function(path, group) return TSM.IsUnder(path, group) end,
+  Parent = function(path) return TSM.ParentGroup(path) end,
+  Format = function(path) return TSM.FormatGroup(path) end,
+}
+
+---@return table model the group tree's model (the fields are listed above)
+function FileSystem.TreeModel()
+  return treeModel
+end

@@ -188,7 +188,8 @@ local function AddSectionsTree(page, anchor)
   local reading = false -- (the page itself is reading the groups: it needs no second reload for them)
   local opened = false -- (the first load opens the tree with its groups shut; the next ones keep what's open)
   local tree
-  tree = Core.UI.GroupTree(page.panel, { width = SECTIONS_WIDTH, module = M, noSearch = true, fitRows = true,
+  tree = Core.UI.GroupTree(page.panel, { width = SECTIONS_WIDTH, module = M, model = Core.FileSystem.TreeModel(),
+    noSearch = true, fitRows = true,
     listName = "Item Groups list",
     toggleStyle = "checkbox", groupToggle = M.GROUP_TOGGLE, viewRows = M.VIEW_ROWS, openLevels = SECTIONS_OPEN_LEVELS,
     context = "showing the bags' sections",

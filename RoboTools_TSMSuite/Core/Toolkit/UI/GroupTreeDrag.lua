@@ -4,7 +4,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Theme = Core.TSM, Core.Theme
+local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
@@ -46,7 +46,8 @@ local function CanDrop(tree, node, target)
   if node.isFile then return opts.onMoveFile ~= nil and target ~= node.path end
   if not opts.onMoveGroup then return false end -- (a tree that only places groups beside each other)
   local from = node.path
-  if TSM.IsUnder(target, from) or target == TSM.ParentGroup(from) then return false end
+  local model = tree.model
+  if model.IsUnder(target, from) or target == model.Parent(from) then return false end
   if not opts.canMoveGroup then return true end
   return Core.SafeCall(opts.module, "checking where a group can go", opts.canMoveGroup, from, target) and true or false
 end
@@ -108,7 +109,7 @@ end
 local function PlaceAt(tree, node, target, index, along)
   local opts = tree.opts
   if node.isFile or not opts.onPlaceGroup or not target or target == "" or not along then return nil end
-  if target == node.path or TSM.ParentGroup(target) ~= TSM.ParentGroup(node.path) then return nil end
+  if target == node.path or tree.model.Parent(target) ~= tree.model.Parent(node.path) then return nil end
   local below
   if along < PLACE_EDGE then
     below = false
@@ -117,7 +118,7 @@ local function PlaceAt(tree, node, target, index, along)
     -- doesn't count)
     local nextRow = tree.rows[index + 1]
     local nextPath = nextRow and nextRow.node and nextRow.node.path
-    if nextPath ~= target and TSM.IsUnder(nextPath, target) then return nil end
+    if nextPath ~= target and tree.model.IsUnder(nextPath, target) then return nil end
     if nextRow and nextRow.node and nextRow.node.underGroup == target then return nil end
     below = true
   else
@@ -209,12 +210,12 @@ local function StartRowDrag(tree, row)
     return
   end
   tree.dragged = node
-  tree.ghost.text:SetText(node.isFile and node.name or TSM.FormatGroup(node.path))
+  tree.ghost.text:SetText(node.isFile and node.name or tree.model.Format(node.path))
   tree.ghost:Show()
   tree.dragUpdater:Show()
   -- (a top-level group has nowhere higher to go; a file can always leave its group; a tree that only places
   -- groups beside each other has no "Top level" to drop on)
-  if node.isFile or (opts.onMoveGroup and TSM.ParentGroup(node.path) ~= "") then
+  if node.isFile or (opts.onMoveGroup and tree.model.Parent(node.path) ~= "") then
     tree.showTopLevelRow = true
     tree:Refresh()
   end
