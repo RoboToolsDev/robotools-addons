@@ -20,6 +20,7 @@
 **Bug Fixes**
 - **RT Group Picker:** A /reload with your bags open now tells you it cancelled your waiting group changes.
 - **Suite:** Apply, Restore and Update TSM reload first and then make their changes, so waiting group changes can't get in the way of the reload. If one can't go through, it tells you why before it asks, and if it still stops after the reload, chat tells you why when you're back.
+- **Suite:** An Apply that can't go through doesn't use up one of your backups anymore. Your backups stay exactly as they were.
 
 ## 2026-12-17
 

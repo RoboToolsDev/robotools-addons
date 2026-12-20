@@ -10,7 +10,7 @@
 -- groups, renamed or deleted, groups whose operations go or come back (Do Not Sell). Each batch belongs to ONE TSM
 -- profile (the one TSM was on when its first change was made). Its writes and its Cancel go to that profile's
 -- tables, and the Suite shows it only while TSM is on that profile. The first change of a batch takes a backup of
--- the player's TSM setup (the core offers the hook, TSM.SetBackupMaker; RT Setup supplies it): no backup, no change.
+-- the player's TSM setup (Core.Backups' setup shelf, kind "moves"; RT Setup offers the shelf): no backup, no change.
 -- This file: the batch, its reads and the changes. Core/Engine/TSM/MovesWrite.lua: writing it, Cancel, and login.
 --
 -- Where the batch is saved is the Suite's call (Core.UseMovesStore, the FlagList.UseStore pattern); the table
@@ -45,7 +45,6 @@ local TSM = Core.TSM
 local NAME_SEPARATOR = ">" -- typed between a group and one inside it: "Food > Fish"
 
 local getStore -- fn() -> the saved table above, or nil
-local backupMaker -- fn() -> something true when the backup was made
 -- told after the waiting changes changed
 local changeListeners = Core.Listeners.New("TSM groups", "redrawing the waiting changes")
 -- The order new groups were made in this session, { [saved path in newGroups] = n }: several go last in the order
@@ -57,13 +56,6 @@ local madeOrder, madeCount = {}, 0
 ---@param get fun(): table|nil
 function Core.UseMovesStore(get)
   getStore = get
-end
-
--- The one who can back up the player's TSM setup offers it (RT Setup: a save made before group moves). It's
--- called before the first change of a batch and has to return something true when the backup was made.
----@param fn fun(): any
-function TSM.SetBackupMaker(fn)
-  backupMaker = fn
 end
 
 -- fn() runs after the waiting changes changed (a move made or cancelled, a new login): the bar and the sidebar redraw
@@ -350,8 +342,10 @@ local function OpenBatch()
     store.profile = store.profile or profile
     return store
   end
-  if not backupMaker then return nil, "RoboTools can't back up your TSM setup right now. Nothing was changed." end
-  local made, whyNot = Core.SafeCall("TSM groups", "backing up your TSM setup before the group moves", backupMaker)
+  -- (the backup before group moves, on the setup shelf: one is kept, the older one goes)
+  local Backups = Core.Backups
+  local made, whyNot = Core.SafeCall("TSM groups", "backing up your TSM setup before the group moves", Backups.Make,
+    Backups.SETUP, Backups.MOVES_KIND, { auto = true })
   if not made then
     return nil, ("Couldn't back up your TSM setup first%s. Nothing was changed."):format(
       whyNot and (" (" .. tostring(whyNot) .. ")") or "")

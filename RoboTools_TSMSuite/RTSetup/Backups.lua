@@ -35,7 +35,7 @@ local function OtherVersionLine(save)
   return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), what), names
 end
 
-local function Saves() return M.db.global.saves end
+local function Saves() return M.Saves() end
 
 -- What Restore's ask says a backup puts back: the TSM setup and the RoboTools settings, or only the TSM setup for
 -- one made before backups held settings; then the group changes it cancels, if any
@@ -129,7 +129,8 @@ local function AddBackupList(page, anchor)
       M:Print(why)
       return
     end
-    M.Save()
+    local made, whyNot = M.Save()
+    if not made then return M:Print(("Couldn't back up your TSM setup: %s."):format(tostring(whyNot))) end
     page.backupIndex = 1 -- (the one just made)
     page:Reload()
   end))

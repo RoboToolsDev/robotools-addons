@@ -4,11 +4,12 @@
 -- RoboTools and TSM in step, backups, records, setup marked done). TSM is never read or written here.
 --   Core.CaptureSettings: a copy of every module's settings (a backup holds it next to the TSM setup).
 --   Core.PutBackSettings: puts such a copy back (Restore); Core.SettingsMatch: whether that would change nothing.
---   Core.ResetSettings: backs up first (the backup maker RT Setup offers), then puts every setting back to what a
---     new install starts with. Nothing is queued, so nothing goes out of step. Handed a module, it resets that
---     module's settings only (a module page's own Reset button): the same backup, the same rules, one module.
+--   Core.ResetSettings: backs up first (Core.Backups' setup shelf, kind "reset"; RT Setup offers the shelf), then
+--     puts every setting back to what a new install starts with. Nothing is queued, so nothing goes out of step.
+--     Handed a module, it resets that module's settings only (a module page's own Reset button): the same backup,
+--     the same rules, one module.
 -- All change the saved tables in place (modules hold M.db.global and M.db.profile) and print nothing; the caller
--- reloads after, so every module starts again on what it now has. A later Backups service reuses these.
+-- reloads after, so every module starts again on what it now has. Every setup backup's capture uses these.
 --
 -- spec.keepGlobal = { "key", ... } on a module (Core:NewModule): the global keys these leave as they are.
 -- spec.loginRecords = { "key", ... }: global keys a login writes as a record of what it did (not a setting): Reset
@@ -20,16 +21,6 @@ local Core = ns.Core
 
 ---@class RoboTools.SettingsCopy
 ---@field modules table<string, { schema: number|nil, global: table, profiles: table }>
-
-local backupMaker -- fn(atDefaults) -> true when the backup was made (or kept), else false + why
-
--- RT Setup offers how to back up before a reset (called once when it loads; TSM.SetBackupMaker's pattern).
--- fn(atDefaults): atDefaults = every setting is a new install's already, so the last "Before reset" backup (the
--- one holding the player's real settings) may stay instead of being replaced by one of defaults.
----@param fn fun(atDefaults: boolean): boolean|table|nil, string|nil
-function Core.SetResetBackupMaker(fn)
-  backupMaker = fn
-end
 
 -- The modules these touch: every module whose saved settings are its own this session (one running on defaults
 -- because its settings are from a newer version, or failed to upgrade, is left alone)
@@ -237,9 +228,14 @@ function Core.ResetSettings(only)
     if not canReset then return false, whyNot end
     modules = { only }
   end
-  if not backupMaker then return false, NO_BACKUP end
-  local made, why = backupMaker(Core.SettingsAtDefaults())
-  if not made then return false, why and ("%s (%s)"):format(NO_BACKUP, tostring(why)) or NO_BACKUP end
+  -- (with every setting a new install's already, the last "Before reset" stays: it holds the player's real
+  -- settings, and a new one would only hold defaults. Not automatic: login's account-profile adoption reads the
+  -- newest automatic backup as the one an Apply made)
+  local Backups = Core.Backups
+  if not (Core.SettingsAtDefaults() and Backups.Has(Backups.SETUP, Backups.RESET_KIND)) then
+    local made, why = Backups.Make(Backups.SETUP, Backups.RESET_KIND)
+    if not made then return false, why and ("%s (%s)"):format(NO_BACKUP, tostring(why)) or NO_BACKUP end
+  end
   for _, M in ipairs(modules) do ResetModule(M) end
   return true
 end

@@ -2,13 +2,15 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
-local TSM = Core.TSM
+local TSM, Backups = Core.TSM, Core.Backups
+local SETUP = Backups.SETUP
 local SetupPart = TSM.SetupPart
 local PreparePreferredProfile, Skip = M.setupParts.PreparePreferredProfile, M.setupParts.Skip
 local SourcesToRemove = M.setupParts.SourcesToRemove
 
 -- ============================================================================
--- Saves: your own setup, kept in the Suite's saved settings
+-- Saves: your own setup, kept on the core's setup shelf (Core.Backups; this file offers the shelf: what a backup
+-- holds, how many are kept, and where the list lives, still RT Setup's global.saves)
 -- ============================================================================
 
 -- Now, in UTC, to the second: "2026-12-01 18:13:45 UTC" (a backup's name and every snapshot's date)
@@ -34,116 +36,77 @@ function M.Capture(profile)
   return snapshot
 end
 
--- Too many saves: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
--- the one just made, and an Apply / Restore counts on it being there. A save of a kind (the one made before
--- group moves) doesn't count: there is only ever one of it, so it never pushes an Apply or Restore backup out.
-local function Trim(saves)
-  local function Counted()
-    local count = 0
-    for _, save in ipairs(saves) do
-      if not save.kind then count = count + 1 end
-    end
-    return count
-  end
-  while Counted() > M.MAX_SAVES do
-    local oldestAutomatic, oldest
-    for index = #saves, 1, -1 do
-      local save = saves[index]
-      if not save.kind then
-        oldest = oldest or index
-        if index >= 2 and save.auto and not oldestAutomatic then oldestAutomatic = index end
-      end
-    end
-    table.remove(saves, oldestAutomatic or oldest)
-  end
-end
-
--- Saves the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
--- the second; Rename changes it). A plain backup gets the next number, for good ("Backup 04").
--- auto = made before an Apply / Restore (those go first when there are too many).
+-- A new backup of the current TSM setup and every module's RoboTools settings, named for when it was made (UTC, to
+-- the second; Rename changes it), for the setup shelf's capture. Refused (nil + why) when it would be half a
+-- backup: TSM not loaded (nothing to copy). opts:
+--   auto = made before an Apply / Restore (those go first when there are too many).
+--   label = a name of its own instead of a number (Restore's "Before restore", an Apply's "Before setup" or "Before
+--     import"); it's an ordinary backup otherwise.
+--   profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
+--     profile TSM already has: the backup holds what is about to change).
 -- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/Engine/TSM/Moves.lua) or M.RESET_KIND
--- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua). It's named for that, and one of each kind is kept:
--- the older backup before group moves goes, the older "Before reset" stays as an ordinary backup.
--- label = a name of its own instead of a number (Restore's "Before restore", an Apply's "Before setup" or "Before
--- import"); it's an ordinary backup otherwise.
--- profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
--- profile TSM already has: the backup holds what is about to change).
-function M.Save(auto, kind, label, profile)
-  local save = M.Capture(profile)
-  save.label = M.KIND_LABELS[kind] or label or save.date
-  save.auto = auto and true or nil
+-- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua): named for that. A plain backup gets the next
+-- number for good ("Backup 04") when it joins the shelf.
+local function CaptureBackup(kind, opts)
+  if not TSM.HasSavedData() then return nil, "TSM isn't loaded" end
+  local save = M.Capture(opts.profile)
+  save.label = M.KIND_LABELS[kind] or opts.label or save.date
+  save.auto = opts.auto and true or nil
   save.kind = kind
-  if M.IsPlainSave(save) then
-    local global = M.db.global
-    global.backupNumber = (tonumber(global.backupNumber) or 0) + 1
-    save.number = global.backupNumber
-  end
-  save.profile = profile or M.Profile()
+  save.profile = opts.profile or M.Profile()
   save.roboTools = Core.CaptureSettings()
-  local saves = M.db.global.saves
-  for index = #saves, 1, -1 do
-    local older = saves[index]
-    if kind and older.kind == kind then
-      -- (an older "Before reset" may hold the player's real settings, and the new one only what was set since the
-      -- last reset: it stays, as a backup that counts toward MAX_SAVES, named as it was; not automatic, which
-      -- login's AdoptAccountProfile reads as an Apply's)
-      if kind == M.RESET_KIND then older.kind = nil else table.remove(saves, index) end
-    end
-  end
-  table.insert(saves, 1, save)
-  Trim(saves)
   return save
 end
 
--- Whether a save of that kind is kept now
-local function HasKind(kind)
-  for _, save in ipairs(M.db.global.saves) do
-    if save.kind == kind then return true end
-  end
-  return false
+-- The setup shelf: 5 counted (M.MAX_SAVES), plus one "Before group moves" and one "Before reset" outside
+-- the count; an older "Before reset" may hold the player's real settings, and the new one only what was set since
+-- the last reset, so it stays as an ordinary backup that counts, named as it was. Not ready while RT Setup runs on
+-- defaults (its saved settings are from a newer version or failed to upgrade): its list would be a throwaway one
+-- that is never saved.
+Backups.AddShelf(SETUP, {
+  owner = M,
+  store = function()
+    if M.newerSettings or M.brokenSettings then return nil, "RT Setup's saved settings couldn't be read" end
+    if not M.db then return nil, Core.Config.WHY_NOT_LOADED end
+    return M.db.global
+  end,
+  list = "saves",
+  counter = "backupNumber",
+  max = M.MAX_SAVES,
+  numbered = M.IsPlainSave,
+  keepOlder = { [M.RESET_KIND] = true },
+  capture = CaptureBackup,
+})
+
+-- The backups, newest first (the shelf's own list: read it, never change it)
+---@return table[]
+function M.Saves()
+  return Backups.List(SETUP)
 end
 
--- A backup of a kind, for the core's offers below. Refused (false + why) when it would be half a backup: RT Setup
--- running on defaults (its saved settings are from a newer version or failed to upgrade, so its list of backups is
--- a throwaway one that is never saved), or TSM not loaded (nothing to copy). auto as M.Save's.
-local function CreateBackup(kind, auto)
-  if M.newerSettings or M.brokenSettings then return false, "RT Setup's saved settings couldn't be read" end
-  if not TSM.HasSavedData() then return false, "TSM isn't loaded" end
-  return M.Save(auto, kind)
+-- Backs up now and puts it on the shelf (Back up now, and the tests): auto, kind, label and profile as
+-- CaptureBackup's. Returns the save, or nil + why.
+function M.Save(auto, kind, label, profile)
+  return Backups.Make(SETUP, kind, { auto = auto, label = label, profile = profile })
 end
-
--- Group moves back up the setup first, through the core's one offer (the first waiting change of a batch asks the
--- core, the core asks this)
-TSM.SetBackupMaker(function() return CreateBackup(M.MOVES_KIND, true) end)
--- ...and so does Reset RoboTools Settings. With every setting a new install's already, the last "Before reset"
--- stays: it holds the player's real settings, and a new one would only hold defaults. (Not auto: login's
--- AdoptAccountProfile reads the newest automatic backup as the one an Apply made.)
-Core.SetResetBackupMaker(function(atDefaults)
-  if atDefaults and HasKind(M.RESET_KIND) then return true end
-  return CreateBackup(M.RESET_KIND)
-end)
 
 -- Where a save sits in the list right now, or nil once it's gone. The list shifts as backups are made and
 -- deleted, so anything that asks first (a popup) holds on to the save itself and looks its spot up after.
 function M.SaveIndex(save)
-  for index, existing in ipairs(M.db.global.saves) do
-    if existing == save then return index end
-  end
+  return Backups.Index(SETUP, save)
 end
 
 function M.Delete(index)
-  table.remove(M.db.global.saves, index)
+  Backups.Delete(SETUP, index)
 end
 
 function M.Rename(index, label)
-  local save = M.db.global.saves[index]
-  label = strtrim(label or "")
-  if save and label ~= "" then save.label = label end
+  Backups.Rename(SETUP, index, label)
 end
 
 -- The newest save's TSM version when it differs from the installed one (TSM was updated since), else nil
 function M.TSMChangedSince()
-  local newest = M.db.global.saves[1]
+  local newest = M.Saves()[1]
   if newest and newest.tsmVersion and newest.tsmVersion ~= M.TSMVersion() then return newest.tsmVersion end
 end
 
@@ -176,7 +139,7 @@ end
 -- after Reset, "Before reset" matched on TSM alone). A backup from before backups held settings compares TSM only.
 -- nil when none matches. Reads TSM once; call it on a redraw, not per row.
 function M.ActiveSaveIndex()
-  local saves = M.db.global.saves
+  local saves = M.Saves()
   if #saves == 0 or not TSM.HasSavedData() then return nil end
   local now = M.Capture().fields
   for index, save in ipairs(saves) do
@@ -255,14 +218,24 @@ local CANT_READ_SAVE = "That save can't be read by this version."
 local CANT_READ_PREFERRED = "The Preferred settings can't be read by this version."
 local SAME_LEVERS = "TSM already uses these levers."
 -- (the report kept while a write in a reload runs: it stays only when the write stopped on an error the core caught)
-local STOPPED = "it stopped on an error (type /rts errors to see it)"
+local STOPPED = Backups.WHY_STOPPED
+
+-- What every write below needs before anything else: TSM's data where this version expects it, and somewhere to keep
+-- the backup made first. Changes nothing. true, or false + why.
+local function CanWrite()
+  local ok, why = M.Check()
+  if not ok then return false, why end
+  local ready, whyNot = Backups.Ready(SETUP)
+  if not ready then return false, ("RoboTools can't keep a backup right now (%s)."):format(tostring(whyNot)) end
+  return true
+end
 
 -- Whether an Apply of this setup would go ahead: snapshot = a shared setup, or nil for the Preferred settings by the
 -- choice mode (as M.Apply's). Changes nothing. Returns true, or false + why.
 ---@return boolean ok, string|nil why
 function M.CanApply(snapshot, mode)
   if not M.UpgradeSnapshot(snapshot or M.Preferred()) then return false, CANT_READ_SETUP end
-  local ok, why = M.Check()
+  local ok, why = CanWrite()
   if not ok then return false, why end
   if snapshot == nil then
     local plan = M.ApplyPlan(mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH)
@@ -278,15 +251,15 @@ end
 -- Whether a Restore of the backup at index would go ahead. Changes nothing. Returns true, or false + why.
 ---@return boolean ok, string|nil why
 function M.CanRestore(index)
-  local save = M.db.global.saves[index]
+  local save = M.Saves()[index]
   if not (save and M.UpgradeSnapshot(save)) then return false, CANT_READ_SAVE end
-  return M.Check()
+  return CanWrite()
 end
 
 -- Whether the Levers page's Update TSM would write anything. Changes nothing. Returns true, or false + why.
 ---@return boolean ok, string|nil why
 function M.CanWriteLevers()
-  local ok, why = M.Check()
+  local ok, why = CanWrite()
   if not ok then return false, why end
   local plan = M.PlanLeverWrite()
   if not plan then return false, CANT_READ_PREFERRED end
@@ -321,7 +294,8 @@ end
 --     - Once TSM has that profile (a rerun), either choice only adds to it, by the player-wins rules.
 --   * An imported setup (snapshot = M.imported) goes into the active profile.
 -- Every character on the account then moves to that profile, once. Custom sources and TSM's settings are
--- account-wide, whatever the profile.
+-- account-wide, whatever the profile. The backup joins the shelf only once the write went in (Core.Backups.Before):
+-- a refusal after it was taken leaves every backup as it was.
 function M.Apply(snapshot, mode)
   -- (asked before anything is backed up or written)
   local ok, why = M.CanApply(snapshot, mode)
@@ -339,34 +313,36 @@ function M.Apply(snapshot, mode)
   -- (the backup holds what is about to change: the profile written when TSM already has it, which may not be the
   -- one this character is on; else the one this character is on, the player's own, which nothing below writes)
   local existing = isPreferred and not plan.copyFrom and TSM.HasProfile(profile)
-  M.Save(true, nil, isPreferred and M.SETUP_LABEL or M.IMPORT_LABEL, existing and profile or nil)
-  if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
-    local prepared, whyNot
-    if plan.copyFrom then
-      prepared, whyNot = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
-    else
-      prepared, whyNot = PreparePreferredProfile()
+  return Backups.Before(SETUP, nil, { auto = true, label = isPreferred and M.SETUP_LABEL or M.IMPORT_LABEL,
+    profile = existing and profile or nil, context = "applying a setup to TSM" }, function()
+    if isPreferred and (plan.copyFrom or rules == M.MODE_FRESH) then
+      local prepared, whyNot
+      if plan.copyFrom then
+        prepared, whyNot = Core.DNSGroup.CopyProfile(plan.copyFrom, profile)
+      else
+        prepared, whyNot = PreparePreferredProfile()
+      end
+      if not prepared then return false, whyNot end
     end
-    if not prepared then return false, whyNot end
-  end
-  local report = { what = "applied", label = label, skipped = {}, mode = rules, profile = profile,
-    copied = plan.copyFrom }
-  -- (the plan is worked out after the copy, which holds what its source held, so it is the one the preview counted
-  -- on the copy's source; the old sources it lists to take out are worked out before anything is written)
-  local written = Write(snapshot, true, report, profile, rules)
-  if isPreferred then
-    WriteShortListAfter(snapshot, report, written.removed)
-    -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
-    local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
-    if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
-    M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile }
-    -- (this write is that profile's sync: the first login on it takes its groups as they are)
-    Core.Sync.MarkSyncing(profile)
-  end
-  -- (every character on the account moves to this profile, once)
-  M.SetAccountProfile(profile or M.Profile())
-  M.db.global.report = report
-  return true
+    local report = { what = "applied", label = label, skipped = {}, mode = rules, profile = profile,
+      copied = plan.copyFrom }
+    -- (the plan is worked out after the copy, which holds what its source held, so it is the one the preview
+    -- counted on the copy's source; the old sources it lists to take out are worked out before anything is written)
+    local written = Write(snapshot, true, report, profile, rules)
+    if isPreferred then
+      WriteShortListAfter(snapshot, report, written.removed)
+      -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
+      local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
+      if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
+      M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile }
+      -- (this write is that profile's sync: the first login on it takes its groups as they are)
+      Core.Sync.MarkSyncing(profile)
+    end
+    -- (every character on the account moves to this profile, once)
+    M.SetAccountProfile(profile or M.Profile())
+    M.db.global.report = report
+    return true
+  end)
 end
 
 -- The levers page's Update TSM, its one write (a lever change waits for it, so the Suggest and TSM's strings switch
@@ -379,15 +355,17 @@ function M.WriteLevers()
   if not ok then return false, why end
   local plan = M.PlanLeverWrite()
   CancelWaitingMoves()
-  M.Save(false, nil, Core.Config.BEFORE_UPDATE)
-  local report = { what = "updated", skipped = {} }
-  local snapshot = { fields = plan.fields, levers = plan.levers }
-  Write(snapshot, true, report)
-  WriteShortListAfter(snapshot, report, plan.removed)
-  -- (the player's same-named sources weren't written at all, so the write can't see them: the plan names them)
-  if #plan.kept > 0 then report.keptSources = plan.kept end
-  M.db.global.report = report
-  return true
+  return Backups.Before(SETUP, nil, { label = Core.Config.BEFORE_UPDATE, context = "updating TSM with your levers" },
+    function()
+      local report = { what = "updated", skipped = {} }
+      local snapshot = { fields = plan.fields, levers = plan.levers }
+      Write(snapshot, true, report)
+      WriteShortListAfter(snapshot, report, plan.removed)
+      -- (the player's same-named sources weren't written at all, so the write can't see them: the plan names them)
+      if #plan.kept > 0 then report.keptSources = plan.kept end
+      M.db.global.report = report
+      return true
+    end)
 end
 -- (the levers page is the Suite's: it asks for the plan and the write through this offer. The write is looked up
 -- on M when it's called, like every other call into the module, so anything that wraps M.WriteLevers sees it)
@@ -402,19 +380,21 @@ ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, check = function() return 
 function M.Restore(index)
   local ok, why = M.CanRestore(index)
   if not ok then return false, why end
-  local save = M.db.global.saves[index]
+  local save = M.Saves()[index]
   local snapshot = M.UpgradeSnapshot(save)
   local label = M.BackupName(save) -- (the chat line after the reload names it as the list does)
   CancelWaitingMoves()
-  M.Save(true, nil, M.RESTORE_LABEL)
-  local report = { what = "restored", label = label, skipped = {} }
-  Write(snapshot, false, report)
-  if type(save.roboTools) == "table" then
-    local _, skipped = Core.PutBackSettings(save.roboTools)
-    for _, title in ipairs(skipped) do Skip(report, title .. " settings", "from a newer version, or unreadable") end
-  end
-  M.db.global.report = report -- (last: kept through the put back too)
-  return true
+  return Backups.Before(SETUP, nil, { auto = true, label = M.RESTORE_LABEL, context = "restoring a TSM backup" },
+    function()
+      local report = { what = "restored", label = label, skipped = {} }
+      Write(snapshot, false, report)
+      if type(save.roboTools) == "table" then
+        local _, skipped = Core.PutBackSettings(save.roboTools)
+        for _, title in ipairs(skipped) do Skip(report, title .. " settings", "from a newer version, or unreadable") end
+      end
+      M.db.global.report = report -- (last: kept through the put back too)
+      return true
+    end)
 end
 
 -- What a Restore of this save would skip here, worked out without writing (Write's own rules for a restore: a part
@@ -544,7 +524,7 @@ function M.AdoptAccountProfile()
   local applied = M.db.global.applied
   if M.db.global.accountProfile ~= nil or not applied then return end
   if type(applied) == "table" and applied.mode == M.MODE_ADD then return end
-  for _, save in ipairs(M.db.global.saves) do -- (newest first)
+  for _, save in ipairs(M.Saves()) do -- (newest first)
     if save.auto and type(save.profile) == "string" then
       if TSMHasProfile(save.profile) then M.db.global.accountProfile = save.profile end
       return
