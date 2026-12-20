@@ -5,7 +5,7 @@
 ## Version: 2.3.1
 ## RequiredDeps: TradeSkillMaster
 ## OptionalDeps: TradeSkillMaster_AppHelper
-## SavedVariables: RoboTools_TSMSuiteDB
+## SavedVariables: RoboTools_TSMSuiteDB, RoboTools_TSMSuiteBackupsDB
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## X-License: MIT
 ## X-Curse-Project-ID: 1845835
@@ -83,6 +83,7 @@ Core\Toolkit\Options\Keys.lua
 Core\Toolkit\Options\Register.lua
 Core\Toolkit\OptionsWindow.lua
 Suite.lua
+Suite\Stores.lua
 Suite\Options.lua
 Suite\Levers.lua
 Suite\Setup.lua

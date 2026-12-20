@@ -523,6 +523,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
     root.modules = root.modules or {}
     Core.root = root
+    -- (the backups' own saved table, before any module's settings load: a module's upgrade moves its old list in)
+    Core.Backups.OpenFile()
     Core.Errors.Flush() -- anything caught before the saved settings were ready
     Core.Errors.WatchGameErrors() -- errors the game shows that never came through our own capture
     -- 1. Every module's settings, in load order, so an earlier module (the Suite) can prepare later

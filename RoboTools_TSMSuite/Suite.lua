@@ -1,9 +1,9 @@
 -- RoboTools: TSM Enhancement Suite: QOL tools for TradeSkillMaster, one module per folder (RTMail/, RTMatLink/,
 -- RTTooltip/, RTGroupPicker/, RTSetup/, RTBags/, RTItemFlags/).
--- This file is the Suite itself: its saved settings (and where the core's shared pieces keep theirs), which modules
--- are on, /rts, the minimap button and login. It loads before the modules, so it's the first module the core sets
--- up at login. The rest of the Suite is in Suite/: Options.lua (its settings pages), Setup.lua (the setup's logic
--- and the login lines), Guide.lua (the tour), GettingStarted.lua, Debug.lua (debug mode), Sync.lua
+-- This file is the Suite itself: its saved settings, which modules are on, /rts, the minimap button and login. It
+-- loads before the modules, so it's the first module the core sets up at login. The rest of the Suite is in Suite/:
+-- Stores.lua (where the core's shared pieces keep their data), Options.lua (its settings pages), Setup.lua (the
+-- setup's logic and the login lines), Guide.lua (the tour), GettingStarted.lua, Debug.lua (debug mode), Sync.lua
 -- (the sync with TSM).
 
 local _, ns = ...
@@ -228,21 +228,7 @@ local S = Core:NewModule("Suite", {
 ns.Suite = S
 Core.SetProfileOwner(S)
 S.LOGIN_DELAY = LOGIN_DELAY
-
--- The list of items marked Equipment by hand (Core.EquipmentList) is saved here, account-wide
-Core.EquipmentList.UseStore(function() return S.db and S.db.global.equipment end)
--- ...and the waiting group moves (Core/Engine/TSM/Moves.lua), tied to the TSM profile they were made in
-Core.UseMovesStore(function() return S.db and S.db.global.moves end)
--- ...and the Suite's file system (Core/Engine/FileSystem.lua): the groups' attributes
-Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
--- ...and what the sync last saw of each TSM profile's groups (Core/Engine/Sync.lua), to tell which side changed
-Core.UseSyncStore(function() return S.db and S.db.global.sync end)
--- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
-Core.UseDebugStore(function() return S.db and S.db.global end)
--- ...and the levers the player set, account-wide (Core.Levers), with what was last written into TSM from them
--- (Core.Prices: tsmWritten, leverImport)
-Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
-Core.Prices.UseStore(function() return S.db and S.db.global end)
+-- (where the core's shared pieces keep their data, the backups' own table included: Suite/Stores.lua)
 
 -- (the slider's number, saved as the player sees it; drawn through the curve)
 UI.Opacity = function()

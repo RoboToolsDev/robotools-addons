@@ -10,8 +10,11 @@ local SourcesToRemove = M.setupParts.SourcesToRemove
 
 -- ============================================================================
 -- Saves: your own setup, kept on the core's setup shelf (Core.Backups; this file offers the shelf: what a backup
--- holds, how many are kept, and where the list lives, still RT Setup's global.saves)
+-- holds, how many are kept, and when it's ready; the service keeps the list in the backups' own saved table)
 -- ============================================================================
+
+-- (why the shelf isn't ready while the old list waits: only when the backups' table can't take it this session)
+local WHY_WAITING = "your older backups couldn't move to their own saved table yet"
 
 -- Now, in UTC, to the second: "2026-12-01 18:13:45 UTC" (a backup's name and every snapshot's date)
 function M.Stamp()
@@ -60,23 +63,31 @@ end
 
 -- The setup shelf: 5 counted (M.MAX_SAVES), plus one "Before group moves" and one "Before reset" outside
 -- the count; an older "Before reset" may hold the player's real settings, and the new one only what was set since
--- the last reset, so it stays as an ordinary backup that counts, named as it was. Not ready while RT Setup runs on
--- defaults (its saved settings are from a newer version or failed to upgrade): its list would be a throwaway one
--- that is never saved.
+-- the last reset, so it stays as an ordinary backup that counts, named as it was. Kept in the backups' own saved
+-- table (Core.Backups). Not ready while RT Setup runs on defaults (its saved settings are from a newer version or
+-- failed to upgrade: a backup's settings part would hold a throwaway copy), nor while its older backups still wait
+-- to move in (a new one would take a number they already have).
 Backups.AddShelf(SETUP, {
   owner = M,
-  store = function()
-    if M.newerSettings or M.brokenSettings then return nil, "RT Setup's saved settings couldn't be read" end
-    if not M.db then return nil, Core.Config.WHY_NOT_LOADED end
-    return M.db.global
+  ready = function()
+    if M.newerSettings or M.brokenSettings then return false, "RT Setup's saved settings couldn't be read" end
+    if not M.db then return false, Core.Config.WHY_NOT_LOADED end
+    if Backups.Waiting(M.db.global) then return false, WHY_WAITING end
+    return true
   end,
-  list = "saves",
-  counter = "backupNumber",
   max = M.MAX_SAVES,
   numbered = M.IsPlainSave,
   keepOlder = { [M.RESET_KIND] = true },
   capture = CaptureBackup,
 })
+
+-- At login, before anything reads the backups: the list RT Setup's upgrade (schema 5) set aside moves onto the
+-- shelf, numbers and names as they were. While it can't (the backups' table is a newer version's), it stays set
+-- aside and the shelf isn't ready.
+function M:OnSettingsLoaded()
+  if M.newerSettings or M.brokenSettings then return end
+  Backups.AdoptWaiting(SETUP, M.db.global)
+end
 
 -- The backups, newest first (the shelf's own list: read it, never change it)
 ---@return table[]
