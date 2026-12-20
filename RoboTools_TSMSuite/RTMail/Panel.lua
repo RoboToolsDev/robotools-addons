@@ -17,8 +17,10 @@ local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
 local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- (the scrollbar's gutter on the list's right)
 local BOXES_TOP = 50 -- the boxes start this far under the window's top (below the tabs and the alt line)
 local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
-local DOCK_CHECK_SECONDS = 0.2 -- how often it checks which mail window (Blizzard's / TSM's) to sit next to
-local dockWatcher -- shown while the mailbox is open; checks which mail window to dock to
+-- The mail window it docks on, under this name: the core watches for it while the mailbox is open
+-- (UI.WatchDockWindow), since neither TSM nor the game says when TSM's or Blizzard's shows
+local DOCK_NAME = "mail"
+local DOCK_CONTEXT = "docking its window to the mailbox"
 local panel, win, body -- the side panel (Core.UI.SidePanel)
 local tabs, altText, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
@@ -31,7 +33,8 @@ local TSM_STUCK_AFTER_SECONDS = 1.5
 -- game says the mailbox closed)
 local TSM_STUCK_FOR_SECONDS = 1
 local mailShownAt -- when the mailbox opened (Core.Now)
-local stuckSince -- when the stuck look started (nil = not stuck right now)
+local stuckSince -- a mark made when the stuck look started (nil = not stuck right now): its timer says it only if
+-- the look held the whole time, with no new mark
 -- This visit's stuck inbox: nil = none seen, "said" = chat said so while it was up, "saidAgain" = and again once
 -- it was closed
 local stuckSaid
@@ -460,40 +463,43 @@ local function VisibleMailWindow()
   if MailFrame:IsVisible() then return MailFrame end
 end
 
--- Dock the panel to the mail window you can see, top to bottom, so its height follows
--- the window (the lists scroll). Runs a few times a second while the mailbox is open, since
--- you can switch UIs. currentAnchor = false means "not placed yet" (forces the first placement).
-local currentAnchor
-local function WatchMailWindow()
-  local target = VisibleMailWindow()
-  if target ~= currentAnchor then
-    currentAnchor = target
-    panel:Dock(target)
+-- Whether TSM's mail got stuck, looked at whenever the mail window changes (the core's dock watcher) and once the
+-- mailbox has been open TSM_STUCK_AFTER_SECONDS. The stuck look has to hold TSM_STUCK_FOR_SECONDS (a timer looks
+-- again) before chat says so; once said, the inbox closing says it once more.
+local STUCK_CONTEXT = "noticing TSM's mail window got stuck"
+local function SayIfStillStuck(mark)
+  if stuckSince == mark and not stuckSaid and TSMMailStuckLook() then
+    stuckSaid = "said"
+    M:Print(STUCK_LINE)
   end
-  -- (the same watch notices TSM's mail getting stuck)
+end
+local function CheckStuck()
+  if not mailOpen then return end
   if TSMMailStuckLook() then
-    stuckSince = stuckSince or Core.Now()
-    if not stuckSaid and Core.Now() - stuckSince >= TSM_STUCK_FOR_SECONDS then
-      stuckSaid = "said"
-      M:Print(STUCK_LINE)
-    end
-  else
-    stuckSince = nil
-    -- That stuck inbox was closed: from now on this mailbox opens nothing, so say it once more
-    if stuckSaid == "said" and not MailFrame:IsVisible() then
-      stuckSaid = "saidAgain"
-      M:Print(STUCK_AGAIN_LINE)
-    end
+    if stuckSince then return end
+    local mark = {}
+    stuckSince = mark
+    C_Timer.After(TSM_STUCK_FOR_SECONDS, Core.Guard(M, STUCK_CONTEXT, function() SayIfStillStuck(mark) end))
+    return
+  end
+  stuckSince = nil
+  -- That stuck inbox was closed: from now on this mailbox opens nothing, so say it once more
+  if stuckSaid == "said" and not MailFrame:IsVisible() then
+    stuckSaid = "saidAgain"
+    M:Print(STUCK_AGAIN_LINE)
   end
 end
 
+-- Dock the panel to the mail window you can see, top to bottom, so its height follows the window (the lists
+-- scroll); the core tells it each time that window changes, since you can switch UIs
+local function OnMailWindow(target)
+  panel:Dock(target)
+  CheckStuck()
+end
+
 local function CreatePanel()
-  dockWatcher = CreateFrame("Frame", nil, UIParent)
-  dockWatcher:SetSize(1, 1)
-  dockWatcher:Hide()
   CreateWindow()
-  M.frames.dockWatcher = dockWatcher
-  UI.Throttle(dockWatcher, DOCK_CHECK_SECONDS, WatchMailWindow, M, "docking its window to the mailbox")
+  UI.OnDockWindow(DOCK_NAME, Core.Guard(M, DOCK_CONTEXT, OnMailWindow))
 end
 
 -- ============================================================================
@@ -509,9 +515,10 @@ function M.EnablePanel()
   M:RegisterEvent("MAIL_SHOW", function()
     if not panel then CreatePanel() end
     mailOpen = true -- + / - moves stay until /reload (session only, see M.SetMove)
-    currentAnchor, mailShownAt, stuckSince, stuckSaid = false, Core.Now(), nil, nil
-    dockWatcher:Show()
-    WatchMailWindow() -- TSM's window appears a frame later; the watcher's OnUpdate catches it
+    mailShownAt, stuckSince, stuckSaid = Core.Now(), nil, nil
+    -- (TSM's window appears a frame later: the core's watcher catches it)
+    UI.WatchDockWindow(DOCK_NAME, VisibleMailWindow, M, DOCK_CONTEXT)
+    C_Timer.After(TSM_STUCK_AFTER_SECONDS, Core.Guard(M, STUCK_CONTEXT, CheckStuck))
     M.FreshPrices() -- (what the list shows comes from new prices, and every window agrees with it)
     M.Refresh()
   end, "opening the mailbox window")
@@ -520,8 +527,7 @@ function M.EnablePanel()
     mailOpen, M.pending, mailShownAt, stuckSince, stuckSaid = false, false, nil, nil, nil
     M.Invalidate()
     drawn = {} -- (the next mailbox draws both lists, whatever they showed)
-    if dockWatcher then dockWatcher:Hide() end
-    if panel then panel:Dock(nil) end
+    UI.StopWatchingDockWindow(DOCK_NAME) -- (the panel hears nil and hides)
   end, "closing the mailbox window")
 
   -- The bags changed (the core's one Bags.OnChanged, so the bags and this list read one walk). Only while the

@@ -142,6 +142,47 @@ function UI.DockWindow(name)
   return dockWindows[name]
 end
 
+-- A window that says nothing when it opens or closes (TSM's mail window: TSM's API has no callback for it, its
+-- frame is made again at each show, and a switch between TSM's and Blizzard's fires no event) is watched here, so
+-- no module polls: one core frame asks each watched find() every DOCK_WATCH_SECONDS while any is watched, and
+-- UI.SetDockWindow tells the listeners when the answer changes. find stays the module's own (the core asks TSM
+-- nothing for it).
+local DOCK_WATCH_SECONDS = 0.2
+local watchedDocks = {} -- name -> { find, module, context }
+local dockWatcher -- the core's one watcher frame, made at the first watch; shown while anything is watched
+
+local function CheckWatchedDocks()
+  for name, watch in pairs(watchedDocks) do
+    UI.SetDockWindow(name, Core.SafeCall(watch.module, watch.context, watch.find))
+  end
+end
+
+-- Watch a window under a docking name from now on: asked at once, then every DOCK_WATCH_SECONDS until
+-- UI.StopWatchingDockWindow(name). module + context ("docking its window to the mailbox") name it in errors.
+---@param name string the window's name for docking ("mail")
+---@param find fun(): Frame|nil the window showing now, or nil
+---@param module RoboTools.Module|nil
+---@param context string|nil
+function UI.WatchDockWindow(name, find, module, context)
+  watchedDocks[name] = { find = find, module = module, context = context or DOCK_CONTEXT }
+  if not dockWatcher then
+    dockWatcher = CreateFrame("Frame", nil, UIParent)
+    dockWatcher:SetSize(1, 1)
+    UI.Throttle(dockWatcher, DOCK_WATCH_SECONDS, CheckWatchedDocks, nil, DOCK_CONTEXT)
+    UI.dockWatcher = dockWatcher -- (for the tests, which tick it)
+  end
+  dockWatcher:Show()
+  UI.SetDockWindow(name, Core.SafeCall(module, watchedDocks[name].context, find))
+end
+
+-- Stop watching it: it counts as closed (its listeners hear nil), and the watcher rests once nothing is watched
+---@param name string
+function UI.StopWatchingDockWindow(name)
+  watchedDocks[name] = nil
+  if dockWatcher and next(watchedDocks) == nil then dockWatcher:Hide() end
+  UI.SetDockWindow(name, nil)
+end
+
 -- Run fn every `seconds` while a frame is shown. module + context ("updating the craft list") name it in
 -- error messages; an error is logged once and chat hears about it once, not every tick.
 ---@param frame Frame
