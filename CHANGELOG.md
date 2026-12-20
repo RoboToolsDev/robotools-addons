@@ -20,6 +20,7 @@
 - On RT Tooltip's page, the Suggest lines are listed Vendor, Disenchant, AH now, the same order RoboTools decides in. If you changed your tooltip lines, yours stay the way you set them.
 
 **Bug Fixes**
+- **RT Bags:** Getting your bag slots ready after a login or a new bag can't stop with "script ran too long" anymore: the slots are made a few at a time.
 - **RT Group Picker:** A /reload with your bags open now tells you it cancelled your waiting group changes.
 - **Suite:** Apply, Restore and Update TSM reload first and then make their changes, so waiting group changes can't get in the way of the reload. If one can't go through, it tells you why before it asks, and if it still stops after the reload, chat tells you why when you're back.
 - **Suite:** An Apply that can't go through doesn't use up one of your backups anymore. Your backups stay exactly as they were.
