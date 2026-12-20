@@ -22,7 +22,8 @@ local TSM = Core.TSM
 --   schema = 4 (4: global.catalogApplied goes, the mark 1.x's "Add item groups to TSM" button left and nothing
 --     read; never reuse the key; 3: what was applied says which choice and into which profile; 2: every plain
 --     backup gets its number for good, oldest first; 1: first saved settings)
---   global.saves = { save, ... } newest first, at most MAX_SAVES. A save is a snapshot (below) plus
+--   global.saves = { save, ... } newest first, at most MAX_SAVES: the list of Core.Backups' setup shelf (Saves.lua
+--     offers it; only the service adds, numbers, prunes or removes one). A save is a snapshot (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
 --     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
 --     backup of a kind or Restore's own "Before restore"),
@@ -132,9 +133,11 @@ ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
 M.MAX_SAVES = 5
-M.MOVES_KIND = "moves" -- a save's `kind` for the backup before group moves (one is kept, not counted in MAX_SAVES)
+-- (a save's `kind`, the core's names: the backup before group moves, one kept and not counted in MAX_SAVES; the one
+-- before a reset, an older one staying as an ordinary backup. Core.Backups keeps them that way)
+M.MOVES_KIND = Core.Backups.MOVES_KIND
 M.MOVES_LABEL = "Before group moves"
-M.RESET_KIND = "reset" -- a save's `kind` for the backup before a reset (an older one stays, as an ordinary backup)
+M.RESET_KIND = Core.Backups.RESET_KIND
 M.KIND_LABELS = { [M.MOVES_KIND] = M.MOVES_LABEL, [M.RESET_KIND] = Core.Config.BEFORE_RESET }
 M.RESTORE_LABEL = "Before restore" -- the name of the backup Restore makes first (a plain name, no kind)
 -- (and of the one an Apply makes first: the Preferred settings' two choices, or a setup someone shared)
