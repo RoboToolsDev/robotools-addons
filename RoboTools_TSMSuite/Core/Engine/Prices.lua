@@ -390,17 +390,20 @@ function Prices.Provided(text, itemString)
   return Sources.Value(text, itemString)
 end
 
--- Whether the price provider can work a price string out: true, or false + why
+-- Whether the price provider can work a price string out: true, or false + why. forTSM = a string that will be
+-- written into TSM (the Flag Editor's sources): only what TSM itself takes, never another provider's column
 ---@param text string
+---@param forTSM boolean|nil
 ---@return boolean valid, string|nil why
-function Prices.IsValid(text)
-  return Sources.IsValid(text)
+function Prices.IsValid(text, forTSM)
+  return Sources.IsValid(text, forTSM)
 end
 
--- The price provider's own sources, to pick from: { { key, label }, ... }
+-- The price providers' own sources, to pick from: { { key, label }, ... }. forTSM = only the ones TSM itself takes
+---@param forTSM boolean|nil
 ---@return { key: string, label: string|nil }[]
-function Prices.SourceList()
-  return Sources.List()
+function Prices.SourceList(forTSM)
+  return Sources.List(forTSM)
 end
 
 -- The default logic's formulas as TSM text with the levers in use typed in as numbers (the helpers stay named): for

@@ -87,10 +87,11 @@ local function Winner(candidates)
   return id and byID[id] or candidates[1]
 end
 
--- The provider that answers a column (nil when none has it)
+-- The provider that answers a column (nil when none has it). Only a yes is kept: a column no provider has yet (a
+-- custom source made in TSM after login, or TSM still loading) is asked about again next time.
 local function Answerer(column)
   local known = picked[column]
-  if known ~= nil then return known or nil end
+  if known then return known end
   local candidates = {}
   for _, provider in ipairs(OnProviders()) do
     local has = provider.spec.has
@@ -99,7 +100,7 @@ local function Answerer(column)
     end
   end
   local provider = Winner(candidates)
-  picked[column] = provider or false
+  picked[column] = provider
   return provider
 end
 
@@ -179,11 +180,14 @@ function Sources.Value(text, itemString)
   return type(value) == "number" and value or nil
 end
 
--- Whether a price string can be worked out: true, or false + why (a column another provider answers is)
+-- Whether a price string can be worked out: true, or false + why (a column another provider answers is).
+-- stringsOnly = only what the provider that works out strings takes (a string to be written into it, like the Flag
+-- Editor's sources)
 ---@param text string
+---@param stringsOnly boolean|nil
 ---@return boolean valid, string|nil why
-function Sources.IsValid(text)
-  if ColumnOwner(text) then return true end
+function Sources.IsValid(text, stringsOnly)
+  if not stringsOnly and ColumnOwner(text) then return true end
   local provider = ExpressionProvider()
   if not provider then return false, "No price source is loaded." end
   if not provider.spec.valid then return true end
@@ -192,11 +196,13 @@ function Sources.IsValid(text)
 end
 
 -- Every column the providers offer to pick from: { { key, label, provider }, ... }, each key once (the first
--- provider's), in sign-up order
+-- provider's), in sign-up order. stringsOnly = only the columns of the provider that works out strings
+---@param stringsOnly boolean|nil
 ---@return { key: string, label: string|nil, provider: string }[]
-function Sources.List()
+function Sources.List(stringsOnly)
   local list, seen = {}, {}
-  for _, provider in ipairs(OnProviders()) do
+  local stringWorker = stringsOnly and ExpressionProvider()
+  for _, provider in ipairs(stringsOnly and { stringWorker } or OnProviders()) do
     local own = provider.spec.list and Ask(provider, "listing its prices", provider.spec.list)
     for _, entry in ipairs(type(own) == "table" and own or {}) do
       if type(entry.key) == "string" and not seen[entry.key] then
