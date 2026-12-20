@@ -1,7 +1,7 @@
 -- RT Tooltip: dragging the line editor's rows (the editor itself is Options.lua). A row drags by the row itself,
--- in either list: the core's drag ghost follows the cursor, the gold drop line shows where it lands in your lines,
--- and letting go hands the drop to M.Drop (Options.lua), which edits the working copy. "down" = how far below the
--- editor's top something is.
+-- in either list, on the core's drag (UI.CursorDrag): its ghost follows the cursor and the page scrolls near its
+-- top / bottom edge, the gold drop line shows where it lands in your lines, and letting go hands the drop to M.Drop
+-- (Options.lua), which edits the working copy. "down" = how far below the editor's top something is.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -15,12 +15,10 @@ M.EDITOR_LAYOUT = {
 }
 local LAYOUT = M.EDITOR_LAYOUT
 local ADD_DROP_MARGIN = 9 -- a row dropped this close above the "Add sources" header already counts as on it
-local EDGE_SCROLL_ZONE, EDGE_SCROLL_STEP = 30, 12 -- dragging this near the page's top / bottom scrolls it, this fast
 local GHOST_WIDTH = 220 -- the box that follows the cursor while a row is dragged
 
-local page, editor
-local dragged -- { line = a line } or { source = a source } while a row is being dragged
-local dragFrame, ghost, marker -- what runs the drag, the box at the cursor, the gold drop line
+local editor
+local drag, marker -- the core's drag (its item: { line = a line } or { source = a source }), the gold drop line
 
 -- Where a drop `down` from the editor's top lands: a slot in your lines (1 = top, count + 1 = bottom), or
 -- "add" (the add list)
@@ -30,38 +28,19 @@ function M.DropTarget(down)
   return math.max(1, math.min(slot, editor.count + 1))
 end
 
--- The cursor: x, y in UIParent units, and how far down from the editor's top it is (nil when the frames
--- aren't laid out)
-local function Cursor()
-  if not GetCursorPosition then return end
-  local x, y = GetCursorPosition()
-  local scale = UIParent:GetEffectiveScale()
-  if type(x) ~= "number" or type(scale) ~= "number" then return end
-  x, y = x / scale, y / scale
-  local editorTop, editorScale = editor:GetTop(), editor:GetEffectiveScale()
-  if type(editorTop) ~= "number" or type(editorScale) ~= "number" then return x, y end
-  return x, y, editorTop - y * scale / editorScale
-end
-
 -- Stops a drag without dropping it (the page closing, or opening again)
 function M.EndDrag()
-  dragged = nil
-  if dragFrame then
-    ghost:Hide()
-    marker:Hide()
-    dragFrame:Hide()
-    editor.addHeader:SetTextColor(Options.RGB("key"))
+  if drag then
+    drag:Stop()
+  elseif ResetCursor then
+    ResetCursor()
   end
-  if ResetCursor then ResetCursor() end
 end
 
--- Follows the cursor: the ghost row, the gold drop line, and scrolling near the page's top / bottom edge
-local function FollowCursor()
-  if not dragged then return end
-  local x, y, down = Cursor()
-  if not x then return end
-  ghost:ClearAllPoints()
-  ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x + 16, y)
+-- Every frame of a drag, after the ghost moved: the gold drop line, and the Add sources header lit while a line
+-- is over it (dropping there takes it off)
+local function MarkLanding(item)
+  local down = UI.CursorBelowTop(editor)
   local target = down and M.DropTarget(down)
   if type(target) == "number" then
     marker:ClearAllPoints()
@@ -70,48 +49,34 @@ local function FollowCursor()
   else
     marker:Hide()
   end
-  -- (the Add sources header lights up while a line is dragged over it: dropping there takes it off)
-  editor.addHeader:SetTextColor(Options.RGB(target == "add" and dragged.line and "value" or "key"))
-  local scroll = page.scroll
-  local scrollTop, scrollBottom, scrollScale = scroll:GetTop(), scroll:GetBottom(), scroll:GetEffectiveScale()
-  if type(scrollTop) ~= "number" or type(scrollBottom) ~= "number" or type(scrollScale) ~= "number" then return end
-  local cursorY = y * UIParent:GetEffectiveScale() / scrollScale -- the cursor in the scroll frame's units
-  local scrolled, scrollRange = scroll:GetVerticalScroll(), scroll:GetVerticalScrollRange()
-  if cursorY > scrollTop - EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.max(0, scrolled - EDGE_SCROLL_STEP))
-  elseif cursorY < scrollBottom + EDGE_SCROLL_ZONE then
-    scroll:SetVerticalScroll(math.min(scrollRange, scrolled + EDGE_SCROLL_STEP))
-  end
+  editor.addHeader:SetTextColor(Options.RGB(target == "add" and item.line and "value" or "key"))
 end
 
--- Makes the drag's frames for the editor on `editorPage` (Options.lua, once, as it builds the editor)
+-- Makes the drag for the editor on `editorPage` (Options.lua, once, as it builds the editor)
 function M.CreateDrag(editorPage, editorFrame)
-  page, editor = editorPage, editorFrame
-  dragFrame = CreateFrame("Frame", nil, page.outer)
-  dragFrame:Hide()
-  dragFrame:SetScript("OnUpdate", Core.Guard(M, "dragging a tooltip line", FollowCursor))
-  ghost = UI.DragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
+  editor = editorFrame
+  local ghost = UI.DragGhost(GHOST_WIDTH, Options.BUTTON_HEIGHT)
+  drag = UI.CursorDrag({
+    owner = editorPage.outer, module = M, context = "dragging a tooltip line",
+    hideContext = "closing its options page", ghost = ghost, edgeScroll = editorPage.scroll, cursor = true,
+    onMove = MarkLanding,
+    onEnd = function()
+      marker:Hide()
+      editor.addHeader:SetTextColor(Options.RGB("key"))
+    end,
+  })
   marker = Options.DropMarker(editor, LAYOUT.rowWidth)
-  page.outer:HookScript("OnHide", Core.Guard(M, "closing its options page", M.EndDrag))
-  M.dragFrame = dragFrame
+  M.dragFrame = drag.driver
 end
 
 -- item = { line } or { source }; text = what the ghost at the cursor says
 local function StartDrag(item, text)
-  dragged = item
-  ghost.text:SetText(text)
-  ghost:Show()
-  dragFrame:Show()
-  if SetCursor then SetCursor("UI_MOVE_CURSOR") end
+  drag:Start(item, text)
 end
 
 local function StopDrag()
-  local item = dragged
-  M.EndDrag()
-  if item then
-    local _, _, down = Cursor()
-    M.Drop(item, down)
-  end
+  local item = drag:Stop()
+  if item then M.Drop(item, UI.CursorBelowTop(editor)) end
 end
 
 -- A row drags by the row itself, like the group lists: no handle. Its boxes, buttons and swatch keep their

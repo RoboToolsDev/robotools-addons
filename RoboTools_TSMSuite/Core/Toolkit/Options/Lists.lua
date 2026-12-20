@@ -1,5 +1,5 @@
 -- RoboToolsCore, front end: options pages, part of Options.lua: the reorder list (drag grip, drop marker; its drag
--- ghost is the core's UI.DragGhost).
+-- is the core's UI.CursorDrag, its ghost the core's UI.DragGhost).
 
 local _, ns = ...
 local Core = ns.Core
@@ -47,7 +47,8 @@ local BUTTON_HEIGHT = Options.BUTTON_HEIGHT
 --
 -- How it is built: Options.ReorderList makes the list frame and keeps what its parts share on it (list.opts,
 -- list.module, list.context, list.rowWidth, list.rowHeight, where a row's name sits, and the drag's ghost, marker,
--- dragUpdater and dragKey). The parts are the file-level functions below it; each takes the list.
+-- drag (UI.CursorDrag; drag.item = the key of the row being dragged) and dragUpdater, its frame). The parts are
+-- the file-level functions below it; each takes the list.
 -- ============================================================================
 
 local LIST_WIDTH = 300 -- unless opts.width says otherwise
@@ -123,12 +124,8 @@ end
 
 -- How many rows below the list's top edge the cursor is (1.5 = halfway down the second row)
 local function CursorRowsDown(list)
-  local listTop = list:GetTop()
-  if not (GetCursorPosition and type(listTop) == "number") then return nil end
-  local _, cursorY = GetCursorPosition()
-  local scale = list:GetEffectiveScale()
-  if type(cursorY) ~= "number" or type(scale) ~= "number" or scale == 0 then return nil end
-  return (listTop - cursorY / scale) / list.rowHeight
+  local below = UI.CursorBelowTop(list)
+  return below and below / list.rowHeight
 end
 
 -- The index the cursor points at (1 = top, #items + 1 = after the last)
@@ -192,17 +189,12 @@ local function DropSlot(list, key, rowsDown)
   return { before = before, into = into, after = after }
 end
 
--- While a row is dragged: every frame, the ghost follows the cursor and the gold line moves to where it lands
-local function FollowCursor(list)
-  if not list.dragKey or not GetCursorPosition then return end
-  local cursorX, cursorY = GetCursorPosition()
-  local scale = UIParent:GetEffectiveScale()
-  list.ghost:ClearAllPoints()
-  list.ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + 16, cursorY / scale)
+-- While a row is dragged: every frame (after the core's drag moved the ghost), the gold line moves to where it lands
+local function MarkLanding(list, key)
   local after, inset -- the line sits under row number `after`, `inset` from the list's left edge
   if list.opts.nested then
     local rowsDown = CursorRowsDown(list)
-    local slot = rowsDown and list.DropSlot(list.dragKey, rowsDown)
+    local slot = rowsDown and list.DropSlot(key, rowsDown)
     if slot then after, inset = slot.after, slot.into and LIST_INDENT or 0 end
   else
     local target = TargetIndex(list)
@@ -216,28 +208,17 @@ local function FollowCursor(list)
   end
 end
 
-local function EndDrag(list)
-  list.dragKey = nil
-  list.ghost:Hide()
-  list.marker:Hide()
-  list.dragUpdater:Hide()
-end
-
 -- A row's grip was grabbed: its ghost shows and starts following the cursor
 local function OnDragStart(list, row)
-  list.dragKey = row.key
-  list.ghost.text:SetText(row.label)
-  list.ghost:Show()
-  list.dragUpdater:Show()
+  list.drag:Start(row.key, row.label)
 end
 
 -- The dragged row was dropped: it moves to where the gold line was
 local function OnDrop(list)
   local nested = list.opts.nested
-  local key = list.dragKey
   local rowsDown = nested and CursorRowsDown(list)
   local target = not nested and TargetIndex(list)
-  EndDrag(list)
+  local key = list.drag:Stop()
   if key and rowsDown then
     local slot = list.DropSlot(key, rowsDown)
     if slot then list.Place(key, slot.before, slot.into) end
@@ -252,16 +233,17 @@ local function OnDrop(list)
   end
 end
 
--- What a drag needs: the ghost that follows the cursor, the gold line, and the frame that moves both every frame
--- while a row is dragged. A drag ends when the page goes away.
+-- What a drag needs: the ghost that follows the cursor, the gold line, and the core's drag (UI.CursorDrag) that
+-- moves both every frame while a row is dragged (the key of the row is its item). A drag ends when the page goes away.
 local function CreateDragParts(list, page)
   list.ghost = UI.DragGhost(list.rowWidth - LIST_GHOST_MARGIN, BUTTON_HEIGHT)
   list.marker = Options.DropMarker(list, list.rowWidth)
-  list.dragKey = nil -- the key of the row being dragged, nil when none is
-  list.dragUpdater = CreateFrame("Frame", nil, list)
-  list.dragUpdater:Hide()
-  list.dragUpdater:SetScript("OnUpdate", function() FollowCursor(list) end)
-  page.outer:HookScript("OnHide", function() EndDrag(list) end)
+  list.drag = UI.CursorDrag({
+    owner = page.outer, parent = list, module = list.module, context = list.context, ghost = list.ghost,
+    onMove = function(key) MarkLanding(list, key) end,
+    onEnd = function() list.marker:Hide() end,
+  })
+  list.dragUpdater = list.drag.driver
 end
 
 -- A row's name as a box to type in: saves on Enter or a click away, Esc puts the saved name back

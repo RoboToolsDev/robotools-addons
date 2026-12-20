@@ -59,6 +59,7 @@ Core\Toolkit\UI\Tips.lua
 Core\Toolkit\UI\Mouse.lua
 Core\Toolkit\UI\DevTooltip.lua
 Core\Toolkit\UI\Grips.lua
+Core\Toolkit\UI\Drag.lua
 Core\Toolkit\UI\Controls.lua
 Core\Toolkit\UI\Dropdown.lua
 Core\Toolkit\UI\Menu.lua
