@@ -41,7 +41,9 @@ local TSM = Core.TSM
 --     "RoboTools Default", and one made in 2.2 names that profile, or for an "add" the player's own, which 2.2's
 --     Add to my profile wrote into)
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
---     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared
+--     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared; or
+--     { what = "refused", did = "applied" / "restored" / "updated", label, why }: a write the page's ask ran inside
+--     its reload that didn't go through (M.WriteInReload; a new shape of a key that was there: no schema bump)
 --   global.accountProfile = the TSM profile every character on the account uses; false = each character keeps
 --     its own (picked on the page); nil = never set. Apply (the Preferred settings or an import) sets it to the
 --     profile it went into; the page's dropdown changes it. Never a hard-coded name. When it was never set but a

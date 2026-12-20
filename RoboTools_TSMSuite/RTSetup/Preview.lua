@@ -35,8 +35,7 @@ end
 ---@param snapshot table|nil
 ---@return string|nil
 function M.CantApplyWhy(snapshot)
-  if not M.UpgradeSnapshot(snapshot or M.Preferred()) then return "This setup can't be read by this version." end
-  local ok, why = M.Check()
+  local ok, why = M.CanApply(snapshot) -- (Saves.lua's: the check an Apply asks first)
   if not ok then return tostring(why) end
   return nil
 end

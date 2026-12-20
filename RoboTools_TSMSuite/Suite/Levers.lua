@@ -17,15 +17,18 @@ local UPDATE_WIDTH = 140
 local RESET_BUTTON = "Reset"
 local RESET_WIDTH = 60
 
--- What RT Setup offers: plan() -> what Update TSM would do (RTSetup's M.PlanLeverWrite) or nil, write() -> true or
--- false + why (the caller reloads), waitingNote() -> the ask's line about group moves it cancels ("" for none)
+-- What RT Setup offers: plan() -> what Update TSM would do (RTSetup's M.PlanLeverWrite) or nil, check() -> true, or
+-- false + why (asked before the ask; changes nothing), write() -> runs inside the reload (UI.Reload's prepare) and
+-- keeps what stopped it for the line after the reload, waitingNote() -> the ask's line about group moves it cancels
+-- ("" for none)
 local updater
 
 ---RT Setup offers the write behind Update TSM (once, when its files load)
 ---@param M RoboTools.Module
----@param offer { plan: function, write: function, waitingNote: function }
+---@param offer { plan: function, check: function, write: function, waitingNote: function }
 function S.SetLeverWriter(M, offer)
-  updater = { module = M, plan = offer.plan, write = offer.write, waitingNote = offer.waitingNote }
+  updater = { module = M, plan = offer.plan, check = offer.check, write = offer.write,
+    waitingNote = offer.waitingNote }
 end
 
 local function Plural(count, one, many)
@@ -68,10 +71,11 @@ local function AskText(plan)
   return text .. (note or "") .. "\n\nYour UI will reload."
 end
 
+-- The Accept: the reload is asked for first and the write runs in it (UI.Reload's prepare: the
+-- write cancels waiting group moves, which redraws footers, and a reload asked for after that can be blocked). What
+-- stops it is said after the reload; the check before the ask makes that rare.
 UI.Confirm(UPDATE_POPUP, "%s", function()
-  if not updater then return end
-  local ok, why = updater.write()
-  if ok then UI.Reload() else S:Print(why) end
+  if updater then UI.Reload(nil, updater.write) end
 end, { accept = UPDATE_BUTTON, module = S, context = "updating TSM with your levers" })
 
 -- The Update TSM section: one line on where TSM stands with the levers, and the button (lit while it has something
@@ -86,6 +90,9 @@ local function AddUpdateSection(page, anchor)
   button:SetScript("OnClick", Core.Guard(S, "asking before updating TSM", function()
     local plan = updater and updater.plan()
     if not plan or not plan.outOfDate then return page:Reload() end
+    -- (a write that would be refused says why now, before the ask)
+    local ok, why = updater.check()
+    if not ok then return S:Print(why) end
     UI.ShowConfirm(UPDATE_POPUP, AskText(plan))
   end))
   page.updateButton, page.updateNote = button, stateNote

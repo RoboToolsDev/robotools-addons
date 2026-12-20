@@ -123,52 +123,60 @@ local function DoNotSellNote(mode)
 end
 
 -- Opens the ask for the Preferred settings' Apply by the choice (mode)
+-- (a choice that would be refused says why now, before its ask: after the accept it reloads first)
 local function AskApply(mode)
   mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
+  local ok, why = M.CanApply(nil, mode)
+  if not ok then return M:Print(why) end
   UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), DoNotSellNote(mode) .. M.WaitingNote())
 end
 
--- Applies (backup first, M.Apply) and reloads when it worked, else says why. Runs inside a click (a confirm's
--- Accept): the reload is asked for right after the apply, and this file hides nothing first (see
--- UI.Reload). The apply itself cancels any waiting group changes, and that redraws their footers in other windows.
-local function ApplyAndReload(apply)
-  local ok, why = apply()
-  if ok then
-    Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
-    UI.Reload()
-  else
-    M:Print(why)
-  end
+-- An ask's Accept (inside the confirm's click): the reload is asked for first, then the write runs in it (UI.Reload's
+-- prepare): the write cancels any waiting group changes, which redraws their footers in other
+-- windows, and a reload asked for after that can be blocked. What stops the write there is said after the reload
+-- (M.WriteInReload); the check before the ask (M.CanApply, M.CanRestore) makes that rare. did and label as
+-- M.WriteInReload's; apply() -> true, or false + why.
+local function ApplyAndReload(did, label, apply)
+  UI.Reload(nil, function()
+    if M.WriteInReload(did, label, apply) then
+      Core.Sync.MarkSyncing() -- (this write is the sync: the next login takes TSM's groups as they are)
+    end
+  end)
 end
 
 local GONE = "That backup isn't there anymore." -- (deleted, or pushed out by newer ones, while a popup asked)
 
 local function CreatePopups()
   local Confirm = UI.Confirm
-  -- Runs apply(popup, data); reloads when it worked, else says why. The reload comes straight away with
-  -- nothing hidden first: this runs inside the confirm popup's Accept (see UI.Reload).
-  local function ApplyThen(apply)
+  -- Reloads, then runs apply(popup, data) in that reload: ApplyAndReload, with nothing hidden first (this runs
+  -- inside the confirm popup's Accept, see UI.Reload). label(popup, data) = what the line after says it couldn't do.
+  local function ApplyThen(did, label, apply)
     return function(popup, data)
-      ApplyAndReload(function() return apply(popup, data) end)
+      ApplyAndReload(did, label(popup, data), function() return apply(popup, data) end)
     end
   end
+  local function Preferred() return M.PREFERRED end
   -- (each choice's ask: the first %s is its text by its plan, AskText, the second its notes: the groups held Do Not
   -- Sell and M.WaitingNote(), the group changes Apply cancels, or nothing)
   Confirm("ROBOTOOLS_RTSETUP_APPLY", "%s%s" .. RELOADS,
-    ApplyThen(function() return M.Apply(nil, M.MODE_FRESH) end),
+    ApplyThen("applied", Preferred, function() return M.Apply(nil, M.MODE_FRESH) end),
     { module = M, context = "starting fresh with the " .. M.PREFERRED })
   Confirm("ROBOTOOLS_RTSETUP_ADD", "%s%s" .. RELOADS,
-    ApplyThen(function() return M.Apply(nil, M.MODE_ADD) end),
+    ApplyThen("applied", Preferred, function() return M.Apply(nil, M.MODE_ADD) end),
     { module = M, context = "adding the " .. M.PREFERRED .. " to a copy of your TSM profile" })
   -- (the first %s is the setup's quoted name, in gold like the import window's summary)
   Confirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", "Apply %s?\n\n" .. OVERWRITE .. "%s" .. RELOADS,
-    ApplyThen(function()
+    ApplyThen("applied", function()
+      return M.imported and ("\"%s\""):format(tostring(M.imported.label)) or "the imported setup"
+    end, function()
       if not M.imported then return false, "Nothing imported." end
       return M.Apply(M.imported)
     end), { module = M, context = "applying an imported TSM setup", window = function() return M.importWin end })
   -- (the second %s is RestoreNote(save): what this backup puts back, then the waiting note)
   Confirm("ROBOTOOLS_RTSETUP_RESTORE", "Restore \"%s\"?\n\n%s\n\nYour UI will reload.",
-    ApplyThen(function(_, save)
+    ApplyThen("restored", function(_, save)
+      return type(save) == "table" and M.BackupName(save) or "that backup"
+    end, function(_, save)
       local index = M.SaveIndex(save)
       if not index then return false, GONE end
       return M.Restore(index)
@@ -235,6 +243,8 @@ function M.OpenImportWindow()
     end))
     win.apply:SetScript("OnClick", Core.Guard(M, "asking before applying an imported setup", function()
       if M.imported then
+        local ok, why = M.CanApply(M.imported) -- (refused: said now, before the ask)
+        if not ok then return M:Print(why) end
         UI.ShowConfirm("ROBOTOOLS_RTSETUP_APPLY_IMPORT", ("%s\"%s\"|r"):format(Gold(), tostring(M.imported.label)),
           M.WaitingNote())
       end
