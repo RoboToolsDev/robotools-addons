@@ -242,6 +242,74 @@ function M.WaitingNote()
     count == 1 and "is" or "are")
 end
 
+-- ============================================================================
+-- Before the ask, and inside the reload. Each write below has a check that changes nothing (M.CanApply, M.CanRestore,
+-- M.CanWriteLevers): the page asks it before it opens the ask, so a refusal is said at once, and the
+-- write asks it again first. After the accept the reload is asked for first and the write runs in it
+-- (M.WriteInReload, from UI.Reload's prepare): cancelling the waiting moves redraws footers in other windows, and a
+-- reload asked for after that can be blocked. What stops a write there is said after the reload.
+-- ============================================================================
+
+local CANT_READ_SETUP = "This setup can't be read by this version."
+local CANT_READ_SAVE = "That save can't be read by this version."
+local CANT_READ_PREFERRED = "The Preferred settings can't be read by this version."
+local SAME_LEVERS = "TSM already uses these levers."
+-- (the report kept while a write in a reload runs: it stays only when the write stopped on an error the core caught)
+local STOPPED = "it stopped on an error (type /rts errors to see it)"
+
+-- Whether an Apply of this setup would go ahead: snapshot = a shared setup, or nil for the Preferred settings by the
+-- choice mode (as M.Apply's). Changes nothing. Returns true, or false + why.
+---@return boolean ok, string|nil why
+function M.CanApply(snapshot, mode)
+  if not M.UpgradeSnapshot(snapshot or M.Preferred()) then return false, CANT_READ_SETUP end
+  local ok, why = M.Check()
+  if not ok then return false, why end
+  if snapshot == nil then
+    local plan = M.ApplyPlan(mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH)
+    if plan.rules == M.MODE_ADD then
+      -- (the shape has to fit the profile it meets: the copy's source while the copy isn't made yet)
+      local shape, whyNot = Core.DNSGroup.PlanInto(plan.basis)
+      if not shape then return false, whyNot end
+    end
+  end
+  return true
+end
+
+-- Whether a Restore of the backup at index would go ahead. Changes nothing. Returns true, or false + why.
+---@return boolean ok, string|nil why
+function M.CanRestore(index)
+  local save = M.db.global.saves[index]
+  if not (save and M.UpgradeSnapshot(save)) then return false, CANT_READ_SAVE end
+  return M.Check()
+end
+
+-- Whether the Levers page's Update TSM would write anything. Changes nothing. Returns true, or false + why.
+---@return boolean ok, string|nil why
+function M.CanWriteLevers()
+  local ok, why = M.Check()
+  if not ok then return false, why end
+  local plan = M.PlanLeverWrite()
+  if not plan then return false, CANT_READ_PREFERRED end
+  if not plan.outOfDate then return false, SAME_LEVERS end
+  return true
+end
+
+-- Runs a write inside its reload (UI.Reload's prepare, after the accept): write() -> true, or false + why (M.Apply,
+-- M.Restore, M.WriteLevers; each leaves its own report when it worked). When it refuses, or stops on an error the
+-- core caught, the report says so after the reload: did = "applied" / "restored" / "updated" (what couldn't be done),
+-- label = what (as the report's). Returns whether it worked.
+---@param did string
+---@param label string|nil
+---@param write fun(): boolean, string|nil
+---@return boolean
+function M.WriteInReload(did, label, write)
+  M.db.global.report = { what = "refused", did = did, label = label, why = STOPPED }
+  local ok, why = write()
+  if ok then return true end
+  M.db.global.report = { what = "refused", did = did, label = label, why = tostring(why) }
+  return false
+end
+
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
 --   * The Preferred settings (no snapshot given) go into their own TSM profile, M.PREFERRED_PROFILE, by the player's
 --     choice and its plan (M.ApplyPlan); the profile the player is on isn't touched:
@@ -255,23 +323,17 @@ end
 -- Every character on the account then moves to that profile, once. Custom sources and TSM's settings are
 -- account-wide, whatever the profile.
 function M.Apply(snapshot, mode)
+  -- (asked before anything is backed up or written)
+  local ok, why = M.CanApply(snapshot, mode)
+  if not ok then return false, why end
   local isPreferred = snapshot == nil
   mode = isPreferred and (mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH) or nil
   local plan = isPreferred and M.ApplyPlan(mode) or {}
   local profile, rules = plan.profile, plan.rules
-  local isAdd = rules == M.MODE_ADD
   -- (the old TSM knobs a player tuned are read into the levers first, so the short list is made from them)
   if isPreferred then Core.Prices.ImportOldLevers() end
   snapshot = M.UpgradeSnapshot(snapshot or M.Preferred())
-  if not snapshot then return false, "That setup can't be read by this version." end
-  local ok, why = M.Check()
-  if not ok then return false, why end
-  if isAdd then
-    -- (asked before anything is backed up or written: the shape has to fit the profile it meets, the copy's source
-    -- while the copy isn't made yet)
-    local shape, whyNot = Core.DNSGroup.PlanInto(plan.basis)
-    if not shape then return false, whyNot end
-  end
+  if not snapshot then return false, CANT_READ_SETUP end
   local label = isPreferred and M.PREFERRED or ("\"" .. tostring(snapshot.label or "?") .. "\"")
   CancelWaitingMoves()
   -- (the backup holds what is about to change: the profile written when TSM already has it, which may not be the
@@ -313,11 +375,9 @@ end
 -- for sources, RoboTools' old ones nothing reads taken out, the write recorded with its levers). Nothing else of TSM
 -- is touched: no groups, operations, settings or profile. Returns true, or false + why. The caller reloads.
 function M.WriteLevers()
-  local ok, why = M.Check()
+  local ok, why = M.CanWriteLevers()
   if not ok then return false, why end
   local plan = M.PlanLeverWrite()
-  if not plan then return false, "The Preferred settings can't be read by this version." end
-  if not plan.outOfDate then return false, "TSM already uses these levers." end
   CancelWaitingMoves()
   M.Save(false, nil, Core.Config.BEFORE_UPDATE)
   local report = { what = "updated", skipped = {} }
@@ -331,18 +391,19 @@ function M.WriteLevers()
 end
 -- (the levers page is the Suite's: it asks for the plan and the write through this offer. The write is looked up
 -- on M when it's called, like every other call into the module, so anything that wraps M.WriteLevers sees it)
-ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, write = function() return M.WriteLevers() end,
+-- The check comes before its ask; the write runs inside the reload, so what stops it is said after the reload.
+ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, check = function() return M.CanWriteLevers() end,
+  write = function() return M.WriteInReload("updated", nil, function() return M.WriteLevers() end) end,
   waitingNote = M.WaitingNote })
 
 -- Puts a save back exactly, after saving the current setup: its TSM setup, then its RoboTools settings when it holds
 -- them (one from before holds TSM only, and the settings stay as they are). Returns true, or false + why.
 -- The caller reloads. (The save is held, not its spot: the backup made first shifts the list.)
 function M.Restore(index)
-  local save = M.db.global.saves[index]
-  local snapshot = save and M.UpgradeSnapshot(save)
-  if not snapshot then return false, "That save can't be read by this version." end
-  local ok, why = M.Check()
+  local ok, why = M.CanRestore(index)
   if not ok then return false, why end
+  local save = M.db.global.saves[index]
+  local snapshot = M.UpgradeSnapshot(save)
   local label = M.BackupName(save) -- (the chat line after the reload names it as the list does)
   CancelWaitingMoves()
   M.Save(true, nil, M.RESTORE_LABEL)
@@ -391,7 +452,16 @@ function M.TakeReportLine()
   if type(report) ~= "table" then return nil end
   M.db.global.report = nil
   local line
-  if report.what == "restored" then
+  if report.what == "refused" then
+    -- (a write the reload was asked for first that didn't go through, M.WriteInReload: why, as one sentence)
+    local why = tostring(report.why):gsub("%.$", "")
+    if report.did == "restored" then
+      return ("Couldn't restore \"%s\": %s."):format(tostring(report.label), why)
+    elseif report.did == "updated" then
+      return ("Couldn't update TSM with your levers: %s."):format(why)
+    end
+    return ("Couldn't apply %s: %s."):format(tostring(report.label), why)
+  elseif report.what == "restored" then
     line = ("Restored \"%s\"."):format(tostring(report.label))
   elseif report.what == "updated" then
     line = "Your levers are now applied in TSM."

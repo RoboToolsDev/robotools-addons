@@ -110,6 +110,10 @@ local function AddBackupList(page, anchor)
   local restoreButton = Options.SmallButton(page.panel, "Restore", RESTORE_WIDTH)
   restoreButton:SetPoint("LEFT", backupDropdown, "RIGHT", 8, 0)
   restoreButton:SetScript("OnClick", Core.Guard(M, "asking about a TSM backup", function()
+    -- (a Restore that would be refused says why now, before its ask: after the accept it reloads first)
+    if not Saves()[page.backupIndex] then return end
+    local ok, why = M.CanRestore(page.backupIndex)
+    if not ok then return M:Print(why) end
     AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", RestoreNote)
   end))
   local versionLine = Options.Note(page.panel) -- (a warn note: Page:Note's, hung under the dropdown)
