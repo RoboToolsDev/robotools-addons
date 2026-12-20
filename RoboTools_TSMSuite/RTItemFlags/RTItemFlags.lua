@@ -25,7 +25,8 @@ local Lang = ns.Core.Logic.Lang
 --   global.testItem = the last test item's link
 --   global.sizes = { [window name] = { width, height } } the window's grip keeps its size here
 --   global.undo = { newest first: { label, date, sources = { [name] = { text, format } or { gone = true } } } }
---     what every source a save, delete or undo touched held just before (the backup "Undo last save" puts back)
+--     what every source a save or delete touched held just before (the backup "Undo last save" puts back): the list
+--     of Core.Backups' sources shelf, offered in Edit.lua (10 kept; never written here)
 --   global.report = the chat line to say after the reload that wrote into TSM (said once, then cleared)
 -- ============================================================================
 

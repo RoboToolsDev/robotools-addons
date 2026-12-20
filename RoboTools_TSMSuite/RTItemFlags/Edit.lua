@@ -1,12 +1,14 @@
 -- Flag Editor: names, cells, running, saving and undo (RTItemFlags.lua is the module; this is part of it).
 
 local _, ns = ...
-local TSM = ns.Core.TSM
+local TSM, Backups = ns.Core.TSM, ns.Core.Backups
 local M, Lang = ns.RTItemFlags, ns.Core.Logic.Lang
 local UVAR_PREFIX = Lang.UVAR_PREFIX
+local SOURCES = Backups.SOURCES -- the shelf this module offers (Undo last save's backups)
 local COPY_PREFIX = "my" -- a copy of a default is named my<name> (letters only, like every TSM name)
 local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when my<name> is taken
 local MAX_UNDO = 10 -- backups kept for "Undo last save" (the oldest goes first)
+local NOTHING_TO_UNDO = "There's nothing to undo."
 
 -- ============================================================================
 -- Names
@@ -180,12 +182,54 @@ function M.Copy(name)
 end
 
 -- ============================================================================
--- Writing into TSM: Save, Delete, Undo last save. Each one asks first (the window's popup, saying what changes),
--- keeps a backup of what it replaces, writes, and the window reloads (TSM reads its sources when it loads).
+-- Writing into TSM: Save, Delete, Undo last save. Each one is checked whole before its ask (the window's popup,
+-- saying what changes) and again before it writes; Save and Delete keep a backup of what they replace on this
+-- module's shelf of Core.Backups, write, and the window reloads (TSM reads its sources when it loads). A refused
+-- write leaves the shelf and TSM exactly as they were.
 -- ============================================================================
 
+-- A backup of what each named source holds now (text and format, or gone), not on the shelf yet: opts = { label,
+-- names }
+local function CaptureSources(_, opts)
+  local sources, formats = M.Sources(), TSM.CustomSources()
+  local kept = {}
+  for _, name in ipairs(opts.names or {}) do
+    kept[name] = sources[name] and { text = sources[name], format = formats[name] or "gold" } or { gone = true }
+  end
+  return { label = opts.label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept }
+end
+
+-- Undo last save's backups: newest first, 10 kept, at global.undo. Not ready while this module runs on defaults (its
+-- saved settings are from a newer version or failed to upgrade): its list would never be saved.
+Backups.AddShelf(SOURCES, {
+  owner = M,
+  store = function()
+    if M.newerSettings or M.brokenSettings then return nil, "RT Item Flags' saved settings couldn't be read" end
+    if not M.db then return nil, ns.Core.Config.WHY_NOT_LOADED end
+    return M.db.global
+  end,
+  list = "undo",
+  max = MAX_UNDO,
+  capture = CaptureSources,
+})
+
+-- Whether a write into TSM of these sources can go through, backup and all: true, or false + why. Changes nothing.
+local function CanWrite(names)
+  local ready, why = Backups.Ready(SOURCES)
+  if not ready then return false, ("Can't keep a backup: %s."):format(tostring(why)) end
+  return TSM.CanWriteCustomSources(names)
+end
+
+-- A backup's source names, in order
+local function NamesOf(backup)
+  local names = {}
+  for name in pairs(backup.sources) do names[#names + 1] = name end
+  table.sort(names)
+  return names
+end
+
 -- What saving a run writes: { { name, text, format, old (nil = new) }, ... } the source first, then each
--- variable that's new or changed. nil + why when it can't be saved.
+-- variable that's new or changed. nil + why when it can't be saved (checked whole: TSM and the backup included).
 function M.SavePlan(name, run)
   if type(run) ~= "table" then return nil, "Run it first." end
   if not run.canSave then return nil, run.whyNot or ("TSM won't take it: " .. tostring(run.why)) end
@@ -201,7 +245,11 @@ function M.SavePlan(name, run)
     end
   end
   if #writes == 0 then return nil, "Nothing to save: TSM has this already." end
-  return writes
+  local names = {}
+  for _, write in ipairs(writes) do names[#names + 1] = write.name end
+  local ok, why = CanWrite(names)
+  if not ok then return nil, why end
+  return writes, names
 end
 
 -- The plan in plain words, one line each, for the popup that asks: "mysrc (new)", "uvarmin: 30 -> 50, also
@@ -217,39 +265,24 @@ function M.PlanText(writes)
   return table.concat(lines, "\n")
 end
 
--- Keeps what each named source holds now (text and format, or gone) as the newest backup
-local function Backup(label, names)
-  local sources, formats = M.Sources(), TSM.CustomSources()
-  local kept = {}
-  for _, name in ipairs(names) do
-    kept[name] = sources[name] and { text = sources[name], format = formats[name] or "gold" } or { gone = true }
-  end
-  local undo = M.db.global.undo
-  table.insert(undo, 1, { label = label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept })
-  while #undo > MAX_UNDO do table.remove(undo) end
-end
-
--- Saves a run into TSM (after backing up what it replaces). true, or false + why. The caller reloads.
+-- Saves a run into TSM (after backing up what it replaces). true, or false + why. The caller reloads. The plan was
+-- checked whole, so the writes can't be refused; one refused after another went in anyway stops as an error, which
+-- keeps the backup (part of the save is in).
 function M.Save(name, run)
-  local writes, why = M.SavePlan(name, run)
-  if not writes then return false, why end
-  local names = {}
-  for _, write in ipairs(writes) do names[#names + 1] = write.name end
-  Backup("save " .. name, names)
-  -- (every write is checked before any is made, so a refusal leaves TSM as it was)
-  for _, write in ipairs(writes) do
-    if not write.name:match("^%l+$") then
-      table.remove(M.db.global.undo, 1)
-      return false, ("%s: TSM names can only use letters."):format(write.name)
+  local writes, names = M.SavePlan(name, run)
+  if not writes then return false, names end
+  local ok, why = Backups.Before(SOURCES, nil, { label = "save " .. name, names = names,
+    context = "saving a source to TSM" }, function()
+    for index, write in ipairs(writes) do
+      local written, whyNot = TSM.SetCustomSource(write.name, write.text, write.format)
+      if not written then
+        if index == 1 then return false, whyNot end
+        error(("TSM refused %s after %s went in: %s"):format(write.name, writes[1].name, tostring(whyNot)))
+      end
     end
-  end
-  for _, write in ipairs(writes) do
-    local ok, whyNot = TSM.SetCustomSource(write.name, write.text, write.format)
-    if not ok then
-      table.remove(M.db.global.undo, 1) -- (nothing to undo: the first write is refused before anything changes)
-      return false, whyNot
-    end
-  end
+    return true
+  end)
+  if not ok then return false, why end
   M.drafts[name], M.cells[name] = nil, nil
   M.db.global.report = ("Saved %s to TSM. Undo last save in the Flag Editor puts it back."):format(
     table.concat(names, ", "))
@@ -257,7 +290,7 @@ function M.Save(name, run)
 end
 
 -- Whether a source can be deleted: true, or false + why. A new one (not saved) always can; a default never; a
--- source other sources read can't (they'd stop working in TSM)
+-- source other sources read can't (they'd stop working in TSM); a saved one needs TSM and the backup ready
 function M.CanDelete(name)
   if M.drafts[name] and not M.Sources()[name] then return true end
   if not M.Sources()[name] then return false, ("%s isn't a source."):format(tostring(name)) end
@@ -266,7 +299,7 @@ function M.CanDelete(name)
   if #users > 0 then
     return false, ("%s is read by %s. Change those first."):format(name, table.concat(users, ", "))
   end
-  return true
+  return CanWrite({ name })
 end
 
 -- Whether deleting it needs TSM (and a reload): false for a new one that was never saved
@@ -275,35 +308,38 @@ function M.IsSaved(name)
 end
 
 -- Deletes a source: a new one is just dropped; a saved one is taken out of TSM after a backup (the caller
--- reloads). true, or false + why
+-- reloads). true, or false + why. The session's cell goes only once the delete went in.
 function M.Delete(name)
   local ok, why = M.CanDelete(name)
   if not ok then return false, why end
-  M.drafts[name], M.cells[name] = nil, nil
-  if not M.IsSaved(name) then return true end
-  Backup("delete " .. name, { name })
-  local removed, whyNot = TSM.RemoveCustomSource(name)
-  if not removed then
-    table.remove(M.db.global.undo, 1)
-    return false, whyNot
+  if M.IsSaved(name) then
+    local removed, whyNot = Backups.Before(SOURCES, nil, { label = "delete " .. name, names = { name },
+      context = "deleting a source from TSM" }, function() return TSM.RemoveCustomSource(name) end)
+    if not removed then return false, whyNot end
+    M.db.global.report = ("Deleted %s from TSM. Undo last save in the Flag Editor puts it back."):format(name)
   end
-  M.db.global.report = ("Deleted %s from TSM. Undo last save in the Flag Editor puts it back."):format(name)
+  M.drafts[name], M.cells[name] = nil, nil
   return true
 end
 
 -- The newest backup, or nil
 function M.LastBackup()
-  return M.db.global.undo[1]
+  return Backups.Get(SOURCES, 1)
+end
+
+-- Whether Undo last save can put the newest backup back now: true, or false + why. Changes nothing.
+function M.CanUndo()
+  local backup = M.LastBackup()
+  if not backup then return false, NOTHING_TO_UNDO end
+  return CanWrite(NamesOf(backup))
 end
 
 -- What undoing the newest backup puts back, in plain words (one line per source), or nil when there's none
 function M.UndoText()
   local backup = M.LastBackup()
   if not backup then return nil end
-  local names, lines = {}, {}
-  for name in pairs(backup.sources) do names[#names + 1] = name end
-  table.sort(names)
-  for _, name in ipairs(names) do
+  local lines = {}
+  for _, name in ipairs(NamesOf(backup)) do
     local kept = backup.sources[name]
     lines[#lines + 1] = kept.gone and (name .. ": removed (it didn't exist before)")
       or (name .. ": back to " .. kept.text)
@@ -311,21 +347,23 @@ function M.UndoText()
   return ("Undo \"%s\" (%s):\n%s"):format(backup.label, backup.date, table.concat(lines, "\n"))
 end
 
--- Puts the newest backup back into TSM and drops it (the one before it is next). true, or false + why. The
--- caller reloads.
+-- Puts the newest backup back into TSM and takes it off the shelf (the one before it is next). true, or false +
+-- why. The caller reloads. Checked whole first, so nothing is refused part-way; if TSM still refuses one, the
+-- backup stays, and Undo last save again finishes it.
 function M.Undo()
+  local ok, why = M.CanUndo()
+  if not ok then return false, why end
   local backup = M.LastBackup()
-  if not backup then return false, "There's nothing to undo." end
-  for name, kept in pairs(backup.sources) do
-    local ok, why
+  for _, name in ipairs(NamesOf(backup)) do
+    local kept, written, whyNot = backup.sources[name], nil, nil
     if kept.gone then
-      ok, why = TSM.RemoveCustomSource(name)
+      written, whyNot = TSM.RemoveCustomSource(name)
     else
-      ok, why = TSM.SetCustomSource(name, kept.text, kept.format)
+      written, whyNot = TSM.SetCustomSource(name, kept.text, kept.format)
     end
-    if not ok then return false, why end
+    if not written then return false, whyNot end
   end
-  table.remove(M.db.global.undo, 1)
+  Backups.Delete(SOURCES, Backups.Index(SOURCES, backup))
   M.db.global.report = ("Undid \"%s\" in TSM."):format(backup.label)
   return true
 end

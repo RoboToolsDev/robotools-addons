@@ -166,6 +166,22 @@ local function CustomSourceTables()
   return sources, formats
 end
 
+local WHY_NAME = "TSM names can only use letters." -- (the rule itself: Lang.IsTSMName)
+
+-- Whether TSM.SetCustomSource and TSM.RemoveCustomSource would take every one of these names now (TSM keeps its
+-- custom sources where this version expects, and each name is one TSM takes). Changes nothing. Who asks: the Flag
+-- Editor, before its ask and again before its backup, so a write it starts can't be refused part-way.
+---@param names string[]
+---@return boolean ok, string|nil why
+function TSM.CanWriteCustomSources(names)
+  local sources, _, why = CustomSourceTables()
+  if not sources then return false, why end
+  for _, name in ipairs(names) do
+    if not Core.Logic.Lang.IsTSMName(name) then return false, ("%s: %s"):format(tostring(name), WHY_NAME) end
+  end
+  return true
+end
+
 -- Writes one custom source into TSM (account-wide): its text and its format ("gold" / "number" / "pct", gold
 -- when left out). TSM reads its saved data when it loads, so the caller reloads after. Who asks: the Flag Editor,
 -- after the player's yes and a backup of what was there. true, or false + why
@@ -174,7 +190,7 @@ end
 ---@param format string|nil
 ---@return boolean ok, string|nil why
 function TSM.SetCustomSource(name, text, format)
-  if type(name) ~= "string" or not name:match("^%l+$") then return false, "TSM names can only use letters." end
+  if not Core.Logic.Lang.IsTSMName(name) then return false, WHY_NAME end
   if type(text) ~= "string" or text == "" then return false, "There's nothing to save." end
   local sources, formats, why = CustomSourceTables()
   if not sources then return false, why end
