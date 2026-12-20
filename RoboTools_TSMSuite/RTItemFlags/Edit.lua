@@ -199,19 +199,26 @@ local function CaptureSources(_, opts)
   return { label = opts.label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept }
 end
 
--- Undo last save's backups: newest first, 10 kept, at global.undo. Not ready while this module runs on defaults (its
--- saved settings are from a newer version or failed to upgrade): its list would never be saved.
+-- Undo last save's backups: newest first, 10 kept, in the backups' own saved table (Core.Backups). Not ready while
+-- this module runs on defaults (its saved settings are from a newer version or failed to upgrade), nor while its older
+-- list still waits to move in.
 Backups.AddShelf(SOURCES, {
   owner = M,
-  store = function()
-    if M.newerSettings or M.brokenSettings then return nil, "RT Item Flags' saved settings couldn't be read" end
-    if not M.db then return nil, ns.Core.Config.WHY_NOT_LOADED end
-    return M.db.global
+  ready = function()
+    if M.newerSettings or M.brokenSettings then return false, "RT Item Flags' saved settings couldn't be read" end
+    if not M.db then return false, ns.Core.Config.WHY_NOT_LOADED end
+    if Backups.Waiting(M.db.global) then return false, "your older backups couldn't move to their own table yet" end
+    return true
   end,
-  list = "undo",
   max = MAX_UNDO,
   capture = CaptureSources,
 })
+
+-- At login: the undo list RT Item Flags' upgrade (schema 3) set aside moves onto the shelf, as it was
+function M:OnSettingsLoaded()
+  if M.newerSettings or M.brokenSettings then return end
+  Backups.AdoptWaiting(SOURCES, M.db.global)
+end
 
 -- Whether a write into TSM of these sources can go through, backup and all: true, or false + why. Changes nothing.
 local function CanWrite(names)

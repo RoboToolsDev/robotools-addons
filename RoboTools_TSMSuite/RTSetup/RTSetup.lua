@@ -19,11 +19,16 @@ local TSM = Core.TSM
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTSetup (account-wide, like TSM's own setup; the key was
 -- QuickSetup until the RT rename, the root migration 2 in Suite.lua moves it)
---   schema = 4 (4: global.catalogApplied goes, the mark 1.x's "Add item groups to TSM" button left and nothing
---     read; never reuse the key; 3: what was applied says which choice and into which profile; 2: every plain
---     backup gets its number for good, oldest first; 1: first saved settings)
---   global.saves = { save, ... } newest first, at most MAX_SAVES: the list of Core.Backups' setup shelf (Saves.lua
---     offers it; only the service adds, numbers, prunes or removes one). A save is a snapshot (below) plus
+--   schema = 5 (5: the backups move to their own saved table, Core.Backups' setup shelf: global.saves and
+--     global.backupNumber are set aside as global.backupsToMove = { entries, lastNumber } and the login moves them
+--     there, never reuse either key; 4: global.catalogApplied goes, the mark 1.x's "Add item groups to TSM" button
+--     left and nothing read; never reuse the key; 3: what was applied says which choice and into which profile; 2:
+--     every plain backup gets its number for good, oldest first; 1: first saved settings)
+--   global.backupsToMove = the old list, until the login after the upgrade moves it (only while the backups' table
+--     can't take it: one a newer version saved)
+--   The backups (not here since schema 5): the entries of Core.Backups' setup shelf, newest first, at most MAX_SAVES
+--     (Saves.lua offers the shelf; only the service adds, numbers, prunes or removes one). A save is a snapshot
+--     (below) plus
 --     label (text), auto (true = made before an Apply / Restore), profile (the TSM profile it came from),
 --     number (a plain backup's own number, given once when it's made: "Backup 03" stays 03; none on a
 --     backup of a kind or Restore's own "Before restore"),
@@ -34,8 +39,6 @@ local TSM = Core.TSM
 --     roboTools = every module's settings when it was made (Core.CaptureSettings): Restore puts them
 --     back. A save from before has none and restores TSM only. Never in a share string or the Preferred
 --     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
---   global.backupNumber = the last number a backup got (the next one gets one more; a deleted backup's number
---     never comes back)
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = the choice made,
 --     M.MODE_ADD (Keep my TSM groups) / M.MODE_FRESH (Start fresh), profile = the TSM profile they went into:
 --     M.PREFERRED_PROFILE, for both } (mode and profile since schema 3; an older record is a fresh start in
@@ -111,6 +114,19 @@ local migrations = {
   [4] = function(saved)
     if type(saved.global) == "table" then saved.global.catalogApplied = nil end
   end,
+  -- 5: the backups leave the main settings for their own saved table. Here the list and its last number are
+  -- only set aside, as they were, under backupsToMove; the login moves them onto Core.Backups' setup shelf
+  -- (Saves.lua, M:OnSettingsLoaded). Never reuse saves or backupNumber. (A backup's own settings part never held
+  -- them, and a new install has none: nothing to set aside.)
+  [5] = function(saved)
+    local global = saved.global
+    if type(global) ~= "table" then return end
+    if global.saves ~= nil or global.backupNumber ~= nil then
+      global.backupsToMove = { entries = type(global.saves) == "table" and global.saves or {},
+        lastNumber = global.backupNumber }
+    end
+    global.saves, global.backupNumber = nil, nil
+  end,
 }
 
 -- Part of the Suite itself (alwaysOn): no on / off, no page of its own; it builds its parts of the Suite's page.
@@ -119,14 +135,14 @@ local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
   description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
   alwaysOn = true,
-  schema = 4,
+  schema = 5,
   migrations = migrations,
   profiles = false,
-  defaults = { global = { saves = {} }, profile = {} },
-  -- (stay through Reset RoboTools Settings and a Restore, Core/Engine/Reset.lua: the backups and their count, what
-  -- was applied, the account's TSM profile with who was moved to it, so neither turns that off or makes Apply read
-  -- as never done, and the line said after the reload)
-  keepGlobal = { "saves", "backupNumber", "applied", "accountProfile", "profilePick", "pickApplied", "report" },
+  defaults = { global = {}, profile = {} },
+  -- (stay through Reset RoboTools Settings and a Restore, Core/Engine/Reset.lua: the old backups still waiting to
+  -- move to their own table, what was applied, the account's TSM profile with who was moved to it, so neither turns
+  -- that off or makes Apply read as never done, and the line said after the reload)
+  keepGlobal = { Core.Backups.WAITING_KEY, "applied", "accountProfile", "profilePick", "pickApplied", "report" },
 })
 M.IsPlainSave = IsPlain
 ns.RTSetup = M
