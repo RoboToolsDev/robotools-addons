@@ -37,6 +37,7 @@ Core\Engine\TSM\Operations.lua
 Core\Engine\TSM\CraftingWindow.lua
 Core\Engine\Item.lua
 Core\Engine\Bags.lua
+Core\Engine\Sources.lua
 Core\Engine\Prices.lua
 Core\Engine\FlagList.lua
 Core\Engine\EquipmentList.lua
@@ -46,6 +47,7 @@ Core\Engine\FileSystem\Upgrade.lua
 Core\Engine\FileSystem\DNSUpgrade.lua
 Core\Engine\FileSystem\JobUpgrade.lua
 Core\Engine\Sync.lua
+Core\Engine\TSM\Provider.lua
 Core\Engine\DNSGroup.lua
 Core\Engine\DNSGroupWrite.lua
 Core\Engine\OrderPlan.lua

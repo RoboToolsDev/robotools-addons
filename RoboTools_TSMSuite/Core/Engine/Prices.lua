@@ -1,12 +1,14 @@
 -- RoboToolsCore, back end: the default logic's values for an item, worked out by the Suite itself from TSM's own price
--- sources (the formulas: Logic/Formulas.lua; TSM's rules: Logic/Eval.lua; TSM's prices: TSM.PriceInputs). TSM keeps
+-- sources (the formulas: Logic/Formulas.lua; TSM's rules: Logic/Eval.lua; the prices: Core.Sources, TSM its one
+-- provider today). TSM keeps
 -- only the short list of custom sources RT Setup writes, so every other name of the default logic (ahnet's helpers,
 -- the nets, the three flags) has its value here. The Suggest, RT Tooltip's lines, the file system's one read and the
 -- Flag Editor ask here, so they all get the value the Suggest goes by.
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Levers, Lang, Eval, Formulas = Core.TSM, Core.Levers, Core.Logic.Lang, Core.Logic.Eval, Core.Logic.Formulas
+local TSM, Sources = Core.TSM, Core.Sources
+local Levers, Lang, Eval, Formulas = Core.Levers, Core.Logic.Lang, Core.Logic.Eval, Core.Logic.Formulas
 
 local Prices = {}
 Core.Prices = Prices
@@ -308,7 +310,7 @@ local REUSE_SECONDS = 1
 local last = { itemString = nil, trees = nil, time = 0, read = nil }
 
 -- A read of the default logic's values for one item: read(name) -> a formula's value as TSM reads a named custom
--- source (whole copper, 0 or below = nil), or any other name as TSM holds it (TSM.PriceInputs). Each name is
+-- source (whole copper, 0 or below = nil), or any other name as its provider holds it (Sources.Reader). Each name is
 -- worked out once per read function: ask for one per item and read every name you need from it. fresh = ask TSM
 -- now, never the moment-old read (one item being looked at, where new prices should show).
 ---@param itemString string
@@ -320,7 +322,7 @@ function Prices.Reader(itemString, fresh)
   if not fresh and last.itemString == itemString and last.trees == trees and now - last.time < REUSE_SECONDS then
     return last.read
   end
-  local read = Eval.Reader(Formulas.SOURCES, TSM.PriceInputs(itemString), levers, trees)
+  local read = Eval.Reader(Formulas.SOURCES, Sources.Reader(itemString), levers, trees)
   last.itemString, last.trees, last.time, last.read = itemString, trees, now, read
   return read
 end
@@ -360,9 +362,10 @@ end
 -- What a source gives for an item, for anything that reads one by name (a tooltip line, the file system's read, the
 -- Flag Editor): a RoboTools flag is always the Suite's (the Suggest goes by it, whatever TSM still has under that
 -- name); another name of the default logic is TSM's while TSM has it (an account that hasn't taken the short list
--- yet), else the Suite's; anything else (TSM's own sources, the player's, a whole price string) is TSM's. A whole
--- price string that names a source TSM no longer has gets nothing. `tsmHas` = the caller's own check of whether TSM
--- has a source (RT Tooltip keeps its answers); left out, TSM is asked.
+-- yet), else the Suite's; anything else (TSM's own sources, the player's, a whole price string) is the price
+-- provider's (Core.Sources: TSM today). A whole price string that names a source TSM no longer has gets nothing.
+-- `tsmHas` = the caller's own check of whether TSM has a source (RT Tooltip keeps its answers); left out, the
+-- provider is asked.
 ---@param source string
 ---@param itemString string|nil
 ---@param tsmHas (fun(source: string): boolean)|nil
@@ -371,10 +374,10 @@ function Prices.Value(source, itemString, tsmHas)
   if not itemString then return nil end
   local name = Plain(source)
   if Core.Flags.KeyOf(name) then return Prices.Formula(name, itemString) end
-  if Formulas.SOURCES[name] and not (tsmHas or TSM.IsPriceValid)(name) then
+  if Formulas.SOURCES[name] and not (tsmHas or Sources.IsValid)(name) then
     return Prices.Formula(name, itemString)
   end
-  return TSM.PriceValue(source, itemString)
+  return Sources.Value(source, itemString)
 end
 
 -- The default logic's formulas as TSM text with the levers in use typed in as numbers (the helpers stay named): for
