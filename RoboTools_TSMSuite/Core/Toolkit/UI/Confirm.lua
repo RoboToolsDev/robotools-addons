@@ -296,6 +296,9 @@ local function CreatePopup(name, definition)
   popup.body:SetWidth(inner)
   popup.body:SetJustifyH("LEFT")
   popup.body:SetJustifyV("TOP")
+  -- (a word wider than the popup, like a TSM formula with no spaces in the Flag Editor's Save ask, wraps too: cut
+  -- off with "...", it hid the lines under it)
+  popup.body:SetNonSpaceWrap(true)
   if definition.hasEditBox then
     popup.editBox = UI.TextBox(popup, inner)
     popup.editBox:SetPoint("BOTTOMLEFT", popup, "BOTTOMLEFT", CONFIRM_EDGE, CONFIRM_EDGE + SIZE.button + CONFIRM_GAP)
