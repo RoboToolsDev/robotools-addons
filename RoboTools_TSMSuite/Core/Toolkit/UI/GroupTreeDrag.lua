@@ -1,5 +1,6 @@
--- RoboToolsCore, front end: dragging rows in a group tree (part of UI/GroupTree.lua, split off for room), and the
--- ghost that follows the cursor while something is dragged in one of our own windows.
+-- RoboToolsCore, front end: dragging rows in a group tree (part of UI/GroupTree.lua, split off for room). The drag
+-- itself (its driver, the ghost at the cursor, its end) is the core's UI.CursorDrag (UI/Drag.lua); this file is
+-- where a row may go and the marks that show it.
 -- Every function here takes the tree it works on; the tree keeps the options it was made with in tree.opts.
 
 local _, ns = ...
@@ -8,29 +9,8 @@ local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
--- What follows the cursor while something is dragged in one of our own windows: a small box with a name in it
--- (ghost.text), over everything, a long name cut at its edge. Hidden until the drag starts; the caller moves it. The
--- one ghost: the settings pages' reorder list and RT Tooltip's line editor use it too, a settings button high.
----@param width number
----@param height number|nil
----@return Frame ghost
-function UI.DragGhost(width, height)
-  local ghost = CreateFrame("Frame", nil, UIParent, UI.BACKDROP_TEMPLATE)
-  ghost:SetSize(width, height or SIZE.button)
-  ghost:SetFrameStrata("TOOLTIP")
-  UI.PopupBox(ghost)
-  ghost.text = Theme.Text(ghost:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "text")
-  ghost.text:SetPoint("LEFT", ghost, "LEFT", 8, 0)
-  ghost.text:SetPoint("RIGHT", ghost, "RIGHT", -8, 0)
-  ghost.text:SetJustifyH("LEFT")
-  ghost.text:SetWordWrap(false)
-  ghost:Hide()
-  return ghost
-end
-
 local ROW_HEIGHT = SIZE.tsmRow
 local GHOST_MARGIN = 40 -- how much narrower the dragged row's ghost is than the tree
-local GHOST_CURSOR_GAP = 16 -- the ghost, right of the cursor
 local DROP_ALPHA = 0.3 -- the group a dragged row would land in, lit
 local DROP_LEVELS_ABOVE = 5 -- frame levels above the tree's list, so the lit target is over the rows
 local PLACE_EDGE = 0.25 -- the top or bottom part of a row (of its height) where a dropped group goes beside it
@@ -54,13 +34,9 @@ end
 
 -- The row under the cursor: its place in tree.rows and how far down it the cursor is (0 to 1), or nil
 local function RowAtCursor(tree)
-  local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
-  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then
-    return nil
-  end
-  local _, cursorY = GetCursorPosition()
-  if type(cursorY) ~= "number" or not tree.scroll:IsMouseOver() then return nil end
-  local rowsDown = (top - cursorY / scale) / ROW_HEIGHT
+  local below = UI.CursorBelowTop(tree.child)
+  if not below or not tree.scroll:IsMouseOver() then return nil end
+  local rowsDown = below / ROW_HEIGHT
   local index = math.floor(rowsDown) + 1
   if not tree.rows[index] then return nil end
   return index, rowsDown - (index - 1)
@@ -68,11 +44,9 @@ end
 
 -- Whether the cursor is in the tree's empty room, under its last row
 local function OverEmptyRoom(tree)
-  local top, scale = tree.child:GetTop(), tree.child:GetEffectiveScale()
-  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return false end
-  local _, cursorY = GetCursorPosition()
-  if type(cursorY) ~= "number" or not tree.scroll:IsMouseOver() then return false end
-  return (top - cursorY / scale) / ROW_HEIGHT >= #tree.rows
+  local below = UI.CursorBelowTop(tree.child)
+  if not below or not tree.scroll:IsMouseOver() then return false end
+  return below / ROW_HEIGHT >= #tree.rows
 end
 
 -- The place under the cursor a row can be dropped: a group's path over its row (and which row, and how far down it
@@ -173,24 +147,23 @@ local function MarkDropTarget(tree)
   end
 end
 
--- Every frame of a drag: the ghost follows the cursor, and the place the row would land is marked
-local function FollowCursor(tree)
-  if not (tree.dragged and GetCursorPosition) then return end
-  local cursorX, cursorY = GetCursorPosition()
-  local scale = UIParent:GetEffectiveScale()
-  tree.ghost:ClearAllPoints()
-  tree.ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", cursorX / scale + GHOST_CURSOR_GAP, cursorY / scale)
+-- Every frame of a drag, after the ghost moved: the place the row would land is marked
+local function MarkLanding(tree)
+  if not tree.dragged then return end
   if tree.dragged.isView then MarkViewPlace(tree) else MarkDropTarget(tree) end
 end
 
-local function EndDrag(tree)
+-- At the end of every drag, dropped or not (and each time the tree hides): the marks go, and the "Top level" row
+local function ClearMarks(tree)
   local hadTopLevelRow = tree.showTopLevelRow
   tree.dragged, tree.showTopLevelRow = nil, nil
-  tree.ghost:Hide()
   tree.dropHighlight:Hide()
   tree.placeLine:Hide()
-  tree.dragUpdater:Hide()
   if hadTopLevelRow then tree:Refresh() end -- (the "Top level" row goes)
+end
+
+local function EndDrag(tree)
+  tree.drag:Stop()
 end
 
 -- A drag starts on a row
@@ -201,18 +174,14 @@ local function StartRowDrag(tree, row)
   if node.isView then -- (a view moves through the module that offers it; its parts stay under it)
     if not UI.CanDragViewRow(node) then return end
     tree.dragged = node
-    tree.ghost.text:SetText(node.name)
-    tree.ghost:Show()
-    tree.dragUpdater:Show()
+    tree.drag:Start(node, node.name)
     return
   end
   if not (node.isFile and opts.onMoveFile or not node.isFile and (opts.onMoveGroup or opts.onPlaceGroup)) then
     return
   end
   tree.dragged = node
-  tree.ghost.text:SetText(node.isFile and node.name or tree.model.Format(node.path))
-  tree.ghost:Show()
-  tree.dragUpdater:Show()
+  tree.drag:Start(node, node.isFile and node.name or tree.model.Format(node.path))
   -- (a top-level group has nowhere higher to go; a file can always leave its group; a tree that only places
   -- groups beside each other has no "Top level" to drop on)
   if node.isFile or (opts.onMoveGroup and tree.model.Parent(node.path) ~= "") then
@@ -265,15 +234,16 @@ local function CreateAccentMark(frame, alpha, height)
   return mark
 end
 
--- Lets a UI.GroupTree's rows be dragged: a group's row when opts.onMoveGroup(from, toParent) is given, a file's row
+-- Lets a UI.GroupTree's rows be dragged (on the core's UI.CursorDrag): a group's row when opts.onMoveGroup(from,
+-- toParent) is given, a file's row
 -- (an item in a group) when opts.onMoveFile(node, toPath) is. A ghost with the name follows the cursor, the group it
 -- would land in is lit, and a "Top level" row tops the list for as long as the drag lasts (not for a group that's
 -- top level already): a group dropped there goes to the top level, a file out of every group (toParent / toPath
 -- = ""); a file dropped in the empty room under the rows goes out of every group too. opts.canMoveGroup(from,
 -- toParent) says whether a place will do; a group never goes inside itself or where it already is, a file never
--- where it already is. Gives the tree StartRowDrag(row), FinishRowDrag(), ghost,
--- dropHighlight, dropHighlightFrame, placeLine and dragUpdater; tree.dragged is the node being dragged (nil when none
--- is), and tree.showTopLevelRow is set while the "Top level" row is wanted.
+-- where it already is. Gives the tree StartRowDrag(row), FinishRowDrag(), ghost, drag (its UI.CursorDrag),
+-- dropHighlight, dropHighlightFrame, placeLine and dragUpdater (the drag's frame); tree.dragged is the node being
+-- dragged (nil when none is), and tree.showTopLevelRow is set while the "Top level" row is wanted.
 -- With opts.onPlaceGroup(from, beside, below), a group dropped on the top or bottom edge of a row beside it (same
 -- parent) goes right above it (below = false) or right below it, and a line shows where; opts.canPlaceGroup(from,
 -- beside, below) says whether that will do. The middle of a row is still "inside it". Below a row whose subgroups are
@@ -296,11 +266,12 @@ function UI.AddGroupTreeDrag(tree)
   local placeLine = CreateAccentMark(highlightFrame, 1, PLACE_LINE)
   tree.ghost, tree.dropHighlight, tree.dropHighlightFrame, tree.placeLine = ghost, highlight, highlightFrame, placeLine
 
-  local updater = CreateFrame("Frame", nil, tree)
-  tree.dragUpdater = updater
-  updater:Hide()
-  updater:SetScript("OnUpdate", Core.Guard(opts.module, "dragging a row", function() FollowCursor(tree) end))
-  tree:HookScript("OnHide", EndDrag) -- (the tree's own script: EndDrag gets the tree as its first argument)
+  tree.drag = UI.CursorDrag({
+    owner = tree, module = opts.module, context = "dragging a row", ghost = ghost,
+    onMove = function() MarkLanding(tree) end,
+    onEnd = function() ClearMarks(tree) end,
+  })
+  tree.dragUpdater = tree.drag.driver
   function tree.StartRowDrag(row) StartRowDrag(tree, row) end
   function tree.FinishRowDrag() FinishRowDrag(tree) end
 end

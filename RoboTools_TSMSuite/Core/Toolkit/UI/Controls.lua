@@ -217,23 +217,12 @@ local SCROLLBAR_WIDTH, SCROLL_STEP = 4, 40 -- like TSM's: a 4px thumb, no track 
 local MIN_THUMB_HEIGHT = 20 -- however long the list, the thumb stays big enough to grab
 local SCROLLBAR_GRAB_MARGIN = 6 -- the mouse catches this far either side of the 4px thumb
 
--- Where the cursor is below the top of `bar`, in the bar's own units; nil when it can't be told
----@param bar Slider
----@return number|nil
-local function CursorBelowBarTop(bar)
-  local top, scale = bar:GetTop(), bar:GetEffectiveScale()
-  if not (GetCursorPosition and type(top) == "number" and type(scale) == "number" and scale > 0) then return nil end
-  local _, cursorY = GetCursorPosition()
-  if type(cursorY) ~= "number" then return nil end
-  return top - cursorY / scale
-end
-
 -- Puts the bar's value where the cursor says: the thumb keeps the spot on it that was grabbed (`grabOffset`
 -- down from its top), so a drag down is more value (later rows) and a drag up is less
 ---@param bar Slider
 ---@param grabOffset number
 local function FollowCursor(bar, grabOffset)
-  local below = CursorBelowBarTop(bar)
+  local below = UI.CursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight = bar.thumb:GetHeight(), bar:GetHeight()
   if not (below and type(range) == "number" and type(thumbHeight) == "number" and type(barHeight) == "number") then
@@ -246,11 +235,12 @@ local function FollowCursor(bar, grabOffset)
 end
 
 -- A press on a scrollbar's grab frame: on the thumb, it keeps the spot grabbed; on the empty bar, the thumb's
--- middle jumps to the cursor. Follows the cursor until UI.StopScrollDrag.
+-- middle jumps to the cursor. Follows the cursor until UI.StopScrollDrag (on the core's drag, grab.drag, which runs
+-- on the grab frame itself: the grabbed spot is its item).
 ---@param grab Frame the frame over the bar that takes the mouse
 ---@param bar Slider
 function UI.StartScrollDrag(grab, bar)
-  local below = CursorBelowBarTop(bar)
+  local below = UI.CursorBelowTop(bar)
   local _, range = bar:GetMinMaxValues()
   local thumbHeight, barHeight, value = bar.thumb:GetHeight(), bar:GetHeight(), bar:GetValue()
   if not (below and type(range) == "number" and range > 0 and type(thumbHeight) == "number"
@@ -262,7 +252,7 @@ function UI.StartScrollDrag(grab, bar)
   if grabOffset < 0 or grabOffset > thumbHeight then grabOffset = thumbHeight / 2 end
   grab.dragging = true
   FollowCursor(bar, grabOffset)
-  grab:SetScript("OnUpdate", function() FollowCursor(bar, grabOffset) end) -- (only runs while it's set)
+  grab.drag:Start(grabOffset)
 end
 
 -- Lets go of the thumb
@@ -272,7 +262,7 @@ end
 function UI.StopScrollDrag(grab, bar, paint)
   if not grab.dragging then return end
   grab.dragging = nil
-  grab:SetScript("OnUpdate", nil)
+  grab.drag:Stop()
   paint(grab:IsMouseOver() and true or false)
 end
 
@@ -343,6 +333,7 @@ function UI.ScrollList(parent, width, module)
   grab:SetAllPoints(bar)
   grab:SetHitRectInsets(-SCROLLBAR_GRAB_MARGIN, -SCROLLBAR_GRAB_MARGIN, 0, 0) -- easier to grab than 4px
   grab:EnableMouse(true)
+  grab.drag = UI.CursorDrag({ driver = grab, onMove = function(grabOffset) FollowCursor(bar, grabOffset) end })
   grab:SetScript("OnEnter", function() Paint(true) end)
   grab:SetScript("OnLeave", function() if not grab.dragging then Paint(false) end end)
   grab:SetScript("OnMouseDown", function(_, mouseButton)
