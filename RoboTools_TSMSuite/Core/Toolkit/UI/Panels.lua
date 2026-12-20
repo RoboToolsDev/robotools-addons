@@ -3,7 +3,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Theme = Core.TSM, Core.Theme
+local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
@@ -159,12 +159,13 @@ function UI.Throttle(frame, seconds, fn, module, context)
   end)
 end
 
--- A TSM window that has no API callback (e.g. "MAILING"). Every TSM window registers itself
--- in UISpecialFrames (so Esc closes it) and has a resize button.
----@param tsmWindow string TSM's name for the window ("MAILING")
+-- A TSM window that has no API callback (e.g. "MAILING"), while TSM says it is up (the caller's logic asks TSM:
+-- RT Mail's M.TSMMailOpen). Every TSM window registers itself in UISpecialFrames (so Esc closes it) and has a resize
+-- button.
+---@param isUp boolean whether TSM says the window is up
 ---@return Frame|nil
-function UI.FindTSMWindow(tsmWindow)
-  if not TSM.IsUIVisible(tsmWindow) then return end
+function UI.FindTSMWindow(isUp)
+  if not isUp then return end
   for _, name in ipairs(UISpecialFrames) do
     local frame = _G[name]
     if type(frame) == "table" and frame.resizeBtn and frame.resizeIcon and frame.IsShown and frame:IsShown() then

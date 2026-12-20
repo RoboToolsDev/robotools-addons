@@ -169,15 +169,29 @@ end
 local customRamps = {}
 local NO_CUSTOM_THEME = {} -- what a Custom theme with nothing usable saved counts as
 
+-- Where TSM's theme setting is read: fn(name) -> its saved value ("theme" = the theme's key, "customTheme" = the
+-- Custom theme's ramps), handed over by the Suite as it loads (Suite/Stores.lua); nil until then
+local themeSource
+
+---@param read fun(name: string): any
+function Theme.UseThemeSource(read)
+  themeSource = read
+end
+
+local function ThemeSetting(name)
+  return themeSource and themeSource(name)
+end
+
 -- The active TSM theme: its ramps { neutral, primary, secondary } and its key. TSM's Default when
--- TSM isn't loaded, the key is unknown, or its saved settings look different from what we expect.
+-- TSM isn't loaded, the key is unknown, its saved settings look different from what we expect, or the theme
+-- wasn't handed its source yet.
 -- Read the ramps right away: for the Custom theme the next call fills the same table again.
 ---@return table ramps each ramp is { hue, chroma }
 ---@return string key
 function Theme.TSMTheme()
-  local key = Core.TSM.Global("theme")
+  local key = ThemeSetting("theme")
   if key == "custom" then
-    local custom = Core.TSM.Global("customTheme")
+    local custom = ThemeSetting("customTheme")
     if type(custom) ~= "table" then custom = NO_CUSTOM_THEME end
     local fallback = THEMES.default
     -- (TSM calls the Custom theme's neutral ramp "surface")

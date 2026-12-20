@@ -360,6 +360,11 @@ function M.TSMLoaded()
   return TSM.HasSavedData()
 end
 
+-- Whether TSM says its mail window is up (the panel then looks for that window to dock on)
+function M.TSMMailOpen()
+  return TSM.IsUIVisible("MAILING") and true or false
+end
+
 -- The characters a mail can go to, for the pick lists (the page's and the setup panel's): yours on this realm +
 -- faction that TSM knows, a-z, never the one you're on (a mail can't go to yourself). Typing any name still works.
 ---@return string[]
