@@ -116,45 +116,39 @@ end
 -- The window
 -- ============================================================================
 
+-- Under the title strip (UI.WindowChrome), two boxes with the theme's outline split the window: the page list down
+-- the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
+local function AddBoxes(window)
+  window.pageList = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
+  window.pageList:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE, -BODY_TOP)
+  window.pageList:SetPoint("BOTTOMLEFT", window, "BOTTOMLEFT", EDGE, EDGE)
+  window.pageList:SetWidth(LIST_BOX_WIDTH)
+  UI.SectionBox(window.pageList)
+  window.content = CreateFrame("Frame", nil, window, UI.BACKDROP_TEMPLATE)
+  window.content:SetPoint("TOPLEFT", window, "TOPLEFT", EDGE + LIST_BOX_WIDTH + BODY_GAP, -BODY_TOP)
+  window.content:SetPoint("BOTTOMRIGHT", window, "BOTTOMRIGHT", -EDGE, EDGE)
+  UI.SectionBox(window.content)
+end
+
 local function CreateWindow()
-  win = CreateFrame("Frame", WINDOW_NAME, UIParent, UI.BACKDROP_TEMPLATE)
-  UI.settingsWindow = win -- (popups raised from a page center on it: UI.PopupOwner)
-  win:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
-  win:SetPoint("CENTER")
-  win:SetFrameStrata("HIGH") -- (under the game's popups and the color picker, which sit on DIALOG)
-  win:SetClampedToScreen(true)
-  UI.AddWindowMouse(win)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
-  win:Hide()
-  UI.WindowBox(win)
-  UI.CloseOnEscape(WINDOW_NAME)
-
-  -- Under the title strip (UI.WindowChrome), two boxes with the theme's outline split the window: the page list down
-  -- the left, the page area filling the rest. (Made before what goes in them, so they sit behind it.)
-  win.pageList = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  win.pageList:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE, -BODY_TOP)
-  win.pageList:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", EDGE, EDGE)
-  win.pageList:SetWidth(LIST_BOX_WIDTH)
-  UI.SectionBox(win.pageList)
-  win.content = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  win.content:SetPoint("TOPLEFT", win, "TOPLEFT", EDGE + LIST_BOX_WIDTH + BODY_GAP, -BODY_TOP)
-  win.content:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -EDGE, EDGE)
-  UI.SectionBox(win.content)
-
-  UI.WindowChrome(win, { context = "closing the settings window" })
-
-  -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values; then
-  -- whoever wanted to know it closed is told, Options.OnWindowClosed)
-  win:SetScript("OnHide", function(self)
-    if self.page then self.page.outer:Hide() end
-    Options.TellWindowClosed()
-  end)
-  win.grip = UI.SavedSizeGrip(win, WINDOW_NAME, { context = "resizing the settings window",
-    minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
-    defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT })
+  UI.Window(WINDOW_NAME, { width = WINDOW_WIDTH, height = WINDOW_HEIGHT,
+    strata = "HIGH", -- (under the game's popups and the color picker, which sit on DIALOG)
+    onCreate = function(window)
+      win = window
+      UI.settingsWindow = window -- (popups raised from a page center on it: UI.PopupOwner)
+    end,
+    behind = AddBoxes,
+    chrome = { context = "closing the settings window" },
+    -- (a page that was showing when the window closed shows again as a fresh open, so it reads its saved values;
+    -- then whoever wanted to know it closed is told, Options.OnWindowClosed)
+    build = function(window)
+      window:SetScript("OnHide", function(self)
+        if self.page then self.page.outer:Hide() end
+        Options.TellWindowClosed()
+      end)
+    end,
+    grip = { context = "resizing the settings window", minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
+      defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT } })
 end
 
 -- ============================================================================

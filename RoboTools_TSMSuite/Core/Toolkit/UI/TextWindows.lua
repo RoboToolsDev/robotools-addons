@@ -165,24 +165,8 @@ local function AddTextBox(win, opts, width)
   win.box, win.scroll = box, scroll
 end
 
----@param name string the window's global name
----@param opts table
----@return Frame win
-function UI.TextWindow(name, opts)
-  local width = opts.width or TEXT_WINDOW_WIDTH
-  local win = CreateFrame("Frame", name, UIParent, UI.BACKDROP_TEMPLATE)
-  win:SetSize(width, opts.height or TEXT_WINDOW_HEIGHT)
-  win:SetPoint("CENTER")
-  win:SetFrameStrata(opts.strata or "FULLSCREEN_DIALOG") -- above the options it's opened from
-  win:SetToplevel(true)
-  win:SetClampedToScreen(true)
-  UI.AddWindowMouse(win, opts.module)
-  win:SetMovable(true)
-  win:RegisterForDrag("LeftButton")
-  win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
-  UI.PopupBox(win)
-  UI.CloseOnEscape(name)
+-- The dev tooltip's tag on a text window
+local function AddTextWindowTag(win, opts)
   UI.AddDevInfo(win, "text window", opts.module, function(self)
     local savedWidth, savedHeight
     if self.grip then savedWidth, savedHeight = self.grip:SavedSize() end
@@ -191,24 +175,40 @@ function UI.TextWindow(name, opts)
       { "Size it opens at", savedWidth and UI.SizeText(savedWidth, savedHeight) or "unknown" },
     }
   end, function(self) return self.title and self.title:GetText() end)
+end
 
-  UI.WindowChrome(win, { title = opts.title, module = opts.module, context = "closing a text window" })
+-- The dim hint line under the title strip
+local function AddHint(win, opts)
   win.hint = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   win.hint:SetPoint("TOPLEFT", win, "TOPLEFT", TEXT_EDGE, -UI.WINDOW_BODY_TOP)
   win.hint:SetPoint("RIGHT", win, "RIGHT", -TEXT_EDGE, 0)
   win.hint:SetJustifyH("LEFT")
   win.hint:SetText(opts.hint or "")
+end
 
-  AddTextBox(win, opts, width)
-
+---@param name string the window's global name
+---@param opts table
+---@return Frame win
+function UI.TextWindow(name, opts)
+  local width, height = opts.width or TEXT_WINDOW_WIDTH, opts.height or TEXT_WINDOW_HEIGHT
+  local win
   -- The grip: the window and its text box take the new size; it opens at the size it was left at
   local function ApplySize(newWidth, newHeight)
     win:SetSize(newWidth, newHeight)
     win.box:SetWidth(UI.ListWidth(newWidth - 2 * TEXT_EDGE))
   end
-  win.grip = UI.SavedSizeGrip(win, name, { module = opts.module, context = "resizing a text window",
-    minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
-    defaultWidth = width, defaultHeight = opts.height or TEXT_WINDOW_HEIGHT, apply = ApplySize })
+  win = UI.Window(name, { width = width, height = height, module = opts.module, toplevel = true, shown = true,
+    strata = opts.strata or "FULLSCREEN_DIALOG", -- above the options it's opened from
+    box = "popup",
+    behind = function(self) AddTextWindowTag(self, opts) end,
+    chrome = { title = opts.title, module = opts.module, context = "closing a text window" },
+    build = function(self)
+      AddHint(self, opts)
+      AddTextBox(self, opts, width)
+    end,
+    grip = { module = opts.module, context = "resizing a text window",
+      minWidth = opts.minWidth or TEXT_WINDOW_MIN_WIDTH, minHeight = opts.minHeight or TEXT_WINDOW_MIN_HEIGHT,
+      defaultWidth = width, defaultHeight = height, apply = ApplySize } })
   win:HookScript("OnShow", function() ApplySize(win.grip:SavedSize()) end)
   -- (and now: a new frame counts as shown already, so the caller's first Show() runs no OnShow)
   ApplySize(win.grip:SavedSize())
