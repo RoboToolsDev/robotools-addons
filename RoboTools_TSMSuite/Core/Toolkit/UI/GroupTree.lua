@@ -3,7 +3,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Theme = Core.TSM, Core.Theme
+local Theme = Core.Theme
 local UI = Core.UI
 local SIZE = Theme.SIZE
 
@@ -33,7 +33,9 @@ local SIZE = Theme.SIZE
 --   onMoveGroup, canMoveGroup, onPlaceGroup, canPlaceGroup, onMoveFile: dragging rows (UI.AddGroupTreeDrag,
 --     UI/GroupTreeDrag.lua; onPlaceGroup alone only moves a group among the ones beside it),
 --   rowFields = fn(path) -> { { name, value }, ... }: the module's own lines for a group's row in the dev tooltip,
---   nodes = fn() -> the tree to show, in TSM.GroupTree's shape (Core.FileSystem.Tree); left out, TSM's groups.
+--   model = where the groups come from (Core.FileSystem.TreeModel, the one used when it's left out): the default
+--     tree, its rows, what starts shut and how paths nest; the tree asks nothing else about groups,
+--   nodes = fn() -> the tree to show, in the model's shape (Core.FileSystem.Tree); left out, the model's own.
 --     A node with isFile is an item in a group (Core.FileSystem.Tree(true)): its row has the item's icon,
 --   rowMenu = fn(path) -> { { label, onPick }, ... }: the module's own entries on a group's right-click menu. An
 --     entry { eye = true } is where the eye's Hide / Show in bags goes (else it goes last); Open in TSM Groups
@@ -88,10 +90,10 @@ local function HasNonTSMGroup(nodes)
   return false
 end
 
--- Reads the tree to show again (opts.nodes, else TSM's groups)
+-- Reads the tree to show again (opts.nodes, else the model's groups)
 local function ReadNodes(tree)
   local opts = tree.opts
-  tree.nodes = opts.nodes and Core.SafeCall(opts.module, "reading your groups", opts.nodes) or TSM.GroupTree()
+  tree.nodes = opts.nodes and Core.SafeCall(opts.module, "reading your groups", opts.nodes) or tree.model.Nodes()
   tree.mixed = HasNonTSMGroup(tree.nodes)
 end
 
@@ -104,7 +106,7 @@ local TreeMethods = {}
 -- Redraws the tree for the current search and open / closed groups
 function TreeMethods:Refresh()
   local opts = self.opts
-  local rows = TSM.GroupRows(self.nodes, self.collapsed, self.filter)
+  local rows = self.model.Rows(self.nodes, self.collapsed, self.filter)
   local searching = strtrim(self.filter or "") ~= ""
   -- (while searching: groups only)
   if opts.viewRows and not searching then UI.AddViewRows(rows, ViewOffer(self), self.collapsed) end
@@ -202,7 +204,7 @@ function TreeMethods:Open(current)
   local opts = self.opts
   self.current = current
   ReadNodes(self)
-  self.collapsed = TSM.CollapsedGroups(self.nodes, current, opts.openLevels)
+  self.collapsed = self.model.Collapsed(self.nodes, current, opts.openLevels)
   -- (a view with parts, Suggest's: shut like a group when the tree starts with every group shut)
   if opts.viewRows and (opts.openLevels or 0) < 1 then UI.ShutViewRows(self.collapsed, ViewOffer(self)) end
   self.filter = ""
@@ -303,6 +305,7 @@ function UI.GroupTree(parent, opts)
   local tree = CreateFrame("Frame", nil, parent)
   tree:SetWidth(opts.width)
   tree.opts = opts
+  tree.model = opts.model or Core.FileSystem.TreeModel()
   tree.listWidth = opts.width - TREE_SCROLLBAR_ROOM
   tree.maxListHeight = maxRows * ROW_HEIGHT -- (the most the list grows to: tree:Resize changes it)
   tree.rowPool, tree.rows, tree.collapsed, tree.nodes, tree.filter = {}, {}, {}, {}, ""

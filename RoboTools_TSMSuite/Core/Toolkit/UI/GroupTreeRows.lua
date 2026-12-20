@@ -4,7 +4,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local TSM, Theme = Core.TSM, Core.Theme
+local Theme = Core.Theme
 local UI, Tooltip = Core.UI, Core.Tooltip
 local SIZE = Theme.SIZE
 
@@ -474,7 +474,7 @@ local function PaintRow(tree, row, shown, searching)
     role = "dim"
   elseif isFile then
     role = opts.isPickedFile and opts.isPickedFile(node) and "header" or "text"
-  elseif TSM.IsUnder(tree.current, node.path) then
+  elseif tree.model.IsUnder(tree.current, node.path) then
     role = "header"
   end
   Theme.Text(row.text, role)
