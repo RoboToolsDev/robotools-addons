@@ -3,9 +3,9 @@
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
 local TSM = Core.TSM
-local SetupKey, SetupPart = TSM.SetupKey, TSM.SetupPart
-local MergedGroup, PreparePreferredProfile = M.setupParts.MergedGroup, M.setupParts.PreparePreferredProfile
-local AddedFields, SourcesToRemove = M.setupParts.AddedFields, M.setupParts.SourcesToRemove
+local SetupPart = TSM.SetupPart
+local PreparePreferredProfile, Skip = M.setupParts.PreparePreferredProfile, M.setupParts.Skip
+local SourcesToRemove = M.setupParts.SourcesToRemove
 
 -- ============================================================================
 -- Saves: your own setup, kept in the Suite's saved settings
@@ -191,64 +191,15 @@ end
 -- Writing into TSM
 -- ============================================================================
 
--- Notes in the report that something wasn't written, and why (said in chat after the reload). Saved as
--- { name, why }.
-local function Skip(report, name, why)
-  report.skipped[#report.skipped + 1] = { name, why }
-end
-
--- Notes in the report that a write was refused. TSM.WriteSaved and TSM.WriteGroupData answer true, or false + why
--- in plain words (mostly: a key this TSM doesn't have, or one it keeps as another kind of value).
-local function NoteWrite(report, name, written, whyNot)
-  if not written then Skip(report, name, whyNot) end
-end
-
--- Copies a snapshot in. merge = true (Preferred / imported): adds and replaces entries, never removes yours.
--- merge = false (restoring a save): every part becomes exactly what was saved.
--- profile = the TSM profile its per-profile parts go into (the active one when left out). mode = M.MODE_ADD: only
--- what the player-wins rules write (Compare.lua's AddedFields), merging.
--- This file says which part goes where and how it merges; the writes into TSM's saved data are the core's.
+-- Copies a snapshot in by its plan (Plan.lua's M.Plan, the one home of which part goes where and how it merges, and
+-- what the preview counts; M.WritePlan runs it through the core's writes). merge = true (Preferred / imported):
+-- adds and replaces entries, never removes yours. merge = false (restoring a save): every part becomes exactly what
+-- was saved. profile = the TSM profile its per-profile parts go into (the active one when left out). mode =
+-- M.MODE_ADD: only what the player-wins rules write, merging. Returns the plan it ran.
 local function Write(snapshot, merge, report, profile, mode)
-  local theirs = mode == M.MODE_ADD and AddedFields(snapshot.fields, profile) or snapshot.fields
-  for _, field in ipairs(M.FIELDS) do
-    local value, name = theirs[field], M.FIELD_NAMES[field]
-    local key, why = SetupKey(field, profile)
-    if value == nil then
-      -- not in this snapshot: nothing to do
-    elseif not key then
-      Skip(report, name, why)
-    elseif field == "groups" or field == "items" then
-      local part = field == "items" and "groupItems" or "groups"
-      local myGroups = merge and field == "groups" and SetupPart(field, profile)
-      if type(myGroups) == "table" then
-        -- (what the setup ships, not what Add keeps of it: a group takes a kind the setup has operations for)
-        local shippedOperations, merged = snapshot.fields.operations or {}, {}
-        for path, group in pairs(value) do merged[path] = MergedGroup(group, myGroups[path], shippedOperations) end
-        value = merged
-      end
-      NoteWrite(report, name, TSM.WriteGroupData(profile, part, value, merge))
-    elseif merge and field == "operations" then
-      local skippedModules, whyNot = TSM.MergeOperations(key, value)
-      if not skippedModules then Skip(report, name, whyNot) end
-      for _, module in ipairs(skippedModules or {}) do
-        Skip(report, module .. " operations", "this TSM doesn't have that module")
-      end
-    else
-      -- (the gathering order is one list: it is replaced whole even when the rest merges)
-      NoteWrite(report, name, TSM.WriteSaved(key, value, merge and field ~= "gatheringSources"))
-    end
-  end
-  -- Add's hold: the player's groups that list no operation stay Do Not Sell (AddedFields says which)
-  if theirs.doNotSell then
-    local paths = {}
-    for path in pairs(theirs.doNotSell) do paths[#paths + 1] = path end
-    NoteWrite(report, "your Do Not Sell groups", TSM.SetNoOperations(paths, profile))
-  end
-  -- Only the allow-listed settings are ever written, whatever a snapshot (or an import string) holds
-  for setting, value in pairs(theirs.settings or {}) do
-    local key = M.SETTING_NAMES[setting] and SetupKey(setting)
-    if key then NoteWrite(report, M.SettingName(setting), TSM.WriteSaved(key, value)) end
-  end
+  local plan = M.Plan(snapshot, merge, profile, mode)
+  M.WritePlan(plan, report)
+  return plan
 end
 
 -- After the Preferred settings' sources are written (by Write, as any setup's): RoboTools' old sources that nothing
@@ -338,13 +289,11 @@ function M.Apply(snapshot, mode)
   end
   local report = { what = "applied", label = label, skipped = {}, mode = rules, profile = profile,
     copied = plan.copyFrom }
-  -- (the old sources to take out, by the preview's own rule, before anything of the setup is written; after the
-  -- copy, which holds what its source held)
-  local listed = isPreferred
-    and SourcesToRemove(isAdd and AddedFields(snapshot.fields, profile) or snapshot.fields, profile) or {}
-  Write(snapshot, true, report, profile, rules)
+  -- (the plan is worked out after the copy, which holds what its source held, so it is the one the preview counted
+  -- on the copy's source; the old sources it lists to take out are worked out before anything is written)
+  local written = Write(snapshot, true, report, profile, rules)
   if isPreferred then
-    WriteShortListAfter(snapshot, report, listed)
+    WriteShortListAfter(snapshot, report, written.removed)
     -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
     local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
     if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
@@ -414,18 +363,8 @@ end
 function M.WontFit(save)
   local snapshot, names = M.UpgradeSnapshot(save), {}
   if not (snapshot and TSM.HasSavedData()) then return names end
-  local function Check(name, part, value)
-    local mine = SetupPart(part) -- (nil too when this TSM has no key for it)
-    if value ~= nil and (mine == nil or type(mine) ~= type(value)) then names[#names + 1] = name end
-  end
-  for _, field in ipairs(M.FIELDS) do Check(M.FIELD_NAMES[field], field, snapshot.fields[field]) end
-  local settings = {}
-  for setting in pairs(snapshot.fields.settings or {}) do
-    if M.SETTING_NAMES[setting] then settings[#settings + 1] = setting end
-  end
-  table.sort(settings)
-  for _, setting in ipairs(settings) do
-    Check(M.SettingName(setting), setting, snapshot.fields.settings[setting])
+  for _, step in ipairs(M.Plan(snapshot, false).steps) do
+    if step.why then names[#names + 1] = step.name end
   end
   return names
 end

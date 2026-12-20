@@ -98,6 +98,23 @@ function TSM.IsSharedSetupPart(part)
   return type(key) == "string" and key:sub(1, 2) == "g@"
 end
 
+-- The key a part TSM keeps per profile goes at in profile `name`, and the empty value TSM.CreateSetupProfile puts
+-- there (operations: one table per TSM module, like the active profile's); nil for a part that isn't kept per
+-- profile, or is kept where the active profile's is (operations stored globally)
+local function NewPart(part, name)
+  local isProfilePart = false
+  for _, profilePart in ipairs(PROFILE_PARTS) do
+    if profilePart == part then isProfilePart = true end
+  end
+  local key, activeKey = TSM.SetupKey(part, name), TSM.SetupKey(part)
+  if not (isProfilePart and key) or key == activeKey then return nil end
+  local value, active = {}, TSM.DB()[activeKey]
+  if part == "operations" and type(active) == "table" then
+    for module in pairs(active) do value[module] = {} end
+  end
+  return key, value
+end
+
 -- Makes a TSM profile if TSM doesn't have it yet (TSM.CreateProfile), with an empty table for each per-profile part
 -- it's missing (operations: one per TSM module, like the active profile's), so a setup has somewhere to go. TSM
 -- fills in everything else itself when it next loads. Who asks: RT Setup's Apply, for Start fresh's empty profile.
@@ -109,14 +126,23 @@ function TSM.CreateSetupProfile(name)
   if not ok then return false, whyNot end
   local db = TSM.DB()
   for _, part in ipairs(PROFILE_PARTS) do
-    local key, activeKey = TSM.SetupKey(part, name), TSM.SetupKey(part)
-    if key and key ~= activeKey and db[key] == nil then
-      local value = {}
-      if part == "operations" and type(db[activeKey]) == "table" then
-        for module in pairs(db[activeKey]) do value[module] = {} end
-      end
-      TSM.AddSavedKey(key, value)
-    end
+    local key, value = NewPart(part, name)
+    if key and db[key] == nil then TSM.AddSavedKey(key, value) end
   end
   return true
+end
+
+-- What TSM holds for a setup part in a profile, as TSM.SetupPart, except that a part of a profile TSM doesn't have
+-- yet reads as what TSM.CreateSetupProfile would give it (an empty table; operations one per TSM module), so a plan
+-- worked out before the profile is made says what the write into it will do. Who asks: RT Setup's plan
+-- (RTSetup/Plan.lua), for Start fresh's preview. nil + why when there's no key for it.
+---@param part string a setup part, or a TSM setting as "namespace@key"
+---@param profile string|nil the TSM profile (the active one when left out)
+---@return any value
+---@return string|nil whyNot
+function TSM.SetupPartOrNew(part, profile)
+  local value, whyNot = TSM.SetupPart(part, profile)
+  if value ~= nil or whyNot or profile == nil or TSM.HasProfile(profile) then return value, whyNot end
+  local key, new = NewPart(part, profile)
+  if key then return new end
 end
