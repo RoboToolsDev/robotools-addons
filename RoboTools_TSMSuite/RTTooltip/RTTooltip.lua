@@ -1,9 +1,9 @@
 -- RT Tooltip (RoboTools: TSM Enhancement Suite module; was Price Tooltip): adds a block to item tooltips with
 -- your TSM custom sources, in your order, with readable labels and formats. TSM's own tooltip can only list
 -- custom sources a-z by their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
--- Values come from TSM_API.GetCustomPriceValue (through Core.TSM), never from TSM's internals, except the default
--- logic's own names (the flags, the nets, their helpers): those come from the Suite (Core.Prices), so a line still
--- has its value once TSM keeps only the short list RT Setup writes.
+-- Values come from the price provider (TSM's own API today) through Core.Prices, never from TSM's internals, and the
+-- default logic's own names (the flags, the nets, their helpers) from the Suite (Core.Prices too), so a line still has
+-- its value once TSM keeps only the short list RT Setup writes.
 -- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Tooltip.lua (turns the values into
 -- text and draws the block on item tooltips), Options.lua (its page: the line editor), ShowKeys.lua (the page's
 -- top: Visibility Settings and the head of Tooltip Settings; the swatch and source hovers).
@@ -257,7 +257,7 @@ function M.AllSources()
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
     end
   end
-  for _, tsmSource in ipairs(TSM.PriceSources()) do
+  for _, tsmSource in ipairs(Core.Prices.SourceList()) do
     local key = tsmSource.key:lower()
     builtIn[#builtIn + 1] = { key = key, label = tsmSource.label, custom = false, format = BuiltInFormat(key) }
   end
@@ -427,7 +427,7 @@ end
 -- Only a yes is remembered: a source TSM doesn't have yet is asked about again, so a custom source made in
 -- TSM after login shows up without a reload
 local function IsValid(source)
-  if not validity[source] and TSM.IsPriceValid(source) then validity[source] = true end
+  if not validity[source] and Core.Prices.IsValid(source) then validity[source] = true end
   return validity[source] == true
 end
 
@@ -437,7 +437,7 @@ end
 function M.SourceExists(source)
   if M.INFO_SOURCES[strtrim(source or ""):lower()] then return true end
   if Flags.KeyOf(source) or Core.Prices.IsFormula(source) then return true end
-  return TSM.IsPriceValid(source) and true or false
+  return Core.Prices.IsValid(source) and true or false
 end
 
 -- The item's values for every line that's on and that TSM has: { { line, source, value, reference }, ... } in
@@ -463,7 +463,7 @@ function M.BuildLines(itemString)
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then
-        reference = IsValid(referenceSource) and TSM.PriceValue(referenceSource, itemString) or false
+        reference = IsValid(referenceSource) and Core.Prices.Provided(referenceSource, itemString) or false
       end
       if type(value) == "number" then
         priced[#priced + 1] = { line = line, source = source, value = value, reference = reference }

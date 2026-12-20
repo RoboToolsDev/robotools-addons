@@ -380,6 +380,29 @@ function Prices.Value(source, itemString, tsmHas)
   return Sources.Value(source, itemString)
 end
 
+-- What the price provider (TSM today) gives for a price string, a source's name or a whole formula, never the Suite's
+-- own value of a name: for a reader that shows the provider's answer as it is (the Flag Editor's run, RT Tooltip's
+-- trend reference)
+---@param text string
+---@param itemString string
+---@return number|nil
+function Prices.Provided(text, itemString)
+  return Sources.Value(text, itemString)
+end
+
+-- Whether the price provider can work a price string out: true, or false + why
+---@param text string
+---@return boolean valid, string|nil why
+function Prices.IsValid(text)
+  return Sources.IsValid(text)
+end
+
+-- The price provider's own sources, to pick from: { { key, label }, ... }
+---@return { key: string, label: string|nil }[]
+function Prices.SourceList()
+  return Sources.List()
+end
+
 -- The default logic's formulas as TSM text with the levers in use typed in as numbers (the helpers stay named): for
 -- a reader that shows or hands TSM the formulas themselves (the Flag Editor). Kept for the lever values they were
 -- made with; read the table, don't change it.
