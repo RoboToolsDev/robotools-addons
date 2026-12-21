@@ -184,16 +184,6 @@ function M.FormatPath(path)
   return TSM.FormatGroup(path)
 end
 
--- The line under an item that says where it is: "TSM group: Sell > Mats", plus "in an equipment set" for an item
--- in one of your equipment sets (it counts as Equipment everywhere in the Suite, grouped or not) and "DNS" for a
--- Do Not Sell one (Blizzard's default, or in a Do Not Sell group)
-function M.GroupLine(itemString, path)
-  local line = "TSM group: " .. M.FormatPath(path)
-  if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then line = line .. ", in an equipment set" end
-  if Core.FileSystem.IsDNS(itemString) then line = line .. ", " .. Core.Config.DNS_NAME end
-  return line
-end
-
 -- Number of moves waiting for a reload
 M.PendingCount = TSM.WaitingItemCount
 
@@ -242,8 +232,8 @@ end
 -- core's file system does it (Core.FileSystem.Move). Returns true when it changed; when it can't be done (TSM's
 -- data isn't there, a deleted group, no backup, another profile's batch waiting) it says why in chat. link is kept
 -- for the after-reload message. The change is a waiting move, backed up first.
--- A second return, true: the group refused the item (Equipment, Keys: Core.DNSGroup.RefuseItem), so the sidebar
--- doesn't show it there.
+-- A second return, true: it was refused (by the group: Core.DNSGroup.RefuseItem, or by the file system), so the sidebar
+-- doesn't show it as landed.
 function M.Assign(itemString, path, link)
   -- (Equipment takes only gear and Keys only keys, whichever way the item came: a drop, a click with it in hand, a
   -- drag of its row; RoboTools' own moves, like the shape's build, go straight to the file system)
@@ -253,7 +243,10 @@ function M.Assign(itemString, path, link)
     return false, true
   end
   local changed, why = Core.FileSystem.Move(itemString, path, link)
-  if why then M.Warn(why) end
+  if why then
+    M.Warn(why)
+    return false, true
+  end
   return changed
 end
 
@@ -273,7 +266,7 @@ function M.TakeOut(itemString, link)
     M:Print(("%s is already ungrouped."):format(link or itemString))
     return false
   end
-  return M.Assign(itemString, nil, link)
+  return (M.Assign(itemString, nil, link))
 end
 
 -- ============================================================================
@@ -290,74 +283,112 @@ function M.FileTree()
   return Core.FileSystem.Tree(true)
 end
 
--- Do Not Sell in words, for Properties: where the answer comes from (Blizzard's default, the group itself, or a
--- group above it). offFrom = the group whose waiting Remove Do Not Sell answered (FileSystem.IsDNSGroup's third).
-local function DNSWords(isDNS, from, ownPath, offFrom)
+-- ============================================================================
+-- Properties: what the window (Properties.lua) shows of a group or an item, as data: { name, icon, rows = { { label,
+-- value }, ... } the facts, boxes = { { key, label, on, can, why, tip, note, set }, ... } what the player can set.
+-- can = false grays a box, why = the reason in plain words; tip = its hover; note = a few words beside it; set(on)
+-- does it (waiting for Sync, like the menus).
+-- ============================================================================
+
+local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of its own
+
+-- Where a group's Do Not Sell comes from, when it isn't the group's own: a group above it (FileSystem.IsDNSGroup;
+-- offFrom = the group whose waiting Remove Do Not Sell answered). nil when there's nothing to add.
+local function DNSNote(path, isDNS, from, offFrom)
   if offFrom then
-    if offFrom ~= ownPath then return ("No (from %s)"):format(M.FormatPath(offFrom)) end
-    local inside = Core.FileSystem.IsDNSGroup(Core.FileSystem.Parent(ownPath))
-    return inside and "No (its own: sells inside a Do Not Sell group)" or "No (its own)"
+    if offFrom ~= path then return ("off from %s"):format(M.FormatPath(offFrom)) end
+    return Core.FileSystem.IsDNSGroup(Core.FileSystem.Parent(path)) and "sells inside a Do Not Sell group" or nil
   end
-  if not isDNS then return "No" end
-  if from == Core.FileSystem.DNS_BLIZZARD then return "Yes (Blizzard: it can't be sold or moved)" end
-  return from == ownPath and "Yes (its own)" or ("Yes (from %s)"):format(M.FormatPath(from))
+  return isDNS and from ~= path and ("from %s"):format(M.FormatPath(from)) or nil
 end
 
--- A group's item count in words, for Properties: its whole branch (what the Items column shows), split into its
--- own and its subgroups' when it has subgroups
+-- A group's items: its whole branch, split into its own and its subgroups' when it has subgroups
 local function ItemCountWords(node)
   local own, all = node.ownItemCount or 0, node.itemCount or 0
-  if #(node.children or {}) == 0 then return ("Items: %d"):format(all) end
-  return ("Items: %d (%d in this group, %d in its subgroups)"):format(all, own, all - own)
+  if #(node.children or {}) == 0 then return tostring(all) end
+  return ("%d (%d here, %d in subgroups)"):format(all, own, all - own)
 end
 
--- Whether TSM has a group as shown, in words, for Properties: the sync mark's answer, and whose change waits
+-- Whether TSM has a group as shown: the sync mark's answer, and whose change waits
 local function SyncedWords(node)
   if node.ownSynced == false then return "No, a change waits for Sync" end
-  return node.synced == false and "No, a change in a subgroup waits for Sync" or "Yes"
+  return node.synced == false and "No, a subgroup's change waits" or "Yes"
 end
 
--- A group's Properties, one "Name: value" line each. inBags = the bags' switch in words (the sidebar reads it).
+-- A group's Properties, or nil when there is no such group
 ---@param path string
----@param inBags string|nil
----@return string
-function M.GroupProperties(path, inBags)
+---@return table|nil
+function M.GroupProperties(path)
   local FileSystem = Core.FileSystem
-  local dns, from, offFrom = FileSystem.IsDNSGroup(path)
   local node = FileSystem.TreeNode(path)
-  if not node then -- (a path the tree hasn't got, like a group a waiting delete just took: its own answers)
-    local own = TSM.GroupItemCounts()[path] or 0
-    node = { ownSynced = FileSystem.IsSynced(path), ownItemCount = own, itemCount = own }
-  end
-  local lines = {
-    "Name: " .. FileSystem.Name(path),
-    "Path: " .. M.FormatPath(path),
-    "Do Not Sell: " .. DNSWords(dns, from, path, offFrom),
-    "In bags: " .. (inBags or "RT Bags is off"),
-    ItemCountWords(node),
-    "Synced with TSM: " .. SyncedWords(node),
+  if not node then return nil end
+  local isDNS, from, offFrom = FileSystem.IsDNSGroup(path)
+  local can, why = M.CanSetFolderDNS(path, not isDNS)
+  local parent = FileSystem.Parent(path)
+  local typeInfo = node.groupType ~= "own" and node.groupType ~= "dns" and FileSystem.GroupTypeInfo(node.groupType)
+  return {
+    name = FileSystem.Name(path),
+    icon = typeInfo and typeInfo.icon or GROUP_ICON,
+    rows = {
+      { "Location", parent == "" and "Top level" or M.FormatPath(parent) },
+      { "Items", ItemCountWords(node) },
+      { "Synced with TSM", SyncedWords(node) },
+    },
+    boxes = {
+      { key = "dns", label = "Do Not Sell", on = isDNS and true or false, can = can and true or false, why = why,
+        note = DNSNote(path, isDNS, from, offFrom), set = function(on) M.SetFolderDNS(path, on) end },
+    },
   }
-  return table.concat(lines, "\n")
 end
 
--- An item's Properties: its RoboTools record (Core.FileSystem.Stat), one "Name: value" line each. Asked with the
--- item's facts, by the item (no bag slot here), so an item in one of your equipment sets reads Equipment like the
--- line over the tree (M.GroupLine) and like its tooltip outside your bags
+-- An item's Do Not Sell in words: it comes from Blizzard or from its group, never set on the item
+local function ItemDNSWords(record)
+  if not record.isDNS then return "No" end
+  if record.dnsFrom == Core.FileSystem.DNS_BLIZZARD then return "Yes, it can't be sold or moved" end
+  return ("Yes, from %s"):format(M.FormatPath(record.dnsFrom))
+end
+
+-- The Equipment box: M.LIST_FLAGS' toggle, grayed where it can't change anything (one of Blizzard's equipment sets
+-- keeps it on, an item that can't be worn never is)
+local function EquipmentBox(itemString, link, name)
+  local flag = M.LIST_FLAGS.equipment
+  local isMarked = flag.has(itemString)
+  local box = { key = "equipment", label = flag.name, on = isMarked, can = true,
+    set = function(on)
+      if flag.has(itemString) ~= on then flag.toggle(itemString, link) end
+    end }
+  if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then
+    box.on, box.can, box.note = true, false, "in an equipment set"
+    box.why = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
+  elseif not isMarked and not Core.Item.IsWearable(itemString) then
+    box.can, box.why = false, Core.DNSGroup.NotWearableLine(name)
+  elseif flag.inGroup(itemString) then
+    box.tip = "Off takes it out of the Equipment group, into no group."
+  end
+  return box
+end
+
+-- An item's Properties: its RoboTools record (Core.FileSystem.Stat), asked with the item's facts, by the item (no bag
+-- slot here), so an item in one of your equipment sets reads Equipment like in its tooltip outside your bags
 ---@param itemString string
----@return string
-function M.ItemProperties(itemString)
+---@param link string|nil its link, for the chat lines
+---@return table
+function M.ItemProperties(itemString, link)
   local itemID = Core.Item.ItemID(itemString)
   local record = Core.FileSystem.Stat(itemString, itemID and Core.Item.SlotFacts(itemID) or nil)
-  local lines = {
-    "Name: " .. (record.info.name or itemString),
-    "Item: " .. tostring(record.key or itemString),
-    "TSM group: " .. M.FormatPath(record.folder),
-    "Do Not Sell: " .. DNSWords(record.isDNS, record.dnsFrom, nil),
-    "Equipment: " .. (record.isEquipment and "Yes" or "No"),
-    "Suggest: " .. Core.Suggest.Text(record.suggest or {}),
-    "Synced with TSM: " .. (M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes"),
+  local name = record.info.name or itemString
+  return {
+    name = name,
+    icon = Core.Item.Icon(itemString),
+    rows = {
+      { "TSM group", M.FormatPath(record.folder) },
+      { "Item ID", tostring(itemID or record.key or itemString) },
+      { "Suggest", Core.Suggest.Text(record.suggest or {}) },
+      { "Do Not Sell", ItemDNSWords(record) },
+      { "Synced with TSM", M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes" },
+    },
+    boxes = { EquipmentBox(itemString, link, name) },
   }
-  return table.concat(lines, "\n")
 end
 
 -- The name a new group's box starts with, so OK alone makes a group: "New group", then "New group 2", "New group 3"...,

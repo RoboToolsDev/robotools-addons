@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
 -- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the folds, the groups sidebar,
--- the bags' views, the picked item. Also the eye those switches are drawn with.
+-- the bags' views, the picked item, the bag item under the mouse. Also the eye those switches are drawn with.
 
 local _, ns = ...
 local Core = ns.Core
@@ -91,9 +91,9 @@ function UI.SetViewRows(viewRows)
   UI.viewRows = viewRows
 end
 
--- The item a module is working on right now (RT Group Picker's sidebar: the item it's showing), for any other module
--- that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it; UI.OnPickedItem(fn)
--- hears it: fn(link) each time a new item is picked.
+-- The item a module is working on right now (RT Group Picker's sidebar: the item row last clicked or moved), for any
+-- other module that wants to follow along (the Flag Editor's test item). UI.SetPickedItem(link) says it;
+-- UI.OnPickedItem(fn) hears it: fn(link) each time a new item is picked.
 local pickedItemListeners = Core.Listeners.New(nil, "following the picked item")
 ---@param link string an item link
 function UI.SetPickedItem(link)
@@ -103,6 +103,21 @@ end
 ---@param fn fun(link: string)
 function UI.OnPickedItem(fn)
   pickedItemListeners.Add(fn)
+end
+
+-- The bag item under the mouse right now (RT Bags says it, for its bags and its bank), so another module can show
+-- where it belongs (RT Group Picker's tree). UI.SetHoveredItem(item) says it, nil when the mouse leaves; item =
+-- { itemString, link, boxPaths = fn() -> the group tree rows its box stands for, nearest first: where an item in no
+-- group shows }. UI.OnHoveredItem(fn) hears it: fn(item) at every change, at once (whoever listens waits as long as
+-- it wants).
+local hoveredItemListeners = Core.Listeners.New(nil, "following the bag item under the mouse")
+---@param item table|nil
+function UI.SetHoveredItem(item)
+  hoveredItemListeners.Tell(item)
+end
+---@param fn fun(item: table|nil)
+function UI.OnHoveredItem(fn)
+  hoveredItemListeners.Add(fn)
 end
 
 local EYE_OFF_ALPHA = 0.45 -- the eye of something that isn't shown: there, but quiet

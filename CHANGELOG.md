@@ -17,6 +17,9 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 
 **RT Group Picker**
 - Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.
+- Rest your mouse on an item in your bags and its group glows. Right-click the row for its menu.
+- Clicking a group no longer moves the last item you picked: drag it, or use its menu.
+- Properties has a new look, with checkboxes for what you can change and OK and Cancel.
 
 **RT Mail**
 - Tabs show just the character's name: hover one to see its groups. The two boxes are Grouped Items and Ungrouped Items.

@@ -92,7 +92,7 @@ end
 -- Text window: a movable TSM-style window with its chrome (UI.WindowChrome), a hint line, a big text box
 -- (TSM's font, a thin scrollbar) and the resize grip (its size kept under its name). UI.TextWindow(name, opts)
 -- makes one (Esc closes it):
---   opts = { width (620), height (420), title, titleRole (UI.WindowChrome's), hint (left out: no hint line, the
+--   opts = { width (620), height (420), title, hint (left out: no hint line, the
 --   text box starts right under the title strip), readOnly = true (typing puts win.text back),
 --   bottom = room left under the text box for buttons (SIZE.edge), strata ("FULLSCREEN_DIALOG"), module = M,
 --   minWidth / minHeight = the smallest a drag makes it (360 x 240) }
@@ -202,7 +202,7 @@ function UI.TextWindow(name, opts)
     strata = opts.strata or "FULLSCREEN_DIALOG", -- above the options it's opened from
     box = "popup",
     behind = function(self) AddTextWindowTag(self, opts) end,
-    chrome = { title = opts.title, titleRole = opts.titleRole, module = opts.module,
+    chrome = { title = opts.title, module = opts.module,
       context = "closing a text window" },
     build = function(self)
       AddHint(self, opts)

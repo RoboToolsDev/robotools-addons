@@ -327,6 +327,22 @@ function M.FoldKeyOf(path)
   return M.GroupSectionKey(path)
 end
 
+-- The other way round, for an item in no group: the group tree rows its spot in the bags stands for, nearest first (the
+-- Group Picker's glow). Its section's row, then Suggest's when it is a part of Suggest; an item in no section sits in
+-- Full Inventory only. A row is the group with that job, or the view while TSM hasn't got one.
+---@param item table a scan's item
+---@return string[] paths
+function M.TreePathsOf(item)
+  local paths = {}
+  local function Add(sectionKey)
+    paths[#paths + 1] = Core.DNSGroup.PathOf(M.SectionRole(sectionKey)) or ("view:" .. sectionKey)
+  end
+  local key = item.section or "all"
+  Add(key)
+  if key == NO_SUGGESTION_ROW or Core.Flags.Has(key) then Add(SUGGEST_BOX) end
+  return paths
+end
+
 -- Whether a group's section sits inside a folded subgroup in this window (a subgroup between it and its top-level
 -- group is folded: its box's own fold is the box's business)
 ---@param path string

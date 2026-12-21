@@ -125,14 +125,8 @@ local function AddSyncPulse(frame)
   PaintGlow()
   Theme.OnRefresh(PaintGlow)
   frame.glow = glow
-  local pulse = glow.CreateAnimationGroup and glow:CreateAnimationGroup()
-  if not (pulse and pulse.CreateAnimation) then return end
-  pulse:SetLooping("BOUNCE")
-  local fade = pulse:CreateAnimation("Alpha")
-  fade:SetFromAlpha(SYNC_GLOW_MIN_ALPHA)
-  fade:SetToAlpha(SYNC_GLOW_MAX_ALPHA)
-  fade:SetDuration(SYNC_GLOW_SECONDS)
-  fade:SetSmoothing("IN_OUT")
+  local pulse = UI.AddPulse(glow, SYNC_GLOW_MIN_ALPHA, SYNC_GLOW_MAX_ALPHA, SYNC_GLOW_SECONDS, "IN_OUT")
+  if not pulse then return end
   frame.pulse = pulse
   frame:HookScript("OnShow", function() pulse:Play() end)
   frame:HookScript("OnHide", function() pulse:Stop() end)

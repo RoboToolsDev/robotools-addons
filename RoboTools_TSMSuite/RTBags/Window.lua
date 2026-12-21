@@ -459,6 +459,15 @@ function View:Button(area, bag, slot)
       if twin then SetNewGlow(twin, false) end
     end
   end))
+  -- (the item under the mouse, said through the core: the Group Picker lights the row it belongs to)
+  button:HookScript("OnEnter", Core.Guard(M, "saying which bag item the mouse is on", function(hovered)
+    local item = view.scan and view.scan.byKey[hovered.slotKey]
+    UI.SetHoveredItem(item and item.itemString and { itemString = item.itemString, link = item.link,
+      boxPaths = function() return M.TreePathsOf(item) end } or nil)
+  end))
+  button:HookScript("OnLeave", Core.Guard(M, "saying the mouse left a bag item", function()
+    UI.SetHoveredItem(nil)
+  end))
   if area == BAG_SLOT_AREA then AddBagSlotTip(button) end
   -- The dev tooltip (Ctrl+Alt over it, with debug mode and /rts dtt on): what the bags know about this slot
   UI.AddDevInfo(button, "bag item", M, function(hovered) return M.ItemDevFields(view.scan, hovered) end)
