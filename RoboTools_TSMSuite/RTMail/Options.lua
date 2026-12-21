@@ -1,4 +1,4 @@
--- RT Mail: options page (a child of the Suite's page; /rts mail opens it), /rts status.
+-- RT Mail: options page (a child of the Suite's page; /rts mail opens it).
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMail, ns.Suite
@@ -25,46 +25,14 @@ local CHARACTER_TIP = "Pick or type a character."
 local BAD_GROUPS = "Invalid group(s):" -- then the names, one a line
 local NOT_SEEN = "This might not be your character. Double check spelling."
 local REMOVE_TIP = "Remove row"
-local ASK_LABEL = "Ask before mailing a character that isn't yours"
--- The page's two checkboxes share one tip shape: the flipping Enable / Disable title, then one short line that
+-- "Show junk items" (global.showJunk): its tip is the flipping Enable / Disable title, then one short line that
 -- doesn't say the label again
-local ASK_TOGGLES = "asking before a mail"
-local ASK_TIP = "Only for a character TSM hasn't seen on this account."
--- "Show junk items" (global.showJunk)
 local JUNK_TOGGLES = "junk items in RT Mail"
 local JUNK_TIP = "Grey items. While off, they never show at the mailbox."
 -- A side's state (M.LineState) as the color of its words: green when the whole line is good, red when that side isn't
 local STATE_ROLES = { good = "positive", bad = "negative" }
 
 local page
-
--- ============================================================================
--- Status (/rts status, minimap right-click; /rts mail opens the page, like every module's word)
--- ============================================================================
-
--- A line's picks for chat: groups by name, Suggest > AH (Disenchant, Vendor)
-local function PicksText(row)
-  local names = {}
-  for _, pick in ipairs(row.picks or {}) do names[#names + 1] = Core.MailTargets.PickLabel(pick) end
-  return #names > 0 and table.concat(names, ", ") or "nothing picked"
-end
-
-local function PrintStatus()
-  M:Print(("Profile \"%s\"  %s(%s, %s)|r"):format(M.db:GetProfileName(), Core.Config.CHAT.dim,
-    Core.PlayerFullName(), Core.RealmFaction()))
-  local any = false
-  for _, row in ipairs(M.CopyTargets()) do
-    if not Core.MailTargets.IsBlank(row) then
-      any = true
-      M:Print(("  %s -> %s"):format(PicksText(row), row.name ~= "" and row.name or "nobody yet"))
-    end
-  end
-  if not any then M:Print("  Nobody gets mail yet (/rts mail to pick who).") end
-  M:Print("  Show junk items: " .. (M.db.global.showJunk and "on" or "off"))
-end
-
-S.AddCommand("status", M, "RT Mail: which items get mailed to whom", PrintStatus)
-S.SetMinimapAction(M, "RT Mail status", PrintStatus)
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
 -- has someone who gets mail (no glow while the tour runs: its RT Mail step sets the same lines)
@@ -304,7 +272,7 @@ end
 -- Options page
 -- ============================================================================
 
--- The top of "Mail Routing": the section's header, which profile the lines belong to, the ask-first checkbox and
+-- The top of "Mail Routing": the section's header, which profile the lines belong to, and
 -- "Show junk items". The mail lines follow (CreateLines): each is a tab on the mail window. Returns the last
 -- checkbox's row: the lines hang under it.
 local function AddWhoHeader(anchor)
@@ -319,10 +287,6 @@ local function AddWhoHeader(anchor)
     "on the Profiles page.")
   page.profileLine, page.whoHeader = profileLine, anchor
   anchor = profileLine
-  anchor = page:CheckRow(anchor, ASK_LABEL,
-    function() return not M.db.global.trustAllRecipients end,
-    function(ask) M.db.global.trustAllRecipients = (not ask) and true or nil end, nil,
-    { toggles = ASK_TOGGLES, text = ASK_TIP }, "global.trustAllRecipients (on = not asking)")
   -- Grey items: off by default, and then never shown at the mailbox, even in a picked group. A
   -- change redraws the mailbox window (the page's onChange).
   anchor = page:CheckRow(anchor, "Show junk items",
@@ -387,7 +351,7 @@ function M.CreateOptions()
   AddPageLines(AddWhoHeader(description))
 
   page:Register()
-  -- (the tour's RT Mail step lights the one section: who gets the mail, and whether to ask first)
+  -- (the tour's RT Mail step lights the one section: who gets the mail)
   S.AddSetupStep(M, { WHO_HEADER },
     { [WHO_HEADER] = "Which character gets which items by mail. Leave it empty if you don't mail to alts." })
 end

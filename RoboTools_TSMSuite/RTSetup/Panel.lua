@@ -47,8 +47,8 @@ local function SetupChangeText(mode)
 end
 local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operations and settings go into a TSM " ..
   "profile named \"%s\", and every character moves to it. Keep my TSM groups copies the profile you're on into it " ..
-  "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't changed, " ..
-  "and your TSM is backed up first."):format(M.PREFERRED_PROFILE)
+  "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't " ..
+  "changed."):format(M.PREFERRED_PROFILE)
 
 -- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
 local function AskLine(mode)

@@ -157,14 +157,11 @@ function MailTargets.PickLabel(pick)
   return levels[#levels] or tostring(path)
 end
 
--- A row's tab: the character and its first pick ("Bankalt: Potions"); just the name with nothing picked
+-- A row's tab: the character's name only ("Bankalt"; its picks are the tab's hover)
 ---@param row table
 ---@return string
 function MailTargets.TabLabel(row)
-  local first = row and row.picks and row.picks[1]
-  local name = row and row.name or ""
-  if not first then return name end
-  return name .. ": " .. MailTargets.PickLabel(first)
+  return row and row.name or ""
 end
 
 -- Whether one pick claims an item, from the item's record (Core.FileSystem.Stat)

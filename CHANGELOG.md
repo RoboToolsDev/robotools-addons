@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mailbox and /rts.
+
+**Suite**
+- /rts lists setup first, and /rts status is gone. The minimap button opens the settings on any click.
+
+**RT Bags**
+- Bolder RT labels and (RT) tags, and Sort sits right under the gear and close button.
+- The gold hover lines up in columns.
+
+**RT Group Picker**
+- Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.
+
+**RT Mail**
+- Tabs show just the character's name: hover one to see its groups. The two boxes are Grouped Items and Ungrouped Items.
+- Mail sent from RT Mail has the subject "RT Mail" plus its first group.
+- The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
+
+**RT Tooltip**
+- A price with no trend shows a plain dash.
+
 ## 2026-12-20
 
 **RoboTools TSM Suite 2.3.2**
