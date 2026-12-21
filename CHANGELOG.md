@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026-12-20
 
-This update is mostly behind-the-scenes work that makes RoboTools easier to build on and ready for the next game patch. A few changes you may notice:
+**RoboTools TSM Suite 2.3.2**
+
+Under-the-hood work for the next game patch, better default prices and shorter TSM Sync wording.
 
 **Suite**
 - TSM Sync and Backups have shorter wording, and Backups moved down next to Help.
@@ -13,7 +15,7 @@ This update is mostly behind-the-scenes work that makes RoboTools easier to buil
 
 **Bug Fixes**
 - **RT Bags:** Loading your bag slots no longer stops with a "script ran too long" error.
-- **Suite:** Apply, Restore and Update TSM now reload first, so waiting group changes can't block them. An Apply that can't go through no longer uses up a backup.
+- **Suite:** Apply, Restore and Update TSM now reload first, so waiting group changes can't block them.
 
 ## 2026-12-17
 
