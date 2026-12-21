@@ -28,7 +28,8 @@ Levers.SECTIONS = {
 
 -- The levers, in the order the levers page lists them. title = what players read, section = its SECTIONS key,
 -- kind: "money" (copper), "percent" (a whole percent), "number". old = the TSM custom source the knob was before
--- (read into the levers once, by RT Setup).
+-- (read into the levers once, by RT Setup). shipped = the number the old custom sources typed in, where the default
+-- moved since (`Levers.Shipped`).
 Levers.LIST = {
   { name = "highvalue", title = "High-value line", section = "demand", default = 5 * GOLD, min = 1,
     max = 100000 * GOLD, kind = "money", old = "uvarhighvalue",
@@ -54,11 +55,11 @@ Levers.LIST = {
   { name = "recentweight", title = "Recent price weight", section = "trend", default = 2, min = 0, max = 10,
     kind = "number",
     line = "How many times the recent price counts against the market value in the average price." },
-  { name = "listweight", title = "Lean on lowest buyout", section = "expected", default = 67, min = 1, max = 100,
-    kind = "percent",
+  { name = "listweight", title = "Lean on lowest buyout", section = "expected", default = 100, min = 1, max = 100,
+    kind = "percent", shipped = 67,
     line = "How much the expected sale price leans on today's lowest buyout instead of the region's sale average." },
-  { name = "swingweight", title = "Lean while swinging", section = "expected", default = 90, min = 1, max = 100,
-    kind = "percent",
+  { name = "swingweight", title = "Lean while swinging", section = "expected", default = 100, min = 1, max = 100,
+    kind = "percent", shipped = 90,
     line = "That lean while the price is rising or crashing hard." },
   { name = "buyoutcap", title = "Lowest buyout cap", section = "expected", default = 120, min = 100, max = 1000,
     kind = "percent",
@@ -66,6 +67,9 @@ Levers.LIST = {
   { name = "buyoutfloor", title = "Lowest buyout floor", section = "expected", default = 80, min = 1, max = 100,
     kind = "percent",
     line = "A lowest buyout below this share of the average price is read at this share, unless prices are crashing." },
+  { name = "crashfloor", title = "Lowest buyout floor while crashing", section = "expected", default = 50, min = 1,
+    max = 100, kind = "percent",
+    line = "While prices are crashing, a lowest buyout below this share of the average price is read at this share." },
   { name = "minposthardrising", title = "Min post, rising hard", section = "post", default = 90, min = 1,
     max = 1000, kind = "percent",
     line = "The minimum post price as a share of the expected sale price while it rises hard." },
@@ -189,6 +193,15 @@ end
 function Levers.Values(defaults)
   local values = {}
   for _, lever in ipairs(Levers.LIST) do values[lever.name] = defaults and lever.default or Levers.Get(lever.name) end
+  return values
+end
+
+---Every lever's value as the old custom sources had it typed in (a lever's default, or its `shipped` number where
+---the default moved since): what TSM's old strings were made from
+---@return table<string, number>
+function Levers.Shipped()
+  local values = {}
+  for _, lever in ipairs(Levers.LIST) do values[lever.name] = lever.shipped or lever.default end
   return values
 end
 
