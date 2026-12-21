@@ -9,7 +9,7 @@ local UI = Core.UI
 
 UI.RT_TAG = Core.Config.RT_TAG -- the tag on a default RT group, everywhere one shows
 UI.RT_TAG_TIP = "Default RT Item Group" -- its hover, and the name's hover on such a group
-local RT_TAG_WIDTH, RT_TAG_HEIGHT = 24, 14 -- room for "(RT)" in the small font
+local RT_TAG_WIDTH, RT_TAG_HEIGHT = 28, 14 -- room for "(RT)" in the small bold font
 local RT_TAG_END = " " .. UI.RT_TAG -- the end of a default group's name made beside a player's group ("Other (RT)")
 
 -- A default RT group's name as it shows beside its "(RT)" tag: without a trailing " (RT)" (ours made beside a group
@@ -63,7 +63,7 @@ function UI.AddGroupTypeTip(frame, module)
   })
 end
 
--- The "(RT)" tag: a small dim "(RT)" in a frame of its own for its hover ("Default RT Item Group"). Clicks, drops
+-- The "(RT)" tag: a small dim bold "(RT)" in a frame of its own for its hover ("Default RT Item Group"). Clicks, drops
 -- and the hover go on to parent (a group's row, a box's heading), so the tag never gets in their way. The caller
 -- places it and shows it only on a default RT group (Core.DNSGroup.IsDefault). Made in combat, it takes the mouse
 -- once combat ends (UI.PassMouseThrough).
@@ -73,7 +73,7 @@ end
 function UI.RTTag(parent, module)
   local tag = CreateFrame("Frame", nil, parent)
   tag:SetSize(RT_TAG_WIDTH, RT_TAG_HEIGHT)
-  tag.text = Theme.Text(tag:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  tag.text = Theme.Text(tag:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "rtTag")
   tag.text:SetPoint("RIGHT", tag, "RIGHT", 0, 0)
   tag.text:SetText(UI.RT_TAG)
   tag:SetScript("OnReceiveDrag", function()

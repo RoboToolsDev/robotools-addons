@@ -39,16 +39,16 @@ end
 
 -- A settings gear under a collapse toggle's < / >, in the same tab, so it's there open or collapsed (side
 -- panels: it opens the module's options page). It's the core's bare settings button (UI.SettingsButton, no label:
--- the tab doesn't change size). onClick() opens it; module = M, for error messages; page = its name in the tooltip
--- ("RT Mail's page").
+-- the tab doesn't change size). onClick() opens it; module = M, for error messages; opens = what it opens, for the
+-- tooltip ("RT Mail": "Open RT Mail settings.").
 local GEAR_ROOM = 20 -- how much the gear makes the toggle's tab taller
 ---@param toggle Button from UI.CollapseToggle
 ---@param onClick fun()
 ---@param module RoboTools.Module|nil
----@param page string|nil
+---@param opens string|nil
 ---@return Button gear
-function UI.AddOptionsGear(toggle, onClick, module, page)
-  local gear = UI.SettingsButton(toggle, "roboTools", { bare = true, onClick = onClick, module = module, page = page,
+function UI.AddOptionsGear(toggle, onClick, module, opens)
+  local gear = UI.SettingsButton(toggle, "roboTools", { bare = true, onClick = onClick, module = module, opens = opens,
     context = "opening its settings" })
   gear:SetPoint("CENTER", toggle, "TOP", 0, -(TOGGLE_HEIGHT + GEAR_ROOM / 2) + 2)
   toggle.gear = gear
@@ -492,7 +492,7 @@ function UI.SidePanel(opts)
     end, opts.module)
   -- (opts.openOptions: a gear under the < / > opens the module's options page)
   if opts.openOptions then
-    panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module, opts.name .. "'s page")
+    panel.gear = UI.AddOptionsGear(panel.toggle, opts.openOptions, opts.module, opts.name)
   end
   sidePanels[#sidePanels + 1] = panel
   panel:Layout()

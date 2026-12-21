@@ -281,8 +281,7 @@ local function AddSearchRow(tree)
     end })
   tree.search = search
   local tsmGroups = UI.SettingsButton(tree, "tsm", { height = ROW_HEIGHT, module = module,
-    context = "opening TSM's Groups page",
-    tipText = "Opens TSM's Groups page: make, rename and move your groups there.",
+    context = "opening TSM's Groups page", opens = "TSM Groups",
     onClick = function()
       if opts.onOpenTSMGroups then opts.onOpenTSMGroups() end
       UI.OpenTSMGroups()

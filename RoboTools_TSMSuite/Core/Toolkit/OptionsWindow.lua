@@ -93,7 +93,7 @@ local function BuildTabs()
   local tabs = {}
   for index, page in ipairs(Options.windowPages) do
     local label = page.opts.shortTitle or page.outer.name
-    tabs[index] = { key = index, label = label, heading = page.listHeading, tip = ("Open %s settings"):format(label) }
+    tabs[index] = { key = index, label = label, heading = page.listHeading, tip = UI.OpenSettingsTip(label) }
   end
   win.tabBar = UI.TabBar(win, tabs, function(index)
     local page = Options.windowPages[index]

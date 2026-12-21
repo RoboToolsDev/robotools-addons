@@ -217,6 +217,50 @@ function Tooltip.AddWrapped(tooltip, text, role)
   tooltip:AddLine(text, r, g, b, true)
 end
 
+-- Lines a tip set its own font on (Tooltip.AddColumnLine): FontString -> the game's font object, put back as soon as
+-- the tooltip clears or hides, so the next tip on GameTooltip (an item's, another add-on's) has the game's fonts
+local restyled = {}
+local fontsHooked = false
+
+local function PutFontsBack()
+  for fontString, font in pairs(restyled) do
+    if font then fontString:SetFontObject(font) end
+    restyled[fontString] = nil
+  end
+end
+
+local function Restyle(fontString, role, r, g, b)
+  local font = Theme.Font(role)
+  if not (font and fontString and fontString.SetFontObject and fontString.GetFontObject) then return end
+  if not fontsHooked then
+    fontsHooked = true
+    GameTooltip:HookScript("OnHide", PutFontsBack)
+    if GameTooltip.HasScript and GameTooltip:HasScript("OnTooltipCleared") then
+      GameTooltip:HookScript("OnTooltipCleared", PutFontsBack)
+    end
+  end
+  if restyled[fontString] == nil then restyled[fontString] = fontString:GetFontObject() or false end
+  fontString:SetFontObject(font)
+  fontString:SetTextColor(r, g, b) -- (after the font: a font object brings its own color)
+end
+
+-- A line of a table tip (RT Bags' gold): the label on the left in the text font, the value on the right in Theme's
+-- number font, whose digits are all one width, so values made for columns (Core.Item.MoneyColumns) line up. Both
+-- sides one size (kitchen T62, N23); the tooltip is as wide as its longest line, so the two never meet.
+---@param tooltip GameTooltip
+---@param label string
+---@param value string
+---@param labelRole RoboTools.ColorRole|nil the label's color (default the text color)
+function Tooltip.AddColumnLine(tooltip, label, value, labelRole)
+  local labelR, labelG, labelB = Theme.Color(labelRole or "text")
+  local valueR, valueG, valueB = Theme.Color("text")
+  tooltip:AddDoubleLine(label, value, labelR, labelG, labelB, valueR, valueG, valueB)
+  local name, line = tooltip.GetName and tooltip:GetName(), tonumber(tooltip:NumLines())
+  if not (name and line) then return end
+  Restyle(_G[name .. "TextLeft" .. line], "text", labelR, labelG, labelB)
+  Restyle(_G[name .. "TextRight" .. line], "number", valueR, valueG, valueB)
+end
+
 -- ============================================================================
 -- The reveal: the full text of a cut line, in our own box right over it, in its own font and color
 -- ============================================================================

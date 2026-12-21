@@ -118,8 +118,9 @@ Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
 
 -- What the footer's Cancel says on hover, wherever the footer shows (RT Group Picker's foot, RT Bags' bottom row)
 Config.CANCEL_TIP = "Throws your waiting changes away. TSM stays as it is; no reload."
--- ...and what a split handle's right-click does (the line between two boxes that share a panel, like RT Mail's)
-Config.SPLIT_TIP = "Right-click: back to half and half."
+-- ...and what every resize grip and split handle says (the line between two boxes that share a panel, like RT
+-- Mail's, too; kitchen T62, N27)
+Config.RESIZE_TIP = "Drag to resize. Right-click: reset to default."
 -- ...and what its Sync says, wherever it shows
 Config.SYNC_TIP = "Writes your changes into TSM (backed up first), then reloads your UI. The only time RoboTools "
   .. "changes TSM."

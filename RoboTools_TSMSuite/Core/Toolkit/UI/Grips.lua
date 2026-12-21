@@ -16,7 +16,7 @@ local SIZE = Theme.SIZE
 --     widthStep, widthBase = width snaps to widthBase + a whole number of widthStep (the bags' item columns),
 --     apply = fn(width, height): sizes the window and lays it out again (default: win:SetSize),
 --     save = fn(width, height) when a drag ends, reset = fn() on a right-click,
---     canResize = fn() -> false while it can't (combat), tip = the tooltip's first line ("Drag to resize") }
+--     canResize = fn() -> false while it can't (combat) }; its tip is Config.RESIZE_TIP, the same on every grip
 --   UI.ForwardGrip(win, getTarget, opts): a grip on a panel docked to a TSM window that resizes the TSM window
 --     instead, by handing the drag to that window's own corner (so TSM sizes and saves it its usual way).
 -- Sizes are saved by the window's own module; UI.SavedSizes() is the table the core's own windows use, and
@@ -25,8 +25,7 @@ local SIZE = Theme.SIZE
 
 local GRIP_SIZE = SIZE.icon -- the grip is just its icon, like TSM's
 local GRIP_LEVELS_ABOVE = 10 -- frame levels above its window, so the window's content never covers it
-local RESIZE_TIP = "Drag to resize" -- the first line of a grip's and a split handle's tip
-local RESET_SIZE_TIP = "Right-click: back to the default size." -- (a split handle's: Config.SPLIT_TIP)
+local RESIZE_TIP = Core.Config.RESIZE_TIP -- every grip's and split handle's tip
 
 -- Not while it's being dragged (the mouse can leave it and come back mid-drag)
 local function NotDragging(handle) return not handle.dragging end
@@ -38,9 +37,9 @@ function UI.SavedSizes()
   return nil
 end
 
--- The grip itself: TSM's icon, dim until hovered, a tooltip (title, then what else it does), on top of win in its
--- bottom-right corner
-local function CreateGrip(win, title, text, module)
+-- The grip itself: TSM's icon, dim until hovered, a tooltip (what dragging and a right-click do), on top of win in
+-- its bottom-right corner
+local function CreateGrip(win, text, module)
   local grip = CreateFrame("Button", nil, win)
   grip:SetSize(GRIP_SIZE, GRIP_SIZE)
   grip:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", 0, 0)
@@ -58,7 +57,7 @@ local function CreateGrip(win, title, text, module)
   UI.SetIcon(grip.icon, "resize", "textDim")
   grip:SetScript("OnEnter", function(self) self.icon:SetVertexColor(Theme.Color("text")) end)
   grip:SetScript("OnLeave", function(self) self.icon:SetVertexColor(Theme.Color("textDim")) end)
-  UI.AddTip(grip, { title = title, text = text, when = NotDragging, module = module })
+  UI.AddTip(grip, { text = text, when = NotDragging, module = module })
   return grip
 end
 
@@ -101,7 +100,7 @@ end
 ---@return Button grip
 function UI.ResizeGrip(win, opts)
   local module = opts.module
-  local grip = CreateGrip(win, opts.tip or RESIZE_TIP, RESET_SIZE_TIP, module)
+  local grip = CreateGrip(win, RESIZE_TIP, module)
   local minWidth, minHeight = opts.minWidth or 1, opts.minHeight or 1
   local start -- while dragging: { cursorX, cursorY, width, height } at the press
   local lastWidth, lastHeight
@@ -266,7 +265,7 @@ function UI.SplitHandle(parent, opts)
   end))
   handle:SetScript("OnEnter", function() Paint(true) end)
   handle:SetScript("OnLeave", function(self) if not self.dragging then Paint(false) end end)
-  UI.AddTip(handle, { title = RESIZE_TIP, text = Core.Config.SPLIT_TIP, when = NotDragging, module = module })
+  UI.AddTip(handle, { text = RESIZE_TIP, when = NotDragging, module = module })
   return handle
 end
 
@@ -311,8 +310,7 @@ end
 ---@return Button grip
 function UI.ForwardGrip(win, getTarget, opts)
   local module = opts.module
-  local grip = CreateGrip(win, "Drag to resize TSM's window",
-    "This panel follows its height. Shift-drag: scale it. Right-click: TSM's default size and spot.", module)
+  local grip = CreateGrip(win, RESIZE_TIP .. " Shift-drag: scale.", module) -- (it resizes TSM's window it docks to)
   local context = opts.context or "resizing TSM's window"
   UI.AddDevInfo(grip, "panel resize grip", module, function()
     local target = getTarget()

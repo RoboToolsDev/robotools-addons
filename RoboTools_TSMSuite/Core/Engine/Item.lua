@@ -138,6 +138,33 @@ function Item.MoneyText(copper)
   return Item.PlainMoney(copper)
 end
 
+-- The game's coin icons, at the text's own height (the markup the game's money text uses)
+local COIN_ICONS = {
+  gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t",
+  silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
+  copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t",
+}
+
+-- Copper as money text for a column of amounts (RT Bags' gold hover): silver and copper always two digits, so set
+-- right-aligned in a font with even digits (Theme's number font) every coin lines up under the one above it
+-- (kitchen T62, N23). Gold has thousands separators and shows only when there is some.
+---@param copper number
+---@return string
+function Item.MoneyColumns(copper)
+  copper = math.max(math.floor(copper + 0.5), 0)
+  local gold = math.floor(copper / COPPER_PER_GOLD)
+  local silver = math.floor(copper / COPPER_PER_SILVER) % 100
+  local copperLeft = copper % COPPER_PER_SILVER
+  local withIcons = GetMoneyString ~= nil -- (where the game draws coins; plain letters where it can't)
+  local goldMark = withIcons and COIN_ICONS.gold or "g"
+  local silverMark = withIcons and COIN_ICONS.silver or "s"
+  local copperMark = withIcons and COIN_ICONS.copper or "c"
+  local text = ("%02d%s %02d%s"):format(silver, silverMark, copperLeft, copperMark)
+  if gold == 0 then return text end
+  local goldText = BreakUpLargeNumbers and BreakUpLargeNumbers(gold) or tostring(gold)
+  return goldText .. goldMark .. " " .. text
+end
+
 -- Copper as plain text, "1g 2s 3c": the fallback wherever the game's own money text isn't there
 ---@param copper number
 ---@return string
