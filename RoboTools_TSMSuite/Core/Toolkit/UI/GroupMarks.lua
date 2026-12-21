@@ -1,5 +1,6 @@
 -- RoboToolsCore, front end: the marks a group shows beside its name, in a group tree's rows and on RT Bags' boxes:
--- its group type icon (and that icon's hover), and the "(RT)" tag on RoboTools' own default groups (and its hover).
+-- its Type mark, Sell or Do Not Sell (and that mark's hover), and the "(RT)" tag on RoboTools' own default groups
+-- (and its hover).
 -- Which groups are RoboTools' own is the back end's answer (Core.DNSGroup.IsDefault).
 
 local _, ns = ...
@@ -23,43 +24,39 @@ function UI.TaggedName(name)
   return name
 end
 
--- A group type's icon (GroupTypeInfo's key) on a texture, gray like RT Bags' marks; hidden for none. RT Bags puts
--- it on a box's heading too.
+-- The Type mark on a group tree's row: Sell (the gold coin) or Do Not Sell (the X), gray like RT Bags' marks
+-- (kitchen T62, N37: display only). Whether a group is Do Not Sell is the back end's answer
+-- (FileSystem.IsDNSGroup, on the tree's node): its own setting, one from above, or no operation.
+local SELL_MARKS = {
+  sell = { name = "Sell", icon = Core.Config.SUGGEST_ICON },
+  dns = { name = Core.Config.DNS_TIP, icon = Core.Config.GROUP_TYPES.dns.icon },
+}
+
+-- Puts the Type mark on a texture: sells = true (Sell), false (Do Not Sell) or nil (none: hidden).
 ---@param texture Texture
----@param groupType string|nil
+---@param sells boolean|nil
 ---@return boolean shown
-function UI.SetGroupTypeIcon(texture, groupType)
-  local info = groupType and Core.FileSystem.GroupTypeInfo(groupType)
-  texture:SetShown(info ~= nil)
-  if not info then return false end
-  local atlas = info.atlas and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(info.atlas)
-  if atlas and texture.SetAtlas then
-    texture:SetAtlas(info.atlas)
-  else
-    texture:SetTexture(info.icon)
-    texture:SetTexCoord(0, 1, 0, 1)
-  end
+function UI.SetSellMark(texture, sells)
+  local mark = sells == true and SELL_MARKS.sell or sells == false and SELL_MARKS.dns or nil
+  texture:SetShown(mark ~= nil)
+  if not mark then return false end
+  texture:SetTexture(mark.icon)
+  texture:SetTexCoord(0, 1, 0, 1)
   texture:SetDesaturated(true)
   texture:SetAlpha(Core.Config.GROUP_TYPE_ALPHA)
   return true
 end
 
--- A group type icon's hover: its type's name on top, and "Do Not Sell" under it when the group is (its own setting,
--- one from above, or having no operation), nothing else. The X is Do Not Sell already, so it says it once.
----@param frame Frame the icon's frame
+-- The Type mark's hover: "Sell" or "Do Not Sell", nothing else. Reads frame.sells (UI.SetSellMark's).
+---@param frame Frame the mark's frame
 ---@param module RoboTools.Module|nil
-function UI.AddGroupTypeTip(frame, module)
+function UI.AddSellTip(frame, module)
   UI.AddTip(frame, {
     title = function(self)
-      local info = self.groupType and Core.FileSystem.GroupTypeInfo(self.groupType)
-      return info and info.name
+      if self.sells == true then return SELL_MARKS.sell.name end
+      if self.sells == false then return SELL_MARKS.dns.name end
     end,
-    text = function(self)
-      if self.isDNS and self.groupType ~= "dns" and Core.FileSystem.GroupTypeInfo(self.groupType) then
-        return Core.Config.DNS_TIP
-      end
-    end,
-    module = module, context = "showing a group type's name",
+    module = module, context = "showing whether a group sells",
   })
 end
 

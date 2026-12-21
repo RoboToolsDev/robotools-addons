@@ -46,14 +46,13 @@ Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest =
 -- The tag a default RT group wears where it shows (UI.RTTag), and the end of a default group's name in TSM when a
 -- group of the player's already has its plain name there ("Other (RT)": Core.DNSGroup)
 Config.RT_TAG = "(RT)"
--- Each kept kind's icon: RT Bags' mark on an equipment set item, and the same icon in the RT Group Picker's kind
--- column
+-- Each kept kind's icon: RT Bags' mark on an equipment set item
 Config.KIND_ICONS = { equipment = "Interface\\Icons\\INV_Shield_04", quest = "Interface\\Icons\\INV_Misc_Note_01",
   key = "Interface\\Icons\\INV_Misc_Key_03" }
--- Every group's type: the icon in the RT Group Picker's Group Type column and on an RT Bags box's heading, and the
--- name its hover gives. Gold coin = Suggest and its parts (moved to make gold); a ? = RoboTools has no job for it
--- (Other, the player's own groups, and No Suggestion: a part of Suggest that is never a group, so only its row in a
--- group tree wears it: nobody knows what to do with it); an X = a group of theirs set to Do Not Sell. atlas: used
+-- Every group's type: its name and icon (the RT Group Picker's Type column shows only Sell or Do Not Sell since
+-- kitchen T62, N37: the coin and the X below, UI.SetSellMark). Gold coin = Suggest and its parts (moved to make
+-- gold); a ? = RoboTools has no job for it (Other, the player's own groups, and No Suggestion: a part of Suggest
+-- that is never a group); an X = a group of theirs set to Do Not Sell. atlas: used
 -- when the game has it (the bags' junk coin), else icon. Suggest's parts aren't here: each is a flag row with a group
 -- in the shape (Core.Flags, its label and icon); read every type through FileSystem.GroupTypeInfo.
 Config.SUGGEST_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- (Suggest's and its parts' gold coin)
@@ -70,7 +69,7 @@ Config.GROUP_TYPES = {
   own = { name = "No group type", icon = QUESTION },
   dns = { name = "Do Not Sell", icon = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
 }
--- The type icons are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through
+-- The Type marks are gray, like RT Bags' marks (its equipment set shield): no color, a little see-through
 Config.GROUP_TYPE_ALPHA = 0.65
 
 -- The two settings buttons (UI.SettingsButton): RoboTools' own settings and TSM's. label = the short word beside
@@ -117,13 +116,12 @@ Config.WHY_GROUP_GONE = "That group isn't there any more."
 Config.WHY_PARENT_GONE = "The group it was going into isn't there any more."
 
 -- What the footer's Cancel says on hover, wherever the footer shows (RT Group Picker's foot, RT Bags' bottom row)
-Config.CANCEL_TIP = "Throws your waiting changes away. TSM stays as it is; no reload."
+Config.CANCEL_TIP = "Cancels pending changes."
 -- ...and what every resize grip and split handle says (the line between two boxes that share a panel, like RT
 -- Mail's, too; kitchen T62, N27)
 Config.RESIZE_TIP = "Drag to resize. Right-click: reset to default."
 -- ...and what its Sync says, wherever it shows
-Config.SYNC_TIP = "Writes your changes into TSM (backed up first), then reloads your UI. The only time RoboTools "
-  .. "changes TSM."
+Config.SYNC_TIP = "Sync changes with TSM. UI will reload."
 
 -- What RT Setup's built-in setup is called everywhere (its page, its backups, the Suite page's heading)
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"

@@ -7,7 +7,7 @@
 --   redraws the views. Nothing is asked.
 -- - Only RoboTools' own edits wait (a move, new group, rename, delete or Do Not Sell made in a RoboTools window). While
 --   one does, or one of RoboTools' groups needs repairing (missing, or a blank one holding items), the RT Group
---   Picker's footer (RT Bags' bottom row with the Picker shut) shows "RT and TSM are out of sync!", a count per
+--   Picker's footer (RT Bags' bottom row with the Picker shut) shows "Changes wait for Sync.", a count per
 --   kind, and two buttons:
 --   - Sync: the reload is asked for inside the click, then (UI.Reload's prepare) the repair is queued with the waiting
 --     edits; they're written in that reload (each batch backs up first). The only reload the Suite causes and the only
@@ -28,7 +28,7 @@ local UI = Core.UI
 local TSM = Core.TSM
 local S = ns.Suite
 
-local TITLE = "RT and TSM are out of sync!"
+local TITLE = "Changes wait for Sync." -- (kitchen T62, N44)
 
 -- Whether RoboTools' groups are in TSM on this profile (Equipment is there): only then does a Sync reload number what
 -- it made or moved

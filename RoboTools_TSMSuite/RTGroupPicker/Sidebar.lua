@@ -16,14 +16,14 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- RT Mat Link's) docked on RT Bags' window while that's open. The bags offer their window through the core
 -- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
 -- once the bags' Groups button opens it (that button shuts it again).
--- Open: your groups, columns Name, DNS, Items and the sync mark, each group with its eye (shown as a section in the
--- bags) and, inside it, the items whose move waits for Sync (one row per item; the picked item too). Drag an item
--- from the bags onto a group to move it there (it then shows in the tree); drag an item's row or a group's row onto
--- another group to move it (onto the "Top level" row: an item leaves every group). Right-click a group for New
--- subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties; an item for Equipment, Take out of
--- group and Properties; the empty room under the rows for a new group at the top. A click on an item's row picks it
--- (its line sits under the search box). A right-click in the bags only ever uses the item: nothing of ours is on
--- it. TSM changes wait in its foot for Sync.
+-- Open: your groups, columns Name, Type (Sell or Do Not Sell) and the sync mark, each group with its eye (shown as a
+-- section in the bags) and, inside it, the items whose move waits for Sync (one row per item; the picked item too).
+-- Drag an item from the bags onto a group to move it there (it then shows in the tree); drag an item's row or a
+-- group's row onto another group to move it (onto the "Top level" row: an item leaves every group). Right-click a
+-- group for New subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties; an item for Equipment,
+-- Take out of group and Properties; the empty room under the rows for a new group at the top. A click on an item's
+-- row picks it (its line sits under the search box). A right-click in the bags only ever uses the item: nothing of
+-- ours is on it. TSM changes wait in its foot for Sync.
 -- While it's docked the panel also carries the item it's working on: panel.itemString, panel.link and
 -- panel.current (that item's group path now, nil = none).
 -- ============================================================================
@@ -39,6 +39,8 @@ local PANEL_TREE_TOP = SIZE.windowTitle
 local PANEL_START_HEIGHT = SIZE.windows.groupsSidebar.height
 local PANEL_TITLE, PANEL_HINT = "Group Picker", "Drag an item onto a group."
 local PANEL_FLASH_ALPHA, PANEL_FLASH_SECONDS = 0.5, 0.8 -- the flash behind the item's line when a new item lands
+-- The chat line when the bags close on Do Not Sell moves, which stay waiting (the rest are cancelled)
+local BAGS_CLOSED_SYNC_WAITS = "Bags closed. A Sync is still waiting: open your bags and click Sync."
 -- the popup that asks for a name (Esc closes windows by name)
 local TEXT_POPUP_NAME = "RoboTools_RTGroupPickerTextPopup"
 local DELETE_CONFIRM_NAME = "ROBOTOOLS_RTGROUPPICKER_DELETE_FOLDER" -- the popup that asks before a group is deleted
@@ -69,11 +71,12 @@ local function AskNewFolder(parent)
   AskText(title, M.NewGroupName(parent), function(name) M.CreateNewGroup(name, parent) end)
 end
 
--- Shows a Properties window: title, then one "Name: value" line each (read only, copyable)
+-- Shows a Properties window: its title in gold, like a header, then one "Name: value" line each (read only,
+-- copyable). No hint line (kitchen T62, N39).
 local function ShowProperties(title, text)
   if not M.properties then
     M.properties = UI.TextWindow(PROPERTIES_NAME, { module = M, readOnly = true, width = PROPERTIES_WIDTH,
-      height = PROPERTIES_HEIGHT, hint = "What RoboTools knows about it" })
+      height = PROPERTIES_HEIGHT, titleRole = "popupTitle" })
   end
   local win = M.properties
   win.text = text
@@ -474,7 +477,7 @@ local function CreatePanel()
       ReloadTree()
     end
   end)
-  -- The footer: "RT and TSM are out of sync!", a count per kind, Sync and Cancel, at the very bottom while RoboTools'
+  -- The footer: "Changes wait for Sync.", a count per kind, Sync and Cancel, at the very bottom while RoboTools'
   -- own edits wait or one of its groups needs repairing (the core's UI.SyncFooter, placed here; it redraws itself.
   -- Shut, RT Bags' bottom row has it)
   panel.foot = CreateFrame("Frame", nil, body)
@@ -523,9 +526,7 @@ local function CancelAfterBagsClosed()
   if M.WaitingCount() == 0 then
     M:Print(("Bags closed: %s cancelled."):format((waiting:gsub(" waiting$", ""))))
   elseif dnsWaiting > 0 then
-    M:Print(("Bags closed. %d %s item%s still waiting to reach %s group (kept, not cancelled): Confirm & " ..
-      "Reload puts %s there."):format(dnsWaiting, Core.Config.DNS_NAME, dnsWaiting == 1 and "" or "s",
-      dnsWaiting == 1 and "its" or "their", dnsWaiting == 1 and "it" or "them"))
+    M:Print(BAGS_CLOSED_SYNC_WAITS) -- (the Do Not Sell moves kept: kitchen T62, N47)
   end
 end
 

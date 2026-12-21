@@ -14,27 +14,26 @@ local TREE_INDENT, TREE_EXPANDER_WIDTH = 13, 16 -- TSM's GroupTree
 local TREE_EDGE = 4 -- a top-level row's caret to the tree's left edge
 local TREE_TSM_TAG = "TSM" -- the tag on a TSM group's row in a tree that also shows other folders
 local TREE_FILE_ICON = 16 -- a file row's item icon
--- opts.columns: right to left, the sync mark, Items and the Group Type icon (their widths, the icon's size and the gap
--- between), and the heading line. There is no Do Not Sell column: the type icon's hover says it.
-local COL_SYNC, COL_ITEMS, COL_KIND, KIND_ICON, COL_GAP = 16, 34, 56, 14, 2
-local COLUMNS_WIDTH = COL_SYNC + COL_ITEMS + COL_KIND + 3 * COL_GAP
+-- opts.columns: right to left, the sync mark and the Type mark, Sell or Do Not Sell (their widths, the mark's size and
+-- the gap between), and the heading line. No Items column and narrow columns, so the names show (kitchen T62, N34,
+-- N35).
+local COL_SYNC, COL_TYPE, TYPE_ICON, COL_GAP = 16, 30, 14, 2
+local COLUMNS_WIDTH = COL_SYNC + COL_TYPE + 2 * COL_GAP
+local SYNC_MARK_TIP = "Green: synced with TSM. Gray: waiting for Sync." -- each row's sync mark (kitchen T62, N36)
 UI.GROUP_TREE_EDGE = TREE_EDGE -- (UI/GroupTree.lua lines its note up with the rows)
 -- The eye's words by state: the row menu's entry, and a switch tip's title by state (a module's titleFor)
 UI.SHOW_IN_BAGS, UI.HIDE_IN_BAGS = "Show in bags", "Hide in bags"
 
--- Puts a column's text (or the sync mark, or the type icon's frame) on a row or the heading line, right to left from
--- its right edge
-local function PlaceColumns(frame, count, sync, kind)
-  kind:SetWidth(COL_KIND)
-  if kind.SetJustifyH then kind:SetJustifyH("CENTER") end
-  kind:SetPoint("RIGHT", frame, "RIGHT", -(3 * COL_GAP + COL_SYNC + COL_ITEMS), 0)
+-- Puts the two columns (the sync mark's frame or icon, the Type mark's frame or the heading's "Type") on a row or the
+-- heading line, right to left from its right edge
+local function PlaceColumns(frame, sync, sellMark)
+  sellMark:SetWidth(COL_TYPE)
+  if sellMark.SetJustifyH then sellMark:SetJustifyH("CENTER") end
+  sellMark:SetPoint("RIGHT", frame, "RIGHT", -(2 * COL_GAP + COL_SYNC), 0)
   sync:SetPoint("RIGHT", frame, "RIGHT", -COL_GAP, 0)
-  count:SetPoint("RIGHT", frame, "RIGHT", -(2 * COL_GAP + COL_SYNC), 0)
-  count:SetWidth(COL_ITEMS)
-  count:SetJustifyH("RIGHT")
 end
 
--- (the group type icon and the "(RT)" tag are UI/GroupMarks.lua's: RT Bags' box headings show them too)
+-- (the Type mark and the "(RT)" tag are UI/GroupMarks.lua's: RT Bags' box headings show the tag too)
 
 -- ============================================================================
 -- The switch on each row: opts.groupToggle's. A table is the module's own (UI.SetGroupToggle's shape), true is the
@@ -312,23 +311,34 @@ local function RowFields(tree, row)
   return fields
 end
 
--- A row's columns (opts.columns): Items, the sync mark and the Group Type icon
-local function AddColumns(tree, row)
-  row.count = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "number")
-  row.sync = row:CreateTexture(nil, "ARTWORK")
-  -- (the type icon sits in a frame of its own for its hover; clicks, drops and the row's hover go on to the row)
-  row.kind = CreateFrame("Frame", nil, row)
-  row.kind:SetHeight(ROW_HEIGHT)
-  row.kind:SetScript("OnReceiveDrag", function()
+-- A mark in a row's column, in a frame of its own for its hover, its icon (mark.icon) in the middle. Clicks, drops and
+-- the row's hover go on to the row.
+local function AddMark(row, width)
+  local mark = CreateFrame("Frame", nil, row)
+  mark:SetSize(width, ROW_HEIGHT)
+  mark:SetScript("OnReceiveDrag", function()
     local onDrop = row:GetScript("OnReceiveDrag")
     if onDrop then onDrop(row) end
   end)
-  row.kind.icon = row.kind:CreateTexture(nil, "ARTWORK")
-  row.kind.icon:SetSize(KIND_ICON, KIND_ICON)
-  row.kind.icon:SetPoint("CENTER")
-  UI.AddGroupTypeTip(row.kind, tree.opts.module)
-  UI.PassMouseThrough(row.kind) -- (last: a row made in combat keeps the mouse off its icon until combat ends)
-  PlaceColumns(row, row.count, row.sync, row.kind)
+  mark.icon = mark:CreateTexture(nil, "ARTWORK")
+  mark.icon:SetPoint("CENTER")
+  return mark
+end
+
+-- A row's columns (opts.columns): the Type mark (row.sellMark) and the sync mark (row.syncMark; its icon row.sync),
+-- each with its hover
+local function AddColumns(tree, row)
+  local module = tree.opts.module
+  row.syncMark = AddMark(row, COL_SYNC)
+  row.sync = row.syncMark.icon
+  UI.AddTip(row.syncMark, { text = SYNC_MARK_TIP, module = module, context = "explaining the sync mark" })
+  row.sellMark = AddMark(row, COL_TYPE)
+  row.sellMark.icon:SetSize(TYPE_ICON, TYPE_ICON)
+  UI.AddSellTip(row.sellMark, module)
+  -- (last: a row made in combat keeps the mouse off its marks until combat ends)
+  UI.PassMouseThrough(row.syncMark)
+  UI.PassMouseThrough(row.sellMark)
+  PlaceColumns(row, row.syncMark, row.sellMark)
 end
 
 -- A row's clicks, hover, drops and drags, and its caret's click
@@ -411,22 +421,26 @@ end
 -- Drawing a row
 -- ============================================================================
 
--- A row's columns (opts.columns): the Group Type icon, Items and the sync mark (both for the group's whole
--- branch); none on the "Top level" row. An item's row shows only a kept kind's icon or the X (a ? on every item
--- would only be noise). A view row (a box whose group TSM hasn't got) shows the Group Type its offer gives it and
+-- A row's columns (opts.columns): the Type mark and the sync mark (the group's whole branch); none on the "Top level"
+-- row. A group's Type is Sell or Do Not Sell (its node's isDNS); an item's row shows only the X, when it is Do Not
+-- Sell (a coin on every item would only be noise). A view row (a box whose group TSM hasn't got) has no Type yet, only
 -- its sync mark, gray: out of sync until a resync makes it; one that never gets a group (No Suggestion) no sync mark
 local function PaintColumns(row, node)
   local shown = not (node.isTopLevel or node.isView)
-  row.count:SetShown(shown and not node.isFile)
-  row.sync:SetShown(shown or (node.isView == true and not node.noGroup))
-  if node.isView then UI.SetIcon(row.sync, "sync", "textDim") end
-  local groupType = (shown or node.isView) and node.groupType or nil
-  if node.isFile and groupType ~= "dns" and not node.kind then groupType = nil end
-  row.kind.groupType, row.kind.isDNS = groupType, node.isDNS == true
-  row.kind:SetShown(UI.SetGroupTypeIcon(row.kind.icon, groupType))
-  if not shown then return end
-  row.count:SetText(tostring(node.itemCount or 0))
-  UI.SetIcon(row.sync, "sync", node.synced == false and "textDim" or "positive")
+  local hasSync = shown or (node.isView == true and not node.noGroup)
+  row.syncMark:SetShown(hasSync)
+  row.sync:SetShown(hasSync)
+  if hasSync then
+    UI.SetIcon(row.sync, "sync", (node.isView or node.synced == false) and "textDim" or "positive")
+  end
+  local sells
+  if shown and node.isFile then
+    if node.isDNS then sells = false end
+  elseif shown then
+    sells = node.isDNS ~= true
+  end
+  row.sellMark.sells = sells
+  row.sellMark:SetShown(UI.SetSellMark(row.sellMark.icon, sells))
 end
 
 -- Draws one row: a group's (caret, switch, name, check) or a file's (icon, name). shown = { node, depth, label }
@@ -449,7 +463,7 @@ local function PaintRow(tree, row, shown, searching)
     row.icon:SetTexture(Core.Item.Icon(node.itemString))
   end
   if row.toggle then PaintRowToggle(tree, row, node) end
-  if row.count then PaintColumns(row, node) end
+  if row.syncMark then PaintColumns(row, node) end
   -- (with other folders shown too, a TSM group: tagged "TSM". A view row has no tag: it's a normal row, gray, its
   -- sync mark gray until TSM has its group)
   local tagged = tree.mixed and node.isTSM and not isTopLevelRow and not node.isView
@@ -483,7 +497,8 @@ local function PaintRow(tree, row, shown, searching)
   row.check:SetShown(checked and not isTopLevelRow)
 end
 
--- The heading line over the list (opts.columns): Name, Group Type, Items and the sync mark. The caller places it.
+-- The heading line over the list (opts.columns): Name, Type and the sync mark, no hover of its own (each row's marks
+-- have theirs; kitchen T62, N33). The caller places it.
 local function CreateHeading(tree, height)
   local module = tree.opts.module
   local header = CreateFrame("Frame", nil, tree)
@@ -491,17 +506,11 @@ local function CreateHeading(tree, height)
   UI.AddDevInfo(header, "group tree heading", module, nil, "Your groups")
   header.name = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   header.name:SetText("Name")
-  header.count = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  header.count:SetText("Items")
   header.sync = header:CreateTexture(nil, "ARTWORK")
   UI.SetIcon(header.sync, "sync", "textDim")
-  header.kind = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
-  header.kind:SetText("Group Type")
-  PlaceColumns(header, header.count, header.sync, header.kind)
-  UI.AddTip(header, { title = "Your groups", module = module,
-    text = "Group Type: what the group is for. Point at its icon for the name, and " ..
-    "whether it's Do Not Sell. Items: the items in the group and its subgroups. The circle arrow is " ..
-    "green while TSM has the group and its subgroups as shown, gray while a change in it waits for Sync." })
+  header.sellMark = Theme.Text(header:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
+  header.sellMark:SetText("Type")
+  PlaceColumns(header, header.sync, header.sellMark)
   return header
 end
 
