@@ -19,7 +19,8 @@ local STRIP_BUTTON_TOP = (SIZE.windowTitle - SIZE.button) / 2 -- the X and the g
 local GRIP_ROOM = SIZE.icon -- the resize grip's corner, kept clear by a footer's right button
 
 -- The chrome of a standalone window. opts = {
---   title = its name (windowName, centered; set it later with win.title:SetText),
+--   title = its name (windowName, centered; set it later with win.title:SetText), titleRole = another text role
+--     for it (Properties: popupTitle, gold like a header; kitchen T62, N39),
 --   ownTitle = true when the window puts its own title in the strip's left end (UI.PlaceStripLeft), no name here,
 --   onClose = fn() (default: hide the window), module = M, context = what closing does, in plain words,
 --   gear = the settings button's opts (UI.SettingsButton, plus target = "roboTools" or "tsm") or nil = none }.
@@ -45,7 +46,7 @@ function UI.WindowChrome(win, opts)
     buttonsRoom = buttonsRoom + SIZE.gap + (tonumber(win.settings:GetWidth()) or SIZE.button)
   end
   if not opts.ownTitle then
-    win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), "windowName")
+    win.title = Theme.Text(win:CreateFontString(nil, "ARTWORK", "GameFontNormal"), opts.titleRole or "windowName")
     -- (the same room both sides, so the name sits in the window's middle)
     UI.PlaceWindowTitle(win.title, win, buttonsRoom, buttonsRoom)
     win.title:SetText(opts.title or "")
@@ -106,7 +107,7 @@ function UI.FooterButtonWidth(width, edge)
 end
 
 -- ============================================================================
--- The Sync footer: "RT and TSM are out of sync!", a count per kind, Sync and Cancel. One widget; the RT
+-- The Sync footer: "Changes wait for Sync.", a count per kind, Sync and Cancel. One widget; the RT
 -- Group Picker's sidebar places it in its foot, RT Bags in the middle of its bottom row (while the sidebar is shut).
 -- What it says comes from Core.Sync.FooterState, worked out once per redraw for every footer.
 -- ============================================================================

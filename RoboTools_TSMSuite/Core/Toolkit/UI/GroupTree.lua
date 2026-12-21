@@ -43,8 +43,8 @@ local SIZE = Theme.SIZE
 --   emptyMenu = fn() -> entries: a right-click on the list's empty room opens these (New group, ...), except
 --     while a spell waits for its target (UI.SpellWaits),
 --   fill = true: the list always takes all the room it's given (so that empty room is the list's own),
---   columns = true: a heading line over the list, and on each row (from its node) the Group Type icon (groupType;
---     its hover says Do Not Sell when isDNS), Items (itemCount, its subgroups' included) and the sync mark (green
+--   columns = true: a heading line over the list (Name, Type, the sync mark), and on each row (from its node) the
+--     Type mark (Sell, or Do Not Sell when isDNS; its hover says which) and the sync mark (its hover too; green
 --     while synced, gray while a change waits in it or in a group under it),
 --   onPickFile = fn(node) a click on a file's row, fileMenu = fn(node) -> entries its right-click menu,
 --   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on),
@@ -60,7 +60,8 @@ local SIZE = Theme.SIZE
 -- (search box included; a resize grip's drag).
 -- Its parts: tree.search, tree.header, tree.scroll, tree.child, tree.empty. tree.opts = the options it was made
 -- with. tree.rows = what's shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check,
--- row.expander, row.icon, row.kind (the Group Type icon), row.count, row.sync), tree.collapsed = { [path] = true },
+-- row.expander, row.icon, row.sellMark (the Type mark), row.syncMark and its icon row.sync), tree.collapsed =
+-- { [path] = true },
 -- tree.filter = the search text.
 -- ============================================================================
 
@@ -337,7 +338,7 @@ function UI.GroupTree(parent, opts)
     tree.note:SetWordWrap(false)
     UI.AddTip(tree.note, { kind = "reveal", module = opts.module, context = "showing a group list's full note" })
   end
-  -- The heading line over the list (opts.columns, made with the rows): Name, Group Type, Items and the sync mark
+  -- The heading line over the list (opts.columns, made with the rows): Name, Type and the sync mark
   local headerRoom = opts.columns and HEADER_ROOM or 0
   if tree.header then tree.header:SetPoint("TOPLEFT", top, topPoint, 0, -(topGap + noteRoom)) end
   -- (what sits above the list: the search row and the gap under it, the note, the heading line)
