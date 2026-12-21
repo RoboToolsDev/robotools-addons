@@ -252,9 +252,9 @@ M.SETTING_NAMES = {
   ["tooltipOptions@groupNameTooltip"] = "Tooltips: group name",
   ["tooltipOptions@vendorBuyTooltip"] = "Tooltips: vendor buy price",
   ["tooltipOptions@vendorSellTooltip"] = "Tooltips: vendor sell price",
-  ["tooltipOptions@destroyTooltipFormat"] = "Tooltips: destroy value format",
+  ["tooltipOptions@destroyTooltipFormat"] = "Tooltips: disenchant, mill, prospect and transform values",
   ["tooltipOptions@convertTooltipFormat"] = "Tooltips: convert value format",
-  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines",
+  ["tooltipOptions@moduleTooltips"] = "Tooltips: module lines (crafting cost, market value and so on)",
   ["tooltipOptions@operationTooltips"] = "Tooltips: operation lines",
   ["tooltipOptions@customPriceTooltips"] = "Tooltips: custom source lines",
   -- General

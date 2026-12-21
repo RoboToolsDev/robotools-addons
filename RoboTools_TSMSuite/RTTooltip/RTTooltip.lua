@@ -4,9 +4,10 @@
 -- Values come from the price provider (TSM's own API today) through Core.Prices, never from TSM's internals, and the
 -- default logic's own names (the flags, the nets, their helpers) from the Suite (Core.Prices too), so a line still has
 -- its value once TSM keeps only the short list RT Setup writes.
--- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Tooltip.lua (turns the values into
--- text and draws the block on item tooltips), Options.lua (its page: the line editor), ShowKeys.lua (the page's
--- top: Visibility Settings and the head of Tooltip Settings; the swatch and source hovers).
+-- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Blocks.lua (the Crafting and Disenchant
+-- blocks: what they hold, never while TSM shows its own; TSMBlocks.lua: the page's button for TSM's), Tooltip.lua
+-- (turns the values into text and draws the block on item tooltips), Options.lua (its page: the line editor),
+-- ShowKeys.lua (the page's top: Visibility Settings and the head of Tooltip Settings; the swatch and source hovers).
 
 local _, ns = ...
 local Core = ns.Core
@@ -27,13 +28,15 @@ local TSM = Core.TSM
 --   global.headingColor = { r, g, b }; nil = TSM's accent gold
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
---     source: any TSM price string (usually one source name)
+--     source: any TSM price string (usually one source name), or a block of ours (M.BLOCKS: "rt:crafting")
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is above 0)
 --       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line; other
---       prices get the same trend against dbhistorical)
+--       prices get the same trend against dbhistorical) / "block" (a block's only one)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
 --     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
 --     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
+--   global.tsmBlocks = TSM's settings for its own two blocks as they were before the page's button turned them off
+--     (TSM.OwnBlockSettings' shape), for turning them back on; nil while they weren't turned off here
 -- ============================================================================
 
 -- One line of the block. on = shown in the tooltip; hideZero defaults to true (pass false to show a 0).
@@ -53,7 +56,10 @@ local function DefaultSuggestionLine(key)
   return Line(row.source, SUGGEST .. row.suggestion, "flag", true, true, row.color)
 end
 
--- The guide's sources, grouped: vendor prices, AH prices, market activity, best action (a line per flag row, in
+-- The blocks' names until the player renames them (Blocks.lua has the rest of each)
+local BLOCK_LABELS = { ["rt:crafting"] = "Crafting Cost", ["rt:disenchant"] = "Disenchant Value" }
+
+-- The guide's sources, grouped: vendor prices, AH prices, market activity, the blocks, best action (a line per flag, in
 -- the flags' one order: Vendor, Disenchant, AH), then the extras (off). A value TSM has a source of its own for is
 -- read from that source (dbminbuyout, dbnumauctions...), never from a custom source that only copies it. Each is
 -- Line(source, label, format, on, hideZero, color).
@@ -65,6 +71,8 @@ local DEFAULT_LINES = {
   Line("dbnumauctions", "Current Listings", "number", true),
   Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
+  Line("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
+  Line("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
 }
 for _, key in ipairs(Flags.Keys()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
 for _, line in ipairs({
@@ -102,7 +110,7 @@ local M = Core:NewModule("RTTooltip", {
   resetNote = "Your tooltip lines, their order and the heading go back to RoboTools' own.",
 })
 ns.RTTooltip = M
-M.DEFAULT_LINES = DEFAULT_LINES
+M.DEFAULT_LINES, M.BLOCK_LABELS = DEFAULT_LINES, BLOCK_LABELS
 
 -- The line list in use: the player's own, or the defaults until they edit it
 function M.Lines()
@@ -245,7 +253,7 @@ end
 -- { { key, label = TSM's description or nil, custom = true/false, format = a starting format }, ... }:
 -- your custom sources a-z, then TSM's built-in ones a-z
 function M.AllSources()
-  local sources, builtIn = {}, {} -- sources starts as the custom ones; the built-in ones are added after
+  local sources, builtIn = {}, {} -- sources starts as the custom ones; the blocks and the built-in ones come after
   local listed = {}
   for name, tsmFormat in pairs(TSM.CustomSources()) do
     sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
@@ -264,6 +272,7 @@ function M.AllSources()
   local byKey = function(a, b) return a.key < b.key end
   table.sort(sources, byKey)
   table.sort(builtIn, byKey)
+  for index, block in ipairs(M.BlockSources()) do table.insert(sources, index, block) end
   for _, source in ipairs(builtIn) do sources[#sources + 1] = source end
   if Core.IsDebugOn() then
     for key, info in pairs(M.INFO_SOURCES) do
@@ -335,6 +344,8 @@ local SOURCE_ORIGINS = {
   uvarsaleratemin = { FROM_RT, "Setting: lowest sale rate worth posting on the AH." },
   [NET_SOURCES.vendorFloor] = { FROM_RT, "Vendor price plus 20 percent: the AH must beat it." },
   [NET_SOURCES.vendorNet] = { FROM_RT, "What a vendor pays for it, or 1 copper." },
+  ["rt:crafting"] = { FROM_RT, "What it costs to craft, your profit and the mats." },
+  ["rt:disenchant"] = { FROM_RT, "What it disenchants into, and what that's worth." },
   ["rt:tsmgroup"] = { FROM_RT, "Debug: the TSM group this item sits in." },
   -- TSM's own (AuctionDB, Accounting, Crafting, its operations, your inventory)
   dbmarket = { FROM_TSM, "Your realm's market value, from TSM's AuctionDB data." },
@@ -435,13 +446,14 @@ end
 -- default logic's names always does (the Suite works it out, under a flag's new or old name), any other while TSM
 -- has it
 function M.SourceExists(source)
-  if M.INFO_SOURCES[strtrim(source or ""):lower()] then return true end
+  if M.INFO_SOURCES[strtrim(source or ""):lower()] or M.BlockOf(source) then return true end
   if Flags.KeyOf(source) or Core.Prices.IsFormula(source) then return true end
   return Core.Prices.IsValid(source) and true or false
 end
 
 -- The item's values for every line that's on and that TSM has: { { line, source, value, reference }, ... } in
--- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item).
+-- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item); block = a
+-- block's rows instead of a value (M.ReadBlock).
 -- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
 function M.BuildLines(itemString)
   local now = Core.Now()
@@ -454,12 +466,15 @@ function M.BuildLines(itemString)
       local text = info.text(itemString)
       if text then priced[#priced + 1] = { line = line, source = source, text = text } end
     end
+    local kind = M.BlockOf(source)
+    local block = kind and line.on and M.ReadBlock(kind, itemString)
+    if block then priced[#priced + 1] = { line = line, source = source, block = block } end
     -- (a RoboTools flag's line, saved under its new or its old name, reads the flag; it and the default logic's
     -- other names have the Suite's value whether TSM has them or not: Core.Prices.Value)
     local flagKey = Flags.KeyOf(source)
     if flagKey then source = Flags.Source(flagKey) end
     local fromSuite = flagKey or Core.Prices.IsFormula(source)
-    if line.on and not info and source ~= "" and (fromSuite or IsValid(source)) then
+    if line.on and not info and not kind and source ~= "" and (fromSuite or IsValid(source)) then
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then

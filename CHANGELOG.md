@@ -28,6 +28,9 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
 
 **RT Tooltip**
+- New Crafting block: what an item costs to make, your profit and the mats.
+- New Disenchant block: the value, and each mat with its chance and how many drop.
+- Both take the place of TSM's own. Press **Turn Off TSM's Blocks** on the RT Tooltip page to switch, and again to switch back.
 - A price with no trend shows a plain dash.
 
 ## 2026-12-20

@@ -34,11 +34,15 @@ Core\Engine\TSM\Moves.lua
 Core\Engine\TSM\MovesWrite.lua
 Core\Engine\TSM\Inventory.lua
 Core\Engine\TSM\Operations.lua
+Core\Engine\TSM\Recipes.lua
+Core\Engine\TSM\TooltipBlocks.lua
 Core\Engine\TSM\CraftingWindow.lua
 Core\Engine\Item.lua
 Core\Engine\Bags.lua
 Core\Engine\Sources.lua
 Core\Engine\Prices.lua
+Core\Engine\Recipes.lua
+Core\Engine\Disenchant.lua
 Core\Engine\FlagList.lua
 Core\Engine\EquipmentList.lua
 Core\Engine\FileSystem.lua
@@ -105,8 +109,10 @@ RTMatLink\RTMatLink.lua
 RTMatLink\Click.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
+RTTooltip\Blocks.lua
 RTTooltip\Tooltip.lua
 RTTooltip\ShowKeys.lua
+RTTooltip\TSMBlocks.lua
 RTTooltip\Drag.lua
 RTTooltip\Options.lua
 RTGroupPicker\RTGroupPicker.lua
