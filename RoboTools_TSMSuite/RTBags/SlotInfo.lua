@@ -149,10 +149,12 @@ end
 
 local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
 
--- Whether this client's bank tabs are bag slots
+-- Whether this client's bank tabs are bag slots. The game says so while it still has the call; WoW Forever 1.60.2
+-- drops it (its own bank code there always uses the bag slots), so a missing call on WoW Forever means yes.
 function M.BankTabsAreBags()
-  return C_Bank ~= nil and C_Bank.ShouldUsePlayerBagsInBank ~= nil and C_Bank.ShouldUsePlayerBagsInBank()
-    and Enum.BagIndex ~= nil and Enum.BagIndex.Characterbanktab ~= nil or false
+  if not (C_Bank and Enum.BagIndex and Enum.BagIndex.Characterbanktab) then return false end
+  if C_Bank.ShouldUsePlayerBagsInBank then return C_Bank.ShouldUsePlayerBagsInBank() and true or false end
+  return Core.IsForever()
 end
 
 -- The container the bank's bags sit in as items (nil where bank tabs aren't bag slots)
