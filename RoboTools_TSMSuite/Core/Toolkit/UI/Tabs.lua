@@ -10,7 +10,8 @@ local SIZE = Theme.SIZE
 -- Tabs and sectioned lists
 -- ============================================================================
 
--- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function) }, ... };
+-- Row of tabs across the top of a window. tabs = { { key, label, tip (text or function), tipIsData (true: the tip
+-- shows the player's own data, so it stays when help tooltips are off) }, ... };
 -- onSelect(key) runs on a click. bar:Select(key) shows which one is open (bright box) without calling
 -- onSelect. bar:SetShownTabs({ [key] = true, ... }) hides the others (nil = all shown). The shown tabs share
 -- the bar's width evenly; anchor the bar's left and right edges. module = M, for error messages.
@@ -39,6 +40,12 @@ local function TabTip(button)
   local tip = button.tab and button.tab.tip
   if type(tip) == "function" then return tip() end
   return tip
+end
+
+-- Whether that tip stays when help tooltips are off: why a tab is locked, or the player's own data (tab.tipIsData)
+local function TabTipIsData(button)
+  local bar = button:GetParent()
+  return (bar and IsLocked(bar, button)) or (button.tab and button.tab.tipIsData) or false
 end
 
 -- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)
@@ -71,7 +78,8 @@ local function CreateTab(bar, index, tab)
   end)
   button:SetScript("OnLeave", function() bar:Select(bar.selected) end)
   -- (its tip, when the tab has one; else a name cut to fit shows in full on a pause)
-  UI.AddTip(button, { text = TabTip, reveals = button.text, module = module, context = "showing a tab's tip" })
+  UI.AddTip(button, { text = TabTip, data = TabTipIsData, reveals = button.text, module = module,
+    context = "showing a tab's tip" })
   UI.AddDevInfo(button, "tab", module, function()
     return { { "Key", tostring(button.key) }, { "Selected", tostring(button.selected and true or false) } }
   end, tab.label)

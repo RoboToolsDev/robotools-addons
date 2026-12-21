@@ -56,7 +56,7 @@ function UI.AddSellTip(frame, module)
       if self.sells == true then return SELL_MARKS.sell.name end
       if self.sells == false then return SELL_MARKS.dns.name end
     end,
-    module = module, context = "showing whether a group sells",
+    data = true, module = module, context = "showing whether a group sells",
   })
 end
 
@@ -77,7 +77,7 @@ function UI.RTTag(parent, module)
     local onDrop = parent:GetScript("OnReceiveDrag")
     if onDrop then onDrop(parent) end
   end)
-  UI.AddTip(tag, { title = UI.RT_TAG_TIP, module = module, context = "explaining the (RT) tag" })
+  UI.AddTip(tag, { title = UI.RT_TAG_TIP, data = true, module = module, context = "explaining the (RT) tag" })
   UI.AddDevInfo(tag, "RT tag", module, nil, UI.RT_TAG_TIP)
   UI.PassMouseThrough(tag) -- (last, like a row's type icon)
   return tag

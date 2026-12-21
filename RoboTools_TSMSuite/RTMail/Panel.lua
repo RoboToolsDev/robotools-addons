@@ -296,7 +296,7 @@ local function TabList()
   local list = {}
   for _, kind in ipairs(M.ShownKinds()) do
     list[#list + 1] = { key = kind.key, label = M.TabLabel(kind),
-      tip = function()
+      tipIsData = not kind.nobody, tip = function()
         if kind.nobody then return NOBODY_TIP end
         local row = M.RowOf(kind)
         local picks = {}

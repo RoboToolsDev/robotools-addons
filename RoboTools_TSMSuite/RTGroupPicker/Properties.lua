@@ -89,8 +89,9 @@ local function BoxRow(index)
     touched[self.box.key] = on
     self.note:SetShown(on == self.box.on) -- (where it comes from, while it's what is there now)
   end))
-  UI.AddTip(row, { text = function() return row.box.can and row.box.tip or row.box.why end, reveals = row.note,
-    module = M, context = "explaining a property" })
+  -- (why a box is grayed stays when help tooltips are off)
+  UI.AddTip(row, { text = function() return row.box.can and row.box.tip or row.box.why end,
+    data = function() return not row.box.can end, reveals = row.note, module = M, context = "explaining a property" })
   win.boxes[index] = row
   return row
 end

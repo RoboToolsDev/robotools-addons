@@ -11,6 +11,8 @@ local IsOptional, IsOn, SetOn, OffMessage = S.IsOptional, S.IsOn, S.SetOn, S.Off
 local TITLE = Core.Config.TITLE
 local TSM_SYNC = "TSM Sync" -- the group that holds the Preferred settings and the TSM profile pick
 local MODULES = "Modules" -- the section of module boxes
+local HELP_TOOLTIPS = "Help tooltips" -- the section of the one switch for help hovers
+local HELP_TOOLTIPS_TIP = "Tips that explain buttons and settings. Prices, gold and group info always show."
 -- The tour's line for TSM Sync: its second sentence asks for a pick only while a setup row shows one
 local TSM_LINE = "RoboTools works from TSM's prices and groups. "
 local TSM_PICK = "Pick how its settings go into your TSM when the tour finishes."
@@ -31,7 +33,8 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
 local RESET_BUTTON = "Reset RoboTools Settings"
 local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
-  "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
+  "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, help tooltips, which modules are on, and window " ..
+  "places and sizes." ..
   "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." ..
   "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
@@ -215,9 +218,12 @@ local function AddModuleChecks(page, anchor)
   for _, M in ipairs(S.ModuleList()) do
     if IsOptional(M) then
       -- (its tip: "Disable <module>" / "Enable <module>" on the box, its one line under it, plus anything it has to
-      -- say right now: spec.statusNote() -> text or nil)
+      -- say right now: spec.statusNote() -> text or nil. A note stays when help tooltips are off)
+      local function Note()
+        return M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote) or nil
+      end
       local function Line()
-        local note = M.spec.statusNote and Core.SafeCall(M, "checking its status", M.spec.statusNote)
+        local note = Note()
         local line = Options.ModuleLine(M)
         return note and (line .. "\n\n" .. Options.Code("bad") .. note .. "|r") or line
       end
@@ -227,11 +233,30 @@ local function AddModuleChecks(page, anchor)
         function()
           S.RefreshReloadNeeded()
           page:Reload()
-        end, { toggles = M.title, text = Line }, "global.enabled." .. M.name .. " (nothing saved = on)")
+        end, { toggles = M.title, text = Line, data = function() return Note() ~= nil end },
+        "global.enabled." .. M.name .. " (nothing saved = on)")
       anchor = AddRowsUnder(page, M, anchor)
     end
   end
   return anchor
+end
+
+-- Help tooltips: when the hovers that explain a button or a setting show (UI/Tips.lua says what counts as help)
+local function AddHelpTooltips(page, anchor)
+  anchor = page:Header(anchor, HELP_TOOLTIPS)
+  local row = page:DropdownRow(anchor, "Show help tooltips",
+    function()
+      local entries = {}
+      for index, choice in ipairs(UI.HELP_TIP_OFFERS) do
+        entries[index] = { text = Core.Keybinds.CHOICES[choice], value = choice }
+      end
+      return entries
+    end,
+    UI.HelpTipChoice,
+    function(choice) S.db.global.helpTips = choice end,
+    HELP_TOOLTIPS_TIP)
+  page.helpTipsDropdown = row.dropdown
+  return row
 end
 
 -- Help: the commands, where to report a bug (a click opens the address in the copy window: a page's text can't be
@@ -286,9 +311,10 @@ local function HasSetupPick()
 end
 
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync (the Preferred
--- TSM Settings and the TSM profile), Look and Feel, the modules on and off, Backups (RT Setup's: used less often
--- than the sync, so it sits low), then Help. The tour (/rts setup) walks it first: TSM Sync (RT Setup shows the
--- setup's TSM box there in place of its controls that write TSM), Look and Feel, Modules; Backups hides meanwhile.
+-- TSM Settings and the TSM profile), Look and Feel, the modules on and off, Help tooltips (after the sections the
+-- tour lights, so those stay together), Backups (RT Setup's: used less often than the sync, so it sits low), then
+-- Help. The tour (/rts setup) walks it first: TSM Sync (RT Setup shows the setup's TSM box there in place of its
+-- controls that write TSM), Look and Feel, Modules; Backups hides meanwhile.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -309,12 +335,13 @@ local function CreateSuitePage()
 
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
+  anchor = AddHelpTooltips(page, anchor)
   anchor = AddModuleSections(page, "end", anchor)
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
   page:Register()
-  -- (the tour's first step lights these, in the page's order; Getting started, Backups and Help have no part in it)
+  -- (the tour's first step lights these, in the page's order; the other sections have no part in it)
   S.AddSetupStep(S, { TSM_SYNC, Options.LOOK_AND_FEEL, MODULES }, {
     [TSM_SYNC] = function() return TSM_LINE .. (HasSetupPick() and TSM_PICK or TSM_NO_PICK) end,
     [Options.LOOK_AND_FEEL] = "The look every RoboTools window shares.",

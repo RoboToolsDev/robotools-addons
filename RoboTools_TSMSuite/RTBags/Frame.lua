@@ -258,9 +258,10 @@ local function AddCostLine(tooltip)
   end
 end
 
--- A buy button's tip, like Blizzard's own: what it buys and what it costs (kitchen T62, N26)
+-- A buy button's tip, like Blizzard's own: what it buys and what it costs (kitchen T62, N26). The cost against your
+-- gold is data: it stays when help tooltips are off.
 local function AddBuyTip(button, title)
-  UI.AddTip(button, { title = title, lines = AddCostLine, module = M,
+  UI.AddTip(button, { title = title, lines = AddCostLine, data = true, module = M,
     context = "showing what more bank space costs" })
 end
 

@@ -98,6 +98,11 @@ end
 
 local function AddToggleTip(tree, toggleButton)
   UI.AddTip(toggleButton, {
+    -- (why a view's row is gray, no group in TSM yet, stays when help tooltips are off)
+    data = function(self)
+      local node = self.row.node
+      return node ~= nil and node.isView == true and not node.noGroup
+    end,
     lines = function(tooltip, self)
       if not self.row.node then return end
       local title, lines = ToggleTip(tree, self.row.node)
@@ -412,7 +417,7 @@ local function CreateRow(tree, index)
       local line = opts.nameTip and Core.SafeCall(module, "explaining a default RT group", opts.nameTip, self.node)
       if type(line) == "string" and line ~= "" then Tooltip.AddWrapped(tooltip, line) end -- (a view's too)
     end,
-    reveals = row.text, when = function() return not tree.dragged end,
+    data = true, reveals = row.text, when = function() return not tree.dragged end,
     module = module, context = "showing a group's name" })
   if opts.groupToggle then AddToggle(tree, row) end
   tree.rowPool[index] = row

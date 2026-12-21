@@ -73,24 +73,24 @@ end
 
 -- Every key choice and its name for players. The saved value is the key: "custom" is a key the player binds in the
 -- game's Keybindings (the action the setting names, listed in Bindings.xml).
-Keybinds.CHOICES = { always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held",
+Keybinds.CHOICES = { off = "Off", always = "Always", ctrl = "While Ctrl is held", alt = "While Alt is held",
   shift = "While Shift is held", ctrlAlt = "While Ctrl+Alt is held", custom = "Custom key" }
 -- The order a dropdown lists them in
-Keybinds.CHOICE_ORDER = { "always", "ctrl", "alt", "shift", "ctrlAlt", "custom" }
+Keybinds.CHOICE_ORDER = { "off", "always", "ctrl", "alt", "shift", "ctrlAlt", "custom" }
 
 -- The key choices as short help text ("Ctrl+Alt"), for a choice that's a fixed key
 local CHOICE_KEYS = { ctrl = "Ctrl", alt = "Alt", shift = "Shift", ctrlAlt = "Ctrl+Alt" }
 
 -- Whether a choice's key is down now: always is, ctrl / alt / shift / ctrlAlt while those keys are held, custom
--- while the binding `action` is held. Anything else (a value from a newer version) is not.
+-- while the binding `action` is held. Off is not, nor anything else (a value from a newer version).
 ---@param choice string a key of Keybinds.CHOICES
----@param action string the Bindings.xml action a custom choice means
+---@param action string|nil the Bindings.xml action a custom choice means (nil: the setting offers no custom key)
 ---@return boolean
 function Keybinds.ChoiceHeld(choice, action)
   if choice == "always" then return true end
   if choice == "ctrl" or choice == "alt" or choice == "shift" then return Keybinds.ModifierHeld(choice) end
   if choice == "ctrlAlt" then return Keybinds.ModifierHeld("ctrl") and Keybinds.ModifierHeld("alt") end
-  if choice == "custom" then return Keybinds.IsHeld(action) end
+  if choice == "custom" and action then return Keybinds.IsHeld(action) end
   return false
 end
 

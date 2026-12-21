@@ -110,9 +110,10 @@ local function MenuRow(index)
   row.text:SetWordWrap(false)
   row:SetScript("OnEnter", function(self) if not self.disabled then UI.SetHover(self, true) end end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-  -- (a grayed entry says why it's off; any other entry cut to fit shows in full on a pause)
-  UI.AddTip(row, { text = WhyOff, reveals = row.text, module = MenuModule,
-    context = "showing a menu entry's tip" })
+  -- (a grayed entry says why it's off, also when help tooltips are off; any other entry cut to fit shows in full on a
+  -- pause)
+  UI.AddTip(row, { text = WhyOff, data = function(self) return self.disabled end, reveals = row.text,
+    module = MenuModule, context = "showing a menu entry's tip" })
   row:SetScript("OnClick", function(self)
     if self.disabled then return end
     Shut()

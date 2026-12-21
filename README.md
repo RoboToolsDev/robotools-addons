@@ -42,6 +42,8 @@ Everything is in the RoboTools settings window: type `/robotools opt`, click the
 
 **RT Bags:** press B. If Baganator or another bag addon is on, the tour (`/rts setup`) turns it off in its one reload at Finish, and asks first (untick RT Bags there to keep it, and RT Bags stays out of the way). After the setup, one chat line at login says it's on, and `/rts bags` opens the page with a button to turn it off. Its page has the sort options and one list for your layout: drag rows by the grip to reorder, **Add a section** for a TSM group, **New container** for a box, minus to remove.
 
+**Help tooltips:** know your way around? On the main RoboTools page (`/rts opt`), **Show help tooltips** turns them off, or shows them only while you hold Shift, Ctrl or Alt. Prices, gold and group info always show.
+
 Type `/rts` (or `/robotools`) for all commands. `/rts setup` starts the tour again, and each module's name opens its settings: `/rts bags`, `/rts grouppicker`, `/rts tooltip`, `/rts mail`, `/rts matlink`. For a bug report, `/rts debug on` then `/rts dtt on` turns on a dev tooltip: hold Ctrl+Alt over any RoboTools element and it lists what that element is using, so a screenshot shows it. `/rts dev on` does both in one go, empties the error log and reloads, so the log only holds what happens next. `/rts debug off` (or `/rts dev off`) turns it all off.
 
 ## Notes
