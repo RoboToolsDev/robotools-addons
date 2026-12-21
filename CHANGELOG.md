@@ -10,6 +10,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 **RT Bags**
 - Bolder RT labels and (RT) tags, and Sort sits right under the gear and close button.
 - The gold hover lines up in columns.
+- Folding a group in your bags folds it in the Group Picker and on the RT Bags page too, and the other way round.
+- Subgroups inside a box fold on their own. Nothing moves until your next sort or the next time you open your bags.
 
 **RT Group Picker**
 - Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.

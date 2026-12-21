@@ -125,13 +125,41 @@ local function FlashPanelItem()
   flash:Show() -- (its OnUpdate, which fades the fill, only runs while it's shown)
 end
 
+-- Opens `path`'s branch (the groups it's in), and with `andPath` the group itself: here, and in the bags and on their
+-- page too (one fold everywhere, kitchen T62, N29)
+local function OpenBranch(path, andPath)
+  if not path or path == "" then return end
+  for _, parent in ipairs(M.GroupsAbove(path)) do
+    if panel.tree.collapsed[parent] then panel.tree:SetFolded(parent, false) end
+  end
+  if andPath and panel.tree.collapsed[path] then panel.tree:SetFolded(path, false) end
+end
+
+-- Each group in a branch keeps its fold through a move or a rename, like its eye: read before the move (FoldsOf),
+-- put on the new paths after it (CarryFolds). The folds are the bags' (UI.folds), keyed on the plain name.
+local function FoldsOf(from)
+  local folds, kept = UI.folds, {}
+  if not folds then return kept end
+  for _, path in ipairs(M.GroupsUnder(from)) do
+    kept[path] = Core.SafeCall(folds.module, "reading a group's fold", folds.isFolded, path)
+  end
+  return kept
+end
+local function CarryFolds(kept, from, newPath)
+  local folds = UI.folds
+  if not folds then return end
+  for path, folded in pairs(kept) do
+    if folded ~= nil then
+      local movedPath = M.MovedGroupPath(path, from, newPath)
+      Core.SafeCall(folds.module, "keeping a moved group's fold", folds.setFolded, movedPath, folded)
+    end
+  end
+end
+
 -- The groups and their items read again (a move, a new item, Do Not Sell), with `path`'s branch open so what
 -- changed there is in view, and the item's group marked
 local function ReloadTree(path)
-  if path and path ~= "" then
-    for _, parent in ipairs(M.GroupsAbove(path)) do panel.tree.collapsed[parent] = nil end
-    panel.tree.collapsed[path] = nil
-  end
+  OpenBranch(path, true)
   panel.tree.current = panel.current or panel.selected
   panel.tree:Reload()
 end
@@ -187,11 +215,13 @@ local function PanelMoveGroup(from, toParent)
       eyes[path] = Core.SafeCall(toggle.module, "checking a group's switch", toggle.isOn, path) and true or false
     end
   end
-  -- Which groups the tree has shut: the same ones are shut after it (the moved branch's keep theirs)
+  -- Which groups the tree has shut: the same ones are shut after it (the moved branch's keep theirs, in the bags too)
   local shut = {}
   for path, isShut in pairs(panel.tree.collapsed) do shut[path] = isShut end
+  local folds = FoldsOf(from)
   local newPath = M.MoveFolder(from, toParent) -- (says why in chat when it can't)
   if not newPath then return end
+  CarryFolds(folds, from, newPath)
   for path, wasOn in pairs(eyes) do
     local movedPath = M.MovedGroupPath(path, from, newPath)
     Core.SafeCall(toggle.module, "keeping a moved group's switch", function()
@@ -203,9 +233,8 @@ local function PanelMoveGroup(from, toParent)
   panel.tree:Open(newPath) -- (your groups again)
   local collapsed = {}
   for path, isShut in pairs(shut) do collapsed[M.MovedGroupPath(path, from, newPath)] = isShut end
-  -- (the groups it landed in are open, so it's there to see)
-  for _, parent in ipairs(M.GroupsAbove(newPath)) do collapsed[parent] = nil end
   panel.tree.collapsed = collapsed
+  OpenBranch(newPath) -- (the groups it landed in are open, so it's there to see)
   panel.tree:SetCurrent(panel.current or panel.selected)
   LayoutPanel()
 end
@@ -288,9 +317,7 @@ local function ReopenTree(focus, from, to)
   panel.tree:Open(focus)
   for path, isShut in pairs(shut) do panel.tree.collapsed[path] = isShut end
   for path in pairs(opened) do panel.tree.collapsed[path] = nil end
-  if focus then
-    for _, parent in ipairs(M.GroupsAbove(focus)) do panel.tree.collapsed[parent] = nil end
-  end
+  OpenBranch(focus)
   panel.tree:SetCurrent(panel.current or panel.selected)
   LayoutPanel()
 end
@@ -298,8 +325,10 @@ end
 -- Renames a group from its menu (the sidebar keeps the item's and the picked group's place in it)
 local function AskRename(path)
   AskText(("Rename %s"):format(M.FormatPath(path)), Core.FileSystem.Name(path), function(name)
+    local folds = FoldsOf(path)
     local newPath = M.RenameFolder(path, name)
     if not newPath then return end
+    CarryFolds(folds, path, newPath)
     if panel.selected then panel.selected = M.MovedGroupPath(panel.selected, path, newPath) end
     RefreshPanelItem()
     ReopenTree(newPath, path, newPath)
@@ -393,6 +422,7 @@ local function CreateTree(body)
     noteRoom = PANEL_NOTE_ROOM,
     columns = true, fill = true, tsmEntry = false,
     viewRows = true, -- (the bags' boxes that are no group, Suggest to Full Inventory, in the bags' order)
+    folds = true, -- (the bags' folds: a group folds here, in the bags and on their page alike, kitchen T62, N29)
     rowFields = M.GroupDevFields,
     nodes = M.FileTree,
     rowMenu = FolderMenu,

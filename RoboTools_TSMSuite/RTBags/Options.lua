@@ -192,6 +192,7 @@ local function AddSectionsTree(page, anchor)
     noSearch = true, fitRows = true,
     listName = "Item Groups list",
     toggleStyle = "checkbox", groupToggle = M.GROUP_TOGGLE, viewRows = M.VIEW_ROWS, openLevels = SECTIONS_OPEN_LEVELS,
+    folds = M.FOLDS, -- (the bags window's folds: fold a group here and it folds there, kitchen T62, N29)
     context = "showing the bags' sections",
     onPlaceGroup = function(path, beside, below)
       if M.PlaceGroup(path, beside, below) then

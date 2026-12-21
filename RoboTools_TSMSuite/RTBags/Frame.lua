@@ -113,7 +113,10 @@ function View:Refresh(sort, fit)
   end
   self.dirty = false
   self.labelWidths = nil -- (header text widths are measured again: the theme may have changed since)
-  if sort then M.ClearCache() end
+  if sort then
+    M.ClearCache()
+    self:ReleaseFolds() -- (a sort reflows: a subgroup folded since takes just its header's room now)
+  end
   -- (opening or sorting: a group made, renamed or moved in TSM since shows up now)
   if sort or fit then M.GroupsChanged() end
   local scan = M.Scan(self.spec.bank)
@@ -541,6 +544,7 @@ function View:Open()
   self:Place()
   self.win:Show()
   UI.BringToFront(self.win) -- (in front of the mail panel and the rest, wholly: they never draw through each other)
+  self:ReleaseFolds() -- (opening reflows: a subgroup folded last time takes just its header's room)
   self:Refresh(M.SortMode() == "open" or self.order == nil, true)
   -- Its saved spot again, now that it has its real height: sizing pinned the top edge of a window that was
   -- still the height it had last time (or never had one yet), which put it somewhere else on the first open
