@@ -1,9 +1,10 @@
--- RT Bags: the windows (Window.lua, Layout.lua, Frame.lua, Takeover.lua, in load order; this one: the sizes, the
--- squares and the view class's buttons). The bags and the bank are two views made the same way (M.NewView), so
--- they look and work exactly alike. The title strip: the name, the gear and the X (the core's chrome). Under it one
--- row: (bags: Groups), search, (bank: Buy tab), Sort (TSM look). Then the boxes (a header over a grid of Blizzard
--- item buttons; click a header to fold it), Full Inventory among them (every slot, each square keeping its spot
--- between sorts), and free slots + gold at the bottom.
+-- RT Bags: the windows (Window.lua, Layout.lua, Frame.lua, BagRow.lua, Takeover.lua, in load order; this one: the
+-- sizes, the squares and the view class's buttons). The bags and the bank are two views made the same way
+-- (M.NewView), so they look and work exactly alike. The title strip: the name, the gear and the X (the core's
+-- chrome). Under it one row: (bags: Groups), search, (bank: Buy tab), Sort (TSM look). Then the boxes (a header over a
+-- grid of Blizzard item buttons; click a header to fold it), Full Inventory among them (every slot, each square keeping
+-- its spot between sorts), and free slots + gold at the bottom (a click on the free slots opens a row with the bags to
+-- swap).
 -- A window's size is set when it opens and stays put while it's open; if more shows up than fits, the
 -- sections scroll. It sizes itself: about 3:4 (taller than wide), as wide as Full Inventory's squares want (the
 -- fewest blank filler squares, M.PickColumns), as tall as what's showing (the sections as they are expanded or
@@ -43,7 +44,6 @@ local GROUPS_ARROW_EDGE = 6 -- between the arrow and the Groups button's edge on
 local GROUPS_LABEL_LIFT = 1 -- the Groups name sits this much above its button's middle (0 read low, 2 high)
 local DOCK_NAME = "bags" -- the bags window's name for other modules' side panels (UI.SetDockWindow)
 local SYNC_NOW_WIDTH = 110 -- the bottom row's Sync and Cancel (while the Group Picker is shut and TSM is out of sync)
-local STRIP_PAD = 6 -- inside the bank's bag slot strip, around its squares
 -- An equipment set item's corner mark: a grey shield with a thin dark edge. The game's item icons have a
 -- border drawn in; SET_MARK_CROP cuts it off.
 local SET_MARK_SIZE, SET_MARK_EDGE, SET_MARK_ALPHA, SET_MARK_CROP = 13, 1, 0.65, 0.08
@@ -131,6 +131,15 @@ end
 local function CallGlobal(name, ...)
   local fn = _G[name]
   if type(fn) == "function" then return fn(...) end
+end
+
+-- An item button's quality border (nil quality = none)
+local function ShowQuality(button, quality, item, isBound)
+  if button.SetItemButtonQuality then
+    button:SetItemButtonQuality(quality, item, false, isBound)
+  else
+    CallGlobal("SetItemButtonQuality", button, quality, item)
+  end
 end
 
 local SlotKey = M.SlotKey -- "bag:slot" for a bag slot
@@ -246,11 +255,7 @@ local function RefreshButton(button)
     if button.icon then button.icon:SetTexture(nil) end
     CallGlobal("SetItemButtonCount", button, 0)
     CallGlobal("SetItemButtonDesaturated", button, false)
-    if button.SetItemButtonQuality then
-      button:SetItemButtonQuality(nil)
-    else
-      CallGlobal("SetItemButtonQuality", button, nil)
-    end
+    ShowQuality(button, nil)
     CallMethod(button, "UpdateQuestItem", false, nil, nil)
     -- (the junk coin stays on a sold item's square unless it's taken off: Blizzard's own bags clear it here too)
     CallMethod(button, "UpdateJunkItem", nil, nil)
@@ -264,11 +269,7 @@ local function RefreshButton(button)
   if button.icon then button.icon:SetTexture(info.icon) end
   CallGlobal("SetItemButtonCount", button, info.count, info.count > MAX_SHOWN_COUNT)
   CallGlobal("SetItemButtonDesaturated", button, info.isLocked)
-  if button.SetItemButtonQuality then
-    button:SetItemButtonQuality(info.quality, info.link, false, info.isBound)
-  else
-    CallGlobal("SetItemButtonQuality", button, info.quality, info.link)
-  end
+  ShowQuality(button, info.quality, info.link, info.isBound)
   CallMethod(button, "UpdateJunkItem", info.quality, info.hasNoValue)
   CallMethod(button, "SetReadable", info.isReadable)
   local quest = info.quest
@@ -352,8 +353,8 @@ end
 function View:Holder(bag)
   local holder = self.holders[bag]
   if not holder then
-    -- (the bank's bag slots sit in the strip above the window; every other square in the scrolling sections)
-    local parent = bag == M.BankBagContainer() and self.win.bagStrip or self.win.child
+    -- (the bank's bag slots sit in the bag row at the bottom; every other square in the scrolling sections)
+    local parent = bag == M.BankBagContainer() and self.win.bagRow or self.win.child
     holder = CreateFrame("Frame", nil, parent)
     holder:SetID(bag)
     holder:SetAllPoints(parent)
@@ -430,7 +431,7 @@ local function AddBagSlotTip(button)
     context = "explaining a bank bag slot" })
 end
 
--- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag strip), made the
+-- The item button for a bag slot in one area of the window ("top", "all" or the bank's bag row), made the
 -- first time it's needed
 function View:Button(area, bag, slot)
   local slotKey = SlotKey(bag, slot)
@@ -556,13 +557,13 @@ end
 M.windowParts = {
   View = View,
   PaintSlot = PaintSlot, AddSlotSquare = AddSlotSquare, AddHintIcon = AddHintIcon, SetNewGlow = SetNewGlow,
-  RefreshButton = RefreshButton, GoldTooltip = GoldTooltip,
+  RefreshButton = RefreshButton, GoldTooltip = GoldTooltip, ShowQuality = ShowQuality, CallGlobal = CallGlobal,
   slotSize = SLOT_SIZE, slotGap = SLOT_GAP, cell = CELL, smallScale = SMALL_SCALE, pad = PAD,
   rowHeight = ROW_HEIGHT, headerHeight = HEADER_HEIGHT, sectionGap = SECTION_GAP, bottomEdge = BOTTOM_EDGE,
   searchTop = SEARCH_TOP, topBand = TOP_BAND, bottomBand = BOTTOM_BAND, unitPad = UNIT_PAD, unitGap = UNIT_GAP,
   headerIndent = HEADER_INDENT, headingGap = HEADING_GAP, buyWidth = BUY_WIDTH, sortWidth = SORT_WIDTH,
   groupsWidth = GROUPS_WIDTH, groupsArrowEdge = GROUPS_ARROW_EDGE, groupsLabelLift = GROUPS_LABEL_LIFT,
-  dockName = DOCK_NAME, stripPad = STRIP_PAD, startHeight = START_HEIGHT,
+  dockName = DOCK_NAME, startHeight = START_HEIGHT,
   minHeight = MIN_HEIGHT, maxScreenShare = MAX_SCREEN_SHARE, fallbackScreenHeight = FALLBACK_SCREEN_HEIGHT,
   fallbackMaxHeight = FALLBACK_MAX_HEIGHT, sortingAlpha = SORTING_ALPHA, darkAlpha = DARK_ALPHA,
   resizeMinColumns = RESIZE_MIN_COLUMNS, widthBase = WIDTH_BASE, bagSlotArea = BAG_SLOT_AREA,

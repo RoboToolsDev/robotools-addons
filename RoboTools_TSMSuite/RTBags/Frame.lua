@@ -5,11 +5,9 @@ local _, ns = ...
 local Core, M = ns.Core, ns.RTBags
 local UI, Theme = Core.UI, Core.Theme
 local Parts = M.windowParts
-local View, PaintSlot, AddSlotSquare, AddHintIcon, SetNewGlow, GoldTooltip =
-  Parts.View, Parts.PaintSlot, Parts.AddSlotSquare, Parts.AddHintIcon, Parts.SetNewGlow, Parts.GoldTooltip
+local View, PaintSlot, SetNewGlow, GoldTooltip = Parts.View, Parts.PaintSlot, Parts.SetNewGlow, Parts.GoldTooltip
 local MoneyText, Money = M.MoneyText, M.Money
-local SLOT_SIZE, CELL, SMALL_SCALE, PAD, ROW_HEIGHT = Parts.slotSize, Parts.cell, Parts.smallScale, Parts.pad,
-  Parts.rowHeight
+local CELL, PAD, ROW_HEIGHT = Parts.cell, Parts.pad, Parts.rowHeight
 local BOTTOM_EDGE, SEARCH_TOP, TOP_BAND, BOTTOM_BAND = Parts.bottomEdge, Parts.searchTop, Parts.topBand,
   Parts.bottomBand
 local BUY_WIDTH, SORT_WIDTH, GROUPS_WIDTH, GROUPS_ARROW_EDGE, GROUPS_LABEL_LIFT =
@@ -56,21 +54,34 @@ function View:RefreshTopRow()
   win.search:SetPoint("RIGHT", canBuy and buyButton or win.sort, "LEFT", -Theme.SIZE.gap, 0)
 end
 
+-- The screen's height, or nil where the game doesn't say
+local function ScreenHeight()
+  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
+  return type(screenHeight) == "number" and screenHeight or nil
+end
+
 -- The tallest a window that sizes itself gets: MAX_SCREEN_SHARE of the screen's height (past that its sections
 -- scroll)
 local function MaxHeight()
-  local screenHeight = UIParent and UIParent.GetHeight and UIParent:GetHeight() or FALLBACK_SCREEN_HEIGHT
-  return type(screenHeight) == "number" and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
+  local screenHeight = ScreenHeight()
+  return screenHeight and screenHeight * MAX_SCREEN_SHARE or FALLBACK_MAX_HEIGHT
 end
 
--- The least height this window has now: MIN_HEIGHT, or while the groups sidebar is open the height the sidebar
--- needs (on shorter bags it would hang lower than the window), never past what the screen allows
+-- The least height this window has now: MIN_HEIGHT (and the open bag row's room), or while the groups sidebar is open
+-- the height the sidebar needs (on shorter bags it would hang lower than the window), never past what the screen allows
 function View:LeastHeight()
-  local groupPanel = UI.groupPanel
+  local groupPanel, ownLeast = UI.groupPanel, MIN_HEIGHT + self:BagRowRoom()
   if self.spec.bank or not (groupPanel and groupPanel.minHeight and groupPanel.isOpen and groupPanel.isOpen()) then
-    return MIN_HEIGHT
+    return ownLeast
   end
-  return math.max(math.min(groupPanel.minHeight, MaxHeight()), MIN_HEIGHT)
+  return math.max(math.min(groupPanel.minHeight, MaxHeight()), ownLeast)
+end
+
+-- The window's height for a height without the bag row: the open row on top of it, never taller than the screen (the
+-- sections scroll instead) or shorter than the least height
+function View:HeightWithRow(height)
+  local withRow = height + self:BagRowRoom()
+  return math.max(math.min(withRow, ScreenHeight() or withRow), self:LeastHeight())
 end
 
 -- Makes the open window at least that tall (the sidebar just opened, or the window just opened with it open)
@@ -80,7 +91,8 @@ function View:GrowForSidebar()
   if win and win:IsShown() and (tonumber(win:GetHeight()) or 0) < least then win:SetHeight(least) end
 end
 
--- The size this window was left at with its corner grip ({ width, height }), or nil while it sizes itself
+-- The size this window was left at with its corner grip ({ width, height }, the height without the bag row), or nil
+-- while it sizes itself
 function View:SavedSize()
   local saved = M.db.global.sizes[self.spec.frameName]
   if type(saved) == "table" and tonumber(saved.width) and tonumber(saved.height) then return saved end
@@ -98,7 +110,7 @@ end
 function View:FitHeight(blocks)
   local maxHeight = MaxHeight()
   local least = self:LeastHeight()
-  local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + BOTTOM_BAND
+  local shownHeight = TOP_BAND + self:PlanLayout(blocks).height + self:BagRowRoom() + BOTTOM_BAND
   self.win:SetHeight(math.min(math.max(shownHeight, least), math.max(maxHeight, least)))
 end
 
@@ -139,21 +151,20 @@ function View:Refresh(sort, fit)
         return TOP_BAND + view:PlanLayout(planned).height + BOTTOM_BAND
       end
     end
-    self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), MaxHeight()))
+    self:SetWindowColumns(M.PickColumns(#scan.all, HeightOf(blocks), MaxHeight() - self:BagRowRoom()))
   end
+  self:LayoutBagRow()
   local contentHeight = self:Layout(scan, blocks)
   UI.SetListHeight(win.scroll, win.child, contentHeight)
   if fit then -- its top edge staying where it is
     self:KeepTop()
-    local least = self:LeastHeight() -- (MIN_HEIGHT, or the open sidebar's own least)
     if savedSize then
-      win:SetHeight(math.max(savedSize.height, least))
+      win:SetHeight(self:HeightWithRow(savedSize.height))
     else -- as tall as what's showing, up to 80% of the screen (past that the sections scroll)
       self:FitHeight(blocks)
     end
   end
   self:RefreshTopRow()
-  self:LayoutBagStrip()
   win.free:SetText(FreeSlotsText(scan))
   win.money:SetText(Money())
 end
@@ -253,6 +264,8 @@ local function AddBuyTip(button, title)
     context = "showing what more bank space costs" })
 end
 
+Parts.AddBuyTip, Parts.purchaseTemplate = AddBuyTip, PURCHASE_TEMPLATE -- (the bag row's buy square uses them too)
+
 -- Where bank tabs are real tabs: a Buy tab button on the top row
 function View:CreateBuyButton()
   local bankType = M.BankType()
@@ -265,32 +278,6 @@ function View:CreateBuyButton()
   AddBuyTip(buyButton, "Buy a bank tab")
   self.win.buy = buyButton
   buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -Theme.SIZE.gap, 0)
-end
-
--- Where bank tabs are bag slots (WoW Forever): a square at the end of the bag slot strip that looks like
--- the next slot, a greyed bag with a + on it. Click it to buy that slot. View:LayoutBagStrip places it.
-function View:CreateBuySlot()
-  local bankType, strip = M.BankType(), self.win.bagStrip
-  if not (bankType and strip and M.BankTabsAreBags()) then return end
-  local ok, buySlot = pcall(CreateFrame, "Button", nil, strip, PURCHASE_TEMPLATE)
-  if not ok or not buySlot then return end
-  buySlot:SetAttribute("overrideBankType", bankType)
-  buySlot:SetSize(SLOT_SIZE, SLOT_SIZE)
-  buySlot:SetScale(SMALL_SCALE)
-  AddSlotSquare(buySlot)
-  buySlot.icon = AddHintIcon(buySlot)
-  buySlot.icon:SetTexture(M.BAG_ICON)
-  buySlot.icon:Show()
-  buySlot.plus = Theme.Text(buySlot:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"), "action")
-  buySlot.plus:SetPoint("CENTER", 0, 0)
-  -- (a full-size +, though the square is small)
-  if buySlot.plus.SetTextScale then buySlot.plus:SetTextScale(1 / SMALL_SCALE) end
-  buySlot.plus:SetText("+")
-  buySlot:HookScript("OnEnter", function(hovered) hovered.plus:SetTextColor(Theme.Color("text")) end)
-  buySlot:HookScript("OnLeave", function(hovered) Theme.Text(hovered.plus, "action") end)
-  AddBuyTip(buySlot, "Buy a bank bag slot")
-  buySlot:Hide()
-  self.win.buySlot = buySlot
 end
 
 -- Points the Groups button's arrow (button.arrow, beside button.name), so it reads as open / shut: shut, it points
@@ -414,7 +401,7 @@ function View:CreateGrip()
       win:SetHeight(math.max(height, view:LeastHeight()))
     end,
     save = function(width, height)
-      M.db.global.sizes[name] = { width = width, height = height }
+      M.db.global.sizes[name] = { width = width, height = height - view:BagRowRoom() }
       view:SavePoint() -- (the grip pinned it by its top-left corner)
     end,
     reset = function()
@@ -422,17 +409,6 @@ function View:CreateGrip()
       view:Refresh(false, true)
     end,
   })
-end
-
--- The bank's bag slot strip sits on the window's top-left corner (View:LayoutBagStrip fills and shows it)
-function View:CreateBagStrip()
-  local win = self.win
-  local strip = CreateFrame("Frame", nil, win, UI.BACKDROP_TEMPLATE)
-  strip:SetPoint("BOTTOMLEFT", win, "TOPLEFT", 0, 0)
-  UI.AddWindowMouse(strip, M) -- don't click through to the world between the squares
-  strip:Hide()
-  win.bagStrip = strip
-  self:CreateBuySlot()
 end
 
 -- The middle of the window, which scrolls (the boxes and their squares), and the cover over it while a Sort runs
@@ -449,8 +425,8 @@ function View:CreateScroll()
   win.busy:Hide()
 end
 
--- Bottom row (mirrors the top row): free slots, a warning when a TSM flag source is missing, and your
--- gold (hover: every character's on this realm + faction)
+-- Bottom row (mirrors the top row): free slots (hover: every bag's; click: the bag row, BagRow.lua), Sync and Cancel,
+-- and your gold (hover: every character's on this realm + faction)
 function View:CreateBottomRow()
   local win = self.win
   local foot = CreateFrame("Frame", nil, win)
@@ -458,8 +434,7 @@ function View:CreateBottomRow()
   foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE)
   foot:SetHeight(ROW_HEIGHT)
   win.foot = foot
-  win.free = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  win.free:SetPoint("LEFT", foot, "LEFT", 0, 0)
+  self:CreateFreeSlots()
   if not self.spec.bank then self:CreateSyncNow() end
   win.money = Theme.Text(foot:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.money:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
@@ -486,14 +461,14 @@ function View:CreateWindow()
     chrome = self:ChromeSpec(),
     build = function(win)
       view:CreateTopRow()
-      if view.spec.bank then view:CreateBagStrip() end
+      view:CreateBagRow()
       view:CreateScroll()
       view:CreateBottomRow()
       -- Closing (X, Esc, walking away): the search clears and new items' glow goes
       win:SetScript("OnHide", Core.Guard(M, "closing your bags", function() view:OnClosed() end))
       Theme.OnRefresh(function()
         for _, button in pairs(view.buttons) do PaintSlot(button) end
-        if win.buySlot then PaintSlot(win.buySlot) end
+        view:PaintBagRow()
       end)
       if view.key == "bags" then M.win = win end
     end,
@@ -505,12 +480,14 @@ end
 function View:SavePoint()
   local point, _, screenPoint, x, y = self.win:GetPoint()
   M.db.global[self.spec.pointKey] = { point, x, y, screenPoint }
+  self.topBeforeRow = nil
 end
 
--- Pins the window by its top-left corner where it is now, so a height change only moves its bottom edge
-function View:KeepTop()
+-- Pins the window by its top-left corner where it is now (or with its top at `atTop`), so a height change only moves
+-- its bottom edge
+function View:KeepTop(atTop)
   local win = self.win
-  local left, top = win:GetLeft(), win:GetTop()
+  local left, top = win:GetLeft(), atTop or win:GetTop()
   if type(left) ~= "number" or type(top) ~= "number" then return end -- not on screen yet
   win:ClearAllPoints()
   win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
@@ -521,6 +498,7 @@ end
 function View:Place()
   local win = self.win
   win:ClearAllPoints()
+  self.topBeforeRow = nil
   local savedSpot = M.db.global[self.spec.pointKey]
   if type(savedSpot) == "table" and type(savedSpot[1]) == "string" then
     local point, x, y, screenPoint = savedSpot[1], savedSpot[2], savedSpot[3], savedSpot[4]
