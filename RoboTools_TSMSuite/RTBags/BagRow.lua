@@ -199,8 +199,9 @@ function View:EquippedSquare(bag)
   UI.AddDevInfo(square, "bag slot", M, function(hovered)
     return { { "Bag", hovered.bag }, { "Inventory slot", tostring(M.BagInventorySlot(hovered.bag)) } }
   end)
-  -- (a bag shows the game's own item tip; an open slot says what it's for)
+  -- (a bag shows the game's own item tip; an open slot says what it's for, which is help)
   UI.AddTip(square, { kind = "item", module = M, context = "showing a bag you wear",
+    data = function(hovered) return not hovered.rtEmpty end,
     title = EmptySlotTitle, text = EmptySlotText, lines = function(tooltip, hovered)
       if not hovered.rtEmpty then tooltip:SetInventoryItem("player", M.BagInventorySlot(hovered.bag)) end
     end })

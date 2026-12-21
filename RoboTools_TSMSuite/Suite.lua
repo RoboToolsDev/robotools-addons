@@ -55,6 +55,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- Saved settings: RoboTools_TSMSuiteDB.modules.Suite (see Core.lua for the shape)
 --   global.enabled[module name] = false when turned off (missing = on)
 --   global.minimap = { hide, minimapPos }; global.opacity = side panel background (every module)
+--   global.helpTips = when help tooltips show, account-wide: one of UI.HELP_TIP_OFFERS ("always"; UI/Tips.lua). A new
+--     key with a default: no schema bump.
 --   global.setupDone = true once the setup is over (the welcome answered no, Skip tour or Finish), false while a new
 --     install still has it to do (the login line points at /rts setup)
 --   global.tour = { module = a module's name, section = a section's header, rerun = true for one started after the
@@ -211,7 +213,7 @@ local S = Core:NewModule("Suite", {
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
       windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
-      debug = false, devTooltip = false, levers = {} },
+      debug = false, devTooltip = false, levers = {}, helpTips = "always" },
     profile = {},
   },
   -- What Reset RoboTools Settings and a backup's Restore leave alone (Core/Engine/Reset.lua): setup marked done, where
@@ -237,6 +239,7 @@ UI.Opacity = function()
   return UI.OpacityAlpha(S.db and S.db.global.opacity or Core.Config.PANEL_OPACITY)
 end
 UI.SavedSizes = function() return S.db and S.db.global.windowSizes end
+UI.HelpTips = function() return S.db and S.db.global.helpTips end
 
 -- Whether a module can be turned off: all but the Suite, its always-on parts (RT Setup) and hidden ones (Core.IsHidden)
 local function IsOptional(M)

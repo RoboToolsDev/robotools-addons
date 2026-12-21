@@ -66,7 +66,8 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
   end, stackRow
 end
 
--- A source's hover: "From: <who>" and its line (M.SourceOrigin), and its full name when the row cuts it.
+-- A source's hover: "From: <who>" and its line (M.SourceOrigin), and its full name when the row cuts it (which spells
+-- out in place while help tooltips are off).
 -- sourceOf() = the source's key, tsmLabel, whether it's one of your custom sources, and whether TSM doesn't have
 -- it (then only a source the table knows says where it's from), read as the hover shows.
 function M.AddOriginTip(fontString, sourceOf)
@@ -75,7 +76,7 @@ function M.AddOriginTip(fontString, sourceOf)
     if not key or (missing and not M.SOURCE_ORIGINS[key]) then return end
     return M.SourceOrigin(key, tsmLabel, isCustom)
   end
-  UI.AddTip(fontString, { module = M, context = "showing where a source comes from",
+  UI.AddTip(fontString, { reveals = fontString, module = M, context = "showing where a source comes from",
     title = function() local from = Origin() return from and ("From: " .. from) end,
     text = function() local _, line = Origin() return line end,
     hint = function()

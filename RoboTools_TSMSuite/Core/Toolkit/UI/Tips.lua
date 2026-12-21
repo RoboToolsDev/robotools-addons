@@ -9,11 +9,14 @@
 --     window's edge, so the window stays in view;
 --   item (an item row): right away, beside the row, with the game's item lines (it redraws as item info arrives).
 -- A click anywhere hides a tip; holding or letting go of Shift, Ctrl or Alt redraws it.
+-- A tip is either help (what a thing is, what a click does) or data (what's true of the player's own things now).
+-- Help follows the Suite's "Show help tooltips" setting (UI.HelpTips); data always shows.
 
 local _, ns = ...
 local Core = ns.Core
 local Theme = Core.Theme
 local UI = Core.UI
+local Keybinds = Core.Keybinds
 local TIP = Theme.TIP
 
 -- ============================================================================
@@ -142,6 +145,22 @@ end
 
 local RevealAgain -- (set below, with the reveal's pause)
 
+local function IsUnderMouse(frame)
+  return frame.IsMouseOver ~= nil and frame:IsMouseOver() == true
+end
+
+-- The hovered element whose help comes and goes with a held key (Help tips, below), whether the key was held at the
+-- last look, and the frame whose data tip its help took the place of (a mark on a row). It outlives the tip that's up.
+local helpWatch = { owner = nil, isHeld = false, under = nil }
+
+-- Ends the watch (owner given: only when it's that frame's)
+---@param owner Frame|nil
+local function EndHelpWatch(owner)
+  if not helpWatch.owner or (owner and helpWatch.owner ~= owner) then return end
+  helpWatch.owner, helpWatch.under = nil, nil
+  Core.UnregisterEvent(helpWatch, "MODIFIER_STATE_CHANGED")
+end
+
 -- A click anywhere hides the tip that's up (ours only: the game may have handed GameTooltip to someone else), and
 -- stops a reveal still waiting for its pause. With the mouse still on a frame whose text is cut, that text spells out
 -- again on a new pause (else a click on a row would take its cut name away for as long as the mouse stays).
@@ -180,14 +199,16 @@ end
 function Tooltip.Show(owner, build, opts)
   shownOwner, shownBuild, shownOptions = owner, build, opts or {}
   StopTooltipEvents()
-  -- (a tip with nothing to say leaves a waiting reveal alone: a row's empty tip doesn't stop its cut name's. It
-  -- listens for no Shift / Ctrl / Alt either, so a tip that would only appear on a held key doesn't: none does yet)
+  -- (a tip with nothing to say leaves a waiting reveal alone, and help waiting for its key: a row's empty tip doesn't
+  -- stop its cut name's, or its marks'. It listens for no Shift / Ctrl / Alt either: the help watch does)
   if not DrawTooltip() then
     shownOwner, shownBuild = nil, nil
     if pending.owner or (revealFrame and revealFrame:IsShown()) then HideOnClick() end
     return
   end
   CancelPending()
+  -- (the mouse still on the watched element: it's a mark, and this is the tip of the row under it)
+  if helpWatch.owner and not IsUnderMouse(helpWatch.owner) then EndHelpWatch() end
   if shownOptions.modifier then Core.RegisterEvent(Tooltip, "MODIFIER_STATE_CHANGED", OnTooltipEvent) end
   if shownOptions.items then Core.RegisterEvent(Tooltip, "GET_ITEM_INFO_RECEIVED", OnTooltipEvent) end
   HideOnClick()
@@ -347,8 +368,8 @@ local function BuildLines(tooltip, spec, owner)
   if hint and hint ~= "" then Tooltip.AddWrapped(tooltip, hint, "textDim") end
 end
 
--- Shows a control, preview or item tip for the hovered frame
-local function ShowTip(owner, spec)
+-- Draws a control, preview or item tip for the hovered frame
+local function DrawTip(owner, spec)
   local kind = spec.kind or "control"
   Tooltip.Show(Read(spec.owner, owner) or owner, function(tooltip) BuildLines(tooltip, spec, owner) end, {
     module = Read(spec.module, owner),
@@ -357,6 +378,89 @@ local function ShowTip(owner, spec)
     modifier = spec.modifier ~= false,
     items = spec.items or (kind == "item"),
   })
+end
+
+-- Whether a GameTooltip of ours is up: a control or item tip on the row under a cut line wins over its reveal
+local function IsTipUp()
+  return shownOwner ~= nil and GameTooltip:IsOwned(shownOwner)
+end
+
+-- Whether the tip that's up is this frame's
+local function IsTipOf(owner, spec)
+  return IsTipUp() and (shownOwner == owner or shownOwner == Read(spec.owner, owner))
+end
+
+-- ============================================================================
+-- Help tips: shown always, never, or while a key is held (the Suite's "Show help tooltips" setting)
+-- ============================================================================
+
+-- What the setting offers, in the order the dropdown lists them (keys of Keybinds.CHOICES)
+UI.HELP_TIP_OFFERS = { "off", "always", "shift", "ctrl", "alt" }
+local HELP_OFFERED = {}
+for _, choice in ipairs(UI.HELP_TIP_OFFERS) do HELP_OFFERED[choice] = true end
+
+-- The saved choice (Suite.lua hands this over)
+---@return string|nil
+function UI.HelpTips() return nil end
+
+---@return string choice one of UI.HELP_TIP_OFFERS (nothing saved, or a value this version doesn't know = always)
+function UI.HelpTipChoice()
+  local choice = UI.HelpTips()
+  return HELP_OFFERED[choice or ""] and choice or "always"
+end
+
+local function HelpShows() return Keybinds.ChoiceHeld(UI.HelpTipChoice()) end
+
+-- Whether a tip is help right now: a control's is, the other kinds show data; spec.data says otherwise
+local function IsHelp(owner, spec)
+  if spec.data == nil then return (spec.kind or "control") == "control" end
+  if type(spec.data) ~= "function" then return not spec.data end
+  return not Core.SafeCall(Read(spec.module, owner), spec.context or "showing a tooltip", spec.data, owner)
+end
+
+-- What the frame's spec.when says (none: always). Asked each time: it may change while the mouse rests there.
+local function MayShow(owner, spec)
+  return not spec.when
+    or Core.SafeCall(Read(spec.module, owner), spec.context or "showing a tooltip", spec.when, owner)
+end
+
+local ShowTip -- (below: the key going down shows the tip as a hover does)
+
+-- The key went down: the hovered element's help shows. It came up: the help goes (only ours: a tip someone else put
+-- up since stays), and the data tip it took the place of comes back, or the element's cut text may spell out again.
+-- A second Shift key changes nothing.
+local function OnHelpKey()
+  local owner, isHeld = helpWatch.owner, HelpShows()
+  if not owner or isHeld == helpWatch.isHeld then return end
+  helpWatch.isHeld = isHeld
+  local spec = owner.rtTip
+  if isHeld then
+    -- (a button turned off under the mouse never hears it leave, so the mouse's place is asked)
+    if owner.IsMouseOver and owner:IsMouseOver() == false then return EndHelpWatch() end
+    if MayShow(owner, spec) then ShowTip(owner, spec) end
+  elseif IsTipOf(owner, spec) and IsHelp(owner, spec) then
+    Tooltip.Hide()
+    local under = helpWatch.under
+    local row = under and IsUnderMouse(under) and under.rtTip
+    if row and not IsHelp(under, row) and MayShow(under, row) then return DrawTip(under, row) end
+    RevealAgain(owner)
+  end
+end
+
+local function WatchHelpKey(owner, under)
+  helpWatch.owner, helpWatch.isHeld, helpWatch.under = owner, HelpShows(), under
+  Core.RegisterEvent(helpWatch, "MODIFIER_STATE_CHANGED", OnHelpKey, "showing help on a held key")
+end
+
+-- Shows the hovered frame's tip; a help tip only as the setting says
+---@param owner Frame
+---@param spec table
+function ShowTip(owner, spec)
+  if not IsHelp(owner, spec) then return DrawTip(owner, spec) end
+  local choice = UI.HelpTipChoice()
+  local under = IsTipUp() and shownOwner ~= owner and shownOwner.rtTip and shownOwner or nil
+  if HelpShows() then DrawTip(owner, spec) end
+  if choice ~= "always" and choice ~= "off" then WatchHelpKey(owner, under) end -- (after the draw: it ends a watch)
 end
 
 -- Runs show() after delay seconds, unless something cancels it first (leaving, another tip, a click, hiding)
@@ -372,11 +476,6 @@ local function AfterPause(owner, delay, show)
   end)
 end
 
--- Whether a GameTooltip of ours is up: a control or item tip on the row under a cut line wins over its reveal
-local function IsTipUp()
-  return shownOwner ~= nil and GameTooltip:IsOwned(shownOwner)
-end
-
 -- The full text of spec.reveals over it, if it's cut and no tip of ours is up
 local function RevealIfCut(spec, module, context)
   local text = spec.reveals
@@ -390,14 +489,14 @@ end
 local function OnTipEnter(owner)
   local spec = owner.rtTip
   if not spec then return end
+  if not MayShow(owner, spec) then return end
   local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
-  if spec.when and not Core.SafeCall(module, context, spec.when, owner) then return end
   local isReveal = spec.kind == "reveal"
   AfterPause(owner, spec.delay or (isReveal and TIP.revealDelay) or 0, function()
     if isReveal then return RevealIfCut(spec, module, context) end
     ShowTip(owner, spec)
-    -- (a tip with nothing to say right now, on an element whose text is cut: that text shows in full after the
-    -- reveal's pause, as a reveal would)
+    -- (a tip with nothing to say right now, or help that's hidden, on an element whose text is cut: that text shows in
+    -- full after the reveal's pause, as a reveal would)
     if spec.reveals and not IsTipUp() then
       AfterPause(owner, TIP.revealDelay, function() RevealIfCut(spec, module, context) end)
     end
@@ -410,8 +509,7 @@ RevealAgain = function(owner)
   if not (spec and spec.reveals and owner.IsMouseOver) then return end
   local module, context = Read(spec.module, owner), spec.context or "showing a tooltip"
   AfterPause(owner, TIP.revealDelay, function()
-    if owner:IsMouseOver() ~= true then return end
-    if spec.when and not Core.SafeCall(module, context, spec.when, owner) then return end
+    if not (IsUnderMouse(owner) and MayShow(owner, spec)) then return end
     RevealIfCut(spec, module, context)
   end)
 end
@@ -423,6 +521,12 @@ local function OnTipLeave(owner)
     if pending.owner == owner then CancelPending() end
     return
   end
+  EndHelpWatch(owner)
+  -- (help that isn't up leaves alone what is: the tip of the row under a mark, another add-on's)
+  if spec and not HelpShows() and not IsTipOf(owner, spec) and IsHelp(owner, spec) then
+    if pending.owner == owner then CancelPending() end
+    return
+  end
   Tooltip.Hide()
 end
 
@@ -430,6 +534,7 @@ end
 local function OnTipHide(owner)
   local spec = owner.rtTip
   if pending.owner == owner then CancelPending() end
+  EndHelpWatch(owner)
   local tipOwner = spec and Read(spec.owner, owner) or owner
   if shownOwner and (shownOwner == owner or shownOwner == tipOwner) then Tooltip.Hide() end
 end
@@ -453,6 +558,8 @@ end
 --     kind, the frame's own cut text, shown in full after the reveal's pause whenever the tip has nothing to say
 --     (a row or tab whose tip shows only sometimes: one spec, so the tip wins whenever it shows),
 --   when = fn(frame): it shows only while this is true,
+--   data = true, false or fn(frame) giving one: whether it shows the player's own data, so it stays when help tooltips
+--     are off (default: a control's tip is help, the other kinds show data),
 --   owner = the frame (or fn(frame) giving the frame) that owns GameTooltip in frame's place: a small child frame on
 --     the game's item buttons, which hide any tooltip they own on an empty slot,
 --   anchor = "preview" | "cursor" | a frame to sit beside, in place of what the kind says,
@@ -461,21 +568,22 @@ end
 --   module = M (or fn(frame) giving it: a shared menu's rows), context = what it shows, in plain words (for error
 --     messages) }.
 -- A tip with no lines shows nothing. Calling it again on the same frame swaps the spec (keeping the old one's
--- reveals unless the new one names its own). A control tip wins over a
--- reveal (its first line carries the full text): a reveal asked for where a control tip is already set is left out,
--- and one on a cut line whose row has its own tip shows nothing while that tip is up.
+-- reveals unless the new one names its own). A control tip wins over a reveal (its first line carries the full text): a
+-- reveal asked for where a control tip is already set only shows while that tip doesn't, and so does one on a cut line
+-- whose row has its own tip.
 ---@param frame Frame|FontString
 ---@param spec table
 function UI.AddTip(frame, spec)
   if not frame then return end
   local isText = frame.GetObjectType and frame:GetObjectType() == "FontString"
-  if spec.kind == "reveal" then
-    spec.reveals = spec.reveals or (isText and frame) or nil
-  end
+  if spec.kind == "reveal" then spec.reveals = spec.reveals or (isText and frame) or nil end
   local owner, isNew = frame, frame.rtTip == nil
   if isText then owner, isNew = HoverFrame(frame) end
   if not owner.HookScript then return end
-  if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then return end
+  if spec.kind == "reveal" and owner.rtTip and owner.rtTip.kind ~= "reveal" then
+    owner.rtTip.reveals = owner.rtTip.reveals or spec.reveals
+    return
+  end
   -- (a tip set over a reveal Core gave the frame, like an item tip on a list row, keeps that cut text's reveal)
   if owner.rtTip and spec.reveals == nil then spec.reveals = owner.rtTip.reveals end
   owner.rtTip = spec

@@ -22,20 +22,24 @@ end
 
 -- The columns every label + control + status row shares, so rows line up down the page
 local LABEL_WIDTH, CONTROL_WIDTH, STATUS_WIDTH = 170, 180, 240
+Options.LABEL_WIDTH, Options.CONTROL_WIDTH = LABEL_WIDTH, CONTROL_WIDTH -- (the dropdown row's: Options/Dropdown.lua)
 local PICK_ARROW_ROOM = 22 -- room kept at a text box's right end for its pick arrow (Page:EditRow's choices)
 Options.PICK_ARROW_ROOM = PICK_ARROW_ROOM -- (a box of a module's own with Options.PickArrow keeps the same room)
 
 -- A hover tooltip on a frame (help lives here, not in gray text on the page). title in the theme's gold (nil for
 -- none: a settings row's tip never repeats its label), text in its text color; either may be a function, read each
 -- time it shows. M = the page's module, for error messages. anchor = the frame it sits beside (default frame): a
--- settings row's tips sit at the row's end, so they never cover the row's own box.
+-- settings row's tips sit at the row's end, so they never cover the row's own box. data = true (or a function giving
+-- it) where it says what's true of the player's own entry, so it stays when help tooltips are off (UI.AddTip).
 ---@param frame Frame
 ---@param title string|(fun(): string|nil)|nil
 ---@param text string|(fun(): string)|nil
 ---@param M RoboTools.Module
 ---@param anchor Frame|nil
-function Options.AddTip(frame, title, text, M, anchor)
-  UI.AddTip(frame, { title = title, text = text, module = M, context = "showing a setting's tip", anchor = anchor })
+---@param data boolean|(fun(): boolean)|nil
+function Options.AddTip(frame, title, text, M, anchor, data)
+  UI.AddTip(frame, { title = title, text = text, module = M, context = "showing a setting's tip", anchor = anchor,
+    data = data })
 end
 
 -- The dev tooltip's lines for a settings row's control (checkbox, text box, slider): the setting's saved key and
@@ -48,18 +52,19 @@ local function TagSetting(control, savedKey, getter)
 end
 
 -- A see-through frame over a font string, so hovering the text shows a tooltip. A title that only repeats the
--- text is left out. anchor = the frame the tip sits beside (default: the text).
+-- text is left out. anchor = the frame the tip sits beside (default: the text). data: as Options.AddTip's.
 ---@param fontString FontString
 ---@param title string|nil
 ---@param text string|(fun(): string)|nil
 ---@param anchor Frame|nil
+---@param data boolean|(fun(): boolean)|nil
 ---@return Frame hoverArea
-function Page:TipOver(fontString, title, text, anchor)
+function Page:TipOver(fontString, title, text, anchor, data)
   local hoverArea = CreateFrame("Frame", nil, self.panel)
   hoverArea:SetAllPoints(fontString)
   fontString.rtTipHover = hoverArea -- (as UI.AddTip names a bare text's hover frame)
   local function Title() if title ~= fontString:GetText() then return title end end
-  Options.AddTip(hoverArea, Title, text, self.M, anchor)
+  Options.AddTip(hoverArea, Title, text, self.M, anchor, data)
   return hoverArea
 end
 
@@ -441,13 +446,14 @@ Options.CHECKBOX_ROW = CHECKBOX_ROW -- (the Suite's Enable row on every module p
 -- Checkbox that saves on click. after() runs next (default: the page's onChange). tip = hover help on the
 -- box and its label: a text, or { toggles = "<thing>", text = a line under it (or a function) } for the tip every
 -- checkbox is moving to: "Enable <thing>" / "Disable <thing>" by the box's state (Options.ToggleTitle), sitting on
--- the box. Returns the row's holder frame (for anchoring); the checkbox is holder.check, the row holder.row.
+-- the box (its data = Options.AddTip's). Returns the row's holder frame (for anchoring); the checkbox is
+-- holder.check, the row holder.row.
 ---@param anchor RoboTools.Anchor
 ---@param label string
 ---@param getter fun(): boolean
 ---@param setter fun(on: boolean)
 ---@param after (fun())|nil
----@param tip string|(fun(): string)|{ toggles: string, text: string|(fun(): string)|nil }|nil
+---@param tip string|(fun(): string)|{ toggles: string, text: string|fun(): string, data: fun(): boolean }|nil
 ---@param savedKey string|nil where the setting is kept, for the dev tooltip
 ---@return Frame holder
 function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
@@ -475,8 +481,8 @@ function Page:CheckRow(anchor, label, getter, setter, after, tip, savedKey)
     local labelArea = CreateFrame("Frame", nil, panel)
     labelArea:SetAllPoints(text)
     text.rtTipHover = labelArea
-    Options.AddTip(labelArea, Title, tip.text, page.M)
-    Options.AddTip(checkbox, Title, tip.text, page.M, labelArea)
+    Options.AddTip(labelArea, Title, tip.text, page.M, nil, tip.data)
+    Options.AddTip(checkbox, Title, tip.text, page.M, labelArea, tip.data)
   elseif tip then -- (the box's and the label's, both beside the label: the row's end)
     local labelArea = page:TipOver(text, nil, tip)
     Options.AddTip(checkbox, nil, tip, page.M, labelArea)

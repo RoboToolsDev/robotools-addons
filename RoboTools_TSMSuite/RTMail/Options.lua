@@ -138,19 +138,23 @@ local function CreatePicksList(parent, spec, slot, entry)
       end
       return table.concat(names, ", ")
     end })
+  -- (why it's red stays when help tooltips are off)
+  local function BadGroups() return entry.state and entry.state.badGroups or {} end
   Options.AddTip(gets, nil, function()
-    local bad = entry.state and entry.state.badGroups or {}
+    local bad = BadGroups()
     if #bad > 0 then return BAD_GROUPS .. "\n" .. table.concat(bad, "\n") end
     return PICKS_TIP
-  end, M)
+  end, M, nil, function() return #BadGroups() > 0 end)
   return gets
 end
 
--- The character box's hover: why it's red, else what it's for
-local function CharacterTip(entry)
-  local why = entry.state and entry.state.characterWhy
-  if why == "notSeen" then return NOT_SEEN end
-  return CHARACTER_TIP
+-- The character box's hover: why it's red (which stays when help tooltips are off), else what it's for
+local function IsNotSeen(entry)
+  return entry.state ~= nil and entry.state.characterWhy == "notSeen"
+end
+local function AddCharacterTip(frame, entry, anchor)
+  Options.AddTip(frame, nil, function() return IsNotSeen(entry) and NOT_SEEN or CHARACTER_TIP end, M, anchor,
+    function() return IsNotSeen(entry) end)
 end
 
 -- A line's minus, at its end: takes the line out. Names typed on other lines go in with the same change, before the
@@ -222,8 +226,8 @@ local function CreateLines(parent, spec)
       box:SetText(choice)
       spec.setName(slot, choice)
     end, M, CHARACTER_HINT)
-    Options.AddTip(box, nil, function() return CharacterTip(entry) end, M)
-    Options.AddTip(pickArrow, nil, function() return CharacterTip(entry) end, M, box)
+    AddCharacterTip(box, entry)
+    AddCharacterTip(pickArrow, entry, box)
     box:SetScript("OnEnterPressed", function(self)
       self:ClearFocus() -- (focus lost saves it)
     end)
