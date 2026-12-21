@@ -321,7 +321,7 @@ Theme.SIZE.windows = {
   import = { width = 560, height = 440, minHeight = 320 }, -- RT Setup's Import a setup (a text window)
   textPopup = { width = 320, height = 112 },
   confirm = { width = 380, copyWidth = 480 }, -- height: its text; a copy popup is wider, for a whole web address
-  properties = { width = 340, height = 230 }, -- RT Group Picker's Properties
+  properties = { width = 340, height = 290, minWidth = 320, minHeight = 290 }, -- RT Group Picker's Properties
   bags = { height = 400, minHeight = 160 }, -- width: whole columns; height: what it shows, after it first opens
   groupsSidebar = { width = PANEL, height = 400, minHeight = 502 }, -- height: the bags' it docks on
   mailPanel = { width = PANEL, height = 480 }, -- height: TSM's mail window it docks on
@@ -346,6 +346,10 @@ Theme.DIM_ALPHA = 0.6
 -- How faint something that can't be used now is drawn (a disabled button, a grayed menu entry). Dim text alone
 -- wasn't enough: a dead button read as live.
 Theme.DISABLED_ALPHA = 0.45
+
+-- The gold "look here" glow (the tour's lit section and its buttons, the group tree's row for the bag item the mouse
+-- rests on): its pulse, alpha low to high and back, seconds each way; its edge's width; the wash inside a lit row
+Theme.GLOW = { alphaLow = 0.35, alphaHigh = 1, seconds = 0.8, line = 2, fillAlpha = 0.25 }
 
 -- State notes on a settings page (Page:Note): text-colored words on a strip tinted with the state's color, a bar of
 -- that color on its left. The bar and tint say "a note, not a header"; the color says which state.

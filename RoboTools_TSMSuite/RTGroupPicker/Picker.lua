@@ -1,7 +1,8 @@
 -- RT Group Picker: what you see. The waiting changes (the sidebar's footer) and the sidebar docked beside RT Bags
 -- (your groups, drag an item onto one). Everything it shows and changes goes through RTGroupPicker.lua (the module's
 -- logic); these files never touch TSM.
--- Files, in load order: Picker.lua (this: the footer's controls), Sidebar.lua (the sidebar, and the start-up).
+-- Files, in load order: Picker.lua (this: the footer's controls), Properties.lua (the Properties window), Locate.lua
+-- (the row that glows for the bag item under the mouse), Sidebar.lua (the sidebar, and the start-up).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker

@@ -14,8 +14,9 @@
 --   UI/Panels.lua (collapse toggle, docking, TSM's windows, side panel, reload),
 --   UI/Confirm.lua (the confirm popup and the dim behind it), UI/TextWindows.lua (text popup, text window),
 --   UI/Offers.lua (what one module offers the others through the core),
---   UI/GroupTreeViews.lua, UI/GroupTreeDrag.lua, UI/GroupTree.lua, UI/GroupTreeRows.lua (the group tree: its view
---   rows, dragging, the tree itself, its rows), UI/Tabs.lua (tab bar, sectioned list).
+--   UI/GroupTreeViews.lua, UI/GroupTreeDrag.lua, UI/GroupTree.lua, UI/GroupTreeRows.lua, UI/GroupTreeLocate.lua (the
+--   group tree: its view rows, dragging, the tree itself, its rows, the row that glows for an item),
+--   UI/Tabs.lua (tab bar, sectioned list).
 
 -- Naming: a field we add to a frame that isn't ours alone (a Blizzard template's, or one a test looks at)
 -- starts with "rt" (frame.rtRound), so it can't collide with the game's own fields.
@@ -340,6 +341,50 @@ function UI.PulseEdge(frame, role, seconds)
   end
   pulse.role, pulse.seconds = role, seconds or 1
   pulse.driver:Show()
+end
+
+-- A pulse on a frame or a texture: its alpha from low to high and back, `seconds` each way, until it is stopped. The
+-- caller plays and stops it (pulse:Play(), pulse:Stop()); nil where the client has none. smoothing = the fade's
+-- ("IN_OUT"), when it isn't even.
+---@param region Region
+---@param low number
+---@param high number
+---@param seconds number
+---@param smoothing string|nil
+---@return AnimationGroup|nil
+function UI.AddPulse(region, low, high, seconds, smoothing)
+  local pulse = region.CreateAnimationGroup and region:CreateAnimationGroup()
+  if not (pulse and pulse.CreateAnimation) then return nil end
+  pulse:SetLooping("BOUNCE")
+  local fade = pulse:CreateAnimation("Alpha")
+  if fade then
+    fade:SetFromAlpha(low)
+    fade:SetToAlpha(high)
+    fade:SetDuration(seconds)
+    if smoothing then fade:SetSmoothing(smoothing) end
+  end
+  return pulse
+end
+
+-- The "look here" edge on a frame (Theme.GLOW): four gold lines just inside it, pulsing while frame.pulse plays. The
+-- frame is one of its own, laid over what it lights (the pulse fades all of it). frame:PaintEdge() colors the lines
+-- in the theme's gold: call it as the frame shows.
+---@param frame Frame
+function UI.AddGlowEdge(frame)
+  frame.lines = {}
+  for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local line = frame:CreateTexture(nil, "OVERLAY")
+    local isFlat = side == "TOP" or side == "BOTTOM"
+    local from, to = isFlat and (side .. "LEFT") or ("TOP" .. side), isFlat and (side .. "RIGHT") or ("BOTTOM" .. side)
+    line:SetPoint(from, frame, from)
+    line:SetPoint(to, frame, to)
+    if isFlat then line:SetHeight(Theme.GLOW.line) else line:SetWidth(Theme.GLOW.line) end
+    frame.lines[#frame.lines + 1] = line
+  end
+  frame.pulse = UI.AddPulse(frame, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
+  function frame:PaintEdge()
+    for _, line in ipairs(self.lines) do line:SetColorTexture(Theme.Color("accent")) end
+  end
 end
 
 -- Colors a button's or a text box's own words by a state ("positive" while they're good, "negative" while they

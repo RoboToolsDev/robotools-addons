@@ -14,18 +14,19 @@
 local _, ns = ...
 local Core = ns.Core
 local Options = Core.Options
+local UI, Theme = Core.UI, Core.Theme
 local SECTION = Options.SECTION
 
 -- The "do this next" glow: how far it reaches past its button, the width of each of its two ends, and its pulse
--- (alpha low to high and back, seconds each way)
-local GLOW = { pad = 6, cap = 14, alphaLow = 0.35, alphaHigh = 1, pulse = 0.8 }
+-- (Theme.GLOW's, the same for every gold glow)
+local GLOW = { pad = 6, cap = 14, pulse = Theme.GLOW.seconds }
 Options.GLOW = GLOW -- (the bubble's edge pulses in the same time: Core/Toolkit/OptionsWindow.lua)
 local GLOW_ART = "Interface\\Buttons\\UI-Panel-Button-Glow"
 -- Across the picture: its left end, its middle and its right end, each from one number to the next
 local GLOW_CUTS = { 0, 0.125, 0.603, 0.728 }
 local GLOW_FOOT = 0.609375 -- down the picture: where the glow stops
 
-local EDGE_LINE = 2 -- the current unit's gold edge
+local EDGE_LINE = Theme.GLOW.line -- the current unit's gold edge
 Options.GUIDE_LINE = EDGE_LINE -- (the bubble's link to the lit unit is as thick: Core/Toolkit/OptionsWindow.lua)
 local OVER_CONTENT = 20 -- frame levels above the page's own widgets: the wash and the edge
 local CONTINUE_WIDTH = 110 -- the tour's Continue, inside the current unit
@@ -37,20 +38,6 @@ local CONTINUE_ROOM = Options.BUTTON_HEIGHT + SECTION.pad
 -- The glow
 -- ============================================================================
 
--- A frame's or a texture's pulse between the glow's two alphas (nil where the client has none); the caller plays it
-local function AddPulse(region)
-  local pulse = region.CreateAnimationGroup and region:CreateAnimationGroup()
-  if not (pulse and pulse.CreateAnimation) then return nil end
-  pulse:SetLooping("BOUNCE")
-  local fade = pulse:CreateAnimation("Alpha")
-  if fade then
-    fade:SetFromAlpha(GLOW.alphaLow)
-    fade:SetToAlpha(GLOW.alphaHigh)
-    fade:SetDuration(GLOW.pulse)
-  end
-  return pulse
-end
-
 -- One of the glow's three parts (1 the left end, 2 the middle, 3 the right end), behind the button's own look
 local function GlowPart(button, index)
   local part = button:CreateTexture(nil, "BACKGROUND")
@@ -58,7 +45,7 @@ local function GlowPart(button, index)
   part:SetTexCoord(GLOW_CUTS[index], GLOW_CUTS[index + 1], 0, GLOW_FOOT)
   part:SetBlendMode("ADD")
   part:SetVertexColor(Options.RGB("key"))
-  part.pulse = AddPulse(part)
+  part.pulse = UI.AddPulse(part, Theme.GLOW.alphaLow, Theme.GLOW.alphaHigh, Theme.GLOW.seconds)
   return part
 end
 
@@ -175,17 +162,7 @@ local function Edge(page)
   local edge = CreateFrame("Frame", nil, page.panel)
   edge.rtSectionBox = true
   edge:SetFrameLevel(page.panel:GetFrameLevel() + OVER_CONTENT)
-  edge.lines = {}
-  for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local line = edge:CreateTexture(nil, "OVERLAY")
-    local isFlat = side == "TOP" or side == "BOTTOM"
-    line:SetPoint(isFlat and (side .. "LEFT") or ("TOP" .. side), edge, isFlat and (side .. "LEFT") or ("TOP" .. side))
-    line:SetPoint(isFlat and (side .. "RIGHT") or ("BOTTOM" .. side), edge,
-      isFlat and (side .. "RIGHT") or ("BOTTOM" .. side))
-    if isFlat then line:SetHeight(EDGE_LINE) else line:SetWidth(EDGE_LINE) end
-    edge.lines[#edge.lines + 1] = line
-  end
-  edge.pulse = AddPulse(edge)
+  UI.AddGlowEdge(edge)
   edge:Hide()
   page.guideEdge = edge
   return edge
@@ -364,7 +341,7 @@ function Options.PlaceGuide(page, panelTop)
   if current and current.laidOut then
     local edge = Edge(page)
     Over(edge, current)
-    for _, line in ipairs(edge.lines) do line:SetColorTexture(Options.RGB("key")) end
+    edge:PaintEdge()
     if page.guideContinue then
       page.guideContinue.rise = nil
       Options.PlaceGuideContinue(page)

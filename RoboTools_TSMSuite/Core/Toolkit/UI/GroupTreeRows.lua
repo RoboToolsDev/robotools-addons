@@ -264,6 +264,8 @@ end
 -- right-click opens its menu.
 local function OnRowClick(tree, row, mouseButton)
   local opts, node = tree.opts, row.node
+  -- (the row that glows was found: a right-click on it, or a click on the item itself)
+  if tree.glowIndex == row.rowIndex and (mouseButton == "RightButton" or node.isFile) then tree:StopLocating() end
   if node.isTopLevel or node.isView then return end -- (the drag's "Top level" row and a view aren't groups)
   if mouseButton == "RightButton" then
     if node.isFile then OpenFileMenu(tree, row) else OpenRowMenu(tree, row) end

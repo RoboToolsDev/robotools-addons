@@ -1,5 +1,6 @@
 -- RoboToolsCore, front end: the TSM group tree (UI widget, part of UI.lua). Its rows are UI/GroupTreeRows.lua;
--- dragging them is UI/GroupTreeDrag.lua; the switches other modules offer it, UI/Offers.lua.
+-- dragging them is UI/GroupTreeDrag.lua; the row that glows for an item, UI/GroupTreeLocate.lua; the switches
+-- other modules offer it, UI/Offers.lua.
 
 local _, ns = ...
 local Core = ns.Core
@@ -25,8 +26,7 @@ local SIZE = Theme.SIZE
 --   fitRows = true: the list is as tall as its rows, never scrolls, and leaves the mouse wheel to what it sits in,
 --   onOpenTSMGroups = fn() before the TSM settings button (right of the search box) opens TSM's Groups page,
 --   note = true: a one-line note under the search box (tree.note, dim; the caller sets its text), so the search
---     row can sit right under a title strip and still line up with a toolbar row beside it; noteRoom = its height
---     when the caller draws it bigger (the Picker's picked item; default TREE_NOTE_ROOM),
+--     row can sit right under a title strip and still line up with a toolbar row beside it,
 --   onDrop = fn(path, link): an item held on the cursor (picked up from a bag) was dropped on a group's row, by
 --     letting go of the drag over it or by clicking it. The item goes back to its bag slot first. Without it,
 --     rows take no drops.
@@ -47,7 +47,7 @@ local SIZE = Theme.SIZE
 --     Type mark (Sell, or Do Not Sell when isDNS; its hover says which) and the sync mark (its hover too; green
 --     while synced, gray while a change waits in it or in a group under it),
 --   onPickFile = fn(node) a click on a file's row, fileMenu = fn(node) -> entries its right-click menu,
---   isPickedFile = fn(node) -> true for the file in gold (the item a module is working on),
+--   isPickedFile = fn(node) -> true for the file in gold (the one last clicked),
 --   nameTip = fn(node) -> a line under "Default RT Item Group" when the name of a default RT group (or a view) is
 --     hovered and not cut. Only those rows have a name hover, and each wears the "(RT)" tag (UI.RTTag),
 --   viewRows = true: the views a module offers (UI.SetViewRows) sit among the top-level groups, or under the
@@ -60,7 +60,8 @@ local SIZE = Theme.SIZE
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
 -- are; tree:SetFolded(path, folded) folds or opens one row (and with opts.folds, everywhere); tree:Refresh() redraws;
 -- tree:Resize(width, maxHeight) gives it a new width and the most it grows to
--- (search box included; a resize grip's drag).
+-- (search box included; a resize grip's drag); tree:Locate(where), tree:LetGoSoon() and tree:StopLocating() make the
+-- row an item is in glow (UI/GroupTreeLocate.lua).
 -- Its parts: tree.search, tree.header, tree.scroll, tree.child, tree.empty. tree.opts = the options it was made
 -- with. tree.rows = what's shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check,
 -- row.expander, row.icon, row.sellMark (the Type mark), row.syncMark and its icon row.sync), tree.collapsed =
@@ -166,6 +167,7 @@ function TreeMethods:Refresh()
   UI.SetListHeight(self.scroll, self.child, #rows * ROW_HEIGHT)
   self.firstShown = nil -- (paint them all again)
   self:PaintShown()
+  self:PlaceGlow() -- (the glowing row may be at another place now, or another row: a group folded or opened)
   local height = self.roomAboveList + listHeight
   self:SetHeight(height)
   if opts.onLayout then opts.onLayout(height) end
@@ -220,13 +222,15 @@ function TreeMethods:ShownRow(index)
   return self.rowPool[(index - 1) % self.poolSize + 1]
 end
 
--- Scrolls the list so tree.rows[index] is in view (nothing moves when it is already)
+-- Scrolls the list as little as it takes for tree.rows[index] to be in view (nothing moves when it is already)
 ---@param index integer a place in tree.rows
 function TreeMethods:ScrollToRow(index)
   if self.opts.fitRows or not self.rows[index] then return end
   local offset = self.scroll:GetVerticalScroll() or 0
   local top, bottom = (index - 1) * ROW_HEIGHT, index * ROW_HEIGHT
-  if top >= offset and bottom <= offset + (self.listHeight or 0) then return end
+  local listHeight = self.listHeight or 0
+  if top >= offset and bottom <= offset + listHeight then return end
+  if top > offset then top = math.max(bottom - listHeight, 0) end -- (below: it comes in at the bottom)
   -- (the list first, then its bar's thumb, which keeps the offset within the list's range)
   self.scroll:SetVerticalScroll(top)
   if self.scroll.ScrollBar then self.scroll.ScrollBar:SetValue(top) end
@@ -370,6 +374,7 @@ function UI.GroupTree(parent, opts)
   end, "Group tree")
   -- (the rows, their switch, menus and the heading line: UI/GroupTreeRows.lua)
   UI.AddGroupTreeRows(tree, HEADER_ROOM)
+  UI.AddGroupTreeLocate(tree)
   -- (a group folded somewhere else, in the bags or another tree: this one folds it too)
   if opts.folds then
     UI.OnFoldsChanged(function()
@@ -385,7 +390,7 @@ function UI.GroupTree(parent, opts)
     top, topPoint, topGap, noteGap = AddSearchRow(tree), "BOTTOMLEFT", TREE_GAP, TREE_NOTE_GAP
     listTop = ROW_HEIGHT + TREE_GAP -- (the search row and the gap under it)
   end
-  local noteRoom = opts.note and math.max(TREE_NOTE_ROOM, tonumber(opts.noteRoom) or 0) or 0
+  local noteRoom = opts.note and TREE_NOTE_ROOM or 0
   if opts.note then
     tree.note = Theme.Text(tree:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
     tree.note:SetPoint("TOPLEFT", top, topPoint, UI.GROUP_TREE_EDGE, -noteGap)

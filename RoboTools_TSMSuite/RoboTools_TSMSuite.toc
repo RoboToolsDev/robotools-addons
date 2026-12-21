@@ -75,6 +75,7 @@ Core\Toolkit\UI\GroupTreeViews.lua
 Core\Toolkit\UI\GroupTreeDrag.lua
 Core\Toolkit\UI\GroupTree.lua
 Core\Toolkit\UI\GroupTreeRows.lua
+Core\Toolkit\UI\GroupTreeLocate.lua
 Core\Toolkit\UI\Tabs.lua
 Core\Toolkit\Options.lua
 Core\Toolkit\Options\Gate.lua
@@ -112,6 +113,8 @@ RTGroupPicker\RTGroupPicker.lua
 RTGroupPicker\DoNotSell.lua
 RTGroupPicker\ListFlags.lua
 RTGroupPicker\Picker.lua
+RTGroupPicker\Properties.lua
+RTGroupPicker\Locate.lua
 RTGroupPicker\Sidebar.lua
 RTGroupPicker\Options.lua
 RTSetup\Data.lua
