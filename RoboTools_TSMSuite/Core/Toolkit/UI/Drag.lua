@@ -110,12 +110,16 @@ function Drag:Start(item, text)
 end
 
 -- Ends the drag, dropped or not: the ghost and the driver stop, then opts.onEnd. Safe to call when nothing is
--- dragged (the owner hiding runs it every time). Gives back what was dragged (nil when nothing was): the caller
--- drops it where its own maths says, before this call or after it.
+-- dragged (the owner hiding runs it every time). Gives back what was dragged (nil when nothing was, or when the
+-- owner is off screen: the let-go of a drag whose window went drops nothing): the caller drops it where its own
+-- maths says, only when this gives it back.
 ---@return any item
 function Drag:Stop()
   local opts, item = self.opts, self.item
   self.item = nil
+  -- (Esc closing the window mid-drag: in the game the let-go can come before the owner's own OnHide has ended the
+  -- drag)
+  if opts.owner and not opts.owner:IsVisible() then item = nil end
   if opts.ghost then opts.ghost:Hide() end
   if opts.onEnd then opts.onEnd() end
   if self.ownDriver then
