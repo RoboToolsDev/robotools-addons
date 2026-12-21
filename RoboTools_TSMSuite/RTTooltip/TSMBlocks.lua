@@ -12,9 +12,9 @@ local OFF_BUTTON, ON_BUTTON = "Turn Off TSM's Blocks", "Turn TSM's Blocks Back O
 local OFF_POPUP, ON_POPUP = "ROBOTOOLS_RTTOOLTIP_TSM_BLOCKS_OFF", "ROBOTOOLS_RTTOOLTIP_TSM_BLOCKS_ON"
 local OFF_ASK = "Turn off TSM's Crafting and Disenchant blocks?\n\n%s" ..
   "\n\nTSM's Mill, Prospect, Transform and Vendor Trade values share that switch, so they hide too." ..
-  "\n\nYour setup is backed up first. You can turn them back on here."
+  "\n\nYou can turn them back on here."
 local ON_ASK = "Turn TSM's Crafting and Disenchant blocks back on?\n\n%s RoboTools' own hide so " ..
-  "nothing shows twice.\n\nYour setup is backed up first."
+  "nothing shows twice."
 local IN_THEIR_PLACE = "RoboTools shows its own in their place."
 local NOT_ON_YOUR_LINES = "RoboTools' own aren't all on your lines yet. Add these under Add sources: %s."
 local AS_YOU_HAD_THEM, AS_TSM_SHIPS = "They go back to how you had them.", "They go back to TSM's own defaults."
