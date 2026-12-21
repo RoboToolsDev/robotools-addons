@@ -1,9 +1,9 @@
 # Publishes to CurseForge when a version tag is pushed. Nothing else triggers it.
 #   v1.2.3        a release: the newest CHANGELOG.md entry is its notes
 #   v1.2.4-alpha  a test build from dev for friends (CurseForge's Alpha channel; the packager marks any tag
-#                 with "alpha" in it as Alpha, so Release-channel players never get it). Each alpha takes the
-#                 next patch number; the release then ships as the last alpha's number. Its notes are the
-#                 tag's message: git tag -a v1.2.4-alpha -F notes.md
+#                 with "alpha" in it as Alpha, so Release-channel players never get it). It takes the next
+#                 live number; a later alpha for the same release adds a count (v1.2.4-alpha.2), and the
+#                 release ships as v1.2.4. Its notes are the tag's message: git tag -a v1.2.4-alpha -F notes.md
 # CurseForge only: no GitHub release, no other sites. Needs the repo secret CF_API_TOKEN.
 name: Release to CurseForge
 
@@ -12,6 +12,7 @@ on:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
       - "v[0-9]+.[0-9]+.[0-9]+-alpha"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"
 
 permissions:
   contents: read
