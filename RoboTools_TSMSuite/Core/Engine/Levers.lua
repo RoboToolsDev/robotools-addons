@@ -67,9 +67,10 @@ Levers.LIST = {
   { name = "buyoutfloor", title = "Lowest buyout floor", section = "expected", default = 80, min = 1, max = 100,
     kind = "percent",
     line = "A lowest buyout below this share of the average price is read at this share, unless prices are crashing." },
-  { name = "crashfloor", title = "Lowest buyout floor while crashing", section = "expected", default = 50, min = 1,
+  { name = "crashfloor", title = "Min Buyout / Mkt Avg Floor", section = "expected", default = 50, min = 1,
     max = 100, kind = "percent",
-    line = "While prices are crashing, a lowest buyout below this share of the average price is read at this share." },
+    line = "Puts a floor on an item's min buyout in the event an item's current min buyout is below this % of the "
+      .. "market avg." },
   { name = "minposthardrising", title = "Min post, rising hard", section = "post", default = 90, min = 1,
     max = 1000, kind = "percent",
     line = "The minimum post price as a share of the expected sale price while it rises hard." },
