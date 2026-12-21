@@ -31,7 +31,7 @@ jobs:
       # /robotools errors names the build a tester is on. (The TOC in git keeps the release version.)
       - name: Release notes and version
         run: |
-          if [[ "$GITHUB_REF_NAME" == *-alpha ]]; then
+          if [[ "$GITHUB_REF_NAME" == *-alpha* ]]; then
             # (the tag itself, so its message is there even if the checkout made a plain one of it)
             git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
             notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
