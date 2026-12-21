@@ -2,31 +2,18 @@
 
 ## Unreleased
 
+This update is mostly behind-the-scenes work that makes RoboTools easier to build on and ready for the next game patch. A few changes you may notice:
+
 **Suite**
-- TSM Sync and Backups is two sections now: TSM Sync stays on top, and Backups moved down next to Help, since you use it less.
-- TSM Sync says it in fewer words: shorter asks for Keep my TSM groups and Start fresh, one TSM version on the page instead of three, and a note when this character is on another TSM profile than every character uses. The version line names the TSM profile it was applied to.
-- After Update TSM, chat says "Your levers are now applied in TSM."
-- Long names show whole in the backups list and every other dropdown.
-- In TSM Sync, Every character uses sits right under Keep my TSM groups and Start fresh, and Apply comes last. Both asks say you can switch back in Every character uses or in TSM's profiles.
-- When there's nothing to cancel, Sync sits centered on its own in the Group Picker and the bags.
-- Your backups are kept apart from your settings now. The backups you already have move over on their own the first time you log in, with the same numbers and names.
-- Every new backup is named Backup 08, Backup 09 and so on, with its date and time, also the ones RoboTools takes before a setup, a restore, a reset, Update TSM or group moves. Backups you already have keep their names.
-- A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
-- Item Value, post prices and the Suggest go off the current min buyout now instead of mixing in the region sale average, which lags way behind when prices crash. Lean on lowest buyout and Lean while swinging both default to 100%; if you set your own, yours stay.
-- A troll listing can't drag prices down while the market is crashing anymore. New lever, Min Buyout / Mkt Avg Floor (50%): a min buyout under that share of the average price gets read at that share. To get both, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
+- TSM Sync and Backups have shorter wording, and Backups moved down next to Help.
+- Improved default prices: Item Value and post prices follow the current min buyout, a troll-low listing can no longer pull prices down during a crash, and cooldown mats like Mooncloth use their AH price. Click Update TSM on the Levers page to apply them.
 
 **RT Bags**
-- A built-in section you renamed back in 1.x shows its own name again. Nothing could rename one any more, so the old name was stuck.
 - Ready for WoW Forever's next patch (1.60.2): your bank's bag slots keep showing after it goes live.
 
-**RT Tooltip**
-- On RT Tooltip's page, the Suggest lines are listed Vendor, Disenchant, AH now, the same order RoboTools decides in. If you changed your tooltip lines, yours stay the way you set them.
-
 **Bug Fixes**
-- **RT Bags:** Getting your bag slots ready after a login or a new bag can't stop with "script ran too long" anymore: the slots are made a few at a time.
-- **RT Group Picker:** A /reload with your bags open now tells you it cancelled your waiting group changes.
-- **Suite:** Apply, Restore and Update TSM reload first and then make their changes, so waiting group changes can't get in the way of the reload. If one can't go through, it tells you why before it asks, and if it still stops after the reload, chat tells you why when you're back.
-- **Suite:** An Apply that can't go through doesn't use up one of your backups anymore. Your backups stay exactly as they were.
+- **RT Bags:** Loading your bag slots no longer stops with a "script ran too long" error.
+- **Suite:** Apply, Restore and Update TSM now reload first, so waiting group changes can't block them. An Apply that can't go through no longer uses up a backup.
 
 ## 2026-12-17
 
