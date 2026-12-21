@@ -162,8 +162,10 @@ local function ClearMarks(tree)
   if hadTopLevelRow then tree:Refresh() end -- (the "Top level" row goes)
 end
 
+-- Ends the drag; gives back the dragged node, or nil when nothing drops (none was dragged, or the tree went off
+-- screen first: Esc closing the window mid-drag)
 local function EndDrag(tree)
-  tree.drag:Stop()
+  return tree.drag:Stop()
 end
 
 -- A drag starts on a row
@@ -195,14 +197,13 @@ local function FinishRowDrag(tree)
   local opts, node = tree.opts, tree.dragged
   if node and node.isView then
     local beside, below = ViewPlaceAt(tree, node)
-    EndDrag(tree)
-    if beside then UI.PlaceViewRow(node, beside, below) end
+    if EndDrag(tree) and beside then UI.PlaceViewRow(node, beside, below) end
     return
   end
   local target, index, along
   if node then target, index, along = DropTargetAtCursor(tree) end
   local beside, below = PlaceAt(tree, node or {}, target, index, along)
-  EndDrag(tree)
+  if not EndDrag(tree) then return end
   if beside then
     Core.SafeCall(opts.module, "moving a TSM group among the ones beside it", opts.onPlaceGroup, node.path, beside,
       below)
