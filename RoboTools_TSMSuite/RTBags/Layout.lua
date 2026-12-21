@@ -9,7 +9,7 @@ local View, PaintSlot, AddSlotSquare, RefreshButton =
 local SLOT_SIZE, SLOT_GAP, CELL, SMALL_SCALE = Parts.slotSize, Parts.slotGap, Parts.cell, Parts.smallScale
 local HEADER_HEIGHT, SECTION_GAP, UNIT_PAD, UNIT_GAP =
   Parts.headerHeight, Parts.sectionGap, Parts.unitPad, Parts.unitGap
-local HEADER_INDENT, HEADING_GAP, STRIP_PAD = Parts.headerIndent, Parts.headingGap, Parts.stripPad
+local HEADER_INDENT, HEADING_GAP = Parts.headerIndent, Parts.headingGap
 local DARK_ALPHA, BAG_SLOT_AREA = Parts.darkAlpha, Parts.bagSlotArea
 local BagAndSlot = M.BagAndSlot
 
@@ -369,64 +369,9 @@ function View:Layout(scan, blocks)
   for index = boxCount + 1, #self.unitBoxes do self.unitBoxes[index]:Hide() end
   for index = #blocks + 1, #self.headers do self.headers[index]:Hide() end
   for key, button in pairs(self.buttons) do
-    -- (the bag strip places its own)
+    -- (the bag row places its own)
     if not shownButtons[key] and button.area ~= BAG_SLOT_AREA then button:Hide() end
   end
   return plan.height
-end
-
--- ============================================================================
--- Bank bag slots (WoW Forever): a small strip joined to the top-left corner of the bank window, like a tab,
--- with one small square per bag slot you've bought (drop a bag on an open one), then a + square that buys
--- the next one. Hidden where the bank has no bag slots.
--- ============================================================================
-
-local STRIP_JOIN_WIN, STRIP_JOIN_STRIP = { TOPLEFT = true }, { BOTTOMLEFT = true, BOTTOMRIGHT = true }
-
-function View:LayoutBagStrip()
-  local win = self.win
-  local strip = win.bagStrip
-  if not strip then return end
-  local slotKeys, shownButtons = M.BankBagSlots(), {}
-  local cell = CELL * SMALL_SCALE
-  -- Where the index-th square of the strip goes (a scaled frame's offsets are in its own scale)
-  local function PlaceSquare(square, index)
-    square:ClearAllPoints()
-    square:SetPoint("TOPLEFT", strip, "TOPLEFT", (STRIP_PAD + (index - 1) * cell) / SMALL_SCALE,
-      -STRIP_PAD / SMALL_SCALE)
-  end
-  for index, slotKey in ipairs(slotKeys) do
-    local button = self:Button(BAG_SLOT_AREA, BagAndSlot(slotKey))
-    button:SetScale(SMALL_SCALE)
-    PlaceSquare(button, index)
-    RefreshButton(button)
-    button:Show()
-    shownButtons[button.key] = true
-  end
-  for key, button in pairs(self.buttons) do
-    if button.area == BAG_SLOT_AREA and not shownButtons[key] then button:Hide() end
-  end
-  -- Then the buy square, where the next slot would be, while there's one left to buy
-  local squareCount = #slotKeys
-  local buySlot = win.buySlot
-  if buySlot then
-    local canBuy = M.CanBuyBankTab()
-    buySlot:SetShown(canBuy)
-    if canBuy then
-      squareCount = squareCount + 1
-      PlaceSquare(buySlot, squareCount)
-    end
-  end
-  local hasSquares = squareCount > 0
-  local stripHeight = STRIP_PAD * 2 + SLOT_SIZE * SMALL_SCALE
-  strip:SetShown(hasSquares)
-  if hasSquares then
-    strip:SetSize(STRIP_PAD * 2 + squareCount * cell - SLOT_GAP * SMALL_SCALE, stripHeight)
-  end
-  -- One shape with the window: square corners where the strip sits on it
-  UI.WindowBox(win, hasSquares and STRIP_JOIN_WIN or nil)
-  UI.WindowBox(strip, STRIP_JOIN_STRIP)
-  -- (the strip stays on screen with the window)
-  win:SetClampRectInsets(0, 0, hasSquares and stripHeight or 0, 0)
 end
 

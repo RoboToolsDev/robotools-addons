@@ -61,17 +61,92 @@ function M.IsNewItem(bag, slot)
     and C_NewItems.IsNewItem(bag, slot) and true or false
 end
 
+-- The inventory slot a bag you carry is equipped in (nil for the backpack and anything that isn't one)
+function M.BagInventorySlot(bag)
+  if bag < 1 or not C_Container.ContainerIDToInventoryID then return nil end
+  local ok, inventorySlot = pcall(C_Container.ContainerIDToInventoryID, bag) -- (it throws on a bag it doesn't know)
+  return ok and inventorySlot or nil
+end
+
 -- A bag's own icon (for its empty slots), or a plain bag icon
 M.BAG_ICON = "Interface\\Icons\\INV_Misc_Bag_08"
 function M.BagIcon(bag)
   -- (a bag you carry is equipped in an inventory slot of its own: its icon is that slot's item texture)
-  local inventorySlot = C_Container.ContainerIDToInventoryID and C_Container.ContainerIDToInventoryID(bag)
+  local inventorySlot = M.BagInventorySlot(bag)
   local icon = inventorySlot and GetInventoryItemTexture and GetInventoryItemTexture("player", inventorySlot)
   return icon or M.BAG_ICON
 end
 
 -- The mark on an equipment set item: a shield (shown small and grey in the square's corner)
 M.SET_ICON = Core.Config.KIND_ICONS.equipment
+
+-- ============================================================================
+-- The bags you wear: which there are, what's in each bag slot, swapping one, and how full every bag is
+-- ============================================================================
+
+-- The bag slots you wear a bag in, in order, open ones too, the reagent bag's last: { bag, ... } (never the backpack)
+function M.EquippedBags()
+  local bags = {}
+  for _, bag in ipairs(Core.Bags.BagIDs()) do
+    if M.BagInventorySlot(bag) then bags[#bags + 1] = bag end
+  end
+  return bags
+end
+
+-- The bag in a bag slot: { itemID, icon, quality (nil until the game has loaded the item), isLocked (you're holding
+-- it) }, or nil for an open slot
+function M.EquippedBag(bag)
+  local inventorySlot, itemID = M.BagInventorySlot(bag), Core.Bags.BagItemID(bag)
+  if not (inventorySlot and itemID) then return nil end
+  local info = Core.Item.Info(itemID)
+  return { itemID = itemID, icon = M.BagIcon(bag), quality = info and info.quality,
+    isLocked = IsInventoryItemLocked ~= nil and IsInventoryItemLocked(inventorySlot) and true or false }
+end
+
+-- What the game's own bag bar does. Dropping puts what you hold in this bag slot: a bag goes on, or swaps with the one
+-- there; anything else goes in the bag. It never picks a bag up (a spell let go over it does nothing). The game says
+-- why when it won't (a bag that isn't empty, one too small for what's in it). Out of combat only, all three.
+function M.DropOnBag(bag)
+  local inventorySlot = M.BagInventorySlot(bag)
+  if inventorySlot and PutItemInBag then PutItemInBag(inventorySlot) end
+end
+
+function M.PickUpBag(bag)
+  local inventorySlot = M.BagInventorySlot(bag)
+  if inventorySlot and PickupBagFromSlot then PickupBagFromSlot(inventorySlot) end
+end
+
+-- A click: drops what's on the cursor (a vendor's bag counts, though CursorHasItem doesn't), or with an empty one picks
+-- the bag up
+function M.ClickBag(bag)
+  if GetCursorInfo and GetCursorInfo() then M.DropOnBag(bag) else M.PickUpBag(bag) end
+end
+
+-- What a bag is called in the free-slots hover
+local function BagName(bag, index, isBank)
+  if index == 1 then return isBank and "Bank" or "Backpack" end
+  local itemID = Core.Bags.BagItemID(bag)
+  local info = itemID and Core.Item.Info(itemID)
+  if info and info.name then return info.name end
+  return isBank and "Bank bag" or "Bag"
+end
+
+-- Every bag's slots ("bags": the ones you carry, no keyring; "bank"): { { name, free, size }, ... } in bag order, an
+-- open bag slot left out, then how many are free and how many there are in all
+function M.SlotCounts(where)
+  local read = Core.Bags.Read(where)
+  local filled = {} -- bag -> its slots with an item in them
+  for _, entry in ipairs(read.entries) do filled[entry.bag] = (filled[entry.bag] or 0) + 1 end
+  local rows, totalFree, totalSize = {}, 0, 0
+  for index, bagInfo in ipairs(read.bags) do
+    if bagInfo.size > 0 and not bagInfo.isKeyring then
+      local free = bagInfo.size - (filled[bagInfo.id] or 0)
+      rows[#rows + 1] = { name = BagName(bagInfo.id, index, where == "bank"), free = free, size = bagInfo.size }
+      totalFree, totalSize = totalFree + free, totalSize + bagInfo.size
+    end
+  end
+  return rows, totalFree, totalSize
+end
 
 -- ============================================================================
 -- Gold (the bottom right of both windows)

@@ -1,4 +1,4 @@
--- RT Bags: the windows, part 4 (Window.lua is the first): the two windows (bags and bank) and taking over the
+-- RT Bags: the windows, part 5 (Window.lua is the first): the two windows (bags and bank) and taking over the
 -- game's own bags and bank.
 
 local _, ns = ...
@@ -224,7 +224,10 @@ local function ListenForBank()
   end
   M:RegisterEvent("BANK_TABS_CHANGED", BankChanged, "updating your bank tabs")
   M:RegisterEvent("PLAYERBANKSLOTS_CHANGED", BankChanged, "updating your bank")
-  M:RegisterEvent("BAG_CONTAINER_UPDATE", BankChanged, "updating your bank after a bag went in or out")
+  M:RegisterEvent("BAG_CONTAINER_UPDATE", function()
+    BankChanged()
+    M.bags:RefreshBagRow()
+  end, "updating your windows after a bag went in or out")
 end
 
 -- The bags themselves: what's in them changed (the core's one Bags.OnChanged, so every window reads one walk), an
@@ -246,7 +249,11 @@ local function ListenForBags()
     M.TidyCheck()
   end))
   M:RegisterEvent("ITEM_LOCK_CHANGED", function(_, bag, slot)
-    if bag and slot then EachButton(bag, slot, RefreshButton) end
+    if bag and slot then
+      EachButton(bag, slot, RefreshButton)
+    else
+      M.bags:RefreshBagRow() -- (something you wear: a bag picked up from the bag row turns grey)
+    end
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("UI_ERROR_MESSAGE", function() M.OnGameError() end, "sorting your bags after the game refused a move")

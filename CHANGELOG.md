@@ -12,6 +12,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - The gold hover lines up in columns.
 - Folding a group in your bags folds it in the Group Picker and on the RT Bags page too, and the other way round.
 - Subgroups inside a box fold on their own. Nothing moves until your next sort or the next time you open your bags.
+- Hover your free slots to see how full each bag is, plus your bank while it's open.
+- Click your free slots to show the bags you're wearing and swap them. The bank works the same way: its bag slots and the **+** that buys one are in that row now.
 
 **RT Group Picker**
 - Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.
