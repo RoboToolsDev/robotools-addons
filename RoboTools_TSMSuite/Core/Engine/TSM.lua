@@ -141,6 +141,11 @@ TSM.KEYS = {
   sharedOperations = "userData@sharedOperations",     -- global: the same, when operations are stored globally
   globalOperations = "coreOptions@globalOperations",  -- global: true when operations are stored globally
   gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
+  crafts = "internalData@crafts",                     -- realm + faction: { ["c:<spell>"] = a learned recipe }
+  craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
+  tooltipsEnabled = "tooltipOptions@enabled",         -- global: false when TSM adds nothing to tooltips
+  moduleTooltips = "tooltipOptions@moduleTooltips",   -- global: { [TSM module] = { [tooltip line] = shown } }
+  destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
@@ -214,6 +219,14 @@ end
 function TSM.Global(name)
   local db = TSM.DB()
   return db and db[TSM.GlobalKey(TSM.KEYS[name] or name)]
+end
+
+-- What TSM keeps for this realm and faction ("f@<faction - realm>@<key>"; a TSM.KEYS name), or nil
+---@param name string
+---@return any
+function TSM.FactionValue(name)
+  local db = TSM.DB()
+  return db and db["f@" .. Core.RealmFaction() .. "@" .. TSM.KEYS[name]]
 end
 
 -- The active TSM profile's name, or nil. (Asked directly, not through Call: this is read all the time, and a TSM

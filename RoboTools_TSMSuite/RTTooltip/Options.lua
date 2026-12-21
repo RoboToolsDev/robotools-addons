@@ -14,12 +14,13 @@ local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
 local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
-  text = "Text" }
+  text = "Text", [M.BLOCK_FORMAT] = "Block" }
 local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
 local ROW_WIDTH, LINES_TOP, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.linesTop, LAYOUT.lineRowHeight
 local SOURCE_ROW_HEIGHT = 22 -- a row of the sources to add
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- (Refresh sets its real height; the page fits it)
 local ACTION_SIZE = 18 -- a row's + / - button
+local TSM_SHOWS_IT = "TSM is showing it" -- a block's row while TSM shows its own (ours stays hidden)
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 local ADD_HEADER_GAP, ADD_HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
 local ADD_LIST_MIN_ROWS = 6 -- the add list keeps room for this many rows even when the window is short
@@ -146,6 +147,22 @@ local function SourceInfo(key)
   return key, nil, false, not SourceExists(key) -- (a source TSM doesn't have says only "not in TSM")
 end
 
+-- The formats a line's dropdown offers: an info line and a block have one of their own; else Gold + trend for price
+-- lines (Gold now) and TSM's own trend sources, not for %, counts or flags
+local function FormatEntries(line)
+  local only = line and (M.INFO_SOURCES[(line.source or ""):lower()] and "text" or M.BlockOf(line.source)
+    and M.BLOCK_FORMAT)
+  if only then return { { text = FORMAT_NAMES[only], value = only } } end
+  local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
+  local entries = {}
+  for _, format in ipairs(M.FORMATS) do
+    if format ~= "trend" or canTrend then
+      entries[#entries + 1] = { text = FORMAT_NAMES[format], value = format }
+    end
+  end
+  return entries
+end
+
 -- One of your lines: [-] [label box] source [format] [color]. row.line = the line it shows.
 local function LineRow(index)
   if lineRows[index] then return lineRows[index] end
@@ -203,21 +220,7 @@ local function LineRow(index)
     row.color.Refresh() -- flags default to green
     Changed()
   end)
-  -- Gold + trend for price lines (Gold now) and TSM's own trend sources; not for %, counts or flags
-  row.FormatList = function()
-    local line = row.line
-    local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
-    local entries = {}
-    if line and M.INFO_SOURCES[(line.source or ""):lower()] then
-      return { { text = FORMAT_NAMES.text, value = "text" } }
-    end
-    for _, format in ipairs(M.FORMATS) do
-      if format ~= "trend" or canTrend then
-        entries[#entries + 1] = { text = FORMAT_NAMES[format], value = format }
-      end
-    end
-    return entries
-  end
+  row.FormatList = function() return FormatEntries(row.line) end
   local formatDropdown, refreshFormat = Options.Dropdown(row, 110, "", row.FormatList,
     function(format) return row.line ~= nil and row.line.format == format end,
     row.PickFormat)
@@ -242,9 +245,13 @@ local function FillLineRow(row, line)
   row.line = line
   row.label:SetText(line.label or "")
   row.label:SetCursorPosition(0)
-  local sourceName = line.source or ""
-  row.sourceText:SetText(SourceExists(sourceName) and sourceName
-    or (Options.Code("bad") .. sourceName .. " (not in TSM)|r"))
+  local sourceName, block = line.source or "", M.BlockOf(line.source)
+  if block then
+    row.sourceText:SetText(M.TSMShowsBlock(block) and (Options.Code("warn") .. TSM_SHOWS_IT .. "|r") or block.name)
+  else
+    row.sourceText:SetText(SourceExists(sourceName) and sourceName
+      or (Options.Code("bad") .. sourceName .. " (not in TSM)|r"))
+  end
   row.refreshFormat()
   row.color.Refresh()
 end
@@ -376,7 +383,7 @@ function Refresh()
   for index, item in ipairs(addable) do
     local row = SourceRow(index)
     row.source = item.source
-    row.name:SetText(item.source.key)
+    row.name:SetText(item.source.name or item.source.key)
     row.description:SetText(item.description)
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", editor.addList, "TOPLEFT", 0, -(index - 1) * SOURCE_ROW_HEIGHT)
@@ -458,7 +465,7 @@ function M.CreateOptions()
   local draftOf = function() return draft end
   anchor = page:Header(anchor, "Visibility Settings")
   local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
-  local headingLabel = M.CreateSettingsHead(page, lastShowRow, draftOf, Changed)
+  local headingLabel = M.CreateSettingsHead(page, M.CreateTSMBlocksRow(page, lastShowRow), draftOf, Changed)
   CreateEditor(headingLabel)
   page:EndGroup(editor)
   -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit

@@ -85,6 +85,53 @@ function M.FormatValue(line, value, quantity, reference)
 end
 
 -- ============================================================================
+-- The Crafting and Disenchant blocks (Blocks.lua says what they hold): a main row, then the mats indented under it
+-- ============================================================================
+
+local MATS_UNKNOWN = "Mats not known for this item level"
+local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it (a cast that makes 200 takes 0.01 of a mat)
+
+-- "20" of 20, "0.01" of 0.0100: a count with no zeros to spare
+local function CountText(count)
+  return ("%.10g"):format(math.floor(count * COUNT_STEP + 0.5) / COUNT_STEP)
+end
+
+-- A mat's chance: "75%", "about 20%" where the guides disagree, "under 1%"
+local function ChanceText(mat)
+  local lead = mat.isUnder and "under " or mat.isAbout and "about " or ""
+  return lead .. CountText(mat.chance) .. "%"
+end
+
+-- Adds a block's rows to the ones being drawn. quantity = the stack being priced: it multiplies the money and a
+-- recipe's mat counts, never a chance or how many one item can drop.
+local function AddBlockRows(rows, priced, quantity)
+  local line, block = priced.line, priced.block
+  local color = M.LineColor(line)
+  local function AddRow(label, text) -- (no text: the label alone, as a flag line is drawn)
+    rows[#rows + 1] = { label = label, text = text, flag = not text, color = color }
+  end
+  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[priced.source:lower()]
+  if quantity > 1 then label = label .. " x" .. quantity end
+  local text = block.total and FormatGold(block.total * quantity) or NO_TREND
+  if block.profit then
+    local code = Theme.Code(block.profit >= 0 and "positive" or "negative")
+    text = ("%s (%s%s|r profit)"):format(text, code, FormatGold(block.profit * quantity))
+  end
+  AddRow(label, text)
+  if block.isUnknown then AddRow(INDENT .. MATS_UNKNOWN) end
+  for _, mat in ipairs(block.mats) do
+    if block.isCrafting then
+      local count = mat.quantity * quantity
+      AddRow(("%s%s x%s"):format(INDENT, mat.name, CountText(count)),
+        mat.price and FormatGold(mat.price * count) or NO_TREND)
+    else
+      local range = mat.least == mat.most and tostring(mat.least) or ("%d to %d"):format(mat.least, mat.most)
+      AddRow(INDENT .. mat.name, ChanceText(mat) .. ", " .. range)
+    end
+  end
+end
+
+-- ============================================================================
 -- The block on item tooltips
 -- ============================================================================
 
@@ -175,7 +222,9 @@ local function AddBlock(tooltip, data)
   for _, priced in ipairs(copyLines) do
     local line = priced.line
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
-    if text then
+    if priced.block then
+      AddBlockRows(rows, priced, quantity)
+    elseif text then
       local label = line.label ~= "" and line.label or priced.source
       local isGold = line.format == "gold" or line.format == "trend"
       if quantity > 1 and isGold then label = label .. " x" .. quantity end
