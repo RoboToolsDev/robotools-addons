@@ -33,7 +33,6 @@ local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
   "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, which modules are on, and window places and sizes." ..
   "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." ..
-  "\n\nYour setup is backed up first: " .. Core.Config.UNDO_FROM_BACKUP .. "." ..
   "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
 -- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
@@ -56,9 +55,8 @@ local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
 local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default, in every profile.%s" ..
   "\n\nYour TSM is not touched." ..
-  "\n\nYour setup is backed up first: " .. Core.Config.UNDO_FROM_BACKUP .. "." ..
   "%s\n\nYour UI will reload."
-local RESET_MODULE_TIP = "Puts every %s setting back to its default, after a backup. Your TSM is not touched."
+local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
 local RESET_MODULE_WIDTH = 200 -- the button at its narrowest
 -- (its right end, from the Enable row's left: the page's width less the title's inset on both sides)
@@ -265,8 +263,7 @@ local function AddHelp(page, anchor)
   resetButton:SetScript("OnClick", Core.Guard(S, "asking before resetting RoboTools' settings", function()
     UI.ShowConfirm(RESET_POPUP, WaitingNote())
   end))
-  Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default, after a backup. Your TSM is "
-    .. "not touched.", S)
+  Options.AddTip(resetButton, nil, "Puts every RoboTools setting back to its default. Your TSM is not touched.", S)
   page.resetButton = resetButton
   page:Loader(function()
     local thisSession, earlier = Core.Errors.Split()

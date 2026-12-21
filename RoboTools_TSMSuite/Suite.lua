@@ -13,6 +13,8 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
+-- The minimap button's hover, three lines: the short name, the profile in use, what a click does
+local MINIMAP_TIP_TITLE, MINIMAP_TIP_PROFILE, MINIMAP_TIP_CLICK = "RoboTools", "Profile: %s", "Click: open settings"
 local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
 
 -- RoboTools_TSMSuiteDB = { schema = 3, modules = { [module name] = that module's settings },
@@ -334,12 +336,6 @@ function S.AddSetupRow(M, row)
   table.sort(S.setupRows, function(a, b) return a.order < b.order end)
 end
 
--- The minimap button's right-click: a module claims it at load time (label = what its tooltip line says,
--- "RT Mail status"; fn does it), so the Suite's code never calls into a module.
-function S.SetMinimapAction(M, label, fn)
-  S.minimapAction = { module = M, label = label, fn = fn }
-end
-
 -- Troubleshooting tools: /rts debug <name> [rest], kept out of the normal help list and only run while debug mode is
 -- on (/rts debug on).
 function S.AddDebugCommand(name, M, help, fn)
@@ -366,11 +362,13 @@ S.PrintHelpLine = PrintHelpLine -- (Suite/Debug.lua lists the debug tools with i
 -- without "RT " and spaces ("RT Mat Link" -> "matlink"), so a module added later gets its word with no code of its
 -- own. A command of the same name wins.
 local function ModuleWord(M) return (M.title:gsub("^RT ", ""):gsub("%s", ""):lower()) end
-local function PageModules() -- (in load order; never the Suite itself, nor a module hidden from this build)
+local function PageModules() -- (in module order, like every module list: Core.CompareModules; never the Suite
+  -- itself, nor a module hidden from this build)
   local found = {}
   for _, M in ipairs(Core.moduleOrder) do
     if M ~= S and M.CreateOptions and not Core.IsHidden(M) then found[#found + 1] = M end
   end
+  table.sort(found, function(a, b) return Core.CompareModules(a, b) end)
   return found
 end
 local function ModuleByWord(word)
@@ -378,7 +376,7 @@ local function ModuleByWord(word)
     if ModuleWord(M) == word then return M end
   end
 end
--- Every module word, in load order ({ "mail", "matlink", ... }): the help line and the tests read it
+-- Every module word, in module order ({ "bags", "grouppicker", ... }): the help line and the tests read it
 ---@return string[]
 function S.ModuleWords()
   local words = {}
@@ -386,14 +384,21 @@ function S.ModuleWords()
   return words
 end
 
--- The modules' commands in the order they load, then the Suite's own (errors, setup) at the bottom
+-- The help's first command, right under the version line (a new player's first stop)
+local FIRST_COMMAND = "setup"
+
+-- The setup first, then opt and the module words, the modules' commands in the order they load, then the Suite's
+-- own (sync, errors) at the bottom
 local function PrintHelp()
   S:Print(("v%s. Commands:"):format(Core.Version()))
-  PrintHelpLine("opt", "open the options")
+  if S.commands[FIRST_COMMAND] then PrintHelpLine(FIRST_COMMAND, S.commands[FIRST_COMMAND].help) end
+  PrintHelpLine("opt", "open the settings")
   PrintHelpLine("<module>", "open that module's settings: " .. table.concat(S.ModuleWords(), ", "))
   for _, ownCommands in ipairs({ false, true }) do
     for _, name in ipairs(S.commandOrder) do
-      if (S.commands[name].module == S) == ownCommands then PrintHelpLine(name, S.commands[name].help) end
+      if name ~= FIRST_COMMAND and (S.commands[name].module == S) == ownCommands then
+        PrintHelpLine(name, S.commands[name].help)
+      end
     end
   end
 end
@@ -406,6 +411,7 @@ end
 S.OpenOptions = OpenOptions
 
 -- The error log as copyable text (Core/Engine/Errors.lua); "/rts errors clear" (or the old "/rts clearlog") empties it
+-- (kept, but off the help line)
 local function OpenErrorLog(rest)
   if strtrim(rest or ""):lower() ~= "clear" then
     UI.OpenCopyWindow(TITLE .. ": error log", Core.Errors.Report())
@@ -415,7 +421,7 @@ local function OpenErrorLog(rest)
   S:Print("Error log cleared.")
 end
 S.OpenErrorLog = OpenErrorLog -- (the Suite page's Help section and the Debug page each have a button for it)
-S.AddCommand("errors", S, "copy the error log into a bug report (\"errors clear\" empties it)", OpenErrorLog)
+S.AddCommand("errors", S, "show a copyable error log", OpenErrorLog)
 S.AddCommand("clearlog", S, "empty the error log", function() OpenErrorLog("clear") end, true)
 
 -- "/rts <name> <rest>" runs that command with `rest`, or opens the settings page of the module with that word; while
@@ -485,28 +491,15 @@ local function CreateMinimapButton()
     type = "launcher",
     text = TITLE,
     icon = ICON,
-    OnClick = function(_, mouseButton)
-      local action = S.minimapAction
-      if mouseButton == "RightButton" and action then
-        local offMessage = OffMessage(action.module)
-        if offMessage then
-          S:Print(offMessage)
-        else
-          Core.SafeCall(action.module, "running the minimap button's right-click", action.fn)
-        end
-      else
-        Core.SafeCall(S, "opening the options", OpenOptions)
-      end
+    -- (any click opens the settings: the right-click's RT Mail status went with /rts status)
+    OnClick = function()
+      Core.SafeCall(S, "opening the options", OpenOptions)
     end,
     OnTooltipShow = function(tooltip)
       local Theme = Core.Theme
-      tooltip:AddLine(TITLE, Theme.Color("accent"))
-      tooltip:AddLine(Core.RealmFaction(), Theme.Color("textDim"))
-      tooltip:AddLine("Profile: " .. S.db:GetProfileName(), Theme.Color("textDim"))
-      tooltip:AddLine("Left-click: options", Theme.Color("text"))
-      if S.minimapAction then
-        tooltip:AddLine("Right-click: " .. S.minimapAction.label, Theme.Color("text"))
-      end
+      tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.Color("accent"))
+      tooltip:AddLine(MINIMAP_TIP_PROFILE:format(S.db:GetProfileName()), Theme.Color("textDim"))
+      tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.Color("text"))
     end,
   })
   -- (no launcher: something else already took that name with the data broker. No button then, rather than an

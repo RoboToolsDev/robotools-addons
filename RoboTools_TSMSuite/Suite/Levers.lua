@@ -64,8 +64,6 @@ local function AskText(plan)
     text = text .. ("\n\nYour own %s %s yours: TSM reads it there, not the levers."):format(
       table.concat(plan.kept, ", "), Plural(#plan.kept, "stays", "stay"))
   end
-  text = text .. "\n\nYour TSM setup and RoboTools settings are backed up first: " .. Core.Config.UNDO_FROM_BACKUP
-    .. "."
   local note = updater.waitingNote and Core.SafeCall(updater.module, "counting waiting group moves",
     updater.waitingNote)
   return text .. (note or "") .. "\n\nYour UI will reload."
@@ -85,8 +83,7 @@ local function AddUpdateSection(page, anchor)
   local stateNote = page:Note(anchor)
   local button = Options.SmallButton(page.panel, UPDATE_BUTTON, UPDATE_WIDTH)
   button:SetPoint("TOPLEFT", stateNote, "BOTTOMLEFT", 0, -10)
-  Options.AddTip(button, nil, "Writes RoboTools' custom sources in TSM again with your levers, after a backup, "
-    .. "then reloads.", S)
+  Options.AddTip(button, nil, "Writes RoboTools' custom sources in TSM again with your levers, then reloads.", S)
   button:SetScript("OnClick", Core.Guard(S, "asking before updating TSM", function()
     local plan = updater and updater.plan()
     if not plan or not plan.outOfDate then return page:Reload() end

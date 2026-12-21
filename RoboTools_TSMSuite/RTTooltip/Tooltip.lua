@@ -56,9 +56,11 @@ local FormatGold = Core.Item.MoneyText
 local CARET = "|T" .. Core.UI.ICON_FILE .. ":12:12:0:0:256:256:134:146:%s:%d:%d:%d|t"
 local CARET_UP, CARET_DOWN = "104:92", "92:104"
 
--- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, "[---]" with no trend
+-- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, one plain dash with no trend (TSM's own
+-- "[---]" read as noise)
+local NO_TREND = "-"
 function M.FormatTrend(trend)
-  if not trend then return "[---]" end
+  if not trend then return NO_TREND end
   local isUp = trend >= 0
   local r, g, b = unpack(isUp and Theme.POSITIVE or Theme.NEGATIVE) -- (0 to 255, what the texture code takes)
   local caret = CARET:format(isUp and CARET_UP or CARET_DOWN, r, g, b)

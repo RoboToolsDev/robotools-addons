@@ -170,15 +170,6 @@ function M.View()
   return M.Sort(cached)
 end
 
--- Stacks of this kind's items sent to Grouped items ignored with -
-function M.HeldCount(view, kind)
-  local stacks = 0
-  for _, entry in ipairs(view.ignored.grouped) do
-    if entry.flagged[kind.key] then stacks = stacks + 1 end
-  end
-  return stacks
-end
-
 -- ============================================================================
 -- Sending
 -- ============================================================================
@@ -192,12 +183,12 @@ local function ShowSendTab()
   end
 end
 
--- A mail's subject: "TSM" and what its line picks first ("TSM AH", "TSM Potions"), so the one who gets it sees
--- what it is
+-- A mail's subject: "RT Mail" and what its line picks first ("RT Mail AH", "RT Mail Potions"), so the one who gets
+-- it sees what it is
 local function Subject(kind)
   local row = M.RowOf(kind)
   local first = row and row.picks and row.picks[1]
-  return first and ("TSM " .. Core.MailTargets.PickLabel(first)) or "TSM mail"
+  return first and (M.title .. " " .. Core.MailTargets.PickLabel(first)) or M.title
 end
 
 function M.SendBatch(kind)

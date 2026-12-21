@@ -68,20 +68,19 @@ end
 -- (the last line of every ask that reloads, after any note the ask adds)
 local RELOADS = "\n\nYour UI will reload."
 
-local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten. Your " ..
-  "current setup is backed up first."
+local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten."
 
 -- What each choice of the Preferred settings asks: it says what will happen before anything does, and
 -- names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"). Three asks, by the choice's plan (M.ApplyPlan).
 -- Picking the old profile again undoes the groups and operations; custom sources (and Start fresh's TSM settings)
 -- are one set for every profile, so the asks say so.
 -- (each ask is short, and still names everything it changes before Accept: what it makes, where every character
--- goes, the way back, what every profile shares, Base Group, the backup. The groups held Do Not Sell and the
--- waiting moves come after, DoNotSellNote.)
+-- goes, the way back, what every profile shares, Base Group. The groups held Do Not Sell and the waiting moves come
+-- after, DoNotSellNote. The backup still always happens, but no ask says so.)
 -- (what the player-wins rules still take over: RoboTools' own sources, a stock Base Group Auctioning; %s = "the
 -- copy's" or "its")
 local SHARED_SOURCES = "\n\nCustom sources are shared by every profile: only RoboTools' own are updated or taken " ..
-  "out. If %s Base Group still has TSM's default Auctioning operation, it gets ours. Your setup is backed up first."
+  "out. If %s Base Group still has TSM's default Auctioning operation, it gets ours."
 local BESIDE = "A group with the same name as one of ours gets ours beside it, as \"<Name> " ..
   Core.Config.RT_TAG .. "\"."
 local GO_BACK = "pick it again in RoboTools' \"Every character uses\" or in TSM's profiles to go back."
@@ -93,7 +92,7 @@ local KEEP_ASK = ("Keep my TSM groups?\n\nCopies your TSM profile \"%%s\" to a n
 local FRESH_ASK = ("Start fresh?\n\nMakes a new TSM profile, \"%s\", with only RoboTools' pricing and posting " ..
   "rules and groups, and moves every character to it.\n\nThe profile you're on keeps its groups: " .. GO_BACK ..
   "\n\nEvery profile shares custom sources and TSM settings: ours replace same-named ones, and RoboTools' old " ..
-  "unused ones are taken out. Your setup is backed up first."):format(M.PREFERRED_PROFILE)
+  "unused ones are taken out."):format(M.PREFERRED_PROFILE)
 -- Either choice once TSM has that profile (a rerun): only what is missing there, by the player-wins rules
 local UPDATE_ASK = ("Update your TSM profile \"%s\"?\n\nAdds only what it's missing of RoboTools' pricing and " ..
   "posting rules and groups, and moves every character to it. Nothing in it is renamed, moved or replaced. " ..
@@ -342,8 +341,7 @@ local function AddPreferredSection(page, anchor)
     "\n\nBoth choices put them in " .. profile .. " and move every character to it. The profile you're on isn't " ..
     "changed." ..
     "\n\nKeep my TSM groups copies your profile into " .. profile .. " first and adds ours beside your own. Start " ..
-    "fresh makes " .. profile .. " with only ours." ..
-    "\n\nYour setup is backed up first."
+    "fresh makes " .. profile .. " with only ours."
   page:TipOver(info, M.PREFERRED, function()
     local preferred = ns.RTSetupData
     local made = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""

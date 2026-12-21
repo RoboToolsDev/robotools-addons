@@ -127,6 +127,3 @@ Config.SYNC_TIP = "Sync changes with TSM. UI will reload."
 Config.PREFERRED_SETUP = "RoboTools Preferred TSM Settings"
 -- ...and the TSM profile it goes into, whichever way the player sets up (their own profile is never written)
 Config.PREFERRED_PROFILE = "RoboTools"
--- How a write that backs up first says to undo it (Reset's and Update TSM's asks): every new backup is named
--- "Backup NN - <when>", so the one it takes is the newest in Backups
-Config.UNDO_FROM_BACKUP = "restore the newest backup in Backups to undo"

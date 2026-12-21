@@ -5,7 +5,7 @@
 --
 -- Files (load order): RTMail.lua (this: saved settings, the mail targets' rows), Lines.lua (the page's helpers for
 -- the rows), Mail.lua (bag scan + sending),
--- Panel.lua (mailbox side panel), Options.lua (options page, /rts status, the tour's step).
+-- Panel.lua (mailbox side panel), Options.lua (options page, the tour's step).
 
 local _, ns = ...
 local Core = ns.Core
@@ -57,13 +57,14 @@ end
 --     flags.vendor = "" were the Do Not Mail groups, Skip ungrouped and the vendor hold: schema 11 takes them out.)
 --   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
 --   global.panel = { collapsed = true/false (the whole window), tab = the last tab used, by its row's key,
---     split = the Items to Send box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
+--     split = the Grouped Items box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
---   global.trustAllRecipients = true: never ask before mailing a character that isn't yours (nil = ask)
+--   (global.trustAllRecipients was the page's "Ask before mailing" box, off = never ask: schema 13 takes it out)
 --   global.showJunk = true: grey items show in RT Mail and follow the lines like any other item (false = never shown,
 --     the default; added with schema 11, a default needs no migration)
---   schema = 12 (12: RT flag picks become their Suggest groups; 11: Do Not Mail groups, Skip ungrouped and the
---     vendor hold retire; 10: the preset Auction and Disenchant rows nobody put a character on go; 9: a new
+--   schema = 13 (13: the "Ask before mailing" box retires; 12: RT flag picks become their Suggest groups;
+--     11: Do Not Mail groups, Skip ungrouped and the vendor hold retire; 10: the preset Auction and Disenchant
+--     rows nobody put a character on go; 9: a new
 --     install's panel starts shut; 8: mail targets as rows;
 --     2: v1.7 profiles follow realm + faction; 3: v1.8.2; 4: v2.0 panel settings;
 --     5: v2.1 account-wide settings under global; 6: v2.2 one tabbed window;
@@ -279,13 +280,18 @@ local migrations = {
       end
     end
   end,
+  -- 13: the page's "Ask before mailing a character that isn't yours" box retires: RT Mail always asks before
+  -- mailing a character TSM doesn't know, so the saved "don't ask" goes.
+  [13] = function(saved)
+    if type(saved.global) == "table" then saved.global.trustAllRecipients = nil end
+  end,
 }
 
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
   description = "RT Mail allows you to quickly mail groups of items to any character.",
-  schema = 12,
+  schema = 13,
   migrations = migrations,
   defaults = {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
@@ -389,10 +395,9 @@ function M.IsOwnCharacter(name)
   return myCharacters[character:lower()] ~= nil
 end
 
--- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows), and asking
--- isn't turned off (account-wide: global.trustAllRecipients)
+-- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows). Always asked: the
+-- page's "Ask before mailing" box went (schema 13 takes its saved value out)
 function M.ShouldConfirmRecipient(kind)
-  if M.db.global.trustAllRecipients then return false end
   local alt = M.GetAlt(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
@@ -432,8 +437,7 @@ function M.Kinds()
   return kinds
 end
 
--- A tab's text: the character and its first pick ("Bankalt: Potions"); "Nobody set" for the tab shown while nobody
--- gets mail
+-- A tab's text: the character ("Bankalt"); "Nobody set" for the tab shown while nobody gets mail
 function M.TabLabel(kind)
   local row = M.RowOf(kind)
   if row and row.name ~= "" then return Core.MailTargets.TabLabel(row) end

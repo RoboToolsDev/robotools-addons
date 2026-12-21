@@ -1,7 +1,7 @@
--- RT Mail: mailbox side panel. One window with a tab per character that gets mail (M.ShownKinds): Items to Send on
--- top and Do Not Send (Ignored items) below, each in its own box that folds (they share the room half and half, or
+-- RT Mail: mailbox side panel. One window with a tab per character that gets mail (M.ShownKinds): Grouped Items on
+-- top and Ungrouped Items below, each in its own box that folds (they share the room half and half, or
 -- where the line between them was dragged; a folded one gives its room to the other), the Send button at the
--- bottom. Do Not Send holds every other item you can mail: Grouped items ignored / Not on any line /
+-- bottom. Ungrouped Items holds every other item you can mail: Grouped items ignored / Not on any line /
 -- Ungrouped. Every row has a + or -: - holds an item back, + sends it with the open tab. Docked to the right of
 -- whichever mail window is showing (Blizzard's or TSM's).
 
@@ -15,14 +15,14 @@ local BOX_INSET = SIZE.pad -- a box's edge to what's in it (a docked panel's)
 local BOX_GAP = 10 -- between the two boxes (the draggable strip lives there), and the lower one and the Send button
 local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
 local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- (the scrollbar's gutter on the list's right)
-local BOXES_TOP = 50 -- the boxes start this far under the window's top (below the tabs and the alt line)
+local BOXES_TOP = 34 -- the boxes start this far under the window's top (below the tabs)
 local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
 -- The mail window it docks on, under this name: the core watches for it while the mailbox is open
 -- (UI.WatchDockWindow), since neither TSM nor the game says when TSM's or Blizzard's shows
 local DOCK_NAME = "mail"
 local DOCK_CONTEXT = "docking its window to the mailbox"
 local panel, win, body -- the side panel (Core.UI.SidePanel)
-local tabs, altText, sendButton, sendList, heldList
+local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
 local splitHandle -- the strip between the two boxes: drag it to give one more room
 local folded = { send = false, held = false } -- which of the two boxes is folded (this session only)
@@ -43,7 +43,8 @@ local stuckSaid
 -- line names no window: in the game the stuck mailbox has also been seen to open none at all.
 local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
 local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
--- The one tab shown while nobody gets mail on this realm + faction (M.NOBODY): no lists, a button to the page
+-- The one tab shown while nobody gets mail on this realm + faction (M.NOBODY): no lists (the upper box says so), a
+-- button to the page
 local NOBODY_LINE = "Nobody gets mail on this realm yet."
 local SET_WHO_BUTTON = "Set who gets mail"
 local NOBODY_TIP = "Pick who gets which groups of items on RT Mail's page."
@@ -97,12 +98,12 @@ local function CountText(line)
   return "x" .. line.count
 end
 
--- Do Not Send's sections, top to bottom, and the name each one shows. An entry no line takes has its `why` as its
+-- Ungrouped Items' sections, top to bottom, and the name each one shows. An entry no line takes has its `why` as its
 -- section's key; "grouped" holds a line's items the player held back with - (those entries have no `why`).
 local HELD_SECTIONS = { "grouped", "unpicked", "ungrouped" }
 local SECTION_NAMES = { grouped = "Grouped items ignored", unpicked = "Not on any line", ungrouped = "Ungrouped" }
 
--- Why an item is in Do Not Send, for its tooltip (the section header already says it in short)
+-- Why an item is in Ungrouped Items, for its tooltip (the section header already says it in short)
 local function ReasonText(line)
   local reason
   if line.why == "unpicked" then
@@ -118,9 +119,9 @@ local function ReasonText(line)
   return reason
 end
 
--- A row's section says where it is: section.list = "send" (Items to Send) or "held" (Do Not Send), and
--- section.key = which part of that list ("grouped" or "additional" in Items to Send; a HELD_SECTIONS key in Do Not
--- Send).
+-- A row's section says where it is: section.list = "send" (Grouped Items) or "held" (Ungrouped Items), and
+-- section.key = which part of that list ("grouped" or "additional" in Grouped Items; a HELD_SECTIONS key in
+-- Ungrouped Items).
 
 -- What the row's + / - does, for its tooltip
 local function ActionTip(button)
@@ -129,7 +130,7 @@ local function ActionTip(button)
   if not line or not section then return "" end
   if section.list == "send" then
     if section.key == "grouped" then return "Don't send: move to Grouped items ignored." end
-    return "Don't send: move back to " .. (SECTION_NAMES[line.why] or "Do Not Send") .. "."
+    return "Don't send: move back to " .. (SECTION_NAMES[line.why] or "Ungrouped Items") .. "."
   end
   if section.key == "grouped" then
     return "Send again: back to Grouped Items under " .. table.concat(line.kinds or {}, " and ") .. "."
@@ -154,7 +155,8 @@ local function OnAction(button)
   M.RefreshFromLastScan()
 end
 
--- A row's item tip (beside the row, like a bag slot's): the item's own lines; Do Not Send rows add why it's held back
+-- A row's item tip (beside the row, like a bag slot's): the item's own lines; Ungrouped Items rows add why
+-- it's held back
 local function RowItemLines(tooltip, row)
   local line, section = row.data, row.section
   if not (line and section) then return end
@@ -164,29 +166,8 @@ local function RowItemLines(tooltip, row)
     Tooltip.AddWrapped(tooltip, "Not mailed. " .. ReasonText(line), "accent")
   elseif section.key == "additional" then
     tooltip:AddLine(" ")
-    Tooltip.AddWrapped(tooltip, "Moved in with + from " .. (SECTION_NAMES[line.why] or "Do Not Send") .. ".",
+    Tooltip.AddWrapped(tooltip, "Moved in with + from " .. (SECTION_NAMES[line.why] or "Ungrouped Items") .. ".",
       "accent")
-  end
-end
-
--- Send button tooltip: what this click mails (toSend = every stack waiting in the tab), plus how many of
--- this kind's stacks are held back with -
-local function AddSendPreview(tooltip, toSend, heldStacks)
-  if #toSend == 0 then
-    tooltip:AddLine("Nothing to send in this tab.", Theme.Color("textDim"))
-  else
-    local batch, stacksLeft = M.NextBatch(toSend)
-    tooltip:AddLine(("This mail (%d of %d stacks):"):format(#toSend - stacksLeft, #toSend), Theme.Color("accent"))
-    for _, line in ipairs(batch) do
-      local stacksNote = line.stacks > 1 and (" %s(%d stacks)|r"):format(Theme.Code("textDim"), line.stacks) or ""
-      tooltip:AddLine(("%s x%d%s"):format(line.link, line.count, stacksNote), Theme.Color("text"))
-    end
-    if stacksLeft > 0 then
-      tooltip:AddLine(("+%d more stacks on the next click(s)"):format(stacksLeft), Theme.Color("textDim"))
-    end
-  end
-  if heldStacks > 0 then
-    tooltip:AddLine(("%d stacks held back in Grouped items ignored"):format(heldStacks), Theme.Color("textDim"))
   end
 end
 
@@ -244,7 +225,7 @@ local function DrawList(list, name, sections, emptyText)
   list:Set(sections, emptyText)
 end
 
--- The room the two boxes share between the alt line and the Send button, and a folded box's height (its header)
+-- The room the two boxes share between the tabs and the Send button, and a folded box's height (its header)
 local function BoxRoom()
   local bodyHeight = tonumber(body:GetHeight())
   if not bodyHeight or bodyHeight <= 0 then bodyHeight = PANEL_DEFAULT_HEIGHT end
@@ -257,7 +238,7 @@ local function BoxLeast()
   return (select(2, BoxRoom())) + UI.SPLIT_MIN_ROWS * ROW_HEIGHT
 end
 
--- The two boxes share the room between the alt line and the Send button: half and half, or where the player
+-- The two boxes share the room between the tabs and the Send button: half and half, or where the player
 -- dragged the line between them (M.Panel().split, the upper box's share). A folded box is just its header; the
 -- other one gets the rest.
 local function PlaceBoxes()
@@ -309,8 +290,8 @@ local function CreateBox(title, key)
   return box, header, list
 end
 
--- The mailbox tabs: one per row that has someone set (M.ShownKinds), named for the character and its first pick
--- ("Bankalt: Potions"), or one "Nobody set" tab. Its tooltip lists everything the row gets.
+-- The mailbox tabs: one per row that has someone set (M.ShownKinds), named for the character, or one "Nobody set"
+-- tab. Its tooltip: the character in gold, then the groups going to them, one a line.
 local function TabList()
   local list = {}
   for _, kind in ipairs(M.ShownKinds()) do
@@ -320,8 +301,8 @@ local function TabList()
         local row = M.RowOf(kind)
         local picks = {}
         for _, pick in ipairs(row and row.picks or {}) do picks[#picks + 1] = Core.MailTargets.PickLabel(pick) end
-        return ("Items for %s.%s"):format(M.GetAlt(kind) or "nobody yet",
-          #picks > 0 and ("\nGets: " .. table.concat(picks, ", ") .. ".") or "")
+        return Theme.Code("accent") .. (M.GetAlt(kind) or kind.label) .. "|r" ..
+          (#picks > 0 and ("\n" .. table.concat(picks, "\n")) or "")
       end }
   end
   return list
@@ -334,14 +315,9 @@ function M.RefreshFromLastScan()
   local kind = M.OpenKind()
   local tab = view.send[kind.key] or EMPTY_TAB
   local alt = M.GetAlt(kind)
-  -- (one tab per row of someone who gets mail, named for the character and its first pick: M.ShownKinds)
+  -- (one tab per row of someone who gets mail, named for the character: M.ShownKinds)
   tabs:SetTabs(TabList())
   tabs:Select(kind.key)
-  if not alt then
-    altText:SetText(Theme.Code("textDim") .. NOBODY_LINE .. "|r")
-  else
-    altText:SetText(Theme.Code("textDim") .. "To|r " .. alt)
-  end
   if alt then
     sendButton:SetText(("Send %s (%d)"):format(kind.label, #tab.all))
     sendButton:SetEnabled(not M.pending)
@@ -352,8 +328,8 @@ function M.RefreshFromLastScan()
   DrawList(sendList, "send", {
     Section("send", "grouped", "Grouped Items", tab.grouped, "send"),
     Section("send", "additional", "Additional Items", tab.additional, "send"),
-  }, "Nothing to send in this tab.")
-  -- What this tab's Do Not Send lists of some held-back entries: all of them, or on a disenchant-only tab only
+  }, alt and "Nothing to send in this tab." or NOBODY_LINE)
+  -- What this tab's Ungrouped Items lists of some held-back entries: all of them, or on a disenchant-only tab only
   -- the Bind on Equip gear (what a disenchanter disenchants)
   local function ShownHeld(entries)
     if not kind.heldBoEOnly then return entries end
@@ -403,13 +379,6 @@ local function CreateWindow()
   tabs:SetPoint("TOPLEFT", body, "TOPLEFT", SIZE.pad, -6)
   tabs:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0) -- lines up with the Send button
 
-  altText = Theme.Text(body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
-  altText:SetPoint("TOPLEFT", tabs, "BOTTOMLEFT", 2, -6)
-  altText:SetPoint("RIGHT", body, "RIGHT", -SIZE.pad, 0)
-  altText:SetJustifyH("LEFT")
-  altText:SetWordWrap(false)
-  UI.AddTip(altText, { kind = "reveal", module = M, context = "showing who the mail goes to in full" })
-
   sendButton = UI.Button(body, PANEL_WIDTH - 2 * SIZE.pad)
   sendButton:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", SIZE.pad, SIZE.pad) -- (at the bottom, under both boxes)
   sendButton:SetScript("OnClick", Core.Guard(M, "sending a mail", function()
@@ -424,21 +393,12 @@ local function CreateWindow()
     end
     M.SendBatch(kind)
   end))
-  UI.AddTip(sendButton, { kind = "preview", module = M, context = "previewing the next mail", lines = function(tooltip)
-    local kind = M.OpenKind()
-    if not M.GetAlt(kind) then
-      tooltip:AddLine(NOBODY_TIP, Theme.Color("accent"))
-      return
-    end
-    local view = M.View()
-    tooltip:AddLine("Send to " .. M.GetAlt(kind), Theme.Color("accent"))
-    AddSendPreview(tooltip, (view.send[kind.key] or EMPTY_TAB).all, M.HeldCount(view, kind))
-  end })
+  -- (no hover: the two boxes already show what goes and what stays)
 
   -- The two boxes, each folding on its header, sharing the room above the Send button
-  sendBox, sendHeader, sendList = CreateBox("Items to Send", "send")
-  heldBox, heldHeader, heldList = CreateBox("Do Not Send (Ignored items)", "held")
-  splitHandle = UI.SplitHandle(body, { module = M, context = "resizing the Items to Send and Do Not Send boxes",
+  sendBox, sendHeader, sendList = CreateBox("Grouped Items", "send")
+  heldBox, heldHeader, heldList = CreateBox("Ungrouped Items", "held")
+  splitHandle = UI.SplitHandle(body, { module = M, context = "resizing the Grouped Items and Ungrouped Items boxes",
     share = function() return M.Panel().split end,
     space = function() return (BoxRoom()) end,
     minTop = BoxLeast, minBottom = BoxLeast,
@@ -448,7 +408,7 @@ local function CreateWindow()
   body:HookScript("OnSizeChanged", Core.Guard(M, "laying out its window", PlaceBoxes))
 
   -- (the window's parts, for anything outside this file that needs to look at them)
-  M.frames = { win = win, body = body, tabs = tabs, alt = altText, send = sendButton, sendList = sendList,
+  M.frames = { win = win, body = body, tabs = tabs, send = sendButton, sendList = sendList,
     sendBox = sendBox, sendHeader = sendHeader, heldBox = heldBox, heldHeader = heldHeader, heldList = heldList,
     split = splitHandle, toggle = panel.toggle }
 end

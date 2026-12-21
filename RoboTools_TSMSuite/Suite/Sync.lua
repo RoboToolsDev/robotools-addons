@@ -134,8 +134,7 @@ local function SyncCommand()
   end
   Core.Sync.Sync()
 end
-S.AddCommand("sync", S, "write RoboTools' waiting changes and any missing RoboTools groups to TSM (backup first), " ..
-  "then reload", SyncCommand)
+S.AddCommand("sync", S, "sync changes with TSM, then reload", SyncCommand)
 
 -- What the last check point read from TSM ({} when it read nothing). Nothing in the addon shows it: the tests read
 -- it to see what a check found.
