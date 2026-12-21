@@ -31,9 +31,11 @@ Formulas.SOURCES = {
   hardcrashing = "iflt(dbrecent,(100-rtvarhardmovepct)/100*dbmarket,1)",
   -- The price we expect to sell at
   mktavgprice = "first((rtvarrecentweight*dbrecent+dbmarket)/(rtvarrecentweight+1),dbrecent,dbmarket)",
-  -- (the lowest buyout held between the floor and the cap of the average price, no floor while crashing; the same
-  -- values as the shipped string, with the average price read three times instead of six)
-  minbuyoutcorrected = "first(check(dbminbuyout,max(first(check(crashing,0),rtvarbuyoutfloor%mktavgprice),"
+  -- (the lowest buyout held between the floor and the cap of the average price, so a troll-low listing never sets the
+  -- price; while crashing the floor is the crashfloor lever's share instead of buyoutfloor's. The average price is
+  -- read three times; the floor is one read, its share picked first)
+  minbuyoutcorrected = "first(check(dbminbuyout,max("
+    .. "first(check(crashing,rtvarcrashfloor),rtvarbuyoutfloor)%mktavgprice,"
     .. "min(rtvarbuyoutcap%mktavgprice,dbminbuyout))),mktavgprice,dbregionmarketavg)",
   listweight = "first(check(hardcrashing,rtvarswingweight),check(hardrising,rtvarswingweight),rtvarlistweight)",
   predictedsaleprice = "first((listweight*minbuyoutcorrected+(100-listweight)*dbregionsaleavg)/100,"

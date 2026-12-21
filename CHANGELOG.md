@@ -12,6 +12,8 @@
 - Your backups are kept apart from your settings now. The backups you already have move over on their own the first time you log in, with the same numbers and names.
 - Every new backup is named Backup 08, Backup 09 and so on, with its date and time, also the ones RoboTools takes before a setup, a restore, a reset, Update TSM or group moves. Backups you already have keep their names.
 - A material you can only make on a cooldown, like Mooncloth, costs its AH price in TSM Crafting now instead of its cheap mats, so crafts stop showing profit that isn't there. It's a new lever, Crafting cost floor (50%): a crafting cost under that share of the AH price isn't counted. To get it, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
+- Item Value, post prices and the Suggest go off the current min buyout now instead of mixing in the region sale average, which lags way behind when prices crash. Lean on lowest buyout and Lean while swinging both default to 100%; if you set your own, yours stay.
+- A troll listing can't drag prices down while the market is crashing anymore. New lever, Lowest buyout floor while crashing (50%): a min buyout under that share of the average price gets read at that share. To get both, Apply the Preferred TSM Settings again or hit Update TSM on the Levers page.
 
 **RT Bags**
 - A built-in section you renamed back in 1.x shows its own name again. Nothing could rename one any more, so the old name was stuck.

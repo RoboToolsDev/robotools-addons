@@ -88,8 +88,8 @@ end
 -- TSM's Auctioning can't drift apart (a lever change waits for one write into TSM). Read
 -- from what TSM holds now, so a Restore, an imported setup or a hand edit in TSM can't leave the Suite on old values:
 --   * the short list as RoboTools wrote it, the last write or an earlier one (a restored backup): that write's levers;
---   * else the old sources with their `uvar` knobs (an account that never took the short list): the levers'
---     defaults (the numbers the old strings had typed in) with each knob TSM reads as a number;
+--   * else the old sources with their `uvar` knobs (an account that never took the short list): the numbers the old
+--     strings had typed in (Levers.Shipped) with each knob TSM reads as a number;
 --   * else short-list names RoboTools never wrote as they are (a hand edit, an imported setup): the levers as the
 --     player set them, the best guess, and the next Update TSM writes them;
 --   * else (none of ours in TSM): the levers as the player set them.
@@ -113,7 +113,7 @@ local function WorkOutLevers(texts, saved)
   end
   local old = Prices.OldLevers(texts)
   if old.any then
-    local values = Levers.Values(true)
+    local values = Levers.Shipped()
     for name, value in pairs(old.values) do values[name] = value end
     return values, "old"
   end
