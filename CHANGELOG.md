@@ -17,6 +17,7 @@
 
 **RT Bags**
 - A built-in section you renamed back in 1.x shows its own name again. Nothing could rename one any more, so the old name was stuck.
+- Ready for WoW Forever's next patch (1.60.2): your bank's bag slots keep showing after it goes live.
 
 **RT Tooltip**
 - On RT Tooltip's page, the Suggest lines are listed Vendor, Disenchant, AH now, the same order RoboTools decides in. If you changed your tooltip lines, yours stay the way you set them.
