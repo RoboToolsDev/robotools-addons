@@ -19,6 +19,11 @@ local MAX_SCREEN_SHARE, FALLBACK_SCREEN_HEIGHT, FALLBACK_MAX_HEIGHT =
   Parts.maxScreenShare, Parts.fallbackScreenHeight, Parts.fallbackMaxHeight
 local SORTING_ALPHA, RESIZE_MIN_COLUMNS, WIDTH_BASE = Parts.sortingAlpha, Parts.resizeMinColumns, Parts.widthBase
 
+-- The top row's hovers (kitchen T62: N15 Groups, N17 Sort, the second line only with the tidy box on)
+local GROUPS_OPEN_TIP, GROUPS_CLOSE_TIP = "Open Group Picker", "Close Group Picker"
+local SORT_TIP = "Click to sort your %s."
+local SORT_TIDY_TIP = "Also tidies your real WoW %s."
+
 -- ============================================================================
 -- Refresh
 -- ============================================================================
@@ -239,9 +244,9 @@ local function AddCostLine(tooltip)
   end
 end
 
--- A buy button's tip: what it buys, what it costs, and a note
-local function AddBuyTip(button, title, note)
-  UI.AddTip(button, { title = title, lines = AddCostLine, hint = note, module = M,
+-- A buy button's tip, like Blizzard's own: what it buys and what it costs (kitchen T62, N26)
+local function AddBuyTip(button, title)
+  UI.AddTip(button, { title = title, lines = AddCostLine, module = M,
     context = "showing what more bank space costs" })
 end
 
@@ -254,7 +259,7 @@ function View:CreateBuyButton()
   if not ok or not buyButton then return end
   buyButton:SetAttribute("overrideBankType", bankType) -- (tells Blizzard's script which bank to buy for)
   buyButton:SetText("Buy tab")
-  AddBuyTip(buyButton, "Buy a bank tab", "Asks first. More bank slots, right away.")
+  AddBuyTip(buyButton, "Buy a bank tab")
   self.win.buy = buyButton
   buyButton:SetPoint("RIGHT", self.win.sort, "LEFT", -Theme.SIZE.gap, 0)
 end
@@ -280,7 +285,7 @@ function View:CreateBuySlot()
   buySlot.plus:SetText("+")
   buySlot:HookScript("OnEnter", function(hovered) hovered.plus:SetTextColor(Theme.Color("text")) end)
   buySlot:HookScript("OnLeave", function(hovered) Theme.Text(hovered.plus, "action") end)
-  AddBuyTip(buySlot, "Buy a bank bag slot", "Asks first. Then drop a bag on the new slot.")
+  AddBuyTip(buySlot, "Buy a bank bag slot")
   buySlot:Hide()
   self.win.buySlot = buySlot
 end
@@ -335,8 +340,11 @@ function View:CreateGroupsButton()
     PlaceGroupsArrow(clicked)
     view:GrowForSidebar() -- (open: at least as tall as the sidebar, so their bottom edges line up)
   end))
-  UI.AddTip(button, { text = "Opens or closes your TSM groups beside the bags. Drag an item onto a group " ..
-    "to put it there, and click a group's eye to show it as a section here.", module = M })
+  UI.AddTip(button, { module = M, context = "explaining the Groups button", text = function()
+    local groupPanel = UI.groupPanel
+    local isOpen = groupPanel and groupPanel.isOpen and groupPanel.isOpen()
+    return isOpen and GROUPS_CLOSE_TIP or GROUPS_OPEN_TIP
+  end })
 end
 
 -- The title strip on top (grab anywhere on it to drag the window): the window's name, the gear and the X
@@ -345,7 +353,7 @@ function View:ChromeSpec()
   local view = self
   return { title = self.spec.title, module = M, context = "closing your bags",
     onClose = function() view:Close() end,
-    gear = { target = "roboTools", page = "RT Bags' page", context = "opening RT Bags' settings",
+    gear = { target = "roboTools", opens = "RT Bags", context = "opening RT Bags' settings",
       onClick = function() M.OpenOptions() end } }
 end
 
@@ -354,19 +362,23 @@ function View:CreateTopRow()
   -- The search row under the title strip, right to left: Sort, (bank: Buy tab); (bags: Groups at the left end);
   -- the search box takes the rest
   if not self.spec.bank then self:CreateGroupsButton() end
-  win.sort = UI.Button(win, SORT_WIDTH, ROW_HEIGHT)
+  -- Sort sits right under the RT gear and the X as one block: as wide as the two together, its edges under theirs
+  -- (kitchen T62, N28; the chrome placed them before this row)
+  local sortWidth, sortRight = SORT_WIDTH, PAD
+  local gear, close = win.settings, win.close
+  local gearWidth, closeWidth = gear and tonumber(gear:GetWidth()), close and tonumber(close:GetWidth())
+  if gearWidth and closeWidth and gearWidth > 0 and closeWidth > 0 then
+    sortWidth, sortRight = gearWidth + Theme.SIZE.gap + closeWidth, Theme.SIZE.pad -- (the X's own edge)
+  end
+  win.sort = UI.Button(win, sortWidth, ROW_HEIGHT)
   win.sort:SetText("Sort")
-  win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -PAD, -SEARCH_TOP)
+  win.sort:SetPoint("TOPRIGHT", win, "TOPRIGHT", -sortRight, -SEARCH_TOP)
   win.sort:SetScript("OnClick", Core.Guard(M, "sorting your bags", function() view:Sort() end))
   UI.AddTip(win.sort, { module = M, context = "explaining Sort", text = function()
     local whichBags = view.spec.bank and "bank" or "bags"
-    if M.TidyOn() then
-      return ("Tidies your real %s: stacks of the same item combine, the reagent bag and other special bags " ..
-        "fill first, then one bag at a time. Then orders each section and Full Inventory by item type.")
-        :format(whichBags)
-    end
-    return ("Orders each section and Full Inventory by item type. Items don't move in your real %s.")
-      :format(whichBags)
+    local tip = SORT_TIP:format(whichBags)
+    if M.TidyOn() then tip = tip .. "\n" .. SORT_TIDY_TIP:format(whichBags) end
+    return tip
   end })
   if self.spec.bank then self:CreateBuyButton() end
 
@@ -387,7 +399,6 @@ function View:CreateGrip()
   local view, win, name = self, self.win, self.spec.frameName
   local function CanResize() return not (InCombatLockdown and InCombatLockdown()) end
   win.grip = UI.ResizeGrip(win, { module = M, context = "resizing your bags",
-    tip = "Drag to resize (whole columns)",
     minWidth = WIDTH_BASE + RESIZE_MIN_COLUMNS * CELL, minHeight = MIN_HEIGHT,
     widthStep = CELL, widthBase = WIDTH_BASE, canResize = CanResize,
     apply = function(width, height)

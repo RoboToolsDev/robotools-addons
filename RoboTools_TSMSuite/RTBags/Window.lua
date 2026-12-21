@@ -307,23 +307,17 @@ end
 -- Gold (the bottom right of both windows)
 -- ============================================================================
 
-local MoneyText = M.MoneyText
+local MoneyColumns, AddColumnLine = Core.Item.MoneyColumns, Core.Tooltip.AddColumnLine
 
--- Every character's gold on this realm + faction: names in the text color (yours in gold), then the total
+-- Every character's gold on this realm + faction: names on the left in the text color (yours in gold), amounts on
+-- the right with every coin in a straight column, then the total
 local function GoldTooltip(tooltip)
   local realmFaction, characters, total = M.Gold()
-  local goldR, goldG, goldB = Theme.Color("accent")
-  local textR, textG, textB = Theme.Color("text")
-  tooltip:AddLine("Gold on " .. realmFaction, goldR, goldG, goldB)
+  tooltip:AddLine("Gold on " .. realmFaction, Theme.Color("accent"))
   for _, character in ipairs(characters) do
-    local amount = MoneyText(character.copper)
-    if character.isPlayer then
-      tooltip:AddDoubleLine(character.name, amount, goldR, goldG, goldB, textR, textG, textB)
-    else
-      tooltip:AddDoubleLine(character.name, amount, textR, textG, textB, textR, textG, textB)
-    end
+    AddColumnLine(tooltip, character.name, MoneyColumns(character.copper), character.isPlayer and "accent" or nil)
   end
-  tooltip:AddDoubleLine("Total", MoneyText(total), goldR, goldG, goldB, textR, textG, textB)
+  AddColumnLine(tooltip, "Total", MoneyColumns(total), "accent")
 end
 
 -- ============================================================================

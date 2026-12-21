@@ -259,9 +259,7 @@ end
 -- ============================================================================
 
 -- (its key stays "all" in saved settings, whatever it's called on screen)
-local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true,
-  tip = "Every slot, each in its real bag spot, so nothing shifts when you loot or sell. Items already " ..
-    "shown in an open section above are dimmed here." }
+local ALL_ITEMS = { key = "all", label = "Full Inventory", all = true }
 -- The flag sections' box (its key is the one it was saved under when it could be moved, so its fold stays); its
 -- parts are suggestSections
 local SUGGEST = { key = "actions", label = "Suggest" }

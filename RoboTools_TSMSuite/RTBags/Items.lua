@@ -370,15 +370,6 @@ function M.IsHole(key)
   return type(key) == "string" and key:sub(1, #HOLE_PREFIX) == HOLE_PREFIX
 end
 
--- How many items a section's order holds (not its open squares)
-function M.CountItems(scan, keys)
-  local count = 0
-  for _, key in ipairs(keys) do
-    if scan.byKey[key] then count = count + 1 end
-  end
-  return count
-end
-
 -- Whether an item matches a search (lowercase, trimmed): its name or its TSM group
 function M.MatchesSearch(item, text)
   if not text or text == "" then return true end

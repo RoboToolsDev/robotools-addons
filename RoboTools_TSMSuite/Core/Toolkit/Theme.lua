@@ -373,7 +373,7 @@ local NUMBERS = "Roboto\\Roboto-Medium.ttf"
 -- role -> TSM's font file and size (TSM's name for that text style in the comment), the color role it's
 -- drawn in, and the Blizzard font used if TSM's file can't be loaded
 ---@alias RoboTools.TextRole "headline"|"title"|"popupTitle"|"header"|"subheader"|"text"|"dim"|"windowName"
----| "number"|"glyph"|"action"
+---| "number"|"glyph"|"action"|"settingsLabel"|"rtTag"
 local TEXT_ROLES = {
   -- a settings page's name and a setup step's title: a size up from `title`
   headline = { file = SEMIBOLD, size = 16, color = "text", fallback = "GameFontNormalLarge" },
@@ -390,6 +390,10 @@ local TEXT_ROLES = {
   dim = { file = MEDIUM, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
   -- a window's name in its title strip (the bags, the groups sidebar docked on them)
   windowName = { file = EXTRABOLD, size = 15, color = "textDim", fallback = "GameFontNormal" },
+  -- the "RT" / "TSM" on a settings button: `title`'s size in the window name's weight (kitchen T62, N12 / N32)
+  settingsLabel = { file = EXTRABOLD, size = 13, color = "text", fallback = "GameFontNormal" },
+  -- the "(RT)" tag on a default RT group: `dim`, in the bolder weight (kitchen T62, N18)
+  rtTag = { file = EXTRABOLD, size = 11, color = "textDim", fallback = "GameFontDisableSmall" },
   -- numeric/regular/x-small
   number = { file = NUMBERS, size = 11, color = "textDim", fallback = "GameFontHighlightSmall" },
   -- the < / > collapse button

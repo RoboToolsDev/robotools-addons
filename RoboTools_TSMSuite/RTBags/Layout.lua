@@ -17,7 +17,7 @@ local BagAndSlot = M.BagAndSlot
 -- Layout: every square sits on one shared column grid, so they're all the same distance apart. Each unit
 -- sits in its own light box on its own line(s), in the boxes' order: a header over its squares. A
 -- container (Suggest, or a top-level TSM group's box) has one header for the whole box and its
--- sections side by side under it. A folded unit is just its header with a count. A small section (Keys)
+-- sections side by side under it. A folded unit is just its header. A small section (Keys)
 -- gets smaller squares.
 -- ============================================================================
 
@@ -46,9 +46,7 @@ function View:Header(index)
     end))
     header:HookScript("OnEnter", function(hovered) hovered.caret:SetVertexColor(Theme.Color("text")) end)
     header:HookScript("OnLeave", function(hovered) hovered.caret:SetVertexColor(Theme.Color("textDim")) end)
-    -- (only a unit that explains itself, like Full Inventory, has a tip; the label beside it is its title)
-    UI.AddTip(header, { text = function(hovered) return hovered.tip end, module = M,
-      context = "explaining a bag section" })
+    -- (no section has a hover of its own, Full Inventory included: kitchen T62, N19 / N20)
     -- (the label's own hover frame, so a plain label, which takes no mouse, shows its cut name too; the clicks go
     -- on to the header)
     UI.AddTip(header.text, { kind = "reveal", module = M, context = "showing a bag section's full name" })
@@ -104,7 +102,7 @@ end
 -- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
 -- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
 -- the whole box), then its sections side by side, each under a plain label (plain: no arrow, no click).
--- Folded, either one is just a header with its item count. A box's own header (not a plain label) carries rtDefault
+-- Folded, either one is just its header. A box's own header (not a plain label) carries rtDefault
 -- when the box is a default RT group (M.IsDefaultBox): its "(RT)" tag.
 function View:Blocks(order)
   local blocks = {}
@@ -117,15 +115,13 @@ function View:Blocks(order)
       blocks[#blocks + 1] = { label = unitLabel, keys = folded and {} or self:AllKeys(), area = "all", unit = unit,
         folded = folded, rtDefault = rtDefault }
     else
-      local squareCount, itemCount = 0, 0 -- (squares include the open ones kept for items that left)
+      local squareCount = 0 -- (squares include the open ones kept for items that left)
       for _, sectionKey in ipairs(unit.parts) do
         squareCount = squareCount + #order[sectionKey]
-        itemCount = itemCount + M.CountItems(self.scan, order[sectionKey])
       end
       if squareCount > 0 then
-        if folded then
-          blocks[#blocks + 1] = { label = ("%s (%d)"):format(unitLabel, itemCount), keys = {}, unit = unit,
-            folded = true, rtDefault = rtDefault }
+        if folded then -- (just its name: no item count, kitchen T62, N40)
+          blocks[#blocks + 1] = { label = unitLabel, keys = {}, unit = unit, folded = true, rtDefault = rtDefault }
         else
           -- The sections with something to show. A box showing just one, under the box's own name (a group's box
           -- with only that group's own items), is drawn as that one section: one header, not the same name twice.
@@ -153,7 +149,7 @@ end
 
 local LABEL_CHAR_WIDTH = 6.5 -- a header's width per letter, when the game can't measure the text
 local LABEL_ROOM = 16 -- added to a header's text: its fold arrow and a little air
-local RT_TAG_ROOM = 28 -- added to a header's text when it wears the "(RT)" tag: the tag and the air before it
+local RT_TAG_ROOM = 32 -- added to a header's text when it wears the "(RT)" tag: the tag and the air before it
 local RT_TAG_GAP = 3 -- between a header's name and its "(RT)" tag
 
 -- How wide a block's header text is. Measured on one hidden font string and kept for the refresh (View:Refresh
@@ -270,7 +266,6 @@ function View:Layout(scan, blocks)
     local blockLeft, blockTop = place.left, place.top
     local header = self:Header(blockIndex)
     header.text:SetText(block.label)
-    header.tip = block.unit.tip
     -- (a plain label, a section's name inside its container, has no arrow and doesn't fold anything)
     header.unitKey = not block.plain and block.unit.key or nil
     header:EnableMouse(not block.plain)

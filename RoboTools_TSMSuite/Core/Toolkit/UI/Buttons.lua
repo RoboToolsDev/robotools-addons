@@ -84,14 +84,22 @@ local SETTINGS_LABEL_PAD, SETTINGS_LABEL_GAP = 6, 4
 local SETTINGS_LABEL_WIDTH = 24 -- the label's width where the game can't measure text (tests)
 local SETTINGS_BARE_SIZE = 16 -- a bare gear's click area
 
+-- "Open <name> settings.": every settings gear's hover and the settings window's page list say it the same way
+---@param name string what it opens, in words ("RT Bags", "TSM Groups")
+---@return string
+function UI.OpenSettingsTip(name)
+  return ("Open %s settings."):format(name)
+end
+
 -- The one settings button, for RoboTools' own settings ("roboTools") or TSM's ("tsm"), as Config.SETTINGS_BUTTONS
 -- names them. Three looks:
 --   default: a boxed button, the label ("RT" / "TSM") left of the gear, as wide as they need; where more than one
 --     settings button shows, so you can tell them apart;
 --   opts.label = false: a boxed square with just the gear (opts.size, a button's height by default);
 --   opts.bare = true: just the gear, no box (opts.size, 16), for a side panel's tab.
--- opts = { onClick = fn() (through the error capture), page = the page it opens, in words ("RT Bags' page"),
---   tipText = the tooltip's line under the title (default: "Opens <page>."), module = M, context, height, size }.
+-- opts = { onClick = fn() (through the error capture), opens = the settings it opens, in words ("RT Bags"; its
+--   tooltip is then the one line "Open RT Bags settings.", like the page list's), module = M, context, height, size }.
+-- With no opens, the tooltip is the target's title ("RoboTools settings").
 ---@param parent Frame
 ---@param target string "roboTools" or "tsm"
 ---@param opts table
@@ -115,7 +123,7 @@ function UI.SettingsButton(parent, target, opts)
     button.icon:SetPoint("RIGHT", button, "RIGHT", -SETTINGS_LABEL_PAD, 0)
     UI.SetIcon(button.icon, "configure", "textDim")
     local name = button:CreateFontString(nil, "OVERLAY")
-    Theme.Text(name, "title")
+    Theme.Text(name, "settingsLabel")
     name:SetText(entry.label)
     name:SetPoint("LEFT", button, "LEFT", SETTINGS_LABEL_PAD, 0)
     local function PaintName() name:SetTextColor(Theme.Color("text")) end
@@ -134,10 +142,10 @@ function UI.SettingsButton(parent, target, opts)
   end
   button.target = target
   button:SetScript("OnClick", Core.Guard(module, opts.context or "opening a settings page", opts.onClick))
-  local tipText = opts.tipText or (opts.page and ("Opens " .. opts.page .. ".")) or nil
-  UI.AddTip(button, { title = entry.title, text = tipText, module = module })
+  local tipText = opts.opens and UI.OpenSettingsTip(opts.opens) or entry.title
+  UI.AddTip(button, { text = tipText, module = module })
   UI.AddDevInfo(button, "settings button", module, function()
-    return { { "Opens", tostring(opts.page or entry.title) }, { "Target", target } }
+    return { { "Opens", tostring(opts.opens or entry.title) }, { "Target", target } }
   end, entry.title)
   return button
 end
