@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: what one module offers the others through the core (part of UI.lua, split from
--- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the groups sidebar, the bags'
--- views, the picked item. Also the eye those switches are drawn with.
+-- UI/GroupTree.lua), so two modules never call each other: a switch for each group, the folds, the groups sidebar,
+-- the bags' views, the picked item. Also the eye those switches are drawn with.
 
 local _, ns = ...
 local Core = ns.Core
@@ -28,6 +28,28 @@ function UI.OnGroupToggleChanged(fn)
 end
 function UI.GroupToggleChanged()
   groupToggleListeners.Tell()
+end
+
+-- The folds one module keeps for your groups (RT Bags: which boxes and subgroups are folded in your bags), offered
+-- so every group tree that asks folds the same groups, both ways (kitchen T62, N29): fold a group anywhere and it
+-- folds everywhere. UI.SetFolds({ isFolded = fn(path) -> true / false, or nil for a group the module knows nothing
+-- about (the tree's own start then), setFolded = fn(path, folded), module = M }). path is a tree path: a TSM group's,
+-- or a view row's ("view:<key>"). One at a time; nil = none. The module's own tree (its settings page) can take the
+-- same table as opts.folds; true asks for this one.
+UI.folds = nil
+---@param folds table|nil
+function UI.SetFolds(folds)
+  UI.folds = folds
+end
+
+-- Every tree that follows the folds asks to hear when one changes anywhere; whoever changes one calls UI.FoldsChanged
+local foldsListeners = Core.Listeners.New(nil, "folding a group everywhere")
+---@param fn fun()
+function UI.OnFoldsChanged(fn)
+  foldsListeners.Add(fn)
+end
+function UI.FoldsChanged()
+  foldsListeners.Tell()
 end
 
 -- A sidebar for your TSM groups that one module offers (RT Group Picker's, beside the bags), so another module's

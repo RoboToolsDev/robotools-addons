@@ -302,8 +302,63 @@ function M.IsCollapsed(unitKey, viewKey)
   return M.db.global.foldNew == true and FOLDED_AT_START[viewKey == "bank" and "bank" or "bags"][unitKey] == true
 end
 
--- Folds / unfolds a unit (clicking its header). Unfolded is saved as false, not left out: some sections
--- start folded, and one left out would fold again at the next login.
-function M.ToggleCollapsed(unitKey, viewKey)
-  CollapsedTable(viewKey)[unitKey] = not M.IsCollapsed(unitKey, viewKey)
+-- Folds or opens a unit, or a section inside a box (a subgroup, a Suggest part). Open is saved as false, not left
+-- out: some sections start folded, and one left out would fold again at the next login.
+function M.SetCollapsed(unitKey, viewKey, folded)
+  CollapsedTable(viewKey)[unitKey] = folded and true or false
 end
+
+-- Folds / unfolds a unit or a section (clicking its header)
+function M.ToggleCollapsed(unitKey, viewKey)
+  M.SetCollapsed(unitKey, viewKey, not M.IsCollapsed(unitKey, viewKey))
+end
+
+-- The fold key in the bags of a group tree's row (a TSM group's path, or a view row's "view:<key>"): a view's is its
+-- box's (or Suggest part's) key; a top-level group's is its box's, a subgroup's is its section's, and a group with a
+-- job is its built-in box or section
+---@param path string
+---@return string
+function M.FoldKeyOf(path)
+  local viewKey = path:match("^view:(.+)$")
+  if viewKey then return viewKey end
+  local role = M.RoleSection(path)
+  if role then return role end
+  if Core.FileSystem.Parent(path) == "" then return M.BoxKey(path) end
+  return M.GroupSectionKey(path)
+end
+
+-- Whether a group's section sits inside a folded subgroup in this window (a subgroup between it and its top-level
+-- group is folded: its box's own fold is the box's business)
+---@param path string
+---@param viewKey string
+---@return boolean
+function M.UnderFoldedGroup(path, viewKey)
+  local parent = Core.FileSystem.Parent(path)
+  while parent ~= "" and Core.FileSystem.Parent(parent) ~= "" do
+    if M.IsCollapsed(M.FoldKeyOf(parent), viewKey) then return true end
+    parent = Core.FileSystem.Parent(parent)
+  end
+  return false
+end
+
+-- Says a fold changed in the bags window: the windows and every group tree catch up (Takeover.lua sets the real
+-- one; until then nothing listens)
+function M.FoldsChanged() end
+
+-- The bags window's folds, offered to every group tree that asks (the Group Picker's, this module's settings page):
+-- one fold for a group in all three places, both ways (kitchen T62, N29). The bank keeps its own.
+M.FOLDS = {
+  module = M,
+  isFolded = function(path)
+    local key = M.FoldKeyOf(path)
+    local saved = CollapsedTable("bags")[key]
+    if saved ~= nil then return saved == true end
+    -- (a box or section the bags show: folded or open as it starts; one they don't show: the tree's own start)
+    if M.HasFold(key) then return M.IsCollapsed(key, "bags") end
+    return nil
+  end,
+  setFolded = function(path, folded)
+    M.SetCollapsed(M.FoldKeyOf(path), "bags", folded)
+    M.FoldsChanged()
+  end,
+}

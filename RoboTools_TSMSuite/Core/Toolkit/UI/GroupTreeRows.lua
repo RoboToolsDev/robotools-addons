@@ -359,7 +359,7 @@ local function AddRowScripts(tree, row)
   end
   row.expander:SetScript("OnClick", Core.Guard(module, "opening a group in the list", function(self)
     local path = self.row.node.path
-    tree.collapsed[path] = not tree.collapsed[path] or nil
+    tree:SetFolded(path, not tree.collapsed[path]) -- (and everywhere else, with opts.folds)
     tree:Refresh()
   end))
 end

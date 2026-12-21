@@ -155,9 +155,19 @@ local function SectionsChanged()
   UI.GroupToggleChanged()
 end
 
+-- A group tree folded or opened a group: the bags window shows it (a subgroup folded while it's open keeps its spot
+-- until the next sort or reopen), and so does every other tree
+local function FoldsChanged()
+  M.bags:Refresh(false)
+  UI.FoldsChanged()
+end
+
 -- What other windows get from the bags, through the core
 local function OfferSections()
   M.SectionsChanged = SectionsChanged -- (only from here on: while another bag addon has the bags, it does nothing)
+  M.FoldsChanged = FoldsChanged
+  -- Group trees that ask for it fold the same groups the bags window does, both ways
+  UI.SetFolds(M.FOLDS)
   -- Group trees that ask for it (RT Group Picker's) get the eye that shows a group as a section here
   UI.SetGroupToggle(M.GROUP_TOGGLE)
   -- And the boxes that are no group (Suggest, Other, Junk, Full Inventory) as views among the groups, in our order

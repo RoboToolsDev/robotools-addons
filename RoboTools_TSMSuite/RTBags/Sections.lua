@@ -342,6 +342,14 @@ function M.BoxKey(path)
   return BOX_PREFIX .. (TSM.PlainLevels(path)[1] or path):lower()
 end
 
+-- A group's section key in the bags (its plain path, lowercase, so a number in front never changes it)
+function M.GroupSectionKey(path) return GROUP_PREFIX .. ShownKey(path) end
+
+-- Whether the bags show this unit or section now (so its fold means something here)
+function M.HasFold(key)
+  return unitByKey[key] ~= nil or unitOfSection[key] ~= nil
+end
+
 -- Every top-level TSM group as a box, in TSM's order: { key, path }. Equipment, Quest and Keys are their sections'
 -- keys ("gear", "quest", "keys"), the rest M.BoxKey. From TSM's groups as they were last read.
 ---@return table[]
@@ -577,7 +585,11 @@ end
 
 -- Whether an item is on show in an open section above (so Full Inventory dims it; the folds: BoxOrder.lua)
 function M.ShownAbove(item, viewKey)
-  local unit = item and item.section and unitOfSection[item.section]
-  return unit ~= nil and not M.IsCollapsed(unit.key, viewKey)
+  local key = item and item.section
+  local unit, section = key and unitOfSection[key], key and sectionByKey[key]
+  if unit == nil or M.IsCollapsed(unit.key, viewKey) then return false end
+  if not (unit.container and section) then return true end -- (below: folded inside its box, or in a folded subgroup)
+  if section.depth ~= 1 and M.IsCollapsed(key, viewKey) then return false end
+  return not (section.path and M.UnderFoldedGroup(section.path, viewKey))
 end
 

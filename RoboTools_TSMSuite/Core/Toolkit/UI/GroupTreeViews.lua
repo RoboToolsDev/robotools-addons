@@ -108,6 +108,19 @@ function UI.ShutViewRows(collapsed, offer)
   end
 end
 
+-- The tree paths of the views that have parts (the rows a caret folds: Suggest's), for the folds a module offers
+---@param offer table|nil
+---@return string[]
+function UI.ViewRowPaths(offer)
+  local paths = {}
+  for _, view in ipairs(OfferedRows(offer or UI.viewRows)) do
+    if type(view.key) == "string" and type(view.children) == "table" and #view.children > 0 then
+      paths[#paths + 1] = ViewPath(view.key)
+    end
+  end
+  return paths
+end
+
 -- Whether a view row's switch is on
 ---@param node table a view row's node
 ---@return boolean

@@ -51,12 +51,15 @@ local SIZE = Theme.SIZE
 --   nameTip = fn(node) -> a line under "Default RT Item Group" when the name of a default RT group (or a view) is
 --     hovered and not cut. Only those rows have a name hover, and each wears the "(RT)" tag (UI.RTTag),
 --   viewRows = true: the views a module offers (UI.SetViewRows) sit among the top-level groups, or under the
---     group a view names (UI/GroupTreeViews.lua); a table in that shape is the module's own. }
+--     group a view names (UI/GroupTreeViews.lua); a table in that shape is the module's own,
+--   folds = true: the groups fold as a module's folds say (UI.SetFolds), and a caret's click folds them there too, so
+--     every place folds the same groups; a table in that shape is the module's own. }
 -- A row keeps its lit look while its menu is open.
 -- tree:Open(current) reads TSM's groups again and shows them with current's branch open, in gold (and the top
 -- openLevels levels open); tree:Reload() reads them again and keeps the search and the open groups;
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
--- are; tree:Refresh() redraws; tree:Resize(width, maxHeight) gives it a new width and the most it grows to
+-- are; tree:SetFolded(path, folded) folds or opens one row (and with opts.folds, everywhere); tree:Refresh() redraws;
+-- tree:Resize(width, maxHeight) gives it a new width and the most it grows to
 -- (search box included; a resize grip's drag).
 -- Its parts: tree.search, tree.header, tree.scroll, tree.child, tree.empty. tree.opts = the options it was made
 -- with. tree.rows = what's shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check,
@@ -81,6 +84,37 @@ local function ViewOffer(tree)
   local own = tree.opts.viewRows
   if type(own) == "table" then return own end
   return UI.viewRows
+end
+
+-- The folds a module offers (opts.folds): the tree's own table, else the one offered through the core
+local function FoldOffer(tree)
+  local own = tree.opts.folds
+  if type(own) == "table" then return own end
+  return own and UI.folds or nil
+end
+
+-- Puts the offered folds over what the tree has shut now: every group (and every view with parts) the module has an
+-- answer for is folded or open as it says; the rest keep the tree's own state (a group the module doesn't show)
+local function ApplyFolds(tree)
+  local offer = FoldOffer(tree)
+  if not (offer and offer.isFolded) then return end
+  local collapsed = tree.collapsed
+  local function Take(path)
+    local folded = Core.SafeCall(offer.module, "reading a group's fold", offer.isFolded, path)
+    if folded ~= nil then collapsed[path] = folded and true or nil end
+  end
+  local function Walk(nodes)
+    for _, node in ipairs(nodes) do
+      if not node.isFile then
+        Take(node.path)
+        Walk(node.children)
+      end
+    end
+  end
+  Walk(tree.nodes)
+  if tree.opts.viewRows then
+    for _, path in ipairs(UI.ViewRowPaths(ViewOffer(tree))) do Take(path) end
+  end
 end
 
 -- Whether any of these groups, or a group in one, isn't a TSM one (then the TSM ones get their tag)
@@ -208,6 +242,7 @@ function TreeMethods:Open(current)
   self.collapsed = self.model.Collapsed(self.nodes, current, opts.openLevels)
   -- (a view with parts, Suggest's: shut like a group when the tree starts with every group shut)
   if opts.viewRows and (opts.openLevels or 0) < 1 then UI.ShutViewRows(self.collapsed, ViewOffer(self)) end
+  ApplyFolds(self) -- (the folds a module offers win: the same groups are folded in every place)
   self.filter = ""
   if self.search then self.search:SetSearch("") end
   self:Refresh()
@@ -217,6 +252,19 @@ end
 function TreeMethods:Reload()
   ReadNodes(self)
   self:Refresh()
+end
+
+-- Folds or opens one row (a group, or a view with parts), and with opts.folds says so to the module that keeps the
+-- folds, so every other place folds it too. Redraws nothing: the caller does.
+---@param path string a group's path, or a view row's
+---@param folded boolean
+function TreeMethods:SetFolded(path, folded)
+  self.collapsed[path] = folded and true or nil
+  local offer = FoldOffer(self)
+  if not (offer and offer.setFolded) then return end
+  self.foldingNow = true -- (the change comes back to this tree as news: it has it already)
+  Core.SafeCall(offer.module, "folding a group everywhere", offer.setFolded, path, folded and true or false)
+  self.foldingNow = nil
 end
 
 ---@param current string|nil the group to mark as current (nil = none)
@@ -322,6 +370,14 @@ function UI.GroupTree(parent, opts)
   end, "Group tree")
   -- (the rows, their switch, menus and the heading line: UI/GroupTreeRows.lua)
   UI.AddGroupTreeRows(tree, HEADER_ROOM)
+  -- (a group folded somewhere else, in the bags or another tree: this one folds it too)
+  if opts.folds then
+    UI.OnFoldsChanged(function()
+      if tree.foldingNow or not tree.nodes then return end
+      ApplyFolds(tree)
+      if tree:IsShown() then tree:Refresh() end
+    end)
+  end
 
   -- What the note, the heading line and the list sit under: the search row, or the tree's top without one
   local top, topPoint, topGap, noteGap, listTop = tree, "TOPLEFT", 0, 0, 0

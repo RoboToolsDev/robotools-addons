@@ -46,8 +46,10 @@ local TSM = Core.TSM
 --     M.SortMode()
 --   global.tidy = false when "Also tidy your real WoW bags" is off (missing = on; Tidy.lua)
 --   global.point = { point, x, y }: where the window was dragged (nil = the default spot)
---   global.collapsed = { [unit key] = true / false }: boxes folded (true) or opened (false) by clicking their
---     header (bags); global.bankCollapsed the same for the bank. Nothing saved for a box: global.foldNew decides.
+--   global.collapsed = { [unit or section key] = true / false }: boxes, and sections inside a box (a subgroup's
+--     "group:<plain path>", a Suggest part's), folded (true) or opened (false) by clicking their header (bags), or
+--     their caret in a group tree (one fold everywhere: BoxOrder.lua's M.FOLDS); global.bankCollapsed the same for the
+--     bank, which no tree follows. Nothing saved for a box: global.foldNew decides (a section starts open).
 --   global.bankPoint = { point, x, y }: where the bank window was dragged
 --   global.sizes = { [window frame name] = { width, height } }: a window's size once its corner grip was dragged
 --   global.newItemGlow = false when "Highlight newly looted items" is off (missing = on)
