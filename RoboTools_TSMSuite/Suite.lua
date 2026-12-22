@@ -521,15 +521,13 @@ function S.UpgradeDNS()
   local queued, named = Core.FileSystem.UpgradeDNS()
   if queued > 0 then
     local one = queued == 1
-    S:Print(("%d Do Not Sell %s still %s operations in TSM, so %s waiting to be written: Sync under Groups on "
-      .. "your bags, or /rts sync."):format(queued, one and "group" or "groups", one and "has" or "have",
-      one and "it is" or "they are"))
+    S:Print(("%d Do Not Sell %s still %s operations in TSM. Sync to fix that: under Groups on your bags, or "
+      .. "/rts sync."):format(queued, one and "group" or "groups", one and "has" or "have"))
   end
   if #named > 0 then
     local one = #named == 1
-    S:Print(("%s %s Do Not Sell now: TSM lists no operation for %s. Give %s one in TSM to sell from %s."):format(
-      table.concat(named, ", "), one and "is" or "are", one and "it" or "them", one and "it" or "them",
-      one and "it" or "them"))
+    S:Print(("%s %s Do Not Sell now. To sell from %s, add an operation in TSM."):format(
+      table.concat(named, ", "), one and "is" or "are", one and "it" or "them"))
   end
 end
 

@@ -221,6 +221,9 @@ local APP_HELPER = "TradeSkillMaster_AppHelper" -- the addon TSM's Desktop App i
 M.APP_HELPER_TEXT = "TSM's App Helper isn't loaded, so TSM has no auction house prices and RoboTools can't " ..
   "suggest Post Auction or Disenchant. Get the TSM Desktop App at tradeskillmaster.com, add your realm in it, " ..
   "then restart WoW."
+-- The same in chat, at every login until it's there: what is missing, and where the steps above are
+local APP_HELPER_LINE = "No TSM App Helper, so no auction prices: Post Auction and Disenchant can't be suggested. " ..
+  "/rts opt shows how to get it."
 -- What the built-in setup (Data.lua) is called everywhere: the core's value under the module's name, so the UI
 -- files ask the module
 M.PREFERRED = Core.Config.PREFERRED_SETUP
@@ -418,6 +421,6 @@ function M:OnEnable()
     if switched then return M.SwitchedLine() end
   end, true)
   S.AddLoginLine(M, "saying TSM's App Helper is missing", function()
-    if not M.HasAppHelper() then return Core.Config.CHAT.error .. M.APP_HELPER_TEXT .. "|r" end
+    if not M.HasAppHelper() then return Core.Config.CHAT.error .. APP_HELPER_LINE .. "|r" end
   end, true)
 end
