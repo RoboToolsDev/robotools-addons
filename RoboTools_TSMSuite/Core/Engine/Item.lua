@@ -166,11 +166,15 @@ local COIN_ICONS = {
 
 -- Copper as money text for a column of amounts (RT Bags' gold hover): silver and copper always two digits, so set
 -- right-aligned in a font with even digits (Theme's number font) every coin lines up under the one above it
--- (kitchen T62, N23). Gold has thousands separators and shows only when there is some.
+-- (kitchen T62, N23). Gold has thousands separators and shows only when there is some. isShort = start at the first
+-- coin there is any of ("51c", "7s 08c"), for a table of small amounts; an amount under zero has a minus.
 ---@param copper number
+---@param isShort boolean|nil
 ---@return string
-function Item.MoneyColumns(copper)
-  copper = math.max(math.floor(copper + 0.5), 0)
+function Item.MoneyColumns(copper, isShort)
+  copper = math.floor(copper + 0.5)
+  if isShort and copper < 0 then return "-" .. Item.MoneyColumns(-copper, true) end
+  copper = math.max(copper, 0)
   local gold = math.floor(copper / COPPER_PER_GOLD)
   local silver = math.floor(copper / COPPER_PER_SILVER) % 100
   local copperLeft = copper % COPPER_PER_SILVER
@@ -178,6 +182,10 @@ function Item.MoneyColumns(copper)
   local goldMark = withIcons and COIN_ICONS.gold or "g"
   local silverMark = withIcons and COIN_ICONS.silver or "s"
   local copperMark = withIcons and COIN_ICONS.copper or "c"
+  if isShort and gold == 0 then
+    if silver == 0 then return copperLeft .. copperMark end
+    return ("%d%s %02d%s"):format(silver, silverMark, copperLeft, copperMark)
+  end
   local text = ("%02d%s %02d%s"):format(silver, silverMark, copperLeft, copperMark)
   if gold == 0 then return text end
   local goldText = BreakUpLargeNumbers and BreakUpLargeNumbers(gold) or tostring(gold)

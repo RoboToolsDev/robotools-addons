@@ -1,12 +1,11 @@
 -- RT Tooltip: what you see. Adds the price block to item tooltips (laid out like a TSM tooltip section),
 -- priced for the whole stack while the stack total key (Shift unless changed) is held. The lines and their
--- values come from RTTooltip.lua (the module's logic); this file never touches TSM.
+-- values come from RTTooltip.lua (the module's logic); this file never touches TSM. It makes the rows, and Drawing.lua
+-- puts them on the tooltip.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
 local Theme = Core.Theme
-
-local INDENT = "  " -- lines sit indented under the heading, like TSM's own sections
 
 -- ============================================================================
 -- Colors: the heading in the player's TSM theme's gold, lines in its text color; flags and % in TSM's fixed
@@ -29,9 +28,9 @@ function M.HeadingColor()
   return M.db.global.headingColor or M.DefaultHeadingColor()
 end
 
--- A line's color: its own, or the default for its format (a header's: the block's own heading's)
+-- A line's color: its own, or the default for its format (a header's and a table's title: the block's own heading's)
 function M.LineColor(line)
-  if line.format == "header" then return line.color or M.HeadingColor() end
+  if line.format == "header" or line.format == M.BLOCK_FORMAT then return line.color or M.HeadingColor() end
   return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
 end
 
@@ -60,6 +59,7 @@ local CARET_UP, CARET_DOWN = "104:92", "92:104"
 -- "[^3%]" in TSM's green (0% counts as up, like TSM), "[v1%]" in its red, one plain dash with no trend (TSM's own
 -- "[---]" read as noise)
 local NO_TREND = "-"
+M.NO_VALUE = NO_TREND -- (a table's cell with nothing to say reads the same)
 function M.FormatTrend(trend)
   if not trend then return NO_TREND end
   local isUp = trend >= 0
@@ -83,135 +83,6 @@ function M.FormatValue(line, value, quantity, reference)
   end
   if line.format == "percent" then return Theme.PercentCode(value) .. FormatNumber(value) .. "%|r" end
   return FormatNumber(value)
-end
-
--- ============================================================================
--- The Crafting and Disenchant blocks (Blocks.lua says what they hold): a main row, then the mats indented under it
--- ============================================================================
-
-local MATS_UNKNOWN = "Mats not known for this item level"
-local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it (a cast that makes 200 takes 0.01 of a mat)
-
--- "20" of 20, "0.01" of 0.0100: a count with no zeros to spare
-local function CountText(count)
-  return ("%.10g"):format(math.floor(count * COUNT_STEP + 0.5) / COUNT_STEP)
-end
-
--- A mat's chance: "75%", "about 20%" where the guides disagree, "under 1%"
-local function ChanceText(mat)
-  local lead = mat.isUnder and "under " or mat.isAbout and "about " or ""
-  return lead .. CountText(mat.chance) .. "%"
-end
-
--- Adds a block's rows to the ones being drawn. quantity = the stack being priced: it multiplies the money and a
--- recipe's mat counts, never a chance or how many one item can drop. A disenchant row's money: one of the
--- mat, then dim in parentheses what the row adds to an average disenchant.
-local function AddBlockRows(rows, priced, quantity)
-  local line, block = priced.line, priced.block
-  local color = M.LineColor(line)
-  local function AddRow(label, text) -- (no text: the label alone, as a flag line is drawn)
-    rows[#rows + 1] = { label = label, text = text, flag = not text, color = color }
-  end
-  local label = line.label ~= "" and line.label or M.BLOCK_LABELS[priced.source:lower()]
-  if quantity > 1 then label = label .. " x" .. quantity end
-  local text = block.total and FormatGold(block.total * quantity) or NO_TREND
-  if block.profit then
-    local code = Theme.Code(block.profit >= 0 and "positive" or "negative")
-    text = ("%s (%s%s|r profit)"):format(text, code, FormatGold(block.profit * quantity))
-  end
-  AddRow(label, text)
-  if block.isUnknown then AddRow(INDENT .. MATS_UNKNOWN) end
-  for _, mat in ipairs(block.mats) do
-    if block.isCrafting then
-      local count = mat.quantity * quantity
-      AddRow(("%s%s x%s"):format(INDENT, mat.name, CountText(count)),
-        mat.price and FormatGold(mat.price * count) or NO_TREND)
-    else
-      local range = mat.least == mat.most and tostring(mat.least) or ("%d to %d"):format(mat.least, mat.most)
-      local money = mat.price and FormatGold(mat.price * quantity) or NO_TREND
-      if mat.worth then
-        money = ("%s %s(%s)|r"):format(money, Theme.Code("textDim"), FormatGold(mat.worth * quantity))
-      end
-      AddRow(("%s%s: %s, %s"):format(INDENT, mat.name, ChanceText(mat), range), money)
-    end
-  end
-end
-
--- ============================================================================
--- Headers and dividers (Sections.lua says which show)
--- ============================================================================
-
-local TEXT_INSET = 10 -- from the edge of the game's tooltip to its text, each side (the game's own number)
-
--- The thin lines drawn on each tooltip: thinLines[tooltip] = { textures..., used = how many show }, reused. A tooltip
--- is as wide as its longest line, known only once the game lays it out, so they follow its width.
-local thinLines = {}
-
-local function FitThinLines(tooltip)
-  local lines = thinLines[tooltip]
-  if not lines or lines.used == 0 then return end
-  local width = math.max((tooltip:GetWidth() or 0) - TEXT_INSET * 2, 1)
-  for index = 1, lines.used do lines[index]:SetWidth(width) end
-end
-
-local function HideThinLines(tooltip)
-  local lines = thinLines[tooltip]
-  if not lines or lines.used == 0 then return end
-  for index = 1, lines.used do lines[index]:Hide() end
-  lines.used = 0
-end
-
--- The tooltip's own lines go each time the game fills it again, so ours go with them
-local function ThinLinesOf(tooltip)
-  if not thinLines[tooltip] then
-    thinLines[tooltip] = { used = 0 }
-    tooltip:HookScript("OnTooltipCleared", Core.Guard(M, "clearing a tooltip's dividers", HideThinLines))
-    tooltip:HookScript("OnSizeChanged", Core.Guard(M, "fitting a tooltip's dividers", FitThinLines))
-  end
-  return thinLines[tooltip]
-end
-
--- Adds a divider: an empty line, with a thin line through its middle unless it's a blank one
-local function AddDivider(tooltip, format)
-  tooltip:AddLine(" ")
-  if format == "blank" then return end
-  local text = _G[(tooltip:GetName() or "") .. "TextLeft" .. tooltip:NumLines()]
-  if not text then return end
-  local lines = ThinLinesOf(tooltip)
-  lines.used = lines.used + 1
-  local thinLine = lines[lines.used]
-  if not thinLine then
-    thinLine = tooltip:CreateTexture(nil, "ARTWORK")
-    thinLine:SetHeight(1)
-    lines[lines.used] = thinLine
-  end
-  thinLine:SetColorTexture(Theme.Color("textDim"))
-  thinLine:ClearAllPoints()
-  thinLine:SetPoint("LEFT", text, "LEFT", 0, 0)
-  thinLine:Show()
-  FitThinLines(tooltip)
-end
-
--- Draws the rows, laid out like a TSM section: a gap, a heading, then the lines indented under it (no gap where a
--- divider already made one)
-local function DrawRows(tooltip, rows)
-  local previous
-  for _, row in ipairs(rows) do
-    if row.section == "divider" then
-      AddDivider(tooltip, row.format)
-    elseif row.section == "header" then
-      if previous ~= "divider" then tooltip:AddLine(" ") end
-      tooltip:AddLine(row.label, unpack(row.color))
-    else
-      local r, g, b = unpack(row.color)
-      if row.flag then
-        tooltip:AddLine(INDENT .. row.label, r, g, b)
-      else
-        tooltip:AddDoubleLine(INDENT .. row.label, row.text, r, g, b, r, g, b)
-      end
-    end
-    previous = row.section
-  end
 end
 
 -- ============================================================================
@@ -290,7 +161,8 @@ local function AddBlock(tooltip, data)
   -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
   -- What gets drawn: { label, text, flag, color } for each line with something to show, and { section = "header" /
-  -- "divider", label, color, format }: the block's own heading first, then the player's
+  -- "divider", label, color, format }: the block's own heading first, then the player's. A table is one row
+  -- (M.TableRow)
   local rows = { { section = "header", label = M.Heading(), color = M.HeadingColor() } }
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
   -- after the last flag line)
@@ -313,7 +185,7 @@ local function AddBlock(tooltip, data)
       local label = line.label ~= "" and line.label or M.SectionOf(priced.source).label
       rows[#rows + 1] = { section = priced.section, label = label, color = M.LineColor(line), format = line.format }
     elseif priced.block then
-      AddBlockRows(rows, priced, quantity)
+      rows[#rows + 1] = M.TableRow(priced, quantity)
     elseif text then
       local label = line.label ~= "" and line.label or priced.source
       local isGold = line.format == "gold" or line.format == "trend"
@@ -334,13 +206,13 @@ local function AddBlock(tooltip, data)
   end
   -- Something you keep says what it's kept as, as its one Suggest line in place of any other ("Suggest: DNS >
   -- Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
-  -- It comes last, or where the Suggest lines sit in a list with headers or dividers: under the player's own title.
+  -- It comes last, or where the Suggest lines sit in a list with headers, dividers or tables.
   if suggest.isKept then
     table.insert(rows, suggestAt or #rows + 1,
       { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
         color = M.DefaultTextColor() })
   end
-  DrawRows(tooltip, M.RowsToDraw(rows))
+  M.DrawRows(tooltip, M.RowsToDraw(rows))
 end
 
 -- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off

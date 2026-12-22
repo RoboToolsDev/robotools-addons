@@ -12,7 +12,6 @@
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, Theme, UI = Core.Options, Core.Theme, Core.UI
-local Plural = M.Plural -- (Preview.lua's)
 
 -- Color codes for the page's text (close each with "|r"): gold = the word to notice, dim = less important,
 -- good = done (a state line of its own is a Page:Note instead). Read as each line is written, like every page, so a
@@ -70,40 +69,35 @@ local RELOADS = "\n\nYour UI will reload."
 
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten."
 
--- What each choice of the Preferred settings asks: it says what will happen before anything does, and
--- names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"). Three asks, by the choice's plan (M.ApplyPlan).
--- Picking the old profile again undoes the groups and operations; custom sources and TSM's
--- settings (Start fresh's, and TSM's own tooltip blocks that either choice turns off) are one set for every profile,
--- so the asks say so.
--- (each ask is short, and still names everything it changes before Accept: what it makes, where every character
--- goes, the way back, what every profile shares, Base Group. The groups held Do Not Sell and the waiting moves come
--- after, DoNotSellNote. The backup still always happens, but no ask says so.)
--- (what the player-wins rules still take over: RoboTools' own sources, a stock Base Group Auctioning; %s = "the
--- copy's" or "its")
-local SHARED_SOURCES = "\n\nCustom sources are shared by every profile: only RoboTools' own are updated or taken " ..
-  "out. If %s Base Group still has TSM's default Auctioning operation, it gets ours."
-local BESIDE = "A group with the same name as one of ours gets ours beside it, as \"<Name> " ..
-  Core.Config.RT_TAG .. "\"."
-local GO_BACK = "pick it again in RoboTools' \"Every character uses\" or in TSM's profiles to go back."
--- Keep my TSM groups, the first time (the two %s are the profile this character is on)
-local KEEP_ASK = ("Keep my TSM groups?\n\nCopies your TSM profile \"%%s\" to a new one, \"%s\", adds RoboTools' " ..
-  "pricing and posting rules and groups to the copy, and moves every character to it. " .. BESIDE ..
-  "\n\n\"%%s\" isn't changed: " .. GO_BACK .. SHARED_SOURCES:format("the copy's")):format(M.PREFERRED_PROFILE)
--- Start fresh, the first time: it replaces what every profile shares, so that stays in the ask
-local FRESH_ASK = ("Start fresh?\n\nMakes a new TSM profile, \"%s\", with only RoboTools' pricing and posting " ..
-  "rules and groups, and moves every character to it.\n\nThe profile you're on keeps its groups: " .. GO_BACK ..
-  "\n\nEvery profile shares custom sources and TSM settings: ours replace same-named ones, and RoboTools' old " ..
-  "unused ones are taken out."):format(M.PREFERRED_PROFILE)
--- Either choice once TSM has that profile (a rerun): only what is missing there, by the player-wins rules
-local UPDATE_ASK = ("Update your TSM profile \"%s\"?\n\nAdds only what it's missing of RoboTools' pricing and " ..
-  "posting rules and groups, and moves every character to it. Nothing in it is renamed, moved or replaced. " ..
-  BESIDE .. SHARED_SOURCES:format("its")):format(M.PREFERRED_PROFILE)
+-- What each choice of the Preferred settings asks: only the question, since a long ask reads like an error message.
+-- It names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"); everything that changes is on the page the ask
+-- opens over (Preview.lua). Three asks, by the choice's plan (M.ApplyPlan).
+-- Keep my TSM groups, the first time (%s = the profile this character is on)
+local KEEP_ASK = ("Copy your TSM profile \"%%s\" to a new one, \"%s\"?"):format(M.PREFERRED_PROFILE)
+-- Start fresh, the first time
+local FRESH_ASK = ("Start fresh in a new TSM profile, \"%s\"?"):format(M.PREFERRED_PROFILE)
+-- Either choice once TSM has that profile (a rerun)
+local UPDATE_ASK = ("Update your TSM profile \"%s\"?"):format(M.PREFERRED_PROFILE)
+
+-- Start fresh's one line more, when it replaces something of the player's that every profile shares; else "". TSM's
+-- settings aren't counted on a brand-new TSM: those are still TSM's own.
+local function ReplacedNote()
+  local changes = M.Check() and M.PreferredPreview(M.MODE_FRESH)
+  if not changes then return "" end
+  local named, what = {}, {}
+  if #changes.sources.replaced > 0 then named[1] = "custom sources" end
+  if M.IsSharedPart("operations") and #changes.operations.replaced > 0 then named[#named + 1] = "operations" end
+  if #named > 0 then what[1] = "same-named " .. table.concat(named, " and ") end
+  if #changes.settings.changed > 0 and not M.IsCleanTSM() then what[#what + 1] = "some TSM settings" end
+  if #what == 0 then return "" end
+  return ("\n\nReplaces your %s for every profile."):format(table.concat(what, ", and "))
+end
 
 -- The ask for a choice (mode), by its plan
 local function AskText(mode)
   local plan = M.ApplyPlan(mode)
-  if plan.copyFrom then return KEEP_ASK:format(tostring(plan.copyFrom), tostring(plan.copyFrom)) end
-  return plan.rules == M.MODE_ADD and UPDATE_ASK or FRESH_ASK
+  if plan.copyFrom then return KEEP_ASK:format(tostring(plan.copyFrom)) end
+  return plan.rules == M.MODE_ADD and UPDATE_ASK or FRESH_ASK .. ReplacedNote()
 end
 
 -- The two choices, Keep my TSM groups first (the recommended one): their names on this page's buttons and the setup
@@ -112,25 +106,13 @@ M.CHOICE_LABELS = { [M.MODE_ADD] = "Keep my TSM groups", [M.MODE_FRESH] = "Start
 M.CHOICE_ORDER = { M.MODE_ADD, M.MODE_FRESH }
 local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] = "ROBOTOOLS_RTSETUP_APPLY" }
 
--- The ask names the player's groups the player-wins rules keep Do Not Sell (Compare.lua's AddedFields): "" when
--- there are none, or the choice doesn't write by them (Start fresh's own empty profile)
-local function DoNotSellNote(mode)
-  local changes = M.Check() and M.PreferredPreview(mode)
-  local count = changes and changes.doNotSell or 0
-  if count == 0 then return "" end
-  return ("\n\n%s of yours %s no operations, so %s set to stay Do Not Sell when Base Group gets ours."):format(
-    Plural(count, "group"), count == 1 and "has" or "have", count == 1 and "it is" or "they are")
-end
-
 -- Opens the ask for the Preferred settings' Apply by the choice (mode)
 -- (a choice that would be refused says why now, before its ask: after the accept it reloads first)
 local function AskApply(mode)
   mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
   local ok, why = M.CanApply(nil, mode)
   if not ok then return M:Print(why) end
-  local blocksOff = M.BlocksOffNote(mode)
-  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode),
-    (blocksOff ~= "" and "\n\n" .. blocksOff or "") .. DoNotSellNote(mode) .. M.WaitingNote())
+  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), M.WaitingNote())
 end
 
 -- An ask's Accept (inside the confirm's click): the reload is asked for first, then the write runs in it (UI.Reload's
@@ -158,8 +140,8 @@ local function CreatePopups()
     end
   end
   local function Preferred() return M.PREFERRED end
-  -- (each choice's ask: the first %s is its text by its plan, AskText, the second its notes: TSM's blocks that go off
-  -- (M.BlocksOffNote), the groups held Do Not Sell and M.WaitingNote(), the group changes Apply cancels, or nothing)
+  -- (each choice's ask: the first %s is its text by its plan, AskText, the second M.WaitingNote(): the player's group
+  -- changes that Apply cancels, or nothing)
   Confirm("ROBOTOOLS_RTSETUP_APPLY", "%s%s" .. RELOADS,
     ApplyThen("applied", Preferred, function() return M.Apply(nil, M.MODE_FRESH) end),
     { module = M, context = "starting fresh with the " .. M.PREFERRED })

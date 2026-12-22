@@ -61,10 +61,10 @@ end
 -- The blocks' names until the player renames them (Blocks.lua has the rest of each)
 local BLOCK_LABELS = { ["rt:crafting"] = "Crafting Cost", ["rt:disenchant"] = "Disenchant Value" }
 
--- The guide's sources, grouped: vendor prices, AH prices, market activity, the blocks, best action (a line per flag, in
--- the flags' one order: Vendor, Disenchant, AH), then the extras (off). A value TSM has a source of its own for is
--- read from that source (dbminbuyout, dbnumauctions...), never from a custom source that only copies it. Each is
--- Line(source, label, format, on, hideZero, color).
+-- The guide's sources, grouped: vendor prices, AH prices, market activity, best action (a line per flag, in the flags'
+-- one order: Vendor, Disenchant, AH), the blocks (tables, so they come last), then the extras (off). A value TSM has a
+-- source of its own for is read from that source (dbminbuyout, dbnumauctions...), never from a custom source that only
+-- copies it. Each is Line(source, label, format, on, hideZero, color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -73,11 +73,11 @@ local DEFAULT_LINES = {
   Line("dbnumauctions", "Current Listings", "number", true),
   Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
-  Line("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
-  Line("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
 }
 for _, key in ipairs(Flags.Keys()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
 for _, line in ipairs({
+  Line("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
+  Line("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
   Line("dbmarket", "Market Value", "trend", false),
   Line("predictedsaleprice", "Predicted Sale", "gold", false),
   Line(NET_SOURCES.ahNet, "AH Net", "gold", false),
@@ -344,27 +344,29 @@ end
 -- The item's values for every line that's on and that TSM has: { { line, source, value, reference }, ... } in
 -- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item); block = a
 -- block's rows instead of a value (M.ReadBlock); section = it's a header or a divider, which has no value (M.SECTIONS).
--- The list's suggestAt = where its flag lines start, lit or not: only in one split up by headers or dividers, where a
--- Suggest line that is added belongs there and not at the end.
+-- The list's suggestAt = where its flag lines start, lit or not: only in one split up by headers, dividers or blocks,
+-- where a Suggest line that is added belongs there and not at the end.
 -- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
 function M.BuildLines(itemString)
   local now = Core.Now()
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
-  local priced, hasSections = {}, false
+  local priced, isSplitUp = {}, false
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
-    if line.on and line.format == "flag" then priced.suggestAt = priced.suggestAt or #priced + 1 end
+    -- (a Suggest line, not any line shown as a flag)
+    if line.on and Flags.KeyOf(source) then priced.suggestAt = priced.suggestAt or #priced + 1 end
     local info = M.INFO_SOURCES[source:lower()]
     if info and line.on then
       local text = info.text(itemString)
       if text then priced[#priced + 1] = { line = line, source = source, text = text } end
     end
     local kind = M.BlockOf(source)
+    if kind and line.on then isSplitUp = true end
     local block = kind and line.on and M.ReadBlock(kind, itemString)
     if block then priced[#priced + 1] = { line = line, source = source, block = block } end
     local section = M.SectionOf(source)
     if section and line.on then
-      priced[#priced + 1], hasSections = { line = line, source = source, section = section.kind }, true
+      priced[#priced + 1], isSplitUp = { line = line, source = source, section = section.kind }, true
     end
     -- (a RoboTools flag's line, saved under its new or its old name, reads the flag; it and the default logic's
     -- other names have the Suite's value whether TSM has them or not: Core.Prices.Value)
@@ -382,7 +384,7 @@ function M.BuildLines(itemString)
       end
     end
   end
-  if not hasSections then priced.suggestAt = nil end
+  if not isSplitUp then priced.suggestAt = nil end
   cache.item, cache.time, cache.lines = itemString, now, priced
   return priced
 end

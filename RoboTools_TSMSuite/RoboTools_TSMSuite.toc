@@ -112,6 +112,7 @@ RTTooltip\Origins.lua
 RTTooltip\Blocks.lua
 RTTooltip\Sections.lua
 RTTooltip\Tooltip.lua
+RTTooltip\Drawing.lua
 RTTooltip\ShowKeys.lua
 RTTooltip\Drag.lua
 RTTooltip\AddList.lua
