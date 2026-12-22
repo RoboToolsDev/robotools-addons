@@ -67,19 +67,26 @@ local function SourceRow(index)
   return row
 end
 
+-- What a line and a source are matched by: the source's name, or the flag it names (an old name for it counts as it)
+local function MatchKey(source)
+  local flagKey = Core.Flags.KeyOf(source)
+  return flagKey and "flag:" .. flagKey or (source or ""):lower()
+end
+
 -- The table's entries: { { source, name, variable, dataSource }, ... } for the sources not on your lines that match
--- the search, by name. A source you had on your lines keeps the name you gave it; one with no readable name goes by its
--- variable name. The search looks at what the three columns show.
+-- the search, by name. A source you had on your lines keeps the name you gave it (its variable name isn't one: older
+-- versions put that on a new line); one with no readable name goes by its variable name. The search looks at what the
+-- three columns show.
 local function Entries(lines, sources)
-  local isShown, givenName = {}, {} -- by source name, lowercase
+  local isShown, givenName = {}, {} -- by MatchKey; by source name, lowercase
   for _, line in ipairs(lines) do
     local key = (line.source or ""):lower()
-    if line.on then isShown[key] = true end
-    if line.label and line.label ~= "" then givenName[key] = line.label end
+    if line.on then isShown[MatchKey(line.source)] = true end
+    if line.label and line.label ~= "" and line.label:lower() ~= key then givenName[key] = line.label end
   end
   local entries = {}
   for _, source in ipairs(sources) do
-    if not isShown[source.key] then
+    if not isShown[MatchKey(source.key)] then
       local entry = { source = source, name = source.name or givenName[source.key] or M.SourceName(source),
         variable = source.variable or M.VariableName(source.key),
         dataSource = (M.SourceOrigin(source.key, source.label, source.custom)) }

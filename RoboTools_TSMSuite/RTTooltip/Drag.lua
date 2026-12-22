@@ -51,6 +51,7 @@ local function MarkLanding(item)
   local down = UI.CursorBelowTop(editor)
   local target = down and M.DropTarget(down, item.line)
   if type(target) == "number" then
+    if item.source and item.source.key == M.HEADING_SOURCE then target = 1 end -- (it always goes on top)
     marker:ClearAllPoints()
     marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(M.LinesTop() + (target - 1) * LAYOUT.lineRowHeight) + 1)
     marker:Show()
