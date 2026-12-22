@@ -91,6 +91,19 @@ function M.CantApplyWhy(snapshot)
   return nil
 end
 
+-- The parts a write skips, for a one-line note that names them (the Preferred settings' and a backup's, on the Suite
+-- page): the first WONT_FIT_SHOWN names, then "and N more"
+local WONT_FIT_SHOWN = 2
+---@param names string[]
+---@return string
+function M.SkippedNames(names)
+  local shown = {}
+  for index = 1, math.min(#names, WONT_FIT_SHOWN) do shown[index] = names[index] end
+  local text = table.concat(shown, ", ")
+  if #names > WONT_FIT_SHOWN then text = ("%s and %d more"):format(text, #names - WONT_FIT_SHOWN) end
+  return text
+end
+
 -- What a preview says when there's nothing to change, uncolored (the Suite page shows it as a good note, a preview
 -- in green): the settings sit in a profile of their own, so with the account on another one (isPreferred: the
 -- Preferred settings, not a shared setup) it's because that profile is already full, not because nothing's wrong,

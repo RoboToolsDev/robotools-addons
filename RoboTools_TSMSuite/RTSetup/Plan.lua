@@ -279,5 +279,35 @@ function M.Preview(snapshot, profile, mode)
   return M.Plan(snapshot, true, profile, mode).changes
 end
 
+-- The names of what a plan (M.Plan) skips, as the report names them
+local function SkippedBy(plan)
+  local names = {}
+  for _, step in ipairs(plan.steps) do
+    if step.why then names[#names + 1] = step.name end
+  end
+  return names
+end
+
+-- What a Restore of this save would skip here, worked out without writing (Write's own rules for a restore: a part
+-- this TSM has no key for, or keeps as another kind of value), as the report names them; {} when everything fits.
+-- The backups list says it under a backup made with another TSM version (naming what, not "parts").
+---@return string[]
+function M.WontFit(save)
+  local snapshot = M.UpgradeSnapshot(save)
+  if not (snapshot and TSM.HasSavedData()) then return {} end
+  return SkippedBy(M.Plan(snapshot, false))
+end
+
+-- The same for an Apply of the Preferred settings by a choice (M.ApplyPlan's rules and the profile it meets); {} too
+-- when they can't be applied at all (the page says why itself: M.CantApplyWhy)
+---@param mode string|nil
+---@return string[]
+function M.PreferredWontFit(mode)
+  local snapshot = M.UpgradeSnapshot(M.Preferred())
+  if not (snapshot and M.Check()) then return {} end
+  local plan = M.ApplyPlan(mode)
+  return SkippedBy(M.Plan(snapshot, true, plan.basis, plan.rules == M.MODE_ADD and M.MODE_ADD or nil))
+end
+
 -- What Saves.lua takes from this file too (it lists them at its top, under these names)
 M.setupParts.Skip = Skip

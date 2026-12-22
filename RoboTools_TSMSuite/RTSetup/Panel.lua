@@ -87,6 +87,12 @@ local function ModeOf(value)
   if value then return M.Choice() end
 end
 
+-- The choice picked on the tour's box now, nil with none picked (or no tour running)
+---@return string|nil
+function M.SetupPick()
+  return ModeOf(S.setupDraft and S.setupDraft.rows.tsm)
+end
+
 -- Whether the box is offered: TSM is there and one of the choices would change something (until TSM has the
 -- "RoboTools" profile both do: each makes it)
 local function Offered()
