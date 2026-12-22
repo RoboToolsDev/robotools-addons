@@ -7,6 +7,7 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 **Suite**
 - /rts lists setup first, and /rts status is gone. The minimap button opens the settings on any click.
 - Know your way around? Turn help tooltips off, or show them only while you hold Shift, Ctrl or Alt. Prices, gold and group info always show.
+- Shorter login messages, and the welcome popup says Skip tour, like the tour does.
 
 **RT Bags**
 - Bolder RT labels and (RT) tags, and Sort sits right under the gear and close button.

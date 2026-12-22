@@ -561,8 +561,8 @@ function M.KeepAccountProfile(quiet)
   end
   if (tonumber(picksApplied[character]) or 0) >= pick then return "kept" end
   if not TSMHasProfile(accountProfile) then
-    M:Print(("TSM profile \"%s\" isn't there anymore, so this character stays on \"%s\". Pick one under "
-      .. "TSM profile on the RoboTools: TSM Enhancement Suite page."):format(accountProfile, current))
+    M:Print(("TSM profile \"%s\" is gone, so this character stays on \"%s\". Pick one in "
+      .. "\"Every character uses\" (/rts opt)."):format(accountProfile, current))
     return "missing"
   end
   local ok, why = TSM.SetProfile(accountProfile)

@@ -347,10 +347,10 @@ local function OpenTour()
   end
 end
 
--- The welcome popup, a new player's only: Yes starts the tour; Cancel (or Esc) leaves the settings unlocked, with no
+-- The welcome popup, a new player's only: Yes starts the tour; Skip tour (or Esc) leaves the settings unlocked, with no
 -- tour, and the setup is no longer pending. Nothing is written to TSM either way.
 UI.Confirm(WELCOME_POPUP, WELCOME_TEXT, OpenTour, {
-  title = "Welcome to RoboTools", accept = "Yes", module = S, context = "answering the welcome",
+  title = "Welcome to RoboTools", accept = "Yes", cancel = "Skip tour", module = S, context = "answering the welcome",
   onCancel = function()
     S.SetupOver()
     if not Options.ShownPageName() then Options.OpenWindow(S.page) end

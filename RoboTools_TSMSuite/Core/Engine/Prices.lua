@@ -280,13 +280,13 @@ function Prices.TakeImportLine()
   end
   local parts = {}
   if #read > 0 then
-    parts[#parts + 1] = ("RoboTools keeps the numbers you tuned in TSM as its own settings now: %s.")
+    parts[#parts + 1] = ("Your TSM numbers are RoboTools levers now: %s.")
       :format(table.concat(read, ", "))
   end
   local notRead = type(record.notRead) == "table" and record.notRead or {}
   if #notRead > 0 then
-    parts[#parts + 1] = ("%s in TSM %s not a plain number, so RoboTools uses its own default there.")
-      :format(table.concat(notRead, ", "), #notRead == 1 and "is" or "are")
+    parts[#parts + 1] = ("%s in TSM %s a plain number, so the default is used.")
+      :format(table.concat(notRead, ", "), #notRead == 1 and "isn't" or "aren't")
   end
   if #parts == 0 then return nil end
   return table.concat(parts, " ")
