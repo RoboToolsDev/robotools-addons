@@ -12,7 +12,8 @@ local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
 local ROW_HEIGHT = 22
 local MIN_ROWS = 6 -- the table keeps room for this many rows even when the window is short
 local EMPTY_NOTE_HEIGHT = 22 -- the "No sources found." line
-local HEADER_GAP, HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
+local HEADER_GAP, HEADER_HEIGHT = 18, 52 -- above the "Add sources" title; the title with the search box under it
+local SEARCH_GAP = 8 -- the title to the search box
 local COLUMN_NAMES_HEIGHT = 20 -- the line with the columns' names, over the rows
 -- The table's box: its edge to the rows, and the room on their right for the scrollbar
 local BOX_PAD, BOX_GUTTER = Theme.SIZE.pad, Theme.SIZE.gutter
@@ -139,8 +140,8 @@ function M.FillAddList(y, lines, sources)
   FitAddList()
 end
 
--- Builds the section on the line editor: its header with the search box, then the box with the columns' names over the
--- rows. add(source) puts a source on your lines, refresh() refills the page's lists (after a search).
+-- Builds the section on the line editor: its title, the search box under it, then the box with the columns' names over
+-- the rows. add(source) puts a source on your lines, refresh() refills the page's lists (after a search).
 ---@param editorPage RoboTools.Page
 ---@param editorFrame Frame
 ---@param add fun(source: table)
@@ -173,7 +174,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
       onSearch()
     end })
   searchBox:SetWidth(200)
-  searchBox:SetPoint("LEFT", editor.addHeader, "RIGHT", 16, 0)
+  searchBox:SetPoint("TOPLEFT", editor.addHeader, "BOTTOMLEFT", 0, -SEARCH_GAP)
   searchBox:SetScript("OnEscapePressed", function(box)
     box:SetSearch("")
     filter = ""
