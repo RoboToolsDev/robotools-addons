@@ -257,6 +257,9 @@ local function ListenForBags()
     M.TidyCheck() -- (a Sort's moves are done the moment their items unlock)
   end, "updating a bag slot")
   M:RegisterEvent("UI_ERROR_MESSAGE", function() M.OnGameError() end, "sorting your bags after the game refused a move")
+  for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN" }) do
+    M:RegisterEvent(event, function() M.OnGameBlocked() end, "stopping a sort the game blocked")
+  end
   M:RegisterEvent("BAG_UPDATE_COOLDOWN", function()
     for _, view in pairs(M.views) do
       if view:IsOpen() then

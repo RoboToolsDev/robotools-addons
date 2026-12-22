@@ -9,8 +9,10 @@ local TSM = Core.TSM
 local MAX_PARENT_STEPS = 4 -- how far up from the frame under the mouse a queue line's frame can be
 local QUEUE_COUNT_TEXT = "^%d+ / (%d+)$" -- a queue line's "can craft / queued" text (the recipe list has none)
 
--- A text with its color codes, icons and link codes taken out
+-- A text with its color codes, icons and link codes taken out ("" for one the game keeps secret: what's under the
+-- mouse can be anyone's frame)
 local function PlainText(text)
+  text = Core.Readable(text)
   if type(text) ~= "string" then return "" end
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|A.-|a", "")
   text = text:gsub("|H.-|h(.-)|h", "%1")
@@ -23,7 +25,7 @@ local function FrameTexts(frame)
   if type(frame) ~= "table" or not frame.GetRegions then return texts end
   for _, region in ipairs({ frame:GetRegions() }) do
     local isText = type(region) == "table" and region.GetObjectType and region:GetObjectType() == "FontString"
-    if isText and region:IsShown() then texts[#texts + 1] = PlainText(region:GetText()) end
+    if isText and Core.Readable(region:IsShown()) then texts[#texts + 1] = PlainText(region:GetText()) end
   end
   return texts
 end

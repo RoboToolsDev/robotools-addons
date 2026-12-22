@@ -42,10 +42,11 @@ local function ScreenEdges(frame)
   return left * scale, right * scale, top * scale, bottom * scale
 end
 
--- The tip's own size in screen pixels (0 where the game can't say) and its scale
+-- The tip's own size in screen pixels (0 where the game can't say, or keeps it secret) and its scale
 local function ScreenSize(tooltip)
   local scale = tonumber(tooltip.GetEffectiveScale and tooltip:GetEffectiveScale()) or 1
-  return (tonumber(tooltip:GetWidth()) or 0) * scale, (tonumber(tooltip:GetHeight()) or 0) * scale, scale
+  local width, height = Core.Readable(tooltip:GetWidth()), Core.Readable(tooltip:GetHeight())
+  return (tonumber(width) or 0) * scale, (tonumber(height) or 0) * scale, scale
 end
 
 -- Beside target: right of it, or left where the screen's right edge is too near and the left side has room. Its

@@ -15,6 +15,7 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - Folding a group in your bags folds it in the Group Picker and on the RT Bags page too, and the other way round.
 - Subgroups inside a box fold on their own. Nothing moves until your next sort or the next time you open your bags.
 - Hover your free slots to see how full each bag is, plus your bank while it's open.
+- Fixed an error when your bags sorted in combat: they don't sort during a fight now.
 - Click your free slots to show the bags you're wearing, backpack included, and swap them. The bank works the same way: its bag slots and the **+** that buys one are in that row now.
 
 **RT Group Picker**
@@ -28,6 +29,9 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - Tabs show just the character's name: hover one to see its groups. The two boxes are Grouped Items and Ungrouped Items.
 - Mail sent from RT Mail has the subject "RT Mail" plus its first group.
 - The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
+
+**RT Mat Link**
+- Fixed a rare error while holding Shift with TSM's Crafting window open.
 
 **RT Tooltip**
 - Suggest is one row in Your lines now, not one each for Vendor Item, Disenchant and Post Auction. Move it, rename it, or hide it.

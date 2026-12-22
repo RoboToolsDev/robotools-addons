@@ -11,6 +11,7 @@ local TEXT_INSET = 10 -- from the edge of the game's tooltip to its text, each s
 local COLUMN_GAP = 8 -- between two columns of a table
 local PAIR_GAP = 4 -- between a mat's name and the price of one beside it, and a chance and how many drop
 local SMALLER = 2 -- how much smaller the price of one is than the tooltip's own text
+local SECRET_WIDTH = 150 -- a thin line's width where the game keeps the tooltip's secret and no table says how wide
 
 -- ============================================================================
 -- What we lay over the game's lines
@@ -21,7 +22,8 @@ local SMALLER = 2 -- how much smaller the price of one is than the tooltip's own
 local overlays = {}
 
 -- A tooltip is as wide as its longest line, known only once the game lays it out, so ours follow its width: a thin line
--- spans it, and a table's columns keep their distance from its right edge (names get the room to spare)
+-- spans it, and a table's columns keep their distance from its right edge (names get the room to spare). Where the game
+-- keeps its size secret, the width our tables asked for stands in: it's never narrower than that.
 local function FitOverlay(tooltip)
   local overlay = overlays[tooltip]
   -- (nothing of ours on it: any other tooltip's size is none of our business, and the game may keep it secret)
@@ -29,8 +31,12 @@ local function FitOverlay(tooltip)
   -- (its width counts the padding the game puts beside the text, e.g. for a linked item's close button)
   local right, _, left = 0, 0, 0
   if tooltip.GetPadding then right, _, left = tooltip:GetPadding() end
-  local padding = (tonumber(right) or 0) + (tonumber(left) or 0)
-  local width = math.max((tonumber(tooltip:GetWidth()) or 0) - padding - TEXT_INSET * 2, 1)
+  local padding = (tonumber(Core.Readable(right)) or 0) + (tonumber(Core.Readable(left)) or 0)
+  local tooltipWidth = tooltip:GetWidth()
+  local width = overlay.minWidth or SECRET_WIDTH
+  if Core.Readable(tooltipWidth) then
+    width = math.max((tonumber(tooltipWidth) or 0) - padding - TEXT_INSET * 2, 1)
+  end
   for index = 1, overlay.thinLines.used do overlay.thinLines[index]:SetWidth(width) end
   for index = 1, overlay.cells.used do
     local cell = overlay.cells[index]
@@ -184,8 +190,23 @@ local function AddCell(tooltip, lineText, text, color, isSmall)
   return cell
 end
 
-local function WidthOf(text)
-  return text and text.GetStringWidth and tonumber(text:GetStringWidth()) or 0
+local measurer -- a text of our own on no tooltip, made when a width is first secret
+
+-- How wide a text on the tooltip is. The game can keep that secret, so then its words, in its font, are measured
+-- on a text of ours that sits on nothing secret.
+local function WidthOf(text, words)
+  if not (text and text.GetStringWidth) then return 0 end
+  local width = Core.Readable(text:GetStringWidth())
+  if width then return tonumber(width) or 0 end
+  if not measurer then
+    local holder = CreateFrame("Frame", nil, UIParent)
+    holder:Hide()
+    measurer = holder:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+  end
+  local file, size, flags = text:GetFont()
+  if file and size then measurer:SetFont(file, size, flags) end
+  measurer:SetText(words)
+  return tonumber(Core.Readable(measurer:GetStringWidth())) or 0
 end
 
 -- Draws a table's lines: the first and the last column are the game's own left and right text, the rest ours. The price
@@ -202,21 +223,21 @@ local function AddTable(tooltip, lines)
       tooltip:AddLine(INDENT .. line.left, r, g, b)
     end
     local leftText, rightText = LastLine(tooltip)
-    local leftWidth = WidthOf(leftText)
+    local leftWidth = WidthOf(leftText, INDENT .. line.left)
     if leftText and line.perItem then
       local cell = AddCell(tooltip, leftText, line.perItem, dimColor, true)
       cell:SetPoint("LEFT", leftText, "LEFT", leftWidth + PAIR_GAP, 0)
-      leftWidth = leftWidth + PAIR_GAP + WidthOf(cell)
+      leftWidth = leftWidth + PAIR_GAP + WidthOf(cell, line.perItem)
     end
     widths.left = math.max(widths.left, leftWidth)
-    if line.right then widths.right = math.max(widths.right, WidthOf(rightText)) end
+    if line.right then widths.right = math.max(widths.right, WidthOf(rightText, line.right)) end
     for _, column in ipairs({ "chance", "middle" }) do
       if leftText and line[column] then
         local cell = AddCell(tooltip, leftText, line[column], line.color)
         cell.column = column
         -- (the column's name spans the chance and the count, so it doesn't push them apart)
         local kind = column == "chance" and "chance" or index == 1 and "heading" or "count"
-        widths[kind] = math.max(widths[kind], WidthOf(cell))
+        widths[kind] = math.max(widths[kind], WidthOf(cell, line[column]))
         cells[#cells + 1] = cell
       end
     end

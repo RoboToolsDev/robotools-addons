@@ -87,6 +87,16 @@ function Core.Now()
   return GetTime and GetTime() or 0
 end
 
+-- A value the game gave us, or nil when it keeps that one secret from addons (a text or a size on a tooltip, say). A
+-- secret passes for a normal one, type() and tonumber() included, until math, a compare or a string call on it errors:
+-- ask here first.
+---@param value any
+---@return any
+function Core.Readable(value)
+  if issecretvalue and issecretvalue(value) then return nil end
+  return value
+end
+
 -- ============================================================================
 -- Addon info (the TOC's fields)
 -- ============================================================================
