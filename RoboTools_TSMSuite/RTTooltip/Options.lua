@@ -46,9 +46,10 @@ function M.Draft() return draft end
 local function Changed()
   if draft and editorRow and editorRow.IsDirty() then
     Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
-    -- (a header with no color of its own follows the first one's)
+    -- (a title, a header's or a table's, with no color of its own follows the first one's)
     for _, row in ipairs(lineRows) do
-      if row:IsShown() and row.line and M.IsHeader(row.line) then row.color.Refresh() end
+      local follows = row.line and (M.IsHeader(row.line) or M.BlockOf(row.line.source))
+      if row:IsShown() and follows then row.color.Refresh() end
     end
   end
 end

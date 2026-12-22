@@ -19,7 +19,7 @@ local MAX_NAMES = 3 -- replaced names shown inline before "+N more"
 local function Plural(count, one, many)
   return ("%d %s"):format(count, count == 1 and one or (many or one .. "s"))
 end
-M.Plural = Plural -- (Options.lua's asks say counts the same way)
+M.Plural = Plural -- (Options.lua says counts the same way)
 
 -- The first MAX_NAMES names, then "+N more"
 local function Names(names)
@@ -38,7 +38,7 @@ local function BlocksOff(changes)
   return off.crafting and off.disenchant and "Crafting and Disenchant tooltip blocks"
     or off.crafting and "Crafting tooltip block" or "Disenchant tooltip block", off.disenchant
 end
-local SHARED_SWITCH = "TSM's Mill, Prospect, Transform and Vendor Trade values share that switch, so they hide too."
+local SHARED_SWITCH = "Mill, Prospect, Transform and Vendor Trade hide too" -- (TSM's other values on that switch)
 
 -- The same as a line of the preview's list, or nil (shared = what the lines about every profile's settings end on)
 local function BlocksOffLine(changes, shared)
@@ -46,12 +46,13 @@ local function BlocksOffLine(changes, shared)
   if not what then return nil end
   local notes = {}
   if changes.blocksOff.isReplaced then notes[1] = "RT Tooltip has its own" end
-  if isShared then notes[#notes + 1] = "TSM's Mill, Prospect, Transform and Vendor Trade values hide too" end
-  return "- TSM's own " .. what .. " off" .. shared ..
+  if isShared then notes[#notes + 1] = SHARED_SWITCH end
+  return "- TSM's " .. what .. " off" .. shared ..
     (#notes > 0 and Dim() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
 end
 
--- The same as a sentence or two for a choice's ask and its short texts ("" when none goes): said before it happens
+-- The same as a sentence or two for a choice's short texts and the tour's ask ("" when none goes): said before it
+-- happens
 ---@param mode string|nil
 ---@return string
 function M.BlocksOffNote(mode)
@@ -59,9 +60,9 @@ function M.BlocksOffNote(mode)
   if not changes then return "" end
   local what, isShared = BlocksOff(changes)
   if not what then return "" end
-  return ("TSM's own %s turn%s off for every profile%s.%s"):format(what,
+  return ("TSM's %s turn%s off for every profile%s.%s"):format(what,
     what:find("blocks", 1, true) and "" or "s", changes.blocksOff.isReplaced and ": RT Tooltip has its own" or "",
-    isShared and " " .. SHARED_SWITCH or "")
+    isShared and " " .. SHARED_SWITCH .. "." or "")
 end
 
 -- Why a setup can't be applied at all, uncolored (nil when it can): this version can't read the setup (the Preferred

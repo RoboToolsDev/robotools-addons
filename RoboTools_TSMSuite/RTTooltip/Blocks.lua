@@ -1,6 +1,6 @@
 -- RT Tooltip: its blocks, Crafting and Disenchant. A block is one line in the player's list (added, moved, renamed and
--- switched off like any other) that draws a main row and the mats indented under it. This file says what each one
--- holds and whether TSM is showing its own; Tooltip.lua turns that into text. No frames here.
+-- switched off like any other) that draws a table: a title, a row per mat and a total. This file says what each one
+-- holds and whether TSM is showing its own; Drawing.lua turns that into text. No frames here.
 -- Never both: a block of ours has nothing to show while TSM's own is on. RoboTools' setup turns TSM's off
 -- (TSM.OwnBlocksOff).
 
@@ -30,21 +30,37 @@ local function CraftingBlock(itemString)
   return block
 end
 
--- { total, mats = { { name, chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says
--- which mats }, or nil
+-- { total = TSM's destroy value, isSum = the rows say it all, so the total shown is theirs, mats = { { name,
+-- chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says which mats }, or nil
 local function DisenchantBlock(itemString)
   local result = Core.Disenchant.For(itemString)
   if not result then return nil end
-  local block = { total = result.total, isUnknown = result.mats == nil, mats = {} }
+  local block = { total = result.total, isUnknown = result.mats == nil, isSum = result.mats ~= nil, mats = {} }
   for _, mat in ipairs(result.mats or {}) do
+    if mat.isAbout or not mat.worth then block.isSum = false end -- (no clear chance, or no average to add up)
     local name, orName = MatName(mat.itemID), mat.orItemID and MatName(mat.orItemID)
     if name and orName then name = name .. " or " .. orName end
     if name then
       block.mats[#block.mats + 1] = { name = name, chance = mat.chance, least = mat.least, most = mat.most,
         isAbout = mat.isAbout, isUnder = mat.isUnder, price = mat.price, worth = mat.worth }
+    else
+      block.isSum = false -- (a mat the game is still loading has no row yet)
     end
   end
   return block
+end
+
+-- What a block's total row says for `quantity` of the item, or nil: a recipe's cost; for a disenchant the sum of its
+-- rows as they read (rounded each, so they add up on screen), or TSM's destroy value where a row has no clear value.
+-- The Suggest goes by TSM's value either way (rules.md section 8).
+---@param block table what M.ReadBlock gives
+---@param quantity number
+---@return number|nil
+function M.BlockTotal(block, quantity)
+  if not block.isSum then return block.total and block.total * quantity end
+  local sum = 0
+  for _, mat in ipairs(block.mats) do sum = sum + math.floor(mat.worth * quantity + 0.5) end
+  return sum
 end
 
 -- key -> what a block is: name = what the page calls it under Add sources (its line's own name: M.BLOCK_LABELS);
