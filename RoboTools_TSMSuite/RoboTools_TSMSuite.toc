@@ -108,7 +108,9 @@ RTMatLink\RTMatLink.lua
 RTMatLink\Click.lua
 RTMatLink\Options.lua
 RTTooltip\RTTooltip.lua
+RTTooltip\Origins.lua
 RTTooltip\Blocks.lua
+RTTooltip\Sections.lua
 RTTooltip\Tooltip.lua
 RTTooltip\ShowKeys.lua
 RTTooltip\Drag.lua

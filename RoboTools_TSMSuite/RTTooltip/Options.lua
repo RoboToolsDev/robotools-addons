@@ -1,5 +1,6 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source.
+-- New Header and New Divider add a line of their own kind (Sections.lua).
 -- - and + move a row between the two lists; drag a row by the row itself (its name or any spot that isn't a box,
 -- button or swatch) to reorder it, or drag it between the lists (the drag: Drag.lua). Every edit saves right away
 -- (the working copy, `draft`, on each change). The page's top, to Heading,
@@ -14,12 +15,13 @@ local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
 local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
-  text = "Text", [M.BLOCK_FORMAT] = "Block" }
+  text = "Text", [M.BLOCK_FORMAT] = "Block", header = "Header", line = "Thin line", blank = "Blank line" }
 local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
 local ROW_WIDTH, LINES_TOP, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.linesTop, LAYOUT.lineRowHeight
 local SOURCE_ROW_HEIGHT = 22 -- a row of the sources to add
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- (Refresh sets its real height; the page fits it)
 local ACTION_SIZE = 18 -- a row's + / - button
+local SECTION_BUTTON_WIDTH = 96 -- New Header, New Divider
 local TSM_SHOWS_IT = "TSM is showing it" -- a block's row while TSM shows its own (ours stays hidden)
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 local ADD_HEADER_GAP, ADD_HEADER_HEIGHT = 18, 26 -- above the "Add sources" header; its row (the search box sits in it)
@@ -44,6 +46,10 @@ function M.Draft() return draft end
 local function Changed()
   if draft and editorRow and editorRow.IsDirty() then
     Core.SafeCall(M, "saving the tooltip lines", editorRow.Commit)
+    -- (a header with no color of its own follows the heading's)
+    for _, row in ipairs(lineRows) do
+      if row:IsShown() and row.line and row.line.format == "header" then row.color.Refresh() end
+    end
   end
 end
 
@@ -107,10 +113,11 @@ local function AddSource(source, slot)
   PlaceAt(remembered or M.NewLine(source), slot or (#ShownLines() + 1))
 end
 
--- Takes a line out of your lines: remembered (label, format, color) if it was saved, dropped if brand new
+-- Takes a line out of your lines: remembered (label, format, color) if it was saved, dropped if brand new (a header or
+-- divider always is: there can be many, and none is a source to add again)
 local function RemoveLine(line)
   line.on = false
-  if LineAtOpen(line.source or "") then return end
+  if LineAtOpen(line.source or "") and not M.SectionOf(line.source) then return end
   for index, existing in ipairs(draft.lines) do
     if existing == line then
       table.remove(draft.lines, index)
@@ -119,10 +126,33 @@ local function RemoveLine(line)
   end
 end
 
+-- The row a line shows on, or nil
+local function RowOf(line)
+  for _, row in ipairs(lineRows) do
+    if row:IsShown() and row.line == line then return row end
+  end
+end
+
+-- Adds a header or a divider at the bottom of your lines, in view; a header is ready to be named
+local function AddSection(source)
+  local line = M.NewSection(source)
+  PlaceAt(line, #ShownLines() + 1)
+  Refresh()
+  local row = RowOf(line)
+  if not row then return end
+  if row.label:IsShown() then
+    row.label:SetFocus()
+    row.label:HighlightText()
+  end
+  page:ScrollToRow(row)
+end
+
 -- Drops what was dragged ({ line } or { source }) `down` from the editor's top (Drag.lua lets go of it here)
 function M.Drop(item, down)
   if type(down) ~= "number" then return end
   local target = M.DropTarget(down)
+  local row = item.line and RowOf(item.line)
+  local isNaming = row and row.label:HasFocus()
   if target == "add" then
     if item.line then RemoveLine(item.line) end
   elseif item.line then
@@ -131,6 +161,8 @@ function M.Drop(item, down)
     AddSource(item.source, target)
   end
   Refresh()
+  row = isNaming and RowOf(item.line)
+  if row then row.label:SetFocus() end -- (still being named: the box goes where its line went)
 end
 
 -- ============================================================================
@@ -153,6 +185,12 @@ local function FormatEntries(line)
   local only = line and (M.INFO_SOURCES[(line.source or ""):lower()] and "text" or M.BlockOf(line.source)
     and M.BLOCK_FORMAT)
   if only then return { { text = FORMAT_NAMES[only], value = only } } end
+  local section = line and M.SectionOf(line.source)
+  if section then
+    local looks = {}
+    for index, format in ipairs(section.formats) do looks[index] = { text = FORMAT_NAMES[format], value = format } end
+    return looks
+  end
   local canTrend = line and (line.format == "gold" or line.format == "trend" or M.TSMHasTrend(line.source))
   local entries = {}
   for _, format in ipairs(M.FORMATS) do
@@ -163,7 +201,8 @@ local function FormatEntries(line)
   return entries
 end
 
--- One of your lines: [-] [label box] source [format] [color]. row.line = the line it shows.
+-- One of your lines: [-] [label box] source [format] [color]. row.line = the line it shows. A header has no format to
+-- pick; a divider has only its look, and its name where the label box would be.
 local function LineRow(index)
   if lineRows[index] then return lineRows[index] end
   local row = CreateFrame("Frame", nil, editor)
@@ -180,9 +219,12 @@ local function LineRow(index)
     }
   end, function(self) return self.line and (self.line.label ~= "" and self.line.label or self.line.source) end)
   M.DragByRow(row, function()
-    return { line = row.line }, row.line.label ~= "" and row.line.label or row.line.source
+    local section = M.SectionOf(row.line.source)
+    return { line = row.line }, row.line.label ~= "" and row.line.label or section and section.name or row.line.source
   end)
-  local action = UI.GlyphButton(row, ACTION_SIZE, function() return "Hide from tooltip" end, M)
+  local action = UI.GlyphButton(row, ACTION_SIZE, function()
+    return row.line and M.SectionOf(row.line.source) and "Remove" or "Hide from tooltip"
+  end, M)
   action.glyph:SetText("-")
   action:SetPoint("LEFT", 0, 0)
   action:SetScript("OnClick", Core.Guard(M, "taking a line off the tooltip", function()
@@ -202,6 +244,10 @@ local function LineRow(index)
   label:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
   label:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
   row.label = label
+  local dividerName = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "text")
+  dividerName:SetPoint("LEFT", action, "RIGHT", 10, 0)
+  dividerName:SetText(M.SECTIONS["rt:divider"].name)
+  row.dividerName = dividerName
 
   local sourceText = Theme.Text(row:CreateFontString(nil, "ARTWORK"), "dim")
   sourceText:SetPoint("LEFT", label, "RIGHT", 10, 0)
@@ -241,12 +287,22 @@ local function LineRow(index)
 end
 
 local function FillLineRow(row, line)
-  if row.line ~= line then row.color.Detach() end -- (a color picker left open was for the row's old line)
+  if row.line ~= line then -- (a color picker left open, or a label being typed, was for the row's old line)
+    row.color.Detach()
+    row.label:ClearFocus()
+  end
   row.line = line
   row.label:SetText(line.label or "")
   row.label:SetCursorPosition(0)
-  local sourceName, block = line.source or "", M.BlockOf(line.source)
-  if block then
+  local sourceName, block, section = line.source or "", M.BlockOf(line.source), M.SectionOf(line.source)
+  local isDivider, isHeader = section ~= nil and section.kind == "divider", section ~= nil and section.kind == "header"
+  row.label:SetShown(not isDivider)
+  row.dividerName:SetShown(isDivider)
+  row.format:SetShown(not isHeader)
+  row.color:SetShown(not isDivider)
+  if section then
+    row.sourceText:SetText(isHeader and section.name or "")
+  elseif block then
     row.sourceText:SetText(M.TSMShowsBlock(block) and (Options.Code("warn") .. TSM_SHOWS_IT .. "|r") or block.name)
   else
     row.sourceText:SetText(SourceExists(sourceName) and sourceName
@@ -413,6 +469,17 @@ local function CreateEditor(headingLabel)
   editor.linesHeader:SetPoint("TOPLEFT", 0, 0)
   editor.linesHeader:SetText("Your lines")
   page:AddSection(editor.linesHeader)
+  local previous = editor.linesHeader
+  editor.sectionButtons = {}
+  for _, source in ipairs(M.SECTION_SOURCES) do
+    local button = Options.SmallButton(editor, "New " .. M.SECTIONS[source].name, SECTION_BUTTON_WIDTH)
+    button:SetPoint("LEFT", previous, "RIGHT", previous == editor.linesHeader and 16 or 6, 0)
+    button:SetScript("OnClick", Core.Guard(M, "adding a header or divider to the tooltip", function()
+      if draft then AddSection(source) end
+    end))
+    editor.sectionButtons[source] = button
+    previous = button
+  end
   editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
@@ -454,25 +521,6 @@ local function CreateEditor(headingLabel)
   page.scroll:HookScript("OnSizeChanged", function() page:Relayout() end)
 end
 
--- The line under Visibility Settings while TSM shows a block that is on the player's lines too: ours is hidden, and
--- where TSM's goes off. Returns it, for the page to put what comes next under it.
-local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
-local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
-  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
-  "Turn TSM's off in TSM's tooltip settings.",
-  "Setup turns TSM's off when you pick a way to use your TSM groups."
-local function BlocksNoteText()
-  if not M.IsBlockHidden() then return "" end
-  if not M.CanSetupTurnOff() then return TSM_ON_LINE .. TSM_OFF_IN_TSM end
-  return TSM_ON_LINE .. (Options.Guide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
-end
-local function CreateBlocksNote(anchor)
-  local note = page:Note(anchor, "")
-  page:Loader(function() note:Set(BlocksNoteText(), "warn") end)
-  M.blocksNote = note
-  return note
-end
-
 -- From M:OnEnable (RTTooltip.lua)
 function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
@@ -484,7 +532,7 @@ function M.CreateOptions()
   local draftOf = function() return draft end
   anchor = page:Header(anchor, "Visibility Settings")
   local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
-  local headingLabel = M.CreateSettingsHead(page, CreateBlocksNote(lastShowRow), draftOf, Changed)
+  local headingLabel = M.CreateSettingsHead(page, M.CreateBlocksNote(page, lastShowRow), draftOf, Changed)
   CreateEditor(headingLabel)
   page:EndGroup(editor)
   -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit

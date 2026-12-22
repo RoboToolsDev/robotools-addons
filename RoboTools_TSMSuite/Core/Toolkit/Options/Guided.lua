@@ -268,15 +268,7 @@ function Options.ShowGuideUnit(page, panelTop)
   local viewHeight = scroll and scroll:GetHeight()
   if not current.laidOut or type(viewHeight) ~= "number" or viewHeight <= 0 then return end -- (asked again once it is)
   page.guideShown = current
-  local scrolled = tonumber(scroll:GetVerticalScroll()) or 0
-  local top, bottom = panelTop - (current.top + SECTION.pad), panelTop - current.bottom
-  if top >= scrolled and bottom <= scrolled + viewHeight then return end
-  local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
-  local target = math.max(0, math.min(top - SECTION.between, range))
-  if target == scrolled then return end
-  -- (the list first, then its bar's thumb)
-  scroll:SetVerticalScroll(target)
-  if scroll.ScrollBar then scroll.ScrollBar:SetValue(target) end
+  page:ScrollToShow(panelTop - (current.top + SECTION.pad), panelTop - current.bottom)
 end
 
 -- Sets what each unit shows by its state: the wash on, the edge on the current one with Continue inside it (Finish
