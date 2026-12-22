@@ -375,7 +375,7 @@ local function AddPreferredSection(page, anchor)
     local can = M.HasChanges(nil, page.pick)
     applyButton:SetEnabled(can)
     local stands = M.AppliedElsewhere() and not M.NewerThanApplied()
-    Options.Glow(applyButton, can and page.pick == M.Choice() and not stands and not M.OnlyBlocksChange(page.pick))
+    Options.Glow(applyButton, can and page.pick == M.Choice() and not stands and not M.OnlyOwnSettingsChange(page.pick))
     profileLabel:ClearAllPoints()
     if offered then
       local dropdownHeight = tonumber(page.profilePick:GetHeight()) or 0

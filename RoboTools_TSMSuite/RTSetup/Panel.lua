@@ -33,14 +33,14 @@ local UNPICKED_LINE = "Pick one to update TSM. With neither picked, your TSM sta
 local function SetupChangeText(mode)
   local plan = M.ApplyPlan(mode)
   local waiting = (M.WaitingNote():gsub("^\n+", ""))
-  local blocksOff = M.IsCleanTSM() and M.BlocksOffNote(mode) or ""
-  if blocksOff ~= "" then blocksOff = " " .. blocksOff end
+  local alsoSets = M.IsCleanTSM() and M.TSMSettingsNote(mode) or ""
+  if alsoSets ~= "" then alsoSets = " " .. alsoSets end
   if M.IsCleanTSM() and plan.copyFrom then
     return ("Copies your TSM profile \"%s\" to \"%s\", adds our price sources, groups and operations, and moves " ..
-      "every character to it."):format(tostring(plan.copyFrom), plan.profile) .. blocksOff, waiting
+      "every character to it."):format(tostring(plan.copyFrom), plan.profile) .. alsoSets, waiting
   elseif M.IsCleanTSM() and plan.rules == M.MODE_FRESH then
     return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
-      "and settings."):format(plan.profile) .. blocksOff, waiting
+      "and settings."):format(plan.profile) .. alsoSets, waiting
   end
   local text, closing = M.PreviewText(nil, true, mode)
   closing = closing or ""
@@ -67,10 +67,10 @@ local function ChoiceLine(mode)
     plan.profile, move)
 end
 
--- ...and what else it changes: TSM's own tooltip blocks that go off
+-- ...and what else it changes: the TSM settings it sets (its own tooltip blocks off, the Destroying filter)
 local function AskLine(mode)
-  local blocksOff = M.BlocksOffNote(mode)
-  return ChoiceLine(mode) .. (blocksOff ~= "" and " " .. blocksOff or "")
+  local alsoSets = M.TSMSettingsNote(mode)
+  return ChoiceLine(mode) .. (alsoSets ~= "" and " " .. alsoSets or "")
 end
 
 -- Whether a choice starts picked: for a new player's setup; on a rerun only when a newer version of the Preferred

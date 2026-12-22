@@ -198,7 +198,9 @@ end
 --     { [path] = true }, written apart from the groups (a merge would keep the kinds the setup ships none for);
 --   items: only one the profile groups nowhere; operations: only a name the player has none of;
 --   TSM settings: only TSM's own Crafting and Disenchant tooltip blocks go off, each where RT Tooltip shows its own
---     (TSM.OwnBlocksOff); the gathering order: ours only while the profile's is still TSM's own (TSM.IsStockGathering).
+--     (TSM.OwnBlocksOff), and its Destroying filter takes ours while it is still TSM's own (TSM.IsStockDestroyFilter)
+--     and the source it names is ours there; the gathering order: ours only while the profile's is still TSM's own
+--     (TSM.IsStockGathering).
 -- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
 local function AddedFields(theirs, profile)
   local function Mine(field) return TablePart(field, profile) end
@@ -273,7 +275,13 @@ local function AddedFields(theirs, profile)
     end
     added.operations = part
   end
-  if type(theirs.settings) == "table" then added.settings = TSM.OwnBlocksOff() end
+  if type(theirs.settings) == "table" then
+    added.settings = TSM.OwnBlocksOff()
+    local filter = theirs.settings[TSM.KEYS.destroyFilter]
+    if filter and added.sources and added.sources[filter] and TSM.IsStockDestroyFilter() then
+      added.settings[TSM.KEYS.destroyFilter] = filter
+    end
+  end
   -- (the gathering order only where TSM's own still stands: there is nothing of the player's to keep)
   if type(theirs.gatheringSources) == "table" and TSM.IsStockGathering(SetupPart("gatheringSources", profile)) then
     added.gatheringSources = theirs.gatheringSources
@@ -353,15 +361,16 @@ function M.HasChanges(snapshot, mode)
   return (setup ~= nil and M.Preview(setup).total > 0) and true or false
 end
 
--- Whether all a choice would still change is TSM's own tooltip blocks: a player who turned them back on may want them,
--- so the page offers Apply without pointing at it
+-- Whether all a choice would still change is TSM settings the player may have set back on purpose, so the page offers
+-- Apply without pointing at it: TSM's own tooltip blocks, and its Destroying filter once this version was applied
 ---@param mode string|nil
 ---@return boolean
-function M.OnlyBlocksChange(mode)
+function M.OnlyOwnSettingsChange(mode)
   local changes, plan = M.PreferredPreview(mode)
   if not changes or plan.copyFrom or changes.total == 0 then return false end
   local off = changes.blocksOff
-  return changes.total == (off.crafting and 1 or 0) + (off.disenchant and 1 or 0)
+  local filter = changes.destroyFilter and not M.NewerThanApplied()
+  return changes.total == (off.crafting and 1 or 0) + (off.disenchant and 1 or 0) + (filter and 1 or 0)
 end
 
 -- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given), whatever
