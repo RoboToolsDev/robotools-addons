@@ -80,6 +80,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     group's job; an earlier build's RoboTools-only folders until the core turns them into TSM groups at login).
 --     The core makes its tables as it needs them. A new key with a default: no schema bump (that upgrade needs
 --     TSM loaded, so it runs at login, not as a migration).
+--     Its profilesSeen: the TSM profiles at the last check point, to tell a renamed one (Core/Engine/ProfileMatch.lua).
 --   global.sync[TSM profile] = the snapshot of TSM's groups at the last sync (Core/Engine/Sync.lua): which groups
 --     there were and which had operations of their own. A new key with a default: no schema bump.
 --   global.debug, global.devTooltip = two debug switches (/rts debug on|off, /rts dtt on|off; Core/Engine/Errors.lua
@@ -563,6 +564,8 @@ local function AfterModules()
 end
 
 function S:OnEnable()
+  -- (before the RT Group Picker's exit hook, which writes or cancels what waits: this module starts first)
+  S:RegisterEvent("PLAYER_LOGOUT", Core.ProfileMatch.Run, "following a TSM profile renamed just before a reload")
   S.CreateOptions() -- (Suite/Options.lua: the Suite's page, then Profiles)
   CreateMinimapButton()
   S:RegisterEvent("PLAYER_LOGIN", AfterModules, "adding pages for turned-off modules")

@@ -1,6 +1,7 @@
 -- RoboToolsCore, back end: the jobs hand-out, the part of the file system (Core/Engine/FileSystem.lua) that brings an
 -- earlier build's group jobs over, and the check point's prune of jobs whose group is gone (FileSystem.PruneJobs,
--- at the end). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
+-- at the end), and what a TSM profile renamed or copied in TSM takes along of the file system's (MoveProfile,
+-- CopyProfile). A group's job (FileSystem.ROLE_ATTR) belongs to one TSM profile now; an
 -- earlier build saved it under the path for the whole account (global.fileSystem.attrs), so two profiles with the
 -- same path shared it. That table is handed out once, at the first read of a job once TSM lists its profiles (the
 -- file system asks for it; a check point asks too, for a share still held):
@@ -144,35 +145,19 @@ end
 -- path that is neither in TSM's own table nor among the groups shown goes once a group that is there holds the same
 -- job (one group per job; until then it stays, so a group the player puts back by its name in TSM is ours again).
 -- A group waiting to be made counts as there, and so does one a waiting delete or move took off the tree, so a Cancel
--- finds its job again. A profile TSM no longer lists loses its jobs (only when TSM lists some), unless it was renamed:
--- when one profile went and one new to RoboTools (no jobs, no shape state) holds every group it had jobs on, its jobs
--- move there. Nothing goes while an earlier build's table isn't handed out, or while TSM can't read that profile's
--- groups.
+-- finds its job again. A profile TSM no longer lists loses its jobs (only when TSM lists some), once a renamed one's
+-- followed it (Core/Engine/ProfileMatch.lua, asked first). Nothing goes while an earlier build's table isn't handed
+-- out, or while TSM can't read that profile's groups.
 ---@param profile string|nil the TSM profile (the one in use when left out)
 function FileSystem.PruneJobs(profile)
   local store = Store()
   if not store or store.attrs ~= nil or type(store.groupAttrs) ~= "table" then return end
-  local names = TSM.Profiles()
-  if #names > 0 then
-    local listed, gone, fresh = {}, {}, {}
-    for _, name in ipairs(names) do listed[name] = true end
+  if Core.ProfileMatch.Run() then
+    local listed = {}
+    for _, name in ipairs(TSM.Profiles()) do listed[name] = true end
     for name in pairs(store.groupAttrs) do
-      if not listed[name] then gone[#gone + 1] = name end
+      if not listed[name] then store.groupAttrs[name] = nil end
     end
-    if #gone == 1 then -- (TSM's rename is a copy under the new name, then the old one deleted: the jobs go along)
-      local shape = FileSystem.Section("dnsGroup")
-      local states = shape and type(shape.profiles) == "table" and shape.profiles or {}
-      for _, name in ipairs(names) do
-        if store.groupAttrs[name] == nil and states[name] == nil then fresh[#fresh + 1] = name end
-      end
-      local groups = #fresh == 1 and TSM.ProfileTable("groups", fresh[1])
-      local jobs, fits = store.groupAttrs[gone[1]], type(groups) == "table"
-      for path in pairs(type(jobs) == "table" and fits and jobs or {}) do
-        if type(groups[path]) ~= "table" then fits = false end
-      end
-      if fits then store.groupAttrs[fresh[1]] = jobs end
-    end
-    for _, name in ipairs(gone) do store.groupAttrs[name] = nil end
   end
   local name = TSM.ProfileName(profile)
   local jobs, raw = store.groupAttrs[name], TSM.RawGroupPaths(name)
@@ -192,4 +177,84 @@ function FileSystem.PruneJobs(profile)
     end
   end
   if not next(jobs) then store.groupAttrs[name] = nil end
+end
+
+-- ============================================================================
+-- A TSM profile renamed or copied in TSM (Core/Engine/ProfileMatch.lua says which became which)
+-- ============================================================================
+
+-- Every table the file system saves by TSM profile, { [name here] = the table }; one never saved is left out. Read as
+-- saved: an account-wide table not handed out yet is every profile's, so there is nothing of one profile's in it.
+local function ProfileTables()
+  local store = Store() or {}
+  local shape = type(store.dnsGroup) == "table" and store.dnsGroup or {}
+  local before = type(store.dnsBefore) == "table" and store.dnsBefore or {}
+  local tables = {}
+  for name, saved in pairs({ jobs = store.groupAttrs or false, held = store.jobsHeld or false,
+      settings = before.profiles or false, state = shape.profiles or false, made = shape.made or false,
+      skipped = shape.skipped or false }) do
+    if type(saved) == "table" then tables[name] = saved end
+  end
+  return tables
+end
+
+-- Jobs under the paths TSM has their groups at: that profile's waiting renames and moves taken back, a group still
+-- waiting to be made left out
+local function JobsInTSM(jobs, profile)
+  local inTSM = {}
+  for path, values in pairs(jobs) do
+    local saved = TSM.PathBeforeWaiting(path, profile)
+    if saved then inTSM[saved] = values end
+  end
+  return inTSM
+end
+
+-- What a copy of a TSM profile starts with of the file system's, as a copy: { jobs, held (a share it couldn't read
+-- yet), settings (an earlier build's Do Not Sell settings), state ("built" only), skipped }, each left out when there
+-- is none. Nothing of what waits for Sync: a copy has the groups as TSM has them.
+---@param profile string
+---@return table
+function FileSystem.SavedForProfile(profile)
+  local saved = {}
+  for name, byProfile in pairs(ProfileTables()) do
+    local own = byProfile[profile]
+    if name == "state" then
+      saved.state = own == "built" and own or nil
+    elseif name ~= "made" and type(own) == "table" then
+      own = Core.Copy(name == "jobs" and JobsInTSM(own, profile) or own)
+      saved[name] = next(own) and own or nil
+    end
+  end
+  return saved
+end
+
+-- The TSM profiles that have jobs saved, or a held share of an earlier build's
+---@return string[]
+function FileSystem.ProfilesWithJobs()
+  local names, tables = {}, ProfileTables()
+  for _, byProfile in ipairs({ tables.jobs or {}, tables.held or {} }) do
+    for name in pairs(byProfile) do names[#names + 1] = name end
+  end
+  return names
+end
+
+-- `to` gets a copy of what is saved for `from`, in place of anything a deleted profile left under its name
+---@param from string
+---@param to string
+function FileSystem.CopyProfile(from, to)
+  local saved = FileSystem.SavedForProfile(from)
+  for name, byProfile in pairs(ProfileTables()) do byProfile[to] = saved[name] end
+end
+
+-- All that is saved for `from` is `to`'s now, in place of anything left under that name. withoutWaiting = its waiting
+-- changes stay behind, so its jobs go back to the paths TSM has.
+---@param from string
+---@param to string
+---@param withoutWaiting boolean|nil
+function FileSystem.MoveProfile(from, to, withoutWaiting)
+  for name, byProfile in pairs(ProfileTables()) do
+    local own = byProfile[from]
+    if name == "jobs" and withoutWaiting and type(own) == "table" then own = JobsInTSM(own, from) end
+    byProfile[to], byProfile[from] = own, nil
+  end
 end

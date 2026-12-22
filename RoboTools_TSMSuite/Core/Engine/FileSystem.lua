@@ -25,6 +25,8 @@
 --             reads it) until it can
 --   dnsBefore = those saved Do Not Sell settings, held until each is compared with TSM once per TSM profile
 --             (Core/Engine/FileSystem/DNSUpgrade.lua says what it holds); gone once every profile is done
+--   profilesSeen = the TSM profiles listed at the last check, to tell a renamed or copied one (Core/Engine/
+--             ProfileMatch.lua says what it holds)
 --   folders, files: an earlier build's RoboTools-only folders, read only by Upgrade
 -- Nothing in here prints: a call that can't do it returns why (the module that asked says it in chat).
 

@@ -95,6 +95,7 @@ end
 local function DoSync()
   Core.Sync.SetReloading(true) -- (a reload that keeps what's waiting)
   UI.Reload(nil, function()
+    Core.ProfileMatch.Run() -- (what waits is written under the name TSM has the profile under now)
     local repair = Repair()
     if repair.add > 0 or repair.strays > 0 then
       -- (the shape's missing groups, their numbers, the kept items moved in and the strays taken out, in one go)
@@ -108,6 +109,7 @@ end
 -- Cancel: RoboTools' waiting edits go, TSM is untouched and nothing reloads; the views show TSM again. It is also the
 -- player's answer to a Do Not Sell edit the upgrade from an earlier version queued: that one isn't queued again.
 local function DoCancel()
+  Core.ProfileMatch.Run() -- (a profile renamed a moment ago: its items are under the new name)
   Core.FileSystem.AnswerDNSUpgrade()
   TSM.CancelWaiting()
   Core.FileSystem.Refresh()
@@ -150,8 +152,11 @@ local checkedProfile -- (the TSM profile the last check point read)
 -- default groups these settings hold no job for gets it back (Core.DNSGroup.TakeBack: nothing written into TSM).
 -- The jobs of a group gone from TSM go too (Core.FileSystem.PruneJobs). TSM switched to another profile since the
 -- last check point (a live switch: TSM's own, or RT Setup's): the views redraw, its groups and jobs are another set.
+-- Before all of that, a TSM profile the player renamed or duplicated gets what RoboTools saves for it
+-- (Core.ProfileMatch): everything below reads by the profile's name.
 ---@param reason string where it was called from ("login", "bags")
 function S.CheckSync(reason)
+  Core.ProfileMatch.Run()
   local profile = TSM.ProfileName()
   if profile == "" or not TSM.RawGroupPaths(profile) then return end
   local switched = checkedProfile ~= nil and checkedProfile ~= profile
@@ -185,6 +190,12 @@ function S.CheckSync(reason)
 end
 
 Core.Sync.OnCheck(S.CheckSync)
+
+-- The first thing at login once the Suite's settings are there, before a module's settings load and read by the TSM
+-- profile's name: the profiles renamed or duplicated since the last check point
+function S:OnSettingsLoaded()
+  Core.ProfileMatch.Run()
+end
 -- (the settings window opening is a check point too: a change made in TSM's settings shows up here)
 Core.Options.OnWindowOpened(function() Core.Sync.Check("settings") end)
 

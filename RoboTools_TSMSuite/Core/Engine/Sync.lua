@@ -82,16 +82,14 @@ local function ItemNumber(itemString)
   return tonumber(tostring(itemString):match("%d+")) or #tostring(itemString)
 end
 
-local NO_MOVES = {}
-
 -- Runs fn(itemString, path) for every item TSM has in a group. A RoboTools item move that waits for Sync is written
 -- into the same table at once (Core/Engine/TSM/Moves.lua), so an item with one is read as the group TSM last had it in
--- (its `from`): our own edits never read as TSM's. false when TSM's items aren't there.
-local function EachItemInTSM(profile, fn)
+-- (its `from`): our own edits never read as TSM's. waitingIn = the profile whose waiting moves count (this one when
+-- left out). false when TSM's items aren't there.
+local function EachItemInTSM(profile, fn, waitingIn)
   local items = TSM.ProfileTable("groupItems", profile)
   if type(items) ~= "table" then return false end
-  -- (what waits belongs to the profile TSM is on)
-  local waiting = ProfileName(profile) == ProfileName() and TSM.WaitingMoves() or NO_MOVES
+  local waiting = TSM.WaitingMovesIn(waitingIn or ProfileName(profile))
   for itemString, path in pairs(items) do
     local move = waiting[itemString]
     if move then path = move.from end
@@ -106,11 +104,13 @@ end
 -- What TSM's groups are now: every group's path (as TSM has it, numbers and all), which have operations of their own,
 -- which list no operation at all (`none`: those are Do Not Sell), and each group's own items as a short `signature`
 -- (count and sum: the same items give the same one; a rename with no number is matched by it, and a different one
--- says the group's items changed in TSM). nil + why when TSM's data isn't there.
+-- says the group's items changed in TSM). nil + why when TSM's data isn't there. A profile renamed in TSM is read with
+-- the moves still saved under its old name (waitingIn, Core/Engine/ProfileMatch.lua).
 ---@param profile string|nil
+---@param waitingIn string|nil the profile whose waiting item moves are taken back (this one when left out)
 ---@return table|nil snapshot { paths, own, none = { [path] = true }, signature = { [path] = string } }
 ---@return string|nil why
-function Sync.Capture(profile)
+function Sync.Capture(profile, waitingIn)
   local paths, why = TSM.RawGroupPaths(profile)
   if not paths then return nil, why end
   local snapshot = { paths = {}, own = {}, none = {}, signature = {} }
@@ -125,7 +125,7 @@ function Sync.Capture(profile)
       counts[path] = (counts[path] or 0) + 1
       sums[path] = ((sums[path] or 0) + ItemNumber(itemString) % 99991) % 2147483647
     end
-  end)
+  end, waitingIn)
   for path, count in pairs(counts) do snapshot.signature[path] = count .. ":" .. sums[path] end
   return snapshot
 end
@@ -173,7 +173,38 @@ function Sync.Save(profile)
   local key = ProfileName(profile)
   store[key] = snapshot
   store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
+  Core.ProfileMatch.SnapshotSaved(key)
   return true
+end
+
+-- The TSM profiles there is a snapshot of
+---@return string[]
+function Sync.SnapshotProfiles()
+  local names = {}
+  for key, saved in pairs(Store() or {}) do
+    if type(saved) == "table" then names[#names + 1] = key end -- (the marks beside them are true)
+  end
+  return names
+end
+
+-- What is saved here for a TSM profile renamed in TSM (Core/Engine/ProfileMatch.lua) is under its new name now, over
+-- anything left there: its snapshot and its syncing mark
+---@param from string
+---@param to string
+function Sync.MoveProfile(from, to)
+  local store = Store()
+  if not store then return end
+  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do
+    store[prefix .. to], store[prefix .. from] = store[prefix .. from], nil
+  end
+end
+
+-- Drops the snapshot and the mark a deleted TSM profile left under a name another one has now
+---@param profile string
+function Sync.ForgetProfile(profile)
+  local store = Store()
+  if not store then return end
+  for _, prefix in ipairs({ "", "syncing:", "declined:" }) do store[prefix .. profile] = nil end
 end
 
 -- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so
@@ -183,6 +214,14 @@ end
 function Sync.MarkSyncing(profile)
   local store = Store()
   if store then store["syncing:" .. ProfileName(profile)] = true end
+end
+
+-- Whether that mark is up (it stays)
+---@param profile string
+---@return boolean
+function Sync.IsSyncing(profile)
+  local store = Store()
+  return store ~= nil and store["syncing:" .. profile] == true
 end
 
 ---@param profile string|nil

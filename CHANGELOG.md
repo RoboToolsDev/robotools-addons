@@ -4,6 +4,7 @@
 
 **Suite**
 - TSM can post your essences now, and its Destroying window leaves out gear in your Do Not Sell groups. Hit Apply on the Suite page to get both. A Destroying price you set yourself stays.
+- Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
 
 **Bug Fixes**
 - Various bug fixes.

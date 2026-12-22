@@ -84,6 +84,7 @@ Backups.AddShelf(SETUP, {
 -- shelf, numbers and names as they were. While it can't (the backups' table is a newer version's), it stays set
 -- aside and the shelf isn't ready.
 function M:OnSettingsLoaded()
+  Core.ProfileMatch.OnRenamed(M.FollowRename) -- (one found before these settings loaded is told now)
   if M.newerSettings or M.brokenSettings then return end
   Backups.AdoptWaiting(SETUP, M.db.global)
 end
@@ -205,6 +206,7 @@ end
 -- write, and the backup would copy changes nobody confirmed: they're cancelled first. The popup says so before anything
 -- happens (M.WaitingNote: "" when nothing waits).
 local function CancelWaitingMoves()
+  Core.ProfileMatch.Run() -- (a TSM profile renamed a moment ago: what waits and what is written next go by its name)
   if TSM.WaitingCount() > 0 then TSM.CancelWaiting() end
 end
 
@@ -511,6 +513,20 @@ function M.SetAccountProfile(name)
   M.db.global.accountProfile = profile
   if profile then M.db.global.profilePick = ProfilePick() + 1 end
 end
+
+-- The TSM profile was renamed in TSM: the account's profile and the record of what was applied name it by its new name.
+-- Not a new pick, so no character is moved again.
+---@param from string
+---@param to string
+function M.FollowRename(from, to)
+  local global = M.db.global
+  if global.accountProfile == from then global.accountProfile = to end
+  if type(global.applied) == "table" and global.applied.profile == from then global.applied.profile = to end
+  M.AccountProfileRenamed()
+end
+
+-- (Options.lua sets this: the page shows the new name)
+function M.AccountProfileRenamed() end
 
 -- Whether TSM still has a profile by that name (one can be renamed or deleted in TSM at any time): the core's
 local TSMHasProfile = TSM.HasProfile

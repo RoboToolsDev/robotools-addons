@@ -121,6 +121,7 @@ function TSM.CreateProfile(name)
     if existing == name then return true end
   end
   profiles[#profiles + 1] = name
+  Core.ProfileMatch.Made(name) -- (ours: never read as one the player renamed)
   return true
 end
 

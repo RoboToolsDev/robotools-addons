@@ -167,6 +167,58 @@ function TSM.CancelWaiting(keep)
 end
 
 -- ============================================================================
+-- A TSM profile the player renamed (Core/Engine/ProfileMatch.lua)
+-- ============================================================================
+
+-- The item moves waiting in a TSM profile, whichever one TSM is on: { [item key] = { to, from, link, rev } }, {} when
+-- the batch isn't that profile's. A read only.
+---@param profile string
+---@return table<string, table>
+function TSM.WaitingMovesIn(profile)
+  local store = Store()
+  return store and (store.profile or TSM.Profile()) == profile and store.pending or {}
+end
+
+-- The path TSM has the group shown at `path` in that profile under, with its waiting renames and moves taken back;
+-- nil for a group still waiting to be made. The path itself when nothing waits there, and at login until StartMoves:
+-- what the last session left was written or cancelled as it ended.
+---@param path string
+---@param profile string
+---@return string|nil
+function TSM.PathBeforeWaiting(path, profile)
+  local store = Store()
+  if not started or not store or store.profile ~= profile then return path end
+  local before = TSM.UnmovedPath(path, store.groupMoves)
+  for newPath, rev in pairs(store.newGroups) do
+    if TSM.UnmovedPath(newPath, store.groupMoves, tonumber(rev) or 0) == before then return nil end
+  end
+  return before
+end
+
+-- The batch made in `from` is `to`'s now (the last session's item moves, still to be checked, too)
+---@param from string
+---@param to string
+function TSM.MoveWaiting(from, to)
+  if toVerify and toVerify.profile == from then toVerify.profile = to end
+  local store = Store()
+  if not store or store.profile ~= from then return end
+  store.profile = to
+  if started then Changed() end
+end
+
+-- Forgets a batch made in a deleted profile, before another profile that has its name now would take it. TSM isn't
+-- touched: the groups it was made for are gone.
+---@param profile string
+function TSM.DropWaiting(profile)
+  if toVerify and toVerify.profile == profile then toVerify = nil end
+  local store = Store()
+  if not store or store.profile ~= profile then return end
+  for path in pairs(DNSEdits(store)) do store.dnsChanges[path] = nil end
+  store.pending, store.newGroups, store.groupMoves, store.profile = {}, {}, {}, nil
+  if started then Changed() end
+end
+
+-- ============================================================================
 -- Login: what the last session left
 -- ============================================================================
 
