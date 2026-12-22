@@ -1,50 +1,33 @@
 # Changelog
 
-## Unreleased
+## 2026-12-22
 
-Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mailbox and /rts.
+**RoboTools TSM Suite 2.4.0**
+
+Easier bags and groups, crafting and disenchant info in your item tooltips, and help tooltips you can turn off in settings.
 
 **Suite**
-- /rts lists setup first, and /rts status is gone. The minimap button opens the settings on any click.
-- Know your way around? Turn help tooltips off, or show them only while you hold Shift, Ctrl or Alt. Prices, gold and group info always show.
-- Shorter login messages, and the welcome popup says Skip tour, like the tour does.
+- Help tooltips can now be turned off in settings.
 
 **RT Bags**
-- Bolder RT labels and (RT) tags, and Sort sits right under the gear and close button.
-- The gold hover lines up in columns.
-- Folding a group in your bags folds it in the Group Picker and on the RT Bags page too, and the other way round.
-- Subgroups inside a box fold on their own. Nothing moves until your next sort or the next time you open your bags.
-- Hover your free slots to see how full each bag is, plus your bank while it's open.
-- Fixed an error when your bags sorted in combat: they don't sort during a fight now.
-- Click your free slots to show the bags you're wearing, backpack included, and swap them. The bank works the same way: its bag slots and the **+** that buys one are in that row now.
+- Mouse over your free slots to see how much room is left in each bag.
 
 **RT Group Picker**
-- Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.
-- Rest your mouse on an item in your bags and its group glows. Right-click the row for its menu.
-- The list shows the items you're carrying, and names fill in on their own.
-- Clicking a group no longer moves the last item you picked: drag it, or use its menu.
-- Properties has a new look, with checkboxes for what you can change and OK and Cancel.
+- Mouse over an item in your bags and its group lights up.
 
 **RT Mail**
-- Tabs show just the character's name: hover one to see its groups. The two boxes are Grouped Items and Ungrouped Items.
-- Mail sent from RT Mail has the subject "RT Mail" plus its first group.
-- The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
-
-**RT Mat Link**
-- Fixed a rare error while holding Shift with TSM's Crafting window open.
+- Mail tabs now show the mail character's name.
+- "Ask before mailing" is gone. You still get a popup before mailing a character that isn't yours.
 
 **RT Tooltip**
-- Suggest is one row in Your lines now, not one each for Vendor Item, Disenchant and Post Auction. Move it, rename it, or hide it.
-- Anything you keep just says Suggest: DNS.
-- Gear and bags you're wearing say Suggest: DNS, in an equipment set or not. Bags in your bank's bag slots do too.
-- An item with nothing to do says No Suggestion.
-- New Crafting table: every mat with its price per item and cost, the total and your profit.
-- New Disenchant table: every mat with its price per item, chance and value, and the total.
-- Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.
-- Make it yours: New Header adds a section with your own title, and dragging it moves its lines too. New Divider adds a thin or blank line between lines.
-- Don't want the Pricing Info title? Hit its minus. The + in Add sources brings it back.
-- Add sources is a table now, sorted by name: Name, Variable Name, Data Source.
-- A price with no trend shows a plain dash.
+- You can now add crafting info to your tooltip: mat costs and your profit.
+- You can now add disenchant info too: the possible mats, the odds and what they're worth.
+- If you're seeing TSM's crafting and DE info too, hit Apply on the Suite page to turn it off.
+- Vendor, DE and AH suggestions are one line now. Gear you're wearing says DNS (Do Not Sell).
+- You can add your own headers and dividers.
+
+**Bug Fixes**
+- Various bug fixes.
 
 ## 2026-12-20
 
