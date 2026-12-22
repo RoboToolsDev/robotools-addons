@@ -289,9 +289,20 @@ function M.AllSources()
   return sources
 end
 
--- A source's readable name: TSM's description without its "AuctionDB - " part, or the source's own name with none
+-- Readable names for RoboTools' own sources: these, and the default lines' labels
+local OUR_SOURCE_NAMES = {
+  ahprofit = "AH Profit", crashing = "Crashing", defloor = "DE Floor", depositloss = "Deposit Loss",
+  hardcrashing = "Hard Crashing", hardrising = "Hard Rising", listweight = "List Weight",
+  minbuyoutcorrected = "Min Buyout (Corrected)", rising = "Rising",
+  [NET_SOURCES.vendorFloor] = "Vendor Floor",
+}
+for _, line in ipairs(DEFAULT_LINES) do OUR_SOURCE_NAMES[line.source] = line.label end
+
+-- A source's readable name: TSM's description without its "AuctionDB - " part, ours for one of our own, or the
+-- source's own name with neither
 function M.SourceName(source)
-  return source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
+  if source.label then return source.label:match("^.- %- (.+)$") or source.label end
+  return OUR_SOURCE_NAMES[source.key:lower()] or source.key
 end
 
 -- A new line for a source: its readable name as the label, and the source's starting format (Gold + trend for the ones
