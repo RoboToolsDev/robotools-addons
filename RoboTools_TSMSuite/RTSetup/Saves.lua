@@ -299,8 +299,8 @@ end
 --     choice and its plan (M.ApplyPlan); the profile the player is on isn't touched:
 --     - Keep my TSM groups (mode = M.MODE_ADD): the profile this character is on is copied into it first
 --       (Core.DNSGroup.CopyProfile), then ours are added to the copy by the player-wins rules (the player's groups,
---       items, same-named operations and sources, TSM settings and a changed gathering order stay theirs), with
---       RoboTools' groups written beside theirs.
+--       items, same-named operations and sources, TSM settings and a changed gathering order stay theirs, but for
+--       TSM's own tooltip blocks RT Tooltip shows instead), with RoboTools' groups written beside theirs.
 --     - Start fresh (mode left out or M.MODE_FRESH): the profile is made empty and gets only ours.
 --     - Once TSM has that profile (a rerun), either choice only adds to it, by the player-wins rules.
 --   * An imported setup (snapshot = M.imported) goes into the active profile.

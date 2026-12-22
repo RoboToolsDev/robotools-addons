@@ -103,7 +103,8 @@ local function ChanceText(mat)
 end
 
 -- Adds a block's rows to the ones being drawn. quantity = the stack being priced: it multiplies the money and a
--- recipe's mat counts, never a chance or how many one item can drop.
+-- recipe's mat counts, never a chance or how many one item can drop. A disenchant row's money: one of the
+-- mat, then dim in parentheses what the row adds to an average disenchant.
 local function AddBlockRows(rows, priced, quantity)
   local line, block = priced.line, priced.block
   local color = M.LineColor(line)
@@ -126,7 +127,11 @@ local function AddBlockRows(rows, priced, quantity)
         mat.price and FormatGold(mat.price * count) or NO_TREND)
     else
       local range = mat.least == mat.most and tostring(mat.least) or ("%d to %d"):format(mat.least, mat.most)
-      AddRow(INDENT .. mat.name, ChanceText(mat) .. ", " .. range)
+      local money = mat.price and FormatGold(mat.price * quantity) or NO_TREND
+      if mat.worth then
+        money = ("%s %s(%s)|r"):format(money, Theme.Code("textDim"), FormatGold(mat.worth * quantity))
+      end
+      AddRow(("%s%s: %s, %s"):format(INDENT, mat.name, ChanceText(mat), range), money)
     end
   end
 end

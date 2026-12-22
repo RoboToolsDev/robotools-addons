@@ -33,12 +33,14 @@ local UNPICKED_LINE = "Pick one to update TSM. With neither picked, your TSM sta
 local function SetupChangeText(mode)
   local plan = M.ApplyPlan(mode)
   local waiting = (M.WaitingNote():gsub("^\n+", ""))
+  local blocksOff = M.IsCleanTSM() and M.BlocksOffNote(mode) or ""
+  if blocksOff ~= "" then blocksOff = " " .. blocksOff end
   if M.IsCleanTSM() and plan.copyFrom then
     return ("Copies your TSM profile \"%s\" to \"%s\", adds our price sources, groups and operations, and moves " ..
-      "every character to it."):format(tostring(plan.copyFrom), plan.profile), waiting
+      "every character to it."):format(tostring(plan.copyFrom), plan.profile) .. blocksOff, waiting
   elseif M.IsCleanTSM() and plan.rules == M.MODE_FRESH then
     return ("Puts all your characters on a new TSM profile, \"%s\", with our price sources, groups " ..
-      "and settings."):format(plan.profile), waiting
+      "and settings."):format(plan.profile) .. blocksOff, waiting
   end
   local text, closing = M.PreviewText(nil, true, mode)
   closing = closing or ""
@@ -51,7 +53,7 @@ local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operation
   "changed."):format(M.PREFERRED_PROFILE)
 
 -- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
-local function AskLine(mode)
+local function ChoiceLine(mode)
   local plan = M.ApplyPlan(mode)
   local move = M.AccountProfile() == plan.profile and "" or " and move every character to it"
   if plan.copyFrom then
@@ -63,6 +65,12 @@ local function AskLine(mode)
   end
   return ("Back up your TSM, then make the TSM profile \"%s\" with only RoboTools' TSM settings%s."):format(
     plan.profile, move)
+end
+
+-- ...and what else it changes: TSM's own tooltip blocks that go off
+local function AskLine(mode)
+  local blocksOff = M.BlocksOffNote(mode)
+  return ChoiceLine(mode) .. (blocksOff ~= "" and " " .. blocksOff or "")
 end
 
 -- Whether a choice starts picked: for a new player's setup; on a rerun only when a newer version of the Preferred

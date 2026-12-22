@@ -74,6 +74,25 @@ function Item.LinkItemID(link)
   return type(link) == "string" and tonumber(LinkDigits(link)) or nil
 end
 
+-- The item's name as its link says it, or nil (a link the game made before it had loaded the item says "[]")
+---@param link string|any
+---@return string|nil
+function Item.LinkName(link)
+  local name = type(link) == "string" and link:match("%[(.-)%]")
+  return name ~= "" and name or nil
+end
+
+-- A name in the game's color for an item quality ("ff1eff00", the call's 4th answer),
+-- as is when the game doesn't say one
+---@param name string
+---@param quality number|nil
+---@return string
+function Item.QualityText(name, quality)
+  local hex
+  if quality and C_Item.GetItemQualityColor then hex = select(4, C_Item.GetItemQualityColor(quality)) end
+  return type(hex) == "string" and ("|c%s%s|r"):format(hex, name) or name
+end
+
 -- What the game says about an item (its Blizzard attributes, the layer under every flag and group): { name, link,
 -- quality, itemLevel, requiredLevel, itemType, itemSubType, stackSize, equipLoc, sellPrice, classID, subclassID,
 -- bindType, expansionID, isReagent (the reagent bag takes it) }, or nil when it isn't an item or the game hasn't
@@ -228,26 +247,32 @@ function Item.TooltipSource(tooltip)
   return type(info) == "table" and info or nil
 end
 
--- The bag or bank slot an item tooltip's data points at (the game's ItemLocation, found through the item's
--- GUID), or nil when the item isn't in one
----@param data table|nil what the game hands an item tooltip's hooks
----@return table|nil location
-function Item.TooltipBagLocation(data)
+-- Where the copy an item tooltip shows is (the game's ItemLocation, found through the item's GUID: a bag or bank slot,
+-- or worn), or nil
+local function TooltipLocation(data)
   if type(data) == "table" and data.guid and C_Item and C_Item.GetItemLocation then
-    local location = C_Item.GetItemLocation(data.guid)
-    if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
+    return C_Item.GetItemLocation(data.guid)
   end
 end
 
--- Whether the item an item tooltip shows sits soulbound in a bag or bank slot (false anywhere else, or when the
--- game can't say)
+-- The bag or bank slot an item tooltip's data points at (its ItemLocation), or nil when the item isn't in one
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return table|nil location
+function Item.TooltipBagLocation(data)
+  local location = TooltipLocation(data)
+  if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
+end
+
+-- Whether the item an item tooltip shows is a soulbound copy in a bag or bank slot, or one you wear (your gear, a bag
+-- in a bag slot); false anywhere else, or when the game can't say
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return boolean
 function Item.TooltipIsBound(data)
-  local location = Item.TooltipBagLocation(data)
-  if not location then return false end
+  local location = TooltipLocation(data)
+  local isInBag = location and location.IsBagAndSlot and location:IsBagAndSlot()
+  if not (isInBag or location and location.IsEquipmentSlot and location:IsEquipmentSlot()) then return false end
   if C_Item and C_Item.IsBound then return C_Item.IsBound(location) and true or false end
-  if not (location.GetBagAndSlot and C_Container) then return false end
+  if not (isInBag and location.GetBagAndSlot and C_Container) then return false end
   local bag, slot = location:GetBagAndSlot()
   local info = C_Container.GetContainerItemInfo(bag, slot)
   return info and info.isBound and true or false

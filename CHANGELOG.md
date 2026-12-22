@@ -14,11 +14,12 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - Folding a group in your bags folds it in the Group Picker and on the RT Bags page too, and the other way round.
 - Subgroups inside a box fold on their own. Nothing moves until your next sort or the next time you open your bags.
 - Hover your free slots to see how full each bag is, plus your bank while it's open.
-- Click your free slots to show the bags you're wearing and swap them. The bank works the same way: its bag slots and the **+** that buys one are in that row now.
+- Click your free slots to show the bags you're wearing, backpack included, and swap them. The bank works the same way: its bag slots and the **+** that buys one are in that row now.
 
 **RT Group Picker**
 - Columns are Name, Type and the sync mark, so group names have more room. Type shows Sell or Do Not Sell.
 - Rest your mouse on an item in your bags and its group glows. Right-click the row for its menu.
+- The list shows the items you're carrying, and names fill in on their own.
 - Clicking a group no longer moves the last item you picked: drag it, or use its menu.
 - Properties has a new look, with checkboxes for what you can change and OK and Cancel.
 
@@ -29,8 +30,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 
 **RT Tooltip**
 - New Crafting block: what an item costs to make, your profit and the mats.
-- New Disenchant block: the value, and each mat with its chance and how many drop.
-- Both take the place of TSM's own. Press **Turn Off TSM's Blocks** on the RT Tooltip page to switch, and again to switch back.
+- New Disenchant block: the value, and each mat with its chance, how many drop and what it's worth.
+- Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.
 - A price with no trend shows a plain dash.
 
 ## 2026-12-20

@@ -5,7 +5,7 @@
 -- default logic's own names (the flags, the nets, their helpers) from the Suite (Core.Prices too), so a line still has
 -- its value once TSM keeps only the short list RT Setup writes.
 -- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Blocks.lua (the Crafting and Disenchant
--- blocks: what they hold, never while TSM shows its own; TSMBlocks.lua: the page's button for TSM's), Tooltip.lua
+-- blocks: what they hold, never while TSM shows its own), Tooltip.lua
 -- (turns the values into text and draws the block on item tooltips), Options.lua (its page: the line editor),
 -- ShowKeys.lua (the page's top: Visibility Settings and the head of Tooltip Settings; the swatch and source hovers).
 
@@ -35,8 +35,6 @@ local TSM = Core.TSM
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
 --     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
 --     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
---   global.tsmBlocks = TSM's settings for its own two blocks as they were before the page's button turned them off
---     (TSM.OwnBlockSettings' shape), for turning them back on; nil while they weren't turned off here
 -- ============================================================================
 
 -- One line of the block. on = shown in the tooltip; hideZero defaults to true (pass false to show a 0).
@@ -345,7 +343,7 @@ local SOURCE_ORIGINS = {
   [NET_SOURCES.vendorFloor] = { FROM_RT, "Vendor price plus 20 percent: the AH must beat it." },
   [NET_SOURCES.vendorNet] = { FROM_RT, "What a vendor pays for it, or 1 copper." },
   ["rt:crafting"] = { FROM_RT, "What it costs to craft, your profit and the mats." },
-  ["rt:disenchant"] = { FROM_RT, "What it disenchants into, and what that's worth." },
+  ["rt:disenchant"] = { FROM_RT, "What it disenchants into, each priced, average share in parentheses." },
   ["rt:tsmgroup"] = { FROM_RT, "Debug: the TSM group this item sits in." },
   -- TSM's own (AuctionDB, Accounting, Crafting, its operations, your inventory)
   dbmarket = { FROM_TSM, "Your realm's market value, from TSM's AuctionDB data." },

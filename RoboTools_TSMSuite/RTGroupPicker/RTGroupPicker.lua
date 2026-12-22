@@ -274,13 +274,39 @@ end
 -- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The tree the sidebar shows: your groups with their columns, and in each the items it holds, synced or waiting
--- for Sync (a waiting one carries the gray sync mark), so every item's right-click menu (Take out of group,
+-- The items in your bags as one text, whatever order or slots they sit in
+local function CarriedNow()
+  local items, seen = {}, {}
+  for _, entry in ipairs(Core.Bags.Read("bags").entries) do
+    if entry.link and not seen[entry.link] then
+      seen[entry.link] = true
+      items[#items + 1] = entry.link
+    end
+  end
+  table.sort(items)
+  return table.concat(items, "\n")
+end
+local lastCarried -- ...when the tree was last worked out
+
+-- The tree the sidebar shows: your groups with their columns, and in each its items that are in your bags, synced or
+-- waiting for Sync (a waiting one carries the gray sync mark), so every item's right-click menu (Take out of group,
 -- Equipment, Properties) is there and its line can be dragged. Core.FileSystem.Tree's shape. A group that lists
 -- items starts shut (TSM.CollapsedGroups); the tree draws only the rows in view, so a big profile stays cheap.
+-- M.namesLoading = the items in it with no name yet ({ [item ID] = true }, or nil): the sidebar draws it again once the
+-- game has one.
 ---@return table[] nodes
 function M.FileTree()
-  return Core.FileSystem.Tree(true)
+  local nodes = Core.FileSystem.Tree(true)
+  M.namesLoading = nodes.loading
+  lastCarried = CarriedNow()
+  return nodes
+end
+
+-- Whether the items in your bags are others than when the tree was worked out. Moving things around (a Sort is many bag
+-- updates) or a stack growing changes nothing it lists, so the sidebar doesn't work it all out again for those.
+---@return boolean
+function M.CarriedChanged()
+  return CarriedNow() ~= lastCarried
 end
 
 -- ============================================================================
@@ -480,8 +506,11 @@ function M.SetFolderDNS(path, on)
     M:Print(why)
     return false
   end
-  -- (one short line: what happens to its operations is in Properties and the dev tooltip)
-  M:Print(("%s is %s."):format(M.FormatPath(path), on and "Do Not Sell now" or "no longer Do Not Sell"))
+  -- (one short line: what happens to its operations is in Properties and the dev tooltip. TSM hears of it at Sync, so
+  -- the line says so, unless this only took a waiting edit back)
+  local waits = TSM.DNSEdit(path) ~= nil
+  M:Print(("%s is %s%s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
+    waits and " once you Sync" or ""))
   return true
 end
 

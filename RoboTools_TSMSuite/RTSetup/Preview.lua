@@ -30,6 +30,40 @@ local function Names(names)
   return text
 end
 
+-- What an Apply turns off of TSM's own tooltip blocks, by its counts (M.Preview's changes): "Crafting and Disenchant
+-- tooltip blocks", or nil when none goes; and whether the switch it shares with TSM's other break-down values goes too
+local function BlocksOff(changes)
+  local off = changes.blocksOff
+  if not (off.crafting or off.disenchant) then return nil, false end
+  return off.crafting and off.disenchant and "Crafting and Disenchant tooltip blocks"
+    or off.crafting and "Crafting tooltip block" or "Disenchant tooltip block", off.disenchant
+end
+local SHARED_SWITCH = "TSM's Mill, Prospect, Transform and Vendor Trade values share that switch, so they hide too."
+
+-- The same as a line of the preview's list, or nil (shared = what the lines about every profile's settings end on)
+local function BlocksOffLine(changes, shared)
+  local what, isShared = BlocksOff(changes)
+  if not what then return nil end
+  local notes = {}
+  if changes.blocksOff.isReplaced then notes[1] = "RT Tooltip has its own" end
+  if isShared then notes[#notes + 1] = "TSM's Mill, Prospect, Transform and Vendor Trade values hide too" end
+  return "- TSM's own " .. what .. " off" .. shared ..
+    (#notes > 0 and Dim() .. " (" .. table.concat(notes, "; ") .. ")|r" or "")
+end
+
+-- The same as a sentence or two for a choice's ask and its short texts ("" when none goes): said before it happens
+---@param mode string|nil
+---@return string
+function M.BlocksOffNote(mode)
+  local changes = M.Check() and M.PreferredPreview(mode)
+  if not changes then return "" end
+  local what, isShared = BlocksOff(changes)
+  if not what then return "" end
+  return ("TSM's own %s turn%s off for every profile%s.%s"):format(what,
+    what:find("blocks", 1, true) and "" or "s", changes.blocksOff.isReplaced and ": RT Tooltip has its own" or "",
+    isShared and " " .. SHARED_SWITCH or "")
+end
+
 -- Why a setup can't be applied at all, uncolored (nil when it can): this version can't read the setup (the Preferred
 -- settings when snapshot is nil), or TSM's saved data isn't where it expects
 ---@param snapshot table|nil
@@ -57,28 +91,30 @@ end
 
 -- The preview when it has no counts to give (nil when it has): nothing to change, or a brand-new TSM, which has
 -- nothing of the player's to replace (just what it does)
--- plan = M.ApplyPlan's for the Preferred settings ({} for an imported setup)
-local function PlainPreview(changes, isPreferred, plan)
+-- plan = M.ApplyPlan's for the Preferred settings ({} for an imported setup), mode = the choice it is for
+local function PlainPreview(changes, isPreferred, plan, mode)
   -- (a Keep that adds nothing still makes the copy: never "Already applied")
   if changes.total == 0 and not plan.copyFrom then
     return Good() .. M.AppliedLine(isPreferred) .. "|r"
   end
   if isPreferred and M.IsCleanTSM() then
+    local blocksOff = M.BlocksOffNote(mode)
+    if blocksOff ~= "" then blocksOff = " " .. blocksOff end
     if plan.copyFrom then
       return ("This copies your TSM profile \"%s\" to a new one, \"%s\", and adds RoboTools' recommended custom " ..
-        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE)
+        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE) .. blocksOff
     elseif plan.rules == M.MODE_ADD then
       return ("This adds RoboTools' recommended custom sources, groups and operations to your TSM profile \"%s\".")
-        :format(M.PREFERRED_PROFILE)
+        :format(M.PREFERRED_PROFILE) .. blocksOff
     end
-    return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings."
+    return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings." .. blocksOff
   end
 end
 
 -- The preview's last lines, after the counts: what stays and where it goes (the profile move, the player-wins
 -- rules' "nothing of yours goes"), and on the setup's box (short) where to restore. closing = where the closing
 -- sentence goes: on the box its own paragraph, else the same list as the counts.
-local function AddClosingLines(lines, closing, isPreferred, plan, short)
+local function AddClosingLines(lines, closing, isPreferred, plan, short, isSettingChanged)
   local moves = isPreferred and M.AccountProfile() ~= M.PREFERRED_PROFILE
   if plan.rules == M.MODE_ADD then
     -- (nothing of the player's is deleted, and the profile they are on isn't written: said on both pages, so the
@@ -86,6 +122,7 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short)
     local stays = plan.copyFrom
       and ("Your profile \"%s\" isn't changed, and the copy keeps your groups, items and operations."):format(
         tostring(plan.copyFrom))
+      or isSettingChanged and "Your groups, items, operations and other settings stay."
       or "Your groups, items, operations and settings stay."
     closing[#closing + 1] = Dim() .. stays ..
       (moves and (" Every character moves to \"%s\"."):format(M.PREFERRED_PROFILE) or "") ..
@@ -120,7 +157,7 @@ function M.PreviewText(snapshot, short, mode)
   local changes, plan
   if isPreferred then changes, plan = M.PreferredPreview(mode) else changes, plan = M.Preview(setup), {} end
   local isAdd = plan.rules == M.MODE_ADD
-  local plainAnswer = PlainPreview(changes, isPreferred, plan)
+  local plainAnswer = PlainPreview(changes, isPreferred, plan, mode)
   if plainAnswer then return plainAnswer end
   local header = "Will change:"
   if plan.copyFrom then
@@ -182,8 +219,9 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- (the player-wins rules write no TSM setting; the gathering order only while it is still TSM's own, on a line
-    -- of its own; a source's format only comes with a new source, counted there)
+    -- (the player-wins rules turn off TSM's own two tooltip blocks and no other TSM setting; the gathering order only
+    -- while it is still TSM's own, on a line of its own; a source's format only comes with a new source, counted there)
+    lines[#lines + 1] = BlocksOffLine(changes, shared)
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   elseif short then
     -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)
@@ -196,7 +234,7 @@ function M.PreviewText(snapshot, short, mode)
   end
   -- (short: the closing sentence comes back apart, the box's own paragraph under the list; else it ends the list)
   local closing = short and {} or lines
-  AddClosingLines(lines, closing, isPreferred, plan, short)
+  AddClosingLines(lines, closing, isPreferred, plan, short, #changes.settings.changed > 0)
   if short then return table.concat(lines, "\n"), table.concat(closing, "\n") end
   return table.concat(lines, "\n")
 end

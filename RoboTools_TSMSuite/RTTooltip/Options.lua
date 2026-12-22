@@ -454,6 +454,25 @@ local function CreateEditor(headingLabel)
   page.scroll:HookScript("OnSizeChanged", function() page:Relayout() end)
 end
 
+-- The line under Visibility Settings while TSM shows a block that is on the player's lines too: ours is hidden, and
+-- where TSM's goes off. Returns it, for the page to put what comes next under it.
+local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
+local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
+  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
+  "Turn TSM's off in TSM's tooltip settings.",
+  "Setup turns TSM's off when you pick a way to use your TSM groups."
+local function BlocksNoteText()
+  if not M.IsBlockHidden() then return "" end
+  if not M.CanSetupTurnOff() then return TSM_ON_LINE .. TSM_OFF_IN_TSM end
+  return TSM_ON_LINE .. (Options.Guide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
+end
+local function CreateBlocksNote(anchor)
+  local note = page:Note(anchor, "")
+  page:Loader(function() note:Set(BlocksNoteText(), "warn") end)
+  M.blocksNote = note
+  return note
+end
+
 -- From M:OnEnable (RTTooltip.lua)
 function M.CreateOptions()
   page = Options.NewPage(M, { parent = S.page })
@@ -465,7 +484,7 @@ function M.CreateOptions()
   local draftOf = function() return draft end
   anchor = page:Header(anchor, "Visibility Settings")
   local refreshShowKeys, lastShowRow = M.CreateShowSection(page, anchor, draftOf, Changed)
-  local headingLabel = M.CreateSettingsHead(page, M.CreateTSMBlocksRow(page, lastShowRow), draftOf, Changed)
+  local headingLabel = M.CreateSettingsHead(page, CreateBlocksNote(lastShowRow), draftOf, Changed)
   CreateEditor(headingLabel)
   page:EndGroup(editor)
   -- The editor's page row: Load fills the working copy from the saved settings as the page opens; IsDirty and Commit

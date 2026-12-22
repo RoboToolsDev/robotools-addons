@@ -197,7 +197,8 @@ end
 --     lists them, so isn't held.
 --     { [path] = true }, written apart from the groups (a merge would keep the kinds the setup ships none for);
 --   items: only one the profile groups nowhere; operations: only a name the player has none of;
---   TSM settings: none; the gathering order: ours only while the profile's is still TSM's own (TSM.IsStockGathering).
+--   TSM settings: only TSM's own Crafting and Disenchant tooltip blocks go off, each where RT Tooltip shows its own
+--     (TSM.OwnBlocksOff); the gathering order: ours only while the profile's is still TSM's own (TSM.IsStockGathering).
 -- The shape (RoboTools' own groups) is the core's to work out: Core.DNSGroup.PlanInto.
 local function AddedFields(theirs, profile)
   local function Mine(field) return TablePart(field, profile) end
@@ -272,6 +273,7 @@ local function AddedFields(theirs, profile)
     end
     added.operations = part
   end
+  if type(theirs.settings) == "table" then added.settings = TSM.OwnBlocksOff() end
   -- (the gathering order only where TSM's own still stands: there is nothing of the player's to keep)
   if type(theirs.gatheringSources) == "table" and TSM.IsStockGathering(SetupPart("gatheringSources", profile)) then
     added.gatheringSources = theirs.gatheringSources
@@ -349,6 +351,17 @@ function M.HasChanges(snapshot, mode)
   end
   local setup = M.UpgradeSnapshot(snapshot)
   return (setup ~= nil and M.Preview(setup).total > 0) and true or false
+end
+
+-- Whether all a choice would still change is TSM's own tooltip blocks: a player who turned them back on may want them,
+-- so the page offers Apply without pointing at it
+---@param mode string|nil
+---@return boolean
+function M.OnlyBlocksChange(mode)
+  local changes, plan = M.PreferredPreview(mode)
+  if not changes or plan.copyFrom or changes.total == 0 then return false end
+  local off = changes.blocksOff
+  return changes.total == (off.crafting and 1 or 0) + (off.disenchant and 1 or 0)
 end
 
 -- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given), whatever
