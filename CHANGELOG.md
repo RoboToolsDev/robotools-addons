@@ -5,6 +5,9 @@
 **Suite**
 - TSM can post your essences now, and its Destroying window leaves out gear in your Do Not Sell groups. Hit Apply on the Suite page to get both. A Destroying price you set yourself stays.
 
+**Bug Fixes**
+- Various bug fixes.
+
 ## 2026-12-22
 
 **RoboTools TSM Suite 2.4.0**

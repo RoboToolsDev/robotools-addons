@@ -49,17 +49,24 @@ function M.InfoText()
   return text
 end
 
--- The warn note under the version line (Page:Note): a newer version than the one applied, and settings made with
--- another TSM version (named there: it explains the skip). "" when there's neither.
-function M.InfoNote()
+-- The warn note under the version line (Page:Note): a newer version than the one applied, and what an Apply by this
+-- choice (mode; nil = none picked, so nothing to skip) skips because the settings were made with another TSM version
+-- (named there: it explains the skip). A TSM whose data only has another number skips nothing, so it gets no line.
+-- "" when there's neither.
+---@param mode string|nil
+---@return string
+function M.InfoNote(mode)
   local lines = {}
   if NewerNote() ~= "" then lines[#lines + 1] = NewerNote() end
   local preferred = ns.RTSetupData
   local installedDBVersion = M.DBVersion()
-  if type(preferred) == "table" and installedDBVersion and preferred.tsmDBVersion
+  if mode and type(preferred) == "table" and installedDBVersion and preferred.tsmDBVersion
     and installedDBVersion ~= preferred.tsmDBVersion then
-    lines[#lines + 1] = ("Made with TSM %s: anything this TSM keeps another way is skipped."):format(
-      tostring(preferred.tsmVersion))
+    local names = M.PreferredWontFit(mode)
+    if #names > 0 then
+      lines[#lines + 1] = ("%s skipped (made with TSM %s)."):format(M.SkippedNames(names),
+        tostring(preferred.tsmVersion))
+    end
   end
   return table.concat(lines, "\n")
 end
@@ -332,7 +339,7 @@ local function AddPreferredSection(page, anchor)
     local made = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
     return infoTip .. made
   end)
-  local infoNote = page:Note(info) -- (newer than applied, another TSM version: folded away when there's neither)
+  local infoNote = page:Note(info) -- (newer than applied, parts an Apply skips: folded away when there's neither)
   -- (the note while there's nothing to do: a good one, Already applied; a bad one, why it can't be applied at all)
   local preview = page:Note(infoNote, "", nil, -8)
   -- (the room the profile pick takes under the two choices: its dropdown, and its note when that shows)
@@ -362,9 +369,12 @@ local function AddPreferredSection(page, anchor)
   page.infoNote = infoNote
   page:Loader(function()
     info:SetText(M.InfoText())
-    infoNote:Set(M.InfoNote(), "warn")
     if page.pick ~= M.MODE_ADD and page.pick ~= M.MODE_FRESH then page.pick = M.Choice() end
     local guided, offered = S.IsGuided(), M.ChoiceOffered()
+    -- (the tour shows its own box here, with a pick of its own)
+    local picked = page.pick
+    if guided then picked = M.SetupPick() end
+    infoNote:Set(M.InfoNote(picked), "warn")
     local why = M.CantApplyWhy()
     if why then preview:Set(why, "bad") else preview:Set(M.AppliedLine(true), "good") end
     preview:SetShown(not guided and not offered)

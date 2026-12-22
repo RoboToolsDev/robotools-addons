@@ -22,17 +22,12 @@ local SETUP_PARTS = "your TSM custom sources, groups, operations and settings."
 -- The line under the backups dropdown, only for a backup made with another TSM version that has something this TSM
 -- can't take ("" otherwise: the dropdown's name already says which backup and when). It names what a Restore skips
 -- ("operations skipped", not "parts"); the full list is in its hover. Also returns that list.
-local WONT_FIT_SHOWN = 2 -- names on the line itself; the rest read "and N more"
 local WONT_FIT_TIP = "This TSM keeps these another way, so Restore leaves yours as they are:"
 local function OtherVersionLine(save)
   if not (save.tsmVersion and save.tsmVersion ~= M.TSMVersion()) then return "", {} end
   local names = M.WontFit(save)
   if #names == 0 then return "", names end
-  local shown = {}
-  for index = 1, math.min(#names, WONT_FIT_SHOWN) do shown[index] = names[index] end
-  local what = table.concat(shown, ", ")
-  if #names > WONT_FIT_SHOWN then what = ("%s and %d more"):format(what, #names - WONT_FIT_SHOWN) end
-  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), what), names
+  return ("Other TSM version (%s): %s skipped."):format(tostring(save.tsmVersion), M.SkippedNames(names)), names
 end
 
 local function Saves() return M.Saves() end
