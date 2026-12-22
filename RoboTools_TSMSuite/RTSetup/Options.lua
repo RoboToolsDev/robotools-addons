@@ -72,8 +72,9 @@ local OVERWRITE = "Your matching TSM custom sources, groups, operations and sett
 
 -- What each choice of the Preferred settings asks: it says what will happen before anything does, and
 -- names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"). Three asks, by the choice's plan (M.ApplyPlan).
--- Picking the old profile again undoes the groups and operations; custom sources (and Start fresh's TSM settings)
--- are one set for every profile, so the asks say so.
+-- Picking the old profile again undoes the groups and operations; custom sources and TSM's
+-- settings (Start fresh's, and TSM's own tooltip blocks that either choice turns off) are one set for every profile,
+-- so the asks say so.
 -- (each ask is short, and still names everything it changes before Accept: what it makes, where every character
 -- goes, the way back, what every profile shares, Base Group. The groups held Do Not Sell and the waiting moves come
 -- after, DoNotSellNote. The backup still always happens, but no ask says so.)
@@ -127,7 +128,9 @@ local function AskApply(mode)
   mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
   local ok, why = M.CanApply(nil, mode)
   if not ok then return M:Print(why) end
-  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), DoNotSellNote(mode) .. M.WaitingNote())
+  local blocksOff = M.BlocksOffNote(mode)
+  UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode),
+    (blocksOff ~= "" and "\n\n" .. blocksOff or "") .. DoNotSellNote(mode) .. M.WaitingNote())
 end
 
 -- An ask's Accept (inside the confirm's click): the reload is asked for first, then the write runs in it (UI.Reload's
@@ -155,8 +158,8 @@ local function CreatePopups()
     end
   end
   local function Preferred() return M.PREFERRED end
-  -- (each choice's ask: the first %s is its text by its plan, AskText, the second its notes: the groups held Do Not
-  -- Sell and M.WaitingNote(), the group changes Apply cancels, or nothing)
+  -- (each choice's ask: the first %s is its text by its plan, AskText, the second its notes: TSM's blocks that go off
+  -- (M.BlocksOffNote), the groups held Do Not Sell and M.WaitingNote(), the group changes Apply cancels, or nothing)
   Confirm("ROBOTOOLS_RTSETUP_APPLY", "%s%s" .. RELOADS,
     ApplyThen("applied", Preferred, function() return M.Apply(nil, M.MODE_FRESH) end),
     { module = M, context = "starting fresh with the " .. M.PREFERRED })
@@ -390,7 +393,7 @@ local function AddPreferredSection(page, anchor)
     local can = M.HasChanges(nil, page.pick)
     applyButton:SetEnabled(can)
     local stands = M.AppliedElsewhere() and not M.NewerThanApplied()
-    Options.Glow(applyButton, can and page.pick == M.Choice() and not stands)
+    Options.Glow(applyButton, can and page.pick == M.Choice() and not stands and not M.OnlyBlocksChange(page.pick))
     profileLabel:ClearAllPoints()
     if offered then
       local dropdownHeight = tonumber(page.profilePick:GetHeight()) or 0

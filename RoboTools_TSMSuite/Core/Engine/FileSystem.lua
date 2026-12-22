@@ -193,35 +193,59 @@ function FileSystem.Exists(path, anyCase)
   return TSM.GroupExists(path, anyCase)
 end
 
+-- The items the tree lists: { [item string] = a link to it, or true }: what is in your bags now, keyring included, plus
+-- every item whose move waits for Sync, wherever it is, so a change can be seen until TSM has it. (Everything every
+-- character owns would bury what is in the bags.)
+local function TreeItems()
+  local items, listed = {}, {} -- listed[a waiting move] = its item is in the bags, under the bags' own item string
+  for _, entry in ipairs(Core.Bags.Read("bags").entries) do
+    local itemString = TSM.ItemString(entry.link)
+    if itemString then
+      items[itemString] = entry.link
+      local move = TSM.WaitingMove(itemString)
+      if move then listed[move] = true end
+    end
+  end
+  for itemString, move in pairs(TSM.WaitingMoves()) do
+    if not listed[move] then items[itemString] = move.link or true end
+  end
+  return items
+end
+
+local NAME_LOADING = "Loading..." -- an item the game hasn't told us the name of yet
+
 -- The group tree, for a file browser (UI.GroupTree draws it): { name, path, children } nodes in TSM's order,
 -- each with what its columns show: isDNS (FileSystem.IsDNSGroup), ownDNS (the group itself makes it so, not a
 -- waiting edit on a group above), synced (nothing about
 -- it or its branch waits for Sync, a subgroup deleted or moved away included; ownSynced = the group alone) and
 -- itemCount (its items in TSM, its
 -- subgroups' included; ownItemCount = the group alone). withFiles: each group's
--- children start with the items you own in it (TSM.OwnedItems, plus any item with a waiting move), a-z, one per item,
+-- children start with the items of it in your bags right now (plus any item with a waiting move), a-z, one per item,
 -- then its subgroups:
 -- { isFile = true, itemString, path = its group, name, link, isDNS, dnsFrom (FileSystem.DNSFrom), synced,
--- children = {} }. Every node has kind: equipment, quest, key or nil (FileSystem.KindOf, Core/Engine/DNSGroup.lua),
+-- children = {} }. nodes.loading = { [item ID] = true } for each item the game hasn't told the name of yet (nil when
+-- none): the caller draws again once it has.
+-- Every node has kind: equipment, quest, key or nil (FileSystem.KindOf, Core/Engine/DNSGroup.lua),
 -- and groupType: its group's type, GroupTypeInfo's key (FileSystem.GroupTypeOf, Core/Engine/DNSGroup.lua).
 ---@param withFiles boolean|nil
 ---@return table[] nodes the top-level groups
 function FileSystem.Tree(withFiles)
   local tree, counts, left = TSM.GroupTree(), TSM.GroupItemCounts(), TSM.WaitingLeftParents()
-  local files = {} -- [group path] = its file nodes
+  local files, loading = {}, {} -- files[group path] = its file nodes
   if withFiles then
-    local items = TSM.OwnedItems()
-    for itemString in pairs(TSM.WaitingMoves()) do items[itemString] = true end
-    for itemString in pairs(items) do
+    for itemString, link in pairs(TreeItems()) do
       local folder = FileSystem.FolderOf(itemString)
       -- (a grey item is junk by Blizzard's own quality, whatever its group: never a row here)
       if folder and not Item.IsJunk(itemString) then
         local info = Item.Info(itemString) or {}
+        local name = info.name or Item.LinkName(link)
+        if not name then loading[Item.ItemID(itemString) or itemString] = true end
         local list = files[folder] or {}
         files[folder] = list
         local isDNS, dnsFrom = FileSystem.DNSFrom(itemString)
         list[#list + 1] = { isFile = true, itemString = itemString, path = folder, children = {},
-          name = info.name or itemString, link = info.link, isDNS = isDNS, dnsFrom = dnsFrom,
+          name = name or NAME_LOADING, link = info.link or (name and link) or nil,
+          isDNS = isDNS, dnsFrom = dnsFrom,
           synced = TSM.WaitingMove(itemString) == nil, kind = FileSystem.KindOf and FileSystem.KindOf(folder),
           groupType = FileSystem.GroupTypeOf and FileSystem.GroupTypeOf(folder) }
       end
@@ -254,6 +278,7 @@ function FileSystem.Tree(withFiles)
     end
   end
   Decorate(tree)
+  tree.loading = next(loading) and loading or nil
   return tree
 end
 

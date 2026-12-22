@@ -159,7 +159,7 @@ local function ItemFromSlot(entry, order, setSlots)
     entry = entry, -- (the core's entry: the Suggest is asked over it, SuggestOf)
     itemID = facts.itemID or 0,
     count = entry.count, quality = entry.quality or -1,
-    name = (link:match("%[(.-)%]") or ""):lower(),
+    name = (Core.Item.LinkName(link) or ""):lower(),
     classID = facts.classID, rank = CLASS_ORDER[facts.classID or -1] or LAST_RANK,
     subclassID = facts.subclassID or 0,
     isBound = facts.isBound, inSet = facts.inSet, isQuest = facts.isQuest, isKey = facts.isKey,

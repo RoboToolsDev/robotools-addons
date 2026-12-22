@@ -1,6 +1,7 @@
 -- RT Bags: the windows, part 4 (Window.lua is the first): the free-slots line and the bag row it opens. The line's
--- hover lists every bag's free and total slots; a click opens or shuts a row at the bottom of the window with the bags
--- themselves, to swap: the ones you wear (the bags window), or the bank's bag slots and the square that buys the next
+-- hover lists every bag's free and total slots; a click opens or shuts a row under it with the bags themselves, to
+-- swap: the ones you wear, in the order of the game's own bag bar, the backpack last (the bags window), or the
+-- bank's bag slots and the square that buys the next
 -- one (the bank window). Both windows work the same way (kitchen T62, N21 / N24 / N25).
 
 local _, ns = ...
@@ -10,8 +11,8 @@ local Parts = M.windowParts
 local View, PaintSlot, AddSlotSquare, AddHintIcon, RefreshButton =
   Parts.View, Parts.PaintSlot, Parts.AddSlotSquare, Parts.AddHintIcon, Parts.RefreshButton
 local ShowQuality, CallGlobal = Parts.ShowQuality, Parts.CallGlobal
-local SLOT_SIZE, CELL, SMALL_SCALE, PAD, ROW_HEIGHT, BOTTOM_BAND =
-  Parts.slotSize, Parts.cell, Parts.smallScale, Parts.pad, Parts.rowHeight, Parts.bottomBand
+local SLOT_SIZE, CELL, SMALL_SCALE, PAD, ROW_HEIGHT, BOTTOM_BAND, BOTTOM_EDGE =
+  Parts.slotSize, Parts.cell, Parts.smallScale, Parts.pad, Parts.rowHeight, Parts.bottomBand, Parts.bottomEdge
 local BAG_SLOT_AREA = Parts.bagSlotArea
 local AddColumnLine = Core.Tooltip.AddColumnLine
 
@@ -84,10 +85,10 @@ function View:BagRowRoom()
   return self.bagRowOpen and self:HasBagRow() and BAG_ROW_ROOM or 0
 end
 
--- The free-slots line's click: the window grows down by the row, or shrinks back, so the boxes keep their size and
--- their place. It stays as it is through closing the window, until the next login. Not in combat: the window can't
--- change size then, and the game swaps no bags. Low on the screen the game pushes the taller window up; shutting the
--- row puts its top back (topBeforeRow, forgotten when the window is moved or placed again).
+-- The free-slots line's click: the window grows down by the row, or shrinks back, so the boxes and the line under the
+-- mouse keep their place. It stays as it is through closing the window, until the next login. Not in combat: the
+-- window can't change size then, and the game swaps no bags. Low on the screen the game pushes the taller window up;
+-- shutting the row puts its top back (topBeforeRow, forgotten when the window is moved or placed again).
 function View:ToggleBagRow()
   if not self:HasBagRow() then return end
   if InCombatLockdown and InCombatLockdown() then
@@ -110,12 +111,13 @@ function View:ToggleBagRow()
   self:LayoutBagRow()
 end
 
--- The row's own frame, above the bottom row (View:LayoutBagRow fills and shows it)
+-- The row's own frame, at the very bottom, under the free-slots line (View:LayoutBagRow fills and shows it, and
+-- lifts the line's row over it)
 function View:CreateBagRow()
   local win = self.win
   local row = CreateFrame("Frame", nil, win)
-  row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, BOTTOM_BAND)
-  row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_BAND)
+  row:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, BOTTOM_EDGE)
+  row:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE)
   row:SetHeight(SQUARES_HEIGHT)
   row:Hide()
   win.bagRow = row
@@ -129,10 +131,12 @@ local function PlaceSquare(square, row, index)
   square:SetPoint("TOPLEFT", row, "TOPLEFT", (index - 1) * CELL, 0)
 end
 
--- Draws the row, or puts it away: the boxes end above it
+-- Draws the row, or puts it away: the free-slots line's row sits right above it, and the boxes end above that
 function View:LayoutBagRow()
   local win = self.win
   local room = self:BagRowRoom()
+  win.foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, BOTTOM_EDGE + room)
+  win.foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_EDGE + room)
   win.scroll:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, BOTTOM_BAND + room)
   win.bagRow:SetShown(room > 0)
   if room == 0 then return end
@@ -145,11 +149,16 @@ function View:RefreshBagRow()
 end
 
 -- ============================================================================
--- The bags you wear (the bags window): one square per bag slot, the reagent bag's too
+-- The bags you wear (the bags window): one square per bag slot, the reagent bag's too, and the backpack
 -- ============================================================================
 
 -- Shows what's in a bag slot: the bag with its quality border, grey while you hold it; an open slot has a faint bag
 local function RefreshEquippedSquare(square)
+  if square.bag == M.BACKPACK then -- (always there, never swapped)
+    if square.icon then square.icon:SetTexture(M.BACKPACK_ICON) end
+    square.rtBagIcon:Hide()
+    return
+  end
   local held = M.EquippedBag(square.bag)
   square.rtEmpty = held == nil
   if square.icon then square.icon:SetTexture(held and held.icon or nil) end
@@ -169,7 +178,8 @@ local function SwapScript(moveBag)
   end)
 end
 
-local function EmptySlotTitle(square)
+local function SquareTitle(square)
+  if square.bag == M.BACKPACK then return "Backpack" end
   if not square.rtEmpty then return nil end
   return Core.Bags.IsReagentBag(square.bag) and "Reagent bag slot" or "Bag slot"
 end
@@ -202,15 +212,16 @@ function View:EquippedSquare(bag)
   -- (a bag shows the game's own item tip; an open slot says what it's for, which is help)
   UI.AddTip(square, { kind = "item", module = M, context = "showing a bag you wear",
     data = function(hovered) return not hovered.rtEmpty end,
-    title = EmptySlotTitle, text = EmptySlotText, lines = function(tooltip, hovered)
-      if not hovered.rtEmpty then tooltip:SetInventoryItem("player", M.BagInventorySlot(hovered.bag)) end
+    title = SquareTitle, text = EmptySlotText, lines = function(tooltip, hovered)
+      local inventorySlot = not hovered.rtEmpty and M.BagInventorySlot(hovered.bag) -- (the backpack has none)
+      if inventorySlot then tooltip:SetInventoryItem("player", inventorySlot) end
     end })
   self.equippedSquares[bag] = square
   return square
 end
 
 function View:LayoutEquippedBags()
-  for index, bag in ipairs(M.EquippedBags()) do
+  for index, bag in ipairs(M.BagBarOrder()) do
     local square = self:EquippedSquare(bag)
     PlaceSquare(square, self.win.bagRow, index)
     RefreshEquippedSquare(square)

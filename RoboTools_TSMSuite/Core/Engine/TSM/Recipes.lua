@@ -6,6 +6,7 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
+local DESTROY_PRICE_DEFAULT = "dbmarket" -- TSM's own default for it
 local CRAFTING = "Crafting" -- TSM's name for its crafting operations
 local CHECK_SECONDS = 10 -- how often TSM's recipes are counted again: a newly opened profession shows up this soon
 local MAX_LINKS = 10 -- how many operations a linked setting is followed through (TSM allows no loop)
@@ -119,6 +120,14 @@ local function CraftingOperation(operations, itemString)
     if type(operation) == "table" and not IsIgnored(operation) then return operation end
   end
   return nil
+end
+
+-- The price string TSM values what an item breaks down into by (its destroy value is made of these): the player's, else
+-- TSM's default
+---@return string
+function TSM.DestroyPriceMethod()
+  local method = TSM.Global("destroyPriceMethod")
+  return type(method) == "string" and method ~= "" and method or DESTROY_PRICE_DEFAULT
 end
 
 -- The price string TSM values a crafted item by (its profit is that less the cost): the item's Crafting operation's

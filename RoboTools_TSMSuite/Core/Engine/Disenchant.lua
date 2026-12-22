@@ -6,7 +6,7 @@
 
 local _, ns = ...
 local Core = ns.Core
-local Item, Prices = Core.Item, Core.Prices
+local Item, Prices, TSM = Core.Item, Core.Prices, Core.TSM
 local CLASS = Item.CLASS
 
 local Disenchant = {}
@@ -35,6 +35,9 @@ local NEXUS_CRYSTAL = 20725
 ---@field most number
 ---@field isAbout boolean|nil the guides disagree on this row
 ---@field isUnder boolean|nil the chance is "under" this, never exactly it
+---@field price number|nil one of the material, in copper, by the price the total is made of (Disenchant.For only; nil:
+---  no price, or the row names two)
+---@field worth number|nil what the row adds to an average disenchant: its chance, the middle of its range, its price
 
 -- Uncommon (green): one band of item levels a row, with the dust, the essence and the shard it can give and how many
 -- of the first two (always one shard). `odds` = which row of GREEN_ODDS it goes by.
@@ -132,6 +135,17 @@ function Disenchant.Mats(quality, classID, itemLevel)
   return mats
 end
 
+-- A row with its price and what it adds on average. The total stays the provider's, so the rows can miss it by a
+-- little: the table holds a range, not a measured average.
+local function PricedMat(mat, method)
+  local priced = Core.Copy(mat)
+  priced.price = not mat.orItemID and Prices.Provided(method, Item.Key(mat.itemID)) or nil
+  if priced.price and not mat.isUnder then
+    priced.worth = priced.price * mat.chance / 100 * (mat.least + mat.most) / 2
+  end
+  return priced
+end
+
 -- What disenchanting an item is worth and gives: { total = copper, mats = its rows, or nil when they aren't known },
 -- or nil when it can't be disenchanted, has no price, or the game hasn't loaded it yet. TSM's destroy value also counts
 -- milling, prospecting and the rest, so only a weapon or armor of the three qualities is asked about.
@@ -144,5 +158,7 @@ function Disenchant.For(itemString)
   if info.quality < GREEN or info.quality > EPIC then return nil end
   local total = Prices.Provided(TOTAL_SOURCE, itemString)
   if not total or total <= 0 then return nil end
-  return { total = total, mats = Disenchant.Mats(info.quality, info.classID, info.itemLevel) }
+  local mats, method = Disenchant.Mats(info.quality, info.classID, info.itemLevel), TSM.DestroyPriceMethod()
+  for index, mat in ipairs(mats or {}) do mats[index] = PricedMat(mat, method) end
+  return { total = total, mats = mats }
 end

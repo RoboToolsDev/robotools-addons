@@ -1,19 +1,20 @@
 -- RT Tooltip: its blocks, Crafting and Disenchant. A block is one line in the player's list (added, moved, renamed and
 -- switched off like any other) that draws a main row and the mats indented under it. This file says what each one
--- holds and whether TSM is showing its own; Tooltip.lua turns that into text, TSMBlocks.lua is the button on the page.
--- No frames here.
--- Never both: a block of ours has nothing to show while TSM's own is on.
+-- holds and whether TSM is showing its own; Tooltip.lua turns that into text. No frames here.
+-- Never both: a block of ours has nothing to show while TSM's own is on. RoboTools' setup turns TSM's off
+-- (TSM.OwnBlocksOff).
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
-local TSM, Backups = Core.TSM, Core.Backups
+local TSM = Core.TSM
 
 M.BLOCK_FORMAT = "block" -- the one format a block's line has
 
--- A mat's name, or nil until the game (or TSM) knows it
+-- A mat's name in its quality's color, or nil until the game (or TSM) knows it
 local function MatName(item)
   local info = Core.Item.Info(item)
-  return info and info.name or TSM.ItemName(Core.Item.Key(item))
+  local name = info and info.name or TSM.ItemName(Core.Item.Key(item))
+  return name and Core.Item.QualityText(name, info and info.quality)
 end
 
 -- { total, profit, isCrafting = true, mats = { { name, quantity, price }, ... } } for one of the item, or nil
@@ -29,8 +30,8 @@ local function CraftingBlock(itemString)
   return block
 end
 
--- { total, mats = { { name, chance, least, most, isAbout, isUnder }, ... }, isUnknown = no guide says which mats }, or
--- nil
+-- { total, mats = { { name, chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says
+-- which mats }, or nil
 local function DisenchantBlock(itemString)
   local result = Core.Disenchant.For(itemString)
   if not result then return nil end
@@ -40,7 +41,7 @@ local function DisenchantBlock(itemString)
     if name and orName then name = name .. " or " .. orName end
     if name then
       block.mats[#block.mats + 1] = { name = name, chance = mat.chance, least = mat.least, most = mat.most,
-        isAbout = mat.isAbout, isUnder = mat.isUnder }
+        isAbout = mat.isAbout, isUnder = mat.isUnder, price = mat.price, worth = mat.worth }
     end
   end
   return block
@@ -88,77 +89,36 @@ function M.ReadBlock(block, itemString)
   return block.read(itemString)
 end
 
--- ============================================================================
--- TSM's own two blocks, off and back on (the button on the page)
--- ============================================================================
-
-local WHY_WAITING = "Group changes are waiting to sync. Sync or cancel them first."
-
--- Whether TSM is showing either of its own blocks
----@return boolean
-function M.TSMShowsAnyBlock()
-  return TSM.ShowsTooltips() and M.TSMBlocksOn()
-end
-
--- Whether either of TSM's own blocks is switched on, its tooltips showing or not: what the button turns off
----@return boolean
-function M.TSMBlocksOn()
-  local shown = TSM.OwnBlocks()
-  return shown.crafting or shown.disenchant
-end
-
--- What the page calls the blocks that are on none of the player's lines (they'd see neither ours nor TSM's), a-z
----@return string[]
-function M.MissingBlocks()
-  local isOn, names = {}, {}
+-- The blocks on the player's lines, by the one of TSM's each stands in for: { crafting = bool, disenchant = bool }
+local function BlocksOnLines()
+  local isOn = { crafting = false, disenchant = false }
   for _, line in ipairs(M.Lines()) do
     local block = line.on and M.BlockOf(line.source)
-    if block then isOn[block] = true end
+    if block then isOn[block.tsm] = true end
   end
+  return isOn
+end
+
+-- Whether a block on the player's lines is hidden because TSM shows its own
+---@return boolean
+function M.IsBlockHidden()
+  local isOn = BlocksOnLines()
   for _, block in pairs(M.BLOCKS) do
-    if not isOn[block] then names[#names + 1] = block.name end
+    if isOn[block.tsm] and M.TSMShowsBlock(block) then return true end
   end
-  table.sort(names)
-  return names
+  return false
 end
 
--- TSM's settings to go back to later, from what they are now and what was kept before: a block that is on goes back to
--- how it is now, one that is off already to how it was. nil when both are off and nothing was kept.
-local function SettingsToKeep(now, kept)
-  local hasCrafting = now.craftingCost or now.detailedMats
-  local hasDisenchant = now.destroy ~= TSM.OWN_BLOCKS_OFF.destroy
-  if not (hasCrafting or hasDisenchant) then return kept end
-  local crafting, disenchant = hasCrafting and now or kept or now, hasDisenchant and now or kept or now
-  return { craftingCost = crafting.craftingCost, detailedMats = crafting.detailedMats, destroy = disenchant.destroy }
-end
+-- Tells the core which of TSM's blocks have one of ours to take their place, so RoboTools' setup turns only those off:
+-- none while RT Tooltip is switched off. Asked by its switch, not by whether it runs yet: a module ticked on or off
+-- follows at the next reload, and setup's own reload is that one.
+TSM.SetBlockStandIns(function()
+  local isOn = M.db ~= nil and (not Core.enabledCheck or Core.enabledCheck(M))
+  return isOn and BlocksOnLines() or { crafting = false, disenchant = false }
+end)
 
--- Whether TSM's blocks can be changed now: true, or false + why. Changes nothing.
----@return boolean ok, string|nil why
-function M.CanChangeTSMBlocks()
-  if TSM.WaitingCount() > 0 then return false, WHY_WAITING end
-  local ok, why = TSM.CanWriteOwnBlocks()
-  if not ok then return false, why end
-  local ready, whyNot = Backups.Ready(Backups.SETUP)
-  if not ready then return false, ("RoboTools can't keep a backup right now (%s)."):format(tostring(whyNot)) end
-  return true
-end
-
--- Turns TSM's own Crafting and Disenchant blocks off (what they were is kept, for turning them back on), or back on
--- as they were (TSM's own defaults when nothing was kept). After a backup, with no reload. The caller asked the player
--- first. true, or false + why.
----@param on boolean
----@return boolean ok, string|nil why
-function M.SetTSMBlocks(on)
-  local ok, why = M.CanChangeTSMBlocks()
-  if not ok then return false, why end
-  local saved = M.db.global
-  local before = TSM.OwnBlockSettings()
-  local done, whyNot = Backups.Before(Backups.SETUP, nil,
-    { context = on and "turning TSM's tooltip blocks back on" or "turning TSM's tooltip blocks off" }, function()
-      return TSM.WriteOwnBlocks(on and (saved.tsmBlocks or TSM.OWN_BLOCKS_ON) or TSM.OWN_BLOCKS_OFF)
-    end)
-  if not done then return false, whyNot end
-  saved.tsmBlocks = not on and SettingsToKeep(before, saved.tsmBlocks) or nil
-  M.SettingsChanged()
-  return true
+-- Whether RoboTools' setup would turn off a block of TSM's (it can't when TSM keeps the setting another way)
+---@return boolean
+function M.CanSetupTurnOff()
+  return next(TSM.OwnBlocksOff()) ~= nil
 end

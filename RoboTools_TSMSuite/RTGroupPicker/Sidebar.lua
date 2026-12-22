@@ -17,7 +17,7 @@ local panel -- the sidebar beside the bags (a UI.SidePanel, made in CreatePanel;
 -- (UI.OnDockWindow), so the two modules never call each other. It sits flush against the bags, and only shows
 -- once the bags' Groups button opens it (that button shuts it again).
 -- Open: your groups, columns Name, Type (Sell or Do Not Sell) and the sync mark, each group with its eye (shown as a
--- section in the bags) and, inside it, the items it holds (one row per item).
+-- section in the bags) and, inside it, its items that are in your bags (one row per item).
 -- Drag an item from the bags onto a group to move it there (it then shows in the tree); drag an item's row or a
 -- group's row onto another group to move it (onto the "Top level" row: an item leaves every group). Right-click a
 -- group for New subgroup, Rename, Delete, Do Not Sell, Show / Hide in bags and Properties; an item for Equipment,
@@ -390,6 +390,22 @@ local function CreatePanel()
       M.RefreshProperties()
     end
   end)
+  -- (what is in the bags changed: the tree lists what is there)
+  Core.Bags.OnChanged(function()
+    if PanelIsOpen() and M.CarriedChanged() then panel.RefreshTree() end
+  end)
+  -- (a row whose item the game was still loading gets its name: once a frame, however many came)
+  local reloadWaits = false
+  M:RegisterEvent("GET_ITEM_INFO_RECEIVED", function(_, itemID, isFound)
+    -- (only an item of ours, and only a real answer: asking again for one the game can't find would go round and round)
+    local isAwaited = isFound ~= false and M.namesLoading ~= nil and M.namesLoading[itemID]
+    if reloadWaits or not isAwaited or not PanelIsOpen() then return end
+    reloadWaits = true
+    C_Timer.After(0, Core.Guard(M, "naming the items in the sidebar", function()
+      reloadWaits = false
+      panel.RefreshTree()
+    end))
+  end, "naming the items in the sidebar")
   -- The footer: "Changes wait for Sync.", a count per kind, Sync and Cancel, at the very bottom while RoboTools'
   -- own edits wait or one of its groups needs repairing (the core's UI.SyncFooter, placed here; it redraws itself.
   -- Shut, RT Bags' bottom row has it)

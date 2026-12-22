@@ -116,15 +116,17 @@ function View:HeldRoom(key)
 end
 
 -- What's shown, in order. A block is one header with the squares under it:
--- { label, keys = its squares' keys, area = "top" / "all", unit, small, folded, heading, plain, foldKey, inBox,
+-- { label, keys = its squares' keys, area = "top" / "all", unit, small, folded, heading, plain, bare, foldKey, inBox,
 -- held, spacer }.
 -- A section on its own is one block: its header (arrow + name; a click folds it) over its squares.
 -- A container is its own header first (heading: arrow + the container's name, a line to itself; a click folds
 -- the whole box), then its sections side by side, each under a plain label (plain: smaller, no box of its own).
 -- A plain label of a subgroup or a Suggest part has an arrow too (foldKey, inBox: kitchen T62, N30): folded, it's
--- just its label, and the subgroups under it don't show. The box's own group's items have no arrow: the box's header
--- folds them. Folded, any of them is just its header. A box's own header (not a plain label) carries rtDefault
--- when the box is a default RT group (M.IsDefaultBox): its "(RT)" tag.
+-- just its label, and the subgroups under it don't show. The box's own group's items have no label (bare) when they
+-- come first: they sit on lines of their own right under the box's header, which folds them.
+-- Folded, any of them is just its header.
+-- A box's own header (not a plain label) carries rtDefault when the box is a default RT group (M.IsDefaultBox): its
+-- "(RT)" tag.
 function View:Blocks(order)
   local blocks = {}
   for _, unit in ipairs(M.Units()) do
@@ -157,7 +159,7 @@ function View:Blocks(order)
             blocks[#blocks + 1] = { label = unitLabel, keys = {}, unit = unit, heading = true, rtDefault = rtDefault,
               foldKey = unit.key }
           end
-          for _, section in ipairs(shownSections) do
+          for index, section in ipairs(shownSections) do
             local tagged = rtDefault and not asBox
             local label = tagged and UI.TaggedName(section.label) or section.label
             -- (a subgroup or a Suggest part folds on its own; the box's own group's items fold with the box)
@@ -173,8 +175,12 @@ function View:Blocks(order)
                 foldKey = foldKey, inBox = true, held = self:HeldRoom(section.key) }
             else
               if asBox and foldKey and self.heldFolds then self.heldFolds[section.key] = nil end -- (open again)
-              blocks[#blocks + 1] = { label = label, keys = order[section.key], area = "top", unit = unit,
-                small = section.small, plain = asBox, rtDefault = tagged, foldKey = foldKey, inBox = asBox or nil }
+              -- (the box's own group's items under the box's own name: said once, by the box's header. Only right under
+              -- it: below another section's squares they would read as that section's, so there they keep their label)
+              local bare = asBox and index == 1 and not foldKey and section.label:lower() == unit.label:lower() or nil
+              blocks[#blocks + 1] = { label = not bare and label or nil, keys = order[section.key], area = "top",
+                unit = unit, small = section.small, plain = asBox, bare = bare, rtDefault = tagged, foldKey = foldKey,
+                inBox = asBox or nil }
             end
           end
         end
@@ -258,7 +264,7 @@ function View:PlanLayout(blocks)
     elseif block.held then -- (a subgroup folded while open: the room it had, so nothing after it moves)
       perRow, span = labelColumns, math.min(block.held.span, columns)
       if block.held.ownLine then NewLine() elseif column + span > columns then NewLine() end
-    elseif block.small or block.area == "all" then -- their own line(s)
+    elseif block.small or block.bare or block.area == "all" then -- their own line(s)
       NewLine()
       perRow = block.small and math.max(1, math.floor((gridWidth + SLOT_GAP * scale) / cell)) or columns
       span = columns
@@ -278,11 +284,12 @@ function View:PlanLayout(blocks)
     if block.heading then -- its sections start right under it
       column, y, lineHeight = 0, y - HEADER_HEIGHT - HEADING_GAP, 0
     else
-      local blockHeight = rows > 0 and (HEADER_HEIGHT + rows * cell - SLOT_GAP * scale) or HEADER_HEIGHT
+      local headerRoom = block.bare and 0 or HEADER_HEIGHT
+      local blockHeight = rows > 0 and (headerRoom + rows * cell - SLOT_GAP * scale) or headerRoom
       if block.held then blockHeight = block.held.height end
       placed[blockIndex].height = blockHeight
       lineHeight = math.max(lineHeight, blockHeight)
-      local ownLine = block.small or block.area == "all" or (block.held and block.held.ownLine)
+      local ownLine = block.small or block.bare or block.area == "all" or (block.held and block.held.ownLine)
       column = ownLine and columns or (column + span)
     end
   end
@@ -316,8 +323,7 @@ function View:Layout(scan, blocks)
       openSizes[block.foldKey] = { span = place.span, height = place.height, ownLine = block.small or nil }
     end
     header.text:SetText(block.label or "")
-    -- (an arrow and a click on what folds: a box, a section on its own, a subgroup or Suggest part inside a box;
-    -- the box's own group's label folds nothing)
+    -- (an arrow and a click on what folds: a box, a section on its own, a subgroup or Suggest part inside a box)
     header.foldKey, header.inBox = block.foldKey, block.inBox
     header:EnableMouse(block.foldKey ~= nil)
     header.caret:SetShown(block.foldKey ~= nil)
@@ -337,12 +343,13 @@ function View:Layout(scan, blocks)
     end
     header.rtTag:SetShown(block.rtDefault == true)
     UI.SetIcon(header.caret, block.folded and "caretRight" or "caretDown", "textDim")
-    header:SetShown(not block.spacer) -- (a spacer is held room only: nothing drawn)
+    header:SetShown(block.label ~= nil) -- (held room, or the box's own items: no header of their own)
+    local headerRoom = block.bare and 0 or HEADER_HEIGHT
     for squareIndex, key in ipairs(keys) do
       local squareColumn, squareRow = (squareIndex - 1) % perRow, math.floor((squareIndex - 1) / perRow)
       -- (a scaled frame's offsets are in its own scale)
       local squareLeft = (blockLeft + squareColumn * cell) / scale
-      local squareTop = (blockTop - HEADER_HEIGHT - squareRow * cell) / scale
+      local squareTop = (blockTop - headerRoom - squareRow * cell) / scale
       if M.IsHole(key) then -- a spot kept for an item that left: looks like an empty slot
         holeCount = holeCount + 1
         local hole = self:Hole(holeCount)

@@ -91,7 +91,8 @@ local function NoChanges()
   return {
     sources = { new = 0, updated = 0, replaced = {}, removed = {}, kept = {} }, groups = { new = 0, changed = 0 },
     items = { new = 0, moved = 0 },
-    operations = { new = 0, replaced = {} }, settings = { changed = {} }, formats = 0, gathering = false, total = 0,
+    operations = { new = 0, replaced = {} }, settings = { changed = {} }, blocksOff = {},
+    formats = 0, gathering = false, total = 0,
     shape = { made = 0, taken = 0, renamed = {}, items = 0 }, doNotSell = 0,
   }
 end
@@ -223,6 +224,7 @@ function M.Plan(snapshot, merge, profile, mode)
   PlanSettings(plan, theirs)
   if merge then PlanMergeExtras(plan, snapshot, theirs, isAdd) end
   local changes = plan.changes
+  changes.blocksOff = TSM.BlocksTurnedOff(changes.settings.changed)
   table.sort(changes.sources.replaced)
   table.sort(changes.operations.replaced)
   changes.total = changes.sources.new + changes.sources.updated + #changes.sources.replaced
@@ -261,8 +263,10 @@ end
 --   removed = { old sources of ours nothing reads, taken out: the Preferred settings only }, kept = { the player's
 --   same-named sources Add leaves: TSM reads theirs there } }, groups = { new, changed }, items = { new, moved },
 --   operations = { new, replaced = { "Auctioning: #Default", ... } },
---   settings = { changed = { "namespace@key", ... } }, gathering = bool, formats = custom source formats that would
---   change, shape = { made, taken, renamed = { paths }, items } (Add only: RoboTools' own groups the core would make
+--   settings = { changed = { "namespace@key", ... } }, blocksOff = { crafting, disenchant, isReplaced }
+--   (which of TSM's own tooltip blocks show now and go off with those settings), gathering = bool,
+--   formats = custom source formats that would change,
+--   shape = { made, taken, renamed = { paths }, items } (Add only: RoboTools' own groups the core would make
 --   or take, the ones made with the (RT) tag, and the kept items that move; items count nowhere else, as a new one
 --   in the bags is the Sync's to group), doNotSell = groups of the player's Add keeps Do Not Sell (AddedFields),
 --   total = changes in all }

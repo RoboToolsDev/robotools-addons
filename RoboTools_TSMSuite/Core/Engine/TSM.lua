@@ -143,15 +143,13 @@ TSM.KEYS = {
   gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
   crafts = "internalData@crafts",                     -- realm + faction: { ["c:<spell>"] = a learned recipe }
   craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
+  destroyPriceMethod = "coreOptions@destroyValueSource", -- global: ...a mat an item breaks down into
   tooltipsEnabled = "tooltipOptions@enabled",         -- global: false when TSM adds nothing to tooltips
   moduleTooltips = "tooltipOptions@moduleTooltips",   -- global: { [TSM module] = { [tooltip line] = shown } }
   destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
-  warbankQuantity = "internalData@warbankQuantity",   -- global: { [item string] = how many in the warband bank }
-  characterQuantities = { "internalData@bagQuantity", "internalData@bankQuantity", -- per character: the same,
-    "internalData@mailQuantity", "internalData@auctionQuantity" },                 --   in bags, bank, mail, auctions
   scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
                                                       --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
@@ -366,16 +364,14 @@ end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
--- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under one of the keys
--- given (TSM.KEYS texts); nil for any other key. (Most saved keys aren't a character's: those cost one check.)
-local function CharacterOf(savedKey, ...)
+-- The "<name> - <realm + faction>" a saved key belongs to, when it is a character's value under the key given (a
+-- TSM.KEYS text); nil for any other key. (Most saved keys aren't a character's: those cost one check.)
+local function CharacterOf(savedKey, key)
   if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then return nil end
-  for index = 1, select("#", ...) do
-    local suffix = "@" .. select(index, ...)
-    if savedKey:sub(-#suffix) == suffix then return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1) end
-  end
+  local suffix = "@" .. key
+  if savedKey:sub(-#suffix) == suffix then return savedKey:sub(#CHARACTER_PREFIX + 1, -#suffix - 1) end
 end
-TSM.parts.CharacterOf = CharacterOf -- (Core/Engine/TSM/Inventory.lua reads per-character keys too)
+TSM.parts.CharacterOf = CharacterOf
 
 -- Gold of every character on one realm + faction ("Horde - Roleplay PvP"), as TSM saved it when each last
 -- played: { { name = "Char Name", copper = 709482 }, ... } richest first. Read-only; {} if TSM stores it

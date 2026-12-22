@@ -93,6 +93,17 @@ function M.EquippedBags()
   return bags
 end
 
+-- The bag row's squares, left to right as in the game's own bag bar: the reagent bag, the bags from the last slot to
+-- the first, then the backpack
+M.BACKPACK = 0 -- the backpack's bag number (it sits in no bag slot)
+M.BACKPACK_ICON = "Interface\\Buttons\\Button-Backpack-Up" -- the game's own picture of it
+function M.BagBarOrder()
+  local bags, order = M.EquippedBags(), {}
+  for index = #bags, 1, -1 do order[#order + 1] = bags[index] end
+  order[#order + 1] = M.BACKPACK
+  return order
+end
+
 -- The bag in a bag slot: { itemID, icon, quality (nil until the game has loaded the item), isLocked (you're holding
 -- it) }, or nil for an open slot
 function M.EquippedBag(bag)
@@ -107,6 +118,10 @@ end
 -- there; anything else goes in the bag. It never picks a bag up (a spell let go over it does nothing). The game says
 -- why when it won't (a bag that isn't empty, one too small for what's in it). Out of combat only, all three.
 function M.DropOnBag(bag)
+  if bag == M.BACKPACK then
+    if PutItemInBackpack then PutItemInBackpack() end
+    return
+  end
   local inventorySlot = M.BagInventorySlot(bag)
   if inventorySlot and PutItemInBag then PutItemInBag(inventorySlot) end
 end
