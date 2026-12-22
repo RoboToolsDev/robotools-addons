@@ -29,8 +29,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
 
 **RT Tooltip**
-- New Crafting table: every mat with its price and cost, the total and your profit.
-- New Disenchant table: every mat with its price, chance and weighted value, and the total.
+- New Crafting table: every mat with its cost and price per item, the total and your profit.
+- New Disenchant table: every mat with its chance, value and price per item, and the total.
 - Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.
 - Make it yours: New Header adds a section with your own title, and dragging it moves its lines too. New Divider adds a thin or blank line between lines.
 - Add sources is a table now, sorted by name: Name, Variable Name, Data Source.
