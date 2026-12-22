@@ -311,8 +311,14 @@ function M.SourceName(source)
 end
 
 -- A new line for a source: its readable name as the label, and the source's starting format (Gold + trend for the ones
--- TSM shows a trend for)
+-- TSM shows a trend for). A flag's is its Suggest line, as in the defaults.
 function M.NewLine(source)
+  local flagKey = Flags.KeyOf(source.key)
+  if flagKey then
+    local line = DefaultSuggestionLine(flagKey)
+    line.source, line.color = source.key, CopyColor(line.color)
+    return line
+  end
   local label = M.SourceName(source)
   local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
   return Line(source.key, label, format, true)
