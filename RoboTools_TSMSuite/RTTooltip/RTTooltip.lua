@@ -7,8 +7,9 @@
 -- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Origins.lua (where each source comes
 -- from), Blocks.lua (the Crafting and Disenchant blocks: what they hold, never while TSM shows its own), Sections.lua
 -- (the player's own headers and dividers), Tooltip.lua (turns the values into text and draws the block on item
--- tooltips), Options.lua (its page: the line editor), ShowKeys.lua (the page's top: Visibility Settings and the head of
--- Tooltip Settings; the swatch and source hovers).
+-- tooltips), Options.lua (its page: your lines), AddList.lua (the page's table of sources to add), Drag.lua (dragging
+-- the page's rows), ShowKeys.lua (the page's top: Visibility Settings and the head of Tooltip Settings; the source
+-- hovers).
 
 local _, ns = ...
 local Core = ns.Core
@@ -108,7 +109,7 @@ local M = Core:NewModule("RTTooltip", {
   profiles = false,
   defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
   -- (its page's Reset button says this in its ask)
-  resetNote = "Your tooltip lines, their order and the heading go back to RoboTools' own.",
+  resetNote = "Your tooltip lines, headers and their order go back to RoboTools' own.",
 })
 ns.RTTooltip = M
 M.DEFAULT_LINES, M.BLOCK_LABELS = DEFAULT_LINES, BLOCK_LABELS
@@ -288,10 +289,15 @@ function M.AllSources()
   return sources
 end
 
--- A new line for a source: TSM's description without its "AuctionDB - " part (or the source's name)
--- as the label, and the source's starting format (Gold + trend for the ones TSM shows a trend for)
+-- A source's readable name: TSM's description without its "AuctionDB - " part, or the source's own name with none
+function M.SourceName(source)
+  return source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
+end
+
+-- A new line for a source: its readable name as the label, and the source's starting format (Gold + trend for the ones
+-- TSM shows a trend for)
 function M.NewLine(source)
-  local label = source.label and (source.label:match("^.- %- (.+)$") or source.label) or source.key
+  local label = M.SourceName(source)
   local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
   return Line(source.key, label, format, true)
 end

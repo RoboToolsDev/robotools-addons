@@ -47,11 +47,13 @@ local function DisenchantBlock(itemString)
   return block
 end
 
--- key -> what a block is: name = what the page calls its source (its line's own name: M.BLOCK_LABELS); tsm = the one
--- of TSM's own tooltip blocks it stands in for (TSM.OwnBlocks); read(itemString) -> its rows, or nil
+-- key -> what a block is: name = what the page calls it under Add sources (its line's own name: M.BLOCK_LABELS);
+-- variable = the variable name the page shows for it; tsm = the one of TSM's own tooltip blocks it stands in for
+-- (TSM.OwnBlocks); read(itemString) -> its rows, or nil
 M.BLOCKS = {
-  ["rt:crafting"] = { name = "Crafting block", tsm = "crafting", read = CraftingBlock },
-  ["rt:disenchant"] = { name = "Disenchant block", tsm = "disenchant", read = DisenchantBlock },
+  ["rt:crafting"] = { name = "Crafting block", variable = "rtcraftingblock", tsm = "crafting", read = CraftingBlock },
+  ["rt:disenchant"] = { name = "Disenchant block", variable = "rtdisenchantblock", tsm = "disenchant",
+    read = DisenchantBlock },
 }
 
 -- The blocks as sources to add (M.AllSources puts them first), a-z
@@ -71,6 +73,14 @@ end
 ---@return table|nil
 function M.BlockOf(source)
   return M.BLOCKS[strtrim(source or ""):lower()]
+end
+
+-- The variable name the page shows for a source: a block's own, else the source as it is
+---@param source string|nil
+---@return string
+function M.VariableName(source)
+  local block = M.BlockOf(source)
+  return block and block.variable or source or ""
 end
 
 -- Whether TSM is showing its own version of a block, so ours stays out (a TSM that adds nothing to tooltips isn't)

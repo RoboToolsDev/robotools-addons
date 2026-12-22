@@ -1,4 +1,5 @@
--- RT Tooltip: where a source comes from, for its hover on the options page: "From: <who>" and a 5 to 10 word line.
+-- RT Tooltip: where a source comes from, for the options page: who (the Data Source column, and "From: <who>" in its
+-- hover) and a 5 to 10 word line.
 -- Looked up by the source's lowercase key, never by TSM's label (TSM translates its labels). No frames here.
 
 local _, ns = ...
@@ -8,7 +9,7 @@ local Flags = Core.Flags
 local NET_SOURCES = Core.Config.NET_SOURCES
 
 local FROM_RT = Core.Config.TITLE:match("^[^:]+") -- (the Suite's own name, before the ": TSM ...")
-local FROM_TSM, FROM_GAME = "TSM", "Blizzard"
+local FROM_TSM, FROM_GAME = "TradeSkillMaster", "Blizzard"
 -- key -> { from, line }. RoboTools' are the sources RT Setup adds to TSM (the flags, each row's meaning in
 -- Core.Flags, and the nets they're worked out from by their names in Core.Config); an add-on's say which add-on (TSM
 -- reads their prices for it).
@@ -109,8 +110,8 @@ for _, key in ipairs(Flags.Keys()) do
 end
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
--- Where a source comes from: who ("Blizzard", "TSM", "RoboTools" or the add-on's name) and a short line about
--- it. tsmLabel = TSM's description of it (nil for a custom source); isCustom = one of your TSM custom sources.
+-- Where a source comes from: who ("Blizzard", "TradeSkillMaster", "RoboTools" or the add-on's name) and a short line
+-- about it. tsmLabel = TSM's description of it (nil for a custom source); isCustom = one of your TSM custom sources.
 -- A source not in the table: your own custom source, or another of TSM's with its description as the line.
 ---@return string from
 ---@return string line

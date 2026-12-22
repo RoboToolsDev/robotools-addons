@@ -32,6 +32,69 @@ function M.NewSection(source)
   return { source = source, label = section.label, format = section.formats[1], on = true, hideZero = true }
 end
 
+-- The block's own heading (M.Heading) as a header line, for the page: always the first header there, never in the
+-- saved list
+---@param heading string
+---@param color number[]|nil
+---@return table line
+function M.TopHeader(heading, color)
+  local line = M.NewSection("rt:header")
+  line.label, line.color = heading, color
+  return line
+end
+
+-- Whether a line is a header
+---@param line table
+---@return boolean
+function M.IsHeader(line)
+  local section = M.SectionOf(line.source)
+  return section ~= nil and section.kind == "header"
+end
+
+-- The lines of a list that are on, in tooltip order
+---@param lines table[]
+---@return table[]
+function M.ShownLines(lines)
+  local shown = {}
+  for _, line in ipairs(lines) do if line.on then shown[#shown + 1] = line end end
+  return shown
+end
+
+-- What moves when a line is dragged: the line, and with a header every line under it, up to the next header. Empty for
+-- a line that isn't in the list. shown = M.ShownLines(...).
+---@param shown table[]
+---@param line table
+---@return table[]
+function M.MovesWith(shown, line)
+  local moving = {}
+  for _, other in ipairs(shown) do
+    if other == line then
+      moving[1] = line
+      if not M.IsHeader(line) then break end
+    elseif moving[1] then
+      if M.IsHeader(other) then break end
+      moving[#moving + 1] = other
+    end
+  end
+  return moving
+end
+
+-- Where a line dropped at `slot` lands (before the slot-th shown line; past the end = the bottom). A header that brings
+-- lines of its own goes to the nearest spot between two headers, so it never cuts another one's lines in two; one with
+-- none lands anywhere, and what follows it is under it from then on.
+---@param shown table[]
+---@param line table
+---@param slot number
+---@return number
+function M.LandingSlot(shown, line, slot)
+  if not M.IsHeader(line) or #M.MovesWith(shown, line) < 2 then return slot end
+  local nearest = #shown + 1
+  for index, other in ipairs(shown) do
+    if M.IsHeader(other) and math.abs(index - slot) < math.abs(nearest - slot) then nearest = index end
+  end
+  return nearest
+end
+
 -- The rows to draw, of everything the item could show. Rows with row.section ("header" / "divider") are the headings,
 -- the block's own first, and the dividers. A header with nothing under it before the next one is left out; so is a
 -- divider with nothing above or nothing below it, and of several in a row only the first shows.
