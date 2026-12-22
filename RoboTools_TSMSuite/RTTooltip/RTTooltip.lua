@@ -367,7 +367,8 @@ end
 -- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item); block = a
 -- block's rows instead of a value (M.ReadBlock); section = it's a header or a divider, which has no value (M.SECTIONS).
 -- The list's suggestAt = where its flag lines start, lit or not: only in one split up by headers, dividers or blocks,
--- where a Suggest line that is added belongs there and not at the end.
+-- where a Suggest line that is added belongs there and not at the end. Its hasSuggestLines = whether any flag line is
+-- on, lit or not.
 -- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
 function M.BuildLines(itemString)
   local now = Core.Now()
@@ -376,7 +377,9 @@ function M.BuildLines(itemString)
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
     -- (a Suggest line, not any line shown as a flag)
-    if line.on and Flags.KeyOf(source) then priced.suggestAt = priced.suggestAt or #priced + 1 end
+    if line.on and Flags.KeyOf(source) then
+      priced.suggestAt, priced.hasSuggestLines = priced.suggestAt or #priced + 1, true
+    end
     local info = M.INFO_SOURCES[source:lower()]
     if info and line.on then
       local text = info.text(itemString)

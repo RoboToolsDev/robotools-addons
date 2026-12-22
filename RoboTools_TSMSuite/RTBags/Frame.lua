@@ -270,7 +270,7 @@ Parts.AddBuyTip, Parts.purchaseTemplate = AddBuyTip, PURCHASE_TEMPLATE -- (the b
 -- Where bank tabs are real tabs: a Buy tab button on the top row
 function View:CreateBuyButton()
   local bankType = M.BankType()
-  if not bankType or M.BankTabsAreBags() then return end
+  if not bankType or Core.Bags.BankTabsAreBags() then return end
   -- (pcall: a client without Blizzard's purchase template just gets no button)
   local ok, buyButton = pcall(UI.Button, self.win, BUY_WIDTH, ROW_HEIGHT, PURCHASE_TEMPLATE)
   if not ok or not buyButton then return end

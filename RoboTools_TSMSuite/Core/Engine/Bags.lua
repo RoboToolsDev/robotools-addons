@@ -77,6 +77,22 @@ end
 -- What a container takes
 -- ============================================================================
 
+-- Whether this client's bank tabs are bag slots (WoW Forever: a tab you buy holds a bag). The game says so while it
+-- still has the call; WoW Forever 1.60.2 drops it (its own bank code there always uses the bag slots), so a missing
+-- call on WoW Forever means yes.
+---@return boolean
+function Bags.BankTabsAreBags()
+  if not (C_Bank and Enum and Enum.BagIndex and Enum.BagIndex.Characterbanktab) then return false end
+  if C_Bank.ShouldUsePlayerBagsInBank then return C_Bank.ShouldUsePlayerBagsInBank() and true or false end
+  return Core.IsForever()
+end
+
+-- The container the bank's bags sit in as items, the bag of tab N in its slot N (nil where bank tabs aren't bag slots)
+---@return number|nil
+function Bags.BankBagContainer()
+  return Bags.BankTabsAreBags() and Enum.BagIndex.Characterbanktab or nil
+end
+
 -- The item ID of the bag that makes up a container (nil for the backpack, the bank itself, an empty slot).
 -- A bag you carry sits in an inventory slot of its own; a bank tab's bag is an item in the bank's bag
 -- container, tab N's in slot N.
@@ -172,13 +188,15 @@ end
 
 -- What the game says about the copy in a slot, as the Suggest and the file system's record take it (Core.Item.SlotFacts
 -- with the slot's own answers: its item ID, quality and quest facts win). Kept on the entry, so the game is asked
--- once per copy however many times a window asks. setSlots = Item.EquipmentSetSlots(), when the caller has it.
+-- once per copy however many times a window asks. A bag in one of the bank's bag slots is in use like one you wear, so
+-- it counts as worn. setSlots = Item.EquipmentSetSlots(), when the caller has it.
 ---@param entry table Bags.SlotAt's or Bags.Read's entry
 ---@param setSlots table<number, table<number, boolean>>|nil
 ---@return table facts
 function Bags.FactsOf(entry, setSlots)
   if not entry.facts then
-    entry.facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots, entry)
+    entry.facts = Item.SlotFacts(entry.link, entry.bag, entry.slot, entry.isBound, setSlots, entry,
+      entry.bag == Bags.BankBagContainer())
   end
   return entry.facts
 end

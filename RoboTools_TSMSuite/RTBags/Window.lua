@@ -354,7 +354,7 @@ function View:Holder(bag)
   local holder = self.holders[bag]
   if not holder then
     -- (the bank's bag slots sit in the bag row at the bottom; every other square in the scrolling sections)
-    local parent = bag == M.BankBagContainer() and self.win.bagRow or self.win.child
+    local parent = bag == Core.Bags.BankBagContainer() and self.win.bagRow or self.win.child
     holder = CreateFrame("Frame", nil, parent)
     holder:SetID(bag)
     holder:SetAllPoints(parent)
