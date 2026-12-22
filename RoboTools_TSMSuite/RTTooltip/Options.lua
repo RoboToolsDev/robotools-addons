@@ -360,7 +360,8 @@ end
 -- ============================================================================
 
 -- The line editor, the first thing in the Tooltip Settings group (groupTitle): "Your lines", then "Add sources" with
--- its search box (AddList.lua). Refresh makes the rows of both lists as they're needed.
+-- its search box (AddList.lua) and the New Header and New Divider buttons beside it. Refresh makes the rows of both
+-- lists as they're needed.
 local function CreateEditor(groupTitle)
   local linesHeader = page:Header(groupTitle, "Your lines")
   editor = CreateFrame("Frame", nil, page.panel)
@@ -368,17 +369,6 @@ local function CreateEditor(groupTitle)
   editor:SetPoint("TOPLEFT", linesHeader, "TOPLEFT", 0, 0)
   M.editor = editor
   editor.linesHeader = linesHeader
-  local previous = editor.linesHeader
-  editor.sectionButtons = {}
-  for _, source in ipairs(M.SECTION_SOURCES) do
-    local button = Options.SmallButton(editor, "New " .. M.SECTIONS[source].name, SECTION_BUTTON_WIDTH)
-    button:SetPoint("LEFT", previous, "RIGHT", previous == editor.linesHeader and 16 or 6, 0)
-    button:SetScript("OnClick", Core.Guard(M, "adding a header or divider to the tooltip", function()
-      if draft then AddSection(source) end
-    end))
-    editor.sectionButtons[source] = button
-    previous = button
-  end
   editor.empty = Theme.Text(editor:CreateFontString(nil, "ARTWORK"), "dim")
   editor.empty:SetText("No lines yet: add sources below.")
 
@@ -391,6 +381,18 @@ local function CreateEditor(groupTitle)
   end, function()
     if draft then Refresh() end
   end)
+  -- New Header and New Divider, beside the search box: everything you can add is in one place
+  local previous = M.searchBox
+  editor.sectionButtons = {}
+  for _, source in ipairs(M.SECTION_SOURCES) do
+    local button = Options.SmallButton(editor, "New " .. M.SECTIONS[source].name, SECTION_BUTTON_WIDTH)
+    button:SetPoint("LEFT", previous, "RIGHT", previous == M.searchBox and 16 or 6, 0)
+    button:SetScript("OnClick", Core.Guard(M, "adding a header or divider to the tooltip", function()
+      if draft then AddSection(source) end
+    end))
+    editor.sectionButtons[source] = button
+    previous = button
+  end
   M.CreateDrag(page, editor)
 end
 
