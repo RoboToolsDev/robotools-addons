@@ -429,15 +429,17 @@ end
 -- The core's Suggest for the copy being hovered. A copy in a bag slot is asked the one way for a bag copy
 -- (Core.Bags.SuggestOf over the slot's entry), so the tooltip says what RT Bags and RT Mail say; anything else (a link
 -- in chat, the auction house, a worn item) by the item alone. entry = the core's entry for the bag slot the tooltip
--- shows (Core.Bags.SlotAt), or nil; isBound = whether a copy outside the bags is soulbound.
+-- shows (Core.Bags.SlotAt), or nil; isBound, isWorn = whether a copy outside the bags is soulbound, and whether you're
+-- wearing it (then it's equipment).
 ---@param itemString string
 ---@param link string
 ---@param entry table|nil
 ---@param isBound boolean|nil
+---@param isWorn boolean|nil
 ---@return table
-function M.SuggestForCopy(itemString, link, entry, isBound)
+function M.SuggestForCopy(itemString, link, entry, isBound, isWorn)
   if entry then return (Core.Bags.SuggestOf(entry, itemString)) end
-  return Core.Suggest.For(itemString, Core.Item.SlotFacts(link, nil, nil, isBound))
+  return Core.Suggest.For(itemString, Core.Item.SlotFacts(link, nil, nil, isBound, nil, nil, isWorn))
 end
 
 -- The lines for the copy being hovered, after the core's Suggest (Core.Suggest.For: the answer RT Bags, RT Mail and

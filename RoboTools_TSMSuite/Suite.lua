@@ -72,7 +72,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.dns[base item string] = true: the old hand-set DNS list. Left in the file and read by nothing since a
 --     name stopped meaning Do Not Sell (no schema bump; never reuse the key).
 --   global.equipment[base item string] = true: the items marked Equipment by hand (Core.EquipmentList; rtequipment is
---     this list or an equipment set). A new key with a default needs no schema bump.
+--     this list, an equipment set or worn). A new key with a default needs no schema bump.
 --   global.moves = the waiting group moves: the batch of changes to TSM's groups that TSM hasn't loaded yet, tied
 --     to the TSM profile it was made in (Core/Engine/TSM/Moves.lua says what it holds; RT Group Picker and RT Setup go
 --     through it). The core makes its tables as it needs them. A new key with a default: no schema bump.

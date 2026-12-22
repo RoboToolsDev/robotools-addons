@@ -3,7 +3,7 @@
 -- so they can't disagree.
 -- The answer, in order:
 --   1. Keep. Do Not Sell first: an item the game leaves no way out, else one in a Do Not Sell group
---      (Core.FileSystem.IsDNS). Then equipment (an equipment set, the player's Equipment list or group), a key, a
+--      (Core.FileSystem.IsDNS). Then equipment (a set, one you wear, the player's Equipment list or group), a key, a
 --      quest item. No flag undoes a keep.
 --   2. Junk: a grey item is vendored, without waiting on price data.
 --   3. The flag rows (Core.Flags: Vendor, Disenchant, AH), walked by priority; the first that says yes is the
@@ -132,8 +132,8 @@ function Suggest.Text(answer)
 end
 
 -- The Suggest for one item.
--- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isQuest,
--- isKey, itemID, quality }; a bag copy's come from Core.Bags.FactsOf, and its Suggest is asked through
+-- facts = what the game says about the copy being asked about (Core.Item.SlotFacts): { isBound, inSet, isWorn,
+-- isQuest, isKey, itemID, quality }; a bag copy's come from Core.Bags.FactsOf, and its Suggest is asked through
 -- Core.Bags.SuggestOf, so every window gives it one answer. Left out, the item counts as not bound, in no set, no
 -- quest item and no key, and its quality is the game's item info. The flags are the ones kept this session.
 -- Returns { kind = "keep" / a flag row's key (Core.Flags) / nil (nothing to suggest), why = the reason for the kind:
@@ -150,11 +150,11 @@ function Suggest.For(itemString, facts)
   facts = facts or NO_FACTS
   local isBound = facts.isBound and true or false
   local flags = FlagsFor(itemString, facts.itemID, isBound)
-  -- Keep has reasons, applied before any flag, in this order: Do Not Sell, equipment (a set, or marked by hand), a
-  -- key, a quest item (a key that the game also flags as a quest item says Key). The flags never change.
+  -- Keep has reasons, applied before any flag, in this order: Do Not Sell, equipment (a set, worn, or marked by
+  -- hand), a key, a quest item (a key that the game also flags as a quest item says Key). The flags never change.
   local isDNS = Core.FileSystem.IsDNS(itemString, isBound) -- (the game's own limit, else its group's)
   local role = Core.DNSGroup.ItemRole(itemString) -- (an item sitting in the Equipment, Quest or Keys group)
-  local isEquipment = facts.inSet or Core.EquipmentList.Has(itemString) or role == "equipment"
+  local isEquipment = facts.inSet or facts.isWorn or Core.EquipmentList.Has(itemString) or role == "equipment"
   local isKey, isQuest = facts.isKey, facts.isQuest
   local keepWhy = (isDNS and Suggest.WHY_DNS) or (isEquipment and Suggest.WHY_EQUIPMENT)
     or (isKey and Suggest.WHY_KEY) or (isQuest and Suggest.WHY_QUEST) or nil

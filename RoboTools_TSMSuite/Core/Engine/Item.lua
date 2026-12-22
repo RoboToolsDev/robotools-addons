@@ -271,14 +271,22 @@ function Item.TooltipBagLocation(data)
   if location and location.IsBagAndSlot and location:IsBagAndSlot() then return location end
 end
 
--- Whether the item an item tooltip shows is a soulbound copy in a bag or bank slot, or one you wear (your gear, a bag
--- in a bag slot); false anywhere else, or when the game can't say
+-- Whether the copy an item tooltip shows is one you're wearing: your gear, or a bag in a bag slot
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return boolean
+function Item.TooltipIsWorn(data)
+  local location = TooltipLocation(data)
+  return location and location.IsEquipmentSlot and location:IsEquipmentSlot() and true or false
+end
+
+-- Whether the item an item tooltip shows is a soulbound copy in a bag or bank slot, or one you wear; false anywhere
+-- else, or when the game can't say
 ---@param data table|nil what the game hands an item tooltip's hooks
 ---@return boolean
 function Item.TooltipIsBound(data)
   local location = TooltipLocation(data)
   local isInBag = location and location.IsBagAndSlot and location:IsBagAndSlot()
-  if not (isInBag or location and location.IsEquipmentSlot and location:IsEquipmentSlot()) then return false end
+  if not (isInBag or Item.TooltipIsWorn(data)) then return false end
   if C_Item and C_Item.IsBound then return C_Item.IsBound(location) and true or false end
   if not (isInBag and location.GetBagAndSlot and C_Container) then return false end
   local bag, slot = location:GetBagAndSlot()
@@ -499,8 +507,8 @@ end
 
 -- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
 -- Core.MailTargets.For take. The one place the game is asked for them, so every window starts from the same
--- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isQuest, isKey, quality (the
--- slot's, nil without one) }.
+-- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isWorn (you're wearing
+-- this copy), isQuest, isKey, quality (the slot's, nil without one) }.
 -- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
 -- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
 -- only on their slot. Without a slot the answer is by the item alone.
@@ -515,8 +523,9 @@ end
 ---@param isBound boolean|nil whether this copy is soulbound
 ---@param setSlots table<number, table<number, boolean>>|nil Item.EquipmentSetSlots(), when the caller has it
 ---@param entry table|nil Core.Bags.SlotAt's entry for bag, slot
+---@param isWorn boolean|nil whether you're wearing this copy (Item.TooltipIsWorn); never so for one in a bag slot
 ---@return table facts
-function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry)
+function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
   local itemID = entry and entry.itemID or Item.ItemID(link)
   local classID, subclassID = Item.ClassID(link)
   local inSet
@@ -529,7 +538,8 @@ function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry)
   local questInfo = nil
   if entry then questInfo = entry.quest or false end
   return { itemID = itemID, classID = classID, subclassID = subclassID, isBound = isBound and true or false,
-    inSet = inSet, isQuest = Item.IsQuestItem(bag, slot, classID, questInfo), isKey = Item.IsKey(bag, classID),
+    inSet = inSet, isWorn = isWorn and true or false,
+    isQuest = Item.IsQuestItem(bag, slot, classID, questInfo), isKey = Item.IsKey(bag, classID),
     quality = entry and entry.quality or nil }
 end
 

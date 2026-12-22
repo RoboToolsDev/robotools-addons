@@ -175,7 +175,8 @@ local function AddBlock(tooltip, data)
   local entry = nil
   if location and location.GetBagAndSlot then entry = Core.Bags.SlotAt(location:GetBagAndSlot()) end
   if entry and M.ItemString(entry.link) ~= itemString then entry = nil end -- (the slot changed under the tooltip)
-  local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data))
+  local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data),
+    not entry and Core.Item.TooltipIsWorn(data))
   local copyLines = M.LinesForCopy(pricedLines, suggest)
   local suggestAt = nil -- (where a kept item's line goes: M.BuildLines' suggestAt, as a row)
   for index, priced in ipairs(copyLines) do
