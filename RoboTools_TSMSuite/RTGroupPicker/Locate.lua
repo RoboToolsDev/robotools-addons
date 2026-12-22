@@ -1,7 +1,7 @@
 -- RT Group Picker: what you see, "where does this go?". Rest the mouse on an item in your bags or your bank while the
 -- sidebar is open, and the nearest row for it glows in the tree (the core's tree:Locate). RT Bags says which item the
 -- mouse is on through the core (UI.OnHoveredItem), so the two modules never call each other. Nothing is clicked in the
--- bags, and nothing opens by itself in the tree.
+-- bags, and nothing opens by itself in the tree. The glow goes as soon as the mouse leaves the item.
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -22,7 +22,7 @@ local function SpotOf(itemString, boxPaths)
   return { itemString = itemString, paths = paths or boxPaths and boxPaths() or {} }
 end
 
--- Lights the row of an item the sidebar just moved, for a while
+-- Lights the row of an item the sidebar just moved, for a while (the mouse is on no bag item then)
 ---@param itemString string
 function M.LocateMoved(itemString)
   local tree = M.panel.tree
@@ -37,7 +37,7 @@ local restingOn
 local function OnHover(item)
   restingOn = item
   if not PanelIsOpen() then return end
-  if not item then return M.panel.tree:LetGoSoon() end
+  if not item then return M.panel.tree:LetGo() end
   C_Timer.After(REST_SECONDS, Core.Guard(M, "finding a bag item's group", function()
     -- (moved on, the sidebar shut, or something is being dragged: a drag lights the rows its own way)
     if restingOn ~= item or not PanelIsOpen() then return end

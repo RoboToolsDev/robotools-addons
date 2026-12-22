@@ -60,8 +60,8 @@ local SIZE = Theme.SIZE
 -- tree:SetCurrent(path) moves the current group (gold + checkmark) and leaves the search and open groups as they
 -- are; tree:SetFolded(path, folded) folds or opens one row (and with opts.folds, everywhere); tree:Refresh() redraws;
 -- tree:Resize(width, maxHeight) gives it a new width and the most it grows to
--- (search box included; a resize grip's drag); tree:Locate(where), tree:LetGoSoon() and tree:StopLocating() make the
--- row an item is in glow (UI/GroupTreeLocate.lua).
+-- (search box included; a resize grip's drag); tree:Locate(where), tree:LetGo(), tree:LetGoSoon() and
+-- tree:StopLocating() make the row an item is in glow (UI/GroupTreeLocate.lua).
 -- Its parts: tree.search, tree.header, tree.scroll, tree.child, tree.empty. tree.opts = the options it was made
 -- with. tree.rows = what's shown ({ node, depth, label }), tree.rowPool = the row buttons (row.node, row.check,
 -- row.expander, row.icon, row.sellMark (the Type mark), row.syncMark and its icon row.sync), tree.collapsed =
