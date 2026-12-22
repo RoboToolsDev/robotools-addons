@@ -2,8 +2,9 @@
 -- your TSM custom sources, in your order, with readable labels and formats. TSM's own tooltip can only list
 -- custom sources a-z by their lowercase names; turn those lines off in TSM's tooltip settings so nothing shows twice.
 -- Values come from the price provider (TSM's own API today) through Core.Prices, never from TSM's internals, and the
--- default logic's own names (the flags, the nets, their helpers) from the Suite (Core.Prices too), so a line still has
--- its value once TSM keeps only the short list RT Setup writes.
+-- default logic's own names (the nets, their helpers) from the Suite (Core.Prices too), so a line still has its value
+-- once TSM keeps only the short list RT Setup writes. What to do with the item is one line, "Suggest: ...": the
+-- core's Suggest for the copy being hovered.
 -- Files: RTTooltip.lua (this: settings, the lines and their values; no frames), Origins.lua (where each source comes
 -- from), Blocks.lua (the Crafting and Disenchant blocks: what they hold, never while TSM shows its own), Sections.lua
 -- (the player's own headers and dividers), Tooltip.lua (turns the values into text and draws the block on item
@@ -19,8 +20,8 @@ local TSM = Core.TSM
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTTooltip; the key was PriceTooltip until the RT
 -- rename, the root migration 2 in Suite.lua moves it). Account-wide: TSM custom sources are account-wide too, so
 -- there are no per realm + faction profiles.
---   schema = 2 (1: 1.1.0 first saved settings; 2: Show loses "shift", since Shift already means "price the
---     whole stack": a saved "shift" becomes "ctrl")
+--   schema = 3 (1: 1.1.0 first saved settings; 2: Show loses "shift", since Shift already means "price the
+--     whole stack": a saved "shift" becomes "ctrl"; 3: one Suggest line in place of a line per flag)
 --   global.show = "always" / "ctrl" / "alt" / "shift" / "custom" (only while that key is held; custom = the key
 --     bound to "RT Tooltip: show prices" in the game's Keybindings; "shift" is a Show key again, the schema 2
 --     migration below only ever moved a saved "shift" from before 1.1.0)
@@ -31,15 +32,15 @@ local TSM = Core.TSM
 --   global.headingOff = true: the heading is off the tooltip; nil = it shows (as it always did, so no schema bump)
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
---     source: any TSM price string (usually one source name), a block of ours (M.BLOCKS: "rt:crafting"), or
---       a header or divider (M.SECTIONS: "rt:header"; there can be many)
+--     source: any TSM price string (usually one source name), the Suggest ("rt:suggest"), a block of ours
+--       (M.BLOCKS: "rt:crafting"), or a header or divider (M.SECTIONS: "rt:header"; there can be many)
 --     format: "gold" / "percent" / "number" / "flag" (flag: just the label, only when the value is above 0)
 --       / "trend" (gold with TSM's market trend in front, like its "Market value and trend" line; other
---       prices get the same trend against dbhistorical) / "block" (a block's only one) / a header's or
---       divider's own (Sections.lua)
+--       prices get the same trend against dbhistorical) / "suggest" (the Suggest's only one) / "block" (a
+--       block's only one) / a header's or divider's own (Sections.lua)
 --     hideZero: hide the line when the value is 0 (a missing value always hides it)
 --     on: shown in the tooltip (off lines keep their label and format for when they're turned back on)
---     color: { r, g, b } for the line; nil = TSM's text color (green for flags)
+--     color: { r, g, b } for the line; nil = TSM's text color (green for flags; the Suggest's: each answer's own)
 -- ============================================================================
 
 -- One line of the block. on = shown in the tooltip; hideZero defaults to true (pass false to show a 0).
@@ -50,22 +51,18 @@ end
 -- The default lines' own colors (the player can change any of them on the page; nil = TSM's text color)
 local LINE_COLORS = Core.Config.LINE_COLORS
 
-local Flags, SUGGEST = Core.Flags, Core.Config.SUGGEST_PREFIX
-local NET_SOURCES = Core.Config.NET_SOURCES
+local Flags, NET_SOURCES = Core.Flags, Core.Config.NET_SOURCES
 
--- A suggestion's line as the defaults have it: the flag's source, "Suggest: <what>", in that flag's color
-local function DefaultSuggestionLine(key)
-  local row = Flags.Row(key)
-  return Line(row.source, SUGGEST .. row.suggestion, "flag", true, true, row.color)
-end
+-- The Suggest's line: what to do with the copy being hovered, whichever answer it is (M.SuggestRow), and its one format
+local SUGGEST_SOURCE, SUGGEST_FORMAT = "rt:suggest", "suggest"
 
 -- The blocks' names until the player renames them (Blocks.lua has the rest of each)
 local BLOCK_LABELS = { ["rt:crafting"] = "Crafting Cost", ["rt:disenchant"] = "Disenchant Value" }
 
--- The guide's sources, grouped: vendor prices, AH prices, market activity, best action (a line per flag, in the flags'
--- one order: Vendor, Disenchant, AH), the blocks (tables, so they come last), then the extras (off). A value TSM has a
--- source of its own for is read from that source (dbminbuyout, dbnumauctions...), never from a custom source that only
--- copies it. Each is Line(source, label, format, on, hideZero, color).
+-- The guide's sources, grouped: vendor prices, AH prices, market activity, the Suggest, the blocks (tables, so they
+-- come last), then the extras (off). A value TSM has a source of its own for is read from that source (dbminbuyout,
+-- dbnumauctions...), never from a custom source that only copies it. Each is Line(source, label, format, on, hideZero,
+-- color).
 local DEFAULT_LINES = {
   Line("vendorbuy", "Vendor Buy", "gold", true, true, LINE_COLORS.vendorBuy),
   Line(NET_SOURCES.vendorSell, "Vendor Sell", "gold", true, true, LINE_COLORS.vendorSell),
@@ -74,9 +71,7 @@ local DEFAULT_LINES = {
   Line("dbnumauctions", "Current Listings", "number", true),
   Line("dbregionsoldperday", "Avg Sold Per Day", "number", true),
   Line("saleratepct", "Sale Rate", "percent", true),
-}
-for _, key in ipairs(Flags.Keys()) do DEFAULT_LINES[#DEFAULT_LINES + 1] = DefaultSuggestionLine(key) end
-for _, line in ipairs({
+  Line(SUGGEST_SOURCE, Core.Config.SUGGEST_NAME, SUGGEST_FORMAT, true),
   Line("rt:crafting", BLOCK_LABELS["rt:crafting"], "block", true),
   Line("rt:disenchant", BLOCK_LABELS["rt:disenchant"], "block", true),
   Line("dbmarket", "Market Value", "trend", false),
@@ -90,21 +85,36 @@ for _, line in ipairs({
   Line("normalpostprice", "Normal Post", "gold", false),
   Line("maxpostprice", "Max Post", "gold", false),
   Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
-}) do DEFAULT_LINES[#DEFAULT_LINES + 1] = line end
-
--- The suggestion lines as the defaults have them, made the first time each is asked for: what M.LinesForCopy adds
--- for a suggestion when the player's own list has no line for it
-local DEFAULT_SUGGESTION_LINES = {}
+}
 
 local M = Core:NewModule("RTTooltip", {
   title = "RT Tooltip",
   order = 3, -- (every module list: after RT Group Picker)
   description = "Adds your choice of TSM prices to item tooltips.",
-  schema = 2,
+  schema = 3,
   migrations = {
     -- 2: Shift is no longer a Show key (it prices the whole stack). Whoever had it keeps a held key: Ctrl.
     [2] = function(saved)
       if saved.global and saved.global.show == "shift" then saved.global.show = "ctrl" end
+    end,
+    -- 3: the Suggest is one line, not a line per flag. It takes the spot of the first of theirs that was on (all of
+    -- them off: the first one's, and it's off too). A list with none of them gets none.
+    [3] = function(saved)
+      local lines = saved.global and saved.global.lines
+      if type(lines) ~= "table" then return end
+      local kept, firstSpot, firstSpotOn = {}, nil, nil
+      for _, line in ipairs(lines) do
+        if Flags.KeyOf(line.source) then
+          firstSpot = firstSpot or #kept + 1
+          if line.on then firstSpotOn = firstSpotOn or #kept + 1 end
+        else
+          kept[#kept + 1] = line
+        end
+      end
+      if not firstSpot then return end
+      table.insert(kept, firstSpotOn or firstSpot, { source = "rt:suggest", label = "Suggest", format = "suggest",
+        on = firstSpotOn ~= nil, hideZero = true })
+      saved.global.lines = kept
     end,
   },
   profiles = false,
@@ -114,6 +124,14 @@ local M = Core:NewModule("RTTooltip", {
 })
 ns.RTTooltip = M
 M.DEFAULT_LINES, M.BLOCK_LABELS = DEFAULT_LINES, BLOCK_LABELS
+M.SUGGEST_FORMAT = SUGGEST_FORMAT
+
+-- Whether a line's source is the Suggest
+---@param source string|nil
+---@return boolean
+function M.IsSuggest(source)
+  return strtrim(source or ""):lower() == SUGGEST_SOURCE
+end
 
 -- The line list in use: the player's own, or the defaults until they edit it
 function M.Lines()
@@ -258,17 +276,20 @@ local function BuiltInFormat(sourceName)
 end
 
 -- { { key, label = TSM's description or nil, custom = true/false, format = a starting format }, ... }:
--- your custom sources a-z, then TSM's built-in ones a-z
+-- the Suggest and the blocks, your custom sources a-z, then TSM's built-in ones a-z. RoboTools' flags aren't offered:
+-- the Suggest line says what they come to for the copy you hover.
 function M.AllSources()
   local sources, builtIn = {}, {} -- sources starts as the custom ones; the blocks and the built-in ones come after
   local listed = {}
   for name, tsmFormat in pairs(TSM.CustomSources()) do
-    sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
+    if not Flags.KeyOf(name) then
+      sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[tsmFormat] or "gold" }
+    end
     listed[name:lower()] = true
   end
   -- (the default logic's names TSM doesn't keep: the Suite has their values, so they can be lines too)
   for name, format in pairs(Core.Prices.Formats()) do
-    if not listed[name] then
+    if not listed[name] and not Flags.KeyOf(name) then
       sources[#sources + 1] = { key = name, custom = true, format = TSM_FORMATS[format] or "gold" }
     end
   end
@@ -280,6 +301,8 @@ function M.AllSources()
   table.sort(sources, byKey)
   table.sort(builtIn, byKey)
   for index, block in ipairs(M.BlockSources()) do table.insert(sources, index, block) end
+  table.insert(sources, 1, { key = SUGGEST_SOURCE, label = Core.Config.SUGGEST_NAME, custom = false,
+    format = SUGGEST_FORMAT })
   for _, source in ipairs(builtIn) do sources[#sources + 1] = source end
   if Core.IsDebugOn() then
     for key, info in pairs(M.INFO_SOURCES) do
@@ -311,14 +334,8 @@ function M.SourceName(source)
 end
 
 -- A new line for a source: its readable name as the label, and the source's starting format (Gold + trend for the ones
--- TSM shows a trend for). A flag's is its Suggest line, as in the defaults.
+-- TSM shows a trend for)
 function M.NewLine(source)
-  local flagKey = Flags.KeyOf(source.key)
-  if flagKey then
-    local line = DefaultSuggestionLine(flagKey)
-    line.source, line.color = source.key, CopyColor(line.color)
-    return line
-  end
   local label = M.SourceName(source)
   local format = M.TSMHasTrend(source.key) and "trend" or source.format or "gold"
   return Line(source.key, label, format, true)
@@ -355,50 +372,41 @@ local function IsValid(source)
 end
 
 -- Whether a line's source has values right now (the options page marks lines whose source is gone): one of the
--- default logic's names always does (the Suite works it out, under a flag's new or old name), any other while TSM
--- has it
+-- default logic's names always does (the Suite works it out), any other while TSM has it
 function M.SourceExists(source)
   if M.INFO_SOURCES[strtrim(source or ""):lower()] or M.BlockOf(source) or M.SectionOf(source) then return true end
-  if Flags.KeyOf(source) or Core.Prices.IsFormula(source) then return true end
+  if M.IsSuggest(source) or Core.Prices.IsFormula(source) then return true end
   return Core.Prices.IsValid(source) and true or false
 end
 
 -- The item's values for every line that's on and that TSM has: { { line, source, value, reference }, ... } in
 -- tooltip order. reference = a Gold + trend line's reference value (false when TSM has none for this item); block = a
--- block's rows instead of a value (M.ReadBlock); section = it's a header or a divider, which has no value (M.SECTIONS).
--- The list's suggestAt = where its flag lines start, lit or not: only in one split up by headers, dividers or blocks,
--- where a Suggest line that is added belongs there and not at the end. Its hasSuggestLines = whether any flag line is
--- on, lit or not.
+-- block's rows instead of a value (M.ReadBlock); section = it's a header or a divider, which has no value (M.SECTIONS);
+-- isSuggest = it's the Suggest's, whose words are the copy's, not the item's (M.SuggestRow).
 -- Tooltip.lua turns them into text (and hides the ones that say so, like zero values).
 function M.BuildLines(itemString)
   local now = Core.Now()
   if cache.item == itemString and cache.lines and now - cache.time < CACHE_SECONDS then return cache.lines end
-  local priced, isSplitUp = {}, false
+  local priced = {}
   for _, line in ipairs(M.Lines()) do
     local source = strtrim(line.source or "")
-    -- (a Suggest line, not any line shown as a flag)
-    if line.on and Flags.KeyOf(source) then
-      priced.suggestAt, priced.hasSuggestLines = priced.suggestAt or #priced + 1, true
-    end
+    local isSuggest = M.IsSuggest(source)
+    if isSuggest and line.on then priced[#priced + 1] = { line = line, source = source, isSuggest = true } end
     local info = M.INFO_SOURCES[source:lower()]
     if info and line.on then
       local text = info.text(itemString)
       if text then priced[#priced + 1] = { line = line, source = source, text = text } end
     end
     local kind = M.BlockOf(source)
-    if kind and line.on then isSplitUp = true end
     local block = kind and line.on and M.ReadBlock(kind, itemString)
     if block then priced[#priced + 1] = { line = line, source = source, block = block } end
     local section = M.SectionOf(source)
     if section and line.on then
-      priced[#priced + 1], isSplitUp = { line = line, source = source, section = section.kind }, true
+      priced[#priced + 1] = { line = line, source = source, section = section.kind }
     end
-    -- (a RoboTools flag's line, saved under its new or its old name, reads the flag; it and the default logic's
-    -- other names have the Suite's value whether TSM has them or not: Core.Prices.Value)
-    local flagKey = Flags.KeyOf(source)
-    if flagKey then source = Flags.Source(flagKey) end
-    local fromSuite = flagKey or Core.Prices.IsFormula(source)
-    if line.on and not (info or kind or section) and source ~= "" and (fromSuite or IsValid(source)) then
+    -- (the default logic's names have the Suite's value whether TSM has them or not: Core.Prices.Value)
+    local isPrice = not (info or kind or section or isSuggest) and source ~= ""
+    if line.on and isPrice and (Core.Prices.IsFormula(source) or IsValid(source)) then
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
       local referenceSource = line.format == "trend" and M.TrendReference(source)
       if referenceSource and value then
@@ -409,31 +417,16 @@ function M.BuildLines(itemString)
       end
     end
   end
-  if not isSplitUp then priced.suggestAt = nil end
   cache.item, cache.time, cache.lines = itemString, now, priced
   return priced
 end
 
--- Which flag row a priced line is (its key), or nil for any other line
-local function EntryFlagKey(entry)
-  if entry.line.format ~= "flag" then return nil end
-  return Flags.KeyOf(entry.source)
-end
-
--- The player's own flag line for a suggestion (under the flag's new or old name), else the default one
-local function SuggestionLine(key)
-  for _, line in ipairs(M.Lines()) do
-    if line.format == "flag" and Flags.KeyOf(line.source) == key then return line end
-  end
-  DEFAULT_SUGGESTION_LINES[key] = DEFAULT_SUGGESTION_LINES[key] or DefaultSuggestionLine(key)
-  return DEFAULT_SUGGESTION_LINES[key]
-end
-
--- The core's Suggest for the copy being hovered. A copy in a bag slot is asked the one way for a bag copy
--- (Core.Bags.SuggestOf over the slot's entry), so the tooltip says what RT Bags and RT Mail say; anything else (a link
--- in chat, the auction house, a worn item) by the item alone. entry = the core's entry for the bag slot the tooltip
--- shows (Core.Bags.SlotAt), or nil; isBound, isWorn = whether a copy outside the bags is soulbound, and whether you're
--- wearing it (then it's equipment).
+-- The core's Suggest for the copy being hovered (Core.Suggest.For: the answer RT Bags, RT Mail and RT Group Picker go
+-- by, and the one home of its rules): it knows the item, what you keep and this copy (soulbound, in a set). A copy in a
+-- bag slot is asked the one way for a bag copy (Core.Bags.SuggestOf over the slot's entry), so the tooltip says what RT
+-- Bags and RT Mail say; anything else (a link in chat, the auction house, a worn item) by the item alone.
+-- entry = the core's entry for the bag slot the tooltip shows (Core.Bags.SlotAt), or nil; isBound, isWorn = whether a
+-- copy outside the bags is soulbound, and whether you're wearing it (then it's equipment).
 ---@param itemString string
 ---@param link string
 ---@param entry table|nil
@@ -443,52 +436,6 @@ end
 function M.SuggestForCopy(itemString, link, entry, isBound, isWorn)
   if entry then return (Core.Bags.SuggestOf(entry, itemString)) end
   return Core.Suggest.For(itemString, Core.Item.SlotFacts(link, nil, nil, isBound, nil, nil, isWorn))
-end
-
--- The lines for the copy being hovered, after the core's Suggest (Core.Suggest.For: the answer RT Bags, RT Mail and
--- RT Group Picker go by, and the one home of its rules). TSM's flags only know the item. The Suggest also knows what
--- you keep (a Do Not Sell group, equipment, a key, a quest item), junk, and this copy (soulbound, in an equipment
--- set), so a flag line TSM lit can be wrong here. Something you keep shows none of the flag lines. What the Suggest
--- takes away goes; what it adds shows in the spot of the first line it took away, else where your own line for it
--- sits, else at the end (your line for it, else the default one). priced = M.BuildLines(...); it's cached, so a
--- changed list is a new one.
--- suggest = the copy's Suggest (M.SuggestForCopy). Returns the lines, with suggestAt as M.BuildLines
--- has it, or the first line taken away from something you keep (its one Suggest line goes there).
-function M.LinesForCopy(priced, suggest)
-  local says = suggest.isKept and {} or suggest.says
-  local flagged = {}
-  for _, entry in ipairs(priced) do
-    local key = EntryFlagKey(entry)
-    if key and entry.value > 0 then flagged[key] = true end
-  end
-  -- (a line is only added with nothing taken away for junk: its Vendor never rests on prices, while the Suggest's
-  -- other flags are the session's kept ones and could be older than these lines)
-  local changed = suggest.isJunk and not flagged[Flags.JunkKey()]
-  for key in pairs(flagged) do
-    if not says[key] then changed = true end
-  end
-  if not changed then return priced end
-  local forCopy, spot, ownSpot = {}, nil, nil
-  for index, entry in ipairs(priced) do
-    if index == priced.suggestAt then forCopy.suggestAt = #forCopy + 1 end
-    local key = EntryFlagKey(entry)
-    if key and entry.value > 0 and not says[key] then
-      spot = spot or (#forCopy + 1)
-    else
-      -- (your own line for a flag the Suggest adds, unlit: the added line goes there when nothing was taken away)
-      if key and says[key] and not flagged[key] then ownSpot = ownSpot or (#forCopy + 1) end
-      forCopy[#forCopy + 1] = entry
-    end
-  end
-  if priced.suggestAt then forCopy.suggestAt = suggest.isKept and spot or forCopy.suggestAt or #forCopy + 1 end
-  spot = spot or ownSpot or forCopy.suggestAt or (#forCopy + 1)
-  for _, key in ipairs(Flags.Keys()) do
-    if says[key] and not flagged[key] then
-      table.insert(forCopy, spot, { line = SuggestionLine(key), source = Flags.Source(key), value = 1 })
-      spot = spot + 1
-    end
-  end
-  return forCopy
 end
 
 -- TSM's item string for a link (or nil)

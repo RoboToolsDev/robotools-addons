@@ -91,12 +91,12 @@ function M.BlockOf(source)
   return M.BLOCKS[strtrim(source or ""):lower()]
 end
 
--- The variable name the page shows for a source: a block's own, else the source as it is
+-- The variable name the page shows for a source: a block's own, the Suggest's, else the source as it is
 ---@param source string|nil
 ---@return string
 function M.VariableName(source)
   local block = M.BlockOf(source)
-  return block and block.variable or source or ""
+  return block and block.variable or M.IsSuggest(source) and "rtsuggest" or source or ""
 end
 
 -- Whether TSM is showing its own version of a block, so ours stays out (a TSM that adds nothing to tooltips isn't)

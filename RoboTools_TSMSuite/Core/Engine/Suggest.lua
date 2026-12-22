@@ -114,20 +114,12 @@ end
 -- or DE alt)
 local JUNK_SAYS = { [Core.Flags.JunkKey()] = true }
 
--- What a kept item's Suggest says after "Suggest: ": DNS, then its subtype if it has one
----@param sub string|nil Suggest.For's `sub`
----@return string
-function Suggest.KeptText(sub)
-  local name = Core.Config.DNS_SUBTYPES[sub or ""]
-  return Core.Config.DNS_NAME .. (name and (" > " .. name) or "")
-end
-
--- A Suggest as the words after "Suggest: ": what a kept item is kept as, else the one thing to do with it, else
--- "No Suggestion". For a caller that shows one line (RT Tooltip lists every flag on a line of its own).
+-- A Suggest as the words after "Suggest: ": DNS for an item you keep (never what it's kept as), else the one thing to
+-- do with it, else "No Suggestion"
 ---@param answer table Suggest.For's
 ---@return string
 function Suggest.Text(answer)
-  if answer.isKept then return Suggest.KeptText(answer.sub) end
+  if answer.isKept then return Core.Config.DNS_NAME end
   return Core.Flags.Suggestion(answer.kind) or Core.Config.NO_SUGGESTION
 end
 
