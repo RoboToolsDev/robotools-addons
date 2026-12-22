@@ -42,6 +42,37 @@ function Page:RoomBelow(frame)
   return viewHeight - (panelTop - frameTop) - Options.PAGE_BOTTOM_MARGIN
 end
 
+-- Scrolls the page so the part from `top` to `bottom` (how far each is under the panel's top) is in view, unless it is
+-- already in view whole
+---@param top number
+---@param bottom number
+function Page:ScrollToShow(top, bottom)
+  local scroll = self.scroll
+  local viewHeight = scroll and scroll:GetHeight()
+  if type(viewHeight) ~= "number" or viewHeight <= 0 then return end
+  local scrolled = tonumber(scroll:GetVerticalScroll()) or 0
+  if top >= scrolled and bottom <= scrolled + viewHeight then return end
+  local range = math.max(0, (tonumber(scroll.contentHeight) or 0) - viewHeight)
+  local target = math.max(0, math.min(top - Options.SECTION.between, range))
+  if target == scrolled then return end
+  -- (the list first, then its bar's thumb)
+  scroll:SetVerticalScroll(target)
+  if scroll.ScrollBar then scroll.ScrollBar:SetValue(target) end
+end
+
+-- The same for a row just added to the page, once the page is laid out again (next frame, after Page:Relayout's)
+---@param row Frame
+function Page:ScrollToRow(row)
+  C_Timer.After(0, function()
+    Safe(self, "scrolling to a new row", function()
+      local panelTop, top, bottom = self.panel:GetTop(), row:GetTop(), row:GetBottom()
+      if type(panelTop) == "number" and type(top) == "number" and type(bottom) == "number" then
+        self:ScrollToShow(panelTop - top, panelTop - bottom)
+      end
+    end)
+  end)
+end
+
 -- Adds a row (anything with Load()); returns anchor so calls chain
 ---@param anchor RoboTools.Anchor
 ---@param row { Load: fun() }

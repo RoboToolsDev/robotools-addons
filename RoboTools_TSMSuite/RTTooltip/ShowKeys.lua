@@ -66,6 +66,29 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
   end, stackRow
 end
 
+-- The line under Visibility Settings while TSM shows a block that is on the player's lines too: ours is hidden, and
+-- where TSM's goes off. Returns it, for the page to put what comes next under it.
+local TSM_ON_LINE = "TSM is showing its own Crafting or Disenchant block, so RoboTools' version of it is hidden. "
+local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
+  "Turn TSM's off in TSM's tooltip settings, or with Apply on the Suite page.",
+  "Turn TSM's off in TSM's tooltip settings.",
+  "Setup turns TSM's off when you pick a way to use your TSM groups."
+local function BlocksNoteText()
+  if not M.IsBlockHidden() then return "" end
+  if not M.CanSetupTurnOff() then return TSM_ON_LINE .. TSM_OFF_IN_TSM end
+  return TSM_ON_LINE .. (Options.Guide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
+end
+
+---@param page RoboTools.Page
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
+function M.CreateBlocksNote(page, anchor)
+  local note = page:Note(anchor, "")
+  page:Loader(function() note:Set(BlocksNoteText(), "warn") end)
+  M.blocksNote = note
+  return note
+end
+
 -- A source's hover: "From: <who>" and its line (M.SourceOrigin), and its full name when the row cuts it (which spells
 -- out in place while help tooltips are off).
 -- sourceOf() = the source's key, tsmLabel, whether it's one of your custom sources, and whether TSM doesn't have

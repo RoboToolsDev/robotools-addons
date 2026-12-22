@@ -29,8 +29,9 @@ function M.HeadingColor()
   return M.db.global.headingColor or M.DefaultHeadingColor()
 end
 
--- A line's color: its own, or the default for its format
+-- A line's color: its own, or the default for its format (a header's: the block's own heading's)
 function M.LineColor(line)
+  if line.format == "header" then return line.color or M.HeadingColor() end
   return line.color or (line.format == "flag" and M.FLAG_COLOR or M.DefaultTextColor())
 end
 
@@ -137,6 +138,83 @@ local function AddBlockRows(rows, priced, quantity)
 end
 
 -- ============================================================================
+-- Headers and dividers (Sections.lua says which show)
+-- ============================================================================
+
+local TEXT_INSET = 10 -- from the edge of the game's tooltip to its text, each side (the game's own number)
+
+-- The thin lines drawn on each tooltip: thinLines[tooltip] = { textures..., used = how many show }, reused. A tooltip
+-- is as wide as its longest line, known only once the game lays it out, so they follow its width.
+local thinLines = {}
+
+local function FitThinLines(tooltip)
+  local lines = thinLines[tooltip]
+  if not lines or lines.used == 0 then return end
+  local width = math.max((tooltip:GetWidth() or 0) - TEXT_INSET * 2, 1)
+  for index = 1, lines.used do lines[index]:SetWidth(width) end
+end
+
+local function HideThinLines(tooltip)
+  local lines = thinLines[tooltip]
+  if not lines or lines.used == 0 then return end
+  for index = 1, lines.used do lines[index]:Hide() end
+  lines.used = 0
+end
+
+-- The tooltip's own lines go each time the game fills it again, so ours go with them
+local function ThinLinesOf(tooltip)
+  if not thinLines[tooltip] then
+    thinLines[tooltip] = { used = 0 }
+    tooltip:HookScript("OnTooltipCleared", Core.Guard(M, "clearing a tooltip's dividers", HideThinLines))
+    tooltip:HookScript("OnSizeChanged", Core.Guard(M, "fitting a tooltip's dividers", FitThinLines))
+  end
+  return thinLines[tooltip]
+end
+
+-- Adds a divider: an empty line, with a thin line through its middle unless it's a blank one
+local function AddDivider(tooltip, format)
+  tooltip:AddLine(" ")
+  if format == "blank" then return end
+  local text = _G[(tooltip:GetName() or "") .. "TextLeft" .. tooltip:NumLines()]
+  if not text then return end
+  local lines = ThinLinesOf(tooltip)
+  lines.used = lines.used + 1
+  local thinLine = lines[lines.used]
+  if not thinLine then
+    thinLine = tooltip:CreateTexture(nil, "ARTWORK")
+    thinLine:SetHeight(1)
+    lines[lines.used] = thinLine
+  end
+  thinLine:SetColorTexture(Theme.Color("textDim"))
+  thinLine:ClearAllPoints()
+  thinLine:SetPoint("LEFT", text, "LEFT", 0, 0)
+  thinLine:Show()
+  FitThinLines(tooltip)
+end
+
+-- Draws the rows, laid out like a TSM section: a gap, a heading, then the lines indented under it (no gap where a
+-- divider already made one)
+local function DrawRows(tooltip, rows)
+  local previous
+  for _, row in ipairs(rows) do
+    if row.section == "divider" then
+      AddDivider(tooltip, row.format)
+    elseif row.section == "header" then
+      if previous ~= "divider" then tooltip:AddLine(" ") end
+      tooltip:AddLine(row.label, unpack(row.color))
+    else
+      local r, g, b = unpack(row.color)
+      if row.flag then
+        tooltip:AddLine(INDENT .. row.label, r, g, b)
+      else
+        tooltip:AddDoubleLine(INDENT .. row.label, row.text, r, g, b, r, g, b)
+      end
+    end
+    previous = row.section
+  end
+end
+
+-- ============================================================================
 -- The block on item tooltips
 -- ============================================================================
 
@@ -211,7 +289,9 @@ local function AddBlock(tooltip, data)
   if Theme.ReadTSMTheme() then Theme.Refresh() end
   -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
-  local rows = {} -- what gets drawn: { label, text, flag, color } for each line with something to show
+  -- What gets drawn: { label, text, flag, color } for each line with something to show, and { section = "header" /
+  -- "divider", label, color, format }: the block's own heading first, then the player's
+  local rows = { { section = "header", label = M.Heading(), color = M.HeadingColor() } }
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil
@@ -224,10 +304,15 @@ local function AddBlock(tooltip, data)
   if entry and M.ItemString(entry.link) ~= itemString then entry = nil end -- (the slot changed under the tooltip)
   local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data))
   local copyLines = M.LinesForCopy(pricedLines, suggest)
-  for _, priced in ipairs(copyLines) do
+  local suggestAt = nil -- (where a kept item's line goes: M.BuildLines' suggestAt, as a row)
+  for index, priced in ipairs(copyLines) do
     local line = priced.line
+    if index == copyLines.suggestAt then suggestAt = #rows + 1 end
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
-    if priced.block then
+    if priced.section then
+      local label = line.label ~= "" and line.label or M.SectionOf(priced.source).label
+      rows[#rows + 1] = { section = priced.section, label = label, color = M.LineColor(line), format = line.format }
+    elseif priced.block then
       AddBlockRows(rows, priced, quantity)
     elseif text then
       local label = line.label ~= "" and line.label or priced.source
@@ -249,22 +334,13 @@ local function AddBlock(tooltip, data)
   end
   -- Something you keep says what it's kept as, as its one Suggest line in place of any other ("Suggest: DNS >
   -- Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
+  -- It comes last, or where the Suggest lines sit in a list with headers or dividers: under the player's own title.
   if suggest.isKept then
-    rows[#rows + 1] = { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
-      color = M.DefaultTextColor() }
+    table.insert(rows, suggestAt or #rows + 1,
+      { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
+        color = M.DefaultTextColor() })
   end
-  if #rows == 0 then return end
-  -- Laid out like a TSM section: a gap, the heading, then the lines indented under it
-  tooltip:AddLine(" ")
-  tooltip:AddLine(M.Heading(), unpack(M.HeadingColor()))
-  for _, row in ipairs(rows) do
-    local r, g, b = unpack(row.color)
-    if row.flag then
-      tooltip:AddLine(INDENT .. row.label, r, g, b)
-    else
-      tooltip:AddDoubleLine(INDENT .. row.label, row.text, r, g, b, r, g, b)
-    end
-  end
+  DrawRows(tooltip, M.RowsToDraw(rows))
 end
 
 -- Hooked once when the module turns on (tooltip hooks can't be removed; turning the module off
