@@ -11,7 +11,7 @@ local Options, UI = Core.Options, Core.UI
 M.EDITOR_LAYOUT = {
   rowWidth = 560,      -- a row in either list
   headingTop = 24,     -- the first header's row, below "Your lines"
-  linesTop = 50,       -- first line row, below the first header
+  linesTop = 50,       -- first line row, below the first header (M.LinesTop: higher while that one is off)
   lineRowHeight = 26,  -- a row of your lines
 }
 local LAYOUT = M.EDITOR_LAYOUT
@@ -21,12 +21,17 @@ local GHOST_WIDTH = 220 -- the box that follows the cursor while a row is dragge
 local editor
 local drag, marker -- the core's drag (its item: { line = a line } or { source = a source }), the gold drop line
 
+-- Where your lines start, below the editor's top: under the first header, or in its place while it's off
+function M.LinesTop()
+  return M.Draft().top.on and LAYOUT.linesTop or LAYOUT.headingTop
+end
+
 -- Where a drop `down` from the editor's top lands: a slot in your lines (1 = top, count + 1 = bottom), or
 -- "add" (the add list). line = the line being dropped, if it is one: a header with lines of its own lands between two
 -- headers (M.LandingSlot).
 function M.DropTarget(down, line)
   if down >= editor.addTop - ADD_DROP_MARGIN then return "add" end
-  local slot = math.floor((down - LAYOUT.linesTop) / LAYOUT.lineRowHeight + 0.5) + 1
+  local slot = math.floor((down - M.LinesTop()) / LAYOUT.lineRowHeight + 0.5) + 1
   slot = math.max(1, math.min(slot, editor.count + 1))
   return line and M.LandingSlot(M.ShownLines(M.Draft().lines), line, slot) or slot
 end
@@ -47,7 +52,7 @@ local function MarkLanding(item)
   local target = down and M.DropTarget(down, item.line)
   if type(target) == "number" then
     marker:ClearAllPoints()
-    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(LAYOUT.linesTop + (target - 1) * LAYOUT.lineRowHeight) + 1)
+    marker:SetPoint("TOPLEFT", editor, "TOPLEFT", 0, -(M.LinesTop() + (target - 1) * LAYOUT.lineRowHeight) + 1)
     marker:Show()
   else
     marker:Hide()

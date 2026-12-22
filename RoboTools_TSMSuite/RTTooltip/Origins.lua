@@ -15,6 +15,7 @@ local FROM_TSM, FROM_GAME = "TradeSkillMaster", "Blizzard"
 -- reads their prices for it).
 local SOURCE_ORIGINS = {
   [NET_SOURCES.ahNet] = { FROM_RT, "What you'd net selling it on the AH." },
+  ["rt:heading"] = { FROM_RT, "The title over your lines." }, -- (M.HEADING_SOURCE)
   ahprofit = { FROM_RT, "Predicted sale price after the AH cut and deposits." },
   craftvalue = { FROM_RT, "The best of its AH, disenchant or vendor value." },
   crashing = { FROM_RT, "1 when the recent price fell well below market." },

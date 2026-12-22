@@ -40,20 +40,9 @@ function M.CreateShowSection(page, anchor, draftOf, changed)
     return Options.KeyChoiceRow(page, rowAnchor, opts)
   end
 
-  -- The Show row keeps room under its dropdown for the Custom key line or the same-key note. While neither shows,
-  -- the Stack row moves up into that room, so the two dropdowns sit close.
-  local infoRoom = Options.KeyRowHeight(false) - Core.Theme.SIZE.button
-  local showRow, stackRow
-  local function PlaceStackRow()
-    if not stackRow then return end
-    local hasInfo = showRow.keyButton:IsShown() or showRow.sameKeyNote:IsShown()
-    stackRow:ClearAllPoints()
-    stackRow:SetPoint("TOPLEFT", showRow, "BOTTOMLEFT", 0, -STACK_ROW_GAP + (hasInfo and 0 or infoRoom))
-    page:Relayout()
-  end
-  showRow = KeyRow(anchor, FIRST_ROW_GAP, "show", { action = M.SHOW_ACTION, usedAs = M.SHOW_LABEL,
-    context = "picking when the tooltip shows", label = "Show Tooltip", onRefresh = PlaceStackRow })
-  stackRow = KeyRow(showRow, STACK_ROW_GAP, "stackKey", { action = M.STACK_ACTION, usedAs = M.STACK_LABEL,
+  local showRow = KeyRow(anchor, FIRST_ROW_GAP, "show", { action = M.SHOW_ACTION, usedAs = M.SHOW_LABEL,
+    context = "picking when the tooltip shows", label = "Show Tooltip" })
+  local stackRow = KeyRow(showRow, STACK_ROW_GAP, "stackKey", { action = M.STACK_ACTION, usedAs = M.STACK_LABEL,
     context = "picking the stack total key", label = "Show Stack Prices",
     tip = "Gold lines price the whole stack (their label ends in \" x20\") while this key is held. Shift " ..
       "unless you change it. Always: every stack shows its total, and a single item's price is never shown." })

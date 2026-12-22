@@ -239,13 +239,14 @@ end
 -- ============================================================================
 
 -- Draws the rows, laid out like a TSM section: a gap, a heading, then the lines indented under it. A table is a
--- section too: its title, its lines, and a gap before a plain line that follows it. No gap where a divider already made
+-- section too: its title, its lines, and a gap before a plain line that follows it. A gap comes first with no heading
+-- either. No gap where a divider already made
 -- one, nor between a header and the table right under it.
 ---@param tooltip GameTooltip
 ---@param rows table[] M.RowsToDraw's
 function M.DrawRows(tooltip, rows)
   local previous
-  for _, row in ipairs(rows) do
+  for index, row in ipairs(rows) do
     local kind = row.table and "table" or row.section
     if kind == "divider" then
       AddDivider(tooltip, row.format)
@@ -254,7 +255,7 @@ function M.DrawRows(tooltip, rows)
       tooltip:AddLine(row.label, unpack(row.color))
       if row.table then AddTable(tooltip, row.table) end
     else
-      if previous == "table" then tooltip:AddLine(" ") end
+      if index == 1 or previous == "table" then tooltip:AddLine(" ") end
       local r, g, b = unpack(row.color)
       if row.flag then
         tooltip:AddLine(INDENT .. row.label, r, g, b)

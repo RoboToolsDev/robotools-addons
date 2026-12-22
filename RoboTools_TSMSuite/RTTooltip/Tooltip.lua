@@ -161,9 +161,10 @@ local function AddBlock(tooltip, data)
   -- The stack key held on a stack: gold lines are for the whole stack and their label ends in " x20", like TSM's
   local quantity = Quantity(tooltip, data)
   -- What gets drawn: { label, text, flag, color } for each line with something to show, and { section = "header" /
-  -- "divider", label, color, format }: the block's own heading first, then the player's. A table is one row
-  -- (M.TableRow)
-  local rows = { { section = "header", label = M.Heading(), color = M.HeadingColor() } }
+  -- "divider", label, color, format }: the block's own heading first (unless it's off), then the player's. A table is
+  -- one row (M.TableRow)
+  local rows = {}
+  if M.IsHeadingOn() then rows[1] = { section = "header", label = M.Heading(), color = M.HeadingColor() } end
   -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
   -- after the last flag line)
   local flagsPriced, suggested, noSuggestionAt = false, false, nil

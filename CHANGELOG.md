@@ -33,6 +33,7 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - New Disenchant table: every mat with its price per item, chance and value, and the total.
 - Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.
 - Make it yours: New Header adds a section with your own title, and dragging it moves its lines too. New Divider adds a thin or blank line between lines.
+- Don't want the Pricing Info title? Hit its minus. The + in Add sources brings it back.
 - Add sources is a table now, sorted by name: Name, Variable Name, Data Source.
 - A price with no trend shows a plain dash.
 
