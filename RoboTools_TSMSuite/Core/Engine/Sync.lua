@@ -41,6 +41,7 @@ end
 local function Store()
   return getStore and getStore()
 end
+Sync.parts = { Store = Store } -- (what Core/Engine/ProfileMatch.lua keeps, to undo a run that broke)
 local ProfileName = TSM.ProfileName
 
 -- A source of data (a stream) says what it can be the authority for. kinds = a list of Sync.KINDS (every kind when
@@ -173,7 +174,7 @@ function Sync.Save(profile)
   local key = ProfileName(profile)
   store[key] = snapshot
   store["declined:" .. key] = nil -- (an older build's "Not now": gone with the popup)
-  Core.ProfileMatch.SnapshotSaved(key)
+  Core.ProfileMatch.BaseIsOld(key)
   return true
 end
 
@@ -210,18 +211,25 @@ end
 -- A Sync (or RT Setup's Apply or restore, the same write) is reloading: at the next login TSM has what we wrote, so
 -- that is the new snapshot and nothing reads as a TSM change. MarkSyncing before the reload, TakeSyncing at login
 -- (true once).
+local markedNow = {} -- [TSM profile] = true: marked this session, so TSM has yet to load that write
+
 ---@param profile string|nil
 function Sync.MarkSyncing(profile)
   local store = Store()
-  if store then store["syncing:" .. ProfileName(profile)] = true end
+  if not store then return end
+  local key = ProfileName(profile)
+  store["syncing:" .. key], markedNow[key] = true, true
+  Core.ProfileMatch.BaseIsOld(key)
 end
 
 -- Whether that mark is up (it stays)
 ---@param profile string
----@return boolean
+---@return boolean isUp
+---@return boolean isDone the write was an earlier session's: TSM has it now, and the profile wasn't in use since
 function Sync.IsSyncing(profile)
   local store = Store()
-  return store ~= nil and store["syncing:" .. profile] == true
+  local isUp = store ~= nil and store["syncing:" .. profile] == true
+  return isUp, isUp and not markedNow[profile]
 end
 
 ---@param profile string|nil

@@ -195,6 +195,19 @@ function TSM.PathBeforeWaiting(path, profile)
   return before
 end
 
+-- Keeps what waits and the kept operations as they are now: the function returned puts them back
+---@return fun() undo
+function TSM.KeepWaiting()
+  local store, verifying = Store(), toVerify
+  local undo, verified = Core.KeepTable(store), verifying and verifying.profile
+  return function()
+    toVerify = verifying
+    if verifying then verifying.profile = verified end
+    undo()
+    if started then Changed() end
+  end
+end
+
 -- The batch made in `from` is `to`'s now (the last session's item moves, still to be checked, too)
 ---@param from string
 ---@param to string
