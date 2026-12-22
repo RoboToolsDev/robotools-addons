@@ -17,6 +17,8 @@
 -- A sort starts one: the Sort button, and the bags opening when they're set to sort then, if anything in
 -- the bags changed since the last tidy (M.NeedsTidy). Never while the bags are open. The bank is tidied the
 -- same way, on its own (its bags never mix with the ones you carry), while you're at the banker.
+-- Never in combat: the game blocks the moves then. A run that meets combat stops there, and the next opening sorts. One
+-- the game blocks outside combat stops too, and those bags sort only from the Sort button until a sort gets through.
 -- global.tidy = false turns it off: a sort then only orders the window.
 --
 -- Words used below: a slot key is "bag:slot" (one bag slot); `where` is which bags a tidy works on, "bags"
@@ -246,11 +248,13 @@ end
 
 -- One run at a time, for the bags or for the bank. The run in progress: { where, onDone, blocked, passes,
 -- moved = how many moves landed, sent = the moves on their way, sentAt = when they went out, waiting = a
--- later look is already booked, looking = a look is going on right now }
+-- later look is already booked, looking = a look is going on right now, gameBlocked = the game blocked a move }
 local run
 -- Whether anything changed in the bags / the bank since their last tidy that finished
 local changedSinceTidy = { bags = true, bank = true }
 local tidyFinishedAt = {} -- when that tidy finished
+-- The bags whose last run the game blocked: opening them would only be blocked again, every time
+local gameBlocks = {}
 -- "fit:" blocks from earlier runs: a bag that refused an item isn't asked again this session
 local refusedFits = {}
 
@@ -275,9 +279,10 @@ function M.BagsChanged()
   end
 end
 
--- Whether anything changed in those bags since their last tidy that finished
+-- Whether opening those bags should tidy them: something changed since their last tidy that finished, and the game
+-- didn't block their last run
 function M.NeedsTidy(where)
-  return changedSinceTidy[where]
+  return changedSinceTidy[where] and not gameBlocks[where]
 end
 
 -- Whether the player's cursor is holding something
@@ -304,12 +309,20 @@ local function RestoreErrorLines()
   UIErrorsFrame:RegisterEvent("UI_ERROR_MESSAGE")
 end
 
+-- Whether the player is in combat
+local function InCombat()
+  return InCombatLockdown ~= nil and InCombatLockdown()
+end
+
 -- Ends the run. stopped = why it ended early (nil when the bags are tidy).
 local function Finish(stopped)
   local finished = run
   run = nil
   RestoreErrorLines()
-  if not stopped then changedSinceTidy[finished.where], tidyFinishedAt[finished.where] = false, Now() end
+  changedSinceTidy[finished.where] = stopped ~= nil
+  if stopped == "blocked" then gameBlocks[finished.where] = true end
+  if finished.moved > 0 or not stopped then gameBlocks[finished.where] = nil end
+  if not stopped then tidyFinishedAt[finished.where] = Now() end
   if finished.onDone then finished.onDone({ moved = finished.moved, stopped = stopped }) end
 end
 
@@ -400,6 +413,7 @@ end
 -- One look at the bags during a run. Once the moves that were sent are done, the next ones go out. Nothing
 -- left to move ends the run.
 local function Look()
+  if InCombat() then return Finish("combat") end -- (moves already sent still land)
   local state = M.TidyState(run.where)
   if run.sent then
     if not SentDone(state) then
@@ -417,6 +431,7 @@ local function Look()
     run.passes = run.passes + 1
     local sent, refusedAny = {}, false
     for _, move in ipairs(moves) do
+      run.gameBlocked = false
       -- (what both slots hold before the move, to tell later whether it landed)
       move.fromBefore, move.toBefore = SlotSignature(state, move.from), SlotSignature(state, move.to)
       move.toCountBefore = CountAt(state, move.to)
@@ -426,6 +441,8 @@ local function Look()
         refusedAny = true
       elseif Send(move.from, move.to) then
         sent[#sent + 1] = move
+      elseif run.gameBlocked then
+        return Finish("blocked") -- (the game stopped us, the bag didn't: nothing is remembered about it)
       else
         Block(move, true)
         refusedAny = true
@@ -458,12 +475,20 @@ function M.OnGameError()
   M.TidyCheck()
 end
 
+-- The game blocked an addon's action (it says so from inside the call): during a look that's the move being sent,
+-- whichever addon the game names
+function M.OnGameBlocked()
+  if run and run.looking then run.gameBlocked = true end
+end
+
 -- Starts a run for the bags or the bank. onDone({ moved = how many moves landed, stopped = nil when they're
--- tidy, else "locked" (an item stayed locked), "cursor" (the player picked something up) or "passes" (it
--- went on too long) }) runs when it ends, right away when there's nothing to move. Returns false when it
--- can't start: + "busy" while another run is going, + "holding" while the player holds an item.
+-- tidy, else "locked" (an item stayed locked), "cursor" (the player picked something up), "combat" (a fight began),
+-- "blocked" (the game blocked a move) or "passes" (it went on too long) }) runs when it ends, right away when there's
+-- nothing to move. Returns false when it can't start: + "busy" while another run is going, + "combat" in combat,
+-- + "holding" while the player holds an item.
 function M.StartTidy(where, onDone)
   if run then return false, "busy" end
+  if InCombat() then return false, "combat" end
   if CursorIsHolding() then return false, "holding" end
   run = { where = where, onDone = onDone, blocked = {}, passes = 0, moved = 0 }
   for block in pairs(refusedFits) do run.blocked[block] = true end

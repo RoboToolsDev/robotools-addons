@@ -179,12 +179,14 @@ function View:ShowSorting(sorting)
   win.busy:SetShown(sorting)
 end
 
--- Why a Sort didn't start ("holding"), or stopped before the bags were tidy (the result's `stopped`)
+-- Why a Sort didn't start ("holding", "combat"), or stopped before the bags were tidy (the result's `stopped`)
 local SORT_SAID = {
   holding = "Put down what you're holding, then sort.",
   locked = "Sort stopped: an item stayed locked. Press Sort again.",
   cursor = "Sort stopped: you picked something up. Press Sort again.",
   passes = "Sort stopped early. Press Sort again to finish.",
+  combat = "Can't sort in combat. Press Sort after the fight.",
+  blocked = "Sort stopped: the game blocked it. Press Sort to try again.",
 }
 
 -- One tidy runs at a time. A window whose sort was asked for while the other window's tidy was going
@@ -200,8 +202,8 @@ end
 -- A sort: the Sort button, or the window opening when it sorts itself then (opening = true). Its bags (the
 -- bank's, for the bank window) are tidied for real first (stacks combine, special bags fill, then one bag at
 -- a time: Tidy.lua), then everything shown is ordered.
--- Opening is quiet: holding an item (to drop it in a bag) just skips the tidy, and bags that were tidy
--- already aren't drawn a second time (opening has just ordered them).
+-- Opening is quiet: holding an item (to drop it in a bag) or being in combat just skips the tidy, and bags that
+-- were tidy already aren't drawn a second time (opening has just ordered them).
 function View:Sort(opening)
   local view = self
   if not M.TidyOn() then
