@@ -65,6 +65,21 @@ function M.BlocksOffNote(mode)
     isShared and " " .. SHARED_SWITCH .. "." or "")
 end
 
+-- What an Apply does to TSM's Destroying window, for the preview's list and the short texts
+local DESTROY_FILTER = "TSM's Destroying window follows the Suggest"
+
+-- The TSM settings a choice changes, as a few sentences for its short texts and the tour's ask ("" when none): the
+-- tooltip blocks that go off, and the Destroying filter for the player-wins rules (Start fresh's text says settings)
+---@param mode string|nil
+---@return string
+function M.TSMSettingsNote(mode)
+  local note = M.BlocksOffNote(mode)
+  if not M.Check() then return note end
+  local changes, plan = M.PreferredPreview(mode)
+  if not (changes and changes.destroyFilter and plan.rules == M.MODE_ADD) then return note end
+  return (note ~= "" and note .. " " or "") .. DESTROY_FILTER .. " for every profile."
+end
+
 -- Why a setup can't be applied at all, uncolored (nil when it can): this version can't read the setup (the Preferred
 -- settings when snapshot is nil), or TSM's saved data isn't where it expects
 ---@param snapshot table|nil
@@ -99,16 +114,16 @@ local function PlainPreview(changes, isPreferred, plan, mode)
     return Good() .. M.AppliedLine(isPreferred) .. "|r"
   end
   if isPreferred and M.IsCleanTSM() then
-    local blocksOff = M.BlocksOffNote(mode)
-    if blocksOff ~= "" then blocksOff = " " .. blocksOff end
+    local alsoSets = M.TSMSettingsNote(mode)
+    if alsoSets ~= "" then alsoSets = " " .. alsoSets end
     if plan.copyFrom then
       return ("This copies your TSM profile \"%s\" to a new one, \"%s\", and adds RoboTools' recommended custom " ..
-        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE) .. blocksOff
+        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE) .. alsoSets
     elseif plan.rules == M.MODE_ADD then
       return ("This adds RoboTools' recommended custom sources, groups and operations to your TSM profile \"%s\".")
-        :format(M.PREFERRED_PROFILE) .. blocksOff
+        :format(M.PREFERRED_PROFILE) .. alsoSets
     end
-    return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings." .. blocksOff
+    return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings." .. alsoSets
   end
 end
 
@@ -220,9 +235,10 @@ function M.PreviewText(snapshot, short, mode)
   local OperationsLine = short and M.IsSharedPart("operations") and SharedLine or AddLine
   OperationsLine(operations.new + #operations.replaced, "operation", ReplacedDetail(operations.replaced))
   if isAdd then
-    -- (the player-wins rules turn off TSM's own two tooltip blocks and no other TSM setting; the gathering order only
-    -- while it is still TSM's own, on a line of its own; a source's format only comes with a new source, counted there)
+    -- (the player-wins rules write only these TSM settings; the gathering order only while it is still TSM's own; a
+    -- source's format only comes with a new source, counted there)
     lines[#lines + 1] = BlocksOffLine(changes, shared)
+    if changes.destroyFilter then lines[#lines + 1] = "- " .. DESTROY_FILTER .. shared end
     AddLine(changes.gathering and 1 or 0, "setting", "gathering order")
   elseif short then
     -- (named: the shared settings, then the gathering order on a line of its own, since TSM keeps it per profile)

@@ -153,6 +153,7 @@ TSM.KEYS = {
   tooltipsEnabled = "tooltipOptions@enabled",         -- global: false when TSM adds nothing to tooltips
   moduleTooltips = "tooltipOptions@moduleTooltips",   -- global: { [TSM module] = { [tooltip line] = shown } }
   destroyTooltip = "tooltipOptions@destroyTooltipFormat", -- global: "none" / "simple" / "full"
+  destroyFilter = "destroyingOptions@deAbovePrice",   -- global: the Destroying window lists gear worth this or more
   theme = "appearanceOptions@activeThemeKey",         -- global: the theme's key ("default", "custom" ...)
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
@@ -184,6 +185,13 @@ function TSM.IsStockGathering(sources)
     if sources[index] ~= source then return false end
   end
   return true
+end
+
+-- Whether TSM's Destroying filter is the one TSM starts with, which lists everything. RT Setup's Keep puts RoboTools'
+-- in only then. None saved is false: there is no key to write into.
+---@return boolean
+function TSM.IsStockDestroyFilter()
+  return TSM.Global("destroyFilter") == "0c"
 end
 
 -- TSM's saved-data table, or nil when TSM isn't loaded

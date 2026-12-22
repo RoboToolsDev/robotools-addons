@@ -3,7 +3,7 @@
 ## Unreleased
 
 **Suite**
-- TSM can post your essences now. If you used Start fresh, its Destroying window also leaves out gear in your Do Not Sell groups. Click Update TSM on the Levers page to apply it.
+- TSM can post your essences now, and its Destroying window leaves out gear in your Do Not Sell groups. Hit Apply on the Suite page to get both. A Destroying price you set yourself stays.
 
 ## 2026-12-22
 

@@ -91,7 +91,7 @@ local function NoChanges()
   return {
     sources = { new = 0, updated = 0, replaced = {}, removed = {}, kept = {} }, groups = { new = 0, changed = 0 },
     items = { new = 0, moved = 0 },
-    operations = { new = 0, replaced = {} }, settings = { changed = {} }, blocksOff = {},
+    operations = { new = 0, replaced = {} }, settings = { changed = {} }, blocksOff = {}, destroyFilter = false,
     formats = 0, gathering = false, total = 0,
     shape = { made = 0, taken = 0, renamed = {}, items = 0 }, doNotSell = 0,
   }
@@ -180,6 +180,7 @@ local function PlanSettings(plan, theirs)
     elseif not Same(current, value) then
       plan.steps[#plan.steps + 1] = { part = "setting", name = name, key = key, value = value, merge = false }
       plan.changes.settings.changed[#plan.changes.settings.changed + 1] = setting
+      if setting == TSM.KEYS.destroyFilter then plan.changes.destroyFilter = true end
     end
   end
 end
@@ -264,7 +265,8 @@ end
 --   same-named sources Add leaves: TSM reads theirs there } }, groups = { new, changed }, items = { new, moved },
 --   operations = { new, replaced = { "Auctioning: #Default", ... } },
 --   settings = { changed = { "namespace@key", ... } }, blocksOff = { crafting, disenchant, isReplaced }
---   (which of TSM's own tooltip blocks show now and go off with those settings), gathering = bool,
+--   (which of TSM's own tooltip blocks show now and go off with those settings), destroyFilter = whether TSM's
+--   Destroying filter is one of those settings, gathering = bool,
 --   formats = custom source formats that would change,
 --   shape = { made, taken, renamed = { paths }, items } (Add only: RoboTools' own groups the core would make
 --   or take, the ones made with the (RT) tag, and the kept items that move; items count nowhere else, as a new one
