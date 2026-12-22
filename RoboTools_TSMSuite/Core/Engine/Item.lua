@@ -508,7 +508,7 @@ end
 -- What the game says about one copy of an item: the `facts` Core.Suggest.For, Core.FileSystem.Stat and
 -- Core.MailTargets.For take. The one place the game is asked for them, so every window starts from the same
 -- facts: { itemID, classID, subclassID, isBound, inSet (in one of your equipment sets), isWorn (you're wearing
--- this copy), isQuest, isKey, quality (the slot's, nil without one) }.
+-- this copy, or it's a bag in one of the bank's bag slots), isQuest, isKey, quality (the slot's, nil without one) }.
 -- bag, slot = where the copy sits, when the caller knows (a bag scan, a bag item's tooltip). Some facts belong to
 -- the slot, not the item: a spare of a ring that's in a set isn't in the set, and the game marks some quest items
 -- only on their slot. Without a slot the answer is by the item alone.
@@ -523,7 +523,7 @@ end
 ---@param isBound boolean|nil whether this copy is soulbound
 ---@param setSlots table<number, table<number, boolean>>|nil Item.EquipmentSetSlots(), when the caller has it
 ---@param entry table|nil Core.Bags.SlotAt's entry for bag, slot
----@param isWorn boolean|nil whether you're wearing this copy (Item.TooltipIsWorn); never so for one in a bag slot
+---@param isWorn boolean|nil whether this copy is in use (Item.TooltipIsWorn; Core.Bags.FactsOf for the bank's bags)
 ---@return table facts
 function Item.SlotFacts(link, bag, slot, isBound, setSlots, entry, isWorn)
   local itemID = entry and entry.itemID or Item.ItemID(link)

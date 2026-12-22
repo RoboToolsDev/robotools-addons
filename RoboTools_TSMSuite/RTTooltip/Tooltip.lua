@@ -165,9 +165,7 @@ local function AddBlock(tooltip, data)
   -- one row (M.TableRow)
   local rows = {}
   if M.IsHeadingOn() then rows[1] = { section = "header", label = M.Heading(), color = M.HeadingColor() } end
-  -- (whether TSM priced any flag line, whether one showed, and where a "No Suggestion" line goes if none did:
-  -- after the last flag line)
-  local flagsPriced, suggested, noSuggestionAt = false, false, nil
+  local suggested, hasValue = false, false -- (whether a flag line showed, and any line with a value)
   local pricedLines = M.BuildLines(itemString) -- (each priced line: { line, source, value, reference })
   -- The copy in a bag slot is asked about through the core's entry for that slot (bound, in a set, its quality and
   -- quest facts: the same answer the bags and the mailbox give); anything else by the item (M.SuggestForCopy)
@@ -178,7 +176,7 @@ local function AddBlock(tooltip, data)
   local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data),
     not entry and Core.Item.TooltipIsWorn(data))
   local copyLines = M.LinesForCopy(pricedLines, suggest)
-  local suggestAt = nil -- (where a kept item's line goes: M.BuildLines' suggestAt, as a row)
+  local suggestAt = nil -- (where a line for "kept" or "nothing" goes: M.BuildLines' suggestAt, as a row)
   for index, priced in ipairs(copyLines) do
     local line = priced.line
     if index == copyLines.suggestAt then suggestAt = #rows + 1 end
@@ -194,16 +192,14 @@ local function AddBlock(tooltip, data)
       if quantity > 1 and isGold then label = label .. " x" .. quantity end
       rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
     end
-    if line.format == "flag" then
-      flagsPriced, suggested = true, suggested or text ~= nil
-      noSuggestionAt = #rows + 1
-    end
+    if line.format == "flag" then suggested = suggested or text ~= nil end
+    hasValue = hasValue or not priced.section and (priced.block or text) ~= nil
   end
-  -- TSM priced the flag lines (Suggest: Post Auction / Disenchant / Vendor Item) and none said 1: say so, so an
-  -- item with nothing to do (soulbound, no vendor value) reads as "nothing to do", not as missing lines. (No
-  -- value at all, like TSM not having those sources: nothing is said.)
-  if flagsPriced and not suggested and not suggest.isKept then
-    table.insert(rows, noSuggestionAt or #rows + 1,
+  -- Nothing to do with the item (soulbound with no vendor value, say): say so, so it doesn't read as a missing line.
+  -- By the Suggest itself, not by which lines showed: one you took off the list can be the answer. Nothing is said
+  -- with every Suggest line off, or with no value at all to go by (TSM may just not know the item).
+  if not (suggest.isKept or suggest.kind or suggested) and hasValue and pricedLines.hasSuggestLines then
+    table.insert(rows, suggestAt or #rows + 1,
       { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
   end
   -- Something you keep says what it's kept as, as its one Suggest line in place of any other ("Suggest: DNS >

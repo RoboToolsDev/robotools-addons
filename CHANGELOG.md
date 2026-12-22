@@ -29,7 +29,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - The "Ask before mailing" option is gone. RT Mail still asks before mailing a character that isn't one of yours.
 
 **RT Tooltip**
-- Gear and bags you're wearing say Suggest: DNS > Equipment, in an equipment set or not.
+- Gear and bags you're wearing say Suggest: DNS > Equipment, in an equipment set or not. Bags in your bank's bag slots do too.
+- An item with nothing to do says No Suggestion.
 - New Crafting table: every mat with its price per item and cost, the total and your profit.
 - New Disenchant table: every mat with its price per item, chance and value, and the total.
 - Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.

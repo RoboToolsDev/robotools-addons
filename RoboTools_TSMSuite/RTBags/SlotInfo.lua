@@ -234,29 +234,17 @@ end
 -- every tab after it only has slots once a bag sits in it. The game keeps those bags as items in their own
 -- container (Enum.BagIndex.Characterbanktab), the bag of tab N in its slot N, so a normal item button on
 -- that slot takes a dropped bag and gives it back (the game's own drag and drop).
--- On clients where bank tabs are real tabs (retail) there are no bag slots, and all of this is empty.
+-- On clients where bank tabs are real tabs (retail) there are no bag slots, and all of this is empty
+-- (Core.Bags.BankTabsAreBags, BankBagContainer).
 -- ============================================================================
 
 local FIRST_BANK_BAG_TAB = 2 -- tab 1 is the bank itself
-
--- Whether this client's bank tabs are bag slots. The game says so while it still has the call; WoW Forever 1.60.2
--- drops it (its own bank code there always uses the bag slots), so a missing call on WoW Forever means yes.
-function M.BankTabsAreBags()
-  if not (C_Bank and Enum.BagIndex and Enum.BagIndex.Characterbanktab) then return false end
-  if C_Bank.ShouldUsePlayerBagsInBank then return C_Bank.ShouldUsePlayerBagsInBank() and true or false end
-  return Core.IsForever()
-end
-
--- The container the bank's bags sit in as items (nil where bank tabs aren't bag slots)
-function M.BankBagContainer()
-  return M.BankTabsAreBags() and Enum.BagIndex.Characterbanktab or nil
-end
 
 -- The purchased bank bag slots, as squares the window can show: { "container:slot", ... } (the same
 -- "bag:slot" keys every other square uses; empty ones too). {} when the bank has none.
 function M.BankBagSlots()
   local slotKeys = {}
-  local bankType, container = M.BankType(), M.BankBagContainer()
+  local bankType, container = M.BankType(), Core.Bags.BankBagContainer()
   if not (bankType and container and C_Bank.FetchPurchasedBankTabData) then return slotKeys end
   local boughtTabs = C_Bank.FetchPurchasedBankTabData(bankType)
   for tab = FIRST_BANK_BAG_TAB, type(boughtTabs) == "table" and #boughtTabs or 0 do

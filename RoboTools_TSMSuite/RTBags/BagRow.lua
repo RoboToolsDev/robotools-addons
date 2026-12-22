@@ -260,7 +260,7 @@ end
 -- the top row has a Buy tab button, View:CreateBuyButton).
 function View:CreateBuySlot()
   local bankType, row = M.BankType(), self.win.bagRow
-  if not (bankType and M.BankTabsAreBags()) then return end
+  if not (bankType and Core.Bags.BankTabsAreBags()) then return end
   -- (pcall: a client without Blizzard's purchase template just gets no square)
   local ok, buySlot = pcall(CreateFrame, "Button", nil, row, Parts.purchaseTemplate)
   if not ok or not buySlot then return end
