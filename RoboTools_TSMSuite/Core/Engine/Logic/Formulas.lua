@@ -16,7 +16,10 @@ Formulas.SOURCES = {
   -- The nets: what an item brings in each way
   vendornet = "first(vendorsell,1c)",
   vendorfloor = "rtvarvendorbar%vendornet",
-  denet = "first(destroy*0.95,1c)",
+  -- (nothing for an item that stacks: gear never does, and TSM's destroy value also counts turning an essence into
+  -- its lesser or greater one, which would shut TSM's post gate on it. While TSM doesn't know the stack size, the
+  -- destroy value counts.)
+  denet = "first(ifgt(maxstack,1,1c),destroy*0.95,1c)",
   ahprofit = "predictedsaleprice*0.95-depositloss",
   ahnet = "first(ifgte(predictedsaleprice,rtvarhighvalue,ifgte(saleratepct,rtvarhighsaleratemin,ahprofit)),"
     .. "ifgte(saleratepct,rtvarsaleratemin,ifgte(dbregionsoldperday,rtvardailysoldmin,ahprofit)),1c)",
@@ -60,7 +63,12 @@ Formulas.SOURCES = {
   -- read.)
   matcostestimate = "min(minbuyoutcorrected,first(ifgte(crafting,rtvarcraftfloor%minbuyoutcorrected,crafting,"
     .. "minbuyoutcorrected),crafting),vendorbuy)",
-  defloor = "ifgte(ahnet,vendorfloor,ahnet,vendornet)/0.95",
+  -- (TSM's Destroying window lists gear whose destroy value is at least this, and everything when it is missing. The
+  -- net disenchanting has to beat, before the AH cut, plus 1c so a tie isn't listed, as the Disenchant flag has it.
+  -- An operation price is missing when the item's group lists no such operation, as a Do Not Sell group does: that
+  -- item, or one a net is missing for, gets a bar nothing reaches.)
+  defloor = "first(ifgte(first(auctioningopmin,auctioningopnormal,auctioningopmax,shoppingopmax,sniperopmax),0,"
+    .. "ifgte(ahnet,vendorfloor,ahnet,vendornet)/0.95+1c),9999999g)",
 }
 
 -- The ones written into TSM by name, in this order: the seven TSM's operations and settings read, then four

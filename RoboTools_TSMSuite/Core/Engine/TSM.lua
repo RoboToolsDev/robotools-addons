@@ -79,7 +79,8 @@ local PRICE_SCALE = 1000
 local scaledText = {} -- name -> "name*1000+1"
 
 -- A read of TSM's own price sources for one item: read(name) -> what TSM holds (a 0 included), nil when it has
--- nothing. Each name is asked of TSM once per read function.
+-- nothing. Each name is asked of TSM once per read function. The stack size is the game's own answer instead: TSM keeps
+-- a missing one until a reload, so asking before it has loaded an essence would leave its post gate shut.
 ---@param itemString string
 ---@return fun(name: string): number|nil read
 function TSM.PriceInputs(itemString)
@@ -87,6 +88,11 @@ function TSM.PriceInputs(itemString)
   return function(name)
     local known = values[name]
     if known ~= nil then return known or nil end
+    if name == "maxstack" then
+      local info = Core.Item.Info(itemString)
+      values[name] = info and info.stackSize or false
+      return values[name] or nil
+    end
     local text = scaledText[name]
     if not text then
       text = name .. "*" .. PRICE_SCALE .. "+1"
