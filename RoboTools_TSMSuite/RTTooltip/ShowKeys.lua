@@ -1,9 +1,10 @@
 -- RT Tooltip: the top of its options page. "Visibility Settings": when the block shows, and which key prices the
 -- whole stack, each the core's key choice row (Options.KeyChoiceRow: the dropdown, the Custom key line and the
--- same-key note); this file only says which choices each offers and where it saves. Then the head of the
--- "Tooltip Settings" group: its title and the Heading section (Options.lua adds Your lines and Add sources under
--- it). Every pick saves right away, through the editor's working copy (Options.lua). Back to the defaults is the
--- page's own Reset RT Tooltip Settings button, beside its Enable box (the Suite adds it to every module's page).
+-- same-key note); this file only says which choices each offers and where it saves. Then the title of the
+-- "Tooltip Settings" group (Options.lua adds Your lines and Add sources under it), and the hover both lists use for
+-- where a source comes from. Every pick saves right away, through the editor's working copy (Options.lua). Back to
+-- the defaults is the page's own Reset RT Tooltip Settings button, beside its Enable box (the Suite adds it to every
+-- module's page).
 -- The tour (/rts setup) lights "Tooltip Settings" as RT Tooltip's step.
 
 local _, ns = ...
@@ -12,7 +13,6 @@ local Options, UI = Core.Options, Core.UI
 
 local FIRST_ROW_GAP = 8 -- the "Visibility Settings" header to its first row
 local STACK_ROW_GAP = 6 -- the Show Tooltip row to the Show Stack Prices row
-local HEADING_BOX_WIDTH = 200
 M.SETTINGS_TITLE = "Tooltip Settings"
 
 -- Builds the section's two rows under `anchor` (the "Visibility Settings" header). draftOf() gives the editor's
@@ -89,11 +89,17 @@ function M.CreateBlocksNote(page, anchor)
   return note
 end
 
--- A source's hover: "From: <who>" and its line (M.SourceOrigin), and its full name when the row cuts it (which spells
--- out in place while help tooltips are off).
+-- A source's hover: "From: <who>" and its line (M.SourceOrigin), and the text in full when the row cuts it (which
+-- spells out in place while help tooltips are off). A block of ours that is hidden because TSM shows its own says so
+-- instead, help tooltips or not: it's why its name is amber.
 -- sourceOf() = the source's key, tsmLabel, whether it's one of your custom sources, and whether TSM doesn't have
 -- it (then only a source the table knows says where it's from), read as the hover shows.
+local BLOCK_HIDDEN = "TSM is showing its own, so this one is hidden."
 function M.AddOriginTip(fontString, sourceOf)
+  local function IsHiddenBlock()
+    local block = M.BlockOf((sourceOf()))
+    return block ~= nil and M.TSMShowsBlock(block) and true or false
+  end
   local function Origin()
     local key, tsmLabel, isCustom, missing = sourceOf()
     if not key or (missing and not M.SOURCE_ORIGINS[key]) then return end
@@ -101,55 +107,26 @@ function M.AddOriginTip(fontString, sourceOf)
   end
   UI.AddTip(fontString, { reveals = fontString, module = M, context = "showing where a source comes from",
     title = function() local from = Origin() return from and ("From: " .. from) end,
-    text = function() local _, line = Origin() return line end,
+    text = function()
+      local _, line = Origin()
+      return IsHiddenBlock() and BLOCK_HIDDEN or line
+    end,
+    data = IsHiddenBlock,
     hint = function()
-      if fontString.IsTruncated and fontString:IsTruncated() then return (sourceOf()) end
+      if fontString.IsTruncated and fontString:IsTruncated() then return fontString:GetText() end
     end })
 end
 
--- The Heading section: the block's heading text and its color. Returns its header, which the line editor sits
--- under.
-local function AddHeadingSection(page, anchor, draftOf, changed)
-  local panel = page.panel
-  local headingLabel = page:Header(anchor, "Heading")
-  local headingBox = UI.TextBox(panel, HEADING_BOX_WIDTH, nil, M)
-  UI.SetDevName(headingBox, "Tooltip heading")
-  headingBox:SetPoint("TOPLEFT", headingLabel, "BOTTOMLEFT", 0, -8)
-  headingBox:SetScript("OnTextChanged", Core.Guard(M, "renaming the tooltip heading", function(box, typedByPlayer)
-    if not typedByPlayer then return end
-    draftOf().heading = strtrim(box:GetText() or "")
-    changed()
-  end))
-  headingBox:SetScript("OnEnterPressed", function(box) box:ClearFocus() end)
-  headingBox:SetScript("OnEscapePressed", function(box) box:ClearFocus() end)
-  M.headingBox = headingBox
-  local headingSwatch = Options.ColorSwatch(panel, M,
-    function()
-      local draft = draftOf()
-      return draft.headingColor or M.DefaultHeadingColor(), draft.headingColor == nil
-    end,
-    function(color)
-      draftOf().headingColor = color
-      changed()
-    end)
-  headingSwatch:SetPoint("LEFT", headingBox, "RIGHT", 10, 0)
-  M.headingSwatch = headingSwatch
-  return headingLabel
-end
-
--- Opens the "Tooltip Settings" group under anchor: its title, then the Heading section, the group's first. The page
--- shows every setting, on the tour too. Returns the Heading header (the line editor goes under it). The caller
--- closes the group (Page:EndGroup) once the editor is in it.
+-- Opens the "Tooltip Settings" group under anchor. The page shows every setting, on the tour too. Returns the group's
+-- title (the line editor goes under it, the group's first section). The caller closes the group (Page:EndGroup) once
+-- the editor is in it.
 ---@param page RoboTools.Page
 ---@param anchor RoboTools.Anchor
----@param draftOf fun(): table|nil
----@param changed fun()
----@return FontString headingLabel
-function M.CreateSettingsHead(page, anchor, draftOf, changed)
+---@return FontString title
+function M.CreateSettingsHead(page, anchor)
   local title = page:Group(anchor, M.SETTINGS_TITLE)
-  local headingLabel = AddHeadingSection(page, title, draftOf, changed)
   -- (the tour's RT Tooltip step lights this group; Visibility Settings has none)
   S.AddSetupStep(M, { M.SETTINGS_TITLE },
     { [M.SETTINGS_TITLE] = "The lines RoboTools adds to an item's tooltip. Add, remove or reorder them here." })
-  return headingLabel
+  return title
 end

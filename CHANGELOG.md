@@ -32,7 +32,8 @@ Simpler wording and shorter hover tips across RT Bags, the Group Picker, the mai
 - New Crafting block: what an item costs to make, your profit and the mats.
 - New Disenchant block: the value, and each mat with its chance, how many drop and what it's worth.
 - Both take the place of TSM's own: Keep my TSM groups and Start fresh turn TSM's off. Already set up? Press Apply on the Suite page.
-- Make it yours: New Header adds a section with your own title, New Divider adds a thin or blank line between lines.
+- Make it yours: New Header adds a section with your own title, and dragging it moves its lines too. New Divider adds a thin or blank line between lines.
+- Add sources is a table now, sorted by name: Name, Variable Name, Data Source.
 - A price with no trend shows a plain dash.
 
 ## 2026-12-20
