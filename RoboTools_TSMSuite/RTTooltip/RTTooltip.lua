@@ -28,6 +28,7 @@ local TSM = Core.TSM
 --     the defaults fill in, so no schema bump
 --   global.heading = the block's heading text; nil = M.HEADING
 --   global.headingColor = { r, g, b }; nil = TSM's accent gold
+--   global.headingOff = true: the heading is off the tooltip; nil = it shows (as it always did, so no schema bump)
 --   global.lines = { { source, label, format, hideZero, on, color }, ... } in tooltip order; nil = the
 --     defaults below (so default changes in a release reach everyone who hasn't edited their list)
 --     source: any TSM price string (usually one source name), a block of ours (M.BLOCKS: "rt:crafting"), or
@@ -227,11 +228,15 @@ function M.Heading()
   return type(heading) == "string" and heading ~= "" and heading or M.HEADING
 end
 
--- Saves the heading, its color and the lines (the page's editor)
-function M.SaveLook(heading, headingColor, lines)
-  local saved = M.db.global
+-- Whether the tooltip shows the heading (its lines show either way)
+function M.IsHeadingOn() return not M.db.global.headingOff end
+
+-- Saves the heading (top = it as a line: M.TopHeader) and the lines (the page's editor)
+function M.SaveLook(top, lines)
+  local saved, heading = M.db.global, top.label
   saved.heading = (heading and heading ~= "" and heading ~= M.HEADING) and heading or nil
-  saved.headingColor = CopyColor(headingColor)
+  saved.headingColor = CopyColor(top.color)
+  saved.headingOff = not top.on or nil
   M.SaveLines(lines)
 end
 

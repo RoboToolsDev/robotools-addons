@@ -81,7 +81,8 @@ local function Entries(lines, sources)
   for _, source in ipairs(sources) do
     if not isShown[source.key] then
       local entry = { source = source, name = source.name or givenName[source.key] or M.SourceName(source),
-        variable = M.VariableName(source.key), dataSource = (M.SourceOrigin(source.key, source.label, source.custom)) }
+        variable = source.variable or M.VariableName(source.key),
+        dataSource = (M.SourceOrigin(source.key, source.label, source.custom)) }
       local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
       if filter == "" or searched:find(filter, 1, true) then entries[#entries + 1] = entry end
     end

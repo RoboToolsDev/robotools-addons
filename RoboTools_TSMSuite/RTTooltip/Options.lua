@@ -1,7 +1,8 @@
 -- RT Tooltip: options page (a child of the Suite's page).
 -- Your lines (in tooltip order) with their label, format and color; under them every other TSM source (AddList.lua).
 -- Your lines reads like the tooltip: each header is a title (a name box and a color) with its lines indented under it.
--- The first is the block's own heading, "Pricing Info": it stays on top and can't be taken off. New Header and New
+-- The first is the block's own heading, "Pricing Info": it stays on top, and off the tooltip it waits in Add sources
+-- like any line you hide. New Header and New
 -- Divider add a line of their own kind (Sections.lua). In the saved list they are lines like any other; only this page
 -- and the tooltip draw them as groups.
 -- - and + move a row between the two lists; drag a row by the row itself (its name or any spot that isn't a box,
@@ -18,7 +19,7 @@ local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
   text = "Text", [M.BLOCK_FORMAT] = "Block", header = "Header", line = "Thin line", blank = "Blank line" }
 local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
-local ROW_WIDTH, LINES_TOP, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.linesTop, LAYOUT.lineRowHeight
+local ROW_WIDTH, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.lineRowHeight
 local LINE_INDENT = 16 -- a line's row, in from its header's
 local LABEL_WIDTH = 170 -- a line's label box (a header's is wider by the indent, so both end at the same place)
 local FORMAT_WIDTH = 130 -- the format dropdown: "Gold + trend" fits
@@ -105,8 +106,13 @@ local function PlaceAt(line, slot)
   for offset, moved in ipairs(moving) do table.insert(draft.lines, index + offset - 1, moved) end
 end
 
--- Adds a source to your lines at slot (default the bottom): its remembered line, or a new one
+-- Adds a source to your lines at slot (default the bottom): its remembered line, or a new one. The block's own heading
+-- goes back on top, wherever it's dropped.
 local function AddSource(source, slot)
+  if source.key == M.HEADING_SOURCE then
+    draft.top.on = true
+    return
+  end
   local remembered
   for _, line in ipairs(draft.lines) do
     if (line.source or ""):lower() == source.key then remembered = line end
@@ -200,7 +206,7 @@ end
 
 -- One of your lines: [-] [label box] variable name [format] [color]. row.line = the line it shows. A header is a title:
 -- its name box and its color; a divider has only its look, and its name where the label box would be. isTop = the first
--- header's row: it stays where it is, so no - and no drag.
+-- header's row: it stays on top, so no drag; its - hides it (RemoveLine turns it off), and Add sources has it then.
 local function CreateLineRow(isTop)
   local row = CreateFrame("Frame", nil, editor)
   row:SetSize(ROW_WIDTH, LINE_ROW_HEIGHT)
@@ -222,7 +228,7 @@ local function CreateLineRow(isTop)
     end)
   end
   local action = UI.GlyphButton(row, ACTION_SIZE, function()
-    return row.line and M.SectionOf(row.line.source) and "Remove" or "Hide from tooltip"
+    return not isTop and row.line and M.SectionOf(row.line.source) and "Remove" or "Hide from tooltip"
   end, M)
   action.glyph:SetText("-")
   action:SetPoint("LEFT", 0, 0)
@@ -230,7 +236,6 @@ local function CreateLineRow(isTop)
     RemoveLine(row.line)
     Refresh()
   end))
-  action:SetShown(not isTop)
   row.action = action
 
   local label = UI.TextBox(row, LABEL_WIDTH, 20, M)
@@ -332,7 +337,8 @@ end
 
 function Refresh()
   FillLineRow(topRow, draft.top, -LAYOUT.headingTop)
-  local y = -LINES_TOP -- where the next thing goes, counted down from the editor's top (so it's negative)
+  topRow:SetShown(draft.top.on)
+  local y = -M.LinesTop() -- where the next thing goes, counted down from the editor's top (so it's negative)
   local shownCount = 0
   for _, line in ipairs(draft.lines) do
     if line.on then
@@ -350,7 +356,11 @@ function Refresh()
     y = y - EMPTY_NOTE_HEIGHT
   end
 
-  M.FillAddList(y, draft.lines, sources)
+  local addable = sources
+  if not draft.top.on then
+    addable = { M.HeadingSource(draft.top.label ~= "" and draft.top.label or M.HEADING), unpack(sources) }
+  end
+  M.FillAddList(y, draft.lines, addable)
   page:Relayout() -- (the page's height and the section boxes follow the lines; it fits the add list again first)
   Changed()
 end
@@ -414,7 +424,7 @@ function M.CreateOptions()
   editorRow = {
     Load = function()
       M.EndDrag()
-      draft = { top = M.TopHeader(M.Heading(), M.CopyColor(M.db.global.headingColor)),
+      draft = { top = M.TopHeader(M.Heading(), M.CopyColor(M.db.global.headingColor), M.IsHeadingOn()),
         lines = M.CopyLines(M.Lines()), show = M.db.global.show, stackKey = M.db.global.stackKey }
       linesAtOpen = M.CopyLines(M.Lines())
       refreshShowKeys()
@@ -424,6 +434,7 @@ function M.CreateOptions()
     IsDirty = function()
       if not draft then return false end
       return (draft.top.label ~= "" and draft.top.label or M.HEADING) ~= M.Heading()
+        or draft.top.on ~= M.IsHeadingOn()
         or draft.show ~= M.db.global.show
         or draft.stackKey ~= M.db.global.stackKey
         or not M.SameColor(draft.top.color, M.db.global.headingColor)
@@ -433,7 +444,7 @@ function M.CreateOptions()
       local saved = M.db.global
       if M.KEY_OFFERED[draft.show] then saved.show = draft.show end
       if M.KEY_OFFERED[draft.stackKey] then saved.stackKey = draft.stackKey end
-      M.SaveLook(draft.top.label, draft.top.color, draft.lines)
+      M.SaveLook(draft.top, draft.lines)
     end,
   }
   page:Add(editor, editorRow)

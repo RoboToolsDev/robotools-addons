@@ -14,11 +14,10 @@ local INFO_GAP = 8 -- the dropdown to the line under it (the Open Keybindings bu
 local INFO_BUTTON_WIDTH = 150
 local INFO_TEXT_GAP = 10 -- the button to the bound key beside it
 
--- A row's height, so a page can place what comes after it (the line under the dropdown always has its room)
----@param hasLabel boolean
----@return number
-function Options.KeyRowHeight(hasLabel)
-  return (hasLabel and LABEL_HEIGHT + LABEL_GAP or 0) + Theme.SIZE.button + INFO_GAP + Theme.SIZE.button
+-- A row's height: the line under the dropdown has its room only while it shows
+local function RowHeight(hasLabel, hasInfo)
+  return (hasLabel and LABEL_HEIGHT + LABEL_GAP or 0) + Theme.SIZE.button
+    + (hasInfo and INFO_GAP + Theme.SIZE.button or 0)
 end
 
 -- The line under a row's dropdown: Custom's bound key and the button to Keybindings, or the same-key note.
@@ -45,7 +44,7 @@ local function CreateInfoLine(page, holder)
   holder.keyButton, holder.keyLine, holder.sameKeyNote = keyButton, keyLine, sameKeyNote
 end
 
--- Redraws a row's own line from the choice shown now
+-- Redraws a row's own line from the choice shown now, and sizes the row to it
 local function RefreshInfo(holder)
   local opts = holder.opts
   local choice = opts.get()
@@ -57,6 +56,7 @@ local function RefreshInfo(holder)
   holder.sameKeyNote:SetShown(other ~= nil)
   -- (red, the settings pages' "a problem" color: two settings on one key was easy to miss in the dim grey)
   holder.sameKeyNote:SetText(other and (Options.Code("bad") .. "Same key as " .. other .. "|r") or "")
+  holder:SetHeight(RowHeight(opts.label ~= nil, isCustom or other ~= nil))
 end
 
 -- Every key row on a page redraws after any pick, so the notes follow each other
@@ -82,6 +82,7 @@ end
 -- opts.label = text above the dropdown (nil = none), opts.tip = hover help on it, opts.gap = the space under anchor
 --   (a positive number, default 8), opts.context = plain words for an error ("picking the hover key")
 -- opts.onRefresh() (optional) runs after each redraw: for text on the page that says the key
+-- The row is only as tall as what it shows, so what is anchored under it moves with it, and the page re-fits.
 -- Returns the row's frame, for anchoring; holder.Refresh() redraws it from opts.get() (call it when the page loads),
 -- holder.dropdown is the dropdown, holder.Pick(choice) is what a pick does, and holder.keyButton, holder.keyLine
 -- and holder.sameKeyNote are the line under it. holder.opts = what it was made with.
@@ -96,7 +97,7 @@ function Options.KeyChoiceRow(page, anchor, opts)
 
   local holder = CreateFrame("Frame", nil, panel)
   holder.opts = opts
-  holder:SetSize(DROPDOWN_WIDTH, Options.KeyRowHeight(opts.label ~= nil))
+  holder:SetSize(DROPDOWN_WIDTH, RowHeight(opts.label ~= nil, false))
   holder:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -(opts.gap or 8))
 
   local dropdownTop = 0
@@ -131,6 +132,7 @@ function Options.KeyChoiceRow(page, anchor, opts)
   function holder.Refresh()
     refreshDropdown()
     RefreshInfo(holder)
+    page:Relayout()
     if opts.onRefresh then opts.onRefresh() end
   end
   holder.dropdown, holder.Pick = dropdown, Pick

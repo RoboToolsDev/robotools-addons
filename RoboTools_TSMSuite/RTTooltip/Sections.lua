@@ -33,14 +33,23 @@ function M.NewSection(source)
 end
 
 -- The block's own heading (M.Heading) as a header line, for the page: always the first header there, never in the
--- saved list
+-- saved list. isOn = whether the tooltip shows it.
 ---@param heading string
 ---@param color number[]|nil
+---@param isOn boolean
 ---@return table line
-function M.TopHeader(heading, color)
+function M.TopHeader(heading, color, isOn)
   local line = M.NewSection("rt:header")
-  line.label, line.color = heading, color
+  line.label, line.color, line.on = heading, color, isOn
   return line
+end
+
+-- The block's own heading while it's off, as an entry of the page's Add sources table: + shows it again
+M.HEADING_SOURCE = "rt:heading"
+---@param heading string
+---@return table source
+function M.HeadingSource(heading)
+  return { key = M.HEADING_SOURCE, name = heading, variable = "rtheading", custom = false }
 end
 
 -- Whether a line is a header
