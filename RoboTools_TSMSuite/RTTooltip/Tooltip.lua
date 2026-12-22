@@ -149,6 +149,24 @@ local function Quantity(tooltip, data)
   return stackSize and stackSize > 1 and math.floor(stackSize) or 1
 end
 
+-- The Suggest's line as a row: what to do with the copy being hovered ("Suggest: Vendor Item"), "Suggest: DNS" for one
+-- you keep (never why). Each answer has its own color until the player picks one for the line. Nothing to do with it
+-- (soulbound with no vendor value, say): "No Suggestion", so it doesn't read as a missing line; or nil when no line
+-- has a value to go by (TSM may just not know the item).
+---@param line table
+---@param suggest table M.SuggestForCopy's
+---@param hasValue boolean
+---@return table|nil
+function M.SuggestRow(line, suggest, hasValue)
+  if not (suggest.isKept or suggest.kind) then
+    return hasValue and { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } } or nil
+  end
+  local flag = not suggest.isKept and Core.Flags.Row(suggest.kind)
+  local ownColor = flag and (flag.color or M.FLAG_COLOR) or M.DefaultTextColor()
+  local name = line.label ~= "" and line.label or Core.Config.SUGGEST_NAME
+  return { label = name .. ": " .. Core.Suggest.Text(suggest), flag = true, color = line.color or ownColor }
+end
+
 local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
   if not ShouldShowBlock() then return end
@@ -165,7 +183,8 @@ local function AddBlock(tooltip, data)
   -- one row (M.TableRow)
   local rows = {}
   if M.IsHeadingOn() then rows[1] = { section = "header", label = M.Heading(), color = M.HeadingColor() } end
-  local suggested, hasValue = false, false -- (whether a flag line showed, and any line with a value)
+  local hasValue = false -- (whether any line has a value)
+  local suggestLine, suggestAt = nil, nil -- (the Suggest's line and its place in rows: what it says needs hasValue)
   local pricedLines = M.BuildLines(itemString) -- (each priced line: { line, source, value, reference })
   -- The copy in a bag slot is asked about through the core's entry for that slot (bound, in a set, its quality and
   -- quest facts: the same answer the bags and the mailbox give); anything else by the item (M.SuggestForCopy)
@@ -175,13 +194,12 @@ local function AddBlock(tooltip, data)
   if entry and M.ItemString(entry.link) ~= itemString then entry = nil end -- (the slot changed under the tooltip)
   local suggest = M.SuggestForCopy(itemString, link, entry, not entry and Core.Item.TooltipIsBound(data),
     not entry and Core.Item.TooltipIsWorn(data))
-  local copyLines = M.LinesForCopy(pricedLines, suggest)
-  local suggestAt = nil -- (where a line for "kept" or "nothing" goes: M.BuildLines' suggestAt, as a row)
-  for index, priced in ipairs(copyLines) do
+  for _, priced in ipairs(pricedLines) do
     local line = priced.line
-    if index == copyLines.suggestAt then suggestAt = #rows + 1 end
     local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
-    if priced.section then
+    if priced.isSuggest then
+      suggestLine, suggestAt = line, #rows + 1
+    elseif priced.section then
       local label = line.label ~= "" and line.label or M.SectionOf(priced.source).label
       rows[#rows + 1] = { section = priced.section, label = label, color = M.LineColor(line), format = line.format }
     elseif priced.block then
@@ -192,24 +210,10 @@ local function AddBlock(tooltip, data)
       if quantity > 1 and isGold then label = label .. " x" .. quantity end
       rows[#rows + 1] = { label = label, text = text, flag = line.format == "flag", color = M.LineColor(line) }
     end
-    if line.format == "flag" then suggested = suggested or text ~= nil end
     hasValue = hasValue or not priced.section and (priced.block or text) ~= nil
   end
-  -- Nothing to do with the item (soulbound with no vendor value, say): say so, so it doesn't read as a missing line.
-  -- By the Suggest itself, not by which lines showed: one you took off the list can be the answer. Nothing is said
-  -- with every Suggest line off, or with no value at all to go by (TSM may just not know the item).
-  if not (suggest.isKept or suggest.kind or suggested) and hasValue and pricedLines.hasSuggestLines then
-    table.insert(rows, suggestAt or #rows + 1,
-      { label = Core.Config.NO_SUGGESTION, flag = true, color = { Theme.Color("textDim") } })
-  end
-  -- Something you keep says what it's kept as, as its one Suggest line in place of any other ("Suggest: DNS >
-  -- Equipment / Keys / Quest", or "Suggest: DNS"; never why). Its flags are whatever they are.
-  -- It comes last, or where the Suggest lines sit in a list with headers, dividers or tables.
-  if suggest.isKept then
-    table.insert(rows, suggestAt or #rows + 1,
-      { label = Core.Config.SUGGEST_PREFIX .. Core.Suggest.KeptText(suggest.sub), flag = true,
-        color = M.DefaultTextColor() })
-  end
+  local suggestRow = suggestLine and M.SuggestRow(suggestLine, suggest, hasValue)
+  if suggestRow then table.insert(rows, suggestAt, suggestRow) end
   M.DrawRows(tooltip, M.RowsToDraw(rows))
 end
 

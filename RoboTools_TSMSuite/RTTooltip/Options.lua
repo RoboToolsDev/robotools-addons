@@ -17,7 +17,8 @@ local Core, M, S = ns.Core, ns.RTTooltip, ns.Suite
 local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local FORMAT_NAMES = { gold = "Gold", trend = "Gold + trend", percent = "Percent", number = "Count", flag = "Flag",
-  text = "Text", [M.BLOCK_FORMAT] = "Block", header = "Header", line = "Thin line", blank = "Blank line" }
+  text = "Text", [M.SUGGEST_FORMAT] = "Suggest", [M.BLOCK_FORMAT] = "Block", header = "Header", line = "Thin line",
+  blank = "Blank line" }
 local LAYOUT = M.EDITOR_LAYOUT -- (Drag.lua)
 local ROW_WIDTH, LINE_ROW_HEIGHT = LAYOUT.rowWidth, LAYOUT.lineRowHeight
 local LINE_INDENT = 16 -- a line's row, in from its header's
@@ -182,11 +183,11 @@ local function SourceInfo(key)
   return key, nil, false, not SourceExists(key) -- (a source TSM doesn't have says only "not in TSM")
 end
 
--- The formats a line's dropdown offers: an info line and a block have one of their own; else Gold + trend for price
--- lines (Gold now) and TSM's own trend sources, not for %, counts or flags
+-- The formats a line's dropdown offers: an info line, the Suggest and a block have one of their own; else Gold + trend
+-- for price lines (Gold now) and TSM's own trend sources, not for %, counts or flags
 local function FormatEntries(line)
-  local only = line and (M.INFO_SOURCES[(line.source or ""):lower()] and "text" or M.BlockOf(line.source)
-    and M.BLOCK_FORMAT)
+  local only = line and (M.INFO_SOURCES[(line.source or ""):lower()] and "text"
+    or M.IsSuggest(line.source) and M.SUGGEST_FORMAT or M.BlockOf(line.source) and M.BLOCK_FORMAT)
   if only then return { { text = FORMAT_NAMES[only], value = only } } end
   local section = line and M.SectionOf(line.source)
   if section then
@@ -323,7 +324,7 @@ local function FillLineRow(row, line, y)
     row.sourceText:SetText(M.TSMShowsBlock(block) and (Options.Code("warn") .. block.variable .. "|r")
       or block.variable)
   else
-    row.sourceText:SetText(SourceExists(sourceName) and sourceName
+    row.sourceText:SetText(SourceExists(sourceName) and M.VariableName(sourceName)
       or (Options.Code("bad") .. sourceName .. " (not in TSM)|r"))
   end
   row.refreshFormat()

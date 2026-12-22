@@ -46,6 +46,7 @@ local SOURCE_ORIGINS = {
   [NET_SOURCES.vendorNet] = { FROM_RT, "What a vendor pays for it, or 1 copper." },
   ["rt:crafting"] = { FROM_RT, "What it costs to craft, your profit and the mats." },
   ["rt:disenchant"] = { FROM_RT, "What it disenchants into, with each mat's chance and value." },
+  ["rt:suggest"] = { FROM_RT, "What to do with it: keep, vendor, disenchant or post." },
   ["rt:header"] = { FROM_RT, "Your own title for the lines under it." },
   ["rt:divider"] = { FROM_RT, "Splits the lines above it from those below." },
   ["rt:tsmgroup"] = { FROM_RT, "Debug: the TSM group this item sits in." },

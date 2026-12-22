@@ -26,9 +26,9 @@ Config.NET_SOURCES = {
   vendorSell = "vendorsell",
 }
 
--- What goes before a Suggest's words (RT Tooltip's "Suggest: ..." lines, RT Group Picker's box: each flag row's
--- words are Core.Flags.Suggestion), and the words when no flag says yes
-Config.SUGGEST_PREFIX = "Suggest: "
+-- What the Suggest is called where its words follow (RT Tooltip's "Suggest: ..." line until the player renames it, RT
+-- Group Picker's Properties: the words are Core.Suggest.Text), and the words when no flag says yes
+Config.SUGGEST_NAME = "Suggest"
 Config.NO_SUGGESTION = "No Suggestion"
 
 -- The DNS flag (Do Not Sell): the keep that beats every other flag. An item is DNS by the game's own limits (no
@@ -41,7 +41,7 @@ Config.DNS_TIP = "Do Not Sell"
 -- An item in one of the character's equipment sets is kept too (shown in RT Tooltip, RT Bags and RT Mail)
 Config.EQUIPMENT_NAME = "Equipment"
 
--- A kept item says DNS and its subtype (Core.Suggest's `sub`): "Suggest: DNS > Equipment" ...
+-- What a kept item is (Core.Suggest's `sub`) -> the name of the group it goes in; the Suggest itself only says DNS
 Config.DNS_SUBTYPES = { equipment = Config.EQUIPMENT_NAME, key = "Keys", quest = "Quest" }
 -- The tag a default RT group wears where it shows (UI.RTTag), and the end of a default group's name in TSM when a
 -- group of the player's already has its plain name there ("Other (RT)": Core.DNSGroup)

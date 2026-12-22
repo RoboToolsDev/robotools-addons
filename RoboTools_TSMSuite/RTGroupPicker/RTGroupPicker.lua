@@ -409,7 +409,7 @@ function M.ItemProperties(itemString, link)
     rows = {
       { "TSM group", M.FormatPath(record.folder) },
       { "Item ID", tostring(itemID or record.key or itemString) },
-      { "Suggest", Core.Suggest.Text(record.suggest or {}) },
+      { Core.Config.SUGGEST_NAME, Core.Suggest.Text(record.suggest or {}) },
       { "Do Not Sell", ItemDNSWords(record) },
       { "Synced with TSM", M.PendingMove(itemString) and "No, a move waits for Sync" or "Yes" },
     },
