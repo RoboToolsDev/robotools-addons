@@ -17,6 +17,7 @@ Disenchant.CHECKED = { build = "1.60.1", date = "2026-12-21" }
 
 local TOTAL_SOURCE = "destroy" -- TSM's price source for what an item breaks down into
 local GREEN, BLUE, EPIC = 2, 3, 4 -- the item qualities that can be disenchanted
+local MIN_DISENCHANTS = 20 -- show the player's counts once this many items in the band have been disenchanted
 
 -- The materials, by the game's item ID
 local DUST = { strange = 10940, soul = 11083, vision = 11137, dream = 11176, illusion = 16204 }
@@ -38,6 +39,8 @@ local NEXUS_CRYSTAL = 20725
 ---@field price number|nil one of the material, in copper, by the price the total is made of (Disenchant.For only; nil:
 ---  no price, or the row names two)
 ---@field worth number|nil what the row adds to an average disenchant: its chance, the middle of its range, its price
+---@field got number|nil how many disenchants gave this material (Disenchant.For only)
+---@field outOf number|nil how many items the player disenchanted in this band (Disenchant.For only)
 
 -- Uncommon (green): one band of item levels a row, with the dust, the essence and the shard it can give and how many
 -- of the first two (always one shard). `odds` = which row of GREEN_ODDS it goes by.
@@ -112,19 +115,13 @@ local function GreenMat(drop, odds, name)
     isAbout = (drop.isAbout or odds.isAbout) and true or nil }
 end
 
--- What an item of this quality, class and item level can disenchant into, the likeliest first, or nil when no guide
--- covers it
----@param quality number the game's item quality (2 uncommon, 3 rare, 4 epic)
----@param classID number Item.CLASS.weapon or Item.CLASS.armor
----@param itemLevel number
----@return RoboTools.DisenchantMat[]|nil
-function Disenchant.Mats(quality, classID, itemLevel)
+local function MatsAndBand(quality, classID, itemLevel)
   if quality ~= GREEN then
     local band = BandFor(quality == BLUE and RARE_BANDS or quality == EPIC and EPIC_BANDS or {}, itemLevel)
     if not band then return nil end
     local mats = {}
     for index, mat in ipairs(band) do mats[index] = mat end
-    return mats
+    return mats, band
   end
   local band = BandFor(GREEN_BANDS, itemLevel)
   if not band then return nil end
@@ -132,6 +129,17 @@ function Disenchant.Mats(quality, classID, itemLevel)
   local mats = { GreenMat(band.dust, odds, "dust"), GreenMat(band.essence, odds, "essence") }
   if band.shard then mats[#mats + 1] = GreenMat({ band.shard, 1, 1 }, odds, "shard") end
   table.sort(mats, function(a, b) return a.chance > b.chance end)
+  return mats, band
+end
+
+-- What an item of this quality, class and item level can disenchant into, the likeliest first, or nil when no guide
+-- covers it
+---@param quality number the game's item quality (2 uncommon, 3 rare, 4 epic)
+---@param classID number Item.CLASS.weapon or Item.CLASS.armor
+---@param itemLevel number
+---@return RoboTools.DisenchantMat[]|nil
+function Disenchant.Mats(quality, classID, itemLevel)
+  local mats = MatsAndBand(quality, classID, itemLevel)
   return mats
 end
 
@@ -158,7 +166,18 @@ function Disenchant.For(itemString)
   if info.quality < GREEN or info.quality > EPIC then return nil end
   local total = Prices.Provided(TOTAL_SOURCE, itemString)
   if not total or total <= 0 then return nil end
-  local mats, method = Disenchant.Mats(info.quality, info.classID, info.itemLevel), TSM.DestroyPriceMethod()
-  for index, mat in ipairs(mats or {}) do mats[index] = PricedMat(mat, method) end
+  local mats, band = MatsAndBand(info.quality, info.classID, info.itemLevel)
+  local method = TSM.DestroyPriceMethod()
+  if band then
+    local outOf, times = Core.DisenchantCounts.Between(info.quality, info.classID, band.from, band.to)
+    for index, mat in ipairs(mats) do
+      local priced = PricedMat(mat, method)
+      if outOf >= MIN_DISENCHANTS then
+        priced.outOf = outOf
+        priced.got = (times[mat.itemID] or 0) + (times[mat.orItemID] or 0)
+      end
+      mats[index] = priced
+    end
+  end
   return { total = total, mats = mats }
 end
