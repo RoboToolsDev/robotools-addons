@@ -149,6 +149,7 @@ TSM.KEYS = {
   gatheringSources = "gatheringOptions@sources",      -- profile: the gathering source order
   crafts = "internalData@crafts",                     -- realm + faction: { ["c:<spell>"] = a learned recipe }
   craftPriceMethod = "craftingOptions@defaultCraftPriceMethod", -- global: the price string a crafted item is worth
+  matPriceMethod = "craftingOptions@defaultMatCostMethod", -- global: ...a crafting material, unless it has its own
   destroyPriceMethod = "coreOptions@destroyValueSource", -- global: ...a mat an item breaks down into
   tooltipsEnabled = "tooltipOptions@enabled",         -- global: false when TSM adds nothing to tooltips
   moduleTooltips = "tooltipOptions@moduleTooltips",   -- global: { [TSM module] = { [tooltip line] = shown } }
