@@ -130,6 +130,14 @@ function TSM.DestroyPriceMethod()
   return type(method) == "string" and method ~= "" and method or DESTROY_PRICE_DEFAULT
 end
 
+-- The price string TSM values a crafting material by when the player gave that one no price of its own, or nil when
+-- TSM doesn't say. TSM's matprice only answers for a material of a recipe TSM knows; this one answers for any item.
+---@return string|nil
+function TSM.MatPriceMethod()
+  local method = TSM.Global("matPriceMethod")
+  return type(method) == "string" and method ~= "" and method or nil
+end
+
 -- The price string TSM values a crafted item by (its profit is that less the cost): the item's Crafting operation's
 -- own when it has one, else TSM's default. nil when TSM says neither.
 ---@param itemString string

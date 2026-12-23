@@ -1,6 +1,6 @@
--- RoboToolsCore, back end: Core.Recipes, the one door to what it takes to craft an item. Today the recipes are the ones
--- TSM learned from your characters' profession windows (TSM.RecipesFor); a recipe book of our own would go in behind
--- Recipes.For, and nothing that asks would change. Nothing here draws, prints or writes.
+-- RoboToolsCore, back end: Core.Recipes, the one door to what it takes to craft an item. The recipes are the ones TSM
+-- learned from your characters' profession windows (TSM.RecipesFor); only for an item TSM has none for, RoboTools' own
+-- book answers (Core.RecipeBook), never a mix of both. Nothing here draws, prints or writes.
 
 local _, ns = ...
 local Core = ns.Core
@@ -50,20 +50,39 @@ end
 ---@return RoboTools.Craft|nil
 function Recipes.For(itemString)
   if type(itemString) ~= "string" then return nil end
-  local recipes = TSM.RecipesFor(itemString)
-  if #recipes == 0 then return nil end
+  local recipes, matMethod = TSM.RecipesFor(itemString), nil
+  local isFromBook = #recipes == 0
+  if isFromBook then
+    -- (TSM's matprice may not know a material of a recipe TSM doesn't have: its default method prices those)
+    recipes, matMethod = Core.RecipeBook.RecipesFor(itemString), TSM.MatPriceMethod()
+    if #recipes == 0 then return nil end
+  end
   local prices = {}
   local function PriceOf(item)
-    if prices[item] == nil then prices[item] = Prices.Provided(MAT_SOURCE, item) or false end
+    if prices[item] == nil then
+      prices[item] = Prices.Provided(MAT_SOURCE, item) or matMethod and Prices.Provided(matMethod, item) or false
+    end
     return prices[item] or nil
   end
   local recipe, mats = PickRecipe(recipes, PriceOf), {}
+  if isFromBook and not recipe then
+    -- (the only recipe still says what's needed; with several and no cost there is nothing to show, and TSM has
+    -- nothing on the item either)
+    if #recipes > 1 then return nil end
+    recipe = recipes[1]
+  end
   if recipe then
     for _, mat in ipairs(recipe.mats) do
       mats[#mats + 1] = { item = mat.item, quantity = mat.quantity / recipe.makes, price = PriceOf(mat.item) }
     end
   end
-  local cost = Prices.Provided(COST_SOURCE, itemString)
+  -- (TSM has no crafting cost for a recipe it doesn't know: the book's is its materials added up)
+  local cost
+  if isFromBook then
+    cost = recipe and RecipeCost(recipe, PriceOf)
+  else
+    cost = Prices.Provided(COST_SOURCE, itemString)
+  end
   local method = cost and TSM.CraftPriceMethod(itemString)
   local value = method and Prices.Provided(method, itemString) or nil
   return { cost = cost, value = value, profit = value and value - cost or nil, mats = mats }
