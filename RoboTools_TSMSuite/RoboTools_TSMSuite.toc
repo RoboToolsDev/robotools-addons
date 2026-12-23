@@ -53,6 +53,7 @@ Core\Engine\Sync.lua
 Core\Engine\TSM\Provider.lua
 Core\Engine\DNSGroup.lua
 Core\Engine\DNSGroupWrite.lua
+Core\Engine\ProfileMatch.lua
 Core\Engine\OrderPlan.lua
 Core\Engine\Suggest.lua
 Core\Engine\MailTargets.lua

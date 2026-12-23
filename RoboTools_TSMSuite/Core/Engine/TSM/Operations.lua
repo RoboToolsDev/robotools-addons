@@ -352,17 +352,39 @@ function TSM.PruneKept(profile)
   end
 end
 
--- A profile's copy (TSM.CopyProfile) gets a copy of what RoboTools keeps for the profile's groups, so a Do Not Sell
--- group there gets its operations back the same way in both
+local KEPT = { "dnsStash", "dnsGiven" } -- (the two, by their saved names)
+
+-- What RoboTools keeps for a profile's groups, as a copy: { dnsStash, dnsGiven }, each left out when there is none
+---@param profile string
+---@return table
+function TSM.KeptForProfile(profile)
+  local store, kept = Store(), {}
+  for _, name in ipairs(KEPT) do
+    local saved = store and store[name][profile]
+    if type(saved) == "table" and next(saved) then kept[name] = Core.Copy(saved) end
+  end
+  return kept
+end
+
+-- A profile renamed in TSM keeps what RoboTools kept for its groups, over anything left under the new name
+---@param from string
+---@param to string
+function TSM.MoveKeptOperations(from, to)
+  local store = Store()
+  if not store or from == to then return end
+  for _, name in ipairs(KEPT) do store[name][to], store[name][from] = store[name][from], nil end
+end
+
+-- A profile's copy (TSM.CopyProfile, or one the player made in TSM) gets a copy of what RoboTools keeps for the
+-- profile's groups, so a Do Not Sell group there gets its operations back the same way in both. Exactly that: what a
+-- deleted profile left under the copy's name goes.
 ---@param from string the TSM profile copied
 ---@param to string its copy
 function TSM.CopyKeptOperations(from, to)
   local store = Store()
   if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
-  for _, name in ipairs({ "dnsStash", "dnsGiven" }) do
-    local saved = store[name][from]
-    if type(saved) == "table" then store[name][to] = Core.Copy(saved) end
-  end
+  local kept = TSM.KeptForProfile(from)
+  for _, name in ipairs(KEPT) do store[name][to] = kept[name] end
 end
 
 -- A group renamed in TSM keeps what RoboTools kept for it, and the groups in it theirs (the sync matched the old
@@ -374,7 +396,7 @@ function TSM.CarryKept(from, to, profile)
   local store = Store()
   profile = profile or TSM.Profile()
   if not (store and profile) or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
-  for _, name in ipairs({ "dnsStash", "dnsGiven" }) do
+  for _, name in ipairs(KEPT) do
     local saved = store[name][profile]
     if type(saved) == "table" then
       local moved = {}

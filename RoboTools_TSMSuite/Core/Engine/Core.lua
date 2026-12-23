@@ -41,6 +41,18 @@ function Core.Copy(source)
   return copy
 end
 
+-- Keeps a table as it is now: the function returned puts that back into the same table
+---@param target table|nil
+---@return fun() undo
+function Core.KeepTable(target)
+  local kept = Core.Copy(target)
+  return function()
+    if not target then return end
+    for key in pairs(target) do target[key] = nil end
+    for key, value in pairs(kept) do target[key] = value end
+  end
+end
+
 -- Fill missing keys from defaults (tables are copied). Goes into nested tables, but not into
 -- lists ({ "DNS" }), so a list the user emptied stays empty.
 ---@param target table

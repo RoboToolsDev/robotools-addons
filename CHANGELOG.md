@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Suite**
+- Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
+
 ## 2026-12-22
 
 **RoboTools TSM Suite 2.4.1**

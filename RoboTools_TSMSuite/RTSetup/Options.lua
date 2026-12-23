@@ -291,6 +291,12 @@ local function AddProfilePick(page)
   return profileLabel, profileNote
 end
 
+-- A TSM profile was renamed in TSM while the page shows (opening it is what reads that): the pick's new name
+function M.AccountProfileRenamed()
+  local page = M.page
+  if page and Options.ShownPageName() == page.outer.name then page:Reload() end
+end
+
 -- The profile note's words: "" unless the account has a pick and this character is on another profile
 local function OtherProfileLine()
   local accountProfile, current = M.AccountProfile(), M.Profile()
