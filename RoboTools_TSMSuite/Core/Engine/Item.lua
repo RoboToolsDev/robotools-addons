@@ -296,11 +296,11 @@ end
 
 -- Whether this character can disenchant (knows Enchanting's Disenchant spell). Asked each time, so learning
 -- Enchanting counts right away. true when the client can't say (then nothing changes because of it).
-Item.DISENCHANT_SPELL = 13262
+local DISENCHANT_SPELL = 13262
 ---@return boolean
 function Item.CanDisenchant()
-  if IsPlayerSpell then return IsPlayerSpell(Item.DISENCHANT_SPELL) and true or false end
-  if IsSpellKnown then return IsSpellKnown(Item.DISENCHANT_SPELL) and true or false end
+  if IsPlayerSpell then return IsPlayerSpell(DISENCHANT_SPELL) and true or false end
+  if IsSpellKnown then return IsSpellKnown(DISENCHANT_SPELL) and true or false end
   return true
 end
 
