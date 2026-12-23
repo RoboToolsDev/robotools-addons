@@ -30,8 +30,9 @@ local function CraftingBlock(itemString)
   return block
 end
 
--- { total = TSM's destroy value, isSum = the rows say it all, so the total shown is theirs, mats = { { name,
--- chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says which mats }, or nil
+-- { total = TSM's destroy value (nil: a mat has no price), isSum = the rows say it all, so the total shown is theirs,
+-- mats = { { name, chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says which
+-- mats }, or nil
 local function DisenchantBlock(itemString)
   local result = Core.Disenchant.For(itemString)
   if not result then return nil end

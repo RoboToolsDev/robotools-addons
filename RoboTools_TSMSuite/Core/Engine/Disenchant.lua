@@ -17,6 +17,7 @@ Disenchant.CHECKED = { build = "1.60.1", date = "2026-12-21" }
 
 local TOTAL_SOURCE = "destroy" -- TSM's price source for what an item breaks down into
 local GREEN, BLUE, EPIC = 2, 3, 4 -- the item qualities that can be disenchanted
+local NEVER_SLOTS = { INVTYPE_BODY = true, INVTYPE_TABARD = true } -- a shirt and a tabard never can
 
 -- The materials, by the game's item ID
 local DUST = { strange = 10940, soul = 11083, vision = 11137, dream = 11176, illusion = 16204 }
@@ -146,19 +147,36 @@ local function PricedMat(mat, method)
   return priced
 end
 
--- What disenchanting an item is worth and gives: { total = copper, mats = its rows, or nil when they aren't known },
--- or nil when it can't be disenchanted, has no price, or the game hasn't loaded it yet. TSM's destroy value also counts
--- milling, prospecting and the rest, so only a weapon or armor of the three qualities is asked about.
+-- Whether every material has a price. TSM values an item only when they all do, so all priced and still no value from
+-- TSM means it knows the item can't be disenchanted (the game has no call that says so).
+local function AreAllPriced(mats, method)
+  local function IsPriced(itemID)
+    local price = Prices.Provided(method, Item.Key(itemID))
+    return price ~= nil and price > 0
+  end
+  for _, mat in ipairs(mats) do
+    if not IsPriced(mat.itemID) or mat.orItemID and not IsPriced(mat.orItemID) then return false end
+  end
+  return true
+end
+
+-- What disenchanting an item is worth and gives: { total = copper, or nil when a material has no price, mats = its
+-- rows, or nil when they aren't known }, or nil when it can't be disenchanted, there is nothing to say, or the game
+-- hasn't loaded it yet. TSM's destroy value also counts milling, prospecting and the rest, so only a weapon or armor of
+-- the three qualities is asked about.
 ---@param itemString string|nil
----@return { total: number, mats: RoboTools.DisenchantMat[]|nil }|nil
+---@return { total: number|nil, mats: RoboTools.DisenchantMat[]|nil }|nil
 function Disenchant.For(itemString)
   local info = type(itemString) == "string" and Item.Info(itemString)
   if not info or not info.quality or not info.itemLevel then return nil end
   if info.classID ~= CLASS.weapon and info.classID ~= CLASS.armor then return nil end
-  if info.quality < GREEN or info.quality > EPIC then return nil end
+  if info.quality < GREEN or info.quality > EPIC or NEVER_SLOTS[info.equipLoc] then return nil end
   local total = Prices.Provided(TOTAL_SOURCE, itemString)
-  if not total or total <= 0 then return nil end
   local mats, method = Disenchant.Mats(info.quality, info.classID, info.itemLevel), TSM.DestroyPriceMethod()
+  if not total or total <= 0 then
+    if not mats or AreAllPriced(mats, method) then return nil end
+    total = nil
+  end
   for index, mat in ipairs(mats or {}) do mats[index] = PricedMat(mat, method) end
   return { total = total, mats = mats }
 end
