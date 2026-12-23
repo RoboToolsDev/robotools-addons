@@ -115,6 +115,7 @@ local function GreenMat(drop, odds, name)
     isAbout = (drop.isAbout or odds.isAbout) and true or nil }
 end
 
+-- Disenchant.Mats' answer with the band it came from (a new list each time; a rare or epic's rows are the table's own)
 local function MatsAndBand(quality, classID, itemLevel)
   if quality ~= GREEN then
     local band = BandFor(quality == BLUE and RARE_BANDS or quality == EPIC and EPIC_BANDS or {}, itemLevel)

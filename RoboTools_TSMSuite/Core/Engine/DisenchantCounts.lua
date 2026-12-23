@@ -6,10 +6,9 @@
 local _, ns = ...
 local Core = ns.Core
 local Item = Core.Item
-local DISENCHANT_SPELL = 13262
-local MATCH_SECONDS = 5
+local MATCH_SECONDS = 5 -- how far apart a disenchant's cast and its loot can come, in either order
 local SOURCE_FIELDS = 2 -- each source gives its GUID and amount
-local GREEN, BLUE, EPIC = 2, 3, 4
+local GREEN, BLUE, EPIC = 2, 3, 4 -- the item qualities that can be disenchanted
 local KIND = { [Item.CLASS.weapon] = "weapon", [Item.CLASS.armor] = "armor" }
 
 local DisenchantCounts = {}
@@ -33,8 +32,10 @@ local function LootSlots()
   return slots
 end
 
--- Remember even a window we can't use. Opening it again after taking a slot could make partial loot look complete.
-local seen = {}
+-- What the loot window says one disenchant gave: { quality, kind, level, mats = { [item ID] = true } }, or nil unless
+-- every slot is an item out of the same weapon or armor. A window is read once: opened again after a slot was taken,
+-- partial loot would look complete.
+local seen = {} -- { [GUID] = true } for every item read this session, the ones we can't use too
 local function ReadLoot()
   local slots = LootSlots()
   local guid, mats = nil, {}
@@ -67,6 +68,7 @@ local function ReadLoot()
   return { quality = quality, kind = kind, level = level, mats = mats }
 end
 
+-- Adds one disenchant to the saved counts, under the game build it was done on
 local function Count(store, loot)
   local version, build = GetBuildInfo()
   version, build = Core.Readable(version), Core.Readable(build)
@@ -111,7 +113,8 @@ function DisenchantCounts.Between(quality, classID, fromLevel, toLevel)
   return total, times
 end
 
--- Either event can arrive first. Keep unused casts and only the latest complete window, all for this session alone.
+-- Brings a cast and its loot together, whichever comes first, and counts them. loot = what was just read, or nil for a
+-- cast. Unused casts wait, and only the latest loot does, all for this session alone.
 local casts, waiting = {}, nil
 local function Match(store, loot)
   local now = Core.Readable(Core.Now())
@@ -132,7 +135,7 @@ local function Match(store, loot)
 end
 
 Core.RegisterEvent(DisenchantCounts, "UNIT_SPELLCAST_SUCCEEDED", function(_, unit, castGUID, spellID)
-  if Core.Readable(unit) ~= "player" or Core.Readable(spellID) ~= DISENCHANT_SPELL then return end
+  if Core.Readable(unit) ~= "player" or Core.Readable(spellID) ~= Item.DISENCHANT_SPELL then return end
   local store = getStore and getStore()
   if store then Match(store) end
 end, "noting a disenchant")

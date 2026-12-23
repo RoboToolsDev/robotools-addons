@@ -38,10 +38,13 @@ local function IsOwnAndReady()
 end
 
 -- Whether the game says a recipe has a cooldown: one running, a daily one, one by charges, or the spell's own (that
--- one is there when it isn't running, too)
+-- one is there when it isn't running, too). nil when the game keeps any of it secret right now.
 local function HasCooldown(recipeID)
   local secondsLeft, isDaily, _, mostCharges = C_TradeSkillUI.GetRecipeCooldown(recipeID)
   local own = GetSpellBaseCooldown and GetSpellBaseCooldown(recipeID)
+  for _, value in pairs({ secondsLeft, isDaily, mostCharges, own }) do
+    if Core.Readable(value) == nil then return nil end
+  end
   return (secondsLeft or 0) > 0 or isDaily == true or (mostCharges or 0) > 0 or (own or 0) > 0
 end
 
@@ -72,19 +75,22 @@ local function Save(professions)
   saved[realmFaction][Core.PlayerFullName()] = professions
 end
 
--- A recipe's mats, { [base item string] = how many }, or nil when one it can't do without isn't one plain item with an
--- amount (a currency, a choice of several): a cost without it would be too low
+-- A recipe's mats, { [base item string] = how many }. nil and true when one it can't do without isn't one plain item
+-- with one amount (a currency, a choice of several): a cost without it would be too low. nil and false when a slot is
+-- still empty: the game hasn't loaded it yet.
 local function ReadMats(slots)
   local mats = {}
   for _, slot in ipairs(slots) do
     if slot.required or slot.reagentType == Enum.CraftingReagentType.Basic then
       local reagents, quantity = slot.reagents or {}, slot.quantityRequired or 0
+      if #reagents == 0 then return nil, false end
       local item = #reagents == 1 and reagents[1].itemID and Core.Item.Key(reagents[1].itemID)
-      if not item or quantity <= 0 then return nil end
+      local isVaried = slot.variableQuantities and #slot.variableQuantities > 0
+      if not item or quantity <= 0 or isVaried then return nil, true end
       mats[item] = (mats[item] or 0) + quantity
     end
   end
-  return next(mats) and mats or nil
+  return next(mats) and mats or nil, true
 end
 
 -- What a recipe makes and takes, as the book saves it (its cooldown comes after). nil and true when it has no place in
@@ -95,8 +101,8 @@ local function ReadRecipe(recipeID)
   if schematic.recipeType ~= Enum.TradeskillRecipeType.Item then return nil, true end
   local slots = schematic.reagentSlotSchematics
   if not schematic.outputItemID or not slots or #slots == 0 then return nil, false end
-  local mats = ReadMats(slots)
-  if not mats then return nil, true end
+  local mats, isLoaded = ReadMats(slots)
+  if not mats then return nil, isLoaded end
   local least = schematic.quantityMin or 1
   return { item = Core.Item.Key(schematic.outputItemID), least = least, most = schematic.quantityMax or least,
     mats = mats }
@@ -133,10 +139,14 @@ local function ReadRecipes(before)
         recipe, isLeftOut[recipeID] = ReadRecipe(recipeID)
         if not recipe and not isLeftOut[recipeID] then isComplete = false end
       end
+      local hasCooldown = recipe and (saved and saved.hasCooldown or HasCooldown(recipeID))
+      if hasCooldown == nil and recipe then
+        recipe, isComplete = nil, false -- (its saved copy stays, and the next scan asks again)
+      end
       if recipe then
         -- (once seen, a cooldown stays: the game may only tell while it runs, and without it the cost could be too low)
         recipes[recipeID] = { item = recipe.item, least = recipe.least, most = recipe.most, mats = recipe.mats,
-          hasCooldown = saved and saved.hasCooldown or HasCooldown(recipeID) }
+          hasCooldown = hasCooldown }
       end
     end
   end

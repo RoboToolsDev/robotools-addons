@@ -65,6 +65,12 @@ function Recipes.For(itemString)
     return prices[item] or nil
   end
   local recipe, mats = PickRecipe(recipes, PriceOf), {}
+  if isFromBook and not recipe then
+    -- (the only recipe still says what's needed; with several and no cost there is nothing to show, and TSM has
+    -- nothing on the item either)
+    if #recipes > 1 then return nil end
+    recipe = recipes[1]
+  end
   if recipe then
     for _, mat in ipairs(recipe.mats) do
       mats[#mats + 1] = { item = mat.item, quantity = mat.quantity / recipe.makes, price = PriceOf(mat.item) }
