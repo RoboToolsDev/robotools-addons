@@ -98,10 +98,6 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset, or a backup
 --     from before it, takes both), so the knobs TSM still holds are read again. (Core/Engine/Prices.lua says what both
 --     hold.) New keys with no default: no schema bump.
---   global.recipeBook[realm + faction][character][profession ID] = { at = server time, isListed = the game's profession
---     list had it, recipes = { [recipe ID] = { item, least, most, hasCooldown, mats = { [base item string] = how
---     many } } } }: our own recipe book (Core/Engine/RecipeBook.lua). Kept through Reset and Restore, never in a
---     backup. A new key with a default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
 --   schema = 11 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
@@ -218,17 +214,16 @@ local S = Core:NewModule("Suite", {
   defaults = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
       windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
-      debug = false, devTooltip = false, levers = {}, helpTips = "always", recipeBook = {} },
+      debug = false, devTooltip = false, levers = {}, helpTips = "always" },
     profile = {},
   },
   -- What Reset RoboTools Settings and a backup's Restore leave alone (Core/Engine/Reset.lua): setup marked done, where
   -- the tour stands (the tour's own backup is taken mid-tour: restoring it must not bring the tour back), the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
-  -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds), and what the game
-  -- told us (the recipe book)
+  -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "tour", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync",
-    "debug", "devTooltip", "tsmWritten", "tsmWrittenBefore", "recipeBook" },
+    "debug", "devTooltip", "tsmWritten", "tsmWrittenBefore" },
   -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
   windowState = { "windowSizes" },
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned

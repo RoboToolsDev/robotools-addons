@@ -40,7 +40,7 @@ Core\Engine\Item.lua
 Core\Engine\Bags.lua
 Core\Engine\Sources.lua
 Core\Engine\Prices.lua
-Core\Engine\RecipeBook.lua
+Core\Engine\RecipeTable.lua
 Core\Engine\Recipes.lua
 Core\Engine\Disenchant.lua
 Core\Engine\FlagList.lua

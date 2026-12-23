@@ -25,7 +25,5 @@ Core.UseDebugStore(function() return S.db and S.db.global end)
 -- (Core.Prices: tsmWritten, leverImport)
 Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
 Core.Prices.UseStore(function() return S.db and S.db.global end)
--- ...and our own recipe book, account-wide and on this PC only
-Core.RecipeBook.UseStore(function() return S.db and S.db.global.recipeBook end)
 -- ...and the theme follows TSM's: it is handed where TSM's theme setting is read (Core.Theme)
 Core.Theme.UseThemeSource(function(name) return Core.TSM.Global(name) end)

@@ -5,6 +5,10 @@
 **Suite**
 - Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
 
+**RT Tooltip**
+- Crafting info now shows on anything that can be crafted, even if none of your characters can make it.
+- Disenchant info still shows the mats and odds when one of the mats has no price.
+
 ## 2026-12-22
 
 **RoboTools TSM Suite 2.4.1**
