@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026-12-22
+
+**RoboTools TSM Suite 2.4.1**
+
+Various logic changes that prevent certain items from populating in the TSM Destroying window (Disenchanting), and essences will now automatically be picked up by the default auctioning operation.
 
 **Suite**
-- TSM can post your essences now, and its Destroying window leaves out gear in your Do Not Sell groups. Hit Apply on the Suite page to get both. A Destroying price you set yourself stays.
+- TSM's post scan no longer skips your essences, so you don't have to post them by hand.
+- If your group is marked Do Not Sell, those items will not show up in the TSM Destroying window to disenchant.
+- Go to /rts opt and click Apply on the Suite page for this fix to take effect.
 
 **Bug Fixes**
 - Various bug fixes.
