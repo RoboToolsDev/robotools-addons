@@ -8,6 +8,7 @@
 **RT Tooltip**
 - Crafting info now shows on anything that can be crafted, even if none of your characters can make it.
 - Disenchant info still shows the mats and odds when one of the mats has no price.
+- The Nexus Crystal row now shows a value, and Total Value is the rows added up.
 
 ## 2026-12-22
 

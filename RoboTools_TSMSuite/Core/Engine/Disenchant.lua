@@ -38,7 +38,8 @@ local NEXUS_CRYSTAL = 20725
 ---@field isUnder boolean|nil the chance is "under" this, never exactly it
 ---@field price number|nil one of the material, in copper, by the price the total is made of (Disenchant.For only; nil:
 ---  no price, or the row names two)
----@field worth number|nil what the row adds to an average disenchant: its chance, the middle of its range, its price
+---@field worth number|nil what the row adds to an average disenchant: its chance (half of it for an "under" row), the
+---  middle of its range, its price
 
 -- Uncommon (green): one band of item levels a row, with the dust, the essence and the shard it can give and how many
 -- of the first two (always one shard). `odds` = which row of GREEN_ODDS it goes by.
@@ -136,13 +137,17 @@ function Disenchant.Mats(quality, classID, itemLevel)
   return mats
 end
 
+-- An "under 1%" row counts as half of that, which is where the sources put it (disenchant.md)
+local UNDER_SHARE = 0.5
+
 -- A row with its price and what it adds on average. The total stays the provider's, so the rows can miss it by a
 -- little: the table holds a range, not a measured average.
 local function PricedMat(mat, method)
   local priced = Core.Copy(mat)
   priced.price = not mat.orItemID and Prices.Provided(method, Item.Key(mat.itemID)) or nil
-  if priced.price and not mat.isUnder then
-    priced.worth = priced.price * mat.chance / 100 * (mat.least + mat.most) / 2
+  if priced.price then
+    local chance = mat.isUnder and mat.chance * UNDER_SHARE or mat.chance
+    priced.worth = priced.price * chance / 100 * (mat.least + mat.most) / 2
   end
   return priced
 end

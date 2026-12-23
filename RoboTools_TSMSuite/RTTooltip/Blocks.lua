@@ -30,7 +30,7 @@ local function CraftingBlock(itemString)
   return block
 end
 
--- { total = TSM's destroy value (nil: a mat has no price), isSum = the rows say it all, so the total shown is theirs,
+-- { total = TSM's destroy value (nil: a mat has no price), isSum = every row has a value, so the total shown is theirs,
 -- mats = { { name, chance, least, most, isAbout, isUnder, price, worth }, ... }, isUnknown = no guide says which
 -- mats }, or nil
 local function DisenchantBlock(itemString)
@@ -38,7 +38,7 @@ local function DisenchantBlock(itemString)
   if not result then return nil end
   local block = { total = result.total, isUnknown = result.mats == nil, isSum = result.mats ~= nil, mats = {} }
   for _, mat in ipairs(result.mats or {}) do
-    if mat.isAbout or not mat.worth then block.isSum = false end -- (no clear chance, or no average to add up)
+    if not mat.worth then block.isSum = false end -- (no price, or two mats: nothing to add up)
     local name, orName = MatName(mat.itemID), mat.orItemID and MatName(mat.orItemID)
     if name and orName then name = name .. " or " .. orName end
     if name then
@@ -52,7 +52,7 @@ local function DisenchantBlock(itemString)
 end
 
 -- What a block's total row says for `quantity` of the item, or nil: a recipe's cost; for a disenchant the sum of its
--- rows as they read (rounded each, so they add up on screen), or TSM's destroy value where a row has no clear value.
+-- rows as they read (rounded each, so they add up on screen), or TSM's destroy value where a row has no value.
 -- The Suggest goes by TSM's value either way (rules.md section 8).
 ---@param block table what M.ReadBlock gives
 ---@param quantity number
