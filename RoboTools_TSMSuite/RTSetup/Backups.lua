@@ -1,10 +1,10 @@
 -- RT Setup: the TSM Backups section of the Suite's page, split off Options.lua by job: the second section of the TSM
 -- Sync group, under the Preferred settings, since every backup is one of TSM's setup. The dropdown of your backups
--- ("Before setup - <when>", "Backup 03 - <when>", the one in use marked) with Restore beside it, a line for a backup
--- made with another TSM version, then Back up now and More (a menu under it: Rename and Delete; Export a setup and
--- Import a setup only while M.SHARING_SHOWN), so the box stays light: three buttons on its face. Restore, Rename and
--- Delete ask first (their popups are Options.lua's). While the tour runs the section is hidden whole and the group
--- ends under the Preferred settings (HideWhileGuided).
+-- ("Before setup - <when>", "Backup 03 - <when>", the one in use marked) with what acts on the picked one beside it
+-- (Restore, Rename, Delete), a line for a backup made with another TSM version, then Back up now. More (a menu under
+-- it: Export a setup, Import a setup) sits beside that only while M.SHARING_SHOWN. Restore, Rename and Delete ask
+-- first (their popups are Options.lua's). While the tour runs the section is hidden whole and the group ends under
+-- the Preferred settings (HideWhileGuided).
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -12,13 +12,13 @@ local Core, M, S = ns.Core, ns.RTSetup, ns.Suite
 local Options, UI = Core.Options, Core.UI
 
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
-local RESTORE_WIDTH = 70 -- Restore beside it
-local BACK_UP_WIDTH, MORE_WIDTH = 140, 90 -- Back up now and More, under them
+local RESTORE_WIDTH, RENAME_WIDTH, DELETE_WIDTH = 70, 75, 70 -- its buttons, in one row beside it
+local BACK_UP_WIDTH, MORE_WIDTH = 140, 90 -- Back up now (and More, while it's shown), under them
 local BACKUPS = "TSM Backups" -- the section's header
-local NO_BACKUPS = "No backups yet." -- (the note while there's none, and why More's Rename and Delete are off)
+local NO_BACKUPS = "No backups yet." -- (the note while there's none)
 
--- Whether More offers Export a setup and Import a setup. Off: TSM shares its own setups. The two stay built and tested
--- for when players share RoboTools' own settings.
+-- Whether More is shown, with Export a setup and Import a setup. Off: TSM shares its own setups. The two stay built
+-- and tested for when players share RoboTools' own settings.
 M.SHARING_SHOWN = false
 
 -- What a setup string and a backup hold, in a tip's few words
@@ -71,31 +71,20 @@ local function ExportSetup()
   UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
 end
 
--- More's menu, read at each click: Rename and Delete act on the picked backup (off, saying why, with none), then,
--- while they're offered (M.SHARING_SHOWN), the two ways to share a setup
-local function MoreEntries(page)
-  local none = #Saves() == 0
-  local function OnBackup(label, popup)
-    return { label = label, disabled = none, why = none and NO_BACKUPS or nil,
-      onPick = function() AskAboutBackup(page, popup) end }
-  end
-  local entries = {
-    OnBackup("Rename backup", "ROBOTOOLS_RTSETUP_RENAME"),
-    OnBackup("Delete backup", "ROBOTOOLS_RTSETUP_DELETE"),
+-- More's menu: the two ways to share a setup
+local function MoreEntries()
+  return {
+    { label = "Export a setup", onPick = ExportSetup,
+      tip = "Create an export string for sharing.\nShared: " .. SETUP_PARTS },
+    { label = "Import a setup", onPick = function() M.OpenImportWindow() end,
+      tip = "Paste an export string from another user." },
   }
-  if M.SHARING_SHOWN then
-    entries[#entries + 1] = { label = "Export a setup", onPick = ExportSetup,
-      tip = "Create an export string for sharing.\nShared: " .. SETUP_PARTS }
-    entries[#entries + 1] = { label = "Import a setup", onPick = function() M.OpenImportWindow() end,
-      tip = "Paste an export string from another user." }
-  end
-  return entries
 end
 
 -- The "TSM Backups" section: its note (TSM updated since the last backup, or none yet), the dropdown (newest first, the
--- one in use marked) with Restore beside it, a line for a backup made with another TSM version, then Back up now and
--- More. page.backupIndex = which of the saves is picked, page.activeBackup = which one TSM matches now (worked out at
--- each redraw).
+-- one in use marked) with Restore, Rename and Delete beside it, a line for a backup made with another TSM version,
+-- then Back up now (and More, while it's shown). page.backupIndex = which of the saves is picked, page.activeBackup =
+-- which one TSM matches now (worked out at each redraw).
 local function AddBackupList(page, anchor)
   local header = page:Header(anchor, BACKUPS)
   page.backupLabel = header
@@ -119,6 +108,16 @@ local function AddBackupList(page, anchor)
     if not ok then return M:Print(why) end
     AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RESTORE", RestoreNote)
   end))
+  local renameButton = Options.SmallButton(page.panel, "Rename", RENAME_WIDTH)
+  renameButton:SetPoint("LEFT", restoreButton, "RIGHT", 8, 0)
+  renameButton:SetScript("OnClick", Core.Guard(M, "asking for a TSM backup's new name", function()
+    AskAboutBackup(page, "ROBOTOOLS_RTSETUP_RENAME")
+  end))
+  local deleteButton = Options.SmallButton(page.panel, "Delete", DELETE_WIDTH)
+  deleteButton:SetPoint("LEFT", renameButton, "RIGHT", 8, 0)
+  deleteButton:SetScript("OnClick", Core.Guard(M, "asking to delete a TSM backup", function()
+    AskAboutBackup(page, "ROBOTOOLS_RTSETUP_DELETE")
+  end))
   local versionLine = Options.Note(page.panel) -- (a warn note: Page:Note's, hung under the dropdown)
   versionLine:SetPoint("TOPLEFT", backupDropdown, "BOTTOMLEFT", 0, -6)
   page.backupLineTip = page:TipOver(versionLine.text, nil, function()
@@ -137,23 +136,27 @@ local function AddBackupList(page, anchor)
     page.backupIndex = 1 -- (the one just made)
     page:Reload()
   end))
-  local moreButton = Options.MenuButton(page.panel, "More", MORE_WIDTH, function() return MoreEntries(page) end, M,
+  local moreButton = Options.MenuButton(page.panel, "More", MORE_WIDTH, MoreEntries, M,
     "using the backups' More menu")
   moreButton:SetPoint("LEFT", backupButton, "RIGHT", 8, 0)
-  Options.AddTip(moreButton, nil, "Rename or delete this backup.", M)
-  page.backupPick, page.restoreButton, page.backupLine = backupDropdown, restoreButton, versionLine
+  page.backupPick, page.backupLine = backupDropdown, versionLine
+  page.restoreButton, page.renameButton, page.deleteButton = restoreButton, renameButton, deleteButton
   page.refreshBackupPick, page.backupButton, page.moreButton = refreshBackupDropdown, backupButton, moreButton
 end
 
--- Redraws the picked backup: the dropdown, Restore and the other-version line, or none of them when there is no
--- backup. Back up now (and More beside it) sits under the last thing shown.
+-- What shows only while there's a backup to act on
+local function PickedParts(page)
+  return { page.backupPick, page.restoreButton, page.renameButton, page.deleteButton }
+end
+
+-- Redraws the picked backup: the dropdown, its buttons and the other-version line, or none of them when there is no
+-- backup. Back up now sits under the last thing shown.
 local function RefreshPickedBackup(page)
   local saves = Saves()
   page.backupIndex = math.max(1, math.min(page.backupIndex, #saves))
   local save = saves[page.backupIndex]
   local hasBackup = save ~= nil
-  page.backupPick:SetShown(hasBackup)
-  page.restoreButton:SetShown(hasBackup)
+  for _, region in ipairs(PickedParts(page)) do region:SetShown(hasBackup) end
   local versionLine, wontFit = "", {}
   if save then versionLine, wontFit = OtherVersionLine(save) end
   page.backupWontFit = wontFit
@@ -171,13 +174,12 @@ end
 -- RefreshPickedBackup, which shows the backup's own parts by what is picked.
 local function HideWhileGuided(page, above)
   local shown = not S.IsGuided()
-  for _, region in ipairs({ page.backupLabel, page.savesNote, page.backupButton, page.moreButton }) do
-    region:SetShown(shown)
-  end
+  for _, region in ipairs({ page.backupLabel, page.savesNote, page.backupButton }) do region:SetShown(shown) end
+  page.moreButton:SetShown(shown and M.SHARING_SHOWN)
   if not shown then
-    for _, region in ipairs({ page.backupPick, page.restoreButton, page.backupLine, page.backupLineTip }) do
-      region:Hide()
-    end
+    for _, region in ipairs(PickedParts(page)) do region:Hide() end
+    page.backupLine:Hide()
+    page.backupLineTip:Hide()
   end
   page.backupsEnd:ClearAllPoints()
   page.backupsEnd:SetPoint("TOPLEFT", shown and page.backupButton or above, "BOTTOMLEFT", 0, 0)
