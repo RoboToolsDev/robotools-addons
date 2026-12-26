@@ -9,6 +9,12 @@
 - Resetting RoboTools settings can't be undone anymore. It asks first, and never touches your TSM.
 - Removed Export and Import a setup. TSM can already share your groups.
 
+**RT Bags**
+- New loot keeps its glow until you open your bags, even if you close a vendor or mailbox first.
+
+**RT Mail**
+- Other, Junk and Full Inventory are no longer in the list of groups to mail. Picking them never sent anything.
+
 **RT Tooltip**
 - Crafting info now shows on anything that can be crafted, even if none of your characters can make it.
 - Disenchant info still shows the mats and odds when one of the mats has no price.

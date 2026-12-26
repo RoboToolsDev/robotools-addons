@@ -405,13 +405,17 @@ function M.Panel()
   return M.db.global.panel
 end
 
--- The groups a row can pick from: { { path, label }, ... } in name order (the page's picks list asks, so its UI
--- file never calls TSM)
+-- TSM's groups: { { path, label, mailsNothing }, ... } in name order (the page's picks list asks, so its UI file never
+-- calls TSM). mailsNothing = one of RoboTools' groups no item sits in and no pick stands for (Other, Junk, Full
+-- Inventory): the list leaves it out. The Suggest groups are picked by their job, so they mail.
 function M.GroupChoices()
   local paths = TSM.GroupPaths()
   table.sort(paths)
   local choices = {}
-  for _, path in ipairs(paths) do choices[#choices + 1] = { path = path, label = TSM.FormatGroup(path) } end
+  for _, path in ipairs(paths) do
+    choices[#choices + 1] = { path = path, label = TSM.FormatGroup(path),
+      mailsNothing = Core.DNSGroup.IsBlank(path) and not Core.MailTargets.PickOfGroup(path).role }
+  end
   return choices
 end
 

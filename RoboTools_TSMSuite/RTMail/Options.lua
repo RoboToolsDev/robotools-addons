@@ -88,10 +88,11 @@ local function LineShown(rows, slot)
 end
 
 -- What line `slot` mails: your groups, RoboTools' Suggest groups among them (picked by their job), any number
--- ticked. A group another line already picks isn't offered (a group sits on one line only); a pick this line has
--- still shows, ticked, so it can be taken off, even a group TSM no longer has (renamed or deleted), one another line
--- picks too (saved by an older version) or a Suggest group before RoboTools' groups are built. Picks match as the scan
--- matches them (Core.MailTargets.PickId): a group TSM numbered since it was picked shows once, ticked.
+-- ticked. A group another line already picks isn't offered (a group sits on one line only), nor one that would mail
+-- nothing (M.GroupChoices); a pick this line has still shows, ticked, so it can be taken off, even one of those, a
+-- group TSM no longer has (renamed or deleted), one another line picks too (saved by an older version) or a Suggest
+-- group before RoboTools' groups are built. Picks match as the scan matches them (Core.MailTargets.PickId): a group TSM
+-- numbered since it was picked shows once, ticked.
 -- entry.state = the line's M.LineState, for the hover.
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
@@ -104,7 +105,8 @@ local function CreatePicksList(parent, spec, slot, entry)
       for _, choice in ipairs(M.GroupChoices()) do
         local choicePick = Core.MailTargets.PickOfGroup(choice.path)
         local pickId = Core.MailTargets.PickId(choicePick)
-        if not offered[pickId] and not M.PickOnOtherLine(spec.getLines(), slot, choicePick) then
+        if not offered[pickId] and not choice.mailsNothing
+          and not M.PickOnOtherLine(spec.getLines(), slot, choicePick) then
           offered[pickId] = true
           local pick = own[pickId]
           items[#items + 1] = { key = PickKey(pick or choicePick), label = choice.label }
