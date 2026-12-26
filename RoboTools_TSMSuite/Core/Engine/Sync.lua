@@ -178,6 +178,16 @@ function Sync.Save(profile)
   return true
 end
 
+-- Makes a kept snapshot (Sync.Capture's) this profile's: a Restore wrote the groups it was taken of
+---@param profile string
+---@param snapshot table
+function Sync.PutSnapshot(profile, snapshot)
+  local store = Store()
+  if not store then return end
+  store[profile] = Core.Copy(snapshot)
+  Core.ProfileMatch.BaseIsOld(profile)
+end
+
 -- The TSM profiles there is a snapshot of
 ---@return string[]
 function Sync.SnapshotProfiles()

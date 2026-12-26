@@ -30,6 +30,7 @@
 local _, ns = ...
 local Core = ns.Core
 local TSM, FileSystem, Sync = Core.TSM, Core.FileSystem, Core.Sync
+local SavedFor = Core.ProfileData.SavedFor
 
 local ProfileMatch = {}
 Core.ProfileMatch = ProfileMatch
@@ -145,14 +146,6 @@ local function SameWhereBoth(fresh, listed)
     if others[path] and not SameOperations(operations, others[path]) then return false end
   end
   return true
-end
-
--- What a copy of this profile would start with: { files = the file system's part, kept = TSM's kept operations }, or
--- nil when RoboTools saves nothing for it
-local function SavedFor(profile)
-  local files, kept = FileSystem.SavedForProfile(profile), TSM.KeptForProfile(profile)
-  if not next(files) and not next(kept) then return nil end
-  return { files = files, kept = kept }
 end
 
 -- Whether a listed profile has none of the groups RoboTools keeps a job on there (false when it keeps none): what the
@@ -475,13 +468,7 @@ local undo -- () puts every store back as it was before this run; nil while the 
 local function Run(names)
   local match = NewMatch(names)
   if #match.gone > 0 or #match.fresh > 0 then
-    local undoFiles, undoSync = Core.KeepTable(FileSystem.parts.Store()), Core.KeepTable(Sync.parts.Store())
-    local undoWaiting = TSM.KeepWaiting()
-    undo = function()
-      undoFiles()
-      undoSync()
-      undoWaiting()
-    end
+    undo = Core.ProfileData.Keep()
     match:FindExact()
     match:CarryExact()
     match:CarryEdited(match:CarryDuplicates())

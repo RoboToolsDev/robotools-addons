@@ -1,9 +1,10 @@
--- RT Setup: the Backups section of the Suite's page, split off Options.lua by job, a section of its own right above
--- Help (used less often than the sync at the top): the dropdown of your backups ("Before setup - <when>",
--- "Backup 03 - <when>", the one in use marked) with Restore beside it, a line for a backup made with another TSM
--- version, then Back up now and More (a menu under it: Rename, Delete, Export a setup, Import a setup), so the box
--- stays light: three buttons on its face. Restore, Rename and Delete ask first (their popups are Options.lua's).
--- While the tour runs the section is hidden whole and Help moves up under what's above it (HideWhileGuided).
+-- RT Setup: the TSM Backups section of the Suite's page, split off Options.lua by job: the second section of the TSM
+-- Sync group, under the Preferred settings, since every backup is one of TSM's setup. The dropdown of your backups
+-- ("Before setup - <when>", "Backup 03 - <when>", the one in use marked) with Restore beside it, a line for a backup
+-- made with another TSM version, then Back up now and More (a menu under it: Rename and Delete; Export a setup and
+-- Import a setup only while M.SHARING_SHOWN), so the box stays light: three buttons on its face. Restore, Rename and
+-- Delete ask first (their popups are Options.lua's). While the tour runs the section is hidden whole and the group
+-- ends under the Preferred settings (HideWhileGuided).
 -- Keep the player-facing text short.
 
 local _, ns = ...
@@ -13,8 +14,12 @@ local Options, UI = Core.Options, Core.UI
 local BACKUP_LIST_WIDTH = 330 -- the backups dropdown (at the section's left edge, its names fill it)
 local RESTORE_WIDTH = 70 -- Restore beside it
 local BACK_UP_WIDTH, MORE_WIDTH = 140, 90 -- Back up now and More, under them
-local BACKUPS = "Backups" -- the section's header
+local BACKUPS = "TSM Backups" -- the section's header
 local NO_BACKUPS = "No backups yet." -- (the note while there's none, and why More's Rename and Delete are off)
+
+-- Whether More offers Export a setup and Import a setup. Off: TSM shares its own setups. The two stay built and tested
+-- for when players share RoboTools' own settings.
+M.SHARING_SHOWN = false
 
 -- What a setup string and a backup hold, in a tip's few words
 local SETUP_PARTS = "your TSM custom sources, groups, operations and settings."
@@ -32,19 +37,19 @@ end
 
 local function Saves() return M.Saves() end
 
--- What Restore's ask says a backup puts back: the TSM setup and the RoboTools settings, or only the TSM setup for
--- one made before backups held settings; then the group changes it cancels, if any
-local RESTORE_BOTH = "Your TSM setup and RoboTools settings go back to this backup. Your current setup is backed "
-  .. "up first."
-local RESTORE_TSM_ONLY = "Your TSM setup goes back to this backup. It was made before backups held RoboTools "
-  .. "settings, so those stay as they are. Your current setup is backed up first."
+-- What Restore's ask says a backup puts back, then the group changes it cancels, if any
+local RESTORE_ASK = "Your TSM setup goes back to this backup. Your RoboTools settings stay as they are. Your current "
+  .. "setup is backed up first."
 -- (a backup made on another TSM profile, like the one before a Start fresh, goes back into the one in use: said)
 local RESTORE_OTHER_PROFILE = "\n\nMade on TSM profile \"%s\": its groups go back into \"%s\", the profile you're " ..
   "on now. To restore them there, switch to it in \"Every character uses\" first."
+local RESTORE_GONE_PROFILE = "\n\nMade on TSM profile \"%s\", which TSM doesn't have anymore: its groups go into " ..
+  "\"%s\", the profile you're on now."
 local function RestoreNote(save)
-  local otherProfile = M.BackupFromOtherProfile(save)
-  local otherLine = otherProfile and RESTORE_OTHER_PROFILE:format(otherProfile, tostring(M.Profile())) or ""
-  return (M.HoldsSettings(save) and RESTORE_BOTH or RESTORE_TSM_ONLY) .. otherLine .. M.WaitingNote()
+  local otherProfile, isThere = M.BackupFromOtherProfile(save)
+  local otherLine = otherProfile and (isThere and RESTORE_OTHER_PROFILE or RESTORE_GONE_PROFILE)
+    :format(otherProfile, tostring(M.Profile())) or ""
+  return RESTORE_ASK .. otherLine .. M.WaitingNote()
 end
 
 -- Opens a backup's ask (Restore, Rename, Delete) for the picked one: popup = its name, note(save) = the ask's second
@@ -66,25 +71,28 @@ local function ExportSetup()
   UI.OpenCopyWindow(("Your TSM setup (%s)"):format(M.Profile() or "TSM"), text)
 end
 
--- More's menu, read at each click: Rename and Delete act on the picked backup (off, saying why, with none), then the
--- two ways to share a setup
+-- More's menu, read at each click: Rename and Delete act on the picked backup (off, saying why, with none), then,
+-- while they're offered (M.SHARING_SHOWN), the two ways to share a setup
 local function MoreEntries(page)
   local none = #Saves() == 0
   local function OnBackup(label, popup)
     return { label = label, disabled = none, why = none and NO_BACKUPS or nil,
       onPick = function() AskAboutBackup(page, popup) end }
   end
-  return {
+  local entries = {
     OnBackup("Rename backup", "ROBOTOOLS_RTSETUP_RENAME"),
     OnBackup("Delete backup", "ROBOTOOLS_RTSETUP_DELETE"),
-    { label = "Export a setup", onPick = ExportSetup, tip = "Create an export string for sharing.\nShared: " ..
-      SETUP_PARTS },
-    { label = "Import a setup", onPick = function() M.OpenImportWindow() end,
-      tip = "Paste an export string from another user." },
   }
+  if M.SHARING_SHOWN then
+    entries[#entries + 1] = { label = "Export a setup", onPick = ExportSetup,
+      tip = "Create an export string for sharing.\nShared: " .. SETUP_PARTS }
+    entries[#entries + 1] = { label = "Import a setup", onPick = function() M.OpenImportWindow() end,
+      tip = "Paste an export string from another user." }
+  end
+  return entries
 end
 
--- The "Backups" section: its note (TSM updated since the last backup, or none yet), the dropdown (newest first, the
+-- The "TSM Backups" section: its note (TSM updated since the last backup, or none yet), the dropdown (newest first, the
 -- one in use marked) with Restore beside it, a line for a backup made with another TSM version, then Back up now and
 -- More. page.backupIndex = which of the saves is picked, page.activeBackup = which one TSM matches now (worked out at
 -- each redraw).
@@ -132,7 +140,7 @@ local function AddBackupList(page, anchor)
   local moreButton = Options.MenuButton(page.panel, "More", MORE_WIDTH, function() return MoreEntries(page) end, M,
     "using the backups' More menu")
   moreButton:SetPoint("LEFT", backupButton, "RIGHT", 8, 0)
-  Options.AddTip(moreButton, nil, "Rename or delete this backup, or share a setup.", M)
+  Options.AddTip(moreButton, nil, "Rename or delete this backup.", M)
   page.backupPick, page.restoreButton, page.backupLine = backupDropdown, restoreButton, versionLine
   page.refreshBackupPick, page.backupButton, page.moreButton = refreshBackupDropdown, backupButton, moreButton
 end
@@ -158,8 +166,8 @@ local function RefreshPickedBackup(page)
   page.backupButton:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
 end
 
--- While the tour runs, Backups is hidden whole (Restore, Import and the rest write TSM at once), header included, so
--- it has no box, and the section ends right under `above` (what it hangs under), so Help moves up. Runs after
+-- While the tour runs, TSM Backups is hidden whole (Restore writes TSM at once), header included, so it has no box,
+-- and it ends right under `above` (what it hangs under), so what comes after moves up. Runs after
 -- RefreshPickedBackup, which shows the backup's own parts by what is picked.
 local function HideWhileGuided(page, above)
   local shown = not S.IsGuided()
@@ -175,7 +183,7 @@ local function HideWhileGuided(page, above)
   page.backupsEnd:SetPoint("TOPLEFT", shown and page.backupButton or above, "BOTTOMLEFT", 0, 0)
 end
 
--- Backups, a section of its own under `anchor` (the Suite puts it right above Help). Returns where the section ends
+-- TSM Backups, a section of its own under `anchor` (the Preferred settings' end). Returns where the section ends
 -- (under Back up now, or under `anchor` while the tour hides it).
 local function AddBackupSection(page, anchor)
   AddBackupList(page, anchor)
@@ -205,4 +213,4 @@ local function AddBackupSection(page, anchor)
   return page.backupsEnd
 end
 
-S.AddPageSection("end", M, AddBackupSection)
+S.AddPageSection(M, AddBackupSection)

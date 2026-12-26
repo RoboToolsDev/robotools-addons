@@ -1,16 +1,15 @@
 -- RoboToolsCore, back end: Core.Backups, the one service that takes, lists, renames, deletes and prunes backups.
 -- A backup sits on a shelf; whoever knows what a backup of that kind holds offers the shelf once
 -- when it loads (Backups.AddShelf: where its list is kept, how it captures one, how many are kept), and everyone else
--- asks the service by the shelf's name, core to core: the waiting group moves (Core/Engine/TSM/Moves.lua) and Reset
--- RoboTools Settings (Core/Engine/Reset.lua) back up the setup shelf before they change anything, and RT Setup's
--- Apply, Restore, Update TSM and Back up now use it too. The Flag Editor's Save and Delete back up on its own shelf.
+-- asks the service by the shelf's name, core to core: the waiting group moves (Core/Engine/TSM/Moves.lua) back up the
+-- setup shelf before they change anything, and RT Setup's Apply, Restore, Update TSM and Back up now use it too. The
+-- Flag Editor's Save and Delete back up on its own shelf. A reset of RoboTools' own settings makes none.
 --
 -- Shelves:
---   Backups.SETUP  whole setups: the TSM setup plus every module's settings (RT Setup offers it; RTSetup/Saves.lua).
---     Its entries keep the shape RT Setup's saves always had. Kinds: Backups.MOVES_KIND (the one before the first
---     group move of a batch) and Backups.RESET_KIND (the one before a reset): one of each is kept and neither counts
---     toward the shelf's max; a new "moves" replaces the older one, a new "reset" turns the older one into an
---     ordinary backup that counts.
+--   Backups.SETUP  TSM setups, each with what RoboTools keeps for its groups (RT Setup offers it; RTSetup/Saves.lua).
+--     Its entries keep the shape RT Setup's saves always had. One kind: Backups.MOVES_KIND (the one before the first
+--     group move of a batch): one is kept, a new one replaces it, and it doesn't count toward the shelf's max. An
+--     older version made one before a reset too (kind "reset"): it stays, not counted, until the player deletes it.
 --   Backups.SOURCES  custom sources: what each source one Flag Editor save, delete or undo touched held just before
 --     (RT Item Flags offers it; RTItemFlags/Edit.lua). 10 kept, no numbers, no kinds; Undo last save puts the newest
 --     back. Not listed in RT Setup's Backups.
@@ -44,7 +43,6 @@ local fileWhy -- why there's no file this session
 Backups.SETUP = "setup" -- the shelf of whole setups
 Backups.SOURCES = "sources" -- the shelf of custom sources (the Flag Editor's)
 Backups.MOVES_KIND = "moves" -- an entry's `kind`: the backup before group moves (one kept, not counted)
-Backups.RESET_KIND = "reset" -- an entry's `kind`: the backup before a reset (an older one stays, counted)
 -- why a write that stopped on an error didn't go through (its backup is kept)
 Backups.WHY_STOPPED = "it stopped on an error (type /rts errors to see it)"
 local NO_SHELF = "there's nowhere to keep it yet"
@@ -57,7 +55,6 @@ local NEWER_FILE = "your backups were saved by a newer version of RoboTools"
 ---@field max number how many counted entries are kept (one of a kind isn't counted)
 ---@field capture fun(kind: string|nil, opts: table): table|nil, string|nil a new entry, or nil + why it can't be made
 ---@field numbered (fun(entry: table): boolean)|nil whether an entry gets the next number when it joins
----@field keepOlder table<string, boolean>|nil kinds whose older entry stays, as an ordinary one, when a new one joins
 
 local shelves = {} -- name -> RoboTools.Shelf
 
@@ -158,17 +155,6 @@ function Backups.Index(name, entry)
   end
 end
 
--- Whether an entry of that kind is on the shelf
----@param name string
----@param kind string
----@return boolean
-function Backups.Has(name, kind)
-  for _, entry in ipairs(Backups.List(name)) do
-    if entry.kind == kind then return true end
-  end
-  return false
-end
-
 -- Too many counted entries: the oldest automatic one goes first, else the oldest. Never the newest (index 1): that's
 -- the one just made, and the write it came before counts on it being there. One of a kind isn't counted.
 local function Prune(list, max)
@@ -207,7 +193,7 @@ function Backups.Take(name, kind, opts)
 end
 
 -- Puts a backup Take made on its shelf, newest first: it gets the next number when the shelf numbers it, an older
--- one of its kind goes (or stays as an ordinary one, keepOlder), and the oldest counted ones past the max go.
+-- one of its kind goes, and the oldest counted ones past the max go.
 -- An entry already on the shelf is left where it is.
 ---@param name string
 ---@param entry table
@@ -225,10 +211,7 @@ function Backups.Commit(name, entry)
   end
   if entry.kind then
     for index = #list, 1, -1 do
-      local older = list[index]
-      if older.kind == entry.kind then
-        if spec.keepOlder and spec.keepOlder[entry.kind] then older.kind = nil else table.remove(list, index) end
-      end
+      if list[index].kind == entry.kind then table.remove(list, index) end
     end
   end
   table.insert(list, 1, entry)
@@ -236,7 +219,7 @@ function Backups.Commit(name, entry)
   return entry
 end
 
--- A backup made and put on its shelf at once (Back up now, the one before group moves or a reset)
+-- A backup made and put on its shelf at once (Back up now, the one before group moves)
 ---@param name string
 ---@param kind string|nil
 ---@param opts table|nil
@@ -322,7 +305,7 @@ function Backups.Adopt(name, entries, lastNumber)
 end
 
 -- The global key a module's upgrade sets its old list aside under ({ entries, lastNumber }) until the login moves it
--- onto the shelf: the module lists it in keepGlobal, so a Reset or a Restore never touches it meanwhile
+-- onto the shelf: the module lists it in keepGlobal, so a Reset never touches it meanwhile
 Backups.WAITING_KEY = "backupsToMove"
 
 -- Whether a module's settings still hold an old list waiting to move in (its shelf isn't ready until it has)

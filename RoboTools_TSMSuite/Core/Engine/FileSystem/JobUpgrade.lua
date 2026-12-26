@@ -183,17 +183,23 @@ end
 -- A TSM profile renamed or copied in TSM (Core/Engine/ProfileMatch.lua says which became which)
 -- ============================================================================
 
--- Every table the file system saves by TSM profile, { [name here] = the table }; one never saved is left out. Read as
--- saved: an account-wide table not handed out yet is every profile's, so there is nothing of one profile's in it.
-local function ProfileTables()
-  local store = Store() or {}
-  local shape = type(store.dnsGroup) == "table" and store.dnsGroup or {}
-  local before = type(store.dnsBefore) == "table" and store.dnsBefore or {}
+-- Where the file system saves by TSM profile, { [name here] = the keys down from the store }
+local PLACES = { jobs = { "groupAttrs" }, held = { "jobsHeld" }, settings = { "dnsBefore", "profiles" },
+  state = { "dnsGroup", "profiles" }, made = { "dnsGroup", "made" }, skipped = { "dnsGroup", "skipped" } }
+
+-- Every table it saves by TSM profile, { [name here] = the table }; one never saved is left out, or made when `needed`
+-- has something for it. Read as saved: an account-wide table not handed out yet is every profile's, so there is nothing
+-- of one profile's in it.
+local function ProfileTables(needed)
   local tables = {}
-  for name, saved in pairs({ jobs = store.groupAttrs or false, held = store.jobsHeld or false,
-      settings = before.profiles or false, state = shape.profiles or false, made = shape.made or false,
-      skipped = shape.skipped or false }) do
-    if type(saved) == "table" then tables[name] = saved end
+  for name, keys in pairs(PLACES) do
+    local place = Store()
+    for _, key in ipairs(keys) do
+      if type(place) ~= "table" then break end
+      if type(place[key]) ~= "table" and needed and needed[name] ~= nil then place[key] = {} end
+      place = place[key]
+    end
+    if type(place) == "table" then tables[name] = place end
   end
   return tables
 end
@@ -242,8 +248,17 @@ end
 ---@param from string
 ---@param to string
 function FileSystem.CopyProfile(from, to)
-  local saved = FileSystem.SavedForProfile(from)
-  for name, byProfile in pairs(ProfileTables()) do byProfile[to] = saved[name] end
+  FileSystem.PutForProfile(to, FileSystem.SavedForProfile(from))
+end
+
+-- `profile` gets a copy of this (FileSystem.SavedForProfile's shape), in place of all that is saved for it
+---@param profile string
+---@param saved table
+function FileSystem.PutForProfile(profile, saved)
+  for name, byProfile in pairs(ProfileTables(saved)) do
+    local value = saved[name]
+    byProfile[profile] = type(value) == "table" and Core.Copy(value) or value
+  end
 end
 
 -- All that is saved for `from` is `to`'s now, in place of anything left under that name. withoutWaiting = its waiting

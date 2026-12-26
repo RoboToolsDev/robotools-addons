@@ -5,6 +5,9 @@
 **Suite**
 - Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
 - If you rename your RoboTools profile in TSM, updates go to it instead of a new copy.
+- Backups now sit under TSM Sync. They hold your TSM setup and your Do Not Sell groups, never your RoboTools settings.
+- Resetting RoboTools settings can't be undone anymore. It asks first, and never touches your TSM.
+- Removed Export and Import a setup. TSM can already share your groups.
 
 **RT Tooltip**
 - Crafting info now shows on anything that can be crafted, even if none of your characters can make it.

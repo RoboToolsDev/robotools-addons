@@ -255,7 +255,7 @@ local migrations = {
   -- (Auction to Suggest > AH: { flag = "ah" } to { role = "ah" }), which takes the same items, so nothing that mails
   -- changes. Where a line higher up already has it (a group sits on one line only), or the same line has it twice,
   -- the lower one goes; the line keeps its character and its other picks. (Pure: no TSM names are read, so it also
-  -- runs on a backup's copy and before RoboTools' groups are built.)
+  -- runs before RoboTools' groups are built.)
   [12] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
@@ -297,8 +297,6 @@ local M = Core:NewModule("RTMail", {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
-  windowState = { "panel" },
   -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
   resetNote = "That clears who gets your mail, on every realm.",
 })

@@ -21,7 +21,8 @@ function M.Stamp()
   return date and (date("!%Y-%m-%d %H:%M:%S") .. " UTC") or "?"
 end
 
--- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have
+-- A snapshot of your current TSM setup: the same parts and settings the Preferred settings have. An item whose move
+-- waits for Sync is in TSM's table already, so it's put back where TSM last had it: nobody confirmed that move yet.
 -- profile = the TSM profile to read (left out: the one this character is on)
 function M.Capture(profile)
   local snapshot = { format = M.FORMAT, date = M.Stamp(), tsmVersion = M.TSMVersion(),
@@ -36,36 +37,39 @@ function M.Capture(profile)
       snapshot.fields.settings[setting] = type(value) == "table" and Core.Copy(value) or value
     end
   end
+  local items, name = snapshot.fields.items, profile or M.Profile()
+  if items and name then
+    for item, move in pairs(TSM.WaitingMovesIn(name)) do items[item] = move.from or nil end
+  end
   return snapshot
 end
 
--- A new backup of the current TSM setup and every module's RoboTools settings, for the setup shelf's capture. Every
--- new backup is named the same way, whatever made it (Back up now, an Apply, Restore, Update TSM, a reset, group
--- moves): its number for good and when it was made, "Backup 04 - <when>" (Rename changes it). An
--- older one named for what it came before ("Before setup") keeps that name. Refused (nil + why) when it would be half
--- a backup: TSM not loaded (nothing to copy). opts:
+-- A new backup for the setup shelf's capture: the current TSM setup, and what RoboTools keeps for that profile's groups
+-- (Core.ProfileData), so a Restore puts both back together. No setting of ours is in it: those save as they change.
+-- Every new backup is named the same way, whatever made it (Back up now, an Apply, Restore, Update TSM, group moves):
+-- its number for good and when it was made, "Backup 04 - <when>" (Rename changes it). An older one named for what it
+-- came before ("Before setup") keeps that name. Refused (nil + why) when TSM isn't loaded (nothing to copy). opts:
 --   auto = made before an Apply / Restore (those go first when there are too many).
 --   profile = the TSM profile backed up when it isn't the one this character is on (an Apply that writes another
 --     profile TSM already has: the backup holds what is about to change).
--- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/Engine/TSM/Moves.lua) or M.RESET_KIND
--- (the one before Reset RoboTools Settings, Core/Engine/Reset.lua): only how it's kept and counted, never its name.
+-- kind = M.MOVES_KIND (the backup before the first group move of a batch, Core/Engine/TSM/Moves.lua): only how it's
+-- kept and counted, never its name.
 local function CaptureBackup(kind, opts)
   if not TSM.HasSavedData() then return nil, "TSM isn't loaded" end
+  Core.ProfileMatch.Run() -- (a TSM profile renamed a moment ago: what is kept for its groups goes by its name)
   local save = M.Capture(opts.profile)
   save.label = save.date
   save.auto = opts.auto and true or nil
   save.kind = kind
   save.profile = opts.profile or M.Profile()
-  save.roboTools = Core.CaptureSettings()
+  if save.profile then save.groupData = Core.ProfileData.Capture(save.profile) end
   return save
 end
 
--- The setup shelf: 5 counted (M.MAX_SAVES), plus one "Before group moves" and one "Before reset" outside
--- the count; an older "Before reset" may hold the player's real settings, and the new one only what was set since
--- the last reset, so it stays as an ordinary backup that counts, named as it was. Kept in the backups' own saved
--- table (Core.Backups). Not ready while RT Setup runs on defaults (its saved settings are from a newer version or
--- failed to upgrade: a backup's settings part would hold a throwaway copy), nor while its older backups still wait
--- to move in (a new one would take a number they already have).
+-- The setup shelf: 5 counted (M.MAX_SAVES), plus one "Before group moves" outside the count. Kept in the backups' own
+-- saved table (Core.Backups). Not ready while RT Setup runs on defaults (its saved settings are from a newer version or
+-- failed to upgrade: older backups may still wait in them), nor while its older backups still wait to move in (a new
+-- one would take a number they already have).
 Backups.AddShelf(SETUP, {
   owner = M,
   ready = function()
@@ -76,19 +80,17 @@ Backups.AddShelf(SETUP, {
   end,
   max = M.MAX_SAVES,
   numbered = function(entry) return entry.label == entry.date end, -- (every new backup, a kind's included)
-  keepOlder = { [M.RESET_KIND] = true },
   capture = CaptureBackup,
 })
 
 -- At login, before anything reads the backups: the list RT Setup's upgrade (schema 5) set aside moves onto the
 -- shelf, numbers and names as they were. While it can't (the backups' table is a newer version's), it stays set
--- aside and the shelf isn't ready.
+-- aside and the shelf isn't ready. Before the renames are told, so a backup that just moved in follows them too.
 function M:OnSettingsLoaded()
+  if not (M.newerSettings or M.brokenSettings) then Backups.AdoptWaiting(SETUP, M.db.global) end
   M.NoteOurs()
   Core.ProfileMatch.OnGone(M.ForgetOurs) -- (what was found before these settings loaded is told now)
   Core.ProfileMatch.OnRenamed(M.FollowRename)
-  if M.newerSettings or M.brokenSettings then return end
-  Backups.AdoptWaiting(SETUP, M.db.global)
 end
 
 -- The backups, newest first (the shelf's own list: read it, never change it)
@@ -148,19 +150,14 @@ function M.BackupName(save, index)
   return ("Backup %02d - %s"):format(tonumber(save.number) or index or M.SaveIndex(save) or 0, when)
 end
 
--- Which save is the one in use ("(Active)"): the newest that a Restore would change nothing with, its TSM setup the
--- same as a capture of TSM as it is and its RoboTools settings the same as now (Core.SettingsMatch: right
--- after Reset, "Before reset" matched on TSM alone). A backup from before backups held settings compares TSM only.
--- nil when none matches. Reads TSM once; call it on a redraw, not per row.
+-- Which save is the one in use ("(Active)"): the newest whose TSM setup is the same as a capture of TSM as it is. nil
+-- when none is. Reads TSM once; call it on a redraw, not per row.
 function M.ActiveSaveIndex()
   local saves = M.Saves()
   if #saves == 0 or not TSM.HasSavedData() then return nil end
   local now = M.Capture().fields
   for index, save in ipairs(saves) do
-    if type(save.fields) == "table" and M.Same(save.fields, now)
-      and (type(save.roboTools) ~= "table" or Core.SettingsMatch(save.roboTools)) then
-      return index
-    end
+    if type(save.fields) == "table" and M.Same(save.fields, now) then return index end
   end
 end
 
@@ -392,9 +389,27 @@ ns.Suite.SetLeverWriter(M, { plan = M.PlanLeverWrite, check = function() return 
   write = function() return M.WriteInReload("updated", nil, function() return M.WriteLevers() end) end,
   waitingNote = M.WaitingNote })
 
--- Puts a save back exactly, after saving the current setup: its TSM setup, then its RoboTools settings when it holds
--- them (one from before holds TSM only, and the settings stay as they are). Returns true, or false + why.
--- The caller reloads. (The save is held, not its spot: the backup made first shifts the list.)
+-- After a Restore's TSM write: what the backup kept of RoboTools' own for its groups goes back with them, into the
+-- profile written (the one in use, whichever the backup came from). Only when that profile has the backup's groups now:
+-- jobs for groups that didn't go back would sit on the wrong ones. When it stays out, or the backup is from before they
+-- held it, what is there stays, but for the "RoboTools gave it these" mark of a group whose operations just changed.
+-- groupsBefore = a copy of the profile's groups before the write.
+local function PutBackGroupData(save, groupsBefore, report)
+  local profile = M.Profile()
+  if type(save.groupData) == "table" then
+    local isBack, why = false, "the groups didn't go back"
+    if Core.Same(TSM.ProfileTable("groups", profile), save.fields.groups) then
+      isBack, why = Core.ProfileData.PutBack(profile, save.groupData)
+    end
+    if isBack then return end
+    Skip(report, "RoboTools' own marks on your groups", why or STOPPED)
+  end
+  TSM.DropChangedGiven(groupsBefore, profile)
+end
+
+-- Puts a save's TSM setup back exactly, after saving the current one, and with it what RoboTools kept for its groups.
+-- No setting of ours changes (one made by an older version may hold some under `roboTools`: never read). Returns true,
+-- or false + why. The caller reloads. (The save is held, not its spot: the backup made first shifts the list.)
 function M.Restore(index)
   local ok, why = M.CanRestore(index)
   if not ok then return false, why end
@@ -405,28 +420,21 @@ function M.Restore(index)
   return Backups.Before(SETUP, nil, { auto = true, context = "restoring a TSM backup" },
     function()
       local report = { what = "restored", label = label, skipped = {} }
+      local groupsBefore = Core.Copy(TSM.ProfileTable("groups"))
       Write(snapshot, false, report)
-      if type(save.roboTools) == "table" then
-        local _, skipped = Core.PutBackSettings(save.roboTools)
-        for _, title in ipairs(skipped) do Skip(report, title .. " settings", "from a newer version, or unreadable") end
-      end
-      M.db.global.report = report -- (last: kept through the put back too)
+      PutBackGroupData(save, groupsBefore, report)
+      M.db.global.report = report
       return true
     end)
 end
 
--- Whether a save holds RoboTools settings too (made since backups hold them), for the Restore ask
----@return boolean
-function M.HoldsSettings(save)
-  return type(save) == "table" and type(save.roboTools) == "table"
-end
-
 -- The TSM profile a backup was made on when it isn't the one this character is on now, else nil: Restore writes
 -- into the profile in use, so its ask can say so (an Add's backup holds the player's own profile)
----@return string|nil
+---@return string|nil profile
+---@return boolean|nil isThere whether TSM still has it
 function M.BackupFromOtherProfile(save)
   local profile, current = type(save) == "table" and save.profile, M.Profile()
-  if type(profile) == "string" and current and profile ~= current then return profile end
+  if type(profile) == "string" and current and profile ~= current then return profile, TSM.HasProfile(profile) end
 end
 
 -- After the reload: one line saying what was done, naming anything skipped (a login line, or the setup's line when
@@ -482,114 +490,3 @@ function M.TakeReportLine()
   end
   return line
 end
-
--- ============================================================================
--- One TSM profile for the whole account. TSM keeps groups and operations per profile and lets each
--- character pick its own, so a character on another profile sees other groups (an RT Group Picker move on a main
--- didn't show on a bank alt). Price sources aren't affected: AuctionDB follows the realm you're on.
--- ============================================================================
-
--- Every TSM profile's name, for the page's dropdown
-M.TSMProfiles = TSM.Profiles
-
--- The TSM profile every character on the account uses, or nil when each keeps its own
-function M.AccountProfile()
-  local name = M.db.global.accountProfile
-  return type(name) == "string" and name ~= "" and name or nil
-end
-
--- Which pick of the account profile this is (see global.profilePick)
-local function ProfilePick()
-  return tonumber(M.db.global.profilePick) or 1
-end
-
--- character key -> the pick it was last put on the account profile for
-local function PicksApplied()
-  local global = M.db.global
-  if type(global.pickApplied) ~= "table" then global.pickApplied = {} end
-  return global.pickApplied
-end
-
--- Sets it (nil or "" = each character keeps its own, remembered as picked so login never fills it in). A
--- profile is a new pick: every character moves to it once, the next time it logs in.
-function M.SetAccountProfile(name)
-  local profile = type(name) == "string" and name ~= "" and name or false
-  M.db.global.accountProfile = profile
-  if profile then M.db.global.profilePick = ProfilePick() + 1 end
-end
-
--- The TSM profile was renamed in TSM: the account's profile and the record of what was applied name it by its new name.
--- Not a new pick, so no character is moved again. One that may be the player's copy (isUnsure) isn't ours to write.
----@param from string
----@param to string
----@param isUnsure boolean|nil
-function M.FollowRename(from, to, isUnsure)
-  local global = M.db.global
-  local applied = global.applied
-  if global.accountProfile == from then global.accountProfile = to end
-  if type(applied) == "table" and applied.profile == from then
-    applied.profile, applied.isOurs = to, applied.isOurs and not isUnsure
-  end
-  M.AccountProfileRenamed()
-end
-
--- (Options.lua sets this: the page shows the new name)
-function M.AccountProfileRenamed() end
-
--- Whether TSM still has a profile by that name (one can be renamed or deleted in TSM at any time): the core's
-local TSMHasProfile = TSM.HasProfile
-
--- A setup applied before the account profile existed: take the profile of the newest automatic backup (made
--- by that Apply, in the profile it went into) when TSM still has it. Only when it was never set at all.
--- Never after an Add to my profile (2.2's, which moved nobody; every Apply sets the account profile itself now):
--- its backup holds the player's own profile, and taking that would move every character onto it.
-function M.AdoptAccountProfile()
-  local applied = M.db.global.applied
-  if M.db.global.accountProfile ~= nil or not applied then return end
-  if type(applied) == "table" and applied.mode == M.MODE_ADD then return end
-  for _, save in ipairs(M.Saves()) do -- (newest first)
-    if save.auto and type(save.profile) == "string" then
-      if TSMHasProfile(save.profile) then M.db.global.accountProfile = save.profile end
-      return
-    end
-  end
-end
-
--- Puts this character on the account's TSM profile when it's on another one, saying so in one line. Once per
--- pick: a character already moved over for this pick stays on whatever profile the player picked in TSM since.
--- Returns what happened: "off" / "same" / "kept" (the player's own pick in TSM) / "switched" / "missing" (the
--- profile was renamed or deleted) / "failed". quiet = the caller says it in its own line (a switch that worked
--- isn't announced here; one that didn't still is).
----@param quiet boolean|nil
-function M.KeepAccountProfile(quiet)
-  local accountProfile = M.AccountProfile()
-  if not accountProfile then return "off" end
-  local current = M.Profile()
-  if not current then return "failed" end -- (TSM isn't loaded)
-  local character, pick, picksApplied = Core.CharacterKey(), ProfilePick(), PicksApplied()
-  if current == accountProfile then
-    picksApplied[character] = pick
-    return "same"
-  end
-  if (tonumber(picksApplied[character]) or 0) >= pick then return "kept" end
-  if not TSMHasProfile(accountProfile) then
-    M:Print(("TSM profile \"%s\" is gone, so this character stays on \"%s\". Pick one in "
-      .. "\"Every character uses\" (/rts opt)."):format(accountProfile, current))
-    return "missing"
-  end
-  local ok, why = TSM.SetProfile(accountProfile)
-  if not ok then
-    M:Print(("Couldn't switch TSM to profile \"%s\": %s"):format(accountProfile, tostring(why)))
-    return "failed"
-  end
-  picksApplied[character] = pick
-  if not quiet then M:Print(M.SwitchedLine()) end
-  return "switched"
-end
-
--- The line for a character moved over to the account's TSM profile
----@return string
-function M.SwitchedLine()
-  return ("Switched TSM to profile \"%s\", same as your other characters."):format(tostring(M.AccountProfile()))
-end
-

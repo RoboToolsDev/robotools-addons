@@ -94,6 +94,16 @@ local function SplitByProfile(held, names)
   return true
 end
 
+-- The settings while they are still one list (the first login on this build, until UpgradeDNS runs), as a copy: every
+-- profile's then. nil once each profile has its own, or when there are none.
+---@return table<string, boolean>|nil
+function FileSystem.UnsplitDNSSettings()
+  local store = Store()
+  local held = store and store.dnsBefore
+  local settings = type(held) == "table" and held.settings
+  return type(settings) == "table" and next(settings) and Core.Copy(settings) or nil
+end
+
 -- Whether an earlier build's Do Not Sell settings are still held for any TSM profile (false for a new install, and
 -- once every profile is done: there is nothing for FileSystem.UpgradeDNS to do)
 ---@return boolean

@@ -1,7 +1,7 @@
 -- RT Setup (RoboTools: TSM Enhancement Suite module; was Quick Setup): applies the RoboTools Preferred TSM
 -- Settings in one click (custom
 -- sources, groups + items, operations, and the TSM settings the guide has you set), shares setups as export
--- strings, and keeps backups of your own setup (handy after a TSM update or before trying something new).
+-- strings, and keeps backups of your own TSM setup (handy after a TSM update or before trying something new).
 --
 -- How it writes: TSM_API can't change sources, groups, operations or settings, so the change goes into the table
 -- TSM saves (TradeSkillMasterDB), then the UI reloads so TSM loads it fresh. This module says which parts a setup
@@ -33,13 +33,14 @@ local TSM = Core.TSM
 --     number (its own number, given once when it's made: "Backup 03" stays 03; every backup made now has
 --     one, a kind's included; an older one of a kind or named for what it came before, like "Before
 --     restore", has none and keeps that name),
---     kind ("moves" = made before the first group move of a batch, Core/Engine/TSM/Moves.lua; "reset" = made before
---     Reset RoboTools Settings, Core/Engine/Reset.lua; one of each kind is kept and they don't count toward
---     MAX_SAVES, and an older "Before reset" stays as an ordinary backup, its kind taken off. A new key with no
---     default: no schema bump.),
---     roboTools = every module's settings when it was made (Core.CaptureSettings): Restore puts them
---     back. A save from before has none and restores TSM only. Never in a share string or the Preferred
---     settings (M.Capture doesn't take it). (A new key with no default: no schema bump, no format bump.)
+--     kind ("moves" = made before the first group move of a batch, Core/Engine/TSM/Moves.lua; one is kept and it
+--     doesn't count toward MAX_SAVES. "reset" = an older version's, made before a reset: none is made now, one that is
+--     there stays, not counted. A new key with no default: no schema bump.),
+--     groupData = what RoboTools kept for that profile's groups when it was made (Core.ProfileData.Capture): Restore
+--     puts it back with the groups. A save from before has none, and a Restore leaves that data as it is. Never in a
+--     share string or the Preferred settings (M.Capture doesn't take it). (A new key with no default: no schema bump,
+--     no format bump.)
+--     roboTools = every module's settings, only in a save an older version made: left there, never read.
 --   global.applied = { date = the Preferred settings' version (date) applied, at = time(), mode = the choice made,
 --     M.MODE_ADD (Keep my TSM groups) / M.MODE_FRESH (Start fresh), profile = the TSM profile they went into:
 --     M.PREFERRED_PROFILE, for both } (mode and profile since schema 3; an older record is a fresh start in
@@ -137,13 +138,13 @@ local migrations = {
 -- Its saved settings live under modules.RTSetup (the key is never renamed or reused again).
 local M = Core:NewModule("RTSetup", {
   title = "RT Setup",
-  description = Core.Config.PREFERRED_SETUP .. " in one click, setup sharing, and backups.",
+  description = Core.Config.PREFERRED_SETUP .. " in one click, and backups of your TSM setup.",
   alwaysOn = true,
   schema = 5,
   migrations = migrations,
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- (stay through Reset RoboTools Settings and a Restore, Core/Engine/Reset.lua: the old backups still waiting to
+  -- (stay through Reset RoboTools Settings, Core/Engine/Reset.lua: the old backups still waiting to
   -- move to their own table, what was applied, the account's TSM profile with who was moved to it, so neither turns
   -- that off or makes Apply read as never done, and the line said after the reload)
   keepGlobal = { Core.Backups.WAITING_KEY, "applied", "accountProfile", "profilePick", "pickApplied", "report" },
@@ -152,10 +153,8 @@ ns.RTSetup = M
 
 M.FORMAT = 1 -- the snapshot layout; bump with a SNAPSHOT_MIGRATIONS entry when it changes
 M.MAX_SAVES = 5
--- (a save's `kind`, the core's names: the backup before group moves, one kept and not counted in MAX_SAVES; the one
--- before a reset, an older one staying as an ordinary backup. Core.Backups keeps them that way)
+-- (a save's `kind`, the core's name: the backup before group moves, one kept and not counted in MAX_SAVES)
 M.MOVES_KIND = Core.Backups.MOVES_KIND
-M.RESET_KIND = Core.Backups.RESET_KIND
 M.MODE_ADD, M.MODE_FRESH = MODE_ADD, MODE_FRESH
 -- Whether the setup's TSM box has anything to do: TSM is there, and the choice (mode: M.MODE_ADD, or Start
 -- fresh when left out) would change something

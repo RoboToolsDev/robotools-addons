@@ -26,16 +26,16 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
   copy = true, title = "Report a Bug: Link to GitHub", module = S, context = "closing the bug link",
 })
 
--- Reset RoboTools Settings (Core.ResetSettings): asks first; on Accept it backs up first (a "Before
--- reset" backup in Backups, which holds the TSM setup and the RoboTools settings: restoring it is the undo),
--- resets, and only then asks for the reload (RT Setup's Apply shape: nothing shown or hidden before it). No backup
--- made = nothing reset, no reload, a chat line says why. TSM is never written.
+-- Reset RoboTools Settings (Core.ResetSettings): asks first, and says it can't be undone (no backup is made of our
+-- settings); on Accept it resets, and only then asks for the reload (RT Setup's Apply shape: nothing shown or hidden
+-- before it). It stopped on an error = nothing reset, no reload, a chat line says so. TSM is never read or written.
 local RESET_BUTTON = "Reset RoboTools Settings"
 local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
+local CANT_BE_UNDONE = "\n\nThis can't be undone."
 local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
   "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, help tooltips, which modules are on, and window " ..
   "places and sizes." ..
-  "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." ..
+  "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." .. CANT_BE_UNDONE ..
   "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
 -- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
@@ -50,14 +50,14 @@ UI.Confirm(RESET_POPUP, RESET_ASK, function()
 end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" })
 
 -- Reset <Module> Settings, on every module's own page beside its Enable box (Core.ResetSettings(M)): the same
--- rules for one module. It asks first (what resets, the module's own line when it has one, spec.resetNote), backs
--- up first (the backup of the reset kind, Core/Engine/Reset.lua), resets that module only, then reloads. A module
--- already on its defaults says so in chat and asks nothing. Not on the Suite's own pages (Reset RoboTools Settings
+-- rules for one module. It asks first (what resets, the module's own line when it has one, spec.resetNote, and that
+-- it can't be undone), resets that module only, then reloads. A module already on its defaults says so in chat and
+-- asks nothing. Not on the Suite's own pages (Reset RoboTools Settings
 -- is theirs) or a turned-off module's page (opts.noReset).
 local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
 local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default, in every profile.%s" ..
-  "\n\nYour TSM is not touched." ..
+  "\n\nYour TSM is not touched." .. CANT_BE_UNDONE ..
   "%s\n\nYour UI will reload."
 local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
 local ALREADY_DEFAULT = "%s is already on its defaults."
@@ -74,17 +74,16 @@ end, { accept = "Reset", module = S, context = "resetting a module's settings" }
 -- What the pages share with the modules
 -- ============================================================================
 
--- Sections other modules put on the Suite's page (RT Setup's Preferred settings and its backups). slot = "start"
--- (inside the "TSM Sync" group's RoboTools Preferred TSM Settings section) or "end" (sections of their own right
--- above Help, each starting with page:Header); build(page, anchor) adds them and returns the new anchor. Added at
--- load time, built with the page.
-S.pageSections = { start = {}, ["end"] = {} }
-function S.AddPageSection(slot, M, build)
-  table.insert(S.pageSections[slot], { module = M, build = build })
+-- Sections other modules put on the Suite's page, in the "TSM Sync" group: the first one's parts go into its RoboTools
+-- Preferred TSM Settings section (RT Setup's), one after it starts a section of its own with page:Header (RT Setup's
+-- TSM Backups). build(page, anchor) adds them and returns the new anchor. Added at load time, built with the page.
+S.pageSections = {}
+function S.AddPageSection(M, build)
+  table.insert(S.pageSections, { module = M, build = build })
 end
 
-local function AddModuleSections(page, slot, anchor)
-  for _, section in ipairs(S.pageSections[slot]) do
+local function AddModuleSections(page, anchor)
+  for _, section in ipairs(S.pageSections) do
     anchor = Core.SafeCall(section.module, "building its part of the Suite page", section.build, page, anchor)
       or anchor
   end
@@ -311,10 +310,10 @@ local function HasSetupPick()
 end
 
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync (the Preferred
--- TSM Settings and the TSM profile), Look and Feel, the modules on and off, Help tooltips (after the sections the
--- tour lights, so those stay together), Backups (RT Setup's: used less often than the sync, so it sits low), then
--- Help. The tour (/rts setup) walks it first: TSM Sync (RT Setup shows the setup's TSM box there in place of its
--- controls that write TSM), Look and Feel, Modules; Backups hides meanwhile.
+-- TSM Settings, the TSM profile and the TSM backups), Look and Feel, the modules on and off, Help tooltips (after the
+-- sections the tour lights, so those stay together), then Help. The tour (/rts setup) walks it first: TSM Sync (RT
+-- Setup shows the setup's TSM box there in place of its controls that write TSM; the backups hide meanwhile), Look
+-- and Feel, Modules.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -327,16 +326,15 @@ local function CreateSuitePage()
 
   anchor = S.AddGettingStarted(page, anchor)
 
-  -- (this group syncs RoboTools' settings into TSM: the Preferred settings and the TSM profile, from RT Setup)
+  -- (this group is what we write into TSM: the Preferred settings, the TSM profile and the backups, from RT Setup)
   anchor = page:Group(anchor, TSM_SYNC)
   anchor = page:Header(anchor, Core.Config.PREFERRED_SETUP)
-  anchor = AddModuleSections(page, "start", anchor)
+  anchor = AddModuleSections(page, anchor)
   anchor = page:EndGroup(anchor)
 
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
   anchor = AddHelpTooltips(page, anchor)
-  anchor = AddModuleSections(page, "end", anchor)
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)

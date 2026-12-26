@@ -381,10 +381,31 @@ end
 ---@param from string the TSM profile copied
 ---@param to string its copy
 function TSM.CopyKeptOperations(from, to)
+  if type(from) ~= "string" or type(to) ~= "string" or from == to then return end
+  TSM.PutKept(to, TSM.KeptForProfile(from))
+end
+
+-- A profile gets a copy of this (TSM.KeptForProfile's shape), in place of all that is kept for its groups
+---@param profile string
+---@param kept table
+function TSM.PutKept(profile, kept)
   local store = Store()
-  if not store or type(from) ~= "string" or type(to) ~= "string" or from == to then return end
-  local kept = TSM.KeptForProfile(from)
-  for _, name in ipairs(KEPT) do store[name][to] = kept[name] end
+  if not store then return end
+  for _, name in ipairs(KEPT) do
+    store[name][profile] = type(kept[name]) == "table" and Core.Copy(kept[name]) or nil
+  end
+end
+
+-- After TSM's groups were put back from a backup that says nothing of the marks (one from an older version): a group
+-- whose operations differ from `before` (a copy of the profile's groups) loses its "RoboTools gave it these" mark. They
+-- may be the player's own now, and a Do Not Sell on a group above must not take those.
+---@param before table
+---@param profile string|nil
+function TSM.DropChangedGiven(before, profile)
+  local groups, _, given = TSM.ProfileTable("groups", profile), Kept(profile)
+  for path in pairs(groups and given or {}) do
+    if not Core.Same(groups[path], before[path]) then given[path] = nil end
+  end
 end
 
 -- A group renamed in TSM keeps what RoboTools kept for it, and the groups in it theirs (the sync matched the old

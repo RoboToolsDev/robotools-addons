@@ -2,7 +2,7 @@
 -- RoboTools Preferred TSM Settings, which mirrors the tour's TSM step: the version line, then the tour's own
 -- box (Panel.lua's M.ChoiceBox: Keep my TSM groups or Start fresh as a pick of one, with what it changes) and one
 -- Apply while either choice has something to do, else the one line that says so; then the TSM profile every
--- character uses. The Backups section, low on the page, is Backups.lua's. Apply and Restore ask first, then reload
+-- character uses. The TSM Backups section, right under it, is Backups.lua's. Apply and Restore ask first, then reload
 -- the UI; the asks (popups) for both live here, with the import window. Also here: the Getting started step for
 -- TSM's App Helper.
 -- While the tour runs (it holds the TSM pick until its Finish), the tour's own row takes the box's place and the
@@ -254,7 +254,7 @@ function M.OpenImportWindow()
 end
 
 -- RT Setup lives on the Suite's page (no page of its own): the Preferred settings in its "TSM Sync" group, and
--- "Backups" low on the page (Backups.lua). M.page is the Suite's page.
+-- "TSM Backups" under them, in the same group (Backups.lua). M.page is the Suite's page.
 
 -- The TSM profile pick: right under the two choices while there is something to apply (in the box's room for it,
 -- so what the pick changes and Apply come after it), else under the line that says there's nothing to change (also
@@ -420,7 +420,7 @@ local function AddPreferredSection(page, anchor)
   return sectionEnd
 end
 
-S.AddPageSection("start", M, AddPreferredSection)
+S.AddPageSection(M, AddPreferredSection)
 
 -- Getting started step on the Suite page: done once TSM's App Helper is loaded. The button shows where to get it,
 -- in a window you can copy from.

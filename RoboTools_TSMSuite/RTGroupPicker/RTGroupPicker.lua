@@ -72,15 +72,13 @@ local M = Core:NewModule("RTGroupPicker", {
       saved.global.groupMoves, saved.global.lastMoves = nil, nil
     end,
     -- 5: the saved window sizes go: the picker popup was the module's one sized window (the sidebar has no size of
-    -- its own), and it went. Only this table is touched (it also runs on a backup's own settings part).
+    -- its own), and it went. Only this table is touched.
     [5] = function(saved)
       if type(saved.global) == "table" then saved.global.sizes = nil end
     end,
   },
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
-  windowState = { "panelCollapsed" },
 })
 ns.RTGroupPicker = M
 

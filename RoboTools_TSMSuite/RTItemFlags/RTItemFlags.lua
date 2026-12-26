@@ -17,9 +17,7 @@ local Lang = ns.Core.Logic.Lang
 
 -- ============================================================================
 -- Saved settings: RoboTools_TSMSuiteDB.modules.RTItemFlags (account-wide, like TSM's custom sources; the key was
--- ItemLogic until the module took its RT name, the root migration 3 in Suite.lua moves it. A backup made before
--- then keeps its part under the old key, and a Restore leaves this module as it is: that part held only how the
--- window was left, never the undo list)
+-- ItemLogic until the module took its RT name, the root migration 3 in Suite.lua moves it)
 --   schema = 3 (1: first saved settings;
 --     2: the window's saved size follows its new frame name;
 --     3: Undo last save's backups move to their own saved table, Core.Backups' sources shelf: global.undo is set
@@ -52,7 +50,7 @@ local M = Core:NewModule("RTItemFlags", {
     end,
     -- 3: Undo last save's backups leave the main settings for their own saved table. Here the list is only set
     -- aside, as it was, under backupsToMove; the login moves it onto Core.Backups' sources shelf (Edit.lua,
-    -- M:OnSettingsLoaded). Never reuse undo. (A backup's own settings part never held it; a new install has none.)
+    -- M:OnSettingsLoaded). Never reuse undo. (A new install has none.)
     [3] = function(saved)
       local global = saved.global
       if type(global) ~= "table" then return end
@@ -66,11 +64,8 @@ local M = Core:NewModule("RTItemFlags", {
   devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
   defaults = { global = { sizes = {} }, profile = {} },
   -- (Undo last save's older backups, while they still wait to move to their own table, stay through Reset RoboTools
-  -- Settings and a Restore, Core/Engine/Reset.lua)
+  -- Settings, Core/Engine/Reset.lua)
   keepGlobal = { Core.Backups.WAITING_KEY },
-  -- (how its window was left, the last test item and the line after a save: a backup's "(Active)" doesn't compare
-  -- them, Core/Engine/Reset.lua)
-  windowState = { "sizes", "testItem", "report" },
 })
 ns.RTItemFlags = M
 

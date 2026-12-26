@@ -7,7 +7,7 @@ local _, ns = ...
 local Core = ns.Core
 local S = ns.Suite
 
--- The backups (Core.Backups: RT Setup's whole setups, the Flag Editor's sources) keep their own saved table. The
+-- The backups (Core.Backups: RT Setup's TSM setups, the Flag Editor's sources) keep their own saved table. The
 -- TOC's SavedVariables line lists the same name, so the game saves it in the Suite's saved file, as its own table.
 Core.Backups.UseFile("RoboTools_TSMSuiteBackupsDB")
 
@@ -19,6 +19,10 @@ Core.UseMovesStore(function() return S.db and S.db.global.moves end)
 Core.UseFileSystemStore(function() return S.db and S.db.global.fileSystem end)
 -- ...and what the sync last saw of each TSM profile's groups (Core/Engine/Sync.lua), to tell which side changed
 Core.UseSyncStore(function() return S.db and S.db.global.sync end)
+-- ...and whether those are the saved ones: not in a session where the Suite runs on defaults (Core.ProfileData)
+Core.ProfileData.UseSavedCheck(function()
+  return S.db ~= nil and not (S.newerSettings or S.brokenSettings or Core.newerSettings)
+end)
 -- ...and the two debug switches (Core.IsDebugOn, UI.IsDevTooltipOn)
 Core.UseDebugStore(function() return S.db and S.db.global end)
 -- ...and the levers the player set, account-wide (Core.Levers), with what was last written into TSM from them

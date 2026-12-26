@@ -61,7 +61,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     install still has it to do (the login line points at /rts setup)
 --   global.tour = { module = a module's name, section = a section's header, rerun = true for one started after the
 --     first setup }: where the tour stands (Suite/Guide.lua), kept across a reload or a logout; nil = no tour. A new
---     key with no default: no schema bump. Never in a backup; a Reset or a Restore leaves it as it is (keepGlobal).
+--     key with no default: no schema bump. A Reset leaves it as it is (keepGlobal).
 --   global.welcomed, global.setupSkipped, global.setupReopen: the welcome popup's and the old setup steps' keys,
 --     dropped by schema 7. Never reuse them.
 --   global.reopenPage = a page's name: one of our reloads ran while the settings showed that page; it opens again
@@ -86,17 +86,17 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.debug, global.devTooltip = two debug switches (/rts debug on|off, /rts dtt on|off; Core/Engine/Errors.lua
 --     says how they work, UI/DevTooltip.lua is the box). Both false until turned on; debug off clears the box too.
 --     New keys with defaults: no schema bump.
---   global.resetUndo: a dev build's undo copy of Reset RoboTools Settings, never in a release (a backup holds the
---     settings now). Not kept, so the next Reset clears a dev file's; the name is never reused.
+--   global.resetUndo: a dev build's undo copy of Reset RoboTools Settings, never in a release. Not kept, so the next
+--     Reset clears a dev file's; the name is never reused.
 --   global.levers[lever name] = the value the player wants a lever of the default logic at (Core/Engine/Levers.lua;
 --     only the ones changed from the default). Account-wide, like TSM's custom sources. A new key with a default: no
 --     schema bump.
 --   global.tsmWritten = what RoboTools last wrote into TSM's custom sources and the levers it was made from: kept
---     through Reset and Restore, it says what TSM holds, not a setting (Core.Prices.Levers checks it against TSM).
+--     through a Reset, it says what TSM holds, not a setting (Core.Prices.Levers checks it against TSM).
 --   global.tsmWrittenBefore = the writes before it, newest first (a restored backup puts one back into TSM): kept the
 --     same way. A new key with no default: no schema bump.
---   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset, or a backup
---     from before it, takes both), so the knobs TSM still holds are read again. (Core/Engine/Prices.lua says what both
+--   global.leverImport = the old TSM knobs read into global.levers: goes with global.levers (a Reset
+--     takes both), so the knobs TSM still holds are read again. (Core/Engine/Prices.lua says what both
 --     hold.) New keys with no default: no schema bump.
 --   profiles / assign: the profile list and which realm + faction uses which, for every module
 --     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
@@ -198,7 +198,7 @@ local S = Core:NewModule("Suite", {
     end,
     -- 10: saved keys nothing read. The last Sync's group moves were kept for an Undo that went; the shape's "Not
     -- now" was an older build's answer, and the Sync footer offered the shape whatever it said. Only this table is
-    -- touched (it also runs on a backup's own settings part). A new install has no global table yet.
+    -- touched. A new install has no global table yet.
     [10] = function(saved)
       local global = saved.global
       if type(global) ~= "table" then return end
@@ -217,15 +217,12 @@ local S = Core:NewModule("Suite", {
       debug = false, devTooltip = false, levers = {}, helpTips = "always" },
     profile = {},
   },
-  -- What Reset RoboTools Settings and a backup's Restore leave alone (Core/Engine/Reset.lua): setup marked done, where
-  -- the tour stands (the tour's own backup is taken mid-tour: restoring it must not bring the tour back), the
+  -- What Reset RoboTools Settings leaves alone (Core/Engine/Reset.lua): setup marked done, where the tour stands, the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
   -- switches, the page a reload reopens, and what RoboTools wrote into TSM's custom sources (TSM isn't put back by a
-  -- Reset, and a Restore puts TSM back itself: Core.Prices.Levers reads which of them TSM holds)
+  -- Reset: Core.Prices.Levers reads which of them TSM holds)
   keepGlobal = { "setupDone", "setupRan", "tour", "reopenPage", "dns", "equipment", "moves", "fileSystem", "sync",
     "debug", "devTooltip", "tsmWritten", "tsmWrittenBefore" },
-  -- (only how a window was left, not a setting: a backup's "(Active)" doesn't compare it, Core/Engine/Reset.lua)
-  windowState = { "windowSizes" },
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned
   -- knobs again, but writing it at login isn't a change of settings)
   loginRecords = { "leverImport" },

@@ -54,6 +54,7 @@ Core\Engine\Sync.lua
 Core\Engine\TSM\Provider.lua
 Core\Engine\DNSGroup.lua
 Core\Engine\DNSGroupWrite.lua
+Core\Engine\ProfileData.lua
 Core\Engine\ProfileMatch.lua
 Core\Engine\OrderPlan.lua
 Core\Engine\Suggest.lua
@@ -132,6 +133,7 @@ RTSetup\RTSetup.lua
 RTSetup\Compare.lua
 RTSetup\Plan.lua
 RTSetup\Saves.lua
+RTSetup\AccountProfile.lua
 RTSetup\Share.lua
 RTSetup\Preview.lua
 RTSetup\Options.lua
