@@ -98,12 +98,15 @@ Flags.Reserve(OWN_KEYS)
 -- "suggest" is only a parent, with no section of its own); and the rows under Suggest.
 local flagKeys, suggestSections, sectionRows, CHILD_OF = {}, {}, {}, {}
 
+-- Adds the entries of `more` to `list`, in order, and returns it
+local function Append(list, more)
+  for _, entry in ipairs(more) do list[#list + 1] = entry end
+  return list
+end
 -- Fills `list` in place with the entries of each list given, in order
 local function Refill(list, ...)
   for index = #list, 1, -1 do list[index] = nil end
-  for _, part in ipairs({ ... }) do
-    for _, entry in ipairs(part) do list[#list + 1] = entry end
-  end
+  for _, part in ipairs({ ... }) do Append(list, part) end
 end
 
 -- Reads the flag rows again (at load, and when a row is added, changed or removed): their sections (each row's key
@@ -230,8 +233,7 @@ local function RebuildSections()
       if not RoleSection(node.path) and M.IsGroupShown(node.path) then
         local levels = TSM.PlainLevels(node.path)
         Add({ key = GROUP_PREFIX .. ShownKey(node.path), label = GroupLabel(levels), path = node.path,
-          topGroup = levels[1], check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups,
-          depth = #levels })
+          check = GroupIsKept(node.path) and CHECK.keptGroups or CHECK.groups, depth = #levels })
       end
       AddShownGroups(node.children)
     end
@@ -253,7 +255,8 @@ end
 -- Suggest, Other, Quest, the player's groups, Junk, Full Inventory, Keys. A top-level group's box holds its sections
 -- side by side under one header that folds them all.
 -- Equipment, Quest and Keys are TSM groups once RoboTools' own groups are built (RT Setup or Sync builds them); one
--- the player dragged inside another top-level group is a part of that group's box instead.
+-- the player dragged inside another top-level group is a part of that group's box instead. A subgroup is a part of its
+-- top-level group's box, a built-in one's too; under Full Inventory, which has no parts, a box right above it.
 -- A unit is { key, label, parts = { the keys of the sections it shows }, container = true when it's a box
 -- with a header of its own }; Full Inventory is { key, label, all = true }.
 -- ============================================================================
@@ -267,6 +270,13 @@ local SUGGEST = { key = "actions", label = "Suggest" }
 local ROLE_OF_SECTION = { gear = "equipment", quest = "quest", keys = "key" }
 
 local units, unitByKey, unitOfSection = {}, {}, {}
+
+-- The key of the box a group sits in: its top-level group's, which is the built-in box when that group has a job
+local function BoxKeyOf(path)
+  local parent = Core.FileSystem.Parent(path)
+  while parent ~= "" do path, parent = parent, Core.FileSystem.Parent(parent) end
+  return RoleSection(path) or M.BoxKey(path)
+end
 
 local function RebuildUnits()
   units = {}
@@ -283,14 +293,13 @@ local function RebuildUnits()
     local section = sectionByKey[key]
     return section ~= nil and not section.off
   end
-  -- The group boxes: one per top-level group, made the first time one of its sections comes up
-  local boxByTopGroup = {}
-  local function BoxFor(topGroup)
-    local boxKey = BOX_PREFIX .. topGroup:lower() -- (the same as M.BoxKey)
-    if not boxByTopGroup[boxKey] then
-      boxByTopGroup[boxKey] = { key = boxKey, label = topGroup, parts = {}, container = true }
-    end
-    return boxByTopGroup[boxKey]
+  -- What the groups put in each top-level group's box, made the first time one of its sections comes up
+  local boxes = {}
+  local function PutInBox(path, sectionKey)
+    local boxKey = BoxKeyOf(path)
+    local box = boxes[boxKey] or { key = boxKey, label = TSM.PlainLevels(path)[1], parts = {}, container = true }
+    boxes[boxKey] = box
+    box.parts[#box.parts + 1] = sectionKey
   end
   -- Equipment, Quest and Keys: their own unit, unless the player dragged their group inside another top-level group
   -- (then they're a part of that group's box)
@@ -299,38 +308,44 @@ local function RebuildUnits()
     if On(key) then
       local path = Core.DNSGroup.PathOf(ROLE_OF_SECTION[key])
       if path and Core.FileSystem.Parent(path) ~= "" then
-        table.insert(BoxFor(TSM.PlainLevels(path)[1]).parts, key)
+        PutInBox(path, key)
       else
         standalone[key] = true
       end
     end
   end
   for _, section in ipairs(sections) do
-    if section.path then table.insert(BoxFor(section.topGroup).parts, section.key) end
+    if section.path then PutInBox(section.path, section.key) end
   end
-  local function AddSection(key)
-    local section = sectionByKey[key]
+  -- A built-in box: its own section (Suggest's: the flags', No Suggestion always last) and what its group holds
+  local function AddBuiltIn(key)
+    local section, inside = sectionByKey[key], boxes[key] and boxes[key].parts or {}
     if key == ALL_ITEMS.key then
+      for _, partKey in ipairs(inside) do
+        Add({ key = partKey, label = sectionByKey[partKey].label, parts = { partKey } })
+      end
       if not Hidden()[ALL_ITEMS.key] then Add(ALL_ITEMS) end -- (its eye or checkbox off: no box)
-    elseif section and (standalone[key] or (not ROLE_OF_SECTION[key] and On(key))) then
-      Add({ key = section.key, label = section.label, parts = { section.key } })
+    elseif key == SUGGEST.key then
+      local parts = {}
+      for _, sectionKey in ipairs(suggestSections) do
+        if sectionKey == "other" then Append(parts, inside) end
+        if On(sectionKey) then parts[#parts + 1] = sectionKey end
+      end
+      Add({ key = key, label = SUGGEST.label, parts = parts, container = true })
+    elseif section then
+      local own = standalone[key] or (not ROLE_OF_SECTION[key] and On(key))
+      Add({ key = key, label = section.label, parts = Append(own and { key } or {}, inside),
+        container = #inside > 0 or nil })
     end
   end
-  local suggestParts = {}
-  for _, sectionKey in ipairs(suggestSections) do
-    if On(sectionKey) then suggestParts[#suggestParts + 1] = sectionKey end
-  end
-  local suggest = { key = SUGGEST.key, label = SUGGEST.label, parts = suggestParts, container = true }
   -- (a box showing only one section, under the box's own name, is drawn as just that section: Window.lua)
   local groupKeys = {}
   for _, top in ipairs(M.TopBoxKeys()) do groupKeys[#groupKeys + 1] = top.key end
   for _, key in ipairs(M.OrderBoxes(groupKeys)) do
-    if key == SUGGEST.key then
-      Add(suggest)
-    elseif boxByTopGroup[key] then
-      Add(boxByTopGroup[key])
+    if boxes[key] and not (sectionByKey[key] or key == SUGGEST.key or key == ALL_ITEMS.key) then
+      Add(boxes[key]) -- (one of the player's own groups)
     else
-      AddSection(key)
+      AddBuiltIn(key)
     end
   end
 end
@@ -474,32 +489,6 @@ end
 -- checkboxes and every tree's eyes included, which are one setting (Takeover.lua sets this)
 function M.SectionsChanged() end
 
--- The eye on each group in a group tree (RT Group Picker's): on = that group is a section in your bags. Off:
--- its items fold into the nearest group above it that's on (the deepest one wins).
-M.GROUP_TOGGLE = {
-  module = M,
-  title = "Show in your bags",
-  tip = "On: this group gets its own section in RT Bags.\n" ..
-    "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
-    "It turns the groups under it the same way; each can still be switched on its own after.",
-  isOn = function(path) return M.IsGroupShown(path) end,
-  -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
-  tipFor = function(path)
-    local boxKey = RoleSection(path)
-    return boxKey and M.SectionTip(M.RowKeyOf(boxKey)) or nil
-  end,
-  -- (every group has its eye, Full Inventory too: one click does the same on every row)
-  hasEye = function() return true end,
-  set = function(path, on)
-    M.SetGroupShown(path, on)
-    M.SectionsChanged()
-  end,
-  setBranch = function(path, on)
-    M.SetGroupBranchShown(path, on)
-    M.SectionsChanged()
-  end,
-}
-
 -- ============================================================================
 -- The built-in rows: the parts of the window that aren't plain TSM groups, each with a switch, a name and a hover
 -- tip. The RT Bags page's tree and the Group Picker show them as views (M.VIEW_ROWS, BoxOrder.lua) or, once the TSM
@@ -590,6 +579,6 @@ function M.ShownAbove(item, viewKey)
   if unit == nil or M.IsCollapsed(unit.key, viewKey) then return false end
   if not (unit.container and section) then return true end -- (below: folded inside its box, or in a folded subgroup)
   if section.depth ~= 1 and M.IsCollapsed(key, viewKey) then return false end
-  return not (section.path and M.UnderFoldedGroup(section.path, viewKey))
+  return not (section.path and M.FoldedGroupOver(section.path, viewKey))
 end
 

@@ -149,9 +149,17 @@ function View:Blocks(order)
         else
           -- The sections with something to show. A box showing just one, under the box's own name (a group's box
           -- with only that group's own items), is drawn as that one section: one header, not the same name twice.
-          local shownSections = {}
+          -- (a folded subgroup with no items of its own keeps its label while it hides one that has some)
+          local shownSections, hides = {}, {}
           for _, sectionKey in ipairs(unit.parts) do
-            if #order[sectionKey] > 0 then shownSections[#shownSections + 1] = M.sectionByKey[sectionKey] end
+            local path = #order[sectionKey] > 0 and M.sectionByKey[sectionKey].path
+            local over = path and M.FoldedGroupOver(path, self.key)
+            if over then hides[over] = true end
+          end
+          for _, sectionKey in ipairs(unit.parts) do
+            if #order[sectionKey] > 0 or hides[sectionKey] then
+              shownSections[#shownSections + 1] = M.sectionByKey[sectionKey]
+            end
           end
           local asBox = unit.container
             and not (#shownSections == 1 and shownSections[1].label:lower() == unit.label:lower())
@@ -162,9 +170,11 @@ function View:Blocks(order)
           for index, section in ipairs(shownSections) do
             local tagged = rtDefault and not asBox
             local label = tagged and UI.TaggedName(section.label) or section.label
-            -- (a subgroup or a Suggest part folds on its own; the box's own group's items fold with the box)
-            local foldKey = (not asBox and unit.key) or (section.depth ~= 1 and section.key) or nil
-            if asBox and section.path and M.UnderFoldedGroup(section.path, self.key) then
+            -- (a subgroup or a Suggest part folds on its own; the box's own group's items fold with the box: a
+            -- top-level group's, or a built-in box's own section beside its subgroups)
+            local isOwn = section.depth == 1 or section.key == unit.key
+            local foldKey = (not asBox and unit.key) or (not isOwn and section.key) or nil
+            if asBox and section.path and M.FoldedGroupOver(section.path, self.key) then
               -- (inside a folded subgroup: not shown; while its spot is held, its room stays, empty)
               local held = self:HeldRoom(section.key)
               if held then

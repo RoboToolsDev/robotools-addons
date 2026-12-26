@@ -278,6 +278,32 @@ M.VIEW_ROWS = {
   end,
 }
 
+-- The eye on each group in a group tree (RT Group Picker's): on = that group is a section in your bags. Off:
+-- its items fold into the nearest group above it that's on (the deepest one wins).
+M.GROUP_TOGGLE = {
+  module = M,
+  title = "Show in your bags",
+  tip = "On: this group gets its own section in RT Bags.\n" ..
+    "Off: its items go to the nearest group above it that's on, or where the other sections put them.\n" ..
+    "It turns the groups under it the same way; each can still be switched on its own after.",
+  isOn = function(path) return M.IsGroupShown(path) end,
+  -- (a group with a job, Suggest's or Equipment's: what its box holds, like its checkbox's tip on the RT Bags page)
+  tipFor = function(path)
+    local boxKey = M.RoleSection(path)
+    return boxKey and M.SectionTip(M.RowKeyOf(boxKey)) or nil
+  end,
+  -- (every group has its eye, Full Inventory too: one click does the same on every row)
+  hasEye = function() return true end,
+  set = function(path, on)
+    M.SetGroupShown(path, on)
+    M.SectionsChanged()
+  end,
+  setBranch = function(path, on)
+    M.SetGroupBranchShown(path, on)
+    M.SectionsChanged()
+  end,
+}
+
 -- ============================================================================
 -- The folds: which boxes are folded, kept per window (viewKey "bags", the default, or "bank")
 -- ============================================================================
@@ -343,18 +369,21 @@ function M.TreePathsOf(item)
   return paths
 end
 
--- Whether a group's section sits inside a folded subgroup in this window (a subgroup between it and its top-level
--- group is folded: its box's own fold is the box's business)
+-- The folded subgroup a group's section sits inside in this window, as its fold key (the outermost, when several
+-- between it and its top-level group are folded), or nil. Its box's own fold is the box's business, and a group the
+-- bags don't show (its eye off) hides nothing: there would be no label to open it again.
 ---@param path string
 ---@param viewKey string
----@return boolean
-function M.UnderFoldedGroup(path, viewKey)
+---@return string|nil
+function M.FoldedGroupOver(path, viewKey)
+  local over
   local parent = Core.FileSystem.Parent(path)
   while parent ~= "" and Core.FileSystem.Parent(parent) ~= "" do
-    if M.IsCollapsed(M.FoldKeyOf(parent), viewKey) then return true end
+    local key = M.FoldKeyOf(parent)
+    if M.HasFold(key) and M.IsCollapsed(key, viewKey) then over = key end
     parent = Core.FileSystem.Parent(parent)
   end
-  return false
+  return over
 end
 
 -- Says a fold changed in the bags window: the windows and every group tree catch up (Takeover.lua sets the real

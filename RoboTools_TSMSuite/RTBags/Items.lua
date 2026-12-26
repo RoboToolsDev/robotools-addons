@@ -57,8 +57,22 @@ local function Matches(section, item)
   return false
 end
 
+-- The section of an item in a subgroup of Equipment, Quest or Keys: the nearest shown group between its own and the
+-- one with the job, or nil (it goes with the group that has the job). Asked first: the job covers the subgroups too
+-- (M.Scan), so the item would always match the box's own section, and the deepest group wins.
+local function SubgroupSection(item)
+  local path = item.groupRole and item.group or ""
+  while path ~= "" and not M.RoleSection(path) do
+    local section = M.sectionByKey[M.GroupSectionKey(path)]
+    if section then return section.key end
+    path = Core.FileSystem.Parent(path)
+  end
+end
+
 -- The key of the section an item goes in, or nil (only in Full Inventory)
 function M.SectionOf(item)
+  local subgroup = SubgroupSection(item)
+  if subgroup then return subgroup end
   for _, section in ipairs(M.CheckOrder()) do
     if Matches(section, item) then return section.key end
   end
@@ -231,6 +245,7 @@ function M.Scan(bank)
         -- Quest or Keys is added here: marked Equipment by hand (Core.EquipmentList), or sitting in the TSM group that
         -- has that job. Where it is filed only: the Suggest reads item.facts, the game's own
         local role = Core.DNSGroup.ItemRole(item.itemString)
+        item.groupRole = role -- (M.SectionOf: a subgroup of that group goes before it)
         item.inSet = item.inSet or Core.EquipmentList.Has(item.itemString) or role == "equipment"
         item.isQuest = item.isQuest or role == "quest"
         item.isKey = item.isKey or role == "key"

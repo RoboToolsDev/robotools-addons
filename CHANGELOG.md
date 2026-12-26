@@ -20,6 +20,9 @@
 - Disenchant info still shows the mats and odds when one of the mats has no price.
 - The Nexus Crystal row now shows a value, and Total Value is the rows added up.
 
+**Bug Fixes**
+- Various bug fixes.
+
 ## 2026-12-22
 
 **RoboTools TSM Suite 2.4.1**
