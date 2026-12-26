@@ -4,6 +4,7 @@
 
 **Suite**
 - Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
+- If you rename your RoboTools profile in TSM, updates go to it instead of a new copy.
 
 **RT Tooltip**
 - Crafting info now shows on anything that can be crafted, even if none of your characters can make it.

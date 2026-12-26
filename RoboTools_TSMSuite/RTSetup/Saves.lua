@@ -84,7 +84,9 @@ Backups.AddShelf(SETUP, {
 -- shelf, numbers and names as they were. While it can't (the backups' table is a newer version's), it stays set
 -- aside and the shelf isn't ready.
 function M:OnSettingsLoaded()
-  Core.ProfileMatch.OnRenamed(M.FollowRename) -- (one found before these settings loaded is told now)
+  M.NoteOurs()
+  Core.ProfileMatch.OnGone(M.ForgetOurs) -- (what was found before these settings loaded is told now)
+  Core.ProfileMatch.OnRenamed(M.FollowRename)
   if M.newerSettings or M.brokenSettings then return end
   Backups.AdoptWaiting(SETUP, M.db.global)
 end
@@ -297,7 +299,7 @@ function M.WriteInReload(did, label, write)
 end
 
 -- Copies a setup in, after backing yours up. Returns true, or false + why. The caller reloads the UI.
---   * The Preferred settings (no snapshot given) go into their own TSM profile, M.PREFERRED_PROFILE, by the player's
+--   * The Preferred settings (no snapshot given) go into their own TSM profile, M.TargetProfile, by the player's
 --     choice and its plan (M.ApplyPlan); the profile the player is on isn't touched:
 --     - Keep my TSM groups (mode = M.MODE_ADD): the profile this character is on is copied into it first
 --       (Core.DNSGroup.CopyProfile), then ours are added to the copy by the player-wins rules (the player's groups,
@@ -311,6 +313,7 @@ end
 -- account-wide, whatever the profile. The backup joins the shelf only once the write went in (Core.Backups.Before):
 -- a refusal after it was taken leaves every backup as it was.
 function M.Apply(snapshot, mode)
+  Core.ProfileMatch.Run() -- (a TSM profile renamed or deleted a moment ago: the plan goes by what is there)
   -- (asked before anything is backed up or written)
   local ok, why = M.CanApply(snapshot, mode)
   if not ok then return false, why end
@@ -348,7 +351,8 @@ function M.Apply(snapshot, mode)
       -- (RoboTools' own groups, one per box of RT Bags, go into that profile in the same reload)
       local shaped, whyNot = Core.DNSGroup.BuildInto(profile)
       if shaped then report.renamed = shaped.renamed else Skip(report, "RoboTools' groups", whyNot) end
-      M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile }
+      M.db.global.applied = { date = snapshot.date, at = time and time() or 0, mode = mode, profile = profile,
+        isOurs = true }
       -- (this write is that profile's sync: the first login on it takes its groups as they are)
       Core.Sync.MarkSyncing(profile)
     end
@@ -515,13 +519,17 @@ function M.SetAccountProfile(name)
 end
 
 -- The TSM profile was renamed in TSM: the account's profile and the record of what was applied name it by its new name.
--- Not a new pick, so no character is moved again.
+-- Not a new pick, so no character is moved again. One that may be the player's copy (isUnsure) isn't ours to write.
 ---@param from string
 ---@param to string
-function M.FollowRename(from, to)
+---@param isUnsure boolean|nil
+function M.FollowRename(from, to, isUnsure)
   local global = M.db.global
+  local applied = global.applied
   if global.accountProfile == from then global.accountProfile = to end
-  if type(global.applied) == "table" and global.applied.profile == from then global.applied.profile = to end
+  if type(applied) == "table" and applied.profile == from then
+    applied.profile, applied.isOurs = to, applied.isOurs and not isUnsure
+  end
   M.AccountProfileRenamed()
 end
 

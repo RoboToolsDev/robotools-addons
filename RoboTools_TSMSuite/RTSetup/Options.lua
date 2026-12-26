@@ -77,14 +77,14 @@ local RELOADS = "\n\nYour UI will reload."
 local OVERWRITE = "Your matching TSM custom sources, groups, operations and settings will be overwritten."
 
 -- What each choice of the Preferred settings asks: only the question, since a long ask reads like an error message.
--- It names the profile it writes, M.PREFERRED_PROFILE ("RoboTools"); everything that changes is on the page the ask
--- opens over (Preview.lua). Three asks, by the choice's plan (M.ApplyPlan).
--- Keep my TSM groups, the first time (%s = the profile this character is on)
-local KEEP_ASK = ("Copy your TSM profile \"%%s\" to a new one, \"%s\"?"):format(M.PREFERRED_PROFILE)
+-- It names the profile it writes (the last %s: the plan's, M.ApplyPlan); everything that changes is on the page the ask
+-- opens over (Preview.lua). Three asks, by the choice's plan.
+-- Keep my TSM groups, the first time (the first %s = the profile this character is on)
+local KEEP_ASK = "Copy your TSM profile \"%s\" to a new one, \"%s\"?"
 -- Start fresh, the first time
-local FRESH_ASK = ("Start fresh in a new TSM profile, \"%s\"?"):format(M.PREFERRED_PROFILE)
+local FRESH_ASK = "Start fresh in a new TSM profile, \"%s\"?"
 -- Either choice once TSM has that profile (a rerun)
-local UPDATE_ASK = ("Update your TSM profile \"%s\"?"):format(M.PREFERRED_PROFILE)
+local UPDATE_ASK = "Update your TSM profile \"%s\"?"
 
 -- Start fresh's one line more, when it replaces something of the player's that every profile shares; else "". TSM's
 -- settings aren't counted on a brand-new TSM: those are still TSM's own.
@@ -103,8 +103,9 @@ end
 -- The ask for a choice (mode), by its plan
 local function AskText(mode)
   local plan = M.ApplyPlan(mode)
-  if plan.copyFrom then return KEEP_ASK:format(tostring(plan.copyFrom)) end
-  return plan.rules == M.MODE_ADD and UPDATE_ASK or FRESH_ASK .. ReplacedNote()
+  if plan.copyFrom then return KEEP_ASK:format(tostring(plan.copyFrom), plan.profile) end
+  if plan.rules == M.MODE_ADD then return UPDATE_ASK:format(plan.profile) end
+  return FRESH_ASK:format(plan.profile) .. ReplacedNote()
 end
 
 -- The two choices, Keep my TSM groups first (the recommended one): their names on this page's buttons and the setup
@@ -117,6 +118,7 @@ local CHOICE_POPUPS = { [M.MODE_ADD] = "ROBOTOOLS_RTSETUP_ADD", [M.MODE_FRESH] =
 -- (a choice that would be refused says why now, before its ask: after the accept it reloads first)
 local function AskApply(mode)
   mode = mode == M.MODE_ADD and M.MODE_ADD or M.MODE_FRESH
+  Core.ProfileMatch.Run() -- (a TSM profile renamed or deleted with the page open: the ask names what is there now)
   local ok, why = M.CanApply(nil, mode)
   if not ok then return M:Print(why) end
   UI.ShowConfirm(CHOICE_POPUPS[mode], AskText(mode), M.WaitingNote())
@@ -334,13 +336,13 @@ local function AddPreferredSection(page, anchor)
   M.page = page
   local info = page:Text(anchor, "", nil, -8)
   -- (a paragraph per thought, and the profile named as a TSM profile each time)
-  local profile = ("TSM profile \"%s\""):format(M.PREFERRED_PROFILE)
-  local infoTip = "The custom sources, groups, operations and settings RoboTools recommends, in one click." ..
-    "\n\nBoth choices put them in " .. profile .. " and move every character to it. The profile you're on isn't " ..
-    "changed." ..
-    "\n\nKeep my TSM groups copies your profile into " .. profile .. " first and adds ours beside your own. Start " ..
-    "fresh makes " .. profile .. " with only ours."
   page:TipOver(info, M.PREFERRED, function()
+    local profile = ("TSM profile \"%s\""):format(M.TargetProfile())
+    local infoTip = "The custom sources, groups, operations and settings RoboTools recommends, in one click." ..
+      "\n\nBoth choices put them in " .. profile .. " and move every character to it. The profile you're on isn't " ..
+      "changed." ..
+      "\n\nKeep my TSM groups copies your profile into " .. profile .. " first and adds ours beside your own. Start " ..
+      "fresh makes " .. profile .. " with only ours."
     local preferred = ns.RTSetupData
     local made = type(preferred) == "table" and ("\n\nMade with TSM %s."):format(tostring(preferred.tsmVersion)) or ""
     return infoTip .. made

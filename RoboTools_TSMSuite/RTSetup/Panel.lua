@@ -1,7 +1,7 @@
 -- RT Setup: the setup's row (/rts setup), split off Options.lua by job, drawn in the Suite page's TSM Sync and
 -- Backups while the tour runs (Options.lua's AddSetupFace; outside the tour the page draws the same box with a pick
 -- of its own, M.ChoiceBox): the TSM step's one question,
--- Keep my TSM groups or Start fresh, as a pick of one. Both write the TSM profile "RoboTools" and move every character
+-- Keep my TSM groups or Start fresh, as a pick of one. Both write RoboTools' TSM profile and move every character
 -- to it (M.ApplyPlan); there is no "leave my TSM alone" here: that is the welcome popup's Cancel. A new player's
 -- setup starts on Keep and one of the two stays picked; on a rerun neither is picked unless a newer version is out
 -- (then the one last applied is), and a click on the picked one takes the pick back, so a rerun never writes TSM
@@ -47,10 +47,9 @@ local function SetupChangeText(mode)
   if waiting ~= "" then closing = closing ~= "" and (closing .. "\n" .. waiting) or waiting end
   return text, closing
 end
-local SETUP_BOX_TIP = ("RoboTools' recommended custom sources, groups, operations and settings go into a TSM " ..
+local SETUP_BOX_TIP = "RoboTools' recommended custom sources, groups, operations and settings go into a TSM " ..
   "profile named \"%s\", and every character moves to it. Keep my TSM groups copies the profile you're on into it " ..
-  "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't " ..
-  "changed."):format(M.PREFERRED_PROFILE)
+  "first and adds ours beside your own. Start fresh makes it with only ours. The profile you're on isn't changed."
 
 -- The pick's line in the ask before the tour's reload, by its plan: it names the profile it writes
 local function ChoiceLine(mode)
@@ -123,7 +122,7 @@ function M.ChoiceBox(parent, get, set, canUnpick, noNewerNote, slotHeight)
   local label = Theme.Text(head:CreateFontString(nil, "ARTWORK"), "text")
   label:SetPoint("LEFT", head, "LEFT", 0, 0)
   label:SetText(SETUP_BOX_LABEL)
-  Options.AddTip(head, nil, SETUP_BOX_TIP, M, label)
+  Options.AddTip(head, nil, function() return SETUP_BOX_TIP:format(M.TargetProfile()) end, M, label)
   -- The two choices, both on the face: a pick of one, like radio buttons. Nothing is written by a pick (the tour's
   -- Finish or the page's Apply asks first). On a tour's rerun a click on the picked one takes it back.
   local choice = CreateFrame("Frame", nil, frame)
@@ -197,6 +196,7 @@ S.AddSetupRow(M, { key = "tsm", order = 10,
   fill = function() return TSMPickAtStart() and M.Choice() or false end,
   plan = function(value)
     local mode = ModeOf(value)
+    if mode then Core.ProfileMatch.Run() end -- (the ask names the profile TSM has now)
     if mode and M.CanApplyPreferred(mode) then return { reload = true, line = AskLine(mode) } end
   end,
   -- What it says goes in the setup's one line after the reload: what the Apply did (its report, taken here so it

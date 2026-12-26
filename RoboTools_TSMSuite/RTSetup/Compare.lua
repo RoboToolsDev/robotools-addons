@@ -312,9 +312,10 @@ function M.IsCleanTSM()
 end
 
 -- Where a choice of the Preferred settings lands, the one home of it: the ask, the preview and the write
--- all read this, so what the player agrees to is what is written. Both choices write the TSM profile
--- M.PREFERRED_PROFILE ("RoboTools") and move every character to it; the profile the player is on is never written.
---   profile  = M.PREFERRED_PROFILE
+-- all read this, so what the player agrees to is what is written. Both choices write RoboTools' own TSM profile
+-- (M.TargetProfile: "RoboTools", or the name the player gave it since) and move every character to it; another
+-- profile the player is on is never written.
+--   profile  = M.TargetProfile()
 --   copyFrom = the profile Keep my TSM groups (mode = M.MODE_ADD) copies into it first, the one this character is on:
 --              only while TSM has no such profile yet
 --   basis    = the profile whose groups, items and operations the write meets, so the one a preview compares with:
@@ -327,7 +328,7 @@ end
 ---@param mode string|nil M.MODE_ADD (Keep my TSM groups), else Start fresh
 ---@return { profile: string, basis: string|nil, rules: string, copyFrom: string|nil }
 function M.ApplyPlan(mode)
-  local profile = M.PREFERRED_PROFILE
+  local profile = M.TargetProfile()
   if TSM.HasProfile(profile) then return { profile = profile, basis = profile, rules = M.MODE_ADD } end
   if mode == M.MODE_ADD then
     local current = M.Profile()
@@ -374,10 +375,37 @@ function M.OnlyOwnSettingsChange(mode)
 end
 
 -- The TSM profile a setup's groups and operations go into: the Preferred settings' own (no snapshot given), whatever
--- the choice; nil for an imported one (the active profile)
+-- the choice; nil for an imported one (the active profile). Their own is the one we last set up, by the name it has in
+-- TSM now (the applied record follows a rename, M.FollowRename), also beside another "RoboTools"; else
+-- M.PREFERRED_PROFILE. Never the player's own: a record of 2.2's there isn't isOurs, and a renamed one whose groups are
+-- all gone is another profile that got its name (ProfileMatch.IsReplaced).
+---@param snapshot table|nil
+---@return string|nil
 function M.TargetProfile(snapshot)
   if snapshot ~= nil then return nil end
+  local applied = M.db.global.applied
+  local name = type(applied) == "table" and applied.isOurs and applied.profile
+  if name and TSM.HasProfile(name) and not Core.ProfileMatch.IsReplaced(name) then return name end
   return M.PREFERRED_PROFILE
+end
+
+-- A record from before isOurs: the profile is the one RoboTools made when it has that name. (Run at login before any
+-- rename is followed, so by the name it had then.)
+function M.NoteOurs()
+  local applied = M.db.global.applied
+  if type(applied) == "table" and applied.isOurs == nil then
+    applied.isOurs = applied.profile == M.PREFERRED_PROFILE
+  end
+end
+
+-- The profile RoboTools made was deleted in TSM: the record goes back to its first name and is no profile's, so one of
+-- the player's own that gets either name later is never taken for ours.
+---@param name string
+function M.ForgetOurs(name)
+  local applied = M.db.global.applied
+  if type(applied) == "table" and applied.isOurs and applied.profile == name then
+    applied.profile, applied.isOurs = M.PREFERRED_PROFILE, false
+  end
 end
 
 -- What the levers page's Update TSM (M.WriteLevers) would do: the short list made from the levers as the player set

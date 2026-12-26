@@ -111,9 +111,9 @@ end
 ---@param isPreferred boolean|nil
 ---@return string
 function M.AppliedLine(isPreferred)
-  if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.PREFERRED_PROFILE then
+  if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.TargetProfile() then
     return ("Already applied: TSM profile \"%s\" has them. To use it, pick it in \"Every character uses\"."):format(
-      M.PREFERRED_PROFILE)
+      M.TargetProfile())
   end
   return "Already applied. Nothing to change."
 end
@@ -131,10 +131,10 @@ local function PlainPreview(changes, isPreferred, plan, mode)
     if alsoSets ~= "" then alsoSets = " " .. alsoSets end
     if plan.copyFrom then
       return ("This copies your TSM profile \"%s\" to a new one, \"%s\", and adds RoboTools' recommended custom " ..
-        "sources, groups and operations to it."):format(tostring(plan.copyFrom), M.PREFERRED_PROFILE) .. alsoSets
+        "sources, groups and operations to it."):format(tostring(plan.copyFrom), plan.profile) .. alsoSets
     elseif plan.rules == M.MODE_ADD then
       return ("This adds RoboTools' recommended custom sources, groups and operations to your TSM profile \"%s\".")
-        :format(M.PREFERRED_PROFILE) .. alsoSets
+        :format(plan.profile) .. alsoSets
     end
     return "This sets up TSM with RoboTools' recommended custom sources, groups, operations and settings." .. alsoSets
   end
@@ -144,7 +144,7 @@ end
 -- rules' "nothing of yours goes"), and on the setup's box (short) where to restore. closing = where the closing
 -- sentence goes: on the box its own paragraph, else the same list as the counts.
 local function AddClosingLines(lines, closing, isPreferred, plan, short, isSettingChanged)
-  local moves = isPreferred and M.AccountProfile() ~= M.PREFERRED_PROFILE
+  local moves = isPreferred and M.AccountProfile() ~= plan.profile
   if plan.rules == M.MODE_ADD then
     -- (nothing of the player's is deleted, and the profile they are on isn't written: said on both pages, so the
     -- default choice reads as safe)
@@ -154,18 +154,18 @@ local function AddClosingLines(lines, closing, isPreferred, plan, short, isSetti
       or isSettingChanged and "Your groups, items, operations and other settings stay."
       or "Your groups, items, operations and settings stay."
     closing[#closing + 1] = Dim() .. stays ..
-      (moves and (" Every character moves to \"%s\"."):format(M.PREFERRED_PROFILE) or "") ..
+      (moves and (" Every character moves to \"%s\"."):format(plan.profile) or "") ..
       (short and " Restore anytime in RoboTools settings." or "") .. "|r"
   elseif short then
     if moves then
-      lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(M.PREFERRED_PROFILE)
+      lines[#lines + 1] = ("- Every character moves to the \"%s\" profile"):format(plan.profile)
     end
     closing[#closing + 1] = Dim() .. "Restore anytime in RoboTools settings.|r"
   elseif isPreferred then
     -- (its groups and operations go into a TSM profile of their own; the player's stays as it is)
     lines[#lines + 1] = Dim() .. ("The groups and operations go into a TSM profile of their own, \"%s\", and " ..
       "every character moves to it. Your old profile keeps its groups. Your other sources stay."):format(
-      M.PREFERRED_PROFILE) .. "|r"
+      plan.profile) .. "|r"
   else
     lines[#lines + 1] = Dim() .. "Your other sources, groups and operations stay.|r"
   end
@@ -191,9 +191,9 @@ function M.PreviewText(snapshot, short, mode)
   local header = "Will change:"
   if plan.copyFrom then
     header = ("Will copy your TSM profile \"%s\" to a new one, \"%s\"%s"):format(tostring(plan.copyFrom),
-      M.PREFERRED_PROFILE, changes.total > 0 and ", and add to the copy:" or ". It has RoboTools' settings already.")
+      plan.profile, changes.total > 0 and ", and add to the copy:" or ". It has RoboTools' settings already.")
   elseif isAdd then
-    header = ("Will add to your TSM profile \"%s\":"):format(M.PREFERRED_PROFILE)
+    header = ("Will add to your TSM profile \"%s\":"):format(plan.profile)
   end
   local lines = { Gold() .. header .. "|r" }
   -- "- 3 groups (detail)", left out when the count is 0

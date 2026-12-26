@@ -44,7 +44,10 @@ local TSM = Core.TSM
 --     M.MODE_ADD (Keep my TSM groups) / M.MODE_FRESH (Start fresh), profile = the TSM profile they went into:
 --     M.PREFERRED_PROFILE, for both } (mode and profile since schema 3; an older record is a fresh start in
 --     "RoboTools Default", and one made in 2.2 names that profile, or for an "add" the player's own, which 2.2's
---     Add to my profile wrote into)
+--     Add to my profile wrote into); isOurs = whether that profile is the one RoboTools made: true from an Apply on,
+--     whatever name the player gives it in TSM (so it is still the one an Apply writes, M.TargetProfile), false once
+--     it is deleted. A record from before the key, or one an older version wrote since, gets it at login by the name
+--     (M.NoteOurs), so no schema bump.
 --   global.report = { what = "applied" / "restored", label, skipped = { { name, why }, ... }, mode, profile,
 --     renamed = { groups of ours made with the (RT) tag } }: said in chat once after the reload, then cleared; or
 --     { what = "refused", did = "applied" / "restored" / "updated", label, why }: a write the page's ask ran inside
@@ -170,10 +173,11 @@ end
 -- Whether the Preferred settings were applied by 2.2 or an earlier version, into another profile than
 -- M.PREFERRED_PROFILE ("RoboTools Default", or the player's own). That setup still stands where it went, so nothing
 -- on the page says "do this first" (no glow) until a newer version is out, though either choice is there to take.
+-- (The one RoboTools made isn't another one, whatever its name is now.)
 ---@return boolean
 function M.AppliedElsewhere()
   local applied = M.db.global.applied
-  return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE
+  return type(applied) == "table" and applied.profile ~= PREFERRED_PROFILE and not applied.isOurs
 end
 -- Whether a newer version of the Preferred settings is out than the one applied and it would change something in
 -- TSM, by the choice last applied (false when never applied). A newer version that changes nothing, like one whose
@@ -355,7 +359,8 @@ M.TSMVersion = TSM.Version
 M.Profile = TSM.Profile
 
 -- ============================================================================
--- The Preferred settings' own TSM profile (one name, for both choices). Applying them never touches
+-- The Preferred settings' own TSM profile (one, for both choices; this is the name it is made under, and the one it
+-- has now is M.TargetProfile's: the player can rename it in TSM). Applying them never touches
 -- the profile the player is on: they go into that profile (made the first time: empty for Start fresh, a copy of the
 -- player's for Keep my TSM groups, Core.DNSGroup.CopyProfile), and every character is moved to it. The player's old
 -- profile stays exactly as it was, and picking it again in "Every character uses" on the Suite's page goes back.
