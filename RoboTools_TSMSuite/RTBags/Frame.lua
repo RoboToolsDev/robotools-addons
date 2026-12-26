@@ -556,8 +556,10 @@ function View:OnClosed()
   self.closing = false
 end
 
+-- Shut already: nothing to do. The game asks for shut bags to close too (a vendor or mailbox closing, Esc), and what
+-- was looted since must still count as new when the bags open.
 function View:Close()
-  if not self.win then return end
+  if not self:IsOpen() then return end
   self.win:Hide()
   self:OnClosed() -- (OnHide does this too, for Esc)
 end
