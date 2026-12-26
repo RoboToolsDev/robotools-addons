@@ -10,7 +10,7 @@
 - Removed Export and Import a setup. TSM can already share your groups.
 
 **RT Bags**
-- New loot keeps its glow until you open your bags, even if you close a vendor or mailbox first.
+- New loot keeps its glow until you open your bags, even if you press Esc first.
 
 **RT Mail**
 - Other, Junk and Full Inventory are no longer in the list of groups to mail. Picking them never sent anything.
