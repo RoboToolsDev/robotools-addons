@@ -2,12 +2,13 @@
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTSetup
+local DataText = Core.DataText
 
 -- ============================================================================
 -- Sharing: export your setup as a string, import someone else's
 --
 -- A string is "RTQS:<format>:<D or R>:<payload>~<checksum>". The payload is the snapshot in our own little
--- text format (below), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there
+-- text format (Core.DataText), compressed with the LibDeflate copy TSM already loads (D) or as-is when it isn't there
 -- (R). The checksum (8 hex digits over everything before the ~) catches a string that was cut off or mangled
 -- in a paste; strings from 1.3.0 / 1.3.1 have none and still import.
 -- Imported strings come from other people, so they're never run as code: a strict parser reads only
@@ -24,107 +25,10 @@ local CHECK_MARK = "~" -- between the string and its checksum (never in a D payl
 local NOT_VALID = "That isn't a valid setup string."
 local DAMAGED = "That setup string is damaged. Copy the whole string and try again."
 local MAX_STRING = 4 * 1024 * 1024 -- characters in a pasted string
-local MAX_DEPTH = 12 -- tables inside tables, when reading a pasted string
 -- TSM's modules whose operations a setup carries (Mailing's are left out: they name your characters)
 M.OPERATION_MODULES = {
   Auctioning = true, Crafting = true, Shopping = true, Sniper = true, Vendoring = true, Warehousing = true,
 }
-
--- An Adler-32 style checksum as 8 hex digits (plain arithmetic: Lua 5.1 has no bit operations): a running
--- sum of the bytes, and a running sum of those sums, both kept under ADLER_MODULUS (Adler-32's own number,
--- the largest prime below 65536)
-local ADLER_MODULUS = 65521
-local function Checksum(text)
-  local byteSum, sumOfSums = 1, 0
-  for position = 1, #text do
-    byteSum = (byteSum + text:byte(position)) % ADLER_MODULUS
-    sumOfSums = (sumOfSums + byteSum) % ADLER_MODULUS
-  end
-  return ("%04x%04x"):format(sumOfSums, byteSum)
-end
-M.Checksum = Checksum
-
--- Serializing: s<len>:<bytes>  n<number>;  T / F  { key value key value ... }
--- Each value's text is added to `pieces`, joined at the end.
-local function Serialize(value, pieces)
-  local valueType = type(value)
-  if valueType == "string" then
-    pieces[#pieces + 1] = "s" .. #value .. ":" .. value
-  elseif valueType == "number" then
-    pieces[#pieces + 1] = "n" .. ("%.17g"):format(value) .. ";" -- (17 digits: every number comes back exact)
-  elseif valueType == "boolean" then
-    pieces[#pieces + 1] = value and "T" or "F"
-  elseif valueType == "table" then
-    pieces[#pieces + 1] = "{"
-    local keys = {}
-    for key in pairs(value) do
-      if type(key) == "string" or type(key) == "number" then keys[#keys + 1] = key end
-    end
-    -- (sorted, numbers before text, so the same setup always gives the same string)
-    table.sort(keys, function(a, b)
-      if type(a) == type(b) then return a < b end
-      return type(a) == "number"
-    end)
-    for _, key in ipairs(keys) do
-      Serialize(key, pieces)
-      Serialize(value[key], pieces)
-    end
-    pieces[#pieces + 1] = "}"
-  end
-end
-
-function M.Serialize(value)
-  local pieces = {}
-  Serialize(value, pieces)
-  return table.concat(pieces)
-end
-
--- Reads what Serialize wrote; nil + why on anything else
-function M.Deserialize(text)
-  local position, textLength = 1, #text -- position = the next character to read
-  local function ReadValue(depth)
-    if depth > MAX_DEPTH then error("nested too deep", 0) end
-    local marker = text:sub(position, position) -- the first character says what kind of value follows
-    if marker == "s" then
-      local colon = text:find(":", position + 1, true)
-      local length = colon and tonumber(text:sub(position + 1, colon - 1))
-      if not length or length < 0 or length ~= math.floor(length) or colon + length > textLength then
-        error("bad text", 0)
-      end
-      local value = text:sub(colon + 1, colon + length)
-      position = colon + length + 1
-      return value
-    elseif marker == "n" then
-      local semicolon = text:find(";", position + 1, true)
-      local number = semicolon and tonumber(text:sub(position + 1, semicolon - 1))
-      -- (number ~= number is only true for "not a number")
-      if not number or number ~= number or number == math.huge or number == -math.huge then
-        error("bad number", 0)
-      end
-      position = semicolon + 1
-      return number
-    elseif marker == "T" or marker == "F" then
-      position = position + 1
-      return marker == "T"
-    elseif marker == "{" then
-      position = position + 1
-      local result = {}
-      while text:sub(position, position) ~= "}" do
-        if position > textLength then error("cut off", 0) end
-        local key = ReadValue(depth + 1)
-        if type(key) ~= "string" and type(key) ~= "number" then error("bad key", 0) end
-        result[key] = ReadValue(depth + 1)
-      end
-      position = position + 1
-      return result
-    end
-    error("unexpected data", 0)
-  end
-  local ok, valueOrError = pcall(ReadValue, 0)
-  if not ok then return nil, valueOrError end
-  if position ~= textLength + 1 then return nil, "extra data at the end" end
-  return valueOrError
-end
 
 -- LibDeflate (the compression library TSM loads), or nil when it isn't there
 local function Deflate()
@@ -164,7 +68,7 @@ function M.Export()
   if not ok then return nil, why end
   local snapshot = M.Shareable(M.Capture())
   snapshot.label = (M.Profile() or "TSM") .. " setup"
-  local text = M.Serialize(snapshot)
+  local text = DataText.Serialize(snapshot)
   local deflate = Deflate()
   local body -- everything before the checksum: "RTQS:<format>:<D or R>:<payload>"
   if deflate then
@@ -172,7 +76,7 @@ function M.Export()
     if compressed then body = ("%s:%d:D:%s"):format(PREFIX, M.FORMAT, compressed) end
   end
   body = body or ("%s:%d:R:%s"):format(PREFIX, M.FORMAT, text)
-  return body .. CHECK_MARK .. Checksum(body)
+  return body .. CHECK_MARK .. DataText.Checksum(body)
 end
 
 local MAX_LABEL_LENGTH, MAX_INFO_LENGTH = 60, 32 -- an imported setup's name; its date and TSM version
@@ -243,7 +147,7 @@ function M.Decode(text)
   -- The checksum, when the string has one (1.3.0 / 1.3.1 strings don't): a mismatch = cut off or mangled
   local body, checksum = text:match("^(.*)" .. CHECK_MARK .. "(%x%x%x%x%x%x%x%x)$")
   if body then
-    if Checksum(body) ~= checksum:lower() then return nil, DAMAGED end
+    if DataText.Checksum(body) ~= checksum:lower() then return nil, DAMAGED end
     text = body
   end
   -- kind: "D" = the payload is compressed, "R" = it's the plain serialized text
@@ -259,7 +163,7 @@ function M.Decode(text)
     payload = compressed and deflate:DecompressDeflate(compressed)
     if type(payload) ~= "string" then return nil, DAMAGED end
   end
-  local imported = M.Deserialize(payload)
+  local imported = DataText.Deserialize(payload)
   if imported == nil then return nil, DAMAGED end
   if type(imported) ~= "table" then return nil, NOT_VALID end -- (a bare value: read fine, but not a setup)
   imported.format = tonumber(format)

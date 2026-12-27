@@ -23,6 +23,8 @@ Core\Engine\Logic\Generate.lua
 Core\Engine\Errors.lua
 Core\Engine\Backups.lua
 Core\Engine\Reset.lua
+Core\Engine\DataText.lua
+Core\Engine\Messages.lua
 Core\Engine\AccountSync.lua
 Core\Engine\Keybinds.lua
 Core\Engine\Order.lua
