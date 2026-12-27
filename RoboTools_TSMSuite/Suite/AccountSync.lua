@@ -1,28 +1,30 @@
--- The Suite, part of Suite.lua: the Account Sync page, under the Suite's. The player links their other WoW accounts
--- here, sees whether each one is in sync, and unlinks. Laid out like TSM's own Account Syncing: one line per account,
--- green while it is in sync, amber while settings are on their way, red when they can't cross, and why on hover. What
--- linking does is Core.AccountSync's. Loads after Suite/Options.lua; S.CreateOptions there calls
--- S.CreateAccountSyncPage.
+-- The Suite, part of Suite.lua: Linked Accounts, a section on the Suite's page. The player links their other WoW
+-- accounts here, sees how each one stands, and unlinks. Laid out like TSM's own Account Syncing: one line per account,
+-- green while its settings are this account's, amber while some are on their way, red when they can't cross, and why on
+-- hover. The box to link one is right under them. The player only ever reads "link", never "sync". What
+-- linking does is Core.AccountSync's. Loads after Suite/Options.lua; the page there calls S.AddLinkedAccounts.
 
 local _, ns = ...
 local Core = ns.Core
 local UI, Options, AccountSync = Core.UI, Core.Options, Core.AccountSync
 local S = ns.Suite
 
-local PAGE_TITLE = "Account Sync"
-local PAGE_LINE = "Mail lines, Equipment marks, levers and RT Tooltip's settings stay the same on every linked account."
+local HEADER = "Linked Accounts"
+local WHAT_IT_DOES = "Mail lines, Equipment marks, levers and RT Tooltip's settings stay the same on every linked "
+  .. "account."
 local NO_ACCOUNTS = "No accounts linked yet."
 local HINT = "Name of a character logged in on the other account"
-local LINK_TIP = "Do the same on the other account, with this character's name."
+local LINK_TIP = "On the other account, type this character's name."
+local BOTH_SIDES = "Then do the same on your other account."
 local REPLACES = "If that account is already linked to others, their settings replace this account's for good."
 local OWN_NAME = "That's the character you're on. Type one on your other account."
-local LINK_BUTTON, THIS_ACCOUNT, CANCEL_BUTTON = "Link", "This Account", "Cancel"
+local LINK_BUTTON, CANCEL_BUTTON = "Link", "Cancel"
 local BOX_WIDTH, LINK_WIDTH, CHOICE_WIDTH, CANCEL_WIDTH = 360, 80, 120, 80
 local MAX_NAME = 100 -- letters in a character's name, realm included
 local ROW_WIDTH = 600
 local ROW_HEIGHT = Core.Theme.SIZE.tsmRow
-local BUTTON_GAP = 10
-local REFRESH_SECONDS = 1 -- how often the open page looks how things stand
+local BUTTON_GAP, BUTTONS_ABOVE = 10, 8 -- between two buttons; over the row of them
+local REFRESH_SECONDS = 1 -- how often the open page looks how the accounts stand
 local LOOK_SECONDS = 20 -- how often it asks whether the other accounts are still in the game
 
 local UNLINK_POPUP = "ROBOTOOLS_SUITE_UNLINK_ACCOUNT"
@@ -30,11 +32,11 @@ UI.Confirm(UNLINK_POPUP, "Unlink %s?\n\nIt keeps its settings, but changes no lo
   AccountSync.Unlink(id)
   local _, state = AccountSync.Linking()
   if state == AccountSync.LINKING.TWO_LINKS then AccountSync.StopLinking() end -- (it asked for this)
-  S.accountSyncPage:Reload()
+  S.page:Reload()
 end, { accept = "Unlink", module = S, context = "unlinking an account" })
 
 -- ============================================================================
--- What the page says
+-- What the section says
 -- ============================================================================
 
 -- How one linked account stands (one of AccountSync.Accounts): its words, their color, and the hover's
@@ -60,11 +62,19 @@ local function StatusOf(account)
     "Settings are on their way. They wait while you type, drag or fight."
 end
 
--- What the page says of the linking under way, by AccountSync.LINKING: { text, state }. {other} = the character typed,
--- {this} = the one the player is on. Once linked it says nothing: the account is in the list.
+-- A linked account's line: how it stands, then the characters it is known by. The one the words name already isn't said
+-- twice when it is the only one.
+local function LineOf(account, text, state)
+  local characters = account.characters
+  local isNamed = #characters == 1 and text:find(characters[1], 1, true) ~= nil
+  return Options.Code(state) .. text .. "|r" .. (isNamed and "" or "  |  " .. table.concat(characters, ", "))
+end
+
+-- What the section says of the linking under way, by AccountSync.LINKING: { text, state }. {other} = the character
+-- typed, {this} = the one the player is on. Once linked it says nothing: the account is in the list.
 local LINKING = AccountSync.LINKING
 local LINKING_LINES = {
-  [LINKING.WAITING] = { "Now type {this} on {other}'s Account Sync page.", "warn" },
+  [LINKING.WAITING] = { "Now type {this} under Linked Accounts on {other}'s account.", "warn" },
   [LINKING.OFFLINE] = { "{other} isn't in the game. Log in there, then link again.", "bad" },
   [LINKING.CHOOSE] = { "Which account's settings should both use? The other one's are replaced for good.", "warn" },
   [LINKING.CHOOSE_THERE] = { "Now pick on {other}'s account whose settings both should use.", "warn" },
@@ -108,7 +118,6 @@ local function AccountRow(list, index)
 end
 
 local function AddAccounts(page, anchor)
-  anchor = page:Header(anchor, "Linked Accounts")
   local endedNote = page:Note(anchor)
   local emptyLine = page:Note(endedNote)
   local list = CreateFrame("Frame", nil, page.panel)
@@ -126,14 +135,14 @@ local function AddAccounts(page, anchor)
         local text, state, tip = StatusOf(account)
         row.id, row.name, row.tip = account.id, account.character or account.characters[#account.characters], tip
         row.characters = table.concat(account.characters, ", ")
-        row.text:SetText(Options.Code(state) .. text .. "|r  |  " .. row.characters)
+        row.text:SetText(LineOf(account, text, state))
         row:Show()
         shown[count] = row.text:GetText()
       end
     end
     for index = count + 1, #list.rows do list.rows[index]:Hide() end
     list:SetSize(ROW_WIDTH, math.max(1, count * ROW_HEIGHT))
-    local ended = count == 0 and S.SYNC_ENDED_LINES[AccountSync.EndedWhy()] or ""
+    local ended = count == 0 and S.LINK_ENDED_LINES[AccountSync.EndedWhy()] or ""
     endedNote:Set(ended, "warn")
     emptyLine:Set(count == 0 and ended == "" and NO_ACCOUNTS or "")
     return table.concat(shown, "\n") .. ended
@@ -145,8 +154,58 @@ end
 -- Link an account
 -- ============================================================================
 
+-- The row of buttons under the note: whose settings to start from (two characters), and Cancel. It is folded to nothing
+-- while none shows, so what comes after the section moves up. Returns the row; row.Place(isChoosing, canCancel, this
+-- account's character, the other one's) shows what is needed.
+local function AddButtons(page, box, note)
+  local row = CreateFrame("Frame", nil, page.panel)
+  row:SetSize(1, 1)
+  row:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, 0)
+  -- (from the box down to the buttons: what has to be in view when the question comes up)
+  local question = CreateFrame("Frame", nil, page.panel)
+  question.rtAnchorOnly = true
+  question:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
+  question:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
+
+  local function Button(text, width, context, onClick)
+    local button = Options.SmallButton(row, text, width)
+    button:SetScript("OnClick", Core.Guard(S, context, function()
+      onClick()
+      page:Reload()
+    end))
+    return button
+  end
+  local function Pick(mine) return function() AccountSync.StartFrom(mine) end end
+  local thisButton = Button("", CHOICE_WIDTH, "starting from this account's settings", Pick(true))
+  local otherButton = Button("", CHOICE_WIDTH, "starting from the other account's settings", Pick(false))
+  local cancelButton = Button(CANCEL_BUTTON, CANCEL_WIDTH, "stopping to link an account", AccountSync.StopLinking)
+  thisButton:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -BUTTONS_ABOVE)
+  otherButton:SetPoint("LEFT", thisButton, "RIGHT", BUTTON_GAP, 0)
+  page.thisButton, page.otherButton, page.cancelButton = thisButton, otherButton, cancelButton
+  page.linkQuestion = question
+
+  function row.Place(isChoosing, canCancel, thisCharacter, otherCharacter)
+    thisButton:SetShown(isChoosing)
+    otherButton:SetShown(isChoosing)
+    if isChoosing then
+      thisButton:SetText(thisCharacter)
+      otherButton:SetText(otherCharacter)
+      Options.FitButton(thisButton, CHOICE_WIDTH)
+      Options.FitButton(otherButton, CHOICE_WIDTH)
+    end
+    cancelButton:SetShown(canCancel)
+    cancelButton:ClearAllPoints()
+    if isChoosing then
+      cancelButton:SetPoint("LEFT", otherButton, "RIGHT", BUTTON_GAP, 0)
+    else
+      cancelButton:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -BUTTONS_ABOVE)
+    end
+    row:SetHeight(canCancel and BUTTONS_ABOVE + cancelButton:GetHeight() or 1)
+  end
+  return row
+end
+
 local function AddLinking(page, anchor)
-  anchor = page:Header(anchor, "Link an Account")
   local box = UI.TextBox(page.panel, BOX_WIDTH, nil, S)
   UI.SetDevName(box, "Character to link")
   box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
@@ -156,23 +215,10 @@ local function AddLinking(page, anchor)
   linkButton:SetPoint("LEFT", box, "RIGHT", BUTTON_GAP, 0)
   Options.AddTip(box, nil, LINK_TIP, S)
   Options.AddTip(linkButton, nil, LINK_TIP, S)
-  local replacesLine = page:Note(box, nil, nil, -8)
+  local bothSidesLine = page:Note(box, nil, nil, -8)
+  local replacesLine = page:Note(bothSidesLine)
   local note = page:Note(replacesLine, nil, nil, -8)
-
-  local function Button(text, width, context, onClick)
-    local button = Options.SmallButton(page.panel, text, width)
-    button:SetScript("OnClick", Core.Guard(S, context, function()
-      onClick()
-      page:Reload()
-    end))
-    return button
-  end
-  local function Pick(mine) return function() AccountSync.StartFrom(mine) end end
-  local thisButton = Button(THIS_ACCOUNT, CHOICE_WIDTH, "starting from this account's settings", Pick(true))
-  local otherButton = Button("", CHOICE_WIDTH, "starting from the other account's settings", Pick(false))
-  local cancelButton = Button(CANCEL_BUTTON, CANCEL_WIDTH, "stopping to link an account", AccountSync.StopLinking)
-  thisButton:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -8)
-  otherButton:SetPoint("LEFT", thisButton, "RIGHT", BUTTON_GAP, 0)
+  local buttons = AddButtons(page, box, note)
 
   local isOwnName = false
   -- (only Enter and the button link, never a click elsewhere: linking can replace settings)
@@ -191,14 +237,17 @@ local function AddLinking(page, anchor)
   box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   box:SetScript("OnEditFocusGained", function() isOwnName = false end)
   linkButton:SetScript("OnClick", Core.Guard(S, "linking an account", LinkTyped))
-  page.linkBox, page.linkButton, page.linkNote, page.replacesLine = box, linkButton, note, replacesLine
-  page.thisButton, page.otherButton, page.cancelButton = thisButton, otherButton, cancelButton
+  page.linkBox, page.linkButton, page.linkNote = box, linkButton, note
+  page.bothSidesLine, page.replacesLine = bothSidesLine, replacesLine
 
   -- Returns what it shows, as one text
   function page.RefreshLinking()
     local character, state = AccountSync.Linking()
     local line = LINKING_LINES[state]
-    replacesLine:Set(AccountSync.IsLinked() and "" or REPLACES)
+    -- (while it asks which settings to keep, here or there, neither account is linked: the question says it all)
+    local isAsked = state == LINKING.CHOOSE or state == LINKING.CHOOSE_THERE
+    bothSidesLine:Set(line and "" or BOTH_SIDES)
+    replacesLine:Set((AccountSync.IsLinked() or isAsked) and "" or REPLACES)
     if isOwnName then
       note:Set(OWN_NAME, "bad")
     elseif line then
@@ -207,50 +256,44 @@ local function AddLinking(page, anchor)
     else
       note:Set("")
     end
-    local isChoosing = state == LINKING.CHOOSE and not isOwnName
-    local canCancel = line ~= nil and not isOwnName
-    thisButton:SetShown(isChoosing)
-    otherButton:SetShown(isChoosing)
-    if isChoosing then
-      otherButton:SetText(character)
-      Options.FitButton(otherButton, CHOICE_WIDTH)
-    end
-    cancelButton:SetShown(canCancel)
-    cancelButton:ClearAllPoints()
-    if isChoosing then
-      cancelButton:SetPoint("LEFT", otherButton, "RIGHT", BUTTON_GAP, 0)
-    else
-      cancelButton:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -8)
-    end
+    local isChoosing, canCancel = state == LINKING.CHOOSE and not isOwnName, line ~= nil and not isOwnName
+    buttons.Place(isChoosing, canCancel, Core.CharacterKey(), character)
     return ("%s %s %s %s"):format(tostring(character), tostring(state), tostring(isOwnName),
       tostring(AccountSync.IsLinked()))
   end
+  return buttons
 end
 
----The Account Sync page, under the Suite's (S.CreateOptions)
-function S.CreateAccountSyncPage()
-  local page = Options.NewPage(S, { title = PAGE_TITLE, parent = S.page, noEnable = true })
-  S.accountSyncPage = page
-  local anchor = page:Text(page.title, PAGE_LINE, nil, -8)
+---The section, under anchor on the Suite's page. Returns the anchor for what comes next.
+---@param page RoboTools.Page
+---@param anchor RoboTools.Anchor
+---@return RoboTools.Anchor
+function S.AddLinkedAccounts(page, anchor)
+  anchor = page:Header(anchor, HEADER)
+  anchor = page:Text(anchor, WHAT_IT_DOES)
   anchor = AddAccounts(page, anchor)
-  AddLinking(page, anchor)
+  anchor = AddLinking(page, anchor)
 
-  local shown -- what the page showed last: it is laid out again only when that changes
+  local shown -- what the section showed last: it is laid out again only when that changes
+  local wasAsking = false
   local function Refresh()
     local now = page.RefreshAccounts() .. "\n" .. page.RefreshLinking()
     if now ~= shown then page:Relayout() end
     shown = now
+    local isAsking = page.thisButton:IsShown()
+    if isAsking and not wasAsking then page:ScrollToRow(page.linkQuestion) end -- (after the new layout)
+    wasAsking = isAsking
   end
   page:Loader(Refresh)
   -- (nothing tells the page when an account comes, goes or answers: it looks, only while it is open)
   local lookAt = 0
-  page.watch = CreateFrame("Frame", nil, page.outer)
-  UI.Throttle(page.watch, REFRESH_SECONDS, function()
+  page.accountWatch = CreateFrame("Frame", nil, page.outer)
+  UI.Throttle(page.accountWatch, REFRESH_SECONDS, function()
     if Core.Now() >= lookAt then
       lookAt = Core.Now() + LOOK_SECONDS
       AccountSync.LookNow()
     end
     Refresh()
   end, S, "showing how your accounts stand")
-  page:Register()
+  return anchor
 end

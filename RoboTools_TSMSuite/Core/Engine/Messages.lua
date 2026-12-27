@@ -34,7 +34,7 @@ Messages.REFUSED = "refused" -- it arrived, and the other side couldn't use it (
 Messages.TOO_BIG = "too big"
 Messages.NOT_STARTED = "not started"
 
-local OWNER = "Account Sync" -- (what an error here is logged under)
+local OWNER = "Linked Accounts" -- (what an error here is logged under)
 local SENDING = "sending to your other account"
 local PREFIX, CHANNEL = "RoboToolsSync", "WHISPER"
 local PRIORITY = "BULK" -- the limiter's last in line: nobody waits for a setting to cross

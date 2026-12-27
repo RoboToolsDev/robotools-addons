@@ -29,7 +29,7 @@ local ENDED = AccountSync.ENDED
 local Meeting = {}
 AccountSync.Meeting = Meeting
 
-local OWNER = "Account Sync" -- (what an error here is logged under)
+local OWNER = "Linked Accounts" -- (what an error here is logged under)
 local RETRY_SECONDS = 60 -- until we greet an account again that is there but didn't answer; doubled each time...
 -- ...up to this, which is also how often we look for one that wasn't in the game: it may have come in since and not
 -- know the character we are on
@@ -468,6 +468,16 @@ function AccountSync.Accounts()
     return a.id < b.id
   end)
   return accounts
+end
+
+-- Whether a character is on another account linked to this one, as far as the list knows: names only, whatever realm or
+-- faction it is on. This account's own characters aren't meant: TSM knows those, realm and all.
+---@param character string
+---@return boolean
+function AccountSync.IsOnLinkedAccount(character)
+  local link = AccountSync.IsLinked() and AccountSync.Saved()
+  local id = link and Members.HolderOf(link, character)
+  return id ~= nil and id ~= false and id ~= link.id
 end
 
 -- At login, with a saved link: makes sure it is this account's own, watches the settings and looks for the others

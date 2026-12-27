@@ -320,16 +320,16 @@ function S.UpgradeDNS()
   end
 end
 
--- The link with the player's other accounts ended by itself: one chat line, when it happens (the Account Sync page says
--- it too: Suite/AccountSync.lua)
-S.SYNC_ENDED_LINES = {
-  [Core.AccountSync.ENDED.COPIED] = "Account Sync stopped here: this account's settings are a copy of another "
-    .. "account's. Link it again to turn it back on.",
+-- The link with the player's other accounts ended by itself: one chat line, when it happens (Linked Accounts on the
+-- Suite's page says it too: Suite/AccountSync.lua)
+S.LINK_ENDED_LINES = {
+  [Core.AccountSync.ENDED.COPIED] = "This account isn't linked any more: its settings are a copy of another account's. "
+    .. "Link it again.",
   [Core.AccountSync.ENDED.UNLINKED] = "This account was unlinked from your other accounts. It keeps its settings.",
-  [Core.AccountSync.ENDED.DAMAGED] = "Account Sync stopped here: what it saved is damaged. Link this account again to "
-    .. "turn it back on.",
+  [Core.AccountSync.ENDED.DAMAGED] = "This account isn't linked any more: what was saved about the link is damaged. "
+    .. "Link it again.",
 }
-Core.AccountSync.OnEnded(function(why) S:Print(S.SYNC_ENDED_LINES[why]) end)
+Core.AccountSync.OnEnded(function(why) S:Print(S.LINK_ENDED_LINES[why]) end)
 
 -- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
 -- child pages for the ones that are off; the settings again after one of our reloads; the login lines
@@ -337,8 +337,8 @@ local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then S.CreateOffPage(M) end
   end
-  -- Every page is made: under RoboTools: TSM Enhancement Suite, the Suite's own (Account Sync, Levers) first, then the
-  -- modules in their order
+  -- Every page is made: under RoboTools: TSM Enhancement Suite, the Suite's own (Levers) first, then the modules in
+  -- their order
   Options.RegisterChildren(function(page) return page.M == S end, "Module Options")
   S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
   if S.db.global.reopenPage then
@@ -363,7 +363,7 @@ local function AfterModules()
   -- While this account is linked to others: finding them, and noticing the settings the player changes from here on
   -- (the next frame: every module's own login work is done by then)
   if Core.AccountSync.Saved() then
-    C_Timer.After(0, Core.Guard(S, "starting Account Sync", Core.AccountSync.Start))
+    C_Timer.After(0, Core.Guard(S, "looking for your linked accounts", Core.AccountSync.Start))
   end
 end
 

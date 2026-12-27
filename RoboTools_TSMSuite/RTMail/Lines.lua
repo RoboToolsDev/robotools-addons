@@ -57,11 +57,11 @@ function M.PickOnOtherLine(lines, slot, pick)
 end
 
 -- What a line says, side by side. { picks = state, character = state, badGroups = { "Name", ... }, characterWhy }
--- with state "good" (the whole line will mail: every group it picks exists and TSM has seen its character on this
--- account), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is checked
--- on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "notSeen" (TSM hasn't
--- seen it on this account). The character you're on is never bad: the lines are shared by every character of the
--- realm, so its line is fine on any of the others, and the pick list never offers it.
+-- with state "good" (the whole line will mail: every group it picks exists and its character is one of yours,
+-- M.IsOwnCharacter), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is
+-- checked on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "notSeen" (it
+-- isn't one of yours, as far as TSM and the linked accounts know). The character you're on is never bad: the lines are
+-- shared by every character of the realm, so its line is fine on any of the others, and the pick list never offers it.
 ---@param line table|nil { name, picks }
 ---@return table
 function M.LineState(line)

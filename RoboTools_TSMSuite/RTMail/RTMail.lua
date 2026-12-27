@@ -463,17 +463,18 @@ end
 
 -- (The mail lines' helpers for the page: Lines.lua)
 
--- Whether a character is one of yours on this realm + faction (TSM's list: this account's characters and
--- accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
+-- Whether a character is one of yours: on an account linked in RoboTools, or on this realm + faction by TSM's list
+-- (this account's characters and accounts linked with its Account Syncing). true / false, or nil when TSM can't say.
 function M.IsOwnCharacter(name)
   local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "") -- (a "Name-Realm" typed in counts as Name)
   if character:lower() == Core.PlayerFullName():lower() then return true end -- (the one you're on is yours)
+  if Core.AccountSync.IsOnLinkedAccount(character) then return true end
   local myCharacters = TSM.Characters(Core.RealmFaction())
   if not myCharacters then return nil end
   return myCharacters[character:lower()] ~= nil
 end
 
--- Whether to ask before mailing this kind's alt: it isn't one of yours (as far as TSM knows). Always asked: the
+-- Whether to ask before mailing this kind's alt: it isn't one of yours (M.IsOwnCharacter). Always asked: the
 -- page's "Ask before mailing" box went (schema 13 takes its saved value out)
 function M.ShouldConfirmRecipient(kind)
   local alt = M.GetAlt(kind)

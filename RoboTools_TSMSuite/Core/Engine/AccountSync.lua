@@ -38,7 +38,7 @@ local AccountSync = {}
 Core.AccountSync = AccountSync
 
 local LOOK_SECONDS = 1 -- between two looks for a changed setting
-local OWNER = "Account Sync" -- (what an error here is logged under)
+local OWNER = "Linked Accounts" -- (what an error here is logged under)
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here"; the key of a setting whose path has none
 
 local getStore -- fn() -> the saved table above, or nil while there is none

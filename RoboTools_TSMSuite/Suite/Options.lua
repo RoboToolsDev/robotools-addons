@@ -311,9 +311,9 @@ end
 
 -- The page, top to bottom: Getting started (the steps still to do; folded away otherwise), TSM Sync (the Preferred
 -- TSM Settings, the TSM profile and the TSM backups), Look and Feel, the modules on and off, Help tooltips (after the
--- sections the tour lights, so those stay together), then Help. The tour (/rts setup) walks it first: TSM Sync (RT
--- Setup shows the setup's TSM box there in place of its controls that write TSM; the backups hide meanwhile), Look
--- and Feel, Modules.
+-- sections the tour lights, so those stay together), Linked Accounts (Suite/AccountSync.lua), then Help. The tour
+-- (/rts setup) walks it first: TSM Sync (RT Setup shows the setup's TSM box there in place of its controls that write
+-- TSM; the backups hide meanwhile), Look and Feel, Modules.
 local function CreateSuitePage()
   -- Named by the TOC's title when it adds to ours (a local test build's longer title), so the Options list
   -- shows which copy this is; otherwise the usual name
@@ -335,6 +335,8 @@ local function CreateSuitePage()
   anchor = AddLookAndFeel(page, anchor)
   anchor = AddModuleChecks(page, anchor)
   anchor = AddHelpTooltips(page, anchor)
+  -- (only in the dev copy until groups cross too: without it nobody can link accounts, so nothing of it runs)
+  if ns.devStart then anchor = S.AddLinkedAccounts(page, anchor) end
   AddHelp(page, anchor)
 
   page:Loader(S.RefreshReloadNeeded)
@@ -347,12 +349,9 @@ local function CreateSuitePage()
   })
 end
 
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Account Sync (Suite/AccountSync.lua) and Levers
--- (Suite/Levers.lua) under it. Account Sync is only in the dev copy until groups cross too: without its page nobody can
--- link accounts, so nothing of it runs.
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
 function S.CreateOptions()
   CreateSuitePage()
-  if ns.devStart then S.CreateAccountSyncPage() end
   S.CreateLeversPage()
 end
 

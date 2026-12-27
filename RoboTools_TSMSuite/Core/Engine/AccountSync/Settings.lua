@@ -23,7 +23,7 @@ local Members = AccountSync.Members
 local Settings = {}
 AccountSync.Settings = Settings
 
-local OWNER = "Account Sync" -- (what an error here is logged under)
+local OWNER = "Linked Accounts" -- (what an error here is logged under)
 local UNCHANGED, GIVEN_UP = 0, -1 -- an entry's at, when it is no time
 Settings.MOST_NEW = 100 -- the lowest at there is is this below 0
 local NOBODY = "" -- the account of such an entry
