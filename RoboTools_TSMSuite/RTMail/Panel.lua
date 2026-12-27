@@ -490,12 +490,16 @@ function M.EnablePanel()
     UI.StopWatchingDockWindow(DOCK_NAME) -- (the panel hears nil and hides)
   end, "closing the mailbox window")
 
-  -- The bags changed (the core's one Bags.OnChanged, so the bags and this list read one walk). Only while the
-  -- mailbox is open; while a mail is on its way its items leave the bags: rescan later, draw once when it's done.
-  Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", function()
+  -- Only while the mailbox is open; while a mail is on its way its items leave the bags: rescan later, draw once when
+  -- it's done.
+  local function RefreshOrWait()
     if not mailOpen then return end
     if M.pending then M.Invalidate() else M.Refresh() end
-  end))
+  end
+  -- The bags changed (the core's one Bags.OnChanged, so the bags and this list read one walk)
+  Core.Bags.OnChanged(Core.Guard(M, "updating the mailbox window after your bags changed", RefreshOrWait))
+  -- ...or the mail lines, a lever or an Equipment mark did, on another of the player's accounts
+  Core.AccountSync.OnArrived(RefreshOrWait)
 
   M:RegisterEvent("MAIL_SEND_SUCCESS", MailDone, "updating after a mail was sent")
   M:RegisterEvent("MAIL_FAILED", MailDone, "updating after a mail failed to send")

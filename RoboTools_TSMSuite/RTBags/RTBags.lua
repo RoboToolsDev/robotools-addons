@@ -282,6 +282,8 @@ function M:OnEnable()
   Core.FileSystem.OnChanged(function() M.RefreshAll(true) end)
   -- ...and the same when an item is marked Equipment or taken off that list
   Core.EquipmentList.OnChanged(function() M.RefreshAll(true) end)
+  -- ...or another of the player's accounts changed a mark, or a lever the Suggest is worked out from
+  Core.AccountSync.OnArrived(function() M.RefreshAll(true) end)
   -- New prices for every window (the mailbox opening, Send: Core.Suggest.Refresh): an open window shows what RT Mail
   -- lists
   Core.Suggest.OnRefreshed(function() M.RefreshAll(false) end)

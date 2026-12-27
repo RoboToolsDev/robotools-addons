@@ -382,6 +382,15 @@ function UI.HideConfirm(name)
   end
 end
 
+-- Whether any confirm popup is up
+---@return boolean
+function UI.IsAsking()
+  for _, popup in pairs(popups) do
+    if popup:IsShown() then return true end
+  end
+  return false
+end
+
 -- Whether a confirm popup is up
 ---@param name string
 ---@return boolean

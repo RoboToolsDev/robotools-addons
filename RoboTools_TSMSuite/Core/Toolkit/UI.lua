@@ -107,6 +107,8 @@ function UI.CloseOnEscapeAlone(frame, onEscape)
   end)
 end
 
+local lists = {} -- every frame UI.HideOnClickAway was asked for: the dropdowns' lists, the pick lists, the menus
+
 -- A click anywhere else hides frame: while it shows, a mouse press that isn't over it hides it. Nor over
 -- `opener`, the button that opens it (that one closes it itself); opener may be a function that gives it.
 -- (The click that opened it was already down, so only the next one elsewhere counts.)
@@ -114,6 +116,7 @@ end
 ---@param opener Frame|(fun(): Frame|nil)|nil
 ---@param context string what it does, for error messages ("closing a dropdown")
 function UI.HideOnClickAway(frame, opener, context)
+  lists[#lists + 1] = frame
   frame:SetScript("OnShow", function()
     Core.RegisterEvent(frame, "GLOBAL_MOUSE_DOWN", function()
       local openedBy = opener
@@ -123,6 +126,15 @@ function UI.HideOnClickAway(frame, opener, context)
     end, context)
   end)
   frame:SetScript("OnHide", function() Core.UnregisterEvent(frame, "GLOBAL_MOUSE_DOWN") end)
+end
+
+-- Whether one of our lists or menus is open
+---@return boolean
+function UI.IsListOpen()
+  for _, list in ipairs(lists) do
+    if list:IsShown() then return true end
+  end
+  return false
 end
 
 -- (hover tips, UI.AddTip, are in UI/Tips.lua)

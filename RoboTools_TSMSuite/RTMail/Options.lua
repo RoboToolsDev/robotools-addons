@@ -39,12 +39,6 @@ local page
 S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2, { optional = true })
 
--- Another of the player's accounts changed the mail lines: redraw the mailbox window and this page
-function M:OnProfileChanged()
-  M.Refresh()
-  if page and page.outer:IsVisible() then page:Reload() end
-end
-
 -- ============================================================================
 -- The mail lines, one builder for the page and the setup panel
 -- ============================================================================

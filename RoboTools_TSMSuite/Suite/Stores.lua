@@ -32,5 +32,7 @@ Core.Prices.UseStore(function() return S.db and S.db.global end)
 -- ...and the link with the player's other WoW accounts (Core.AccountSync)
 Core.AccountSync.UseStore(function() return S.db and S.db.global.accountSync end,
   function(saved) S.db.global.accountSync = saved end)
+-- ...which never changes a setting under the player's hands
+Core.AccountSync.UseBusyCheck(Core.UI.IsPlayerBusy)
 -- ...and the theme follows TSM's: it is handed where TSM's theme setting is read (Core.Theme)
 Core.Theme.UseThemeSource(function(name) return Core.TSM.Global(name) end)

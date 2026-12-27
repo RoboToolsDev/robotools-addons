@@ -295,7 +295,6 @@ end
 
 ---@class RoboTools.DB
 ---@field saved table the module's saved settings, as stored
----@field module RoboTools.Module
 ---@field global table account-wide settings
 ---@field profile table the settings of the realm + faction you're on (always filled with the defaults)
 ---@field defaults table a profile's defaults
@@ -308,7 +307,7 @@ local function NewDB(M, saved)
   saved.profiles = saved.profiles or {}
   if not Migrate(saved, spec.schema or 0, spec.migrations) then return end
   saved.global = Core.Fill(saved.global or {}, spec.defaults and spec.defaults.global)
-  local db = setmetatable({ saved = saved, module = M, global = saved.global,
+  local db = setmetatable({ saved = saved, global = saved.global,
     defaults = spec.defaults and spec.defaults.profile or {} }, DB)
   if spec.profiles ~= false then db:Refresh() end
   return db
@@ -328,13 +327,6 @@ function DB:Refresh()
   self.saved.profiles[name] = self:FillProfile(self.saved.profiles[name] or {})
   self.profile = self.saved.profiles[name]
   return self.profile
-end
-
--- After the saved profiles changed under the module (Account Sync wrote into them): it reads its own again
-function DB:Changed()
-  self:Refresh()
-  local M = self.module
-  if M.OnProfileChanged then Core.SafeCall(M, "showing its changed settings", M.OnProfileChanged, M) end
 end
 
 -- ============================================================================

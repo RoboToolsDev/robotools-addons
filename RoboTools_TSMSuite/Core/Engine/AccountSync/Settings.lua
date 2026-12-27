@@ -1,7 +1,8 @@
 -- RoboToolsCore, back end: Account Sync's one merge rule. Every linked account keeps, for each setting that crosses,
 -- when it last changed and on which account; of two that differ the later one is right, on every account and in
 -- whatever order they meet, so all of them end up the same. This file is that rule, the check of what comes in and the
--- write into the saved settings. It sends nothing (Sharing.lua does), and only works while the settings are watched.
+-- write into the saved settings, after which every window and page shows them (AccountSync.OnArrived). It sends nothing
+-- (Sharing.lua does), and only works while the settings are watched.
 --
 -- An entry is what an account says of one setting: { at, account, value (nil = it isn't there), sum = the value's
 -- hash }. The later at wins; then the higher account ID; then the higher sum. at is the server's time, but for:
@@ -28,9 +29,11 @@ Settings.MOST_NEW = 100 -- the lowest at there is is this below 0
 local NOBODY = "" -- the account of such an entry
 local NO_SUM = "" -- the sum of a setting that isn't there: under every other
 local STAMP_FORMAT, STAMP_PATTERN = "%d:%s:%s", "^(%-?%d+):(%x*):(%x*)$" -- at, account, sum: an entry, but its value
-local PROFILES, ANY_KEY = "profiles", "*" -- parts of a line's path: what is saved per realm and faction; any key
+local ANY_KEY = "*" -- a part of a line's path: any key
 local MAX_KEY = 200 -- characters in a setting's key (a realm and faction, an item)
 local MAX_VALUE = 100000 -- characters of one setting as text
+
+local arrived = Core.Listeners.New(OWNER, "showing the settings from your other account")
 
 -- What a list of entries says of a setting by leaving it out. isNew = the account's (AccountSync.lua), nil = it isn't.
 local function NotThere(isNew)
@@ -297,45 +300,61 @@ local function Put(M, setting, key, value)
   end
 end
 
+-- fn() runs after settings from another account were saved, once for all that came together: whatever shows a shared
+-- setting, or a Suggest worked out from one, reads it again. Never while the player is in the middle of something
+-- (AccountSync.IsPlayerBusy). What a listener writes into a setting that crosses is no change of the player's.
+---@param fn fun()
+function AccountSync.OnArrived(fn)
+  arrived.Add(fn)
+end
+
 -- Takes from another account's entries those later than ours. What can't be right is left out, the rest is taken.
--- Returns whether anything was, or nil when the message can't be read.
+-- Returns whether anything was, or nil when none of the messages can be read.
 ---@param link table
----@param modules any
+---@param messages any[] what "give" messages hold, one or more
+---@param isLeaving boolean|nil the game is logging out: saved, shown nowhere
 ---@return boolean|nil
-function Settings.Take(link, modules)
-  local taken = {}
-  local isRead = EachShared(modules, function(M, setting, entries)
-    local mine = EntriesOf(link, M, setting)
-    for key, said in pairs(type(entries) == "table" and entries or {}) do
-      local entry = ReadEntry(link, setting, key, said)
-      if entry and IsLater(entry, mine[key] or NotThere(link.isNew)) then
-        taken[#taken + 1] = { M = M, setting = setting, key = key, entry = entry }
+function Settings.Take(link, messages, isLeaving)
+  local latest, isRead = {}, false -- latest[setting][key] = { M, entry }: one setting can be in several messages
+  for _, modules in ipairs(messages) do
+    isRead = EachShared(modules, function(M, setting, entries)
+      local mine = EntriesOf(link, M, setting)
+      for key, said in pairs(type(entries) == "table" and entries or {}) do
+        local entry, taken = ReadEntry(link, setting, key, said), Under(latest, setting)
+        if entry and IsLater(entry, taken[key] and taken[key].entry or mine[key] or NotThere(link.isNew)) then
+          taken[key] = { M = M, entry = entry }
+        end
       end
-    end
-  end)
+    end) or isRead
+  end
   if not isRead then return nil end
-  if #taken == 0 then return false end
+  local isAny = false
+  for _, taken in pairs(latest) do isAny = isAny or next(taken) ~= nil end
+  if not isAny then return false end
   AccountSync.ByItself(function()
-    local perRealm, valuesOf = {}, {} -- (perRealm: the modules whose settings per realm changed)
-    local function Write(M, setting, key, value)
-      valuesOf[setting] = valuesOf[setting] or AccountSync.ValuesOf(M, setting)
-      if setting.parts[1] == PROFILES then perRealm[M] = true end
-      return Core.Same(valuesOf[setting][key], value)
+    local isWritten = false
+    local function Write(M, setting, values, key, value)
+      return Core.Same(values[key], value)
         or Core.SafeCall(OWNER, "saving a setting from your other account", function()
           Put(M, setting, key, value)
-          valuesOf[setting][key] = value
+          isWritten = true
           return true
         end)
     end
-    for _, change in ipairs(taken) do
-      if Write(change.M, change.setting, change.key, change.entry.value) then
-        SetStamp(link, change.M, change.setting, change.key, change.entry)
+    for setting, taken in pairs(latest) do
+      local values
+      for key, change in pairs(taken) do
+        values = values or AccountSync.ValuesOf(change.M, setting)
+        if Write(change.M, setting, values, key, change.entry.value) then
+          SetStamp(link, change.M, setting, key, change.entry)
+        end
       end
     end
-    for M in pairs(perRealm) do M.db:Changed() end
+    if not isWritten or isLeaving then return end
+    Core.Suggest.Clear() -- (worked out from the marks and the levers)
+    arrived.Tell()
   end)
   Settings.Changed()
-  Core.Prices.Clear() -- (a lever may be among them)
   return true
 end
 

@@ -1,6 +1,6 @@
 -- RoboToolsCore, front end: what the mouse does on a frame's own space: a window's background (clicks stop at it,
 -- a right-click puts a held item back, the other buttons go on to the game's key bindings) and a small frame
--- that only wants its own hover tip (UI widgets, part of UI.lua).
+-- that only wants its own hover tip; and whether the player's hands are full (UI widgets, part of UI.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -145,6 +145,8 @@ end
 -- redraw a text box's focus lost sets off: the box loses its focus on a click's press, and a redraw then can move the
 -- button under the mouse before the release, so the click never lands (a new mail line moved the button
 -- under it down by one line). `run` goes through the core's error capture.
+local waitingForMouseUp = 0 -- how many of these still have to run
+
 ---@param run fun()
 ---@param module RoboTools.Module|nil whose code it is, for error messages
 ---@param context string what it does, for error messages
@@ -154,12 +156,30 @@ function UI.AfterMouseUp(run, module, context)
     if IsMouseButtonDown and IsMouseButtonDown() then
       C_Timer.After(0, WhenUp)
     else
-      C_Timer.After(0, guarded)
+      C_Timer.After(0, function()
+        waitingForMouseUp = waitingForMouseUp - 1
+        guarded()
+      end)
     end
   end
   if IsMouseButtonDown and IsMouseButtonDown() and C_Timer then
+    waitingForMouseUp = waitingForMouseUp + 1
     C_Timer.After(0, WhenUp)
   else
     guarded()
   end
+end
+
+-- Whether the player is in the middle of something a change from elsewhere mustn't land under: in a fight, typing
+-- (anywhere, the chat too), holding a mouse button (every drag of ours) or an item, a click of theirs not worked
+-- through yet (UI.AfterMouseUp), one of our lists or popups open (its choices and its words are about what was there
+-- when it opened), or picking a color. Settings from another account wait for it (Core.AccountSync.UseBusyCheck).
+---@return boolean
+function UI.IsPlayerBusy()
+  return (InCombatLockdown and InCombatLockdown())
+    or (GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil)
+    or (IsMouseButtonDown and IsMouseButtonDown())
+    or (GetCursorInfo and GetCursorInfo() ~= nil)
+    or waitingForMouseUp > 0 or UI.IsListOpen() or UI.IsAsking()
+    or (ColorPickerFrame and ColorPickerFrame:IsShown()) or false
 end

@@ -239,6 +239,7 @@ local function KeepLooking()
     lookWaits = false
     -- (caught here: an error never ends the watch)
     Core.SafeCall(OWNER, "noticing the settings you changed", AccountSync.NoteChanges)
+    Core.SafeCall(OWNER, "taking the settings from your other account", AccountSync.Sharing.LandWaiting)
     if lastLook then KeepLooking() end
   end))
 end
@@ -253,7 +254,10 @@ function AccountSync.Watch()
   if link.isNew and not link.stamps then AccountSync.Settings.GiveUpAll(link) end
   AccountSync.Sharing.Started()
   KeepLooking()
-  Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", AccountSync.NoteChanges, "noting the settings you changed last")
+  Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", function()
+    AccountSync.NoteChanges()
+    AccountSync.Sharing.LandWaiting(true)
+  end, "noting the settings you changed last")
 end
 
 -- Ends the watch, and forgets how the settings were: what changes until the next Watch is nobody's change

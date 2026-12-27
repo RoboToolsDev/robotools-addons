@@ -101,9 +101,11 @@ end
 -- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
 local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
 
--- Redraws the tooltip being shown (a show or stack key went down or up)
+-- Redraws the tooltips being shown, a chat link's too (a show or stack key went down or up, or the settings changed)
 local function RefreshTooltip()
-  if GameTooltip and GameTooltip:IsShown() and GameTooltip.RefreshData then GameTooltip:RefreshData() end
+  for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
+    if itemTooltip:IsShown() and itemTooltip.RefreshData then itemTooltip:RefreshData() end
+  end
 end
 
 -- The two rows in the game's Keybindings (Bindings.xml); the key going down or up redraws the tooltip
@@ -230,6 +232,11 @@ function M.EnableHook()
       end
     end
   end
+  -- Another of the player's accounts changed the lines, or what the Suggest is worked out from
+  Core.AccountSync.OnArrived(function()
+    M.SettingsChanged()
+    RefreshTooltip()
+  end)
   -- Redraw the tooltip when the show key or the stack key goes down or up (a Custom key redraws through its
   -- binding, above)
   M:RegisterEvent("MODIFIER_STATE_CHANGED", function(_, key)

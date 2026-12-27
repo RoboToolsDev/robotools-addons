@@ -449,6 +449,11 @@ function M.CreateOptions()
     end,
   }
   page:Add(editor, editorRow)
+  -- (new lines from another account: an open page loads itself again, and a shut one lets go of its old copy, so no
+  -- late edit of it writes the old lines back)
+  Core.AccountSync.OnArrived(function()
+    if draft and not page.outer:IsShown() then editorRow.Load() end
+  end)
 
   page:Register()
 end

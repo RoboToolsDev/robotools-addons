@@ -13,6 +13,7 @@ local function ReloadOpenPages()
   end
 end
 Options.ReloadOpenPages = ReloadOpenPages
+Core.AccountSync.OnArrived(ReloadOpenPages) -- (settings from another account of the player's)
 
 -- Fills every row with its saved value, then (next frame, once it's laid out) sizes the scroll area and the
 -- section boxes to what's showing, so a long page never cuts off and a box follows what's in it

@@ -421,6 +421,7 @@ local function CreatePanel()
     ReloadTree()
     M.RefreshProperties()
   end
+  Core.AccountSync.OnArrived(panel.RefreshTree) -- (a mark or a lever changed on another of the player's accounts)
   -- (it follows the height of the window it's docked on)
   panel.win:SetScript("OnSizeChanged", Core.Guard(M, "fitting the groups sidebar", function()
     if panel.target and not M.IsPanelCollapsed() then LayoutPanel() end

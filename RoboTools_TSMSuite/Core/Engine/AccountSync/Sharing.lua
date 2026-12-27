@@ -9,6 +9,9 @@
 -- An account that took something from another compares with the others it knows to stand differently, a little later:
 -- so a change passes on through any account that has it, also when the one that made it left halfway.
 --
+-- What a "give" brings is saved and shown at once, but never while the player is typing, dragging or in a fight: then
+-- it waits here, and lands within a second after. The game logging out meanwhile saves it too.
+--
 -- Each "give" stands on its own, so one that stops halfway loses nothing: what was read is saved with its stamps, and
 -- the next time the two meet they compare again.
 
@@ -32,19 +35,34 @@ local GIVE_LENGTH = 2000 -- characters of settings in one message, about: a long
 local STATE, LINES, HAVE, GIVE = "state", "lines", "have", "give"
 
 -- This session's, by account ID
--- { character, state = how it last said it stands, saidAt = the number of that,
+-- { character, state = how it last said it stands, saidAt = the number of that, isNew = whether it was new then,
 --   schemas = { [module name] = its schema } }
 local heard = {}
 local owed = {} -- the settings it still has to get: { [module name] = { [path] = { [key] = true } } }
 local wanted = {} -- the settings we still have to ask it for, the same way
 local sending = {} -- the "give" on its way to it
+local waiting = {} -- what came while the player was busy, in order: { { id, data = the "give" }, ... }
+
+local isPlayerBusy -- fn() -> whether the player is in the middle of something
 
 local checkAt -- when we next compare; nil = not planned
 local lastSaid = 0 -- the number of the last thing we said of how we stand
 
 -- Everything about the others
 function Sharing.Forget()
-  heard, owed, wanted, sending, checkAt = {}, {}, {}, {}, nil
+  heard, owed, wanted, sending, waiting, checkAt = {}, {}, {}, {}, {}, nil
+end
+
+-- The Suite says how to tell that the player is in the middle of something (called once, as it loads)
+---@param isBusy fun(): boolean
+function AccountSync.UseBusyCheck(isBusy)
+  isPlayerBusy = isBusy
+end
+
+-- Whether settings from another account have to wait now
+---@return boolean
+function AccountSync.IsPlayerBusy()
+  return isPlayerBusy ~= nil and isPlayerBusy()
 end
 
 local function Heard(id)
@@ -200,9 +218,11 @@ end
 -- How an account says it stands. When that is how we stand, and it isn't new itself, we have the others' settings.
 local function NoteState(link, id, data)
   if type(data.state) ~= "string" or type(data.saidAt) ~= "number" then return end
-  if data.saidAt < (Heard(id).saidAt or 0) then return end -- (it has said something newer since)
-  Heard(id).state, Heard(id).saidAt = data.state, data.saidAt
-  if link.isNew and not data.isNew and data.state == Settings.State(link) then link.isNew = nil end
+  local them = Heard(id)
+  if data.saidAt >= (them.saidAt or 0) then -- (else it has said something newer since)
+    them.state, them.saidAt, them.isNew = data.state, data.saidAt, data.isNew
+  end
+  if link.isNew and not them.isNew and them.state == Settings.State(link) then link.isNew = nil end
 end
 
 local function NoteSchemas(id, modules)
@@ -257,13 +277,45 @@ local function ReadWanted(list)
   return next(list) and list or nil
 end
 
+-- Takes what one or more "give" messages bring: { { id, data }, ... }. Returns false when none can be read.
+local function TakeGiven(link, given, isLeaving)
+  local messages = {}
+  for index, one in ipairs(given) do messages[index] = one.data.modules end
+  local isTaken = Settings.Take(link, messages, isLeaving)
+  if isTaken == nil then return false end
+  if isTaken then Sharing.PassOn() end
+  for _, one in ipairs(given) do NoteState(link, one.id, one.data) end
+  return true
+end
+
+-- What came while the player was busy lands, once they aren't, all of it together (the watch asks once a second).
+-- isLeaving = the game is logging out: saved now, whatever the player is doing.
+---@param isLeaving boolean|nil
+function Sharing.LandWaiting(isLeaving)
+  if #waiting == 0 or (not isLeaving and AccountSync.IsPlayerBusy()) then return end
+  local link, came, given = AccountSync.Saved(), waiting, {}
+  waiting = {}
+  if not link or not AccountSync.IsWatching() then return end
+  for _, one in ipairs(came) do
+    if link.members[one.id] then given[#given + 1] = one end -- (else unlinked meanwhile)
+  end
+  if not TakeGiven(link, given, isLeaving) or isLeaving then return end
+  local isTold = {} -- (they heard how we stood before this, and may have changed since themselves: they answer)
+  for _, one in ipairs(given) do
+    if not isTold[one.id] then SendState(link, one.id) end
+    isTold[one.id] = true
+  end
+end
+
 local function OnGive(link, id, data)
   local asked = ReadWanted(data.wanted)
-  if data.wanted ~= nil and not asked then return end
-  local isTaken = Settings.Take(link, data.modules)
-  if isTaken == nil then return end
-  if isTaken then Sharing.PassOn() end
-  NoteState(link, id, data)
+  if (data.wanted ~= nil and not asked) or type(data.modules) ~= "table" then return end
+  local given = { id = id, data = data }
+  if AccountSync.IsPlayerBusy() then
+    waiting[#waiting + 1] = given
+  elseif not TakeGiven(link, { given }) then
+    return
+  end
   if asked then
     AddTo(owed, id, asked)
     Give(link, id)
