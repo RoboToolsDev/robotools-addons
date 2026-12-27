@@ -63,6 +63,8 @@ local M = Core:NewModule("RTItemFlags", {
   profiles = false,
   devOnly = true, -- (not for players yet: only the dev copy runs it, Core.IsHidden)
   defaults = { global = { sizes = {} }, profile = {} },
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
+  crosses = { "global.sizes.*" },
   -- (Undo last save's older backups, while they still wait to move to their own table, stay through Reset RoboTools
   -- Settings, Core/Engine/Reset.lua)
   keepGlobal = { Core.Backups.WAITING_KEY },

@@ -15,9 +15,10 @@
 local _, ns = ...
 local Core = ns.Core
 
--- The modules these touch: every module whose saved settings are its own this session (one running on defaults
--- because its settings are from a newer version, or failed to upgrade, is left alone)
-local function ResettableModules()
+-- The modules these touch, and Account Sync: every module whose saved settings are its own this session (one running
+-- on defaults because its settings are from a newer version, or failed to upgrade, is left alone)
+---@return RoboTools.Module[]
+function Core.ModulesOnOwnSettings()
   local list = {}
   for _, M in ipairs(Core.moduleOrder) do
     if M.db and M.db.saved and not M.newerSettings and not M.brokenSettings then list[#list + 1] = M end
@@ -87,7 +88,7 @@ end
 ---@param only RoboTools.Module|nil
 ---@return boolean
 function Core.SettingsAtDefaults(only)
-  for _, M in ipairs(ResettableModules()) do
+  for _, M in ipairs(Core.ModulesOnOwnSettings()) do
     if (only == nil or M == only) and not ModuleAtDefaults(M) then return false end
   end
   return true
@@ -136,7 +137,7 @@ end
 ---@return boolean canReset
 ---@return string|nil why
 function Core.CanResetSettings(M)
-  for _, resettable in ipairs(ResettableModules()) do
+  for _, resettable in ipairs(Core.ModulesOnOwnSettings()) do
     if resettable == M then return true end
   end
   return false, NOT_THIS_SESSION:format(tostring(M.title))
@@ -149,7 +150,7 @@ end
 ---@return boolean reset
 ---@return string|nil why
 function Core.ResetSettings(only)
-  local modules = ResettableModules()
+  local modules = Core.ModulesOnOwnSettings()
   if only then
     local canReset, whyNot = Core.CanResetSettings(only)
     if not canReset then return false, whyNot end

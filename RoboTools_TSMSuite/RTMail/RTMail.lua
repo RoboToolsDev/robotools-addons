@@ -287,6 +287,16 @@ local migrations = {
   end,
 }
 
+-- The mail lines that hold something, or nil for none: the blank one at the end comes and goes by itself
+-- (M.NormalizeTargets), so it is no change of the player's
+local function FilledLines(rows)
+  local filled = {}
+  for _, row in ipairs(type(rows) == "table" and rows or {}) do
+    if not Core.MailTargets.IsBlank(row) then filled[#filled + 1] = row end
+  end
+  return #filled > 0 and filled or nil
+end
+
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
@@ -299,6 +309,10 @@ local M = Core:NewModule("RTMail", {
   },
   -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
   resetNote = "That clears who gets your mail, on every realm.",
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not the tab last used: each account keeps
+  -- its own place
+  crosses = { "global.panel.collapsed", "global.panel.split", "global.showJunk",
+    { "profiles.*.targets", counts = FilledLines } },
 })
 ns.RTMail = M
 

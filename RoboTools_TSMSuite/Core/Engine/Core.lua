@@ -168,6 +168,7 @@ Module.__index = Module
 --          (Core.CompareModules), keepGlobal = { global keys Reset RoboTools Settings keeps, Core/Engine/Reset.lua },
 --          loginRecords = { global keys a login writes as a record, not a setting: Reset clears them, no compare
 --          counts them, Core/Engine/Reset.lua },
+--          crosses = { the settings a player's linked accounts share, Core/Engine/AccountSync.lua; the rest stay },
 --          resetNote = one line its page's Reset button adds to its ask: what a player would miss most }
 -- The module's saved settings live in the saved root (Core.SetSavedRoot) under modules[name].
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the

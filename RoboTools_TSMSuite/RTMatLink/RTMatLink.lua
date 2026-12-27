@@ -37,6 +37,8 @@ local M = Core:NewModule("RTMatLink", {
     end,
   },
   defaults = { global = {}, profile = {} },
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
+  crosses = { "global.linkMats" },
 })
 ns.RTMatLink = M
 

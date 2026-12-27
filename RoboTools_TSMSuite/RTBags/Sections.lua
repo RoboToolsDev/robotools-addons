@@ -173,14 +173,18 @@ local function NoteNewGroups(paths)
   if not saved then return end
   local firstLook = type(saved.knownGroups) ~= "table"
   if firstLook then saved.knownGroups = {} end
-  local known, shown = saved.knownGroups, Shown()
+  local known, shown, turnOn = saved.knownGroups, Shown(), {}
   for _, path in ipairs(paths) do
     local key = ShownKey(path)
     if not known[key] then
       known[key] = true
-      if not firstLook and shown[key] == nil and not RoleSection(path) then shown[key] = true end
+      if not firstLook and shown[key] == nil and not RoleSection(path) then turnOn[#turnOn + 1] = key end
     end
   end
+  if #turnOn == 0 then return end
+  Core.AccountSync.ByItself(function() -- (not the player's own click on the eye)
+    for _, key in ipairs(turnOn) do shown[key] = true end
+  end)
 end
 
 function M.AllSections()

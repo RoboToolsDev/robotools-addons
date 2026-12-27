@@ -23,6 +23,7 @@ Core\Engine\Logic\Generate.lua
 Core\Engine\Errors.lua
 Core\Engine\Backups.lua
 Core\Engine\Reset.lua
+Core\Engine\AccountSync.lua
 Core\Engine\Keybinds.lua
 Core\Engine\Order.lua
 Core\Engine\TSM.lua
@@ -93,6 +94,7 @@ Core\Toolkit\Options\Lists.lua
 Core\Toolkit\Options\Keys.lua
 Core\Toolkit\Options\Register.lua
 Core\Toolkit\OptionsWindow.lua
+Suite\Saved.lua
 Suite.lua
 Suite\Stores.lua
 Suite\Options.lua
