@@ -5,6 +5,7 @@
 #                 live number; a later alpha for the same release adds a count (v1.2.4-alpha.2), and the
 #                 release ships as v1.2.4. Its notes are the tag's message: git tag -a v1.2.4-alpha -F notes.md
 # CurseForge only: no GitHub release, no other sites. Needs the repo secret CF_API_TOKEN.
+# Outside tools are locked to one exact commit, since a version name can be moved. Read what changed before a new one.
 name: Release to CurseForge
 
 on:
@@ -21,7 +22,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
         with:
           fetch-depth: 0
 
@@ -56,7 +57,7 @@ jobs:
       # -g forever: list the file under WoW Forever only. The TOC's Interface line names other clients too,
       # and without this the packager would list every one of them.
       - name: Package and upload
-        uses: BigWigsMods/packager@v2.7.0
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812  # v2.7.0
         with:
           args: -g forever
         env:
