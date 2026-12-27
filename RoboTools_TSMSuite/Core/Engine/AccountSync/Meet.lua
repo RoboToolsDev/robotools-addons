@@ -45,6 +45,7 @@ local greeted = {} -- the time of its entry (record.at) when we last looked for 
 local greeting = {} -- the search under way
 local tries = {} -- how often we looked for it and it didn't answer
 local barred = {} -- true: it doesn't take this character for ours (see NEW_KEY)
+local looking = {} -- true: asked whether it is still there (LookNow), and no answer yet
 local guests = {} -- character key -> the account's ID it proved, while its name isn't in the list yet
 
 local isNewCharacter = false -- this account's entry didn't have the character we are on before this login
@@ -69,7 +70,7 @@ end
 
 -- Everything about who is in the game
 function Meeting.Forget()
-  met, greeted, greeting, tries, guests, barred = {}, {}, {}, {}, {}, {}
+  met, greeted, greeting, tries, guests, barred, looking = {}, {}, {}, {}, {}, {}, {}
   AccountSync.Sharing.Forget()
 end
 
@@ -218,6 +219,7 @@ function Greet(link, id)
       greeting[id] = nil
       if met[id] or not link.members[id] then return end
       if link.members[id].at ~= greeted[id] then return Greet(link, id) end -- (we heard more about it meanwhile)
+      if not isSilent then barred[id] = nil end -- (it left the game: that is why, now)
       GreetLater(link, id, isSilent)
       return
     end
@@ -426,11 +428,31 @@ function AccountSync.Unlink(id)
   GreetNew(link)
 end
 
+-- Asks every other account now whether it is in the game, for the page while it is open: one that left without a word
+-- counts as met until something sent to it fails, and one that wasn't there is looked for only every few minutes.
+function AccountSync.LookNow()
+  local link = AccountSync.IsLinked() and AccountSync.Saved()
+  if not link then return end
+  for id in pairs(link.members) do
+    local character = met[id]
+    if id ~= link.id and not character then
+      Greet(link, id)
+    elseif id ~= link.id and not looking[id] then -- (one at a time: the game can hold them back for a whole fight)
+      local these = looking
+      these[id] = true
+      Messages.Send(character, HELLO, Hello(link), function(ok, why)
+        these[id] = nil
+        if not ok and AccountSync.Saved() == link then Meeting.Lost(link, id, character, why) end
+      end)
+    end
+  end
+end
+
 -- Every linked account, this one included, in the order they were linked: { id, isThis, characters, character = the one
--- it was last heard on this session, nil when it wasn't, isBarred = true: it is in the game but doesn't know this
--- character (log in on one it knows, or link the two again), isUpToDate = true: its settings are this account's,
--- needsUpdate = "here" or "there": some settings can't cross before RoboTools is updated on that side }. Empty while
--- this account isn't linked.
+-- it was last heard on this session, nil when it isn't in the game, isBarred = true: it is in the game but doesn't
+-- know this character (log in on one it knows, or link the two again), isUpToDate = true: its settings are this
+-- account's, needsUpdate = "here" or "there": some settings can't cross before RoboTools is updated on that side }.
+-- Empty while this account isn't linked.
 ---@return table[]
 function AccountSync.Accounts()
   local accounts, link = {}, AccountSync.IsLinked() and AccountSync.Saved()

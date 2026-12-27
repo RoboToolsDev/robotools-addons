@@ -105,6 +105,7 @@ Suite.lua
 Suite\Stores.lua
 Suite\Options.lua
 Suite\Levers.lua
+Suite\AccountSync.lua
 Suite\Setup.lua
 Suite\Guide.lua
 Suite\GettingStarted.lua

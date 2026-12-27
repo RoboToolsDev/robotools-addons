@@ -347,9 +347,12 @@ local function CreateSuitePage()
   })
 end
 
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Account Sync (Suite/AccountSync.lua) and Levers
+-- (Suite/Levers.lua) under it. Account Sync is only in the dev copy until groups cross too: without its page nobody can
+-- link accounts, so nothing of it runs.
 function S.CreateOptions()
   CreateSuitePage()
+  if ns.devStart then S.CreateAccountSyncPage() end
   S.CreateLeversPage()
 end
 
