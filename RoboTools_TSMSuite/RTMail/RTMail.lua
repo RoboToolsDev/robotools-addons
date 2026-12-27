@@ -311,7 +311,7 @@ local M = Core:NewModule("RTMail", {
   resetNote = "That clears who gets your mail, on every realm.",
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not the tab last used: each account keeps
   -- its own place
-  crosses = { "global.panel.collapsed", "global.panel.split", "global.showJunk",
+  crosses = { "global.panel.collapsed", "global.showJunk",
     { "profiles.*.targets", counts = FilledLines } },
 })
 ns.RTMail = M

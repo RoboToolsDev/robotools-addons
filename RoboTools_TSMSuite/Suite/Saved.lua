@@ -219,5 +219,5 @@ ns.SuiteSaved = {
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not the setup's progress, the debug
   -- switches, or anything that keeps RoboTools and this account's TSM in step
   crosses = { "assign.*", "profiles.*", "global.enabled.*", "global.minimap.hide", "global.minimap.minimapPos",
-    "global.helpTips", "global.opacity", "global.windowSizes.*", "global.equipment.*", "global.levers.*" },
+    "global.helpTips", "global.opacity", "global.equipment.*", "global.levers.*" },
 }

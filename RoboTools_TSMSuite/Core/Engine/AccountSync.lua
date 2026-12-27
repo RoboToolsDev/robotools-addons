@@ -3,7 +3,8 @@
 -- server's time and this account, so the newest change can win on every account.
 --
 -- Which settings cross: a module names them in its spec (Core:NewModule). A key it doesn't name stays on its own
--- account, so a new key never crosses by accident.
+-- account, so a new key never crosses by accident. Where a window sits and its size stay on each account:
+-- two accounts often play in different sizes of game window.
 --   crosses = { "global.autoSort", "global.shown.*", { "profiles.*.targets", counts = fn } }
 -- A line is a path from the module's saved table down (db.saved). A * (one at most) makes every key there a setting of
 -- its own. What sits at the end of the path is one setting, whole: a list whose order matters is never mixed from two
