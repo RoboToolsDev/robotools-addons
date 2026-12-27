@@ -86,7 +86,7 @@ end
 -- Asked as the window opens with no tour running: it may begin one (Options.SetGuideStarter)
 local guideStarter
 
--- One button for every registered page, in the order they were registered (the Suite, Profiles, the modules in
+-- One button for every registered page, in the order they were registered (the Suite, Levers, the modules in
 -- the Suite's order: Core.CompareModules), in a list down the window's left; each one's tip says what it opens
 local function BuildTabs()
   if win.tabBar then win.tabBar:Hide() end

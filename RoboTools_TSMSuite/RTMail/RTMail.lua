@@ -49,20 +49,23 @@ end
 -- ============================================================================
 -- Saved settings, through M.db (RoboTools_TSMSuiteDB.modules.RTMail; the key was MailFix until the RT rename, the root
 -- migration 2 in Suite.lua moves it)
---   profiles[name] = { targets = { { key, name, picks = { { group = "Sell`Mats" } or { role = "ah" }, ... } }, ... },
+--   profiles["Horde - Roleplay PvP"] = { targets = { { key, name, picks = { { group = "Sell`Mats" } or
+--       { role = "ah" }, ... } }, ... },
 --     flags = {ah, de}; alts = {ah, de} is the old shape, left as it was }
 --     A pick { role = job } is one of the Suggest's groups, saved by its job (schema 12; Core/Engine/MailTargets.lua).
 --     A source name typed into the old flag boxes (the page no longer shows them) is ignored: the core's
 --     Suggest decides what an item is, and player-made flags are a later feature. (dnmGroups, skipUngrouped and
 --     flags.vendor = "" were the Do Not Mail groups, Skip ungrouped and the vendor hold: schema 11 takes them out.)
---   assign["Horde - Roleplay PvP"] = profile name (nil = the realm - faction's own profile)
+--   oldProfiles[name] = the profiles no realm used when schema 14 came, as they were: kept so nothing a player made is
+--     lost, read by nothing (no account shares them, a Reset leaves them)
 --   global.panel = { collapsed = true/false (the whole window), tab = the last tab used, by its row's key,
 --     split = the Grouped Items box's share of the room the two boxes share, 0 to 1 (nil = half and half; added
 --     without a schema bump: nothing old to change, and an older version just ignores it) }
 --   (global.trustAllRecipients was the page's "Ask before mailing" box, off = never ask: schema 13 takes it out)
 --   global.showJunk = true: grey items show in RT Mail and follow the lines like any other item (false = never shown,
 --     the default; added with schema 11, a default needs no migration)
---   schema = 13 (13: the "Ask before mailing" box retires; 12: RT flag picks become their Suggest groups;
+--   schema = 14 (14: every realm + faction has its own lines, no profile to pick;
+--     13: the "Ask before mailing" box retires; 12: RT flag picks become their Suggest groups;
 --     11: Do Not Mail groups, Skip ungrouped and the vendor hold retire; 10: the preset Auction and Disenchant
 --     rows nobody put a character on go; 9: a new
 --     install's panel starts shut; 8: mail targets as rows;
@@ -285,6 +288,40 @@ local migrations = {
   [13] = function(saved)
     if type(saved.global) == "table" then saved.global.trustAllRecipients = nil end
   end,
+  -- 14: no profile to pick any more, every realm + faction has its own lines. One that used a profile with another
+  -- name (the Suite kept which, an older build this module) gets a copy of that one, so what mails stays the same. What
+  -- no realm + faction uses after that is set aside in oldProfiles, as it was. The Suite's list and picks go here, not
+  -- in a step of the Suite's: it upgrades first, and they have to be there until this went through.
+  [14] = function(saved)
+    local suite = Core.root and Core.root.modules.Suite
+    if type(suite) ~= "table" then suite = {} end
+    local picks = type(suite.assign) == "table" and suite.assign or {} -- (realm + faction -> the profile it used)
+    for realmFaction, name in pairs(type(saved.assign) == "table" and saved.assign or {}) do
+      if picks[realmFaction] == nil then picks[realmFaction] = name end
+    end
+    local listed = type(suite.profiles) == "table" and suite.profiles or {}
+    local old, own, used, aside = saved.profiles or {}, {}, {}, {}
+    for realmFaction, name in pairs(picks) do
+      if type(old[name]) == "table" then
+        own[realmFaction], used[name] = Core.Copy(old[name]), true
+      elseif listed[name] ~= nil then
+        own[realmFaction] = {} -- (it used one RT Mail had nothing for: no lines, not the ones it had before)
+      end
+    end
+    for name, profile in pairs(old) do
+      local faction = type(name) == "string" and name:match("^(%a+) %- .")
+      local isRealms = faction == "Horde" or faction == "Alliance" or faction == "Neutral"
+        or name == Core.RealmFaction()
+      if isRealms and own[name] == nil then
+        own[name] = profile
+      elseif not used[name] then
+        aside[name] = profile
+      end
+    end
+    saved.profiles, saved.assign = own, nil
+    if next(aside) ~= nil then saved.oldProfiles = aside end
+    if suite.assign ~= nil then suite.assign, suite.profiles = nil, {} end -- (a Reset runs these steps too, on nothing)
+  end,
 }
 
 -- The mail lines that hold something, or nil for none: the blank one at the end comes and goes by itself
@@ -332,13 +369,13 @@ local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
   description = "RT Mail allows you to quickly mail groups of items to any character.",
-  schema = 13,
+  schema = 14,
   migrations = migrations,
   defaults = {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
-  -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
+  -- (its page's Reset button says this in its ask: the lines are per realm + faction, and all of them reset)
   resetNote = "That clears who gets your mail, on every realm.",
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
   crosses = { { "profiles.*.targets", check = AreMailLines, counts = FilledLines, saves = WithBlankLine } },
@@ -351,7 +388,7 @@ M.NOBODY = NOBODY
 M.IsSetUp = IsSetUp
 
 -- ============================================================================
--- Getters + setters (active profile)
+-- Getters + setters (the realm + faction you're on)
 -- ============================================================================
 
 -- The mail targets live in the Core (Core.MailTargets); the rows are saved in this module's profile
@@ -443,7 +480,7 @@ function M.ShouldConfirmRecipient(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
--- Mailbox side panel settings, shared by every profile
+-- Mailbox side panel settings, the same on every realm
 function M.Panel()
   return M.db.global.panel
 end

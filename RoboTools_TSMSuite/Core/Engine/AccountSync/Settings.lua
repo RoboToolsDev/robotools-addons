@@ -10,11 +10,8 @@
 --     Whatever the others say of it wins, "it isn't there" included. An account that joined one that was new itself
 --     gives up more (-2 and on), and what a new account doesn't have counts for as little as what it has.
 --
--- Deleted settings keep their stamp, with gone = true: for the link the setting isn't there, whatever this account has.
--- It can have one all the same: a deleted profile of the realm the player is on is made again, empty, at each login.
--- Deleting a profile deletes all that is in it, so what was put in it earlier, on an account that was away, goes too.
--- What is put in it later is kept, and brings the profile back, as does picking it for a realm later. Its own stamp is
--- then that change's, so every account works out the same.
+-- Deleted settings keep their stamp, with gone = true: for the link the setting isn't there, also when something
+-- on this account made it again by itself.
 
 local _, ns = ...
 local Core = ns.Core
@@ -31,8 +28,8 @@ Settings.MOST_NEW = 100 -- the lowest at there is is this below 0
 local NOBODY = "" -- the account of such an entry
 local NO_SUM = "" -- the sum of a setting that isn't there: under every other
 local STAMP_FORMAT, STAMP_PATTERN = "%d:%s:%s", "^(%-?%d+):(%x*):(%x*)$" -- at, account, sum: an entry, but its value
-local PROFILES, ASSIGN, ANY_KEY = "profiles", "assign", "*" -- the parts of a line's path that say it is about profiles
-local MAX_KEY = 200 -- characters in a setting's key (a profile's name, an item)
+local PROFILES, ANY_KEY = "profiles", "*" -- parts of a line's path: what is saved per realm and faction; any key
+local MAX_KEY = 200 -- characters in a setting's key (a realm and faction, an item)
 local MAX_VALUE = 100000 -- characters of one setting as text
 
 -- What a list of entries says of a setting by leaving it out. isNew = the account's (AccountSync.lua), nil = it isn't.
@@ -300,89 +297,6 @@ local function Put(M, setting, key, value)
   end
 end
 
--- Whether a stamp is from after another one
-local function IsAfter(stamp, other)
-  return stamp.at > other.at or (stamp.at == other.at and stamp.account > other.account)
-end
-
--- Runs fn(M, setting, stamp or nil) for each line of crosses that is kept in the profiles, but the list of them itself
-local function EachInProfile(link, name, fn)
-  EachLine(function(M, setting)
-    if M == Core.profileOwner or setting.parts[1] ~= PROFILES or setting.parts[2] ~= ANY_KEY then return end
-    fn(M, setting, ReadStamp(StampsOf(link, M.name, setting.path), name))
-  end)
-end
-
--- The line of crosses with this path, among the profile owner's
-local function OwnersLine(path)
-  for _, setting in ipairs(AccountSync.SettingsOf(Core.profileOwner)) do
-    if setting.path == path and AccountSync.Seen(Core.profileOwner, setting) then return setting end
-  end
-end
-
--- Makes the stamps fit where a profile was deleted: what is in it from before goes with it; something put in it later,
--- or a realm that picked it later, brings it back. Returns what that changed: { { M = module, setting, key, value =
--- what it is now (nil = deleted) }, ... }.
----@param link table
----@return table[] changes
-function Settings.SettleDeleted(link)
-  local changes, owner = {}, Core.profileOwner
-  local list, assign = OwnersLine(PROFILES .. "." .. ANY_KEY), OwnersLine(ASSIGN .. "." .. ANY_KEY)
-  local listStamps = list and StampsOf(link, owner.name, list.path)
-  for name in pairs(Core.Copy(listStamps)) do
-    local deleted = ReadStamp(listStamps, name)
-    if deleted and deleted.gone and deleted.at > UNCHANGED then
-      local newest -- the last change that needs the profile
-      local function Needs(stamp)
-        if stamp and not stamp.gone and IsAfter(stamp, newest or deleted) then newest = stamp end
-      end
-      EachInProfile(link, name, function(M, setting, stamp)
-        if stamp and not IsAfter(deleted, stamp) then return Needs(stamp) end
-        SetStamp(link, M, setting, name, { at = deleted.at, account = deleted.account })
-        changes[#changes + 1] = { M = M, setting = setting, key = name }
-      end)
-      for realmFaction, assigned in pairs(assign and AccountSync.ValuesOf(owner, assign) or {}) do
-        if assigned == name then Needs(ReadStamp(StampsOf(link, owner.name, assign.path), realmFaction)) end
-      end
-      if newest then
-        SetStamp(link, owner, list, name, { at = newest.at, account = newest.account, value = true })
-        changes[#changes + 1] = { M = owner, setting = list, key = name, value = true }
-      end
-    end
-  end
-  if #changes > 0 then Settings.Changed() end
-  return changes
-end
-
--- Whether the player put something in this profile since the accounts were linked, and it is still there
-local function IsUsed(link, name)
-  local isUsed = false
-  EachInProfile(link, name, function(_, _, stamp)
-    isUsed = isUsed or (stamp ~= nil and stamp.at > UNCHANGED and not stamp.gone)
-  end)
-  return isUsed
-end
-
--- After the profiles changed: a module's part of a profile that is off the list goes, unless the player put something
--- in it (the list's own entry for it is still on its way then). Every module then reads its active profile again.
-local function SettleProfiles(link)
-  local owner = Core.profileOwner
-  for _, M in ipairs(Core.ModulesOnOwnSettings()) do
-    if M ~= owner and M.spec.profiles ~= false then
-      for name in pairs(M.db.saved.profiles) do
-        if owner.db.saved.profiles[name] == nil then
-          if IsUsed(link, name) then
-            owner.db.saved.profiles[name] = owner.db:FillProfile({})
-          else
-            M.db.saved.profiles[name] = nil
-          end
-        end
-      end
-    end
-  end
-  owner.db:Changed()
-end
-
 -- Takes from another account's entries those later than ours. What can't be right is left out, the rest is taken.
 -- Returns whether anything was, or nil when the message can't be read.
 ---@param link table
@@ -402,10 +316,10 @@ function Settings.Take(link, modules)
   if not isRead then return nil end
   if #taken == 0 then return false end
   AccountSync.ByItself(function()
-    local isAboutProfiles, valuesOf = false, {}
+    local perRealm, valuesOf = {}, {} -- (perRealm: the modules whose settings per realm changed)
     local function Write(M, setting, key, value)
       valuesOf[setting] = valuesOf[setting] or AccountSync.ValuesOf(M, setting)
-      isAboutProfiles = isAboutProfiles or setting.parts[1] == PROFILES or setting.parts[1] == ASSIGN
+      if setting.parts[1] == PROFILES then perRealm[M] = true end
       return Core.Same(valuesOf[setting][key], value)
         or Core.SafeCall(OWNER, "saving a setting from your other account", function()
           Put(M, setting, key, value)
@@ -418,10 +332,7 @@ function Settings.Take(link, modules)
         SetStamp(link, change.M, change.setting, change.key, change.entry)
       end
     end
-    for _, change in ipairs(Settings.SettleDeleted(link)) do
-      Write(change.M, change.setting, change.key, change.value)
-    end
-    if isAboutProfiles then Core.SafeCall(OWNER, "taking over the profiles", SettleProfiles, link) end
+    for M in pairs(perRealm) do M.db:Changed() end
   end)
   Settings.Changed()
   Core.Prices.Clear() -- (a lever may be among them)

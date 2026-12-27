@@ -88,8 +88,8 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --   global.accountSync = the link with the player's other WoW accounts, and when each shared setting last changed
 --     (Core/Engine/AccountSync.lua says what it holds). Only there while linked; a Reset keeps it. A new key with no
 --     default: no schema bump.
---   profiles / assign: the profile list and which realm + faction uses which, for every module
---     (Core.SetProfileOwner). Each module keeps its own settings per profile name.
+--   profiles / assign: an older build's list of profiles and which realm + faction used which. RT Mail's schema 14
+--     (RTMail/RTMail.lua) takes both out once it has moved the mail lines. Never reuse those keys.
 --   schema = 11 (2: 1.0.2 drops global.imported, the marker of the removed import from the old addons;
 --     3: 1.3.0 welcome on a new install: existing settings count as already welcomed;
 --     4: the "Match TSM's theme" toggle is gone (always on): drops global.matchTheme. Never reuse that key;
@@ -109,15 +109,12 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 -- ============================================================================
 
 -- Whether a value from a linked account can be one of the settings that cross (crosses, below)
-local MAX_PROFILE_NAME = 200 -- characters
-local function IsProfileName(value)
-  return value ~= "" and Core.AccountSync.IsText(value, MAX_PROFILE_NAME)
-end
 local function IsTrue(value) return value == true end
 
 -- What Suite.lua hands Core:NewModule, but for its title
 ns.SuiteSaved = {
   schema = 11,
+  profiles = false, -- (nothing of the Suite's own is per realm)
   migrations = {
     [2] = function(saved)
       if saved.global then saved.global.imported = nil end
@@ -212,7 +209,6 @@ ns.SuiteSaved = {
     global = { enabled = {}, minimap = { hide = true }, opacity = Core.Config.PANEL_OPACITY, setupDone = false,
       windowSizes = {}, equipment = {}, moves = {}, fileSystem = {}, sync = {},
       debug = false, devTooltip = false, levers = {}, helpTips = "always" },
-    profile = {},
   },
   -- What Reset RoboTools Settings leaves alone (Core/Engine/Reset.lua): setup marked done, where the tour stands, the
   -- Engine's stores (what keeps RoboTools and TSM in step, the Equipment marks, the old Do Not Sell list), the debug
@@ -223,13 +219,9 @@ ns.SuiteSaved = {
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned
   -- knobs again, but writing it at login isn't a change of settings)
   loginRecords = { "leverImport" },
-  -- What the player's linked accounts share (Core/Engine/AccountSync.lua): the profiles (RT Mail's lines are kept in
-  -- them) and what the Suggest is worked out from
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua): what the Suggest is worked out
+  -- from (RT Mail names its lines itself)
   crosses = {
-    { "assign.*", check = IsProfileName },
-    -- (only whether there is one: what is in it is each module's own)
-    { "profiles.*", check = IsTrue, counts = function() return true end,
-      saves = function(isThere) return isThere and {} or nil end },
     { "global.equipment.*", check = IsTrue },
     { "global.levers.*", check = function(value, name) return (Core.Levers.Check(name, value)) end },
   },

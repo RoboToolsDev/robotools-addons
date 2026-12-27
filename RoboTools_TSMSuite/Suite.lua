@@ -13,15 +13,14 @@ local UI, Options = Core.UI, Core.Options
 local TITLE = Core.Config.TITLE
 local ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 local MINIMAP_NAME = "RoboTools_TSMSuite" -- the minimap button's name in LibDataBroker / LibDBIcon
--- The minimap button's hover, three lines: the short name, the profile in use, what a click does
-local MINIMAP_TIP_TITLE, MINIMAP_TIP_PROFILE, MINIMAP_TIP_CLICK = "RoboTools", "Profile: %s", "Click: open settings"
+-- The minimap button's hover, two lines: the short name, what a click does
+local MINIMAP_TIP_TITLE, MINIMAP_TIP_CLICK = "RoboTools", "Click: open settings"
 local LOGIN_DELAY = 3 -- seconds after login before the settings open again after one of our reloads (it settles first)
 
 local spec = ns.SuiteSaved
 spec.title = TITLE
 local S = Core:NewModule("Suite", spec)
 ns.Suite = S
-Core.SetProfileOwner(S)
 S.LOGIN_DELAY = LOGIN_DELAY
 -- (where the core's shared pieces keep their data, the backups' own table included: Suite/Stores.lua)
 
@@ -292,7 +291,6 @@ local function CreateMinimapButton()
     OnTooltipShow = function(tooltip)
       local Theme = Core.Theme
       tooltip:AddLine(MINIMAP_TIP_TITLE, Theme.Color("accent"))
-      tooltip:AddLine(MINIMAP_TIP_PROFILE:format(S.db:GetProfileName()), Theme.Color("textDim"))
       tooltip:AddLine(MINIMAP_TIP_CLICK, Theme.Color("text"))
     end,
   })
@@ -338,9 +336,9 @@ local function AfterModules()
   for _, M in ipairs(Core.moduleOrder) do
     if IsOptional(M) and not M.enabled then S.CreateOffPage(M) end
   end
-  -- Every page is made: under RoboTools: TSM Enhancement Suite, the Suite's own (Levers, Profiles: a to z) first, then
-  -- the modules in their order
-  Options.RegisterChildren(function(page) return page == S.profilesPage or page == S.leversPage end, "Module Options")
+  -- Every page is made: under RoboTools: TSM Enhancement Suite, the Suite's own (Levers) first, then the modules
+  -- in their order
+  Options.RegisterChildren(function(page) return page == S.leversPage end, "Module Options")
   S.SetupDebugPage() -- (Suite/Debug.lua: the Debug page, listed only while debug mode is on)
   if S.db.global.reopenPage then
     C_Timer.After(S.LOGIN_DELAY, Core.Guard(S, "opening the settings again", S.ReopenPage))

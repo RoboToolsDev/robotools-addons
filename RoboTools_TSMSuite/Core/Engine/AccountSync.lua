@@ -19,8 +19,8 @@
 -- How a change is noticed: modules write their settings as they always did, and once a second the settings are compared
 -- with a copy from the last look. Only while this account is linked: with no link there is no copy, no look and
 -- nothing saved. The copy is made after login, so what an upgrade or a login changed is never stamped; a write
--- RoboTools makes by itself later goes through AccountSync.ByItself. Turning a setting off, a Reset and deleting a
--- profile are the player's own changes and are stamped.
+-- RoboTools makes by itself later goes through AccountSync.ByItself. Turning a setting off and a Reset are the
+-- player's own changes and are stamped.
 --
 -- Saved where the Suite says (UseStore), only once linked: { id = this account's ID in the link,
 --   stamps = { [module name] = { [line of crosses] = { [the key its * stands for, "" with no *] =
@@ -227,7 +227,6 @@ function AccountSync.NoteChanges()
   if not link then return AccountSync.StopWatching() end -- (unlinked meanwhile)
   local changes = Look(link)
   if #changes == 0 then return end
-  for _, change in ipairs(AccountSync.Settings.SettleDeleted(link)) do changes[#changes + 1] = change end
   AccountSync.Sharing.Push(link, changes)
 end
 

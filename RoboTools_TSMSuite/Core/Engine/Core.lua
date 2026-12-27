@@ -174,8 +174,8 @@ Module.__index = Module
 -- migrations[n] upgrades them to schema n; they run in order at PLAYER_LOGIN. startedAt = the schema the
 -- settings were at before this login's upgrade began (0 = a new install, nothing saved yet).
 -- Lifecycle at PLAYER_LOGIN: settings migrated and filled (M.db) for every module in load order, each
--- followed by M:OnSettingsLoaded() if it has one; shared profiles merged; then M:OnEnable() for every
--- module that's turned on (M.enabled). Turned-off modules get M.db but nothing runs.
+-- followed by M:OnSettingsLoaded() if it has one; then M:OnEnable() for every module
+-- that's turned on (M.enabled). Turned-off modules get M.db but nothing runs.
 ---@param name string
 ---@param spec table
 ---@return RoboTools.Module
@@ -287,47 +287,20 @@ end
 
 -- ============================================================================
 -- Saved settings (M.db). Modules only touch M.db, never the SavedVariables global.
---   db.saved = { schema = N, global = { account-wide }, profiles = { [name] = {...} },
---                assign = { ["Horde - Roleplay PvP"] = profile name } }
--- Each realm + faction uses its own profile (named like "Horde - Roleplay PvP") unless it was
--- pointed at another saved one. Every character there shares it.
---
--- Shared profiles: one module (the Suite, Core.SetProfileOwner) owns the profile list and the
--- realm + faction assignments, so one profile covers every module. Each module still keeps its own
--- settings per profile name in its own saved.profiles. Profile actions on any db (use, copy, reset,
--- delete) go to the owner, which applies them to every module.
+--   db.saved = { schema = N, global = { account-wide }, profiles = { ["Horde - Roleplay PvP"] = {...} } }
+-- A module's profile is what it saves per realm + faction: the one of the character you're on is in use, and every
+-- character there shares it. There is nothing to pick or name. (Until RT Mail schema 13 a realm
+-- could use a profile with a name of its own: RT Mail's schema 14 gave each realm the one it used.)
 -- ============================================================================
 
 ---@class RoboTools.DB
 ---@field saved table the module's saved settings, as stored
 ---@field module RoboTools.Module
 ---@field global table account-wide settings
----@field profile table the active profile's settings (always filled with the defaults)
+---@field profile table the settings of the realm + faction you're on (always filled with the defaults)
 ---@field defaults table a profile's defaults
 local DB = {}
 DB.__index = DB
-
--- The module that owns the profile list and the realm + faction assignments (the Suite)
----@param M RoboTools.Module
-function Core.SetProfileOwner(M)
-  Core.profileOwner = M
-end
-
--- The owner's db when profiles are shared and this db isn't the owner's
----@return RoboTools.DB|nil
-function DB:Owner()
-  local owner = Core.profileOwner
-  if owner and owner ~= self.module and owner.db then return owner.db end
-end
-
--- Every module's db that keeps profile settings, other than the owner's
-local function SharedDBs()
-  local shared = {}
-  for _, M in ipairs(Core.moduleOrder) do
-    if M ~= Core.profileOwner and M.db and M.spec.profiles ~= false then shared[#shared + 1] = M.db end
-  end
-  return shared
-end
 
 -- The db for a module's saved settings (migrated and filled), or nil when they're from a newer version
 local function NewDB(M, saved)
@@ -335,7 +308,6 @@ local function NewDB(M, saved)
   saved.profiles = saved.profiles or {}
   if not Migrate(saved, spec.schema or 0, spec.migrations) then return end
   saved.global = Core.Fill(saved.global or {}, spec.defaults and spec.defaults.global)
-  saved.assign = saved.assign or {}
   local db = setmetatable({ saved = saved, module = M, global = saved.global,
     defaults = spec.defaults and spec.defaults.profile or {} }, DB)
   if spec.profiles ~= false then db:Refresh() end
@@ -349,134 +321,20 @@ function DB:FillProfile(profile)
   return Core.Fill(profile, self.defaults)
 end
 
--- The profile this realm + faction uses
----@return string
-function DB:GetProfileName()
-  local owner = self:Owner()
-  if owner then return owner:GetProfileName() end
-  local home = Core.RealmFaction()
-  local name = self.saved.assign[home]
-  if name and self.saved.profiles[name] then return name end
-  return home
-end
-
--- Re-reads the active profile (creating and filling it if needed) into db.profile.
--- Every profile change below calls it, so db.profile is always the active, filled profile.
+-- Reads the profile of the realm + faction you're on (made and filled if needed) into db.profile
 ---@return table profile
 function DB:Refresh()
-  local name = self:GetProfileName()
+  local name = Core.RealmFaction()
   self.saved.profiles[name] = self:FillProfile(self.saved.profiles[name] or {})
   self.profile = self.saved.profiles[name]
   return self.profile
 end
 
--- After a profile change: the owner and every module re-read their active profile
+-- After the saved profiles changed under the module (Account Sync wrote into them): it reads its own again
 function DB:Changed()
-  local affected = { self }
-  if Core.profileOwner and Core.profileOwner.db == self then
-    for _, db in ipairs(SharedDBs()) do affected[#affected + 1] = db end
-  end
-  for _, db in ipairs(affected) do
-    db:Refresh()
-    local M = db.module
-    if M.OnProfileChanged then Core.SafeCall(M, "switching to the new profile", M.OnProfileChanged, M) end
-  end
-end
-
----@param name string
----@return boolean
-function DB:HasProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:HasProfile(name) end
-  return self.saved.profiles[name] ~= nil
-end
-
--- Every profile name, A to Z
----@return string[]
-function DB:ListProfiles()
-  local owner = self:Owner()
-  if owner then return owner:ListProfiles() end
-  local names = {}
-  for name in pairs(self.saved.profiles) do names[#names + 1] = name end
-  return Core.SortNames(names)
-end
-
--- Profile names other than the active one (for Copy From and Delete)
----@return string[]
-function DB:OtherProfiles()
-  local others, active = {}, self:GetProfileName()
-  for _, name in ipairs(self:ListProfiles()) do
-    if name ~= active then others[#others + 1] = name end
-  end
-  return others
-end
-
--- Point this realm + faction at a profile (created with defaults if new)
----@param name string
-function DB:UseProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:UseProfile(name) end
-  if not self.saved.profiles[name] then self.saved.profiles[name] = self:FillProfile({}) end
-  local home = Core.RealmFaction()
-  self.saved.assign[home] = name ~= home and name or nil
-  self:Changed()
-end
-
--- This db and (for the owner) every module: run fn(db) on each, then Changed()
-local function Everywhere(self, fn)
-  fn(self)
-  if Core.profileOwner and Core.profileOwner.db == self then
-    for _, db in ipairs(SharedDBs()) do fn(db) end
-  end
-  self:Changed()
-end
-
--- Copy every setting from another profile into the active one (in every module)
----@param source string the profile to copy from
-function DB:CopyProfile(source)
-  local owner = self:Owner()
-  if owner then return owner:CopyProfile(source) end
-  local target = self:GetProfileName()
-  Everywhere(self, function(db)
-    db.saved.profiles[target] = db:FillProfile(Core.Copy(db.saved.profiles[source]))
-  end)
-end
-
--- Puts a profile back to the defaults (in every module)
----@param name string
-function DB:ResetProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:ResetProfile(name) end
-  Everywhere(self, function(db) db.saved.profiles[name] = db:FillProfile({}) end)
-end
-
--- Anything using it goes back to its own realm - faction profile. The active one can't be deleted.
----@param name string
----@return boolean deleted
-function DB:DeleteProfile(name)
-  local owner = self:Owner()
-  if owner then return owner:DeleteProfile(name) end
-  if name == self:GetProfileName() then return false end
-  for realmFaction, assigned in pairs(self.saved.assign) do
-    if assigned == name then self.saved.assign[realmFaction] = nil end
-  end
-  Everywhere(self, function(db) db.saved.profiles[name] = nil end)
-  return true
-end
-
--- At login: a module's own profile names and realm + faction assignments (from before profiles were
--- shared) move to the owner. An assignment the owner already has wins. Names are added, never removed,
--- so no settings are lost.
-local function MergeIntoOwner(db)
-  local ownerDb = Core.profileOwner and Core.profileOwner.db
-  if not ownerDb or db == ownerDb then return end
-  for name in pairs(db.saved.profiles) do
-    if not ownerDb.saved.profiles[name] then ownerDb.saved.profiles[name] = ownerDb:FillProfile({}) end
-  end
-  for realmFaction, name in pairs(db.saved.assign) do
-    if ownerDb.saved.assign[realmFaction] == nil then ownerDb.saved.assign[realmFaction] = name end
-    db.saved.assign[realmFaction] = nil
-  end
+  self:Refresh()
+  local M = self.module
+  if M.OnProfileChanged then Core.SafeCall(M, "showing its changed settings", M.OnProfileChanged, M) end
 end
 
 -- ============================================================================
@@ -555,14 +413,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
       M.db = LoadModuleSettings(M, root.modules[M.name])
       if M.OnSettingsLoaded then Core.SafeCall(M, "loading its settings", M.OnSettingsLoaded, M) end
     end
-    -- 2. Shared profiles: profile names and assignments move to the owner, then everyone re-reads
-    local owner = Core.profileOwner
-    if owner and owner.db then
-      for _, db in ipairs(SharedDBs()) do MergeIntoOwner(db) end
-      owner.db:Refresh()
-      for _, db in ipairs(SharedDBs()) do db:Refresh() end
-    end
-    -- 3. Start the modules that are on
+    -- 2. Start the modules that are on
     for _, M in ipairs(Core.moduleOrder) do
       M.enabled = not Core.enabledCheck or Core.enabledCheck(M)
       if M.enabled and M.OnEnable then Core.SafeCall(M, "starting up", M.OnEnable, M) end

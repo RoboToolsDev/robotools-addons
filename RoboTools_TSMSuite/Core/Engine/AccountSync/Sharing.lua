@@ -125,8 +125,7 @@ end
 -- Giving
 -- ============================================================================
 
--- Takes settings off a list of them until there is enough for one message. Returns what it says of them. The list of
--- profiles goes before what the other modules keep in them.
+-- Takes settings off a list of them until there is enough for one message. Returns what it says of them.
 local function NextEntries(link, list)
   local modules, length = {}, 0
   local function AddModule(moduleName)
@@ -140,7 +139,6 @@ local function NextEntries(link, list)
     end
     list[moduleName] = nil
   end
-  AddModule(Core.profileOwner.name)
   for moduleName in pairs(list) do
     if length < GIVE_LENGTH then AddModule(moduleName) end
   end

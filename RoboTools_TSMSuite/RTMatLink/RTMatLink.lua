@@ -16,7 +16,6 @@ local TSM, Item = Core.TSM, Core.Item
 -- root migration 2 in Suite.lua moves it)
 --   schema = 3 (1: v2.0 first saved settings; 2: v2.1 shared core layout; 3: the side window is gone)
 --   global.linkMats = false when Shift-click on a recipe links the recipe, not its mats (nothing saved = mats)
---   profiles / assign: per realm + faction profiles (none used yet)
 -- ============================================================================
 
 local M = Core:NewModule("RTMatLink", {
@@ -36,6 +35,7 @@ local M = Core:NewModule("RTMatLink", {
       if type(saved.global) == "table" then saved.global.collapsed = nil end
     end,
   },
+  profiles = false,
   defaults = { global = {}, profile = {} },
 })
 ns.RTMatLink = M

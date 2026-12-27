@@ -1,8 +1,7 @@
 -- RoboToolsCore, back end: Reset RoboTools Settings, and Reset <Module> Settings. The settings are what the player sets
--- on a settings page or by moving a window, in every profile. Kept out of them: the profile names and which realm uses
--- which, and every global key a module's spec lists in keepGlobal (what keeps RoboTools and TSM in step, records, setup
--- marked done). TSM is never read or written here, so a reset works with TSM off. There is no backup of a setting and
--- no way back: the ask says so.
+-- on a settings page or by moving a window, on every realm and faction. Kept out of them: every global key a module's
+-- spec lists in keepGlobal (what keeps RoboTools and TSM in step, records, setup marked done). TSM is never read or
+-- written here, so a reset works with TSM off. There is no backup of a setting and no way back: the ask says so.
 --   Core.ResetSettings: puts every setting back to what a new install starts with, all of them or (it stopped on an
 --     error) none. Handed a module, it resets that module's settings only (a module page's own Reset button).
 -- It changes the saved tables in place (modules hold M.db.global and M.db.profile) and prints nothing; the caller
@@ -101,7 +100,7 @@ local NOT_THIS_SESSION = "%s's saved settings can't be changed this session, so 
 local STOPPED = "Nothing was reset: %s."
 
 -- Works out one module's settings as a new install has them, changing nothing yet. Returns { Reset = puts them in, in
--- every profile, in place (its kept keys stay), Undo = takes that back }.
+-- every realm + faction, in place (its kept keys stay), Undo = takes that back }.
 ---@return { Reset: fun(), Undo: fun() }
 local function PlanReset(M)
   local saved, kept = M.db.saved, KeptKeys(M)
@@ -143,9 +142,9 @@ function Core.CanResetSettings(M)
   return false, NOT_THIS_SESSION:format(tostring(M.title))
 end
 
--- Puts every module's settings back to a new install's, in every profile. only = a module: just that module's settings
--- (every other module stays as it is). Returns true, or false + why (that module's settings aren't its own this
--- session, or it stopped on an error, caught and logged: then nothing changed).
+-- Puts every module's settings back to a new install's, on every realm + faction. only = a module: just that
+-- module's settings (every other module stays as it is). Returns true, or false + why (that module's settings
+-- aren't its own this session, or it stopped on an error, caught and logged: then nothing changed).
 ---@param only RoboTools.Module|nil
 ---@return boolean reset
 ---@return string|nil why

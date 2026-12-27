@@ -23,7 +23,7 @@ local S = ns.Suite
 -- A module's step in the tour: sections = the headers of its own page's sections or groups it lights, in the page's
 -- order ({ "Look and Feel", "Item Groups" }); texts = { [header] = the bubble's line for that section, or a function
 -- that returns it when what the section asks changes (the Suite's TSM section with nothing left to pick) }. A module
--- that adds none has no step: its page is dimmed, like a page of the Suite's with none (Levers, Profiles, Debug).
+-- that adds none has no step: its page is dimmed, like a page of the Suite's with none (Levers, Debug).
 -- after = the module's own line in chat as the tour finishes (what is worth a look once the setup is in: S.SayTourEnd).
 -- One step per module.
 S.setupSteps = {}

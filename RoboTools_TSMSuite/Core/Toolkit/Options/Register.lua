@@ -5,7 +5,7 @@ local Core = ns.Core
 local Options = Core.Options
 local Page = Options.Page
 
--- The pages the settings window lists as tabs, in order: the Suite's first, then Profiles, then the modules in the
+-- The pages the settings window lists as tabs, in order: the Suite's first, then Levers, then the modules in the
 -- Suite's order (Core.CompareModules) (a page listed only for a while, like Debug, goes last)
 Options.windowPages = {}
 
@@ -23,7 +23,7 @@ function Page:Register()
   self:RegisterNow()
 end
 
--- The child pages, in order: first(page) pages first (the Suite's Profiles), then the rest in the modules' order
+-- The child pages, in order: first(page) pages first (the Suite's Levers), then the rest in the modules' order
 -- (Core.CompareModules: each module's spec.order, then a-z by name)
 -- restHeading = a label the settings window's page list shows above the first of the rest ("Module Options")
 ---@param first (fun(page: RoboTools.Page): boolean)|nil

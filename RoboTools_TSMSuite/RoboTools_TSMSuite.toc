@@ -96,7 +96,6 @@ Core\Toolkit\Options\Gate.lua
 Core\Toolkit\Options\Rows.lua
 Core\Toolkit\Options\Dropdown.lua
 Core\Toolkit\Options\Guided.lua
-Core\Toolkit\Options\Profiles.lua
 Core\Toolkit\Options\Lists.lua
 Core\Toolkit\Options\Keys.lua
 Core\Toolkit\Options\Register.lua

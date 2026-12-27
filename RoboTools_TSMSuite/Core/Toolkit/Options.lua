@@ -1,5 +1,4 @@
--- RoboToolsCore, front end: options pages (shown in the settings window, Core/Toolkit/OptionsWindow.lua) and the
--- Ace3-style profile section.
+-- RoboToolsCore, front end: options pages (shown in the settings window, Core/Toolkit/OptionsWindow.lua).
 --
 -- A page scrolls. Every setting saves right away: checkboxes, sliders and dropdowns on change, text boxes on
 -- Enter or when you click away (Esc undoes typing). A change that needs a reload shows a Reload UI button at
@@ -11,8 +10,7 @@
 -- A page with opts.parent is a tab after the first page's. opts.shortTitle = a shorter name for its tab.
 -- Files, in load order: Options.lua (this: the palette, glow, buttons, the pick arrow, a page and its section
 -- boxes, the words every page shares), Options/Gate.lua (a page's reload), Options/Rows.lua (a page's rows),
--- Options/Profiles.lua (the profile section), Options/Lists.lua (the reorder list), Options/Keys.lua (the key
--- choice row),
+-- Options/Lists.lua (the reorder list), Options/Keys.lua (the key choice row),
 -- Options/Register.lua (the pages in the settings window). They all add to `Core.Options`.
 
 local _, ns = ...
@@ -380,9 +378,7 @@ end
 
 -- opts.title (default M.title), opts.parent (a page: this one shows under it),
 -- opts.onChange() runs after a setting changes (e.g. redraw the module's UI),
--- opts.profileText = { copy = ..., reset = ... } overrides the confirm popups' wording,
--- opts.popupPrefix names the popups (<prefix>_COPY_PROFILE etc.), unique per module,
--- opts.noEnable = no Enable checkbox and no Reset button (pages that aren't a module's own, like Profiles),
+-- opts.noEnable = no Enable checkbox and no Reset button (pages that aren't a module's own, like Levers),
 -- opts.noReset = no Reset <Module> Settings button beside the Enable checkbox (a turned-off module's page),
 -- opts.noReload = no Reload UI button (a page with a reload of its own).
 -- The footer, under the page's scroll area (Options.PAGE_FOOTER high): page.outer, for buttons a redraw must not move.

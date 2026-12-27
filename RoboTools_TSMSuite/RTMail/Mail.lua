@@ -195,8 +195,8 @@ function M.SendBatch(kind)
   if M.pending then return end
   local alt = M.GetAlt(kind)
   if not alt then
-    M:Print(("Nobody gets this mail in profile \"%s\" yet. Set who gets mail with /rts mail."):format(
-      M.db:GetProfileName()))
+    M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(
+      Core.RealmFaction()))
     return
   end
   if alt:lower() == Core.PlayerFullName():lower() then

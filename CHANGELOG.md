@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Suite**
+- The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
+
 ## 2026-12-26
 
 **RoboTools TSM Suite 2.4.2**

@@ -1,5 +1,5 @@
 -- RoboToolsCore: the realm, faction and character names (split off Core.lua by job). The client's names, the way
--- TSM builds them, so our profiles and TSM's line up.
+-- TSM builds them, so ours and TSM's line up.
 
 local _, ns = ...
 local Core = ns.Core
@@ -36,7 +36,8 @@ function Core.RealmName()
   return cachedRealm
 end
 
--- TSM's factionrealm format: "Horde - Roleplay PvP". Also the name of each realm + faction's own profile.
+-- TSM's factionrealm format: "Horde - Roleplay PvP". Also the key a module's settings per realm + faction are saved
+-- under.
 ---@return string
 function Core.RealmFaction()
   return (UnitFactionGroup("player") or "?") .. " - " .. Core.RealmName()

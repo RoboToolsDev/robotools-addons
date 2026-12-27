@@ -1,5 +1,5 @@
 -- RoboToolsCore, front end: options pages, part of Options.lua: a page's rows (tips, text, headers and groups,
--- edit / info / check / slider rows; the dropdown is Options/Dropdown.lua, the profile section Options/Profiles.lua).
+-- edit / info / check / slider rows; the dropdown is Options/Dropdown.lua).
 
 local _, ns = ...
 local Core = ns.Core
@@ -550,6 +550,5 @@ function Page:SliderRow(anchor, label, minValue, maxValue, step, getter, setter,
   return self:Add(text, row)
 end
 
--- (The dropdown, Options.Dropdown, is Options/Dropdown.lua's; the profile section, Page:ProfileSection, is
--- Options/Profiles.lua's.)
+-- (The dropdown, Options.Dropdown, is Options/Dropdown.lua's.)
 

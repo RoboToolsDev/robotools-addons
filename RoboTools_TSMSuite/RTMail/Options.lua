@@ -34,12 +34,12 @@ local STATE_ROLES = { good = "positive", bad = "negative" }
 
 local page
 
--- Getting started step on the Suite page: optional (nothing asks for it), done once this realm + faction's profile
--- has someone who gets mail (no glow while the tour runs: its RT Mail step sets the same lines)
+-- Getting started step on the Suite page: optional (nothing asks for it), done once someone gets mail on this realm
+-- and faction (no glow while the tour runs: its RT Mail step sets the same lines)
 S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
   function() if page then page:Open() end end, 2, { optional = true })
 
--- The profile was switched, copied or reset on the Suite page: redraw the mailbox window and this page
+-- Another of the player's accounts changed the mail lines: redraw the mailbox window and this page
 function M:OnProfileChanged()
   M.Refresh()
   if page and page.outer:IsVisible() then page:Reload() end
@@ -278,21 +278,20 @@ end
 -- Options page
 -- ============================================================================
 
--- The top of "Mail Routing": the section's header, which profile the lines belong to, and
+-- The top of "Mail Routing": the section's header, which realm and faction the lines are for, and
 -- "Show junk items". The mail lines follow (CreateLines): each is a tab on the mail window. Returns the last
 -- checkbox's row: the lines hang under it.
 local function AddWhoHeader(anchor)
   anchor = page:Header(anchor, WHO_HEADER)
-  -- Which profile these lines belong to (picked on the Profiles page, shared by every module): in this section, as
-  -- they're the settings that follow it
-  local profileLine = page:Text(anchor, "", "header", -8)
+  -- (every realm and faction has its own lines: which ones these are)
+  local realmLine = page:Text(anchor, "", "header", -8)
   page:Loader(function()
-    profileLine:SetText(("Profile: %s%s|r"):format(Options.Code("value"), M.db:GetProfileName()))
+    realmLine:SetText(("For: %s%s|r"):format(Options.Code("value"), Core.RealmFaction()))
   end)
-  page:TipOver(profileLine, nil,"These settings belong to this realm and faction's profile. Change it " ..
-    "on the Profiles page.")
-  page.profileLine, page.whoHeader = profileLine, anchor
-  anchor = profileLine
+  page:TipOver(realmLine, nil, "Each realm and faction has its own mail lines. RoboTools uses the ones for the " ..
+    "character you're on.")
+  page.realmLine, page.whoHeader = realmLine, anchor
+  anchor = realmLine
   -- Grey items: off by default, and then never shown at the mailbox, even in a picked group. A
   -- change redraws the mailbox window (the page's onChange).
   anchor = page:CheckRow(anchor, "Show junk items",

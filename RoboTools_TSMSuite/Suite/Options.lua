@@ -1,5 +1,5 @@
--- The Suite, part of Suite.lua: its settings pages. The Suite's own page (the parent of every module's page), the
--- Profiles page, the page a turned-off module still gets, and the Enable checkbox on every module's own page.
+-- The Suite, part of Suite.lua: its settings pages. The Suite's own page (the parent of every module's page), the page
+-- a turned-off module still gets, and the Enable checkbox on every module's own page.
 -- Loads right after Suite.lua; S:OnEnable there calls S.CreateOptions.
 
 local _, ns = ...
@@ -32,10 +32,10 @@ UI.Confirm(BUG_LINK_POPUP, BUG_LINK_LINE, function() end, {
 local RESET_BUTTON = "Reset RoboTools Settings"
 local RESET_POPUP = "ROBOTOOLS_SUITE_RESET"
 local CANT_BE_UNDONE = "\n\nThis can't be undone."
-local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default, in every profile: " ..
-  "RT Bags, RT Tooltip, RT Mail's lines, RT Mat Link, the look, help tooltips, which modules are on, and window " ..
-  "places and sizes." ..
-  "\n\nYour TSM is not touched. Kept: your profile names and Equipment marks." .. CANT_BE_UNDONE ..
+local RESET_ASK = "Reset RoboTools Settings?\n\nEvery RoboTools setting goes back to its default: " ..
+  "RT Bags, RT Tooltip, RT Mail's lines on every realm, RT Mat Link, the look, help tooltips, which modules are on, " ..
+  "and window places and sizes." ..
+  "\n\nYour TSM is not touched. Kept: your Equipment marks." .. CANT_BE_UNDONE ..
   "%s\n\nYour UI will reload."
 -- (the ask's %s, said only when it applies: the reload cancels group changes waiting to sync, as every reload
 -- without Sync does, but for moves into a Do Not Sell group: RT Group Picker's exit hook keeps those and writes them)
@@ -56,7 +56,7 @@ end, { accept = "Reset", module = S, context = "resetting RoboTools' settings" }
 -- is theirs) or a turned-off module's page (opts.noReset).
 local RESET_MODULE_BUTTON = "Reset %s Settings"
 local RESET_MODULE_POPUP = "ROBOTOOLS_SUITE_RESET_MODULE"
-local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default, in every profile.%s" ..
+local RESET_MODULE_ASK = "Reset %s Settings?\n\nEvery %s setting goes back to its default.%s" ..
   "\n\nYour TSM is not touched." .. CANT_BE_UNDONE ..
   "%s\n\nYour UI will reload."
 local RESET_MODULE_TIP = "Puts every %s setting back to its default. Your TSM is not touched."
@@ -347,33 +347,9 @@ local function CreateSuitePage()
   })
 end
 
--- Profiles: its own page under the Suite's. One profile for every module: each module's per-realm settings
--- (like RT Mail's alts) follow the profile picked here. The Suite still owns the list.
-local function CreateProfilesPage()
-  local page = Options.NewPage(S, {
-    title = "Profiles",
-    parent = S.page,
-    noEnable = true,
-    popupPrefix = "ROBOTOOLS",
-    profileText = {
-      copy = "Copy every setting from \"%s\" into \"%s\"? This replaces its settings in every module, "
-        .. "like who gets RT Mail's mail.",
-      reset = "Reset profile \"%s\" to the defaults? This clears its settings in every module, "
-        .. "like who gets RT Mail's mail.",
-    },
-  })
-  S.profilesPage = page
-  -- (a new player wondered whether they had to do something here: the line says they don't)
-  local intro = page:Text(page.title, "Automatically sets your current Faction - Realm profile. " ..
-    "Most users don't need this page.", nil, -8)
-  page:ProfileSection(intro)
-  page:Register()
-end
-
--- The Suite's pages, made when it starts (S:OnEnable): its own, then Profiles and Levers (Suite/Levers.lua) under it
+-- The Suite's pages, made when it starts (S:OnEnable): its own, then Levers (Suite/Levers.lua) under it
 function S.CreateOptions()
   CreateSuitePage()
-  CreateProfilesPage()
   S.CreateLeversPage()
 end
 
