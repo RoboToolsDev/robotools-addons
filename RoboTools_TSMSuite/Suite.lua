@@ -322,6 +322,16 @@ function S.UpgradeDNS()
   end
 end
 
+-- The link with the player's other accounts ended by itself: one chat line, when it happens
+local ENDED_LINES = {
+  [Core.AccountSync.ENDED.COPIED] = "Account Sync stopped here: this account's settings are a copy of another "
+    .. "account's. Link it again to turn it back on.",
+  [Core.AccountSync.ENDED.UNLINKED] = "This account was unlinked from your other accounts. It keeps its settings.",
+  [Core.AccountSync.ENDED.DAMAGED] = "Account Sync stopped here: what it saved is damaged. Link this account again to "
+    .. "turn it back on.",
+}
+Core.AccountSync.OnEnded(function(why) S:Print(ENDED_LINES[why]) end)
+
 -- After every module had its turn at login (the core runs PLAYER_LOGIN handlers after every OnEnable):
 -- child pages for the ones that are off; the settings again after one of our reloads; the login lines
 local function AfterModules()
@@ -351,10 +361,10 @@ local function AfterModules()
   C_Timer.After(S.LOGIN_DELAY + 2, Core.Guard(S, "checking that TSM and RoboTools agree", function()
     Core.Sync.Check("login")
   end))
-  -- While this account is linked to others, the settings the player changes from here on (the next frame: every
-  -- module's own login work is done by then)
-  if Core.AccountSync.IsLinked() then
-    C_Timer.After(0, Core.Guard(S, "starting Account Sync", Core.AccountSync.Watch))
+  -- While this account is linked to others: finding them, and noticing the settings the player changes from here on
+  -- (the next frame: every module's own login work is done by then)
+  if Core.AccountSync.Saved() then
+    C_Timer.After(0, Core.Guard(S, "starting Account Sync", Core.AccountSync.Start))
   end
 end
 

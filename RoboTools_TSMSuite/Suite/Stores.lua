@@ -30,6 +30,7 @@ Core.UseDebugStore(function() return S.db and S.db.global end)
 Core.Levers.UseStore(function() return S.db and S.db.global.levers end)
 Core.Prices.UseStore(function() return S.db and S.db.global end)
 -- ...and the link with the player's other WoW accounts (Core.AccountSync)
-Core.AccountSync.UseStore(function() return S.db and S.db.global.accountSync end)
+Core.AccountSync.UseStore(function() return S.db and S.db.global.accountSync end,
+  function(saved) S.db.global.accountSync = saved end)
 -- ...and the theme follows TSM's: it is handed where TSM's theme setting is read (Core.Theme)
 Core.Theme.UseThemeSource(function(name) return Core.TSM.Global(name) end)

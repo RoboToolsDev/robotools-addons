@@ -3,7 +3,9 @@
 -- and nobody promises that one arrives. This file makes whole messages of them: Messages.Send(character, kind, data)
 -- on one account hands data to that kind's reader (Messages.Read) on the other.
 --
--- - Asleep until Messages.Start, which says whose messages count. Anyone else's are dropped unread and unanswered.
+-- - Asleep until Messages.Start, which says whose messages count. Anyone else's are dropped unread and unanswered, but
+--   for a kind of one part that a reader takes from strangers too (Messages.ReadFromStrangers): how a linked account's
+--   new character says who it is. One the reader doesn't take gets no answer either.
 -- - A message goes in parts. One that needs more than one part asks first ("what do you miss of it?"), so an account
 --   that is offline, or isn't linked back, costs one short whisper. The other side answers with the parts it misses, or
 --   with "taken" or "refused", and that question is asked again until it does. So a lost part is sent again, and
@@ -63,6 +65,7 @@ local IDLE_SECONDS = 30 -- ...over that, the one that stood still longest makes 
 
 local accepts -- fn(character) -> whether that character's messages count; nil = not started
 local readers = {} -- kind -> fn(data, character) -> true when it took it
+local strangerReaders = {} -- the same, for the kinds a character whose messages don't count may send too
 -- What we are sending: message id -> { id, character, key, text, total, missing = parts the other side last said it
 -- misses, tries, round = the number of the last question, sending, held, onDone }
 local outgoing = {}
@@ -81,6 +84,13 @@ end
 -- ...and as our tables know it: the game takes a name in any letter case
 local function CharacterKey(character)
   return PlainName(character):lower()
+end
+
+-- One text for a character however its name is written: with a realm or not, in any letter case
+---@param character string
+---@return string
+function Messages.CharacterKey(character)
+  return CharacterKey(character)
 end
 
 -- ============================================================================
@@ -274,6 +284,14 @@ function Messages.Read(kind, fn)
   readers[kind] = fn
 end
 
+-- The same for a kind that fits in one part, sent by a character whose messages don't count (yet): fn makes sure who it
+-- is. What it doesn't take is dropped, and the sender hears nothing.
+---@param kind string
+---@param fn fun(data: any, character: string): boolean|nil
+function Messages.ReadFromStrangers(kind, fn)
+  strangerReaders[kind] = fn
+end
+
 -- round = the question this answers (0 = none was asked: the last part just came)
 local function Answer(character, answer, id, round, total, rest)
   Whisper(character, LINE_FORMAT:format(answer, id, round, total, rest or ""))
@@ -312,18 +330,24 @@ local function NewRecord(records, id, total)
   return records[id]
 end
 
+-- Hands a whole message's text to its kind's reader among these: true or false, whether it took it; nil = the text was
+-- mangled on the way
+local function ReadText(text, kindReaders, character)
+  local body = text:sub(CHECKSUM_LENGTH + 1)
+  if DataText.Checksum(body) ~= text:sub(1, CHECKSUM_LENGTH) then return nil end
+  local message = DataText.Deserialize(body)
+  local reader = type(message) == "table" and type(message.kind) == "string" and kindReaders[message.kind]
+  return reader ~= nil and reader ~= false
+    and Core.SafeCall(OWNER, "reading what your other account sent", reader, message.data, character) == true
+end
+
 -- Every part is here: the message is checked, read, and answered
 local function ReadWhole(character, id, record)
   local text = table.concat(record.parts)
   record.parts, record.count = {}, 0
-  local body = text:sub(CHECKSUM_LENGTH + 1)
-  -- (mangled on the way: we have none of it, and say so when asked)
-  if DataText.Checksum(body) ~= text:sub(1, CHECKSUM_LENGTH) then return end
-  local message = DataText.Deserialize(body)
-  local reader = type(message) == "table" and type(message.kind) == "string" and readers[message.kind]
-  local isTaken = reader
-    and Core.SafeCall(OWNER, "reading what your other account sent", reader, message.data, character)
-  record.answer = isTaken == true and TAKEN or REFUSED
+  local isTaken = ReadText(text, readers, character)
+  if isTaken == nil then return end -- (we have none of it, and say so when asked)
+  record.answer = isTaken and TAKEN or REFUSED
   Answer(character, record.answer, id, 0, record.total)
 end
 
@@ -354,7 +378,13 @@ local function OnWhisper(_, prefix, text, channel, sender)
   local character, key = PlainName(sender), CharacterKey(sender)
 
   if line == PART or line == ASK then
-    if not accepts(character) then return end
+    if not accepts(character) then
+      if line == PART and total == 1 and ReadText(rest, strangerReaders, character) then
+        NoteHeard(key)
+        Answer(character, TAKEN, id, 0, total)
+      end
+      return
+    end
     NoteHeard(key)
     incoming[key] = incoming[key] or {}
     if line == PART then

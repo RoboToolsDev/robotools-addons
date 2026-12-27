@@ -1,6 +1,7 @@
 -- RoboToolsCore, back end: Account Sync, a player's linked WoW accounts agreeing on what happens to an item. This file
 -- knows which settings cross between them, and notices when the player changes one: it stamps the change with the
--- server's time and this account, so the newest change can win on every account.
+-- server's time and this account, so the newest change can win on every account. Which accounts are linked is
+-- AccountSync/Members.lua's, linking them AccountSync/Link.lua's, finding and unlinking them AccountSync/Meet.lua's.
 --
 -- Which settings cross: a module names them in its spec (Core:NewModule). A key it doesn't name stays on its own
 -- account, so a new key never crosses by accident. What crosses decides where an item goes (mail lines, Equipment
@@ -20,7 +21,13 @@
 --
 -- Saved where the Suite says (UseStore), only once linked: { id = this account's ID in the link,
 --   stamps = { [module name] = { [line of crosses] = { [the key its * stands for, "" with no *] =
---     { at = the server's time, account = an account's ID } } } } }. A stamp on a setting that isn't there = deleted.
+--     { at = the server's time, account = an account's ID } } } },
+--   key, keyAt, members, removed = the list of linked accounts (Members.lua says what they hold),
+--   lastCharacter[account's ID] = the character we last met that account on,
+--   isNew = true: it joined and hasn't had the others' settings yet,
+--   leaving = true: the player unlinked it, and no other account could be told yet },
+-- or, once the link ended by itself, { ended = why } until it is linked again (AccountSync.ENDED).
+-- A stamp on a setting that isn't there = deleted.
 
 local _, ns = ...
 local Core = ns.Core
@@ -32,18 +39,43 @@ local LOOK_SECONDS = 1 -- between two looks for a changed setting
 local OWNER = "Account Sync" -- (what an error here is logged under)
 local ANY_KEY, NO_KEY = "*", "" -- a path's "every key here"; the key of a setting whose path has none
 
-local getStore -- fn() -> the saved table above, or nil while this account isn't linked
+local getStore -- fn() -> the saved table above, or nil while there is none
+local setStore -- fn(table or nil): puts another one in its place
 
 -- The Suite says where the link and its stamps are saved (called once, as it loads)
 ---@param get fun(): table|nil
-function AccountSync.UseStore(get)
-  getStore = get
+---@param set fun(saved: table|nil)
+function AccountSync.UseStore(get, set)
+  getStore, setStore = get, set
 end
 
--- The saved link, or nil while this account isn't linked to another
-local function Link()
+-- The saved link, also one with no other account in it (yet, or any more); nil = none
+---@return table|nil
+function AccountSync.Saved()
   local saved = getStore and getStore()
   return type(saved) == "table" and saved.id ~= nil and saved or nil
+end
+
+-- Puts a link in place of the saved one (nil = no link)
+---@param saved table|nil
+function AccountSync.Save(saved)
+  setStore(saved)
+end
+
+-- Why the link ended by itself (AccountSync.ENDED), until this account is linked again; nil = it didn't
+---@return string|nil
+function AccountSync.EndedWhy()
+  local saved = getStore and getStore()
+  return type(saved) == "table" and saved.ended or nil
+end
+
+-- The saved link while there is another account in it and this one isn't leaving, else nil
+local function Link()
+  local saved = AccountSync.Saved()
+  if not saved or saved.leaving or type(saved.members) ~= "table" then return nil end
+  for id in pairs(saved.members) do
+    if id ~= saved.id then return saved end
+  end
 end
 
 ---@return boolean
@@ -167,14 +199,19 @@ local function KeepLooking()
   end))
 end
 
--- Starts watching the settings, from how they are now, while this account is linked (the Suite calls it once login is
--- through). Does nothing when it isn't linked, or watches already.
+-- Starts watching the settings, from how they are now, while this account is linked (once login is through, and when it
+-- gets linked: Meet.lua). Does nothing when it isn't linked, or watches already.
 function AccountSync.Watch()
   if lastLook or not Link() then return end
   lastLook = {}
   Look(nil)
   KeepLooking()
   Core.RegisterEvent(AccountSync, "PLAYER_LOGOUT", AccountSync.NoteChanges, "noting the settings you changed last")
+end
+
+-- Ends the watch, and forgets how the settings were: what changes until the next Watch is nobody's change
+function AccountSync.StopWatching()
+  lastLook = nil
 end
 
 -- Runs write(), which changes settings that cross without the player asking for it: what it changes gets no stamp.

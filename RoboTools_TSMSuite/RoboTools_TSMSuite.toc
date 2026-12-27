@@ -26,6 +26,9 @@ Core\Engine\Reset.lua
 Core\Engine\DataText.lua
 Core\Engine\Messages.lua
 Core\Engine\AccountSync.lua
+Core\Engine\AccountSync\Members.lua
+Core\Engine\AccountSync\Meet.lua
+Core\Engine\AccountSync\Link.lua
 Core\Engine\Keybinds.lua
 Core\Engine\Order.lua
 Core\Engine\TSM.lua
