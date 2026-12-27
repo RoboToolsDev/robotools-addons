@@ -61,7 +61,7 @@ end
 ---@param row table|nil
 ---@return boolean
 function MailTargets.IsBlank(row)
-  return type(row) ~= "table" or ((row.name or "") == "" and #(row.picks or {}) == 0)
+  return type(row) ~= "table" or ((row.name or "") == "" and #(type(row.picks) == "table" and row.picks or {}) == 0)
 end
 
 -- Keeps exactly one blank row at the end and none anywhere else: call after any change to a row. Returns the rows.

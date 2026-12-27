@@ -99,6 +99,7 @@ end
 -- The settings as they were at the last look: [module name][line of crosses] = what ValuesOf gave, copied.
 -- nil = not watching.
 local lastLook
+local skipped = {} -- [setting] = true: comparing it failed, so it isn't watched again this session
 
 -- target[key], made when it isn't there yet
 local function Under(target, key)
@@ -110,25 +111,35 @@ end
 -- keep their order, and so does a change made here right after a newer one came in.
 local function Stamp(link, M, setting, key)
   local stamps = Under(Under(Under(link, "stamps"), M.name), setting.path)
-  local before = stamps[key] and stamps[key].at or 0
+  local before = type(stamps[key]) == "table" and tonumber(stamps[key].at) or 0
   stamps[key] = { at = math.max(GetServerTime(), before + 1), account = link.id }
 end
 
--- Compares every setting that crosses with the last look and remembers it as it is now. link = stamp what changed;
--- nil = only remember it.
+-- Compares one line of crosses with the last look and remembers it as it is now. Returns true: it got through.
+local function LookAt(link, M, setting)
+  local before, now = Under(Under(lastLook, M.name), setting.path), ValuesOf(M, setting)
+  local function Changed(key, value)
+    before[key] = type(value) == "table" and Core.Copy(value) or value
+    if link then Stamp(link, M, setting, key) end
+  end
+  for key, value in pairs(now) do
+    if not Core.Same(value, before[key]) then Changed(key, value) end
+  end
+  for key in pairs(before) do
+    if now[key] == nil then Changed(key, nil) end
+  end
+  return true
+end
+
+-- Looks at every setting that crosses. link = stamp what changed; nil = only remember it. One that fails (a damaged
+-- saved file) is logged once and left alone from then on: the others are still watched, and it never gets a stamp the
+-- player didn't make.
 local function Look(link)
   for _, M in ipairs(Core.ModulesOnOwnSettings()) do
     for _, setting in ipairs(SettingsOf(M)) do
-      local before, now = Under(Under(lastLook, M.name), setting.path), ValuesOf(M, setting)
-      local function Changed(key, value)
-        before[key] = type(value) == "table" and Core.Copy(value) or value
-        if link then Stamp(link, M, setting, key) end
-      end
-      for key, value in pairs(now) do
-        if not Core.Same(value, before[key]) then Changed(key, value) end
-      end
-      for key in pairs(before) do
-        if now[key] == nil then Changed(key, nil) end
+      if not skipped[setting]
+        and not Core.SafeCall(OWNER, "noticing the settings you changed", LookAt, link, M, setting) then
+        skipped[setting] = true
       end
     end
   end
@@ -142,8 +153,13 @@ function AccountSync.NoteChanges()
   if link then Look(link) else lastLook = nil end -- (unlinked meanwhile: the watch ends)
 end
 
+local lookWaits = false -- a look is on its way (never two, also when the watch ended and started again meanwhile)
+
 local function KeepLooking()
+  if lookWaits then return end
+  lookWaits = true
   C_Timer.After(LOOK_SECONDS, Core.Guard(OWNER, "noticing the settings you changed", function()
+    lookWaits = false
     AccountSync.NoteChanges()
     if lastLook then KeepLooking() end
   end))
