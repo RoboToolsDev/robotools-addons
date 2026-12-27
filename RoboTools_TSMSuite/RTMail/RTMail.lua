@@ -309,10 +309,8 @@ local M = Core:NewModule("RTMail", {
   },
   -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
   resetNote = "That clears who gets your mail, on every realm.",
-  -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not the tab last used: each account keeps
-  -- its own place
-  crosses = { "global.panel.collapsed", "global.showJunk",
-    { "profiles.*.targets", counts = FilledLines } },
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
+  crosses = { { "profiles.*.targets", counts = FilledLines } },
 })
 ns.RTMail = M
 

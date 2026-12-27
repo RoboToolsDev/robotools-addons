@@ -183,11 +183,6 @@ local M = Core:NewModule("RTBags", {
   -- and the other bag addons the player chose to keep (no new question after it). The groups the bags have seen
   -- (knownGroups) go with the eyes (shown): a Reset starts both over as a new install does.
   keepGlobal = { "layoutBefore", "refusingBags", "keptBagAddons" },
-  -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not what the bags found out by themselves:
-  -- the groups they have seen (knownGroups) and the bags that refused the tidy
-  crosses = { "global.autoSort", "global.foldNew", "global.shown.*", "global.hidden.*", "global.collapsed.*",
-    "global.bankCollapsed.*", "global.keptBagAddons.*", "global.boxOrder", "global.tidy", "global.newItemGlow",
-    "global.unusableMark", "global.dimShownAbove", "global.setMark" },
   -- (its page's Reset button says this in its ask: the boxes' switches and order are ours, the groups are TSM's)
   resetNote = "Which groups show in your bags, the order of RoboTools' own boxes, and the bags' place and size go " ..
     "back too. Your TSM groups keep their order.",

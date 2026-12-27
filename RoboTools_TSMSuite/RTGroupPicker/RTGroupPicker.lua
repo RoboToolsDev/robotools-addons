@@ -79,8 +79,6 @@ local M = Core:NewModule("RTGroupPicker", {
   },
   profiles = false,
   defaults = { global = {}, profile = {} },
-  -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
-  crosses = { "global.panelCollapsed" },
 })
 ns.RTGroupPicker = M
 

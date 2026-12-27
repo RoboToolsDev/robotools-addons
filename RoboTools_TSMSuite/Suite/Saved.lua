@@ -216,8 +216,7 @@ ns.SuiteSaved = {
   -- (the lever import's once-only record: a Reset clears it with the levers, so the next login reads TSM's tuned
   -- knobs again, but writing it at login isn't a change of settings)
   loginRecords = { "leverImport" },
-  -- What the player's linked accounts share (Core/Engine/AccountSync.lua). Not the setup's progress, the debug
-  -- switches, or anything that keeps RoboTools and this account's TSM in step
-  crosses = { "assign.*", "profiles.*", "global.enabled.*", "global.minimap.hide", "global.minimap.minimapPos",
-    "global.helpTips", "global.opacity", "global.equipment.*", "global.levers.*" },
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua): the profiles (RT Mail's lines are kept in
+  -- them) and what the Suggest is worked out from
+  crosses = { "assign.*", "profiles.*", "global.equipment.*", "global.levers.*" },
 }

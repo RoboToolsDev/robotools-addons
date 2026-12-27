@@ -1,11 +1,11 @@
--- RoboToolsCore, back end: Account Sync, a player's linked WoW accounts keeping the same RoboTools settings. This file
+-- RoboToolsCore, back end: Account Sync, a player's linked WoW accounts agreeing on what happens to an item. This file
 -- knows which settings cross between them, and notices when the player changes one: it stamps the change with the
 -- server's time and this account, so the newest change can win on every account.
 --
 -- Which settings cross: a module names them in its spec (Core:NewModule). A key it doesn't name stays on its own
--- account, so a new key never crosses by accident. Where a window sits and its size stay on each account:
--- two accounts often play in different sizes of game window.
---   crosses = { "global.autoSort", "global.shown.*", { "profiles.*.targets", counts = fn } }
+-- account, so a new key never crosses by accident. What crosses decides where an item goes (mail lines, Equipment
+-- marks, levers); how RoboTools looks and feels stays: other characters, other bags, another size of game window.
+--   crosses = { "assign.*", "global.levers.*", { "profiles.*.targets", counts = fn } }
 -- A line is a path from the module's saved table down (db.saved). A * (one at most) makes every key there a setting of
 -- its own. What sits at the end of the path is one setting, whole: a list whose order matters is never mixed from two
 -- accounts' edits. counts(value) gives the part of it that counts, or nil for none of it (RT Mail's empty last line
