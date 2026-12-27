@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026-12-26
+
+**RoboTools TSM Suite 2.4.2**
+
+Renamed TSM profiles keep their groups, simpler TSM backups, and crafting info on more items.
 
 **Suite**
 - Rename or duplicate a profile in TSM and RoboTools still knows your groups in it.
@@ -17,8 +21,6 @@
 
 **RT Tooltip**
 - Crafting info now shows on anything that can be crafted, even if none of your characters can make it.
-- Disenchant info still shows the mats and odds when one of the mats has no price.
-- The Nexus Crystal row now shows a value, and Total Value is the rows added up.
 
 **Bug Fixes**
 - Various bug fixes.
