@@ -4,7 +4,8 @@
 --
 -- Which settings cross: a module names them in its spec (Core:NewModule). A key it doesn't name stays on its own
 -- account, so a new key never crosses by accident. What crosses decides where an item goes (mail lines, Equipment
--- marks, levers); how RoboTools looks and feels stays: other characters, other bags, another size of game window.
+-- marks, levers), and RT Tooltip's own settings; the rest of how RoboTools looks and feels stays: other characters,
+-- other bags, another size of game window.
 --   crosses = { "assign.*", "global.levers.*", { "profiles.*.targets", counts = fn } }
 -- A line is a path from the module's saved table down (db.saved). A * (one at most) makes every key there a setting of
 -- its own. What sits at the end of the path is one setting, whole: a list whose order matters is never mixed from two

@@ -119,6 +119,9 @@ local M = Core:NewModule("RTTooltip", {
   },
   profiles = false,
   defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
+  -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
+  crosses = { "global.show", "global.stackKey", "global.lines", "global.heading", "global.headingColor",
+    "global.headingOff" },
   -- (its page's Reset button says this in its ask)
   resetNote = "Your tooltip lines, headers and their order go back to RoboTools' own.",
 })
