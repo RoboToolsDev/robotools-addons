@@ -108,6 +108,13 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
 --     11: RT Item Flags' on / off switch follows its new key, global.enabled.RTItemFlags)
 -- ============================================================================
 
+-- Whether a value from a linked account can be one of the settings that cross (crosses, below)
+local MAX_PROFILE_NAME = 200 -- characters
+local function IsProfileName(value)
+  return value ~= "" and Core.AccountSync.IsText(value, MAX_PROFILE_NAME)
+end
+local function IsTrue(value) return value == true end
+
 -- What Suite.lua hands Core:NewModule, but for its title
 ns.SuiteSaved = {
   schema = 11,
@@ -218,5 +225,12 @@ ns.SuiteSaved = {
   loginRecords = { "leverImport" },
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua): the profiles (RT Mail's lines are kept in
   -- them) and what the Suggest is worked out from
-  crosses = { "assign.*", "profiles.*", "global.equipment.*", "global.levers.*" },
+  crosses = {
+    { "assign.*", check = IsProfileName },
+    -- (only whether there is one: what is in it is each module's own)
+    { "profiles.*", check = IsTrue, counts = function() return true end,
+      saves = function(isThere) return isThere and {} or nil end },
+    { "global.equipment.*", check = IsTrue },
+    { "global.levers.*", check = function(value, name) return (Core.Levers.Check(name, value)) end },
+  },
 }

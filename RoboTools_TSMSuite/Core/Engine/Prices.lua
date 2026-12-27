@@ -255,11 +255,17 @@ function Prices.ImportOldLevers()
   if not saved or not texts or saved.leverImport ~= nil then return nil end
   local old, record = Prices.OldLevers(texts), { at = time and time() or 0, imported = {} }
   local wanted = type(saved.levers) == "table" and saved.levers or {}
-  for name, value in pairs(old.values) do
-    if wanted[name] == nil and value ~= Levers.Info(name).default and Levers.Set(name, value) then
-      record.imported[name] = value
+  -- (nobody changed a setting here: a linked account's own change stays the later one, and a lever that was changed or
+  -- put back on any linked account, by a Reset say, isn't read again)
+  local AccountSync = Core.AccountSync
+  AccountSync.ByItself(function()
+    for name, value in pairs(old.values) do
+      if wanted[name] == nil and value ~= Levers.Info(name).default
+        and not AccountSync.Settings.WasChanged("global.levers.*", name) and Levers.Set(name, value) then
+        record.imported[name] = value
+      end
     end
-  end
+  end)
   record.notRead = old.notRead
   saved.leverImport = record
   Prices.Clear()

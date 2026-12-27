@@ -26,6 +26,18 @@ function DataText.Checksum(text)
   return ("%04x%04x"):format(sumOfSums, byteSum)
 end
 
+-- A text's hash as 8 hex digits, to tell whether two accounts' values are the same: unlike the checksum it is spread
+-- over all of its range for a short text too. A running number times HASH_STEP plus each byte, kept under a prime (the
+-- largest below 2 ^ 32), so every step stays exact in a Lua number.
+local HASH_MODULUS, HASH_STEP = 4294967291, 1000003
+---@param text string
+---@return string
+function DataText.Hash(text)
+  local hash = #text
+  for position = 1, #text do hash = (hash * HASH_STEP + text:byte(position)) % HASH_MODULUS end
+  return ("%04x%04x"):format(math.floor(hash / 65536), hash % 65536)
+end
+
 -- Serializing: s<len>:<bytes>  n<number>;  T / F  { key value key value ... }
 -- Each value's text is added to `pieces`, joined at the end.
 local function Serialize(value, pieces)

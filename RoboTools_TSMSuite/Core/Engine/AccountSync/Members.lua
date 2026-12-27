@@ -20,7 +20,7 @@ local Members = {}
 Core.AccountSync.Members = Members
 
 local ID_PATTERN = "^" .. ("%x"):rep(16) .. "$"
-local MAX_AHEAD = 86400 -- a time further ahead than this isn't one the server gave
+Members.MAX_AHEAD = 86400 -- (seconds) a time further ahead than this isn't one the server gave
 local MAX_NAME = 100 -- characters in a name, realm included, well over the game's own limit
 
 -- ============================================================================
@@ -61,7 +61,7 @@ end
 ---@param isSaved boolean|nil
 ---@return table|nil list
 function Members.Read(data, isSaved)
-  local latest = not isSaved and GetServerTime() + MAX_AHEAD or nil
+  local latest = not isSaved and GetServerTime() + Members.MAX_AHEAD or nil
   if type(data) ~= "table" or not Members.IsID(data.key) or not IsTime(data.keyAt, latest)
     or type(data.members) ~= "table" or type(data.removed) ~= "table" then
     return nil

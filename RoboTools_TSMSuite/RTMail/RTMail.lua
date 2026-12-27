@@ -297,6 +297,37 @@ local function FilledLines(rows)
   return #filled > 0 and filled or nil
 end
 
+-- ...and what is saved of them again: with the blank line at the end
+local function WithBlankLine(filled)
+  local rows = Core.Copy(filled)
+  rows[#rows + 1] = DefaultTargets()[1]
+  return rows
+end
+
+-- Whether mail lines from a linked account can be ones: what each part is, not whether the character or group exists
+-- here
+local MAX_NAME, MAX_GROUP = 100, 1000 -- characters in a character's name or a line's key, and in a group's path
+local function AreMailLines(rows)
+  local IsText = Core.AccountSync.IsText
+  if type(rows) ~= "table" or #rows == 0 then return false end
+  for index in pairs(rows) do
+    if type(index) ~= "number" or index < 1 or index > #rows then return false end
+  end
+  for _, row in ipairs(rows) do
+    if type(row) ~= "table" or (row.name ~= nil and not IsText(row.name, MAX_NAME))
+      or (row.key ~= nil and not IsText(row.key, MAX_NAME)) or (row.picks ~= nil and type(row.picks) ~= "table") then
+      return false
+    end
+    for _, pick in pairs(row.picks or {}) do
+      if type(pick) ~= "table" or (pick.group ~= nil and not IsText(pick.group, MAX_GROUP))
+        or (pick.role ~= nil and not IsText(pick.role, MAX_NAME)) then
+        return false
+      end
+    end
+  end
+  return true
+end
+
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- (every module list: after RT Tooltip)
@@ -310,7 +341,7 @@ local M = Core:NewModule("RTMail", {
   -- (its page's Reset button says this in its ask: the lines are per profile, and every profile resets)
   resetNote = "That clears who gets your mail, on every realm.",
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
-  crosses = { { "profiles.*.targets", counts = FilledLines } },
+  crosses = { { "profiles.*.targets", check = AreMailLines, counts = FilledLines, saves = WithBlankLine } },
 })
 ns.RTMail = M
 

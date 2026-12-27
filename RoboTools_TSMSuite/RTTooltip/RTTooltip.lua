@@ -87,6 +87,30 @@ local DEFAULT_LINES = {
   Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
 }
 
+-- Whether a value from a linked account can be one of the settings that cross (crosses, below)
+local MAX_TEXT = 1000 -- characters in a line's source or label, and in the heading
+local function IsText(value) return Core.AccountSync.IsText(value, MAX_TEXT) end
+local function IsKeyChoice(value) return type(value) == "string" and Core.Keybinds.CHOICES[value] ~= nil end
+local function IsColor(value)
+  if type(value) ~= "table" then return false end
+  for index = 1, 3 do
+    local part = value[index]
+    if type(part) ~= "number" or part < 0 or part > 1 then return false end
+  end
+  return true
+end
+local function AreLines(lines)
+  if type(lines) ~= "table" then return false end
+  for index, line in pairs(lines) do
+    if type(index) ~= "number" or index < 1 or index > #lines or type(line) ~= "table" or not IsText(line.source)
+      or not IsText(line.format) or (line.label ~= nil and not IsText(line.label))
+      or (line.color ~= nil and not IsColor(line.color)) then
+      return false
+    end
+  end
+  return true
+end
+
 local M = Core:NewModule("RTTooltip", {
   title = "RT Tooltip",
   order = 3, -- (every module list: after RT Group Picker)
@@ -120,8 +144,12 @@ local M = Core:NewModule("RTTooltip", {
   profiles = false,
   defaults = { global = { show = "always", stackKey = "shift" }, profile = {} },
   -- What the player's linked accounts share (Core/Engine/AccountSync.lua)
-  crosses = { "global.show", "global.stackKey", "global.lines", "global.heading", "global.headingColor",
-    "global.headingOff" },
+  crosses = {
+    { "global.show", check = IsKeyChoice }, { "global.stackKey", check = IsKeyChoice },
+    { "global.lines", check = AreLines }, { "global.heading", check = IsText },
+    { "global.headingColor", check = IsColor },
+    { "global.headingOff", check = function(value) return value == true end },
+  },
   -- (its page's Reset button says this in its ask)
   resetNote = "Your tooltip lines, headers and their order go back to RoboTools' own.",
 })

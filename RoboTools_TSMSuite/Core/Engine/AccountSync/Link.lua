@@ -93,7 +93,7 @@ local function Host()
     AccountSync.Save(link)
   end
   local welcome = Members.ListOf(link)
-  welcome.from = link.id
+  welcome.from, welcome.isNew = link.id, link.isNew
   this.isHosting, this.state = true, LINKING.JOINING
   Messages.Send(this.character, WELCOME, welcome, function(ok)
     if linking ~= this or this.isDone then return end
@@ -136,6 +136,10 @@ function Decide()
 end
 
 local function OnLink(data, character)
+  if AccountSync.IsTyped(character) and linking.isDone and linking.theirs and type(data) == "table"
+    and data.at == linking.theirs.at then
+    return true -- (said again, and we were done with it already)
+  end
   if not IsPartner(character) or type(data) ~= "table" or type(data.at) ~= "number"
     or (data.id ~= nil and not Members.IsID(data.id)) then
     return
@@ -163,7 +167,9 @@ local function OnWelcome(data, character)
   local old = AccountSync.Saved()
   AccountSync.StopWatching()
   Meeting.Forget()
-  link.id, link.isNew = Members.NewID(), true
+  -- (let in by one that is new itself, its settings still count for less than that one's)
+  local hostNew = type(data.isNew) == "number" and data.isNew or 0
+  link.id, link.isNew = Members.NewID(), math.max(1, math.min(math.floor(hostNew) + 1, AccountSync.Settings.MOST_NEW))
   Members.Add(link, link.id, Core.CharacterKey(), data.from)
   if old then
     for id, removedAt in pairs(type(old.removed) == "table" and old.removed or {}) do

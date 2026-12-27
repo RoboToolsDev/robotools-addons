@@ -25,7 +25,7 @@ local Messages = Core.Messages
 AccountSync.ENDED = { COPIED = "copied", UNLINKED = "unlinked", DAMAGED = "damaged" }
 local ENDED = AccountSync.ENDED
 
--- What Link.lua uses of this file
+-- What Link.lua and Sharing.lua use of this file
 local Meeting = {}
 AccountSync.Meeting = Meeting
 
@@ -70,6 +70,19 @@ end
 -- Everything about who is in the game
 function Meeting.Forget()
   met, greeted, greeting, tries, guests, barred = {}, {}, {}, {}, {}, {}
+  AccountSync.Sharing.Forget()
+end
+
+-- The accounts we met: { [ID] = the character it is on }, a copy
+---@return table<string, string>
+function Meeting.Met()
+  return Core.Copy(met)
+end
+
+---@param id string
+---@return string|nil character the one we met it on, nil when we haven't
+function Meeting.CharacterOf(id)
+  return met[id]
 end
 
 -- The link is gone. why = it ended by itself, and the player hears so; nil = the player's own doing.
@@ -86,7 +99,10 @@ end
 -- ============================================================================
 
 -- The ID of the other linked account this character is on, or nil
-local function AccountOf(link, character)
+---@param link table
+---@param character string
+---@return string|nil id
+function Meeting.AccountOf(link, character)
   local id = guests[Messages.CharacterKey(character)]
   if not id or link.removed[id] then id = Members.HolderOf(link, character) end
   if id ~= link.id then return id end
@@ -96,7 +112,7 @@ local function MayRead(character)
   if AccountSync.IsTyped(character) then return true end
   local link = AccountSync.Saved()
   -- (one of this account's own characters: it is in the game while we are, so one of us has a copied file)
-  return link ~= nil and (AccountOf(link, character) ~= nil or Members.HolderOf(link, character) == link.id)
+  return link ~= nil and (Meeting.AccountOf(link, character) ~= nil or Members.HolderOf(link, character) == link.id)
 end
 
 -- ============================================================================
@@ -122,12 +138,21 @@ local function Hello(link, isLeaving)
     isNew = isNewCharacter or nil, host = own and own.host }
 end
 
--- Sends something to an account we met. One that doesn't take it isn't met any more.
+-- An account we met on this character didn't take a message: it isn't met any more, and is looked for again
+---@param link table
+---@param id string
+---@param character string
+---@param why string|nil Messages' reason
+function Meeting.Lost(link, id, character, why)
+  if not met[id] or not Meeting.IsSame(met[id], character) then return end
+  met[id] = nil
+  if link.members[id] then GreetLater(link, id, why ~= Messages.OFFLINE) end
+end
+
+-- Sends something to an account we met
 local function SendTo(link, id, character, kind, data)
   Messages.Send(character, kind, data, function(ok, why)
-    if ok or AccountSync.Saved() ~= link or not met[id] or not Meeting.IsSame(met[id], character) then return end
-    met[id] = nil
-    if link.members[id] then GreetLater(link, id, why ~= Messages.OFFLINE) end
+    if not ok and AccountSync.Saved() == link then Meeting.Lost(link, id, character, why) end
   end)
 end
 
@@ -148,12 +173,14 @@ end
 ---@param id string
 ---@param character string
 function Meeting.Meet(link, id, character)
+  local isNew = not met[id] or not Meeting.IsSame(met[id], character)
   met[id], tries[id], barred[id] = character, nil, nil
   guests[Messages.CharacterKey(character)] = Members.HolderOf(link, character) ~= id and id or nil
   if link.members[id] then
     link.lastCharacter = link.lastCharacter or {}
     link.lastCharacter[id] = character
   end
+  if isNew then AccountSync.Sharing.Met(id) end
   AccountSync.NoteMet(character)
 end
 
@@ -232,6 +259,7 @@ end
 ---@param fromID string|nil
 function Meeting.ListChanged(link, fromID)
   if link.removed[link.id] then return Meeting.End(ENDED.UNLINKED) end
+  if AccountSync.Settings.GiveUpUnlinked(link) then AccountSync.Sharing.PassOn() end
   local reached = Core.Copy(met) -- (a message that fails at once changes met)
   for id, character in pairs(reached) do
     if link.removed[id] then
@@ -338,7 +366,7 @@ end
 
 local function OnList(data, character)
   local link = AccountSync.Saved()
-  local id = link and not link.leaving and AccountOf(link, character)
+  local id = link and not link.leaving and Meeting.AccountOf(link, character)
   local list = id and Members.Read(data)
   if not list then return end
   local before = Members.Digest(link)
@@ -355,7 +383,7 @@ end
 local function OnOut(data, character)
   local link = AccountSync.Saved()
   if not link or type(data) ~= "table" or data.id ~= link.id then return end
-  local id = AccountOf(link, character)
+  local id = Meeting.AccountOf(link, character)
   if data.why == NEW_KEY then
     if id then barred[id] = true end
     return id ~= nil
@@ -400,14 +428,18 @@ end
 
 -- Every linked account, this one included, in the order they were linked: { id, isThis, characters, character = the one
 -- it was last heard on this session, nil when it wasn't, isBarred = true: it is in the game but doesn't know this
--- character (log in on one it knows, or link the two again) }. Empty while this account isn't linked.
+-- character (log in on one it knows, or link the two again), isUpToDate = true: its settings are this account's,
+-- needsUpdate = "here" or "there": some settings can't cross before RoboTools is updated on that side }. Empty while
+-- this account isn't linked.
 ---@return table[]
 function AccountSync.Accounts()
   local accounts, link = {}, AccountSync.IsLinked() and AccountSync.Saved()
   if not link then return accounts end
   for id, record in pairs(link.members) do
     accounts[#accounts + 1] = { id = id, isThis = id == link.id, characters = record.characters, joined = record.joined,
-      character = id == link.id and Core.CharacterKey() or met[id], isBarred = barred[id] == true }
+      character = id == link.id and Core.CharacterKey() or met[id], isBarred = barred[id] == true,
+      isUpToDate = id == link.id or AccountSync.Sharing.IsUpToDate(id),
+      needsUpdate = AccountSync.Sharing.NeedsUpdate(id) }
   end
   table.sort(accounts, function(a, b)
     if a.joined ~= b.joined then return a.joined < b.joined end
