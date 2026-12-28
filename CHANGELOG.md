@@ -6,6 +6,9 @@
 - The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
 - Turning off help tooltips now also hides the ones that say why something is grayed out.
 
+**RT Tooltip**
+- Fixed an error that could pop up in a fight when you pressed Shift with your mouse over a player or mob.
+
 ## 2026-12-26
 
 **RoboTools TSM Suite 2.4.2**

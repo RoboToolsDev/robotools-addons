@@ -101,10 +101,14 @@ end
 -- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
 local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
 
--- Redraws the tooltips being shown, a chat link's too (a show or stack key went down or up, or the settings changed)
+--- Redraw the item tooltips on screen, a chat link's too
 local function RefreshTooltip()
   for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
-    if itemTooltip:IsShown() and itemTooltip.RefreshData then itemTooltip:RefreshData() end
+    -- Only with an item on it: a player's or a mob's can hold secret colors in a fight, and our redraw errors on them
+    local hasItem = itemTooltip:IsShown() and Core.Item.TooltipLink(itemTooltip)
+    if hasItem and itemTooltip.RefreshData then
+      itemTooltip:RefreshData()
+    end
   end
 end
 
