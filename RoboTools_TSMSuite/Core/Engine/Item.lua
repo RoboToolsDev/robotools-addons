@@ -230,12 +230,22 @@ function Item.ClearCursor()
   if ClearCursor then ClearCursor() end
 end
 
+--- Check if a tooltip's kind (item, spell, unit) can be read: the game can keep a buff's secret in a fight
+local function IsKindReadable(tooltip)
+  local data = Core.Readable(tooltip:GetPrimaryTooltipData())
+  return data ~= nil and Core.Readable(data.type) ~= nil
+end
+
 -- The link of the item a tooltip is showing, or nil
 ---@param tooltip GameTooltip
 ---@return string|nil
 function Item.TooltipLink(tooltip)
   -- (both calls give the item's name first, then its link)
   if TooltipUtil and TooltipUtil.GetDisplayedItem then
+    -- The game compares the kind to find the item, and that errors on a secret one
+    if not IsKindReadable(tooltip) then
+      return nil
+    end
     local _, link = TooltipUtil.GetDisplayedItem(tooltip)
     if link then return link end
   end
