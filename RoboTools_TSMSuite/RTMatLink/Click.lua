@@ -17,21 +17,33 @@ local probing = false -- /rts debug matlink: say in chat what a Shift-click sees
 local lastSeen -- the probe's last report from the queue list, so it speaks only when that changes
 
 local function Probe(text)
-  if probing then M:Print("[probe] " .. text:gsub("|", "||")) end
+  if probing then
+    M:Print("[probe] " .. text:gsub("|", "||"))
+  end
 end
 
--- The spell ID in a recipe's chat link, or nil when the link isn't a recipe's
+--- The spell ID in a recipe's chat link, or nil when the link isn't a recipe's
 local function RecipeLinkSpellID(link)
-  if type(link) ~= "string" then return end
+  if type(link) ~= "string" then
+    return
+  end
   return tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
 end
 
--- Something was linked into chat. A recipe, Shift-clicked in TSM's Crafting window: its link and mats take its place.
+--- Something was linked into chat. A recipe, Shift-clicked in TSM's Crafting window: its link and mats take its place.
 local function OnLinkInserted(link)
   local spellID = RecipeLinkSpellID(link)
-  Probe(("linked %s (recipe %s, Shift %s, TSM Crafting window %s)"):format(tostring(link), tostring(spellID),
-    tostring(IsShiftKeyDown()), tostring(tsmCraftingShown)))
-  if spellID and IsShiftKeyDown() and tsmCraftingShown and M.LinkMatsOn() then M.LinkRecipe(spellID, link) end
+  Probe(
+    ("linked %s (recipe %s, Shift %s, TSM Crafting window %s)"):format(
+      tostring(link),
+      tostring(spellID),
+      tostring(IsShiftKeyDown()),
+      tostring(tsmCraftingShown)
+    )
+  )
+  if spellID and IsShiftKeyDown() and tsmCraftingShown and M.LinkMatsOn() then
+    M.LinkRecipe(spellID, link)
+  end
 end
 
 -- Every frame while TSM's Crafting window shows: while Shift is held, the catcher sits on the queue line under
@@ -42,14 +54,22 @@ local function PlaceCatcher(button)
     lastSeen = nil
     return
   end
-  if button:IsShown() and button:IsMouseOver() then return end
+
+  if button:IsShown() and button:IsMouseOver() then
+    return
+  end
+
   button:Hide() -- off its line: let the frame under the mouse be TSM's again
   local row, craft, seen = M.QueueRowAt(probing)
   if probing then
     local report = craft and ("queue line: " .. craft.recipe) or table.concat(seen or {}, " || ")
-    if report ~= lastSeen and report ~= "" then Probe("under the mouse: " .. report) end
+    if report ~= lastSeen and report ~= "" then
+      Probe("under the mouse: " .. report)
+    end
+
     lastSeen = report
   end
+
   if row then
     button.recipe = craft.recipe
     button:Cover(row)
@@ -58,16 +78,20 @@ end
 
 local function OnCatcherClick(button, mouseButton)
   Probe(("queue line click: %s (%s)"):format(tostring(button.recipe), tostring(mouseButton)))
-  if mouseButton == "LeftButton" and button.recipe then M.LinkQueued(button.recipe) end
+  if mouseButton == "LeftButton" and button.recipe then
+    M.LinkQueued(button.recipe)
+  end
 end
 
 local function OnCraftingWindow(shown)
   tsmCraftingShown = shown and true or false
   catcher:Watch(tsmCraftingShown)
-  if not shown then M.ResetPending() end
+  if not shown then
+    M.ResetPending()
+  end
 end
 
--- From M:OnEnable (RTMatLink.lua)
+--- From M:OnEnable (RTMatLink.lua)
 function M.EnableClicks()
   catcher = UI.ClickCatcher(M, "putting a queued craft's mats in the chat box", OnCatcherClick, PlaceCatcher)
   M.catcher = catcher
@@ -83,6 +107,8 @@ end
 S.AddDebugCommand("matlink", M, "RT Mat Link: say what a Shift-click on a craft line sees (again: stop)", function()
   probing = not probing
   lastSeen = nil
-  M:Print(probing and "Probe on: Shift-click a queue line or a recipe line. /rts debug matlink again stops it."
-    or "Probe off.")
+  M:Print(
+    probing and "Probe on: Shift-click a queue line or a recipe line. /rts debug matlink again stops it."
+      or "Probe off."
+  )
 end)

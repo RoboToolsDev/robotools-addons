@@ -4,7 +4,7 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local Options = Core.Options
 
--- From M:OnEnable (RTMatLink.lua)
+--- From M:OnEnable (RTMatLink.lua)
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
@@ -21,14 +21,23 @@ function M.CreateOptions()
 
   -- (its own section, out of the how-to; the tip flips with the box)
   anchor = page:Header(anchor, "Settings")
-  page:CheckRow(anchor, "Shift-click links mats instead of the recipe",
-    function() return M.LinkMatsOn() end,
+  page:CheckRow(
+    anchor,
+    "Shift-click links mats instead of the recipe",
+    function()
+      return M.LinkMatsOn()
+    end,
     function(on) -- on = nothing saved
-      if on then M.db.global.linkMats = nil else M.db.global.linkMats = false end
+      if on then
+        M.db.global.linkMats = nil
+      else
+        M.db.global.linkMats = false
+      end
     end,
     function() end,
     { toggles = "Shift-clicking to link mats for an item craft." },
-    "global.linkMats (nothing saved = on)")
+    "global.linkMats (nothing saved = on)"
+  )
 
   page:Register()
 end
