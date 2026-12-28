@@ -20,7 +20,7 @@ local Read -- the open window's facts, fn() -> M.GroupProperties' shape, or nil 
 local groupPath -- the group it's about (nil = an item); it follows a rename or a move
 local touched = {} -- the boxes the player changed: key -> what it should be
 
--- A line across the window
+--- A line across the window
 local function AddRule()
   local rule = win:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
@@ -30,7 +30,7 @@ local function AddRule()
   return rule
 end
 
--- Puts something across the window, `top` down from its top edge
+--- Puts something across the window, `top` down from its top edge
 local function PlaceAcross(region, top)
   region:ClearAllPoints()
   region:SetPoint("TOPLEFT", win, "TOPLEFT", SIZE.edge, -top)
@@ -38,7 +38,7 @@ local function PlaceAcross(region, top)
   region:Show()
 end
 
--- One line of text that spells out on a pause when it's cut
+--- One line of text that spells out on a pause when it's cut
 local function AddText(parent, role)
   local text = Theme.Text(parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), role)
   text:SetJustifyH("LEFT")
@@ -47,10 +47,13 @@ local function AddText(parent, role)
   return text
 end
 
--- The index-th fact: its label (dim) and its value
+--- The index-th fact: its label (dim) and its value
 local function FactRow(index)
   local row = win.facts[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   row = CreateFrame("Frame", nil, win)
   row:SetHeight(ROW_HEIGHT)
   row.label = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
@@ -65,7 +68,10 @@ end
 -- can't be changed (a disabled button of the game's shows no tip of its own).
 local function BoxRow(index)
   local row = win.boxes[index]
-  if row then return row end
+  if row then
+    return row
+  end
+
   row = CreateFrame("Button", nil, win)
   row:SetHeight(BOX_ROW_HEIGHT)
   UI.HoverFill(row)
@@ -81,15 +87,25 @@ local function BoxRow(index)
   row.note:SetWordWrap(false)
   row:SetScript("OnEnter", function(self) UI.SetHover(self, self.box.can) end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-  row:SetScript("OnClick", Core.Guard(M, "changing a property", function(self)
-    if not self.box.can then return end
-    local on = not self.check:GetChecked()
-    self.check:SetChecked(on)
-    touched[self.box.key] = on
-    self.note:SetShown(on == self.box.on) -- (where it comes from, while it's what is there now)
-  end))
-  UI.AddTip(row, { text = function() return row.box.can and row.box.tip or row.box.why end,
-    reveals = row.note, module = M, context = "explaining a property" })
+  row:SetScript(
+    "OnClick",
+    Core.Guard(M, "changing a property", function(self)
+      if not self.box.can then
+        return
+      end
+
+      local on = not self.check:GetChecked()
+      self.check:SetChecked(on)
+      touched[self.box.key] = on
+      self.note:SetShown(on == self.box.on) -- (where it comes from, while it's what is there now)
+    end)
+  )
+  UI.AddTip(row, {
+    text = function() return row.box.can and row.box.tip or row.box.why end,
+    reveals = row.note,
+    module = M,
+    context = "explaining a property",
+  })
   win.boxes[index] = row
   return row
 end
@@ -108,10 +124,13 @@ local function PlaceValues(count)
   end
 end
 
--- Draws what Read() says now; a box the player touched keeps their choice. Shut when what it's about is gone.
+--- Draws what Read() says now; a box the player touched keeps their choice. Shut when what it's about is gone.
 local function Draw()
   local facts = Read()
-  if not facts then return win:Hide() end
+  if not facts then
+    return win:Hide()
+  end
+
   win.title:SetText(("Properties: %s"):format(facts.name))
   win.name:SetText(facts.name)
   win.icon:SetTexture(facts.icon)
@@ -125,6 +144,7 @@ local function Draw()
     PlaceAcross(row, top)
     top = top + ROW_HEIGHT
   end
+
   PlaceValues(#facts.rows)
   for index = #facts.rows + 1, #win.facts do win.facts[index]:Hide() end
   top = top + SIZE.pad
@@ -134,7 +154,10 @@ local function Draw()
     local row = BoxRow(index)
     row.box = box
     local choice = touched[box.key]
-    if choice == nil or not box.can then choice = box.on end
+    if choice == nil or not box.can then
+      choice = box.on
+    end
+
     row.check:SetChecked(choice)
     -- (grayed, not disabled: the game may draw a disabled box with no check mark; the row's click asks box.can)
     row.check:SetAlpha(box.can and 1 or Theme.DISABLED_ALPHA)
@@ -145,6 +168,7 @@ local function Draw()
     PlaceAcross(row, top)
     top = top + BOX_ROW_HEIGHT
   end
+
   for index = #facts.boxes + 1, #win.boxes do win.boxes[index]:Hide() end
 end
 
@@ -154,18 +178,29 @@ local function Accept()
   local facts, changes = Read(), {}
   for _, box in ipairs(facts and facts.boxes or {}) do
     local choice = touched[box.key]
-    if box.can and choice ~= nil and choice ~= box.on then changes[#changes + 1] = { box = box, on = choice } end
+    if box.can and choice ~= nil and choice ~= box.on then
+      changes[#changes + 1] = { box = box, on = choice }
+    end
   end
+
   win:Hide()
   for _, change in ipairs(changes) do
     Core.SafeCall(change.box.module or M, "changing " .. change.box.label, change.box.set, change.on)
   end
-  if #changes > 0 then M.PendingChanged() end -- (the tree: not every change is one TSM waits for)
+
+  if #changes > 0 then
+    M.PendingChanged()
+  end -- (the tree: not every change is one TSM waits for)
 end
 
 local function CreateWindow()
-  UI.Window(WINDOW_NAME, { width = WINDOW.width, height = WINDOW.height, module = M, toplevel = true,
-    strata = "FULLSCREEN_DIALOG", box = "popup",
+  UI.Window(WINDOW_NAME, {
+    width = WINDOW.width,
+    height = WINDOW.height,
+    module = M,
+    toplevel = true,
+    strata = "FULLSCREEN_DIALOG",
+    box = "popup",
     onCreate = function(frame) win, M.properties = frame, frame end,
     chrome = { titleRole = "popupTitle", module = M, context = "closing Properties" },
     build = function()
@@ -186,29 +221,54 @@ local function CreateWindow()
       win.cancel:SetScript("OnClick", function() win:Hide() end)
       UI.FooterRow(win, win.ok, win.cancel, { grip = true })
     end,
-    grip = { module = M, context = "resizing Properties", minWidth = WINDOW.minWidth, minHeight = WINDOW.minHeight,
-      defaultWidth = WINDOW.width, defaultHeight = WINDOW.height } })
+    grip = {
+      module = M,
+      context = "resizing Properties",
+      minWidth = WINDOW.minWidth,
+      minHeight = WINDOW.minHeight,
+      defaultWidth = WINDOW.width,
+      defaultHeight = WINDOW.height,
+    },
+  })
   win:SetSize(win.grip:SavedSize())
 end
 
--- Opens the window on what read() says, with nothing touched yet
+--- Opens the window on what read() says, with nothing touched yet
 local function Open(path, read)
-  if not win then CreateWindow() end
+  if not win then
+    CreateWindow()
+  end
+
   groupPath, Read, touched = path, read, {}
   win:Show()
   win:Raise()
   Draw()
 end
 
--- The bags' eye for a group as a checkbox (none while no module offers the switch, or for a group with no eye)
+--- The bags' eye for a group as a checkbox (none while no module offers the switch, or for a group with no eye)
 local function InBagsBox(path)
   local toggle = UI.groupToggle
-  if not toggle then return nil end
-  local function Ask(fn) return Core.SafeCall(toggle.module, "checking a group's switch", fn, path) end
-  if toggle.hasEye and not Ask(toggle.hasEye) then return nil end
-  return { key = "eye", label = "Show in bags", on = Ask(toggle.isOn) and true or false, can = true,
-    module = toggle.module, tip = toggle.tipFor and Ask(toggle.tipFor) or toggle.tip,
-    set = function(on) (toggle.setBranch or toggle.set)(path, on) end }
+  if not toggle then
+    return nil
+  end
+
+  local function Ask(fn)
+    return Core.SafeCall(toggle.module, "checking a group's switch", fn, path)
+  end
+
+  if toggle.hasEye and not Ask(toggle.hasEye) then
+    return nil
+  end
+
+  return {
+    key = "eye",
+    label = "Show in bags",
+    on = Ask(toggle.isOn) and true or false,
+    can = true,
+    module = toggle.module,
+    tip = toggle.tipFor and Ask(toggle.tipFor) or toggle.tip,
+    set = function(on) (toggle.setBranch or toggle.set)(path, on) end,
+  }
 end
 
 -- A group's Properties
@@ -216,7 +276,9 @@ end
 function M.ShowGroupProperties(path)
   Open(path, function()
     local facts = M.GroupProperties(groupPath)
-    if facts then facts.boxes[#facts.boxes + 1] = InBagsBox(groupPath) end
+    if facts then
+      facts.boxes[#facts.boxes + 1] = InBagsBox(groupPath)
+    end
     return facts
   end)
 end
@@ -231,23 +293,41 @@ end
 -- Something changed while it's open: the facts again. A group that's gone may only have a new name, which the sidebar
 -- says right after the change (M.MovePropertiesGroup): asked again on the next frame, and shut if it really is gone.
 function M.RefreshProperties()
-  if not (win and win:IsShown()) then return end
-  if Read() then return Draw() end
-  C_Timer.After(0, Core.Guard(M, "following a group's Properties", function()
-    if win:IsShown() then Draw() end
-  end))
+  if not (win and win:IsShown()) then
+    return
+  end
+
+  if Read() then
+    return Draw()
+  end
+
+  C_Timer.After(
+    0,
+    Core.Guard(M, "following a group's Properties", function()
+      if win:IsShown() then
+        Draw()
+      end
+    end)
+  )
 end
 
 -- Groups were renamed or moved: newPathOf(path) = a path's new one. What the player ticked stays.
 ---@param newPathOf fun(path: string): string
 function M.MovePropertiesGroup(newPathOf)
-  if not groupPath then return end
+  if not groupPath then
+    return
+  end
   groupPath = newPathOf(groupPath)
   M.RefreshProperties()
 end
-UI.OnGroupToggleChanged(Core.Guard(M, "following a group's switch", function() M.RefreshProperties() end))
 
--- Shut with the sidebar, changing nothing
+UI.OnGroupToggleChanged(Core.Guard(M, "following a group's switch", function()
+  M.RefreshProperties()
+end))
+
+--- Shut with the sidebar, changing nothing
 function M.HideProperties()
-  if win then win:Hide() end
+  if win then
+    win:Hide()
+  end
 end

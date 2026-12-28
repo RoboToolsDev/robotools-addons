@@ -19,23 +19,26 @@ function Lang.Chain(node)
     local zero = { kind = "num", value = 0, raw = "0" }
     return { { left = args[1], operator = ">", right = zero, value = args[2] } }, args[3]
   end
+
   local operator = Lang.COMPARE[name]
   local segments = { { left = args[1], operator = operator, right = args[2], value = args[3] } }
   local argIndex = 4
   while args[argIndex + 1] do
-    segments[#segments + 1] = { left = args[1], operator = operator, right = args[argIndex],
-      value = args[argIndex + 1] }
+    segments[#segments + 1] =
+      { left = args[1], operator = operator, right = args[argIndex], value = args[argIndex + 1] }
     argIndex = argIndex + 2
   end
+
   return segments, args[argIndex]
 end
 
 local function IsIf(node)
   return node.kind == "call" and (Lang.COMPARE[node.value] ~= nil or node.value == "check")
 end
+
 Lang.IsIf = IsIf
 
--- A number as text with no trailing zeros: 0.9, 12, 0.025
+--- A number as text with no trailing zeros: 0.9, 12, 0.025
 local function NumberText(number)
   return (("%.6f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
 end
@@ -54,9 +57,18 @@ end
 -- precedence / side = the operator it sits under, for the fewest parentheses
 function Python.Inline(node, context, precedence, side)
   local kind = node.kind
-  if kind == "num" or kind == "money" then return node.raw end
-  if kind == "var" then return IsItemParam(node.value) and ('"' .. node.value .. '"') or ShownName(node.value) end
-  if kind == "neg" then return "-" .. Python.Inline(node.arg, "op", NEGATION_PRECEDENCE, "right") end
+  if kind == "num" or kind == "money" then
+    return node.raw
+  end
+
+  if kind == "var" then
+    return IsItemParam(node.value) and ('"' .. node.value .. '"') or ShownName(node.value)
+  end
+
+  if kind == "neg" then
+    return "-" .. Python.Inline(node.arg, "op", NEGATION_PRECEDENCE, "right")
+  end
+
   if kind == "op" then
     local ownPrecedence = PYTHON_PRECEDENCE[node.operator]
     local text
@@ -69,26 +81,43 @@ function Python.Inline(node, context, precedence, side)
       end
     else
       local operator = node.operator == "^" and "**" or node.operator
-      text = Python.Inline(node.left, "op", ownPrecedence, "left") .. " " .. operator .. " "
+      text = Python.Inline(node.left, "op", ownPrecedence, "left")
+        .. " "
+        .. operator
+        .. " "
         .. Python.Inline(node.right, "op", ownPrecedence, "right")
     end
+
     -- TSM works left to right at every level; Python's ** goes right to left, so its left side needs them
-    local needsParentheses = precedence and (ownPrecedence < precedence or (ownPrecedence == precedence
-      and (side == "right" or (node.operator == "^" and side == "left"))))
+    local needsParentheses = precedence
+      and (
+        ownPrecedence < precedence
+        or (ownPrecedence == precedence and (side == "right" or (node.operator == "^" and side == "left")))
+      )
     return needsParentheses and ("(" .. text .. ")") or text
   end
+
   if IsIf(node) then
     local segments, elseNode = Lang.Chain(node)
     local parts = {}
     for _, segment in ipairs(segments) do
-      parts[#parts + 1] = ("%s if %s %s %s else"):format(Python.Inline(segment.value, "if"),
-        Python.Inline(segment.left, "cond"), segment.operator, Python.Inline(segment.right, "cond"))
+      parts[#parts + 1] = ("%s if %s %s %s else"):format(
+        Python.Inline(segment.value, "if"),
+        Python.Inline(segment.left, "cond"),
+        segment.operator,
+        Python.Inline(segment.right, "cond")
+      )
     end
+
     local text = table.concat(parts, " ") .. " " .. (elseNode and Python.Inline(elseNode, "if") or "None")
     return (precedence or context == "if" or context == "cond") and ("(" .. text .. ")") or text
   end
+
   local args = {}
-  for argIndex, argument in ipairs(node.args) do args[argIndex] = Python.Inline(argument) end
+  for argIndex, argument in ipairs(node.args) do
+    args[argIndex] = Python.Inline(argument)
+  end
+
   return node.value .. "(" .. table.concat(args, ", ") .. ")"
 end
 
@@ -103,13 +132,18 @@ function Python.Lines(root)
     lines[#lines + 1] = { text = text, depth = depth, node = node, guards = guards, cond = cond }
     return lines[#lines]
   end
-  -- The guards plus one more
+
+  --- The guards plus one more
   local function With(guards, guard)
     local extended = {}
-    for guardIndex, existing in ipairs(guards) do extended[guardIndex] = existing end
+    for guardIndex, existing in ipairs(guards) do
+      extended[guardIndex] = existing
+    end
+
     extended[#extended + 1] = guard
     return extended
   end
+
   local Emit
   -- context = "if" for a condition's value: a condition there needs its own parentheses, or Python would read
   -- "x if a else None if b else None" differently than TSM means it
@@ -119,12 +153,14 @@ function Python.Lines(root)
       Add(inline, depth, node, guards)
       return
     end
+
     if IsIf(node) then
       Add(prefix .. "(", depth, node, guards)
       local current, branch = node, 0
       local function Fits(part, extra)
         return #Python.Inline(part) + #extra + (depth + 1) * 2 <= Python.width
       end
+
       local allSegments = {}
       chains[node] = allSegments
       while true do
@@ -133,11 +169,22 @@ function Python.Lines(root)
           allSegments[#allSegments + 1] = segment
           branch = branch + 1
           Emit(segment.value, depth + 1, "", "", With(guards, { node = node, branch = branch }), "if")
-          Add(("if %s %s %s"):format(Python.Inline(segment.left, "cond"), segment.operator,
-            Python.Inline(segment.right, "cond")), depth + 1, nil, guards,
-            { segment = segment, owner = node, branch = branch })
-          if segmentIndex < #segments then Add("else", depth + 1, nil, guards) end
+          Add(
+            ("if %s %s %s"):format(
+              Python.Inline(segment.left, "cond"),
+              segment.operator,
+              Python.Inline(segment.right, "cond")
+            ),
+            depth + 1,
+            nil,
+            guards,
+            { segment = segment, owner = node, branch = branch }
+          )
+          if segmentIndex < #segments then
+            Add("else", depth + 1, nil, guards)
+          end
         end
+
         if elseNode and IsIf(elseNode) and not Fits(elseNode, "else ") then
           Add("else", depth + 1, nil, guards)
           current = elseNode -- flatten "else x if ... else ..." chains
@@ -152,9 +199,11 @@ function Python.Lines(root)
             Add("else", depth + 1, nil, guards)
             Emit(elseNode, depth + 1, "", "", elseGuards)
           end
+
           break
         end
       end
+
       Add(")" .. suffix, depth, nil, guards)
     elseif node.kind == "call" then
       Add(prefix .. node.value .. "(", depth, node, guards)
@@ -162,6 +211,7 @@ function Python.Lines(root)
         local argumentGuards = node.value == "first" and With(guards, { node = node, branch = argIndex }) or guards
         Emit(argument, depth + 1, "", argIndex < #node.args and "," or "", argumentGuards)
       end
+
       Add(")" .. suffix, depth, nil, guards)
     else -- a long math expression: one side per line
       Add(prefix .. "(", depth, node, guards)
@@ -173,9 +223,11 @@ function Python.Lines(root)
         Emit(node.left, depth + 1, "", "", guards)
         Emit(node.right, depth + 1, operator .. " ", "", guards)
       end
+
       Add(")" .. suffix, depth, nil, guards)
     end
   end
+
   Emit(root, 0, "", "", {})
   return lines, chains
 end
@@ -193,15 +245,21 @@ function Python.CellText(result, uvars, rename)
       for _, uvar in ipairs(uvars) do
         cellLines[#cellLines + 1] = ShownName(uvar.name) .. " = " .. Python.Inline(uvar.tree)
       end
+
       cellLines[#cellLines + 1] = ""
     end
+
     for _, line in ipairs((Python.Lines(result))) do
       cellLines[#cellLines + 1] = CELL_INDENT:rep(line.depth) .. line.text
     end
+
     return table.concat(cellLines, "\n")
   end)
+
   Python.rename = nil
-  if not ok then error(text, 0) end
+  if not ok then
+    error(text, 0)
+  end
+
   return text
 end
-

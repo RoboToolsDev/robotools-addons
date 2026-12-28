@@ -44,8 +44,14 @@ local M = Core:NewModule("RTItemFlags", {
     -- install has no global table yet.
     [2] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
-      if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then return end
-      if sizes[SIZE_KEY] == nil then sizes[SIZE_KEY] = sizes[OLD_SIZE_KEY] end
+      if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then
+        return
+      end
+
+      if sizes[SIZE_KEY] == nil then
+        sizes[SIZE_KEY] = sizes[OLD_SIZE_KEY]
+      end
+
       sizes[OLD_SIZE_KEY] = nil
     end,
     -- 3: Undo last save's backups leave the main settings for their own saved table. Here the list is only set
@@ -53,10 +59,14 @@ local M = Core:NewModule("RTItemFlags", {
     -- M:OnSettingsLoaded). Never reuse undo. (A new install has none.)
     [3] = function(saved)
       local global = saved.global
-      if type(global) ~= "table" then return end
+      if type(global) ~= "table" then
+        return
+      end
+
       if global.undo ~= nil then
         global.backupsToMove = { entries = type(global.undo) == "table" and global.undo or {} }
       end
+
       global.undo = nil
     end,
   },
@@ -77,12 +87,15 @@ local FORMAT_KINDS = { gold = true, number = true, pct = true } -- the ways TSM 
 local function SuiteOnly()
   local tsmSources, only = TSM.CustomSourceStrings(), {}
   for name, text in pairs(Core.Prices.FormulaTexts()) do
-    if not tsmSources[name] then only[name] = text end
+    if not tsmSources[name] then
+      only[name] = text
+    end
   end
+
   return only, tsmSources
 end
 
--- Every custom source, { [name] = string }: TSM's, and the default logic's that TSM doesn't keep
+--- Every custom source, { [name] = string }: TSM's, and the default logic's that TSM doesn't keep
 function M.Sources()
   local only, tsmSources = SuiteOnly()
   local sources = {}
@@ -105,16 +118,20 @@ function M.Tree(text)
     entry = { tree = tree, err = err, position = position }
     parsedByText[text] = entry
   end
+
   return entry
 end
 
--- Sources that read `name` directly, a-z
+--- Sources that read `name` directly, a-z
 function M.UsedBy(name)
   local users = {}
   for other, text in pairs(M.Sources()) do
     local entry = M.Tree(text)
-    if other ~= name and entry.tree and Lang.Names(entry.tree)[name] then users[#users + 1] = other end
+    if other ~= name and entry.tree and Lang.Names(entry.tree)[name] then
+      users[#users + 1] = other
+    end
   end
+
   table.sort(users)
   return users
 end
@@ -137,6 +154,7 @@ function M.Defaults()
       end
     end
   end
+
   local index = 1
   while queue[index] do
     local entry = M.Tree(sources[queue[index]])
@@ -148,16 +166,21 @@ function M.Defaults()
         end
       end
     end
+
     index = index + 1
   end
+
   -- (every other name of the default logic too: the Suite's formulas are defaults whether a flag reads them or not)
   for name in pairs(Core.Prices.FormulaTexts()) do
-    if sources[name] and not defaults[name] then defaults[name] = "helper" end
+    if sources[name] and not defaults[name] then
+      defaults[name] = "helper"
+    end
   end
+
   return defaults
 end
 
--- Whether a source is a default (read-only: a player copies it instead of changing it)
+--- Whether a source is a default (read-only: a player copies it instead of changing it)
 function M.IsDefault(name)
   return M.Defaults()[name] ~= nil
 end
@@ -174,23 +197,28 @@ function M.Listing()
       yours[#yours + 1] = name
     end
   end
+
   for name in pairs(M.drafts) do
-    if not sources[name] then yours[#yours + 1] = name end
-  end
-  for _, flagKey in ipairs(Core.Flags.Keys()) do
-    for _, name in ipairs(Core.Flags.Names(flagKey)) do
-      if kinds[name] == "flag" then flags[#flags + 1] = name end
+    if not sources[name] then
+      yours[#yours + 1] = name
     end
   end
+
+  for _, flagKey in ipairs(Core.Flags.Keys()) do
+    for _, name in ipairs(Core.Flags.Names(flagKey)) do
+      if kinds[name] == "flag" then
+        flags[#flags + 1] = name
+      end
+    end
+  end
+
   table.sort(helpers)
   table.sort(yours)
   for _, name in ipairs(helpers) do flags[#flags + 1] = name end
   return { defaults = flags, yours = yours }
 end
 
--- ============================================================================
--- Values
--- ============================================================================
+--- Values
 
 -- With unsaved text (extra = { [name] = TSM text } from a cell being run): fn(name) -> the TSM text to use
 -- instead of that source, for every unsaved one and every source that reads one (all the way down), so values
@@ -199,14 +227,26 @@ end
 function M.Subst(extra)
   local pending = SuiteOnly()
   for name, text in pairs(extra or {}) do pending[name] = text end
-  if not next(pending) then return nil end
+  if not next(pending) then
+    return nil
+  end
+
   local sources = M.Sources()
   local memo, visiting = {}, {}
   local function Text(name)
-    if memo[name] ~= nil then return memo[name] or nil end
-    if visiting[name] then return nil end
+    if memo[name] ~= nil then
+      return memo[name] or nil
+    end
+
+    if visiting[name] then
+      return nil
+    end
+
     local sourceText = pending[name] or sources[name]
-    if not sourceText then return nil end
+    if not sourceText then
+      return nil
+    end
+
     visiting[name] = true
     local result = false
     local entry = M.Tree(sourceText)
@@ -220,10 +260,12 @@ function M.Subst(extra)
         end
       end
     end
+
     visiting[name] = nil
     memo[name] = result
     return result or nil
   end
+
   return Text
 end
 
@@ -231,47 +273,86 @@ end
 local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
 function M.Kind(node, formats)
   local kind = node.kind
-  if kind == "money" then return "gold" end
-  if kind == "num" then return "number" end
-  if kind == "neg" then return M.Kind(node.arg, formats) end
-  if kind == "var" then
-    local format = formats and formats[node.value]
-    if format then return format == "pct" and "pct" or (format == "number" and "number" or "gold") end
-    for _, word in ipairs(NUMBER_SOURCE_WORDS) do
-      if node.value:find(word, 1, true) then return "number" end
-    end
+  if kind == "money" then
     return "gold"
   end
+
+  if kind == "num" then
+    return "number"
+  end
+
+  if kind == "neg" then
+    return M.Kind(node.arg, formats)
+  end
+
+  if kind == "var" then
+    local format = formats and formats[node.value]
+    if format then
+      return format == "pct" and "pct" or (format == "number" and "number" or "gold")
+    end
+
+    for _, word in ipairs(NUMBER_SOURCE_WORDS) do
+      if node.value:find(word, 1, true) then
+        return "number"
+      end
+    end
+
+    return "gold"
+  end
+
   if kind == "op" then
-    if node.operator == "%" then return M.Kind(node.right, formats) end
-    if node.operator == "^" then return "number" end
+    if node.operator == "%" then
+      return M.Kind(node.right, formats)
+    end
+
+    if node.operator == "^" then
+      return "number"
+    end
+
     if node.operator == "*" or node.operator == "/" then
-      if node.left.kind == "num" then return M.Kind(node.right, formats) end
+      if node.left.kind == "num" then
+        return M.Kind(node.right, formats)
+      end
+
       return M.Kind(node.left, formats)
     end
+
     return M.Kind(node.left, formats)
   end
+
   if Lang.IsIf(node) then
     local segments = Lang.Chain(node)
     return M.Kind(segments[1].value, formats)
   end
-  if node.value == "convert" then return "gold" end
-  if Lang.FUNCTIONS[node.value] then return M.Kind(node.args[1], formats) end
+
+  if node.value == "convert" then
+    return "gold"
+  end
+
+  if Lang.FUNCTIONS[node.value] then
+    return M.Kind(node.args[1], formats)
+  end
+
   return M.Kind({ kind = "var", value = node.value }, formats) -- a source with an item argument
 end
 
 -- A value as text: whole, or two decimals with no trailing zeros. (The Python view has a NumberText of its own that
 -- keeps six: it writes a number into code, this one shows a value.)
 local function NumberText(number)
-  if number == math.floor(number) then return tostring(number) end
+  if number == math.floor(number) then
+    return tostring(number)
+  end
   return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
 end
 
--- Every source's TSM format ("gold" / "number" / "pct"), with extra = { [name] = format } on top
+--- Every source's TSM format ("gold" / "number" / "pct"), with extra = { [name] = format } on top
 function M.Formats(extra)
   local formats = TSM.CustomSources()
   local suiteFormats = Core.Prices.Formats()
-  for name in pairs(SuiteOnly()) do formats[name] = suiteFormats[name] or "gold" end
+  for name in pairs(SuiteOnly()) do
+    formats[name] = suiteFormats[name] or "gold"
+  end
+
   for name, format in pairs(extra or {}) do formats[name] = format end
   return formats
 end
@@ -279,26 +360,43 @@ end
 -- A source's format: TSM's, or the Suite's for a default TSM doesn't keep (gold when there's none); for a new one,
 -- what its formula gives when tree is passed ("30" -> number), else gold like TSM
 function M.FormatOf(name, tree)
-  if M.Sources()[name] then return M.Formats()[name] or "gold" end
+  if M.Sources()[name] then
+    return M.Formats()[name] or "gold"
+  end
+
   if tree then
     local kind = M.Kind(tree, M.Formats())
-    if FORMAT_KINDS[kind] then return kind end
+    if FORMAT_KINDS[kind] then
+      return kind
+    end
   end
+
   return "gold"
 end
 
 -- A value as text for its kind (gold: 12g 34s, pct: 93%, number: 30), or "-" when there's none
 local NO_VALUE_TEXT = "-"
 function M.Format(value, kind)
-  if type(value) ~= "number" then return NO_VALUE_TEXT end
-  if kind == "gold" then return Core.Item.MoneyText(value) end
-  if kind == "pct" then return NumberText(value) .. "%" end
+  if type(value) ~= "number" then
+    return NO_VALUE_TEXT
+  end
+
+  if kind == "gold" then
+    return Core.Item.MoneyText(value)
+  end
+
+  if kind == "pct" then
+    return NumberText(value) .. "%"
+  end
+
   return NumberText(value)
 end
 
 local COMPARE = {
-  [">="] = function(a, b) return a >= b end, [">"] = function(a, b) return a > b end,
-  ["<="] = function(a, b) return a <= b end, ["<"] = function(a, b) return a < b end,
+  [">="] = function(a, b) return a >= b end,
+  [">"] = function(a, b) return a > b end,
+  ["<="] = function(a, b) return a <= b end,
+  ["<"] = function(a, b) return a < b end,
   ["=="] = function(a, b) return a == b end,
 }
 
@@ -314,13 +412,20 @@ function M.View(text, itemString, extra, rename, extraFormats)
     tree = text
   else
     local entry = M.Tree(text)
-    if not entry.tree then return nil, entry.err, entry.position end
+    if not entry.tree then
+      return nil, entry.err, entry.position
+    end
+
     tree = entry.tree
   end
+
   Lang.Python.rename = rename
   local lines, chains = Lang.Python.Lines(tree)
   Lang.Python.rename = nil
-  if not itemString then return lines end
+  if not itemString then
+    return lines
+  end
+
   local substitute = M.Subst(extra)
   local formats = M.Formats(extraFormats)
   local values = {}
@@ -330,9 +435,13 @@ function M.View(text, itemString, extra, rename, extraFormats)
     end
     return values[node] or nil
   end
+
   local taken = {}
   local function Taken(owner)
-    if taken[owner] ~= nil then return taken[owner] end
+    if taken[owner] ~= nil then
+      return taken[owner]
+    end
+
     local result = 0 -- nothing taken (TSM gives no value)
     if Lang.IsIf(owner) then
       local segments = chains[owner] or Lang.Chain(owner)
@@ -343,6 +452,7 @@ function M.View(text, itemString, extra, rename, extraFormats)
           result = 0
           break
         end
+
         if COMPARE[segment.operator](left, right) then
           result = branch
           break
@@ -356,9 +466,11 @@ function M.View(text, itemString, extra, rename, extraFormats)
         end
       end
     end
+
     taken[owner] = result
     return result
   end
+
   for _, line in ipairs(lines) do
     for _, guard in ipairs(line.guards or {}) do
       if Taken(guard.node) ~= guard.branch then
@@ -366,10 +478,12 @@ function M.View(text, itemString, extra, rename, extraFormats)
         break
       end
     end
+
     if line.node then
       local value = ValueOf(line.node)
       line.value, line.empty = M.Format(value, M.Kind(line.node, formats)), value == nil
     end
+
     if line.cond then
       local segment = line.cond.segment
       local left, right = ValueOf(segment.left), ValueOf(segment.right)
@@ -382,42 +496,50 @@ function M.View(text, itemString, extra, rename, extraFormats)
       else
         line.verdict = COMPARE[segment.operator](left, right) and "yes" or "no"
       end
+
       line.value = ("%s %s %s"):format(M.Format(left, kind), segment.operator, M.Format(right, kind))
     end
   end
+
   return lines
 end
 
--- ============================================================================
--- Test item
--- ============================================================================
+--- Test item
 
--- The test item's link and TSM item string, or nil
+--- The test item's link and TSM item string, or nil
 function M.TestItem()
   local link = M.db.global.testItem
-  if type(link) ~= "string" then return nil end
+  if type(link) ~= "string" then
+    return nil
+  end
   return link, TSM.ItemString(link)
 end
 
--- Sets the test item (a link; anything else clears it) and refreshes the window
+--- Sets the test item (a link; anything else clears it) and refreshes the window
 function M.SetTestItem(link)
   if Core.Item.LinkItemID(link) then
     M.db.global.testItem = link
   else
     M.db.global.testItem = nil
   end
-  if M.Refresh then M.Refresh() end
+
+  if M.Refresh then
+    M.Refresh()
+  end
 end
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
 local function OpenFlagEditor(rest)
   M.Open(Lang.Trim(rest or ""):lower())
 end
-ns.Suite.AddCommand("flags", M, "RT Item Flags: open the Flag Editor (\"flags <flag>\" opens on that flag)",
-  OpenFlagEditor)
+
+ns.Suite.AddCommand(
+  "flags",
+  M,
+  'RT Item Flags: open the Flag Editor ("flags <flag>" opens on that flag)',
+  OpenFlagEditor
+)
 ns.Suite.AddCommand("logic", M, "RT Item Flags: the old name of /rts flags", OpenFlagEditor, true)
 
 function M:OnEnable()
@@ -426,8 +548,13 @@ function M:OnEnable()
   M.OfferToOthers() -- (Window.lua: what it follows from other modules through the core)
   -- Shift-click an item while the window is open: it becomes the test item
   if hooksecurefunc then
-    hooksecurefunc("HandleModifiedItemClick", Core.Guard(M, "picking a test item", function(link)
-      if M.IsOpen and M.IsOpen() and IsShiftKeyDown and IsShiftKeyDown() then M.SetTestItem(link) end
-    end))
+    hooksecurefunc(
+      "HandleModifiedItemClick",
+      Core.Guard(M, "picking a test item", function(link)
+        if M.IsOpen and M.IsOpen() and IsShiftKeyDown and IsShiftKeyDown() then
+          M.SetTestItem(link)
+        end
+      end)
+    )
   end
 end

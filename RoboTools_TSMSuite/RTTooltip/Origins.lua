@@ -105,11 +105,15 @@ local SOURCE_ORIGINS = {
 -- The flags, under their names now and from before their rename (a TSM setup from then still has them)
 for _, key in ipairs(Flags.Keys()) do
   local row = Flags.Row(key)
-  if row.source and row.meaning then SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning } end
+  if row.source and row.meaning then
+    SOURCE_ORIGINS[row.source] = { FROM_RT, row.meaning }
+  end
+
   if row.oldSource then
     SOURCE_ORIGINS[row.oldSource] = { FROM_RT, "Old name of RoboTools' " .. row.suggestion .. " flag." }
   end
 end
+
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
 -- Where a source comes from: who ("Blizzard", "TradeSkillMaster", "RoboTools" or the add-on's name) and a short line
@@ -119,7 +123,13 @@ M.SOURCE_ORIGINS = SOURCE_ORIGINS
 ---@return string line
 function M.SourceOrigin(source, tsmLabel, isCustom)
   local origin = SOURCE_ORIGINS[strtrim(source or ""):lower()]
-  if origin then return origin[1], origin[2] end
-  if isCustom then return FROM_TSM, "Your own custom source, made in TSM." end
+  if origin then
+    return origin[1], origin[2]
+  end
+
+  if isCustom then
+    return FROM_TSM, "Your own custom source, made in TSM."
+  end
+
   return FROM_TSM, tsmLabel or "A TSM price source."
 end

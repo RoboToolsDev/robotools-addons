@@ -9,10 +9,10 @@ local Options = Core.Options
 local HOW_TO_USE = {
   "Click Groups on the top left of your bags to open the Group Picker.",
   "Drag and drop Items from your bags onto Groups.",
-  "Right-click a Group or Item to see more options (Create new Group, Rename, Delete, Mark for Do Not Sell, " ..
-    "Hide/Show in bags, etc.)",
-  "When TSM and RT are out of Sync, a button will appear at the bottom of the Group Picker or Bags window to Sync. " ..
-    "The UI will reload when you Sync.",
+  "Right-click a Group or Item to see more options (Create new Group, Rename, Delete, Mark for Do Not Sell, "
+    .. "Hide/Show in bags, etc.)",
+  "When TSM and RT are out of Sync, a button will appear at the bottom of the Group Picker or Bags window to Sync. "
+    .. "The UI will reload when you Sync.",
 }
 
 function M.CreateOptions()

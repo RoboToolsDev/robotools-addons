@@ -22,26 +22,44 @@ end
 ---@param link string|nil
 ---@return boolean
 function M.AddToEquipment(itemString, link)
-  if not itemString then return false end
+  if not itemString then
+    return false
+  end
+
   local name = link or itemString
   if IsMarked(itemString) then
     M:Print(("%s is on the %s list already."):format(name, Config.EQUIPMENT_NAME))
     return false
   end
+
   if not Core.Item.IsWearable(itemString) then
     M:Print(Core.DNSGroup.NotWearableLine(name, itemString))
     return false
   end
+
   local treePath = Core.DNSGroup.PathOf("equipment")
   if treePath then
-    if not M.Assign(itemString, treePath, link) then return false end
-    M:Print(("%s is %s now: it moves into %s (Sync writes it into TSM), and RoboTools keeps it."):format(
-      name, Config.EQUIPMENT_NAME, M.FormatPath(treePath)))
+    if not M.Assign(itemString, treePath, link) then
+      return false
+    end
+
+    M:Print(
+      ("%s is %s now: it moves into %s (Sync writes it into TSM), and RoboTools keeps it."):format(
+        name,
+        Config.EQUIPMENT_NAME,
+        M.FormatPath(treePath)
+      )
+    )
     return true
   end
+
   EquipmentList.Add(itemString)
-  M:Print(("%s is %s now: RoboTools keeps it (never suggested for the AH, the vendor or disenchanting). It " ..
-    "stays in its TSM group."):format(name, Config.EQUIPMENT_NAME))
+  M:Print(
+    (
+      "%s is %s now: RoboTools keeps it (never suggested for the AH, the vendor or disenchanting). It "
+      .. "stays in its TSM group."
+    ):format(name, Config.EQUIPMENT_NAME)
+  )
   return true
 end
 
@@ -51,15 +69,22 @@ end
 ---@param link string|nil
 ---@return boolean
 function M.RemoveFromEquipment(itemString, link)
-  if not itemString then return false end
+  if not itemString then
+    return false
+  end
+
   local name = link or itemString
   local wasInGroup = Core.DNSGroup.ItemRole(itemString) == "equipment"
   local wasOnList = EquipmentList.Remove(itemString)
-  if wasInGroup then M.TakeOut(itemString, link) end
+  if wasInGroup then
+    M.TakeOut(itemString, link)
+  end
+
   if not (wasInGroup or wasOnList) then
     M:Print(("%s isn't on the %s list."):format(name, Config.EQUIPMENT_NAME))
     return false
   end
+
   M:Print(("%s is off the %s list."):format(name, Config.EQUIPMENT_NAME))
   return true
 end
@@ -82,13 +107,19 @@ end
 ---@param itemString string
 ---@return boolean
 local function IsInGroup(itemString)
-  if Core.DNSGroup.ItemRole(itemString) == "equipment" then return true end
+  if Core.DNSGroup.ItemRole(itemString) == "equipment" then
+    return true
+  end
   return Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString))
 end
 
 -- The flags the sidebar's item menu offers, by key: the name the player reads, whether an item is on it, whether
 -- it's in that flag's group already (inGroup: no menu entry for it), and how to toggle it.
 M.LIST_FLAGS = {
-  equipment = { name = Config.EQUIPMENT_NAME, has = IsMarked, inGroup = IsInGroup,
-    toggle = function(...) return M.ToggleEquipment(...) end },
+  equipment = {
+    name = Config.EQUIPMENT_NAME,
+    has = IsMarked,
+    inGroup = IsInGroup,
+    toggle = function(...) return M.ToggleEquipment(...) end,
+  },
 }

@@ -56,25 +56,37 @@ local M = Core:NewModule("RTGroupPicker", {
     -- over (a size already saved under the new name wins; the old key is cleared either way)
     [2] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
-      if type(sizes) ~= "table" or sizes[OLD_PICKER_NAME] == nil then return end
-      if sizes[NEW_PICKER_NAME] == nil then sizes[NEW_PICKER_NAME] = sizes[OLD_PICKER_NAME] end
+      if type(sizes) ~= "table" or sizes[OLD_PICKER_NAME] == nil then
+        return
+      end
+
+      if sizes[NEW_PICKER_NAME] == nil then
+        sizes[NEW_PICKER_NAME] = sizes[OLD_PICKER_NAME]
+      end
+
       sizes[OLD_PICKER_NAME] = nil
     end,
     -- 3: the Hover key setting is gone with the hover box: its saved key goes too
     [3] = function(saved)
-      if type(saved.global) == "table" then saved.global.focusKey = nil end
+      if type(saved.global) == "table" then
+        saved.global.focusKey = nil
+      end
     end,
     -- 4: the waiting moves live in the core now (the Suite's settings): the old copies go. Item moves had been
     -- written into TSM already; at most the after-reload line and one Undo offer are lost.
     [4] = function(saved)
-      if type(saved.global) ~= "table" then return end
+      if type(saved.global) ~= "table" then
+        return
+      end
       saved.global.pending, saved.global.newGroups = nil, nil
       saved.global.groupMoves, saved.global.lastMoves = nil, nil
     end,
     -- 5: the saved window sizes go: the picker popup was the module's one sized window (the sidebar has no size of
     -- its own), and it went. Only this table is touched.
     [5] = function(saved)
-      if type(saved.global) == "table" then saved.global.sizes = nil end
+      if type(saved.global) == "table" then
+        saved.global.sizes = nil
+      end
     end,
   },
   profiles = false,
@@ -82,8 +94,7 @@ local M = Core:NewModule("RTGroupPicker", {
 })
 ns.RTGroupPicker = M
 
-
--- Picker.lua redraws the waiting changes (the sidebar's footer) here; called whenever they change
+--- Picker.lua redraws the waiting changes (the sidebar's footer) here; called whenever they change
 function M.PendingChanged() end
 
 -- ============================================================================
@@ -125,6 +136,7 @@ function M.GroupsAbove(path)
     above[#above + 1] = parent
     parent = TSM.ParentGroup(parent)
   end
+
   return above
 end
 
@@ -134,8 +146,11 @@ end
 function M.GroupsUnder(path)
   local found = {}
   for _, groupPath in ipairs(Core.FileSystem.FolderPaths()) do
-    if Core.FileSystem.IsUnder(groupPath, path) then found[#found + 1] = groupPath end
+    if Core.FileSystem.IsUnder(groupPath, path) then
+      found[#found + 1] = groupPath
+    end
   end
+
   return found
 end
 
@@ -148,17 +163,18 @@ end
 -- The reload or logout is under way. Only Sync (Core.Sync.IsReloading) keeps the waiting changes: any other reload,
 -- /reload, logout or quit cancels them first (moves into a Do Not Sell group stay), and the next login says how many.
 local function OnLogout()
-  if not Core.Sync.IsReloading() then M.CancelOnExit() end
+  if not Core.Sync.IsReloading() then
+    M.CancelOnExit()
+  end
   WriteGroupChanges()
 end
+
 -- (this hook is what writes what waits: the core asks whether it is on before Sync from chat reloads)
 Core.Sync.SetExitWriter(function() return M.enabled and true or false end)
 
--- ============================================================================
--- TSM's group data, as the core hands it out (Core/Engine/TSM.lua and Core/Engine/TSM/)
--- ============================================================================
+--- TSM's group data, as the core hands it out (Core/Engine/TSM.lua and Core/Engine/TSM/)
 
--- TSM's item string for a link (or nil)
+--- TSM's item string for a link (or nil)
 function M.ItemString(link)
   return TSM.ItemString(link)
 end
@@ -171,14 +187,16 @@ function M.CanMoveItems()
   return items ~= nil, why
 end
 
--- The item's group right now (moves TSM hasn't loaded yet count: they're in the same table)
+--- The item's group right now (moves TSM hasn't loaded yet count: they're in the same table)
 function M.CurrentGroup(itemString)
   return TSM.CurrentGroup(itemString)
 end
 
 -- "Sell > Mats" from "Sell`Mats"
 function M.FormatPath(path)
-  if not path then return "Ungrouped" end
+  if not path then
+    return "Ungrouped"
+  end
   return TSM.FormatGroup(path)
 end
 
@@ -205,9 +223,7 @@ M.WaitingCount = TSM.WaitingCount
 -- The waiting move for an item, or nil
 M.PendingMove = TSM.WaitingMove
 
--- ============================================================================
--- The move
--- ============================================================================
+--- The move
 
 -- What the sidebar says when an item is taken out of a group it isn't in (so it never reads like a
 -- click that did nothing); %s = the item's link
@@ -221,7 +237,10 @@ local WARN_REPEAT_SECONDS = 10
 -- nothing said.
 function M.Warn(message)
   local now = GetTime and GetTime() or 0
-  if message == lastWarning and now - lastWarningAt < WARN_REPEAT_SECONDS then return end
+  if message == lastWarning and now - lastWarningAt < WARN_REPEAT_SECONDS then
+    return
+  end
+
   lastWarning, lastWarningAt = message, now
   M:Print(message)
 end
@@ -240,11 +259,13 @@ function M.Assign(itemString, path, link)
     M:Print(refused)
     return false, true
   end
+
   local changed, why = Core.FileSystem.Move(itemString, path, link)
   if why then
     M.Warn(why)
     return false, true
   end
+
   return changed
 end
 
@@ -260,10 +281,12 @@ function M.TakeOut(itemString, link)
     M.Assign(itemString, nil, link) -- (says why it can't, once)
     return false
   end
+
   if M.CurrentGroup(itemString) == nil then
     M:Print(("%s is already ungrouped."):format(link or itemString))
     return false
   end
+
   return (M.Assign(itemString, nil, link))
 end
 
@@ -272,7 +295,7 @@ end
 -- for Sync, says why in chat when it can't, and returns what the core returned.
 -- ============================================================================
 
--- The items in your bags as one text, whatever order or slots they sit in
+--- The items in your bags as one text, whatever order or slots they sit in
 local function CarriedNow()
   local items, seen = {}, {}
   for _, entry in ipairs(Core.Bags.Read("bags").entries) do
@@ -281,9 +304,11 @@ local function CarriedNow()
       items[#items + 1] = entry.link
     end
   end
+
   table.sort(items)
   return table.concat(items, "\n")
 end
+
 local lastCarried -- ...when the tree was last worked out
 
 -- The tree the sidebar shows: your groups with their columns, and in each its items that are in your bags, synced or
@@ -320,22 +345,30 @@ local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of
 -- offFrom = the group whose waiting Remove Do Not Sell answered). nil when there's nothing to add.
 local function DNSNote(path, isDNS, from, offFrom)
   if offFrom then
-    if offFrom ~= path then return ("off from %s"):format(M.FormatPath(offFrom)) end
+    if offFrom ~= path then
+      return ("off from %s"):format(M.FormatPath(offFrom))
+    end
+
     return Core.FileSystem.IsDNSGroup(Core.FileSystem.Parent(path)) and "sells inside a Do Not Sell group" or nil
   end
+
   return isDNS and from ~= path and ("from %s"):format(M.FormatPath(from)) or nil
 end
 
--- A group's items: its whole branch, split into its own and its subgroups' when it has subgroups
+--- A group's items: its whole branch, split into its own and its subgroups' when it has subgroups
 local function ItemCountWords(node)
   local own, all = node.ownItemCount or 0, node.itemCount or 0
-  if #(node.children or {}) == 0 then return tostring(all) end
+  if #(node.children or {}) == 0 then
+    return tostring(all)
+  end
   return ("%d (%d here, %d in subgroups)"):format(all, own, all - own)
 end
 
--- Whether TSM has a group as shown: the sync mark's answer, and whose change waits
+--- Whether TSM has a group as shown: the sync mark's answer, and whose change waits
 local function SyncedWords(node)
-  if node.ownSynced == false then return "No, a change waits for Sync" end
+  if node.ownSynced == false then
+    return "No, a change waits for Sync"
+  end
   return node.synced == false and "No, a subgroup's change waits" or "Yes"
 end
 
@@ -345,7 +378,10 @@ end
 function M.GroupProperties(path)
   local FileSystem = Core.FileSystem
   local node = FileSystem.TreeNode(path)
-  if not node then return nil end
+  if not node then
+    return nil
+  end
+
   local isDNS, from, offFrom = FileSystem.IsDNSGroup(path)
   local can, why = M.CanSetFolderDNS(path, not isDNS)
   local parent = FileSystem.Parent(path)
@@ -359,16 +395,29 @@ function M.GroupProperties(path)
       { "Synced with TSM", SyncedWords(node) },
     },
     boxes = {
-      { key = "dns", label = "Do Not Sell", on = isDNS and true or false, can = can and true or false, why = why,
-        note = DNSNote(path, isDNS, from, offFrom), set = function(on) M.SetFolderDNS(path, on) end },
+      {
+        key = "dns",
+        label = "Do Not Sell",
+        on = isDNS and true or false,
+        can = can and true or false,
+        why = why,
+        note = DNSNote(path, isDNS, from, offFrom),
+        set = function(on) M.SetFolderDNS(path, on) end,
+      },
     },
   }
 end
 
--- An item's Do Not Sell in words: it comes from Blizzard or from its group, never set on the item
+--- An item's Do Not Sell in words: it comes from Blizzard or from its group, never set on the item
 local function ItemDNSWords(record)
-  if not record.isDNS then return "No" end
-  if record.dnsFrom == Core.FileSystem.DNS_BLIZZARD then return "Yes, it can't be sold or moved" end
+  if not record.isDNS then
+    return "No"
+  end
+
+  if record.dnsFrom == Core.FileSystem.DNS_BLIZZARD then
+    return "Yes, it can't be sold or moved"
+  end
+
   return ("Yes, from %s"):format(M.FormatPath(record.dnsFrom))
 end
 
@@ -377,10 +426,17 @@ end
 local function EquipmentBox(itemString, link, name)
   local flag = M.LIST_FLAGS.equipment
   local isMarked = flag.has(itemString)
-  local box = { key = "equipment", label = flag.name, on = isMarked, can = true,
+  local box = {
+    key = "equipment",
+    label = flag.name,
+    on = isMarked,
+    can = true,
     set = function(on)
-      if flag.has(itemString) ~= on then flag.toggle(itemString, link) end
-    end }
+      if flag.has(itemString) ~= on then
+        flag.toggle(itemString, link)
+      end
+    end,
+  }
   if Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString)) then
     box.on, box.can, box.note = true, false, "in an equipment set"
     box.why = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
@@ -389,6 +445,7 @@ local function EquipmentBox(itemString, link, name)
   elseif flag.inGroup(itemString) then
     box.tip = "Off takes it out of the Equipment group, into no group."
   end
+
   return box
 end
 
@@ -427,11 +484,13 @@ function M.NewGroupName(parent)
       taken[Core.Order.PlainName(Core.FileSystem.Name(path)):lower()] = true
     end
   end
+
   local name, count = NEW_GROUP_NAME, 1
   while taken[name:lower()] do
     count = count + 1
     name = ("%s %d"):format(NEW_GROUP_NAME, count)
   end
+
   return name
 end
 
@@ -439,25 +498,31 @@ end
 -- Makes a group inside `parent` ("" = the top level), waiting for the reload. Returns its path, or nil.
 function M.NewFolder(name, parent)
   local path, why = Core.FileSystem.NewFolder(name, parent)
-  if not path then M:Print(why) end
+  if not path then
+    M:Print(why)
+  end
   return path
 end
 
--- Renames a group. Returns its new path, or nil.
+--- Renames a group. Returns its new path, or nil.
 function M.RenameFolder(path, name)
   local newPath, why = Core.FileSystem.RenameFolder(path, name)
-  if not newPath then M:Print(why) end
+  if not newPath then
+    M:Print(why)
+  end
   return newPath
 end
 
--- Moves a group inside another ("" = the top level). Returns its new path, or nil.
+--- Moves a group inside another ("" = the top level). Returns its new path, or nil.
 function M.MoveFolder(path, toParent)
   local newPath, why = Core.FileSystem.MoveFolder(path, toParent)
-  if not newPath then M:Print(why) end
+  if not newPath then
+    M:Print(why)
+  end
   return newPath
 end
 
--- Whether a group could go inside another (the sidebar lights the places it can). Returns the new path, or nil.
+--- Whether a group could go inside another (the sidebar lights the places it can). Returns the new path, or nil.
 function M.CheckMoveFolder(path, toParent)
   return (Core.FileSystem.CheckMoveFolder(path, toParent))
 end
@@ -467,19 +532,23 @@ end
 -- why in chat when it can't. Returns the renames it queued ({ from, to }).
 function M.PlaceFolder(path, beside, below)
   local queued, why, renames = Core.Order.Move(path, beside, below)
-  if why then M:Print(why) end
+  if why then
+    M:Print(why)
+  end
   return queued > 0 and renames or {}
 end
 
--- Whether a group could go next to `beside` (the sidebar draws the line only where it can)
+--- Whether a group could go next to `beside` (the sidebar draws the line only where it can)
 function M.CanPlaceFolder(path, beside, below)
   return (Core.Order.CanMove(path, beside, below))
 end
 
--- Deletes a group and the groups in it (their items go up a level), waiting for the reload. Returns true when it did.
+--- Deletes a group and the groups in it (their items go up a level), waiting for the reload. Returns true when it did.
 function M.DeleteFolder(path)
   local deleted, why = Core.FileSystem.DeleteFolder(path)
-  if not deleted then M:Print(why) end
+  if not deleted then
+    M:Print(why)
+  end
   return deleted
 end
 
@@ -504,11 +573,17 @@ function M.SetFolderDNS(path, on)
     M:Print(why)
     return false
   end
+
   -- (one short line: what happens to its operations is in Properties and the dev tooltip. TSM hears of it at Sync, so
   -- the line says so, unless this only took a waiting edit back)
   local waits = TSM.DNSEdit(path) ~= nil
-  M:Print(("%s is %s%s."):format(M.FormatPath(path), on and "Do Not Sell" or "no longer Do Not Sell",
-    waits and " once you Sync" or ""))
+  M:Print(
+    ("%s is %s%s."):format(
+      M.FormatPath(path),
+      on and "Do Not Sell" or "no longer Do Not Sell",
+      waits and " once you Sync" or ""
+    )
+  )
   return true
 end
 
@@ -519,17 +594,28 @@ function M.Verify()
   local cancelled = TSM.TakeCancelledOnExit()
   if cancelled > 0 then
     lines[#lines + 1] = ("Your reload came without Sync, so %d waiting group %s %s cancelled."):format(
-      cancelled, cancelled == 1 and "change" or "changes", cancelled == 1 and "was" or "were")
+      cancelled,
+      cancelled == 1 and "change" or "changes",
+      cancelled == 1 and "was" or "were"
+    )
   end
+
   local kept, dropped = TSM.VerifyMoves()
-  if not kept then return lines end
+  if not kept then
+    return lines
+  end
+
   if kept > 0 then
     lines[#lines + 1] = ("TSM picked up %d group %s."):format(kept, kept == 1 and "move" or "moves")
   end
+
   if #dropped > 0 then
     lines[#lines + 1] = ("TSM didn't keep %d (its group was renamed or deleted before the reload): %s"):format(
-      #dropped, table.concat(dropped, ", "))
+      #dropped,
+      table.concat(dropped, ", ")
+    )
   end
+
   return lines
 end
 
@@ -547,9 +633,7 @@ function M.CancelOnExit()
   return TSM.CancelWaitingOnExit(M.IsDNSMove)
 end
 
--- ============================================================================
--- Start up
--- ============================================================================
+--- Start up
 
 function M:OnEnable()
   M.CreateOptions()
@@ -562,17 +646,23 @@ function M:OnEnable()
   -- footer never comes back with them. TSM loads its groups during login; the check runs with the login lines (a
   -- few seconds in, said by the Suite), and says what it picked up.
   local S = ns.Suite
-  if TSM.StartMoves() then S.AddLoginLine(M, "checking the group moves TSM picked up", M.Verify) end
+  if TSM.StartMoves() then
+    S.AddLoginLine(M, "checking the group moves TSM picked up", M.Verify)
+  end
+
   -- A DNS tree that was waiting is built now (the reload was Sync) or forgotten (it was cancelled)
   Core.DNSGroup.Reconcile()
   -- An earlier build's RoboTools-only folders become waiting new groups (there is one kind of group now, TSM's)
   local upgraded = Core.FileSystem.Upgrade()
   if upgraded > 0 then
     S.AddLoginLine(M, "saying your RoboTools folders are TSM groups now", function()
-      return ("Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then " ..
-        "Sync, to write them into TSM."):format(upgraded, upgraded == 1 and "change is" or "changes are")
+      return (
+        "Your RoboTools folders are TSM groups now: %d %s waiting. Open Groups on your bags, then "
+        .. "Sync, to write them into TSM."
+      ):format(upgraded, upgraded == 1 and "change is" or "changes are")
     end)
   end
+
   M.EnableDNS()
   M.EnableUI()
   M.PendingChanged() -- (every time: the foot hears that nothing is waiting, group moves and new groups included)

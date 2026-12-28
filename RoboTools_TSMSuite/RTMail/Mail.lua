@@ -7,9 +7,7 @@ local MAX_ATTACH = M.MAX_ATTACH
 
 M.pending = false -- a mail is on its way; Send buttons wait for MAIL_SEND_SUCCESS / MAIL_FAILED
 
--- ============================================================================
--- Bags + TSM
--- ============================================================================
+--- Bags + TSM
 
 -- Container API: C_Container on newer clients, old globals as fallback (what the slots hold is the core's walk,
 -- Core.Bags.Read)
@@ -55,11 +53,12 @@ function M.Scan(fresh)
     labels[#labels + 1] = kind.label
     labelsOf[kind.key] = labels
   end
+
   -- (the core's walk: the reagent bag included, same as TSM's own bag scan; the keyring left out)
   for _, slotEntry in ipairs(Core.Bags.Read("bags", fresh).entries) do
     if not slotEntry.isKeyring then
-      local bag, slot, link, locked, count = slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked,
-        slotEntry.count
+      local bag, slot, link, locked, count =
+        slotEntry.bag, slotEntry.slot, slotEntry.link, slotEntry.isLocked, slotEntry.count
       if not slotEntry.isBound then
         local itemString = TSM.ItemString(link)
         if itemString then
@@ -91,15 +90,26 @@ function M.Scan(fresh)
               else
                 why = "ungrouped"
               end
-              entries[#entries + 1] = { bag = bag, slot = slot, link = link, count = count or 1,
-                item = itemString, flagged = flagged, kinds = kinds, why = why, group = group,
-                boe = info ~= nil and Item.BindsOnEquip(info.bindType) }
+
+              entries[#entries + 1] = {
+                bag = bag,
+                slot = slot,
+                link = link,
+                count = count or 1,
+                item = itemString,
+                flagged = flagged,
+                kinds = kinds,
+                why = why,
+                group = group,
+                boe = info ~= nil and Item.BindsOnEquip(info.bindType),
+              }
             end
           end
         end
       end
     end
   end
+
   return entries, seen
 end
 
@@ -109,7 +119,10 @@ end
 --   entry (its `why`): unpicked, ungrouped }
 function M.Sort(entries)
   local view = { send = {}, ignored = { grouped = {}, unpicked = {}, ungrouped = {} } }
-  for _, kind in ipairs(M.Kinds()) do view.send[kind.key] = { grouped = {}, additional = {}, all = {} } end
+  for _, kind in ipairs(M.Kinds()) do
+    view.send[kind.key] = { grouped = {}, additional = {}, all = {} }
+  end
+
   for _, entry in ipairs(entries) do
     local move = moves[entry.item]
     if entry.why then -- no line takes it, unless moved into a tab with +
@@ -131,6 +144,7 @@ function M.Sort(entries)
       end
     end
   end
+
   return view
 end
 
@@ -162,19 +176,21 @@ function M.View()
     local entries, seen = M.Scan()
     if not M.pending then -- items sitting in an unsent mail come back if it fails, so keep their moves
       for item in pairs(moves) do
-        if not seen[item] then moves[item] = nil end
+        if not seen[item] then
+          moves[item] = nil
+        end
       end
     end
+
     cached = entries
   end
+
   return M.Sort(cached)
 end
 
--- ============================================================================
--- Sending
--- ============================================================================
+--- Sending
 
--- Blizzard's mail window, on its Send Mail tab (its second tab)
+--- Blizzard's mail window, on its Send Mail tab (its second tab)
 local function ShowSendTab()
   if MailFrameTab_OnClick then
     MailFrameTab_OnClick(nil, 2)
@@ -192,19 +208,25 @@ local function Subject(kind)
 end
 
 function M.SendBatch(kind)
-  if M.pending then return end
-  local alt = M.GetAlt(kind)
-  if not alt then
-    M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(
-      Core.RealmFaction()))
+  if M.pending then
     return
   end
+
+  local alt = M.GetAlt(kind)
+  if not alt then
+    M:Print(("Nobody gets this mail on %s yet. Set who gets mail with /rts mail."):format(Core.RealmFaction()))
+    return
+  end
+
   if alt:lower() == Core.PlayerFullName():lower() then
     M:Print("That's you. Pick a different alt.")
     return
   end
 
-  if MailFrame:IsShown() then ShowSendTab() end -- TSM's mail UI doesn't need Blizzard's Send tab
+  if MailFrame:IsShown() then
+    ShowSendTab()
+  end -- TSM's mail UI doesn't need Blizzard's Send tab
+
   for attachSlot = 1, MAX_ATTACH do
     if GetSendMailItem(attachSlot) then
       M:Print("A mail already has items attached. Send it or clear it first.")
@@ -221,7 +243,10 @@ function M.SendBatch(kind)
 
   local attached = 0
   for _, entry in ipairs(toSend) do
-    if attached >= MAX_ATTACH then break end
+    if attached >= MAX_ATTACH then
+      break
+    end
+
     ClearCursor()
     PickupItem(entry.bag, entry.slot)
     ClickSendMailItemButton(attached + 1)
@@ -231,7 +256,10 @@ function M.SendBatch(kind)
       attached = attached + 1
     end
   end
-  if attached == 0 then return end
+
+  if attached == 0 then
+    return
+  end
 
   M.pending = true
   -- (only the Send button changes now: the lists are drawn again once the mail is done, MAIL_SEND_SUCCESS or
@@ -242,8 +270,9 @@ function M.SendBatch(kind)
   SetSendMailCOD(0)
   SendMail(alt, Subject(kind), "")
   local stacksLeft = #toSend - attached
-  M:Print(("Sent %d to %s.%s"):format(attached, alt,
-    stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or ""))
+  M:Print(
+    ("Sent %d to %s.%s"):format(attached, alt, stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or "")
+  )
 end
 
 -- What the next click mails (the first MAX_ATTACH stacks of toSend), one line per item in bag order:
@@ -260,7 +289,9 @@ function M.NextBatch(toSend)
       lineByLink[entry.link] = line
       lines[#lines + 1] = line
     end
+
     line.count, line.stacks = line.count + entry.count, line.stacks + 1
   end
+
   return lines, #toSend - batchSize
 end

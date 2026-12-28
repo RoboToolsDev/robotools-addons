@@ -10,7 +10,7 @@ local TSM = Core.TSM
 
 M.BLOCK_FORMAT = "block" -- the one format a block's line has
 
--- A mat's name in its quality's color, or nil until the game (or TSM) knows it
+--- A mat's name in its quality's color, or nil until the game (or TSM) knows it
 local function MatName(item)
   local info = Core.Item.Info(item)
   local name = info and info.name or TSM.ItemName(Core.Item.Key(item))
@@ -20,13 +20,19 @@ end
 -- { total, profit, isCrafting = true, mats = { { name, quantity, price }, ... } } for one of the item, or nil
 local function CraftingBlock(itemString)
   local craft = Core.Recipes.For(itemString)
-  if not craft then return nil end
+  if not craft then
+    return nil
+  end
+
   local block = { isCrafting = true, total = craft.cost, profit = craft.profit, mats = {} }
   for _, mat in ipairs(craft.mats) do
     local name = MatName(mat.item)
     -- (a mat the game is still loading is there at the next redraw)
-    if name then block.mats[#block.mats + 1] = { name = name, quantity = mat.quantity, price = mat.price } end
+    if name then
+      block.mats[#block.mats + 1] = { name = name, quantity = mat.quantity, price = mat.price }
+    end
   end
+
   return block
 end
 
@@ -35,19 +41,37 @@ end
 -- mats }, or nil
 local function DisenchantBlock(itemString)
   local result = Core.Disenchant.For(itemString)
-  if not result then return nil end
+  if not result then
+    return nil
+  end
+
   local block = { total = result.total, isUnknown = result.mats == nil, isSum = result.mats ~= nil, mats = {} }
   for _, mat in ipairs(result.mats or {}) do
-    if not mat.worth then block.isSum = false end -- (no price, or two mats: nothing to add up)
+    if not mat.worth then
+      block.isSum = false
+    end -- (no price, or two mats: nothing to add up)
+
     local name, orName = MatName(mat.itemID), mat.orItemID and MatName(mat.orItemID)
-    if name and orName then name = name .. " or " .. orName end
+    if name and orName then
+      name = name .. " or " .. orName
+    end
+
     if name then
-      block.mats[#block.mats + 1] = { name = name, chance = mat.chance, least = mat.least, most = mat.most,
-        isAbout = mat.isAbout, isUnder = mat.isUnder, price = mat.price, worth = mat.worth }
+      block.mats[#block.mats + 1] = {
+        name = name,
+        chance = mat.chance,
+        least = mat.least,
+        most = mat.most,
+        isAbout = mat.isAbout,
+        isUnder = mat.isUnder,
+        price = mat.price,
+        worth = mat.worth,
+      }
     else
       block.isSum = false -- (a mat the game is still loading has no row yet)
     end
   end
+
   return block
 end
 
@@ -58,9 +82,15 @@ end
 ---@param quantity number
 ---@return number|nil
 function M.BlockTotal(block, quantity)
-  if not block.isSum then return block.total and block.total * quantity end
+  if not block.isSum then
+    return block.total and block.total * quantity
+  end
+
   local sum = 0
-  for _, mat in ipairs(block.mats) do sum = sum + math.floor(mat.worth * quantity + 0.5) end
+  for _, mat in ipairs(block.mats) do
+    sum = sum + math.floor(mat.worth * quantity + 0.5)
+  end
+
   return sum
 end
 
@@ -69,8 +99,12 @@ end
 -- (TSM.OwnBlocks); read(itemString) -> its rows, or nil
 M.BLOCKS = {
   ["rt:crafting"] = { name = "Crafting block", variable = "rtcraftingblock", tsm = "crafting", read = CraftingBlock },
-  ["rt:disenchant"] = { name = "Disenchant block", variable = "rtdisenchantblock", tsm = "disenchant",
-    read = DisenchantBlock },
+  ["rt:disenchant"] = {
+    name = "Disenchant block",
+    variable = "rtdisenchantblock",
+    tsm = "disenchant",
+    read = DisenchantBlock,
+  },
 }
 
 -- The blocks as sources to add (M.AllSources puts them first), a-z
@@ -78,9 +112,10 @@ M.BLOCKS = {
 function M.BlockSources()
   local list = {}
   for key, block in pairs(M.BLOCKS) do
-    list[#list + 1] = { key = key, name = block.name, label = M.BLOCK_LABELS[key], custom = false,
-      format = M.BLOCK_FORMAT }
+    list[#list + 1] =
+      { key = key, name = block.name, label = M.BLOCK_LABELS[key], custom = false, format = M.BLOCK_FORMAT }
   end
+
   table.sort(list, function(a, b) return a.key < b.key end)
   return list
 end
@@ -112,17 +147,22 @@ end
 ---@param itemString string
 ---@return table|nil
 function M.ReadBlock(block, itemString)
-  if M.TSMShowsBlock(block) then return nil end
+  if M.TSMShowsBlock(block) then
+    return nil
+  end
   return block.read(itemString)
 end
 
--- The blocks on the player's lines, by the one of TSM's each stands in for: { crafting = bool, disenchant = bool }
+--- The blocks on the player's lines, by the one of TSM's each stands in for: { crafting = bool, disenchant = bool }
 local function BlocksOnLines()
   local isOn = { crafting = false, disenchant = false }
   for _, line in ipairs(M.Lines()) do
     local block = line.on and M.BlockOf(line.source)
-    if block then isOn[block.tsm] = true end
+    if block then
+      isOn[block.tsm] = true
+    end
   end
+
   return isOn
 end
 
@@ -131,8 +171,11 @@ end
 function M.IsBlockHidden()
   local isOn = BlocksOnLines()
   for _, block in pairs(M.BLOCKS) do
-    if isOn[block.tsm] and M.TSMShowsBlock(block) then return true end
+    if isOn[block.tsm] and M.TSMShowsBlock(block) then
+      return true
+    end
   end
+
   return false
 end
 

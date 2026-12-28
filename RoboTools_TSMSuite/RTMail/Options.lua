@@ -36,22 +36,31 @@ local page
 
 -- Getting started step on the Suite page: optional (nothing asks for it), done once someone gets mail on this realm
 -- and faction (no glow while the tour runs: its RT Mail step sets the same lines)
-S.AddGettingStartedStep(M, "Set who gets your mail", function() return M.IsSetUp(M.db.profile) end,
-  function() if page then page:Open() end end, 2, { optional = true })
+S.AddGettingStartedStep(M, "Set who gets your mail", function()
+  return M.IsSetUp(M.db.profile)
+end, function()
+  if page then
+    page:Open()
+  end
+end, 2, { optional = true })
 
--- ============================================================================
--- The mail lines, one builder for the page and the setup panel
--- ============================================================================
+--- The mail lines, one builder for the page and the setup panel
 
 -- A pick's key in a line's picks list: "role:ah" for one of the Suggest's groups (saved by its job), "group:Sell`Mats"
 -- for any other group. These three functions are the only place the key's shape is typed.
-local function RolePickKey(role) return "role:" .. role end
-local function GroupPickKey(path) return "group:" .. tostring(path) end
+local function RolePickKey(role)
+  return "role:" .. role
+end
+
+local function GroupPickKey(path)
+  return "group:" .. tostring(path)
+end
+
 local function PickKey(pick)
   return pick.role and RolePickKey(pick.role) or GroupPickKey(pick.group)
 end
 
--- The pick a list key stands for: { role = "ah" } or { group = "Sell`Mats" }
+--- The pick a list key stands for: { role = "ah" } or { group = "Sell`Mats" }
 local function PickOf(key)
   local kind, value = key:match("^(%a+):(.+)$")
   return kind == "role" and { role = value } or { group = value }
@@ -65,19 +74,31 @@ local function PicksWith(row, key, on)
   local picks = {}
   for _, pick in ipairs(row and row.picks or {}) do
     local samePick = unticked and Core.MailTargets.PickId(pick) == unticked
-    if PickKey(pick) ~= key and not samePick then picks[#picks + 1] = { role = pick.role, group = pick.group } end
+    if PickKey(pick) ~= key and not samePick then
+      picks[#picks + 1] = { role = pick.role, group = pick.group }
+    end
   end
-  if on then picks[#picks + 1] = PickOf(key) end
+
+  if on then
+    picks[#picks + 1] = PickOf(key)
+  end
+
   return picks
 end
 
 -- Whether a line shows: it exists, and every line above it has a character (one empty line to add another character,
 -- only after the last one is set)
 local function LineShown(rows, slot)
-  if rows[slot] == nil then return false end
-  for earlier = 1, slot - 1 do
-    if (rows[earlier].name or "") == "" then return false end
+  if rows[slot] == nil then
+    return false
   end
+
+  for earlier = 1, slot - 1 do
+    if (rows[earlier].name or "") == "" then
+      return false
+    end
+  end
+
   return true
 end
 
@@ -90,22 +111,35 @@ end
 -- entry.state = the line's M.LineState, for the hover.
 local function CreatePicksList(parent, spec, slot, entry)
   local function Line() return spec.getLines()[slot] end
-  local gets = Core.UI.Dropdown(parent, { width = GETS_WIDTH, module = M, multi = true, dimPlaceholder = true,
-    textRole = "text", placeholder = PICKS_HINT, context = "picking which items a character gets",
+  local gets = Core.UI.Dropdown(parent, {
+    width = GETS_WIDTH,
+    module = M,
+    multi = true,
+    dimPlaceholder = true,
+    textRole = "text",
+    placeholder = PICKS_HINT,
+    context = "picking which items a character gets",
     items = function()
       local items, offered = {}, {}
       local own = {} -- (this line's picks by PickId: a group shows under the key it was saved with)
-      for _, pick in ipairs(Line() and Line().picks or {}) do own[Core.MailTargets.PickId(pick)] = pick end
+      for _, pick in ipairs(Line() and Line().picks or {}) do
+        own[Core.MailTargets.PickId(pick)] = pick
+      end
+
       for _, choice in ipairs(M.GroupChoices()) do
         local choicePick = Core.MailTargets.PickOfGroup(choice.path)
         local pickId = Core.MailTargets.PickId(choicePick)
-        if not offered[pickId] and not choice.mailsNothing
-          and not M.PickOnOtherLine(spec.getLines(), slot, choicePick) then
+        if
+          not offered[pickId]
+          and not choice.mailsNothing
+          and not M.PickOnOtherLine(spec.getLines(), slot, choicePick)
+        then
           offered[pickId] = true
           local pick = own[pickId]
           items[#items + 1] = { key = PickKey(pick or choicePick), label = choice.label }
         end
       end
+
       -- (what the line picks always shows, so it can be taken off: a group TSM no longer has, one an older
       -- version let two lines pick, or a Suggest group TSM hasn't got yet)
       for _, pick in ipairs(Line() and Line().picks or {}) do
@@ -114,17 +148,23 @@ local function CreatePicksList(parent, spec, slot, entry)
           items[#items + 1] = { key = PickKey(pick), label = Core.MailTargets.PickLabel(pick) }
         end
       end
+
       return items
     end,
     isOn = function(key)
       for _, pick in ipairs(Line() and Line().picks or {}) do
-        if key == PickKey(pick) then return true end
+        if key == PickKey(pick) then
+          return true
+        end
       end
+
       return false
     end,
     set = function(key, on)
       local pick = PickOf(key)
-      if on and M.PickOnOtherLine(spec.getLines(), slot, pick) then return end
+      if on and M.PickOnOtherLine(spec.getLines(), slot, pick) then
+        return
+      end
       spec.setPicks(slot, PicksWith(Line(), key, on))
     end,
     summary = function()
@@ -133,41 +173,70 @@ local function CreatePicksList(parent, spec, slot, entry)
         names[#names + 1] = Core.MailTargets.PickLabel(pick)
       end
       return table.concat(names, ", ")
-    end })
+    end,
+  })
   -- (why it's red stays when help tooltips are off)
-  local function BadGroups() return entry.state and entry.state.badGroups or {} end
-  Options.AddTip(gets, nil, function()
-    local bad = BadGroups()
-    if #bad > 0 then return BAD_GROUPS .. "\n" .. table.concat(bad, "\n") end
-    return PICKS_TIP
-  end, M, nil, function() return #BadGroups() > 0 end)
+  local function BadGroups()
+    return entry.state and entry.state.badGroups or {}
+  end
+
+  Options.AddTip(
+    gets,
+    nil,
+    function()
+      local bad = BadGroups()
+      if #bad > 0 then
+        return BAD_GROUPS .. "\n" .. table.concat(bad, "\n")
+      end
+      return PICKS_TIP
+    end,
+    M,
+    nil,
+    function() return #BadGroups() > 0 end
+  )
   return gets
 end
 
--- The character box's hover: why it's red (which stays when help tooltips are off), else what it's for
+--- The character box's hover: why it's red (which stays when help tooltips are off), else what it's for
 local function IsNotSeen(entry)
   return entry.state ~= nil and entry.state.characterWhy == "notSeen"
 end
+
 local function AddCharacterTip(frame, entry, anchor)
-  Options.AddTip(frame, nil, function() return IsNotSeen(entry) and NOT_SEEN or CHARACTER_TIP end, M, anchor,
-    function() return IsNotSeen(entry) end)
+  Options.AddTip(
+    frame,
+    nil,
+    function() return IsNotSeen(entry) and NOT_SEEN or CHARACTER_TIP end,
+    M,
+    anchor,
+    function() return IsNotSeen(entry) end
+  )
 end
 
 -- A line's minus, at its end: takes the line out. Names typed on other lines go in with the same change, before the
 -- lines under this one move up; the focus is taken without a save of its own (frame.removing).
 local function AddMinus(frame, spec, slot, box)
-  local minus = Core.UI.GlyphButton(frame, LINE_MINUS_SIZE, function() return REMOVE_TIP end, M)
+  local minus = Core.UI.GlyphButton(frame, LINE_MINUS_SIZE, function()
+    return REMOVE_TIP
+  end, M)
+
   minus.glyph:SetText("-")
   minus:SetPoint("LEFT", box, "RIGHT", LINE_MINUS_GAP, 0)
-  minus:SetScript("OnClick", Core.Guard(M, "removing a mail line", function()
-    local typed = frame.TypedNames()
-    frame.removing = true
-    for _, other in ipairs(frame.lines) do
-      if other.box:HasFocus() then other.box:ClearFocus() end
-    end
-    frame.removing = false
-    spec.remove(slot, typed)
-  end))
+  minus:SetScript(
+    "OnClick",
+    Core.Guard(M, "removing a mail line", function()
+      local typed = frame.TypedNames()
+      frame.removing = true
+      for _, other in ipairs(frame.lines) do
+        if other.box:HasFocus() then
+          other.box:ClearFocus()
+        end
+      end
+
+      frame.removing = false
+      spec.remove(slot, typed)
+    end)
+  )
   return minus
 end
 
@@ -183,8 +252,10 @@ end
 -- minus, state, Saved, Typed }, frame.TypedNames() = the typed-but-not-saved names.
 local function CreateLines(parent, spec)
   local frame = CreateFrame("Frame", nil, parent)
-  frame:SetSize(GETS_WIDTH + 2 * LINE_ARROW_GAP + LINE_ARROW_SIZE + TARGET_CHARACTER_WIDTH + LINE_MINUS_GAP
-    + LINE_MINUS_SIZE, LINE_HEADER_HEIGHT + LINE_HEIGHT)
+  frame:SetSize(
+    GETS_WIDTH + 2 * LINE_ARROW_GAP + LINE_ARROW_SIZE + TARGET_CHARACTER_WIDTH + LINE_MINUS_GAP + LINE_MINUS_SIZE,
+    LINE_HEADER_HEIGHT + LINE_HEIGHT
+  )
   local sendHeader = Core.Theme.Text(frame:CreateFontString(nil, "ARTWORK"), "dim")
   sendHeader:SetPoint("TOPLEFT", frame, "TOPLEFT", 2, 0)
   sendHeader:SetText(SEND_HEADER)
@@ -198,10 +269,14 @@ local function CreateLines(parent, spec)
   function frame.TypedNames()
     local typed = {}
     for slot, entry in ipairs(lines) do
-      if entry.box:IsShown() and entry.Typed() ~= entry.Saved() then typed[slot] = entry.Typed() end
+      if entry.box:IsShown() and entry.Typed() ~= entry.Saved() then
+        typed[slot] = entry.Typed()
+      end
     end
+
     return typed
   end
+
   for slot = 1, MAX_TARGET_ROWS do
     local entry = {}
     local top = -LINE_HEADER_HEIGHT - (slot - 1) * LINE_HEIGHT
@@ -216,35 +291,51 @@ local function CreateLines(parent, spec)
     box:SetPoint("LEFT", gets, "RIGHT", 2 * LINE_ARROW_GAP + LINE_ARROW_SIZE, 0)
     box:SetTextInsets(6, Options.PICK_ARROW_ROOM, 0, 0)
     Core.UI.SetHint(box, CHARACTER_BOX_HINT)
-    local function Saved() local line = spec.getLines()[slot] return line and line.name or "" end
+    local function Saved()
+      local line = spec.getLines()[slot]
+      return line and line.name or ""
+    end
+
     local function Typed() return strtrim(box:GetText() or "") end
     local pickArrow = Options.PickArrow(box, M.TargetChoices, function(choice)
       box:SetText(choice)
       spec.setName(slot, choice)
     end, M, CHARACTER_HINT)
+
     AddCharacterTip(box, entry)
     AddCharacterTip(pickArrow, entry, box)
     box:SetScript("OnEnterPressed", function(self)
       self:ClearFocus() -- (focus lost saves it)
     end)
+
     box:SetScript("OnEscapePressed", function(self)
       self:SetText(Saved())
       self:ClearFocus()
     end)
+
     -- (the save redraws and can add a line: never while the click that took the focus is still held, or the
     -- button under the mouse moves before its release. Asked again then: a minus may have taken the name
     -- meanwhile)
     local function SaveTyped()
-      if not frame.removing and Typed() ~= Saved() then spec.setName(slot, Typed()) end
+      if not frame.removing and Typed() ~= Saved() then
+        spec.setName(slot, Typed())
+      end
     end
-    box:SetScript("OnEditFocusLost", Core.Guard(M, "picking who gets the mail", function()
-      if frame.removing then return end
-      Core.UI.AfterMouseUp(SaveTyped, M, "picking who gets the mail")
-    end))
+
+    box:SetScript(
+      "OnEditFocusLost",
+      Core.Guard(M, "picking who gets the mail", function()
+        if frame.removing then
+          return
+        end
+        Core.UI.AfterMouseUp(SaveTyped, M, "picking who gets the mail")
+      end)
+    )
     local minus = AddMinus(frame, spec, slot, box)
     entry.gets, entry.arrow, entry.box, entry.minus, entry.Saved, entry.Typed = gets, arrow, box, minus, Saved, Typed
     lines[slot] = entry
   end
+
   function frame.Refresh()
     local current, shownCount = spec.getLines(), 0
     for slot, entry in ipairs(lines) do
@@ -256,21 +347,24 @@ local function CreateLines(parent, spec)
       if shown then
         shownCount = slot
         entry.gets:Refresh()
-        if not entry.box:HasFocus() then entry.box:SetText(entry.Saved()) end
+        if not entry.box:HasFocus() then
+          entry.box:SetText(entry.Saved())
+        end
+
         entry.box.RefreshHint()
         entry.state = M.LineState(current[slot])
         Core.UI.SetTextRole(entry.gets, STATE_ROLES[entry.state.picks])
         Core.UI.SetTextRole(entry.box, STATE_ROLES[entry.state.character])
       end
     end
+
     frame:SetHeight(LINE_HEADER_HEIGHT + math.max(shownCount, 1) * LINE_HEIGHT)
   end
+
   return frame
 end
 
--- ============================================================================
--- Options page
--- ============================================================================
+--- Options page
 
 -- The top of "Mail Routing": the section's header, which realm and faction the lines are for, and
 -- "Show junk items". The mail lines follow (CreateLines): each is a tab on the mail window. Returns the last
@@ -282,53 +376,67 @@ local function AddWhoHeader(anchor)
   page:Loader(function()
     realmLine:SetText(("For: %s%s|r"):format(Options.Code("value"), Core.RealmFaction()))
   end)
-  page:TipOver(realmLine, nil, "Each realm and faction has its own mail lines. RoboTools uses the ones for the " ..
-    "character you're on.")
+
+  page:TipOver(
+    realmLine,
+    nil,
+    "Each realm and faction has its own mail lines. RoboTools uses the ones for the " .. "character you're on."
+  )
   page.realmLine, page.whoHeader = realmLine, anchor
   anchor = realmLine
   -- Grey items: off by default, and then never shown at the mailbox, even in a picked group. A
   -- change redraws the mailbox window (the page's onChange).
-  anchor = page:CheckRow(anchor, "Show junk items",
-    function() return M.db.global.showJunk == true end,
-    function(on) M.db.global.showJunk = on and true or false end, nil,
-    { toggles = JUNK_TOGGLES, text = JUNK_TIP }, "global.showJunk")
+  anchor = page:CheckRow(anchor, "Show junk items", function()
+    return M.db.global.showJunk == true
+  end, function(on)
+    M.db.global.showJunk = on and true or false
+  end, nil, { toggles = JUNK_TOGGLES, text = JUNK_TIP }, "global.showJunk")
+
   M.NormalizeTargets()
   return anchor
 end
 
--- The saved row a line of the page shows (nil past the last one)
+--- The saved row a line of the page shows (nil past the last one)
 local function RowAt(slot)
   return Core.MailTargets.Rows()[slot]
 end
 
--- After a change to the saved lines: one blank line at the end, the mailbox window and the page redrawn
+--- After a change to the saved lines: one blank line at the end, the mailbox window and the page redrawn
 local function LinesChanged()
   M.NormalizeTargets()
   M.Refresh()
   page:Reload()
 end
 
--- The page's lines: the saved ones, each change saved at once
+--- The page's lines: the saved ones, each change saved at once
 local function AddPageLines(anchor)
   local lines = CreateLines(page.panel, {
     devName = "Mail line",
     getLines = function() return Core.MailTargets.Rows() end,
     setPicks = function(slot, picks)
       local row = RowAt(slot)
-      if not row then return end
+      if not row then
+        return
+      end
+
       row.picks = picks
       LinesChanged()
     end,
     setName = function(slot, name)
       local row = RowAt(slot)
-      if row then row.name = strtrim(name or "") end
+      if row then
+        row.name = strtrim(name or "")
+      end
       LinesChanged()
     end,
     remove = function(slot, typed)
       local rows = M.CopyTargets()
       for typedSlot, name in pairs(typed) do
-        if rows[typedSlot] then rows[typedSlot].name = name end
+        if rows[typedSlot] then
+          rows[typedSlot].name = name
+        end
       end
+
       M.db.profile.targets = M.WithoutLine(rows, slot)
       LinesChanged()
     end,
@@ -338,7 +446,7 @@ local function AddPageLines(anchor)
   page:Loader(function() lines.Refresh() end)
 end
 
--- From M:OnEnable (RTMail.lua)
+--- From M:OnEnable (RTMail.lua)
 function M.CreateOptions()
   page = Options.NewPage(M, {
     parent = S.page,
@@ -351,6 +459,9 @@ function M.CreateOptions()
 
   page:Register()
   -- (the tour's RT Mail step lights the one section: who gets the mail)
-  S.AddSetupStep(M, { WHO_HEADER },
-    { [WHO_HEADER] = "Which character gets which items by mail. Leave it empty if you don't mail to alts." })
+  S.AddSetupStep(
+    M,
+    { WHO_HEADER },
+    { [WHO_HEADER] = "Which character gets which items by mail. Leave it empty if you don't mail to alts." }
+  )
 end

@@ -30,25 +30,45 @@ local filter = "" -- the search text, lowercase
 local sourceRows = {} -- the row frames, reused
 M.sourceRows = sourceRows -- (the rows, for anything outside this file that looks at them)
 
--- What the dev tooltip lists for a source row ({ key, label, custom }): its key and TSM's description, if any
+--- What the dev tooltip lists for a source row ({ key, label, custom }): its key and TSM's description, if any
 function M.SourceDevFields(source)
-  if not source then return {} end
+  if not source then
+    return {}
+  end
   local description = source.label or (source.custom and "none (a custom source)") or "none"
   return { { "Source", tostring(source.key) }, { "TSM's description", tostring(description) } }
 end
 
--- One source you can add: [+] name, variable name, data source. row.source = the source it shows.
+--- One source you can add: [+] name, variable name, data source. row.source = the source it shows.
 local function SourceRow(index)
-  if sourceRows[index] then return sourceRows[index] end
+  if sourceRows[index] then
+    return sourceRows[index]
+  end
+
   local row = CreateFrame("Frame", nil, editor.addList)
   row:SetSize(LAYOUT.rowWidth, ROW_HEIGHT)
-  UI.AddDevInfo(row, "tooltip source row", M, function(self) return M.SourceDevFields(self.source) end,
-    function(self) return self.source and self.source.key end)
-  M.DragByRow(row, function() return { source = row.source }, row.name:GetText() end)
-  local action = UI.GlyphButton(row, Theme.SIZE.button, function() return "Show in tooltip" end, M)
+  UI.AddDevInfo(row, "tooltip source row", M, function(self)
+    return M.SourceDevFields(self.source)
+  end, function(self)
+    return self.source and self.source.key
+  end)
+
+  M.DragByRow(row, function()
+    return { source = row.source }, row.name:GetText()
+  end)
+
+  local action = UI.GlyphButton(row, Theme.SIZE.button, function()
+    return "Show in tooltip"
+  end, M)
+
   action.glyph:SetText("+")
   action:SetPoint("LEFT", 0, 0)
-  action:SetScript("OnClick", Core.Guard(M, "adding a line to the tooltip", function() onAdd(row.source) end))
+  action:SetScript(
+    "OnClick",
+    Core.Guard(M, "adding a line to the tooltip", function()
+      onAdd(row.source)
+    end)
+  )
   row.action = action
   for _, column in ipairs(COLUMNS) do
     local cell = Theme.Text(row:CreateFontString(nil, "ARTWORK"), column.field == "name" and "text" or "dim")
@@ -58,11 +78,15 @@ local function SourceRow(index)
     cell:SetWordWrap(false)
     M.AddOriginTip(cell, function()
       local source = row.source
-      if source then return source.key, source.label, source.custom end
+      if source then
+        return source.key, source.label, source.custom
+      end
     end)
+
     M.DragFromText(row, cell)
     row[column.field] = cell
   end
+
   sourceRows[index] = row
   return row
 end
@@ -75,24 +99,39 @@ local function Entries(lines, sources)
   local isShown, givenName = {}, {} -- (both by source name, lowercase)
   for _, line in ipairs(lines) do
     local key = (line.source or ""):lower()
-    if line.on then isShown[key] = true end
-    if line.label and line.label ~= "" and line.label:lower() ~= key then givenName[key] = line.label end
+    if line.on then
+      isShown[key] = true
+    end
+
+    if line.label and line.label ~= "" and line.label:lower() ~= key then
+      givenName[key] = line.label
+    end
   end
+
   local entries = {}
   for _, source in ipairs(sources) do
     if not isShown[source.key:lower()] then
-      local entry = { source = source, name = source.name or givenName[source.key] or M.SourceName(source),
+      local entry = {
+        source = source,
+        name = source.name or givenName[source.key] or M.SourceName(source),
         variable = source.variable or M.VariableName(source.key),
-        dataSource = (M.SourceOrigin(source.key, source.label, source.custom)) }
+        dataSource = (M.SourceOrigin(source.key, source.label, source.custom)),
+      }
       local searched = table.concat({ entry.name, entry.variable, entry.dataSource }, "\n"):lower()
-      if filter == "" or searched:find(filter, 1, true) then entries[#entries + 1] = entry end
+      if filter == "" or searched:find(filter, 1, true) then
+        entries[#entries + 1] = entry
+      end
     end
   end
+
   table.sort(entries, function(a, b)
     local nameA, nameB = a.name:lower(), b.name:lower()
-    if nameA ~= nameB then return nameA < nameB end
+    if nameA ~= nameB then
+      return nameA < nameB
+    end
     return a.variable < b.variable
   end)
+
   return entries
 end
 
@@ -100,7 +139,10 @@ end
 -- page doesn't scroll and Your lines stays in view; then its box and the editor to end with it. Before the page is
 -- laid out, every row. The page runs it each time it re-fits (page.beforeFit).
 local function FitAddList()
-  if not editor.listTop then return end
+  if not editor.listTop then
+    return
+  end
+
   local scroll = editor.addScroll
   local listHeight = scroll.contentHeight or 0
   local room = page:RoomBelow(scroll)
@@ -131,11 +173,15 @@ function M.FillAddList(y, lines, sources)
   for index, entry in ipairs(entries) do
     local row = SourceRow(index)
     row.source = entry.source
-    for _, column in ipairs(COLUMNS) do row[column.field]:SetText(entry[column.field]) end
+    for _, column in ipairs(COLUMNS) do
+      row[column.field]:SetText(entry[column.field])
+    end
+
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", editor.addList, "TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
     row:Show()
   end
+
   for index = #entries + 1, #sourceRows do sourceRows[index]:Hide() end
   editor.noSources:SetShown(#entries == 0)
   UI.SetListHeight(editor.addScroll, editor.addList, #entries * ROW_HEIGHT)
@@ -164,17 +210,22 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
     title:SetText(column.title)
     editor.columnNames[index] = title
   end
+
   editor.addScroll, editor.addList = UI.ScrollList(editor.addBox, LAYOUT.rowWidth, M)
   editor.addScroll:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
   -- (one point anchors it, so it needs its own width: the game clips the rows to the scroll frame, and one with
   -- no width showed none of them)
   editor.addScroll:SetWidth(LAYOUT.rowWidth)
-  local searchBox = UI.SearchBox(editor, { hint = "Search", module = M, context = "searching TSM sources",
+  local searchBox = UI.SearchBox(editor, {
+    hint = "Search",
+    module = M,
+    context = "searching TSM sources",
     onChange = function(text)
       filter = strtrim(text):lower()
       editor.addScroll:SetVerticalScroll(0) -- (a new search starts at the top of what it found)
       onSearch()
-    end })
+    end,
+  })
   searchBox:SetWidth(200)
   searchBox:SetPoint("TOPLEFT", editor.addHeader, "BOTTOMLEFT", 0, -SEARCH_GAP)
   searchBox:SetScript("OnEscapePressed", function(box)
@@ -183,6 +234,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
     onSearch()
     box:ClearFocus()
   end)
+
   M.searchBox = searchBox
   editor.noSources = Theme.Text(editor.addBox:CreateFontString(nil, "ARTWORK"), "dim")
   editor.noSources:SetText("No sources found.")

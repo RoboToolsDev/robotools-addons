@@ -19,6 +19,7 @@ local function SpotOf(itemString, boxPaths)
     paths = M.GroupsAbove(group)
     table.insert(paths, 1, group)
   end
+
   return { itemString = itemString, paths = paths or boxPaths and boxPaths() or {} }
 end
 
@@ -33,21 +34,36 @@ end
 -- The hovered item the wait is for (UI.SetHoveredItem's table), so a wait that's over checks the mouse is still on it
 local restingOn
 
--- The mouse went onto a bag item, or left one (nil)
+--- The mouse went onto a bag item, or left one (nil)
 local function OnHover(item)
   restingOn = item
-  if not PanelIsOpen() then return end
-  if not item then return M.panel.tree:LetGo() end
-  C_Timer.After(REST_SECONDS, Core.Guard(M, "finding a bag item's group", function()
-    -- (moved on, the sidebar shut, or something is being dragged: a drag lights the rows its own way)
-    if restingOn ~= item or not PanelIsOpen() then return end
-    local tree = M.panel.tree
-    if tree.dragged or Core.Item.CursorLink() then return end
-    tree:Locate(function() return SpotOf(item.itemString, item.boxPaths) end)
-  end))
+  if not PanelIsOpen() then
+    return
+  end
+
+  if not item then
+    return M.panel.tree:LetGo()
+  end
+
+  C_Timer.After(
+    REST_SECONDS,
+    Core.Guard(M, "finding a bag item's group", function()
+      -- (moved on, the sidebar shut, or something is being dragged: a drag lights the rows its own way)
+      if restingOn ~= item or not PanelIsOpen() then
+        return
+      end
+
+      local tree = M.panel.tree
+      if tree.dragged or Core.Item.CursorLink() then
+        return
+      end
+
+      tree:Locate(function() return SpotOf(item.itemString, item.boxPaths) end)
+    end)
+  )
 end
 
--- Start up (from M.EnableUI)
+--- Start up (from M.EnableUI)
 function M.EnableLocate()
   UI.OnHoveredItem(Core.Guard(M, "following the bag item under the mouse", OnHover))
 end

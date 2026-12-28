@@ -22,8 +22,11 @@ end
 function M.DNSWaiting()
   local count = 0
   for key, move in pairs(TSM.WaitingMoves()) do
-    if M.IsDNSMove(key, move) then count = count + 1 end
+    if M.IsDNSMove(key, move) then
+      count = count + 1
+    end
   end
+
   return count
 end
 
@@ -31,10 +34,21 @@ end
 -- blocked (the click rules, and the player decides); the bags' footer has Sync when they open.
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
-  if count == 0 then return end
-  M:Print(("%d %s item%s %s in %s group yet, TSM could post %s. Sync puts %s there."):format(
-    count, Core.Config.DNS_NAME, count == 1 and "" or "s", count == 1 and "isn't" or "aren't",
-    count == 1 and "its" or "their", count == 1 and "it" or "them", count == 1 and "it" or "them"))
+  if count == 0 then
+    return
+  end
+
+  M:Print(
+    ("%d %s item%s %s in %s group yet, TSM could post %s. Sync puts %s there."):format(
+      count,
+      Core.Config.DNS_NAME,
+      count == 1 and "" or "s",
+      count == 1 and "isn't" or "aren't",
+      count == 1 and "its" or "their",
+      count == 1 and "it" or "them",
+      count == 1 and "it" or "them"
+    )
+  )
 end
 
 -- Start up (from M:OnEnable): the auction house warning. (RoboTools' own groups are built by the setup, or by Sync

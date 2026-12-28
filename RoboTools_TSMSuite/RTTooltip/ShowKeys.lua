@@ -25,27 +25,39 @@ M.SETTINGS_TITLE = "Tooltip Settings"
 ---@return fun() refresh
 ---@return Frame lastRow
 function M.CreateShowSection(page, anchor, draftOf, changed)
-  -- One row for a saved setting (field = "show" or "stackKey")
+  --- One row for a saved setting (field = "show" or "stackKey")
   local function KeyRow(rowAnchor, gap, field, opts)
     opts.offers, opts.gap = M.KEY_OFFERS, gap
     opts.get = function()
       local draft = draftOf()
       return draft and draft[field] or M.db.global[field]
     end
+
     opts.set = function(choice)
       local draft = draftOf()
-      if draft then draft[field] = choice end
+      if draft then
+        draft[field] = choice
+      end
       changed()
     end
+
     return Options.KeyChoiceRow(page, rowAnchor, opts)
   end
 
-  local showRow = KeyRow(anchor, FIRST_ROW_GAP, "show", { action = M.SHOW_ACTION, usedAs = M.SHOW_LABEL,
-    context = "picking when the tooltip shows", label = "Show Tooltip" })
-  local stackRow = KeyRow(showRow, STACK_ROW_GAP, "stackKey", { action = M.STACK_ACTION, usedAs = M.STACK_LABEL,
-    context = "picking the stack total key", label = "Show Stack Prices",
-    tip = "Gold lines price the whole stack (their label ends in \" x20\") while this key is held. Shift " ..
-      "unless you change it. Always: every stack shows its total, and a single item's price is never shown." })
+  local showRow = KeyRow(anchor, FIRST_ROW_GAP, "show", {
+    action = M.SHOW_ACTION,
+    usedAs = M.SHOW_LABEL,
+    context = "picking when the tooltip shows",
+    label = "Show Tooltip",
+  })
+  local stackRow = KeyRow(showRow, STACK_ROW_GAP, "stackKey", {
+    action = M.STACK_ACTION,
+    usedAs = M.STACK_LABEL,
+    context = "picking the stack total key",
+    label = "Show Stack Prices",
+    tip = 'Gold lines price the whole stack (their label ends in " x20") while this key is held. Shift '
+      .. "unless you change it. Always: every stack shows its total, and a single item's price is never shown.",
+  })
   M.showRow, M.stackRow = showRow, stackRow
   M.PickShow, M.PickStack = showRow.Pick, stackRow.Pick
 
@@ -63,8 +75,14 @@ local TSM_OFF_ANYWHERE, TSM_OFF_IN_TSM, TSM_OFF_ON_TOUR =
   "Turn TSM's off in TSM's tooltip settings.",
   "Setup turns TSM's off when you pick a way to use your TSM groups."
 local function BlocksNoteText()
-  if not M.IsBlockHidden() then return "" end
-  if not M.CanSetupTurnOff() then return TSM_ON_LINE .. TSM_OFF_IN_TSM end
+  if not M.IsBlockHidden() then
+    return ""
+  end
+
+  if not M.CanSetupTurnOff() then
+    return TSM_ON_LINE .. TSM_OFF_IN_TSM
+  end
+
   return TSM_ON_LINE .. (Options.Guide() and TSM_OFF_ON_TOUR or TSM_OFF_ANYWHERE)
 end
 
@@ -89,21 +107,34 @@ function M.AddOriginTip(fontString, sourceOf)
     local block = M.BlockOf((sourceOf()))
     return block ~= nil and M.TSMShowsBlock(block) and true or false
   end
+
   local function Origin()
     local key, tsmLabel, isCustom, missing = sourceOf()
-    if not key or (missing and not M.SOURCE_ORIGINS[key]) then return end
+    if not key or (missing and not M.SOURCE_ORIGINS[key]) then
+      return
+    end
     return M.SourceOrigin(key, tsmLabel, isCustom)
   end
-  UI.AddTip(fontString, { reveals = fontString, module = M, context = "showing where a source comes from",
-    title = function() local from = Origin() return from and ("From: " .. from) end,
+
+  UI.AddTip(fontString, {
+    reveals = fontString,
+    module = M,
+    context = "showing where a source comes from",
+    title = function()
+      local from = Origin()
+      return from and ("From: " .. from)
+    end,
     text = function()
       local _, line = Origin()
       return IsHiddenBlock() and BLOCK_HIDDEN or line
     end,
     data = IsHiddenBlock,
     hint = function()
-      if fontString.IsTruncated and fontString:IsTruncated() then return fontString:GetText() end
-    end })
+      if fontString.IsTruncated and fontString:IsTruncated() then
+        return fontString:GetText()
+      end
+    end,
+  })
 end
 
 -- Opens the "Tooltip Settings" group under anchor. The page shows every setting, on the tour too. Returns the group's
@@ -115,7 +146,10 @@ end
 function M.CreateSettingsHead(page, anchor)
   local title = page:Group(anchor, M.SETTINGS_TITLE)
   -- (the tour's RT Tooltip step lights this group; Visibility Settings has none)
-  S.AddSetupStep(M, { M.SETTINGS_TITLE },
-    { [M.SETTINGS_TITLE] = "The lines RoboTools adds to an item's tooltip. Add, remove or reorder them here." })
+  S.AddSetupStep(
+    M,
+    { M.SETTINGS_TITLE },
+    { [M.SETTINGS_TITLE] = "The lines RoboTools adds to an item's tooltip. Add, remove or reorder them here." }
+  )
   return title
 end

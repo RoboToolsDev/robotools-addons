@@ -43,10 +43,14 @@ local function AddBoxes(win)
   UI.SectionBox(win.paneBox)
 end
 
--- Left: search, the list, + New
+--- Left: search, the list, + New
 local function AddList(win)
-  win.search = UI.SearchBox(win, { hint = "Search sources", module = M, context = "searching sources",
-    onChange = function() M.RefreshList() end })
+  win.search = UI.SearchBox(win, {
+    hint = "Search sources",
+    module = M,
+    context = "searching sources",
+    onChange = function() M.RefreshList() end,
+  })
   win.search:SetPoint("TOPLEFT", win.listBox, "TOPLEFT", BOX_PAD, -BOX_PAD)
   win.search:SetWidth(LIST_WIDTH)
   win.search:SetScript("OnEscapePressed", function(self)
@@ -54,20 +58,28 @@ local function AddList(win)
     self:ClearFocus()
     M.RefreshList()
   end)
+
   win.new = SmallButton(win, "+ New source", LIST_WIDTH)
   win.new:SetPoint("BOTTOMLEFT", win.listBox, "BOTTOMLEFT", BOX_PAD, BOX_PAD)
-  win.newPopup = UI.TextPopup("RoboTools_RTItemFlagsNewPopup", { module = M, context = "starting a new source",
-    window = function() return win end })
-  win.new:SetScript("OnClick", Core.Guard(M, "starting a new source", function()
-    win.newPopup:Ask("New source: a name, letters only", "", function(text)
-      local name, why = M.NewSource(text)
-      if not name then
-        M:Print(why)
-        return
-      end
-      M.Select(name)
+  win.newPopup = UI.TextPopup("RoboTools_RTItemFlagsNewPopup", {
+    module = M,
+    context = "starting a new source",
+    window = function() return win end,
+  })
+  win.new:SetScript(
+    "OnClick",
+    Core.Guard(M, "starting a new source", function()
+      win.newPopup:Ask("New source: a name, letters only", "", function(text)
+        local name, why = M.NewSource(text)
+        if not name then
+          M:Print(why)
+          return
+        end
+
+        M.Select(name)
+      end)
     end)
-  end))
+  )
   win.listScroll, win.listChild = UI.ScrollList(win, UI.ListWidth(LIST_WIDTH))
   win.listScroll:SetPoint("TOPLEFT", win.search, "BOTTOMLEFT", 0, -6)
   win.listScroll:SetPoint("BOTTOMRIGHT", win.new, "TOPRIGHT", -SIZE.gutter, 6)
@@ -87,36 +99,54 @@ local function AddPane(win)
   win.sourceName:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, -4)
   win.copyTSM = SmallButton(pane, "Copy as TSM", 100)
   win.copyTSM:SetPoint("TOPRIGHT", pane, "TOPRIGHT", 0, 0)
-  win.copyTSM:SetScript("OnClick", Core.Guard(M, "copying a source", function()
-    local selected = M.SelectedSource()
-    local text = win.run and win.run.text or M.Sources()[selected] or ""
-    UI.OpenCopyWindow(selected, text)
-  end))
+  win.copyTSM:SetScript(
+    "OnClick",
+    Core.Guard(M, "copying a source", function()
+      local selected = M.SelectedSource()
+      local text = win.run and win.run.text or M.Sources()[selected] or ""
+      UI.OpenCopyWindow(selected, text)
+    end)
+  )
   UI.AddTip(win.copyTSM, { text = "The source as TSM's own one-line text, to paste into TSM.", module = M })
   win.copyOwn = SmallButton(pane, "Copy to my own", 120)
   win.copyOwn:SetPoint("RIGHT", win.copyTSM, "LEFT", -6, 0)
-  win.copyOwn:SetScript("OnClick", Core.Guard(M, "copying a source to your own", function()
-    local name, why = M.Copy(M.SelectedSource())
-    if not name then
-      M:Print(why)
-      return
-    end
-    M.Select(name)
-  end))
-  UI.AddTip(win.copyOwn, { text = "Makes a source of yours with the same logic. Defaults never change: " ..
-    "change your copy instead.", module = M })
+  win.copyOwn:SetScript(
+    "OnClick",
+    Core.Guard(M, "copying a source to your own", function()
+      local name, why = M.Copy(M.SelectedSource())
+      if not name then
+        M:Print(why)
+        return
+      end
+
+      M.Select(name)
+    end)
+  )
+  UI.AddTip(win.copyOwn, {
+    text = "Makes a source of yours with the same logic. Defaults never change: " .. "change your copy instead.",
+    module = M,
+  })
   win.runButton = SmallButton(pane, "Run", 64)
   win.runButton:SetPoint("RIGHT", win.copyOwn, "LEFT", -6, 0)
-  win.runButton:SetScript("OnClick", Core.Guard(M, "running a cell", function() M.RunCell() end))
+  win.runButton:SetScript(
+    "OnClick",
+    Core.Guard(M, "running a cell", function() M.RunCell() end)
+  )
   win.revert = SmallButton(pane, "Revert", 64)
   win.revert:SetPoint("RIGHT", win.runButton, "LEFT", -6, 0)
-  win.revert:SetScript("OnClick", Core.Guard(M, "reverting a cell", function()
-    M.Revert(M.SelectedSource())
-    win.cellFor = nil
-    M.Refresh()
-  end))
-  UI.AddTip(win.revert, { text = "Puts the cell back to what TSM has (a new source goes back to empty, a copy " ..
-    "to what it was copied from).", module = M })
+  win.revert:SetScript(
+    "OnClick",
+    Core.Guard(M, "reverting a cell", function()
+      M.Revert(M.SelectedSource())
+      win.cellFor = nil
+      M.Refresh()
+    end)
+  )
+  UI.AddTip(win.revert, {
+    text = "Puts the cell back to what TSM has (a new source goes back to empty, a copy "
+      .. "to what it was copied from).",
+    module = M,
+  })
 end
 
 -- The cell: a multi-line Python box. The box itself is what scrolls (a multi-line box only draws and grows
@@ -142,30 +172,42 @@ local function AddCell(win)
   cell:SetWidth(WINDOW_WIDTH - PANE_LEFT - EDGE - BOX_PAD - SIZE.gutter - SIZE.pad)
   cellScroll:SetScrollChild(cell)
   cellScroll:HookScript("OnSizeChanged", function(_, width)
-    if type(width) == "number" and width > 0 then cell:SetWidth(width) end
+    if type(width) == "number" and width > 0 then
+      cell:SetWidth(width)
+    end
   end)
+
   cell:SetScript("OnSizeChanged", function(self)
     cellScroll.contentHeight = self:GetHeight() or 0
     UI.FitScrollBar(cellScroll)
   end)
+
   cell:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  cell:SetScript("OnTextChanged", Core.Guard(M, "editing a cell", function(_, typedByPlayer)
-    if typedByPlayer and M.SelectedSource() then M.OnCellEdited() end
-  end))
+  cell:SetScript(
+    "OnTextChanged",
+    Core.Guard(M, "editing a cell", function(_, typedByPlayer)
+      if typedByPlayer and M.SelectedSource() then
+        M.OnCellEdited()
+      end
+    end)
+  )
   -- Tab indents 4 spaces, like a Python editor (instead of leaving the box)
-  cell:SetScript("OnTabPressed", Core.Guard(M, "indenting a cell", function(self)
-    local selected = M.SelectedSource()
-    if selected and not M.IsDefault(selected) then
-      self:Insert("    ")
-      M.OnCellEdited()
-    end
-  end))
+  cell:SetScript(
+    "OnTabPressed",
+    Core.Guard(M, "indenting a cell", function(self)
+      local selected = M.SelectedSource()
+      if selected and not M.IsDefault(selected) then
+        self:Insert("    ")
+        M.OnCellEdited()
+      end
+    end)
+  )
   cellFrame:EnableMouse(true)
   cellFrame:SetScript("OnMouseDown", function() cell:SetFocus() end)
   win.cell, win.cellFrame = cell, cellFrame
 end
 
--- Test item: shift-click one, drop one on the slot, or clear it
+--- Test item: shift-click one, drop one on the slot, or clear it
 local function AddTestItem(win)
   local pane = win.pane
   local slot = CreateFrame("Button", nil, pane, UI.BACKDROP_TEMPLATE)
@@ -183,36 +225,57 @@ local function AddTestItem(win)
       Item.ClearCursor()
     end
   end
+
   slot:SetScript("OnReceiveDrag", Core.Guard(M, "picking a test item", Drop))
   slot:SetScript("OnClick", Core.Guard(M, "picking a test item", Drop))
   win.testText = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
   win.testText:SetPoint("LEFT", slot, "RIGHT", 8, 0)
   win.clearTest = SmallButton(pane, "Clear", 60)
   win.clearTest:SetPoint("LEFT", win.testText, "RIGHT", 10, 0)
-  win.clearTest:SetScript("OnClick", Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end))
+  win.clearTest:SetScript(
+    "OnClick",
+    Core.Guard(M, "clearing the test item", function() M.SetTestItem(nil) end)
+  )
 end
 
--- The bottom row: what writes into TSM. Each asks first, saying what changes, and keeps a backup.
+--- The bottom row: what writes into TSM. Each asks first, saying what changes, and keeps a backup.
 local function AddBottomRow(win)
   local pane = win.pane
   win.save = SmallButton(pane, "Save & Reload", 110)
   win.save:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0)
-  win.save:SetScript("OnClick", Core.Guard(M, "saving a source", function() M.AskSave() end))
-  UI.AddTip(win.save, { text = "Writes this source (and any variable it adds or changes) into TSM, then " ..
-    "reloads. It asks first, and Undo last save puts it back.", module = M })
+  win.save:SetScript(
+    "OnClick",
+    Core.Guard(M, "saving a source", function() M.AskSave() end)
+  )
+  UI.AddTip(win.save, {
+    text = "Writes this source (and any variable it adds or changes) into TSM, then "
+      .. "reloads. It asks first, and Undo last save puts it back.",
+    module = M,
+  })
   win.delete = SmallButton(pane, "Delete", 70)
   win.delete:SetPoint("LEFT", win.save, "RIGHT", 6, 0)
-  win.delete:SetScript("OnClick", Core.Guard(M, "deleting a source", function() M.AskDelete() end))
-  UI.AddTip(win.delete, { text = "Takes this source out of TSM (a new one that was never saved is just dropped). " ..
-    "Not for a default, or a source others read.", module = M })
+  win.delete:SetScript(
+    "OnClick",
+    Core.Guard(M, "deleting a source", function() M.AskDelete() end)
+  )
+  UI.AddTip(win.delete, {
+    text = "Takes this source out of TSM (a new one that was never saved is just dropped). "
+      .. "Not for a default, or a source others read.",
+    module = M,
+  })
   win.undo = SmallButton(pane, "Undo last save", 120)
   win.undo:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, 0)
-  win.undo:SetScript("OnClick", Core.Guard(M, "undoing the last save", function() M.AskUndo() end))
-  UI.AddTip(win.undo, { text = "Puts back what the last Save or Delete changed in TSM, then reloads. " ..
-    "Again goes one further back.", module = M })
+  win.undo:SetScript(
+    "OnClick",
+    Core.Guard(M, "undoing the last save", function() M.AskUndo() end)
+  )
+  UI.AddTip(win.undo, {
+    text = "Puts back what the last Save or Delete changed in TSM, then reloads. " .. "Again goes one further back.",
+    module = M,
+  })
 end
 
--- Run's output, then each line's value (between the test item and the bottom row)
+--- Run's output, then each line's value (between the test item and the bottom row)
 local function AddOutput(win)
   local pane = win.pane
   win.output = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -224,7 +287,9 @@ local function AddOutput(win)
   win.codeScroll:SetPoint("TOPLEFT", win.output, "BOTTOMLEFT", 0, -8)
   win.codeScroll:SetPoint("BOTTOMRIGHT", win.undo, "TOPRIGHT", -SIZE.gutter, 8)
   win.codeScroll:HookScript("OnSizeChanged", function(_, width)
-    if type(width) == "number" and width > 0 then win.codeChild:SetWidth(width) end
+    if type(width) == "number" and width > 0 then
+      win.codeChild:SetWidth(width)
+    end
   end)
 end
 
@@ -233,7 +298,11 @@ end
 -- pane, the test item to the cell's box, Run's output to the test slot and the Undo button. And among frames on
 -- the same level the game draws the one made later on top: the boxes come before what sits in them.
 function M.CreateWindow()
-  UI.Window(WINDOW_NAME, { width = WINDOW_WIDTH, height = WINDOW_HEIGHT, strata = "DIALOG", module = M,
+  UI.Window(WINDOW_NAME, {
+    width = WINDOW_WIDTH,
+    height = WINDOW_HEIGHT,
+    strata = "DIALOG",
+    module = M,
     onCreate = function(win) M.win = win end,
     chrome = { title = "Flag Editor", module = M, context = "closing the Flag Editor" },
     build = function(win)
@@ -245,7 +314,14 @@ function M.CreateWindow()
       AddBottomRow(win)
       AddOutput(win)
     end,
-    grip = { module = M, context = "resizing the Flag Editor",
-      sizes = function() return M.db.global.sizes end, minWidth = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT,
-      defaultWidth = WINDOW_WIDTH, defaultHeight = WINDOW_HEIGHT } })
+    grip = {
+      module = M,
+      context = "resizing the Flag Editor",
+      sizes = function() return M.db.global.sizes end,
+      minWidth = WINDOW_MIN_WIDTH,
+      minHeight = WINDOW_MIN_HEIGHT,
+      defaultWidth = WINDOW_WIDTH,
+      defaultHeight = WINDOW_HEIGHT,
+    },
+  })
 end

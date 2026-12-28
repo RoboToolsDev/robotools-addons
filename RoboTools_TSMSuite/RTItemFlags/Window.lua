@@ -17,32 +17,50 @@ local ANYTHING = "%S" -- a cell with anything but spaces in it
 local win -- the window: M.win, which Frame.lua's M.CreateWindow makes the first time it opens (M.Open)
 local selected -- the source on screen (its name), or nil
 
--- The source on screen (its name, or nil), for the window's buttons and keys
+--- The source on screen (its name, or nil), for the window's buttons and keys
 function M.SelectedSource()
   return selected
 end
 
--- The text colors in Run's output and the list, from the theme
-local function Gold() return Theme.Code("accent") end
-local function Dim() return Theme.Code("textDim") end
-local function Bad() return Theme.Code("negative") end
-local function Good() return Theme.Code("positive") end
-
--- Light syntax colors for the breakdown: Python's if / else in the accent color
-local function Paint(text)
-  local gold = Gold()
-  return (text:gsub("^(if )", gold .. "%1|r"):gsub("^(else)", gold .. "%1|r"):gsub("( if )", gold .. "%1|r")
-    :gsub("( else )", gold .. "%1|r"):gsub("None", gold .. "None|r"))
+--- The text colors in Run's output and the list, from the theme
+local function Gold()
+  return Theme.Code("accent")
 end
 
--- ============================================================================
--- Left: the list
--- ============================================================================
+local function Dim()
+  return Theme.Code("textDim")
+end
+
+local function Bad()
+  return Theme.Code("negative")
+end
+
+local function Good()
+  return Theme.Code("positive")
+end
+
+--- Light syntax colors for the breakdown: Python's if / else in the accent color
+local function Paint(text)
+  local gold = Gold()
+  return (
+    text
+      :gsub("^(if )", gold .. "%1|r")
+      :gsub("^(else)", gold .. "%1|r")
+      :gsub("( if )", gold .. "%1|r")
+      :gsub("( else )", gold .. "%1|r")
+      :gsub("None", gold .. "None|r")
+  )
+end
+
+--- Left: the list
 
 local listRows = {}
 
 local function ListRowFor(index)
-  if listRows[index] then return listRows[index] end
+  if listRows[index] then
+    return listRows[index]
+  end
+
   local row = CreateFrame("Button", nil, win.listChild)
   row:SetHeight(LIST_ROW_HEIGHT)
   UI.HoverFill(row)
@@ -51,12 +69,25 @@ local function ListRowFor(index)
   row.text:SetPoint("RIGHT", -4, 0)
   row.text:SetJustifyH("LEFT")
   row.text:SetWordWrap(false)
-  row:HookScript("OnEnter", function(self) if self.key then UI.SetHover(self, true) end end)
-  row:HookScript("OnLeave", function(self) UI.SetHover(self, self.key == selected) end)
+  row:HookScript("OnEnter", function(self)
+    if self.key then
+      UI.SetHover(self, true)
+    end
+  end)
+
+  row:HookScript("OnLeave", function(self)
+    UI.SetHover(self, self.key == selected)
+  end)
+
   UI.AddTip(row, { kind = "reveal", reveals = row.text, module = M, context = "showing a source's full name" })
-  row:SetScript("OnClick", Core.Guard(M, "picking a source", function(self)
-    if self.key then M.Select(self.key) end
-  end))
+  row:SetScript(
+    "OnClick",
+    Core.Guard(M, "picking a source", function(self)
+      if self.key then
+        M.Select(self.key)
+      end
+    end)
+  )
   listRows[index] = row
   return row
 end
@@ -70,14 +101,21 @@ function M.RefreshList(listing)
   local function AddGroup(title, names, markNew)
     local shown = {}
     for _, name in ipairs(names) do
-      if filter == "" or name:find(filter, 1, true) then shown[#shown + 1] = name end
+      if filter == "" or name:find(filter, 1, true) then
+        shown[#shown + 1] = name
+      end
     end
-    if #shown == 0 then return end
+
+    if #shown == 0 then
+      return
+    end
+
     entries[#entries + 1] = { header = true, text = title }
     for _, name in ipairs(shown) do
       entries[#entries + 1] = { key = name, text = name .. (markNew and M.drafts[name] and (Dim() .. "  new|r") or "") }
     end
   end
+
   AddGroup("RoboTools defaults", listing.defaults, false)
   AddGroup("Your sources", listing.yours, true)
   for index, entry in ipairs(entries) do
@@ -91,20 +129,22 @@ function M.RefreshList(listing)
     UI.SetHover(row, entry.key ~= nil and entry.key == selected)
     row:Show()
   end
+
   for index = #entries + 1, #listRows do listRows[index]:Hide() end
   UI.SetListHeight(win.listScroll, win.listChild, #entries * LIST_ROW_HEIGHT)
   win.listEntries = entries
 end
 
--- ============================================================================
--- Right: the notebook cell and Run's output
--- ============================================================================
+--- Right: the notebook cell and Run's output
 
 local codeRows = {}
 M.codeRows = codeRows
 
 local function CodeRowFor(index)
-  if codeRows[index] then return codeRows[index] end
+  if codeRows[index] then
+    return codeRows[index]
+  end
+
   local row = CreateFrame("Frame", nil, win.codeChild)
   row:SetHeight(CODE_ROW_HEIGHT)
   row.code = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -122,12 +162,24 @@ local function CodeRowFor(index)
 end
 
 -- What a line's value column says, colored: a value (dim when TSM has none), or a comparison with its answer
-local VERDICT_TEXT = { yes = function() return Good() .. "yes|r" end, no = function() return Bad() .. "no|r" end,
-  none = function() return Dim() .. "no value|r" end }
+local VERDICT_TEXT = {
+  yes = function() return Good() .. "yes|r" end,
+  no = function() return Bad() .. "no|r" end,
+  none = function() return Dim() .. "no value|r" end,
+}
 local function ValueText(line)
-  if not line.value then return "" end
-  if line.verdict then return ("%s: %s"):format(line.value, VERDICT_TEXT[line.verdict]()) end
-  if line.empty then return Dim() .. line.value .. "|r" end
+  if not line.value then
+    return ""
+  end
+
+  if line.verdict then
+    return ("%s: %s"):format(line.value, VERDICT_TEXT[line.verdict]())
+  end
+
+  if line.empty then
+    return Dim() .. line.value .. "|r"
+  end
+
   return line.value
 end
 
@@ -146,12 +198,13 @@ local function ShowLines(lines)
     row:SetAlpha(line.dim and DIMMED_ALPHA or 1)
     row:Show()
   end
+
   for index = #lines + 1, #codeRows do codeRows[index]:Hide() end
   UI.SetListHeight(win.codeScroll, win.codeChild, #lines * CODE_ROW_HEIGHT)
   win.lines = lines
 end
 
--- The output text for a run: the value, what it saves, each variable it adds or changes, and anything wrong
+--- The output text for a run: the value, what it saves, each variable it adds or changes, and anything wrong
 local function RunText(run)
   local formats = M.Formats()
   local out = {}
@@ -159,6 +212,7 @@ local function RunText(run)
   if itemString then
     out[#out + 1] = Gold() .. "Value:|r " .. M.Format(run.value, run.format or M.Kind(run.result, formats))
   end
+
   out[#out + 1] = Gold() .. "Saves as:|r " .. Dim() .. run.text .. "|r"
   for _, uvar in ipairs(run.uvars) do
     local status
@@ -169,29 +223,43 @@ local function RunText(run)
     else
       status = Dim() .. "unchanged|r"
     end
+
     local shared = (#uvar.usedBy > 0 and uvar.status ~= "same")
-      and (Bad() .. "  also changes " .. table.concat(uvar.usedBy, ", ") .. "|r") or ""
+        and (Bad() .. "  also changes " .. table.concat(uvar.usedBy, ", ") .. "|r")
+      or ""
     local value = itemString and ("  = " .. M.Format(uvar.value, uvar.format or M.Kind(uvar.tree, formats))) or ""
     out[#out + 1] = ("%s = %s  %s%s%s"):format(uvar.name, uvar.text, status, value, shared)
   end
-  if not run.valid then out[#out + 1] = Bad() .. "TSM won't take it: " .. tostring(run.why) .. "|r" end
-  if run.whyNot then out[#out + 1] = Gold() .. run.whyNot .. "|r" end
+
+  if not run.valid then
+    out[#out + 1] = Bad() .. "TSM won't take it: " .. tostring(run.why) .. "|r"
+  end
+
+  if run.whyNot then
+    out[#out + 1] = Gold() .. run.whyNot .. "|r"
+  end
+
   return table.concat(out, "\n")
 end
 
--- Runs the cell on screen and shows the output
+--- Runs the cell on screen and shows the output
 function M.RunCell()
-  if not (win and selected) then return end
+  if not (win and selected) then
+    return
+  end
+
   local cell = win.cell:GetText() or ""
   M.SetCell(selected, cell)
   win.run = nil
   if not cell:find(ANYTHING) then -- a new source, nothing written yet
-    win.output:SetText(Dim() .. "Write the formula on the last line (name = value lines above it become " ..
-      "variables), then Run.|r")
+    win.output:SetText(
+      Dim() .. "Write the formula on the last line (name = value lines above it become " .. "variables), then Run.|r"
+    )
     ShowLines({})
     M.RefreshButtons()
     return
   end
+
   local _, itemString = M.TestItem()
   local run, err, line = M.Run(selected, cell, itemString)
   win.run = run
@@ -202,6 +270,7 @@ function M.RunCell()
     win.output:SetText(RunText(run))
     ShowLines(run.lines)
   end
+
   M.RefreshButtons()
 end
 
@@ -212,6 +281,7 @@ function M.OnCellEdited()
     win.cell:SetText(M.Cell(selected))
     return
   end
+
   M.SetCell(selected, win.cell:GetText())
   win.output:SetText(Dim() .. "Edited: Run to see the result.|r")
   win.save:SetEnabled(true) -- (Save runs it first, and says why when TSM won't take it)
@@ -225,19 +295,19 @@ local function RefreshSource(name)
   win.sourceName:SetText(name .. badge)
   local link, itemString = M.TestItem()
   win.testIcon:SetTexture(itemString and Item.Icon(itemString) or nil)
-  win.testText:SetText(link and ("Test item: " .. link)
-    or (Dim() .. "Shift-click an item, or drop one here, to see values.|r"))
+  win.testText:SetText(
+    link and ("Test item: " .. link) or (Dim() .. "Shift-click an item, or drop one here, to see values.|r")
+  )
   win.clearTest:SetShown(link ~= nil)
   if win.cellFor ~= name or win.cell:HasFocus() ~= true then
     win.cell:SetText(M.Cell(name))
     win.cellFor = name
   end
+
   M.RunCell()
 end
 
--- ============================================================================
--- Save, Delete, Undo: each asks in a popup on the window, saying what will change; yes writes and reloads
--- ============================================================================
+--- Save, Delete, Undo: each asks in a popup on the window, saying what will change; yes writes and reloads
 
 local SAVE_POPUP, DELETE_POPUP = "ROBOTOOLS_RTITEMFLAGS_SAVE", "ROBOTOOLS_RTITEMFLAGS_DELETE"
 local UNDO_POPUP = "ROBOTOOLS_RTITEMFLAGS_UNDO"
@@ -248,83 +318,114 @@ local KEPT_LINE = "A backup is kept: Undo last save puts it back.\n\nYour UI wil
 local function WriteThen(write)
   return function(_, data)
     local ok, why = write(data)
-    if ok then UI.Reload() else M:Print(why) end
+    if ok then
+      UI.Reload()
+    else
+      M:Print(why)
+    end
   end
 end
 
 -- (registering a popup makes no frame: the core makes one when a popup is first shown)
 local function RegisterPopups()
   local window = function() return win end
-  UI.Confirm(SAVE_POPUP, "Save to TSM?\n\n%s\n\n" .. KEPT_LINE,
+  UI.Confirm(
+    SAVE_POPUP,
+    "Save to TSM?\n\n%s\n\n" .. KEPT_LINE,
     WriteThen(function(data) return M.Save(data.name, data.run) end),
-    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window })
-  UI.Confirm(DELETE_POPUP, "Delete %s from TSM?\n\n" .. KEPT_LINE,
+    { accept = "Save & Reload", module = M, context = "saving a source to TSM", window = window }
+  )
+  UI.Confirm(
+    DELETE_POPUP,
+    "Delete %s from TSM?\n\n" .. KEPT_LINE,
     WriteThen(function(data) return M.Delete(data.name) end),
-    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window })
-  UI.Confirm(UNDO_POPUP, "%s\n\nYour UI will reload.", WriteThen(function() return M.Undo() end),
-    { accept = "Undo & Reload", module = M, context = "undoing the last save", window = window })
+    { accept = DELETE or "Delete", module = M, context = "deleting a source from TSM", window = window }
+  )
+  UI.Confirm(
+    UNDO_POPUP,
+    "%s\n\nYour UI will reload.",
+    WriteThen(function() return M.Undo() end),
+    { accept = "Undo & Reload", module = M, context = "undoing the last save", window = window }
+  )
 end
 
--- Save & Reload: asks with the list of what it writes, or says why it can't
+--- Save & Reload: asks with the list of what it writes, or says why it can't
 function M.AskSave()
-  if not selected then return end
+  if not selected then
+    return
+  end
+
   M.RunCell() -- (what's in the cell now is what gets saved)
   local writes, why = M.SavePlan(selected, win.run)
   if not writes then
     M:Print(why)
     return
   end
+
   UI.ShowConfirm(SAVE_POPUP, M.PlanText(writes), nil, { name = selected, run = win.run })
 end
 
--- Delete: a new one is just dropped; a saved one asks first
+--- Delete: a new one is just dropped; a saved one asks first
 function M.AskDelete()
-  if not selected then return end
+  if not selected then
+    return
+  end
+
   local ok, why = M.CanDelete(selected)
   if not ok then
     M:Print(why)
     return
   end
+
   if not M.IsSaved(selected) then
     M.Delete(selected)
     M.Select(nil)
     return
   end
+
   UI.ShowConfirm(DELETE_POPUP, selected, nil, { name = selected })
 end
 
--- Undo last save: asks with what it puts back, or says why it can't
+--- Undo last save: asks with what it puts back, or says why it can't
 function M.AskUndo()
   local ok, why = M.CanUndo()
   if not ok then
     M:Print(why)
     return
   end
+
   UI.ShowConfirm(UNDO_POPUP, M.UndoText())
 end
 
--- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)
+--- Which of the bottom row's buttons can do something now (after a Run: Save needs one TSM takes)
 function M.RefreshButtons()
   win.save:SetEnabled(selected ~= nil and M.SavePlan(selected, win.run) ~= nil)
   win.delete:SetEnabled(selected ~= nil and M.CanDelete(selected) == true)
   win.undo:SetEnabled(M.LastBackup() ~= nil)
 end
 
--- ============================================================================
--- Opening the window, picking a source, drawing it again
--- ============================================================================
+--- Opening the window, picking a source, drawing it again
 
--- Draws the window again for what's picked (the list, then the cell and its run)
+--- Draws the window again for what's picked (the list, then the cell and its run)
 function M.Refresh()
-  if not (win and win:IsShown()) then return end
+  if not (win and win:IsShown()) then
+    return
+  end
+
   local listing = M.Listing()
   local known = false
   for _, names in ipairs({ listing.defaults, listing.yours }) do
     for _, name in ipairs(names) do
-      if name == selected then known = true end
+      if name == selected then
+        known = true
+      end
     end
   end
-  if not known then selected = nil end
+
+  if not known then
+    selected = nil
+  end
+
   M.RefreshList(listing)
   if selected then
     RefreshSource(selected)
@@ -342,31 +443,43 @@ end
 -- test item
 local offered = false
 function M.OfferToOthers()
-  if offered then return end -- (one listener a session)
+  if offered then
+    return
+  end -- (one listener a session)
+
   offered = true
-  UI.OnPickedItem(Core.Guard(M, "following the item picked in the sidebar", function(link) M.SetTestItem(link) end))
+  UI.OnPickedItem(Core.Guard(M, "following the item picked in the sidebar", function(link)
+    M.SetTestItem(link)
+  end))
 end
 
--- Opens the window, on a source when name is one TSM has (or a new one of yours)
+--- Opens the window, on a source when name is one TSM has (or a new one of yours)
 function M.Open(name)
   if not M.win then
     M.CreateWindow()
     RegisterPopups()
   end
+
   win = M.win
   Theme.Refresh()
-  if name and name ~= "" and (M.Sources()[name] or M.drafts[name]) then selected = name end
+  if name and name ~= "" and (M.Sources()[name] or M.drafts[name]) then
+    selected = name
+  end
+
   if not selected then -- nothing asked for: the first default flag, else your first source
     local listing = M.Listing()
     selected = listing.defaults[1] or listing.yours[1]
   end
+
   win:Show()
   M.Refresh()
 end
 
--- Picks a source (nil = none) and refreshes the window
+--- Picks a source (nil = none) and refreshes the window
 function M.Select(name)
   selected = name
-  if win then win.cellFor = nil end
+  if win then
+    win.cellFor = nil
+  end
   M.Refresh()
 end

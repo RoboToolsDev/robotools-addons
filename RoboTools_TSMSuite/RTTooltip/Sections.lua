@@ -65,7 +65,12 @@ end
 ---@return table[]
 function M.ShownLines(lines)
   local shown = {}
-  for _, line in ipairs(lines) do if line.on then shown[#shown + 1] = line end end
+  for _, line in ipairs(lines) do
+    if line.on then
+      shown[#shown + 1] = line
+    end
+  end
+
   return shown
 end
 
@@ -79,12 +84,18 @@ function M.MovesWith(shown, line)
   for _, other in ipairs(shown) do
     if other == line then
       moving[1] = line
-      if not M.IsHeader(line) then break end
+      if not M.IsHeader(line) then
+        break
+      end
     elseif moving[1] then
-      if M.IsHeader(other) then break end
+      if M.IsHeader(other) then
+        break
+      end
+
       moving[#moving + 1] = other
     end
   end
+
   return moving
 end
 
@@ -96,11 +107,17 @@ end
 ---@param slot number
 ---@return number
 function M.LandingSlot(shown, line, slot)
-  if not M.IsHeader(line) or #M.MovesWith(shown, line) < 2 then return slot end
+  if not M.IsHeader(line) or #M.MovesWith(shown, line) < 2 then
+    return slot
+  end
+
   local nearest = #shown + 1
   for index, other in ipairs(shown) do
-    if M.IsHeader(other) and math.abs(index - slot) < math.abs(nearest - slot) then nearest = index end
+    if M.IsHeader(other) and math.abs(index - slot) < math.abs(nearest - slot) then
+      nearest = index
+    end
   end
+
   return nearest
 end
 
@@ -118,15 +135,22 @@ function M.RowsToDraw(rows)
       isFilled[header] = true
     end
   end
+
   local drawn, waiting = {}, nil -- waiting = a divider that shows once something follows it
   for _, row in ipairs(rows) do
     if row.section == "divider" then
-      if #drawn > 0 then waiting = waiting or row end
+      if #drawn > 0 then
+        waiting = waiting or row
+      end
     elseif row.section ~= "header" or isFilled[row] then
-      if waiting then drawn[#drawn + 1] = waiting end
+      if waiting then
+        drawn[#drawn + 1] = waiting
+      end
+
       waiting = nil
       drawn[#drawn + 1] = row
     end
   end
+
   return drawn
 end

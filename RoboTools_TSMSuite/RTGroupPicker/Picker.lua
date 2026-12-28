@@ -33,13 +33,21 @@ end
 -- The Sync footer in the sidebar's foot (a frame Sidebar.lua made and placed); onResize lays the sidebar out again.
 -- A Cancel opens the tree again: the cancelled new groups leave it, the item shows its old group.
 local function AddWaitingControls(frame, onResize)
-  UI.SyncFooter(frame, { module = M, layout = "foot", width = FOOT_WIDTH, height = FOOT_HEIGHT, edge = FOOT_EDGE,
-    lineHeight = FOOT_LABEL_LINE, onResize = onResize, onCancel = function() M.RefreshOpenPanel() end })
+  UI.SyncFooter(frame, {
+    module = M,
+    layout = "foot",
+    width = FOOT_WIDTH,
+    height = FOOT_HEIGHT,
+    edge = FOOT_EDGE,
+    lineHeight = FOOT_LABEL_LINE,
+    onResize = onResize,
+    onCancel = function() M.RefreshOpenPanel() end,
+  })
 end
 
 -- (M.dockTarget: the window the sidebar docks on, RT Bags' while it's open; nil = none)
 
--- Whether the sidebar is open beside the bags right now (so the waiting moves show in its foot)
+--- Whether the sidebar is open beside the bags right now (so the waiting moves show in its foot)
 local function PanelIsOpen()
   return M.dockTarget ~= nil and not M.IsPanelCollapsed()
 end
@@ -52,15 +60,21 @@ local function OpensOnLeft()
   return left == nil or left >= SIZE.panel -- (the sidebar's width)
 end
 
--- Every waiting change: the open sidebar shows its tree again (its sync marks and items; the foot redraws itself)
+--- Every waiting change: the open sidebar shows its tree again (its sync marks and items; the foot redraws itself)
 local function RefreshWaiting()
-  if M.panel then M.panel.RefreshTree() end
+  if M.panel then
+    M.panel.RefreshTree()
+  end
 end
+
 M.PendingChanged = RefreshWaiting
 
 -- What Sidebar.lua takes from this file (it lists what it uses at its top, under these names)
 M.pickerParts = {
-  AddWaitingControls = AddWaitingControls, WaitingText = WaitingText, RefreshWaiting = RefreshWaiting,
-  PanelIsOpen = PanelIsOpen, OpensOnLeft = OpensOnLeft,
+  AddWaitingControls = AddWaitingControls,
+  WaitingText = WaitingText,
+  RefreshWaiting = RefreshWaiting,
+  PanelIsOpen = PanelIsOpen,
+  OpensOnLeft = OpensOnLeft,
   footHeight = FOOT_HEIGHT,
 }
