@@ -268,6 +268,11 @@ end
 ---@param names string[]
 function Members.NoteOthers(link, names)
   local record, others = link.members[link.id], {}
+  -- Settle takes our own entry out when the account that let us in is one we unlinked
+  if not record then
+    return
+  end
+
   for _, name in ipairs(names) do
     -- The others take none of a list with a bad name in it, so one never goes in
     if IsName(name) and not Members.HasCharacter(record, name) and #others < MAX_OTHERS then

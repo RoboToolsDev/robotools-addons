@@ -142,13 +142,13 @@ local function AddAccounts(page, anchor)
         count = count + 1
         local row = AccountRow(list, count)
         local text, state, tip = StatusOf(account)
-        local isNewTip = row.tip ~= tip
+        local tipBefore, charactersBefore = row.tip, row.characters
         row.id, row.name, row.tip = account.id, account.character or account.characters[#account.characters], tip
         row.characters = table.concat(account.characters, ", ")
         row.text:SetText(LineOf(account, text, state))
         row:Show()
         -- The mouse may be on it: its hover would go on saying how it stood before
-        if isNewTip then
+        if row.tip ~= tipBefore or row.characters ~= charactersBefore then
           UI.RefreshTip(row.hover)
         end
         shown[count] = row.text:GetText()
