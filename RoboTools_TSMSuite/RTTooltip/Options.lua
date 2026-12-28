@@ -36,7 +36,7 @@ local LINE_INDENT = 16 -- a line's row, in from its header's
 local LABEL_WIDTH = 170 -- a line's label box. A header's is wider by the indent, so both end at the same place
 local FORMAT_WIDTH = 130 -- the format dropdown: "Gold + trend" fits
 local EDITOR_WIDTH, EDITOR_START_HEIGHT = 610, 100 -- Refresh sets its real height, and the page fits it
-local ACTION_SIZE = 18 -- a row's + / - button
+local ACTION_SIZE = 18 -- a line's minus button
 local SECTION_BUTTON_WIDTH = 96 -- New Header, New Divider
 local EMPTY_NOTE_HEIGHT = 22 -- the "nothing here" line of an empty list
 
@@ -50,7 +50,7 @@ local draft
 
 local editorRow -- the editor's page row (Load, IsDirty, Commit)
 local sources = {} -- M.AllSources(), read when the page opens
-local sourceExists = {} -- [source name, lowercase] = whether TSM has it, checked once per page open
+local sourceExists = {} -- [source name, lowercase] = what M.SourceExists said, asked once per page open
 local topRow -- the first header's row
 
 -- The row frames of your lines under it, reused (M.lineRows is for anything outside this file)
@@ -233,7 +233,7 @@ function M.Drop(item, down)
 
   Refresh()
 
-  -- A line that's still being named keeps its box, which went where the line went
+  -- A line that was being named still is: its label box gets the focus back, on the row it's on now
   row = isNaming and RowOf(item.line)
   if row then
     row.label:SetFocus()

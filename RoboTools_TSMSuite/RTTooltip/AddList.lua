@@ -20,7 +20,7 @@ local COLUMN_NAMES_HEIGHT = 20 -- the line with the columns' names, over the row
 -- The table's box: its edge to the rows, and the room on their right for the scrollbar
 local BOX_PAD, BOX_GUTTER = Theme.SIZE.pad, Theme.SIZE.gutter
 
--- The columns, left to right, right of the + button. field is a row's text and the same field of a source's entry
+-- The columns, left to right, right of the + button. field is the key of the column's text on a row and in an entry
 local COLUMNS = {
   { field = "name", title = "Name", left = 28, width = 200 },
   { field = "variable", title = "Variable Name", left = 238, width = 150 },
@@ -103,8 +103,9 @@ end
 --[[
   Build the table's entries, { { source, name, variable, dataSource }, ... }, by name: the sources that aren't on the
   player's lines and match the search, which looks at what the three columns show.
-  A source that was on the lines keeps the name the player gave it. A label that's only the variable name isn't one:
-  older versions put that on a new line. A source with no readable name goes by its variable name.
+  A block goes by its own name. Any other source that was on the lines keeps the name the player gave it, but a label
+  that's only the variable name isn't one: older versions put that on a new line. A source with no readable name goes by
+  its variable name.
 ]]
 local function Entries(lines, sources)
   -- Both by source name, lowercase
@@ -240,7 +241,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
   editor.addScroll, editor.addList = UI.ScrollList(editor.addBox, LAYOUT.rowWidth, M)
   editor.addScroll:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
 
-  -- It needs a width of its own, since only one point anchors it. The game clips the rows to it, and showed none before
+  -- Only one point anchors it, so it needs a width of its own: the game clips the rows to it, and shows none without
   editor.addScroll:SetWidth(LAYOUT.rowWidth)
 
   local searchBox = UI.SearchBox(editor, {

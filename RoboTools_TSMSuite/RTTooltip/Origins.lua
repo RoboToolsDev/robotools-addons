@@ -15,8 +15,9 @@ local FROM_TSM, FROM_GAME = "TradeSkillMaster", "Blizzard"
 
 --[[
   [key] = { from, line }
-  RoboTools' are the sources RT Setup adds to TSM and the tooltip's own lines. The flags are added below, with each
-  one's meaning from Core.Flags. An add-on's say which add-on, since TSM reads their prices for it.
+  RoboTools' are the default logic's names, the settings an older setup left in TSM (uvar...), and the tooltip's own
+  lines. The flags are added below, with each one's meaning from Core.Flags. An add-on's say which add-on, since TSM
+  reads their prices for it.
 ]]
 local SOURCE_ORIGINS = {
   [NET_SOURCES.ahNet] = { FROM_RT, "What you'd net selling it on the AH." },

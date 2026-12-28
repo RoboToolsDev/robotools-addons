@@ -1,7 +1,8 @@
 --[[
   RT Group Picker: a group's or an item's Properties, laid out like a file browser's: its icon and name on top, the
   facts under it, then what the player can set as checkboxes, and OK and Cancel.
-  Nothing changes until OK, and then only the boxes the player touched. The changes wait for Sync like any other.
+  Nothing changes until OK, and then only the boxes the player touched. What goes to TSM waits for Sync like any other
+  change. A group's eye and the Equipment list change at once.
   What it says comes from the module's logic (M.GroupProperties, M.ItemProperties).
 ]]
 
@@ -47,7 +48,7 @@ local function PlaceAcross(region, top)
   region:Show()
 end
 
---- Add one line of text that spells itself out on a pause when it's cut
+--- Add one line of text. When it's cut, resting the mouse on it shows it in full
 local function AddText(parent, role)
   local text = Theme.Text(parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), role)
   text:SetJustifyH("LEFT")

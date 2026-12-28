@@ -1,8 +1,8 @@
 --[[
   RT Mail: the panel beside the mailbox, docked to the right of whichever mail window shows, the game's or TSM's.
   It has a tab per character that gets mail (M.ShownKinds), and two boxes over the Send button. Grouped Items is what
-  the tab mails. Ungrouped Items is every other item that can be mailed: held back with -, not on any line, or in no
-  group. - on a row holds the item back, + sends it with the open tab.
+  the tab mails. Ungrouped Items is what no tab mails: held back with -, not on any line, or in no group.
+  - on a row holds the item back. + sends it with the open tab, or puts one that - held back in its own tab again.
   Each box folds and gives its room to the other. While both are open they share it half and half, or where the player
   dragged the line between them.
 ]]
@@ -13,7 +13,7 @@ local UI, Item, Tooltip, Theme = Core.UI, Core.Item, Core.Tooltip, Core.Theme
 
 local SIZE = Theme.SIZE
 local PANEL_WIDTH, ROW_HEIGHT = SIZE.windows.mailPanel.width, SIZE.row
-local BOX_INSET = SIZE.pad -- a box's edge to what's in it (a docked panel's)
+local BOX_INSET = SIZE.pad -- a box's edge to what's in it, the same as a docked panel's
 local BOX_GAP = 10 -- between the two boxes, where the strip to drag is, and between the lower one and the Send button
 local BOX_WIDTH = PANEL_WIDTH - 2 * SIZE.pad
 local LIST_WIDTH = BOX_WIDTH - 2 * BOX_INSET - SIZE.gutter -- leaves the scrollbar's gutter on the right
@@ -21,13 +21,13 @@ local BOXES_TOP = 34 -- the window's top to the first box, with the tabs between
 local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
 
 --[[
-  The name its mail window docks under. The core looks for that window the whole time the mailbox is open
-  (UI.WatchDockWindow), since neither the game nor TSM says when one of them shows.
+  The core's name for the mail window the panel docks on. The core looks for that window the whole time the mailbox is
+  open (UI.WatchDockWindow), since neither the game nor TSM says when one of them shows.
 ]]
 local DOCK_NAME = "mail"
 local DOCK_CONTEXT = "docking its window to the mailbox"
 
-local panel, win, body -- the side panel (UI.SidePanel), its window and the part under the title
+local panel, win, body -- the side panel (UI.SidePanel), its window, and the body everything sits in
 local tabs, sendButton, sendList, heldList
 local sendBox, heldBox, sendHeader, heldHeader
 local splitHandle -- the strip between the two boxes, dragged to give one more room
@@ -49,7 +49,7 @@ local stuckSaid -- what chat said this visit: nil, "said", or "saidAgain" once t
 
 --[[
   Chat says it, never a popup: once while the game's inbox is up, and again once it's closed, when only a reload helps.
-  The first one names no window, since a stuck mailbox has also been seen to open none at all.
+  The first one says "if the mailbox doesn't open", since a stuck one has also been seen to open no window at all.
 ]]
 local STUCK_LINE = "TSM's mail window might be stuck. Type /reload if the mailbox doesn't open."
 local STUCK_AGAIN_LINE = "TSM's mail is still stuck, so this mailbox won't open again until you type /reload."
@@ -429,7 +429,7 @@ local function TabList()
   return list
 end
 
---- Show the last bag scan again, without a new one (+ and -, switching tabs)
+--- Show the last bag scan again (+ and -, switching tabs). It only scans when none is kept
 function M.RefreshFromLastScan()
   if not mailOpen or not panel then
     return

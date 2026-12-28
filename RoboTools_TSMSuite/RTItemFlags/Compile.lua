@@ -458,7 +458,7 @@ end
 
 --[[
   Compile a cell to { result, uvars, resultLine }, or return nil, the message and its line.
-  result: TSM's tree. uvars: { { name, written, tree, line }, ... } in cell order, written as the cell has the name.
+  result: TSM's tree. uvars: { { name, written, tree, line }, ... } in cell order. written: the name as the cell has it.
   resolve(name) gives the TSM name a plain name means (a source, a built-in or "uvar" .. name), or nil when unknown.
 ]]
 function Python.Compile(text, resolve)

@@ -1,4 +1,4 @@
--- RT Item Flags: options page (a child of the Suite's page).
+-- RT Item Flags: options page (a child of the Suite's page)
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTItemFlags, ns.Suite

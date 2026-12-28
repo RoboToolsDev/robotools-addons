@@ -1,8 +1,8 @@
 --[[
   RT Group Picker: Do Not Sell. An item gets it from Blizzard or from its group (Core.FileSystem.DNSFrom), never from
   here, and M.SetFolderDNS sets a group's.
-  This file keeps the waiting moves into a Do Not Sell group safe. Closing the bags or a plain reload leaves them
-  waiting, since cancelling would leave TSM free to post the item. Opening the auction house while some wait says so.
+  This file knows the waiting moves into a Do Not Sell group. Closing the bags or a plain reload doesn't cancel those,
+  since that would leave TSM free to post the item. Opening the auction house while some wait says so.
 ]]
 
 local _, ns = ...
@@ -30,7 +30,7 @@ function M.DNSWaiting()
   return count
 end
 
---- Say in chat, at the auction house, which DNS items aren't in their group yet. Nothing is blocked: the player decides
+--- Say in chat, at the auction house, how many DNS items aren't in their group yet. Nothing is blocked
 function M.WarnDNSWaiting()
   local count = M.DNSWaiting()
   if count == 0 then

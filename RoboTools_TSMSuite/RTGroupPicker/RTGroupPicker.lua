@@ -6,8 +6,8 @@
   The groups are the core's (Core/Engine/FileSystem.lua), and so is how a change gets to TSM
   (Core/Engine/TSM/Moves.lua).
   TSM reads its groups only when it loads, so a change waits: the Suite shows it at once, Sync writes it and reloads,
-  and Cancel throws it away. A plain /reload, a logout or a quit cancels it too, and the next login says how many. Moves
-  into a Do Not Sell group stay (DoNotSell.lua).
+  and Cancel throws it away. A plain /reload, a logout or a quit cancels it too, and the next login says how many. Do
+  Not Sell changes aren't cancelled (DoNotSell.lua).
   This file has the settings, the calls into the core and the chat lines, and makes no frames.
 ]]
 
@@ -78,7 +78,7 @@ function M.PendingChanged() end
 
 --[[
   New groups and group moves. TSM can't take one while the game runs, so it waits like an item's move does: the Suite
-  shows it right away, and it's written into TSM's saved groups as the UI reloads or the game closes (PLAYER_LOGOUT).
+  shows it right away, and Sync's reload writes it into TSM's saved groups (OnLogout, below).
   A new group starts with its parent group's operations, like one made on TSM's own Groups page.
   All of it is the core's (Core/Engine/TSM/Moves.lua), and these are the module's names for it.
 ]]
@@ -99,7 +99,7 @@ M.NewGroupCount = TSM.WaitingNewGroupCount
 --- Move a group and all in it into another ("" is the top level), at the reload. Returns its new path, or nil and why
 M.MoveGroup = TSM.MoveWaitingGroup
 
---- Get where a path is once the group from has gone to to, so the UI keeps its picked group and its eyes in step
+--- Get a path's new one after a group moved (path, from, to), so the UI keeps its picked group and its eyes in step
 M.MovedGroupPath = TSM.MovePath
 
 --- List the groups a group is inside, nearest first: "Sell`Mats`Cloth" gives "Sell`Mats", then "Sell"
@@ -135,7 +135,7 @@ local function WriteGroupChanges()
   for _, problem in ipairs(TSM.WriteGroupChanges()) do M:Print(problem) end
 end
 
---- Write what Sync left waiting. Any other reload, logout or quit cancels it first, all but moves into a DNS group
+--- Write what's waiting as the UI unloads. Any exit but Sync's cancels it first, all but the Do Not Sell changes
 local function OnLogout()
   if not Core.Sync.IsReloading() then
     M.CancelOnExit()
@@ -238,7 +238,7 @@ end
 
 --[[
   Take an item out of its group, into none. Returns true when something was done.
-  It's a waiting move like the others, so it gets no chat line. An item that's in no group already gets one.
+  It's a waiting move like the others, so it gets no chat line. Only an item that wasn't in a group gets one.
 ]]
 ---@param itemString string TSM's item string
 ---@param link string|nil the item's link, for the chat line and the after-reload message
@@ -282,9 +282,10 @@ local lastCarried
 
 --[[
   Build the tree the sidebar shows, in Core.FileSystem.Tree's shape: the groups, and in each its items that are in the
-  bags. Items waiting for Sync are in it too, with a gray sync mark, so every item has its menu and can be dragged.
-  A group that lists items starts shut (TSM.CollapsedGroups). The tree draws only the rows in view, so a big profile
-  stays cheap.
+  bags, grey junk left out. Items waiting for Sync are in it too, with a gray sync mark, so every one has its menu and
+  can be dragged.
+  A group that lists items starts shut, unless one of them waits (TSM.CollapsedGroups). The tree draws only the rows in
+  view, so a big profile stays cheap.
   M.namesLoading: { [item ID] = true } for its items with no name yet, or nil. The sidebar draws it again once one
   comes.
 ]]
@@ -307,7 +308,8 @@ end
   rows: the facts, { { label, value }, ... }
   boxes: what the player can set, { { key, label, on, can, why, tip, note, set }, ... }. can = false grays a box, and
   why is the reason in plain words. tip is its hover, note a few words beside it.
-  set(on) does it, waiting for Sync like the menus.
+  set(on) does it, the same way as its menu entry.
+  module: whose box it is, when that's another module (RT Bags' eye).
 ]]
 
 local GROUP_ICON = "Interface\\Icons\\INV_Misc_Bag_07" -- a group with no job of its own
@@ -610,10 +612,10 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  -- The sidebar's footer shows them again whenever the core says they changed
+  -- The open sidebar draws its tree again whenever the core says the waiting changes did
   TSM.OnWaitingChanged(function() M.PendingChanged() end)
 
-  -- New groups and group moves are written as the UI reloads or the game closes
+  -- Sync's reload writes the changes. Any other exit cancels them first, all but the Do Not Sell ones
   M:RegisterEvent("PLAYER_LOGOUT", OnLogout, "making your new TSM groups and moving your groups")
 
   -- TSM loaded the last session's moves as it started, so they aren't waiting. A login line says what it picked up
@@ -639,6 +641,6 @@ function M:OnEnable()
   M.EnableDNS()
   M.EnableUI()
 
-  -- Every time, so the footer hears that nothing is waiting too
+  -- For a sidebar that's open already
   M.PendingChanged()
 end

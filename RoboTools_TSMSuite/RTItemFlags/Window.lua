@@ -288,7 +288,7 @@ function M.RunCell()
   M.RefreshButtons()
 end
 
---- Keep what the player typed for the session, until a Run. A default is read-only, so typing puts it back
+--- Keep what the player typed for the session, and ask for a Run. A default is read-only, so its own text goes back
 function M.OnCellEdited()
   if M.IsDefault(selected) then
     win.cell:SetText(M.Cell(selected))
@@ -471,7 +471,7 @@ function M.OfferToOthers()
   end))
 end
 
---- Open the window, on a source when name is one TSM has or a new one
+--- Open the window, on the source called name when there's one: a default, a saved one or a new one
 function M.Open(name)
   if not M.win then
     M.CreateWindow()
@@ -485,7 +485,7 @@ function M.Open(name)
   end
 
   if not selected then
-    -- Nothing asked for: the first default flag, else the player's first source
+    -- Nothing picked, now or before: the first default flag, else the player's first source
     local listing = M.Listing()
     selected = listing.defaults[1] or listing.yours[1]
   end

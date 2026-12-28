@@ -8,13 +8,13 @@ local _, ns = ...
 local Core = ns.Core
 local TSM = Core.TSM
 
--- The keys of the two lines every profile had in 2.x. Only a migration and the tests use them
+-- The keys of the two lines a profile used to start with. Only a migration and the tests use them
 local KINDS = {
   { key = "ah" },
   { key = "de" },
 }
 
--- The mailbox's one tab while nobody gets mail: no lists, and its button opens the page
+-- The mailbox's one tab while nobody gets mail: it has nothing to send, and its button opens the page
 local NOBODY = { key = "nobody", label = "", nobody = true }
 
 local LEGACY_PROFILE = "Default" -- the shared profile of 1.4 to 1.6, for the migrations
@@ -22,8 +22,8 @@ local OLD_OPACITY = 0.75 -- a migration's panel background (frozen: a migration 
 
 --[[
   Make the mail lines a new profile starts with: one blank row, so nobody has to pick who gets mail.
-  A row keeps its key for good ("t3", "t4"..., and "ah" and "de" from 2.x), so its tab and what + moved there stay with
-  it.
+  A row keeps its key for good ("t3", "t4"..., and "ah" and "de" from older versions), so its tab and what + moved there
+  stay with it.
 ]]
 local function DefaultTargets()
   return {
@@ -58,12 +58,13 @@ end
   global.showJunk: true when grey items show at the mailbox and follow the lines like any other. Off by default
   oldProfiles[name]: profiles no realm used when every realm got its own lines. Kept so nothing a player made is lost,
     and nothing reads them
-  A profile's flags and alts are left from older versions, and only migrations read them.
+  A profile's flags and alts are the older shape. Only migrations read them, and they need the empty ones a new profile
+  gets (DEFAULT_PROFILE).
 ]]
 
 --- The migrations, which take this module's saved settings as stored (RoboTools_TSMSuiteDB.modules.RTMail)
 
---- Fill in profiles from 1.1 and 1.2, which were { ah, de }, with the flags and skipped groups kept account-wide
+--- Fill in profiles from 1.1 and 1.2, which were { ah, de }, with the flags and skipped groups, then account-wide
 local function MigrateOldSettings(saved)
   for name, profile in pairs(saved.profiles) do
     if not profile.alts then
@@ -79,7 +80,7 @@ local function MigrateOldSettings(saved)
 end
 
 --[[
-  Rename this character's profile from 1.1 to 1.3 to "Default", so the characters set in it carry over.
+  Name the profile this character had in 1.1 to 1.3 "Default", so the characters set in it carry over.
   Profiles were named "<realm> - <faction>" then, with a blank realm in 1.3.0.
 ]]
 local function MigrateToDefaultProfile(saved)
@@ -134,8 +135,8 @@ end
 
 local migrations = {
   --[[
-    Profiles go by realm and faction, no longer by character. This one gets the profile this character was using, so a
-    setup carries over.
+    Profiles go by realm and faction, no longer by character. The realm and faction you're on get the profile this
+    character was using, so a setup carries over.
   ]]
   [2] = function(saved)
     MigrateOldSettings(saved)
@@ -182,8 +183,8 @@ local migrations = {
     saved.panel = Core.Fill(saved.panel or {}, { collapsed = {}, opacity = OLD_OPACITY })
   end,
   --[[
-    Account-wide settings live under global. The one AH and DE character 1.0 kept for everyone goes in this realm and
-    faction's profile.
+    Account-wide settings live under global. The AH and the DE character 1.0 kept for everyone go in this realm and
+    faction's profile, where it has none.
   ]]
   [5] = function(saved)
     local home = Core.RealmFaction()
@@ -331,7 +332,8 @@ local migrations = {
   --[[
     A line picks groups only now, so a flag pick becomes its Suggest group, saved by the group's job. That takes the
     same items, so nothing that mails changes.
-    A group sits on one line only: where a line higher up has it, or the same line has it twice, the lower one goes.
+    A Suggest group sits on one line only: where a line higher up has it, or the same line has it twice, the later one
+    goes. Picks of the player's own groups stay as they are.
     No TSM names are read, so this works before RoboTools' groups are built.
   ]]
   [12] = function(saved)
@@ -359,7 +361,7 @@ local migrations = {
       end
     end
   end,
-  -- RT Mail always asks before mailing a character that isn't yours, so the saved "don't ask" goes
+  -- Asking before mailing a character that isn't yours can't be turned off any more, so the saved "don't ask" goes
   [13] = function(saved)
     if type(saved.global) == "table" then
       saved.global.trustAllRecipients = nil
@@ -441,7 +443,7 @@ local function WithBlankLine(filled)
   return rows
 end
 
-local MAX_NAME, MAX_GROUP = 100, 1000 -- characters in a character's name or a line's key, and in a group's path
+local MAX_NAME, MAX_GROUP = 100, 1000 -- characters in a name, a line's key or a pick's job, and in a group's path
 
 --- Check whether mail lines from a linked account have the right shape, not whether their characters or groups exist
 local function AreMailLines(rows)
@@ -620,7 +622,7 @@ function M.IsOwnCharacter(name)
   return myCharacters[character:lower()] ~= nil
 end
 
---- Check whether to ask before mailing this kind's character: it isn't one of yours
+--- Check whether to ask before mailing this kind's character: it isn't one of yours. When TSM can't say, it's no
 function M.ShouldConfirmRecipient(kind)
   local alt = M.GetAlt(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false

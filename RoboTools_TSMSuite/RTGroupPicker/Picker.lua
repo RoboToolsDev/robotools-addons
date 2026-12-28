@@ -1,6 +1,6 @@
 --[[
   RT Group Picker: the waiting changes in the sidebar's footer, and what this file shares with the sidebar.
-  The module's UI files ask RTGroupPicker.lua for everything they show and change, and never touch TSM.
+  The module's UI files ask its logic files and the core for what they show and change, and never touch TSM.
   In load order: this one, Properties.lua (the Properties window), Locate.lua (the row that glows for the bag item under
   the mouse), Sidebar.lua (the sidebar and the start-up).
 ]]
@@ -22,6 +22,7 @@ local SIZE = Theme.SIZE
   M.dockTarget: the window it docks on, RT Bags' while that's open, or nil
   M.RefreshOpenPanel(): shows its groups and item again, while it's open
 ]]
+
 local FOOT_WIDTH, FOOT_HEIGHT = SIZE.panel, 62 -- the height is for a one-line label
 local FOOT_EDGE = SIZE.pad -- the footer's edge to its label and buttons
 local FOOT_LABEL_LINE = 14 -- every line of the label past the first makes the footer this much taller

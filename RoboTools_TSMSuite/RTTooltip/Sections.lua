@@ -14,7 +14,7 @@ local M = ns.RTTooltip
 
 --[[
   What each is, by source. name: what the page calls it. label: its title until the player types one.
-  formats: the looks its line can have, starting with the first.
+  formats: the looks its line can have. A new line gets the first.
 ]]
 M.SECTIONS = {
   ["rt:header"] = { kind = "header", name = "Header", label = "New Header", formats = { "header" } },

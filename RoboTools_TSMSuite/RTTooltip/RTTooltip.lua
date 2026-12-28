@@ -1,9 +1,9 @@
 --[[
   RT Tooltip: a block on item tooltips with the TSM sources the player picks, in their order, with readable labels and
-  formats. TSM's own tooltip can only list custom sources from A to Z by their lowercase names. Those lines go off in
-  TSM's tooltip settings, so nothing shows twice.
-  Values come through Core.Prices: from TSM's own API, never its internals, and from the Suite for the default logic's
-  own names, so a line still has its value once TSM keeps only the short list RT Setup writes.
+  formats. TSM's own tooltip can only list custom sources from A to Z by their lowercase names. A source shown here can
+  go off in TSM's tooltip settings, so nothing shows twice.
+  Values come through Core.Prices: from TSM's own API, never its internals. The Suite works out the default logic's
+  names that TSM doesn't have, so a line still has its value once TSM keeps only the short list RT Setup writes.
   What to do with the item is one line, "Suggest: ...", the core's Suggest for the copy being hovered.
   This file has the settings, the lines and their values, and makes no frames.
 ]]
@@ -23,14 +23,15 @@ local TSM = Core.TSM
   global.lines: { { source, label, format, hideZero, on, color }, ... } in tooltip order, or nil for the defaults below,
     so a release's new defaults reach everyone who hasn't edited their list
 
-  source: any TSM price string (usually one source name), the Suggest ("rt:suggest"), a block of ours (M.BLOCKS), or a
-    header or divider (M.SECTIONS, and there can be many)
+  source: any TSM price string (usually one source name), the Suggest ("rt:suggest"), a block of ours (M.BLOCKS), an
+    info line (M.INFO_SOURCES), or a header or divider (M.SECTIONS, and there can be many)
   format: "gold", "percent", "number", "flag" (just the label, only when the value is above 0), "trend" (gold with TSM's
-    market trend in front, against dbhistorical for prices TSM shows none for), "suggest", "block", or a header's or
-    divider's own (Sections.lua)
+    market trend in front, against dbhistorical for prices TSM shows none for), "suggest", "block", "text" (an info
+    line), or a header's or divider's own (Sections.lua)
   hideZero: hides the line when the value is 0. A missing value always hides it
   on: shown in the tooltip. An off line keeps its label and format for when it's turned back on
-  color: { r, g, b }, or nil for TSM's text color, green for a flag, each answer's own for the Suggest
+  color: { r, g, b }, or nil for the default: the heading's for a header or a block, green for a flag, each answer's own
+    for the Suggest, and TSM's text color for the rest
 ]]
 
 --- Make one line of the block. hideZero is true unless false is passed, which shows a 0
@@ -38,7 +39,7 @@ local function Line(source, label, format, on, hideZero, color)
   return { source = source, label = label, format = format, on = on, hideZero = hideZero ~= false, color = color }
 end
 
--- The default lines' own colors. The player can change any of them on the page, and nil is TSM's text color
+-- The default lines' own colors. The player can change any of them on the page. A line with none has its format's
 local LINE_COLORS = Core.Config.LINE_COLORS
 
 local Flags, NET_SOURCES = Core.Flags, Core.Config.NET_SOURCES
@@ -79,9 +80,9 @@ local DEFAULT_LINES = {
   Line("dbregionsaleavg", "Region Sale Avg", "gold", false),
 }
 
---- Whether a value from a linked account can be one of the settings that cross (crosses, below)
+--- Checks on what a linked account sends, for the settings that cross (crosses, below)
 
-local MAX_TEXT = 1000 -- characters in a line's source or label, and in the heading
+local MAX_TEXT = 1000 -- bytes in a line's source, label or format, and in the heading
 
 local function IsText(value)
   return Core.AccountSync.IsText(value, MAX_TEXT)
@@ -135,7 +136,10 @@ local M = Core:NewModule("RTTooltip", {
   description = "Adds your choice of TSM prices to item tooltips.",
   schema = 3,
   migrations = {
-    -- Shift stopped being a Show key back then, since it prices the whole stack. Whoever had it keeps a held key, Ctrl
+    --[[
+      Shift wasn't offered as a Show key back then, so whoever had it got Ctrl. It's offered again now, and a newer save
+      keeps it.
+    ]]
     [2] = function(saved)
       if saved.global and saved.global.show == "shift" then
         saved.global.show = "ctrl"
@@ -308,7 +312,7 @@ M.FORMATS = { "gold", "trend", "percent", "number", "flag" }
 ]]
 M.INFO_SOURCES = {}
 
--- What TSM compares each source it shows a trend for to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
+-- The sources TSM shows a trend for, and what it compares each one to (LibTSMApp Tooltip/Internal/AuctionDB.lua)
 local TREND_REFERENCE = {
   dbmarket = "dbhistorical",
   dbregionmarketavg = "dbregionhistorical",
@@ -370,7 +374,7 @@ function M.SaveLook(top, lines)
   M.SaveLines(lines)
 end
 
---- Sources for the options page: every TSM price source, yours first
+--- Sources for the options page
 
 -- This module's format for each format TSM has for a custom source
 local TSM_FORMATS = { gold = "gold", number = "number", pct = "percent" }
@@ -390,10 +394,12 @@ local function BuiltInFormat(sourceName)
 end
 
 --[[
-  List the sources to add: { { key, label, custom, format }, ... }. label is TSM's description or nil, format the one a
-  line of it starts with.
+  List the sources to add: { { key, label, custom, format }, ... }
+  label: TSM's description, our own name for the Suggest and the blocks, or nil.
+  format: the one a new line starts with, unless TSM shows a trend for the source (M.NewLine).
   The Suggest and the blocks come first, then the player's custom sources from A to Z, then TSM's built-in ones from A
-  to Z. RoboTools' flags aren't offered: the Suggest line says what they come to for the copy being hovered.
+  to Z. Debug mode adds the info lines at the end, and sorts all the others by key.
+  RoboTools' flags aren't offered: the Suggest line says what they come to for the copy being hovered.
 ]]
 function M.AllSources()
   -- sources starts as the custom ones. The blocks and the built-in ones go in after
@@ -524,7 +530,8 @@ end
 
 --[[
   Check whether a line's source has values right now (the options page marks lines whose source is gone).
-  One of the default logic's names always does, since the Suite works it out. Any other does while TSM has it.
+  RoboTools' own always do: the default logic's names, the Suggest, blocks, headers, dividers and info lines. Any other
+  does while TSM has it.
 ]]
 function M.SourceExists(source)
   if M.INFO_SOURCES[strtrim(source or ""):lower()] or M.BlockOf(source) or M.SectionOf(source) then
@@ -539,8 +546,8 @@ function M.SourceExists(source)
 end
 
 --[[
-  Get the item's values for every line that's on and that TSM has, in tooltip order:
-  { { line, source, value, reference }, ... }
+  Get what every line that's on has for the item, in tooltip order: { { line, source, value, reference }, ... }
+  A line whose source is gone is left out.
   reference is a Gold + trend line's reference value, false when TSM has none for this item.
   Some have something else in place of a value: text for an info line, block for a block's rows (M.ReadBlock), section
   for a header or a divider (M.SECTIONS), and isSuggest for the Suggest, whose words are the copy's, not the item's
@@ -580,7 +587,7 @@ function M.BuildLines(itemString)
       priced[#priced + 1] = { line = line, source = source, section = section.kind }
     end
 
-    -- The default logic's names have the Suite's value whether TSM has them or not (Core.Prices.Value)
+    -- The default logic's names always work, since the Suite has a value for the ones TSM doesn't (Core.Prices.Value)
     local isPrice = not (info or kind or section or isSuggest) and source ~= ""
     if line.on and isPrice and (Core.Prices.IsFormula(source) or IsValid(source)) then
       local value, reference = Core.Prices.Value(source, itemString, IsValid), nil
@@ -625,7 +632,7 @@ function M.ItemString(link)
   return TSM.ItemString(link)
 end
 
---- Write the item's group for the Group line ("Sell > Mats", a move waiting for Sync counted), or "Ungrouped"
+--- Get the Group line's text: the item's group ("Sell > Mats", a move waiting for Sync counted), or "Ungrouped"
 ---@param itemString string
 ---@return string
 function M.GroupText(itemString)

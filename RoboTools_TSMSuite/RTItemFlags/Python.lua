@@ -17,7 +17,8 @@ Lang.Python = Python
 
 --[[
   List an if-function's comparisons, { { left, operator, right, value }, ... }, and its else node or nil.
-  TSM folds a chain into one call: ifgte(a, b1, x1, b2, x2, z) is a >= b1 -> x1, a >= b2 -> x2, else z.
+  A chain can be folded into one call: ifgte(a, b1, x1, b2, x2, z) is a >= b1 -> x1, a >= b2 -> x2, else z.
+  TSM does that inside. A source's text never has one, since Lang.Parse takes 4 arguments at most.
 ]]
 function Lang.Chain(node)
   local name, args = node.value, node.args

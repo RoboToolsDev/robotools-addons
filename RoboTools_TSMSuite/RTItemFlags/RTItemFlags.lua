@@ -211,7 +211,8 @@ end
 --- Values
 
 --[[
-  Get fn(name), which gives the TSM text to use in place of a source, or nil when there's nothing to replace.
+  Get fn(name), which gives the TSM text to use in place of a source, or nil to leave that source as it is.
+  With nothing to replace at all, there's no fn: this returns nil.
   It covers unsaved text (extra = { [name] = TSM text }), the default formulas TSM doesn't keep, and every source that
   reads one of those, all the way down. So TSM can work out values before anything is saved.
 ]]
@@ -401,7 +402,7 @@ local COMPARE = {
   text: the source's text, or a cell's compiled tree. extra: a cell's unsaved text (M.Subst).
   rename: how names read (Python.rename). extraFormats: a cell's formats for names TSM doesn't have yet.
 
-  With a test item, each line also gets value (as text) and empty = true when TSM has no value.
+  With a test item, a line that shows a part (its node) also gets value (as text), and empty = true when TSM has none.
   An "if" line gets its comparison as the value, and verdict = "yes", "no" or "none" (a side has no value).
   A line in a branch TSM didn't take gets dim = true.
 ]]

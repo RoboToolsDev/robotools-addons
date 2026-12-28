@@ -5,7 +5,7 @@ local Core, M = ns.Core, ns.RTMail
 local TSM, Item = Core.TSM, Core.Item
 local MAX_ATTACH = M.MAX_ATTACH
 
-M.pending = false -- true while a mail is on its way, until the game says it was sent or failed
+M.pending = false -- true while a mail is on its way, until it's sent, it fails or the mailbox closes
 
 --- Bags + TSM
 
@@ -39,8 +39,8 @@ local NO_KINDS = {} -- the kinds of an entry no line takes
   item: its TSM item string
   flagged: { [the line's key] = true } for the one line that takes it, empty when none does
   kinds: { that line's label }
-  why: nil when a line takes it, "unpicked" when no line picks its group, "ungrouped" when it has none
-  group: the group no line picks, as players read it
+  why: nil when a line takes it, else "unpicked", or "ungrouped" when it's in no group
+  group: an unpicked item's group, as players read it
   boe: whether it's Bind on Equip, for what a disenchant-only tab holds back
 
   Also returns seen: [itemString] = true for every item that isn't bound, locked ones too.
@@ -82,14 +82,15 @@ function M.Scan(fresh)
 
             --[[
               An item that binds as you get it can never be mailed, even where the slot doesn't say it's bound.
-              Grey goes by quality, not by the Suggest: a grey item the player keeps isn't junk to that, but the switch
-              is about grey items.
+              Grey goes by quality, since the switch is about grey items. The Suggest doesn't call one the player keeps
+              junk.
             ]]
             local mailable = not (info and Item.BindsOnPickup(info.bindType))
             if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
               --[[
                 One line per item, the one with the more specific pick (Core.MailTargets). An item the player keeps goes
-                only to a line that picks its group. A line with no character takes nothing, since it has no tab.
+                only to a line that picks its group. A line with no character mails nothing, since it has no tab, but
+                no other line gets its items.
               ]]
               local rowIndex = Core.MailTargets.ForRecord(record)
               local row = rowIndex and rows[rowIndex]
@@ -173,7 +174,8 @@ function M.FreshPrices()
 end
 
 --[[
-  List what a click on this kind's Send button mails: its tab's items, or none for a kind with no row (M.NOBODY).
+  List what this kind's Send button has to mail, over as many clicks as it takes: its tab's items, or none for a kind
+  with no row (M.NOBODY).
   It always walks the bags now, never the kept scan.
 ]]
 function M.Collect(kind)

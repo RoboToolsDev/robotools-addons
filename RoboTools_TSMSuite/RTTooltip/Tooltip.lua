@@ -220,7 +220,7 @@ end
   Make the Suggest's row: what to do with the copy being hovered ("Suggest: Vendor Item"), or "Suggest: DNS" for one the
   player keeps (never why). Each answer has its own color until the player picks one for the line.
   With nothing to do with it (soulbound with no vendor value, say) it's "No Suggestion", so it doesn't read as a missing
-  line. It's nil when no line has a value to go by, since TSM may just not know the item.
+  line, or nil when no line has a value either, since TSM may just not know the item.
 ]]
 ---@param line table
 ---@param suggest table M.SuggestForCopy's

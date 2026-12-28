@@ -7,7 +7,7 @@ local UVAR_PREFIX = Lang.UVAR_PREFIX
 local SOURCES = Backups.SOURCES -- the shelf for Undo last save's backups
 local COPY_PREFIX = "my" -- a copy is named my<name>
 local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when that's taken (TSM names are letters only)
-local MAX_UNDO = 10 -- backups kept for Undo last save, the oldest goes first
+local MAX_UNDO = 10 -- backups kept for Undo last save. Past that the oldest is dropped
 local NOTHING_TO_UNDO = "There's nothing to undo."
 
 --- Names
@@ -27,7 +27,10 @@ function M.BuiltIns()
   return builtIns
 end
 
---- Find what a name in a cell means: a source, a draft, a TSM built-in or its uvar ("min" is "uvarmin"), or nil
+--[[
+  Find what a name in a cell means: a source, a draft, a TSM built-in, or the uvar it's short for ("profit" is
+  "uvarprofit"). Returns nil when it's none of those.
+]]
 function M.Resolve(name)
   local sources = M.Sources()
   if sources[name] or M.drafts[name] or M.BuiltIns()[name] then
@@ -79,7 +82,7 @@ end
 
 --- The notebook: a cell of Python per source, and Run
 
---- List the uvars a source reads, all the way down, each before anything that uses it: { { name, tree }, ... }
+--- List the uvars a source reads, and the ones those read, each before what uses it: { { name, tree }, ... }
 function M.UvarsOf(name)
   local sources, order, seen = M.Sources(), {}, {}
   local function Visit(current)
@@ -274,9 +277,9 @@ end
 
 --[[
   Writing into TSM: Save, Delete and Undo last save.
-  Each is checked whole before its popup asks, and again before it writes. A refused write leaves the shelf and TSM as
-  they were. Save and Delete keep a backup of what they replace on this module's shelf of Core.Backups.
-  The window reloads after, because TSM reads its sources when it loads.
+  Each is checked whole before its popup asks, and again before it writes. What that check refuses changes nothing.
+  Save and Delete keep a backup of what they replace on this module's shelf of Core.Backups.
+  The UI reloads after, because TSM reads its sources when it loads.
 ]]
 
 --- Make a backup, not on the shelf yet, of what each source in opts.names holds now: its text and format, or gone
@@ -344,7 +347,7 @@ end
 --[[
   Plan what saving a run writes: { { name, text, format, old (nil when new), usedBy }, ... }, the source first, then
   each new or changed variable. Also returns their names.
-  Returns nil and why when any of it can't be saved, with TSM and the backup checked too.
+  Returns nil and why when nothing changed or any of it can't be saved, with TSM and the backup checked too.
 ]]
 function M.SavePlan(name, run)
   if type(run) ~= "table" then
@@ -465,7 +468,7 @@ function M.CanDelete(name)
   return CanWrite({ name })
 end
 
---- Check whether TSM has a source. A new one that was never saved can go without a reload
+--- Check whether a source is more than a new one. One that was never saved can go without a reload
 function M.IsSaved(name)
   return M.Sources()[name] ~= nil
 end

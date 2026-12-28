@@ -87,7 +87,7 @@ local function LayoutPanel()
   panel.tree:Resize(PANEL_WIDTH - 2 * PANEL_EDGE, height - PANEL_TREE_TOP - footRoom - 2 * PANEL_EDGE)
 end
 
---- Open the groups path is in, and with andPath the group itself, here and in the bags and on their page too
+--- Open every group above path, and path's own with andPath. The bags and their page show them open too
 local function OpenBranch(path, andPath)
   if not path or path == "" then
     return
@@ -322,8 +322,8 @@ function M.CreateNewGroup(name, parent)
 end
 
 --[[
-  Show the groups again after a change, with focus's branch open. The ones the player opened or shut stay as they were,
-  and with from and to, a renamed or moved group's under its new path.
+  Show the groups again after a change, with focus's branch open. The ones the player opened or shut stay that way.
+  With from and to, a group was renamed or moved, and its branch keeps that under the new path.
 ]]
 local function ReopenTree(focus, from, to)
   local function Moved(path)
@@ -377,7 +377,8 @@ end
 
 --[[
   Build a group's right-click menu. The tree puts the eye's entry (Show or Hide in bags) where { eye = true } is.
-  Remove Do Not Sell is grayed, with why on its hover, where no group above has a TSM operation to give.
+  Remove Do Not Sell is grayed, with why on its hover, when there's no TSM operation to give: none on the group, none
+  RoboTools kept for it, and none on a group above.
 ]]
 local function FolderMenu(path)
   local isDNS = M.IsFolderDNS(path)
@@ -564,7 +565,7 @@ local function CreatePanel()
     }
   )
 
-  -- The file system changes from elsewhere too: the login upgrade, RT Setup building the groups
+  -- The file system changes from elsewhere too: a check that found an edit made in TSM, or a Cancel
   Core.FileSystem.OnChanged(function()
     if panel and PanelIsOpen() then
       ReloadTree()
@@ -656,8 +657,8 @@ end
 
 --[[
   Cancel the changes still waiting when the bags close (Esc too), with a chat line and no popup left on the screen.
-  Moves into a Do Not Sell group stay waiting: cancelling them would leave TSM free to post the item, and the bags close
-  when the auction house opens.
+  Do Not Sell changes stay waiting: cancelling them would leave TSM free to post the item, and the bags close when the
+  auction house opens.
   This runs one frame after the bags close. A reload or logout hides the bags on its way out too, and no frame runs
   after that, so its own exit hook cancels them instead and the next login says how many.
 ]]
@@ -697,7 +698,7 @@ local function OnBagsWindow(win)
 
   M.PanelChanged()
 
-  -- Do TSM's groups and ours match? Asked once the sidebar has docked, so the popup dims it too and centers over both
+  -- Do TSM's groups and ours match? Asked once the sidebar has docked, and it draws again when they didn't
   if win then
     Core.Sync.Check("bags")
   end

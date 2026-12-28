@@ -46,7 +46,7 @@ function M.DropTarget(down, line)
   return line and M.LandingSlot(M.ShownLines(M.Draft().lines), line, slot) or slot
 end
 
---- Stop a drag without dropping it, as the page closes or opens again
+--- Stop a drag without dropping it, as the page loads again
 function M.EndDrag()
   if drag then
     drag:Stop()

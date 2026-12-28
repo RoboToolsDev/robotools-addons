@@ -20,7 +20,7 @@ local BOX_PAD = SIZE.pad -- in from a box's outline to what's in it
 local BOX_GAP = SIZE.pad -- between the list's box and the pane's box
 local BODY_TOP = UI.WINDOW_BODY_TOP -- the window's top edge to the boxes (under the title strip)
 local LIST_BOX_WIDTH = LIST_WIDTH + 2 * BOX_PAD
-local PANE_LEFT = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- where the pane starts, at the default width
+local PANE_LEFT = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- the window's left edge to where the pane starts
 local CELL_HEIGHT = 190
 local TEST_SLOT_SIZE = 26
 
@@ -255,7 +255,10 @@ local function AddTestItem(win)
   )
 end
 
---- Add the bottom row, which writes into TSM. Each button asks first, saying what changes, and keeps a backup
+--[[
+  Add the bottom row, which writes into TSM. Each button asks first, saying what changes, but a source that was never
+  saved is dropped straight away. Save and Delete keep a backup, and Undo last save puts the newest one back.
+]]
 local function AddBottomRow(win)
   local pane = win.pane
   win.save = SmallButton(pane, "Save & Reload", 110)

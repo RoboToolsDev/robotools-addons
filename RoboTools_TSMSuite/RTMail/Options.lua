@@ -111,7 +111,7 @@ end
   Make a line's picks list: the player's groups, RoboTools' Suggest groups among them, any number ticked.
   Left out are a group another line picks, since a group sits on one line only, and one that would mail nothing
   (M.GroupChoices). What this line already picks always shows, ticked, so it can be taken off.
-  Picks match like the scan's (Core.MailTargets.PickId), so a group TSM numbered since it was picked shows once.
+  Picks are compared by Core.MailTargets.PickId, so a group TSM numbered since it was picked shows once.
   entry.state is the line's M.LineState, for the hover.
 ]]
 local function CreatePicksList(parent, spec, slot, entry)
@@ -493,7 +493,7 @@ function M.CreateOptions()
 
   page:Register()
 
-  -- The setup's page for RT Mail, whose tour step lights the section
+  -- RT Mail's step in the setup tour, which lights the section
   S.AddSetupStep(
     M,
     { WHO_HEADER },
