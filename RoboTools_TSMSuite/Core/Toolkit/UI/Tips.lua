@@ -9,8 +9,8 @@
 --     window's edge, so the window stays in view;
 --   item (an item row): right away, beside the row, with the game's item lines (it redraws as item info arrives).
 -- A click anywhere hides a tip; holding or letting go of Shift, Ctrl or Alt redraws it.
--- A tip is either help (what a thing is, what a click does) or data (what's true of the player's own things now).
--- Help follows the Suite's "Show help tooltips" setting (UI.HelpTips); data always shows.
+-- A tip is either help (what a thing is, what a click does, why it's grayed out) or data (the player's own things now,
+-- a warning). Help follows the Suite's "Show help tooltips" setting (UI.HelpTips); data always shows.
 
 local _, ns = ...
 local Core = ns.Core

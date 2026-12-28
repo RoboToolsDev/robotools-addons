@@ -4,6 +4,7 @@
 
 **Suite**
 - The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
+- Turning off help tooltips now also hides the ones that say why something is grayed out.
 
 ## 2026-12-26
 

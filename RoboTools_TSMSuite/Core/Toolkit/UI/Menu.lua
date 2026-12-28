@@ -13,7 +13,8 @@ local ROW_HEIGHT, EDGE = UI.DROPDOWN_ROW_HEIGHT, UI.MENU_EDGE
 -- close the menu, so its own click can open it again); module / context name it in error messages. A pick, a
 -- click elsewhere, Esc (that Esc only, the window under it stays) or the owner hiding (its window closing) closes it.
 -- An entry that can't be picked now: { label, disabled = true, why = "the reason" }. It is drawn faint, its hover
--- shows why, and a click on it does nothing (the menu stays open). The row stays a live button, so its hover works.
+-- (help) shows why, and a click on it does nothing (the menu stays open). The row stays a live button, so its hover
+-- works.
 -- An entry that can be picked may carry tip = "what it does" for its hover.
 local menu -- the one menu every caller shares (made on first use)
 local escButton -- the hidden button Esc is bound to while the menu shows (made on first use)
@@ -110,10 +111,9 @@ local function MenuRow(index)
   row.text:SetWordWrap(false)
   row:SetScript("OnEnter", function(self) if not self.disabled then UI.SetHover(self, true) end end)
   row:SetScript("OnLeave", function(self) UI.SetHover(self, false) end)
-  -- (a grayed entry says why it's off, also when help tooltips are off; any other entry cut to fit shows in full on a
-  -- pause)
-  UI.AddTip(row, { text = WhyOff, data = function(self) return self.disabled end, reveals = row.text,
-    module = MenuModule, context = "showing a menu entry's tip" })
+  -- (a grayed entry says why it's off, which is help; an entry cut to fit shows in full on a pause when it has nothing
+  -- to say)
+  UI.AddTip(row, { text = WhyOff, reveals = row.text, module = MenuModule, context = "showing a menu entry's tip" })
   row:SetScript("OnClick", function(self)
     if self.disabled then return end
     Shut()

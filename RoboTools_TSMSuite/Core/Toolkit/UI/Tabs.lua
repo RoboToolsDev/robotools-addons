@@ -42,10 +42,11 @@ local function TabTip(button)
   return tip
 end
 
--- Whether that tip stays when help tooltips are off: why a tab is locked, or the player's own data (tab.tipIsData)
+-- Whether that tip stays when help tooltips are off: the player's own data (tab.tipIsData), never why a tab is locked
 local function TabTipIsData(button)
   local bar = button:GetParent()
-  return (bar and IsLocked(bar, button)) or (button.tab and button.tab.tipIsData) or false
+  if bar and IsLocked(bar, button) then return false end
+  return button.tab and button.tab.tipIsData or false
 end
 
 -- One tab's button, kept as bar.buttons[index] (bar:SetTabs reuses the buttons it has and makes more as needed)

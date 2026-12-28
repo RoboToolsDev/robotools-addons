@@ -98,11 +98,6 @@ end
 
 local function AddToggleTip(tree, toggleButton)
   UI.AddTip(toggleButton, {
-    -- (why a view's row is gray, no group in TSM yet, stays when help tooltips are off)
-    data = function(self)
-      local node = self.row.node
-      return node ~= nil and node.isView == true and not node.noGroup
-    end,
     lines = function(tooltip, self)
       if not self.row.node then return end
       local title, lines = ToggleTip(tree, self.row.node)
