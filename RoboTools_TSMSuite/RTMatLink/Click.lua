@@ -1,20 +1,22 @@
--- RT Mat Link: Shift-click on a craft line puts its mats in the chat box (you press Enter).
--- A recipe line in TSM's Crafting window links the recipe into chat as always; right after, this swaps that link for
--- the recipe's link plus its mats (one craft). The game's own profession window is left alone: its Shift-click links
--- the recipe, like always. A queue line in TSM's Crafting window would
--- start the craft, so while Shift is held a see-through button sits on the queue line under the mouse and takes the
--- click instead (the queued amount). What goes in the chat box comes from RTMatLink.lua.
+--[[
+  RT Mat Link's Shift-clicks in TSM's Crafting window.
+  A recipe line: TSM links the recipe as always, then this swaps that link for the recipe's link and its mats.
+  A queue line: a click there would start the craft, so while Shift is held a see-through button takes it instead.
+]]
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local UI = Core.UI
 
-local catcher -- the see-through button over the queue line under the mouse (UI.ClickCatcher)
--- Whether TSM's Crafting window is open (the game's own profession window doesn't count: it keeps its own
--- Shift-click)
+-- The see-through button over a queue line
+local catcher
+
+-- Only TSM's window counts: the game's own profession window keeps its own Shift-click
 local tsmCraftingShown = false
-local probing = false -- /rts debug matlink: say in chat what a Shift-click sees
-local lastSeen -- the probe's last report from the queue list, so it speaks only when that changes
+
+-- /rts debug matlink says in chat what a Shift-click sees, and repeats a queue line only when it changes
+local probing = false
+local lastSeen
 
 local function Probe(text)
   if probing then
@@ -22,7 +24,7 @@ local function Probe(text)
   end
 end
 
---- The spell ID in a recipe's chat link, or nil when the link isn't a recipe's
+--- Read the spell ID from a recipe's chat link, or nil from any other link
 local function RecipeLinkSpellID(link)
   if type(link) ~= "string" then
     return
@@ -30,7 +32,7 @@ local function RecipeLinkSpellID(link)
   return tonumber(link:match("|Henchant:(%d+)") or link:match("|Hspell:(%d+)"))
 end
 
---- Something was linked into chat. A recipe, Shift-clicked in TSM's Crafting window: its link and mats take its place.
+--- Swap a recipe Shift-clicked in TSM's Crafting window for its link and mats
 local function OnLinkInserted(link)
   local spellID = RecipeLinkSpellID(link)
   Probe(
@@ -41,13 +43,13 @@ local function OnLinkInserted(link)
       tostring(tsmCraftingShown)
     )
   )
+
   if spellID and IsShiftKeyDown() and tsmCraftingShown and M.LinkMatsOn() then
     M.LinkRecipe(spellID, link)
   end
 end
 
--- Every frame while TSM's Crafting window shows: while Shift is held, the catcher sits on the queue line under
--- the mouse
+--- Keep the button on the queue line under the mouse while Shift is held (every frame that TSM's window is open)
 local function PlaceCatcher(button)
   if not IsShiftKeyDown() then
     button:Hide()
@@ -59,7 +61,8 @@ local function PlaceCatcher(button)
     return
   end
 
-  button:Hide() -- off its line: let the frame under the mouse be TSM's again
+  -- Out of the way first, so the frame under the mouse is TSM's again
+  button:Hide()
   local row, craft, seen = M.QueueRowAt(probing)
   if probing then
     local report = craft and ("queue line: " .. craft.recipe) or table.concat(seen or {}, " || ")
@@ -91,11 +94,12 @@ local function OnCraftingWindow(shown)
   end
 end
 
---- From M:OnEnable (RTMatLink.lua)
+--- Start watching for Shift-clicks (M:OnEnable calls this)
 function M.EnableClicks()
   catcher = UI.ClickCatcher(M, "putting a queued craft's mats in the chat box", OnCatcherClick, PlaceCatcher)
   M.catcher = catcher
   M.WatchCraftingWindow(OnCraftingWindow)
+
   local onLink = Core.Guard(M, "putting a recipe's mats in the chat box", OnLinkInserted)
   if ChatEdit_InsertLink then
     hooksecurefunc("ChatEdit_InsertLink", onLink)

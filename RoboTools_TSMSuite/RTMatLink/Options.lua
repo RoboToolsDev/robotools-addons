@@ -4,13 +4,14 @@ local _, ns = ...
 local Core, M, S = ns.Core, ns.RTMatLink, ns.Suite
 local Options = Core.Options
 
---- From M:OnEnable (RTMatLink.lua)
+--- Build the settings page (M:OnEnable calls this)
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
 
   local anchor = page:Text(page.title, Options.ModuleLine(M), nil, -8)
-  -- (a color code from the player's TSM theme, read as the page is built: the key words below show in gold)
+
+  -- The key words' color. It comes from the player's TSM theme, so it's read as the page is built
   local GOLD = Options.Code("key")
   anchor = page:HowToUse(anchor, {
     "Open a profession in " .. GOLD .. "TSM's Crafting window|r.",
@@ -19,7 +20,6 @@ function M.CreateOptions()
     "Check the chat box, then press " .. GOLD .. "Enter|r.",
   })
 
-  -- (its own section, out of the how-to; the tip flips with the box)
   anchor = page:Header(anchor, "Settings")
   page:CheckRow(
     anchor,
@@ -27,7 +27,8 @@ function M.CreateOptions()
     function()
       return M.LinkMatsOn()
     end,
-    function(on) -- on = nothing saved
+    function(on)
+      -- On is how it starts, so nothing is saved for it
       if on then
         M.db.global.linkMats = nil
       else
