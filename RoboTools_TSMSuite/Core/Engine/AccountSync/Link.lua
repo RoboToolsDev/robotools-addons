@@ -90,6 +90,7 @@ local function Host()
     Meeting.Forget()
     link = { id = Members.NewID(), key = Members.NewID(), keyAt = GetServerTime(), members = {}, removed = {} }
     Members.Add(link, link.id, Core.CharacterKey())
+    Meeting.NoteOwnCharacters(link)
     AccountSync.Save(link)
   end
   local welcome = Members.ListOf(link)
@@ -144,6 +145,7 @@ local function OnLink(data, character)
     or (data.id ~= nil and not Members.IsID(data.id)) then
     return
   end
+  linking.character = character -- (the way the game spells it, whatever was typed)
   local before = linking.theirs
   linking.theirs = { at = data.at, id = data.id, isLinked = data.isLinked == true, knowsYou = data.knowsYou == true }
   local isFirst, isTypedAgain = not before, before ~= nil and before.at ~= data.at
@@ -178,6 +180,7 @@ local function OnWelcome(data, character)
     link.removed[old.id] = GetServerTime() -- (ours, from before: it may be in this list still)
   end
   Members.Settle(link)
+  Meeting.NoteOwnCharacters(link)
   AccountSync.Save(link)
   Finish(LINKING.LINKED)
   Meeting.ListChanged(link)
@@ -188,6 +191,17 @@ Messages.Read(LINK, OnLink)
 Messages.Read(HOST, OnHost)
 Messages.Read(WELCOME, OnWelcome)
 
+--- Spell a typed name the way the game does: a capital on each part, the realm behind it as typed
+local function SpellName(typed)
+  local name, realm = typed:match("^([^%-]*)(.*)$")
+
+  name = name:gsub("%S+", function(part)
+    return part:sub(1, 1):upper() .. part:sub(2):lower()
+  end)
+
+  return name .. realm
+end
+
 -- Links this account to the one this character is logged in on. The same has to be done over there, with this
 -- character's name; either can come first. AccountSync.Linking says how it goes. Returns false for a name that can't
 -- be one.
@@ -196,7 +210,7 @@ Messages.Read(WELCOME, OnWelcome)
 function AccountSync.LinkTo(character)
   character = strtrim(character)
   if character == "" or Meeting.IsSame(character, Core.CharacterKey()) then return false end
-  linking = { character = character, key = Messages.CharacterKey(character), at = GetServerTime(),
+  linking = { character = SpellName(character), key = Messages.CharacterKey(character), at = GetServerTime(),
     state = LINKING.WAITING, tellNumber = 0 }
   Meeting.Listen()
   Tell()

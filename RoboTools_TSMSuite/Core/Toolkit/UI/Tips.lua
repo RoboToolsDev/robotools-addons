@@ -550,6 +550,12 @@ local function HoverFrame(text)
   return hover, true
 end
 
+--- Redraw a frame's tip while it's up, when what it says changed under the mouse
+---@param frame Frame
+function UI.RefreshTip(frame)
+  Tooltip.Refresh(frame)
+end
+
 -- A hover tip on frame (a FontString too, for a reveal). spec = {
 --   kind = "control" (default) | "reveal" | "preview" | "item",
 --   title = the gold first line, text = the line under it (wraps), hint = a dim last line (what the clicks do); each

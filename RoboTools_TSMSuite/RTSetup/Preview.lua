@@ -107,14 +107,23 @@ end
 -- What a preview says when there's nothing to change, uncolored (the Suite page shows it as a good note, a preview
 -- in green): the settings sit in a profile of their own, so with the account on another one (isPreferred: the
 -- Preferred settings, not a shared setup) it's because that profile is already full, not because nothing's wrong,
--- so it says where to switch to it
+-- so it says where to switch to it. An item that waits to go into one of our groups is no reason to apply again (any
+-- new quest item would be one), but the line names it.
 ---@param isPreferred boolean|nil
+---@param changes table|nil M.Preview's, for the items that wait
 ---@return string
-function M.AppliedLine(isPreferred)
+function M.AppliedLine(isPreferred, changes)
   if isPreferred and (M.AccountProfile() or M.Profile()) ~= M.TargetProfile() then
     return ("Already applied: TSM profile \"%s\" has them. To use it, pick it in \"Every character uses\"."):format(
       M.TargetProfile())
   end
+
+  local waiting = changes and changes.shape.items or 0
+  if waiting > 0 then
+    return ("Already applied. The next Apply also moves %s from your bags into RoboTools' groups."):format(
+      Plural(waiting, "item"))
+  end
+
   return "Already applied. Nothing to change."
 end
 
@@ -124,7 +133,7 @@ end
 local function PlainPreview(changes, isPreferred, plan, mode)
   -- (a Keep that adds nothing still makes the copy: never "Already applied")
   if changes.total == 0 and not plan.copyFrom then
-    return Good() .. M.AppliedLine(isPreferred) .. "|r"
+    return Good() .. M.AppliedLine(isPreferred, changes) .. "|r"
   end
   if isPreferred and M.IsCleanTSM() then
     local alsoSets = M.TSMSettingsNote(mode)

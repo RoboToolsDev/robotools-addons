@@ -5,8 +5,14 @@
 **Suite**
 - The Profiles page is gone. RoboTools goes by the realm and faction of the character you're on, and your mail lines come along as they were. Your TSM profiles aren't touched.
 - Turning off help tooltips now also hides the ones that say why something is grayed out.
+- "Already applied" now tells you when an item in your bags is still waiting to go into one of RoboTools' groups.
+
+**RT Group Picker**
+- An item that's already Do Not Sell isn't told to go into a Do Not Sell group anymore.
+- Fixed two words running into each other in an item's Properties.
 
 **RT Tooltip**
+- Vendor Sell is now right on an item with used charges, like a mana oil you've already used.
 - Fixed an error that could pop up in a fight when you pressed Shift with your mouse over a player or mob.
 
 ## 2026-12-26

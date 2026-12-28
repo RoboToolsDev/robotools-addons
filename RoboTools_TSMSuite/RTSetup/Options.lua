@@ -384,7 +384,11 @@ local function AddPreferredSection(page, anchor)
     if guided then picked = M.SetupPick() end
     infoNote:Set(M.InfoNote(picked), "warn")
     local why = M.CantApplyWhy()
-    if why then preview:Set(why, "bad") else preview:Set(M.AppliedLine(true), "good") end
+    if why then
+      preview:Set(why, "bad")
+    else
+      preview:Set(M.AppliedLine(true, (M.PreferredPreview(page.pick))), "good")
+    end
     preview:SetShown(not guided and not offered)
     choiceBox:SetShown(not guided and offered)
     applyButton:SetShown(not guided and offered)

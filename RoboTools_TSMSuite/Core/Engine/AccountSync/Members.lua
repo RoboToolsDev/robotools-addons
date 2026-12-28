@@ -5,8 +5,10 @@
 -- The list, inside the saved link (AccountSync.lua says where):
 --   key = a secret all linked accounts know, keyAt = when it was made. A character nobody has seen yet proves with it
 --     that it belongs to a linked account. Unlinking an account makes a new one, which that account never hears.
---   members[account's ID] = { characters = { names seen on it, oldest first }, at = when that account last changed this
---     entry, joined = when it was linked, host = the ID of the account that let it in (nil: the first one) }
+--   members[account's ID] = { characters = { names seen on it, oldest first }, others = { its characters by TSM's list
+--     that weren't seen yet, nil: none }, at = when that account last changed this entry, joined = when it was linked,
+--     host = the ID of the account that let it in (nil: the first one) }. The others only say whose a character is:
+--     they never prove a message, end a link, or get a whisper.
 --   removed[account's ID] = when it was unlinked. Never taken back and never forgotten: an account linked again gets
 --     a new ID, so an old list that turns up late can't bring an unlinked one back.
 -- Times are the server's.
@@ -22,6 +24,7 @@ Core.AccountSync.Members = Members
 local ID_PATTERN = "^" .. ("%x"):rep(16) .. "$"
 Members.MAX_AHEAD = 86400 -- (seconds) a time further ahead than this isn't one the server gave
 local MAX_NAME = 100 -- characters in a name, realm included, well over the game's own limit
+local MAX_OTHERS = 100 -- names in an account's others, well over the characters one account can have
 
 -- ============================================================================
 -- Making and checking one
@@ -45,14 +48,25 @@ local function IsTime(value, latest)
   return type(value) == "number" and value >= 0 and value == math.floor(value) and (not latest or value <= latest)
 end
 
-local function ReadCharacters(names)
-  if type(names) ~= "table" then return nil end
-  local characters = {}
-  for index, name in ipairs(names) do
-    if type(name) ~= "string" or name == "" or #name > MAX_NAME or name:find("[%c|]") then return nil end
-    characters[index] = name
+local function IsName(name)
+  return type(name) == "string" and name ~= "" and #name <= MAX_NAME and not name:find("[%c|]")
+end
+
+--- Copy a list of names, or nil when it's empty or one of them can't be a name
+local function ReadNames(names)
+  if type(names) ~= "table" then
+    return nil
   end
-  return #characters > 0 and characters or nil
+
+  local copy = {}
+  for index, name in ipairs(names) do
+    if not IsName(name) then
+      return nil
+    end
+    copy[index] = name
+  end
+
+  return #copy > 0 and copy or nil
 end
 
 -- A list from outside, or from the saved file: a clean copy with nothing in it but what is named at the top, or nil
@@ -68,12 +82,19 @@ function Members.Read(data, isSaved)
   end
   local list = { key = data.key, keyAt = data.keyAt, members = {}, removed = {} }
   for id, record in pairs(data.members) do
-    local characters = type(record) == "table" and ReadCharacters(record.characters)
+    local characters = type(record) == "table" and ReadNames(record.characters)
     if not Members.IsID(id) or not characters or not IsTime(record.at, latest) or not IsTime(record.joined, latest)
       or (record.host ~= nil and not Members.IsID(record.host)) then
       return nil
     end
-    list.members[id] = { characters = characters, at = record.at, joined = record.joined, host = record.host }
+
+    local others = ReadNames(record.others)
+    if record.others ~= nil and (not others or #others > MAX_OTHERS) then
+      return nil
+    end
+
+    list.members[id] = { characters = characters, others = others, at = record.at, joined = record.joined,
+      host = record.host }
   end
   for id, removedAt in pairs(data.removed) do
     if not Members.IsID(id) or not IsTime(removedAt, latest) then return nil end
@@ -100,15 +121,31 @@ end
 -- Asking it
 -- ============================================================================
 
+local function HasName(names, character)
+  local key = Messages.CharacterKey(character)
+  for _, name in ipairs(names) do
+    if Messages.CharacterKey(name) == key then
+      return true
+    end
+  end
+
+  return false
+end
+
+--- Say whether a character was seen on a member's account
 ---@param record table one of the members
 ---@param character string
 ---@return boolean
 function Members.HasCharacter(record, character)
-  local key = Messages.CharacterKey(character)
-  for _, name in ipairs(record.characters) do
-    if Messages.CharacterKey(name) == key then return true end
-  end
-  return false
+  return HasName(record.characters, character)
+end
+
+--- Say whether a character is on a member's account, seen or only in its TSM's list
+---@param record table one of the members
+---@param character string
+---@return boolean
+function Members.IsOn(record, character)
+  return HasName(record.characters, character) or HasName(record.others or {}, character)
 end
 
 -- The ID of the linked account this character was seen on, or nil
@@ -224,6 +261,31 @@ function Members.AddCharacter(link, character)
   record.characters[#record.characters + 1] = character
   record.at = math.max(GetServerTime(), record.at + 1)
   Members.Settle(link)
+end
+
+--- Note this account's characters by TSM's list in its own entry, the ones not seen yet
+---@param link table
+---@param names string[]
+function Members.NoteOthers(link, names)
+  local record, others = link.members[link.id], {}
+  -- Settle takes our own entry out when the account that let us in is one we unlinked
+  if not record then
+    return
+  end
+
+  for _, name in ipairs(names) do
+    -- The others take none of a list with a bad name in it, so one never goes in
+    if IsName(name) and not Members.HasCharacter(record, name) and #others < MAX_OTHERS then
+      others[#others + 1] = name
+    end
+  end
+
+  if Core.Same(others, record.others or {}) then
+    return
+  end
+
+  record.others = #others > 0 and others or nil
+  record.at = math.max(GetServerTime(), record.at + 1)
 end
 
 -- Unlinks an account, and makes a new key: it knows the old one

@@ -62,12 +62,21 @@ local function StatusOf(account)
     "Settings are on their way. They wait while you type, drag or fight."
 end
 
--- A linked account's line: how it stands, then the characters it is known by. The one the words name already isn't said
--- twice when it is the only one.
+--- Write a linked account's line: how it stands, then the characters it is known by, but the one named already
 local function LineOf(account, text, state)
-  local characters = account.characters
-  local isNamed = #characters == 1 and text:find(characters[1], 1, true) ~= nil
-  return Options.Code(state) .. text .. "|r" .. (isNamed and "" or "  |  " .. table.concat(characters, ", "))
+  local CharacterKey = Core.Messages.CharacterKey
+  local isNamed = account.character and text:find(account.character, 1, true)
+  local named = isNamed and CharacterKey(account.character)
+
+  local names = {}
+  for _, name in ipairs(account.characters) do
+    if CharacterKey(name) ~= named then
+      names[#names + 1] = name
+    end
+  end
+
+  local line = Options.Code(state) .. text .. "|r"
+  return #names > 0 and line .. "  |  " .. table.concat(names, ", ") or line
 end
 
 -- What the section says of the linking under way, by AccountSync.LINKING: { text, state }. {other} = the character
@@ -133,10 +142,15 @@ local function AddAccounts(page, anchor)
         count = count + 1
         local row = AccountRow(list, count)
         local text, state, tip = StatusOf(account)
+        local tipBefore, charactersBefore = row.tip, row.characters
         row.id, row.name, row.tip = account.id, account.character or account.characters[#account.characters], tip
         row.characters = table.concat(account.characters, ", ")
         row.text:SetText(LineOf(account, text, state))
         row:Show()
+        -- The mouse may be on it: its hover would go on saying how it stood before
+        if row.tip ~= tipBefore or row.characters ~= charactersBefore then
+          UI.RefreshTip(row.hover)
+        end
         shown[count] = row.text:GetText()
       end
     end
