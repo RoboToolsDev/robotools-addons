@@ -29,7 +29,7 @@ function M.AddToEquipment(itemString, link)
     return false
   end
   if not Core.Item.IsWearable(itemString) then
-    M:Print(Core.DNSGroup.NotWearableLine(name))
+    M:Print(Core.DNSGroup.NotWearableLine(name, itemString))
     return false
   end
   local treePath = Core.DNSGroup.PathOf("equipment")

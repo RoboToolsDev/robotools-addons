@@ -470,14 +470,33 @@ function AccountSync.Accounts()
   return accounts
 end
 
--- Whether a character is on another account linked to this one, as far as the list knows: names only, whatever realm or
--- faction it is on. This account's own characters aren't meant: TSM knows those, realm and all.
+--- Say whether a character is on another account linked to this one, by the names each account told
+--- (whatever realm or faction; this account's own characters aren't meant: TSM knows those, realm and all)
 ---@param character string
 ---@return boolean
 function AccountSync.IsOnLinkedAccount(character)
   local link = AccountSync.IsLinked() and AccountSync.Saved()
-  local id = link and Members.HolderOf(link, character)
-  return id ~= nil and id ~= false and id ~= link.id
+  if not link then
+    return false
+  end
+
+  for id, record in pairs(link.members) do
+    if id ~= link.id and Members.IsOn(record, character) then
+      return true
+    end
+  end
+
+  return false
+end
+
+--- Note this account's other characters in its entry, so the linked accounts know them before they log in
+---@param link table
+function Meeting.NoteOwnCharacters(link)
+  local names = Core.TSM.OwnCharacterNames()
+  -- Without TSM's list what the others know stays
+  if names then
+    Members.NoteOthers(link, names)
+  end
 end
 
 -- At login, with a saved link: makes sure it is this account's own, watches the settings and looks for the others
@@ -501,6 +520,7 @@ function AccountSync.Start()
     -- (new to this account, or the file is a copy: then one of its other characters may be in the game)
     for _, name in ipairs(others) do Messages.Send(name, HELLO, Hello(link)) end
   end
+  Meeting.NoteOwnCharacters(link)
   AccountSync.Watch()
   GreetNew(link)
 end

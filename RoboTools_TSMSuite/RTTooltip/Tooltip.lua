@@ -101,10 +101,14 @@ end
 -- The part of the game's modifier name ("LSHIFT", "RCTRL") each modifier choice looks for
 local MODIFIER_TOKENS = { ctrl = "CTRL", alt = "ALT", shift = "SHIFT" }
 
--- Redraws the tooltips being shown, a chat link's too (a show or stack key went down or up, or the settings changed)
+--- Redraw the item tooltips on screen, a chat link's too
 local function RefreshTooltip()
   for _, itemTooltip in ipairs({ GameTooltip, ItemRefTooltip }) do
-    if itemTooltip:IsShown() and itemTooltip.RefreshData then itemTooltip:RefreshData() end
+    -- Only with an item on it: a player's or a mob's can hold secret colors in a fight, and our redraw errors on them
+    local hasItem = itemTooltip:IsShown() and Core.Item.TooltipLink(itemTooltip)
+    if hasItem and itemTooltip.RefreshData then
+      itemTooltip:RefreshData()
+    end
   end
 end
 
@@ -169,6 +173,18 @@ function M.SuggestRow(line, suggest, hasValue)
   return { label = name .. ": " .. Core.Suggest.Text(suggest), flag = true, color = line.color or ownColor }
 end
 
+--- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
+local function ValueForCopy(priced, entry, data)
+  -- (one item only: the game's price is for the whole stack, and items with charges don't stack)
+  local isVendorSell = priced.source:lower() == Core.Config.NET_SOURCES.vendorSell
+  if not (isVendorSell and priced.value and entry and entry.count == 1) then
+    return priced.value
+  end
+
+  local gamePrice = Core.Item.TooltipSellPrice(data)
+  return gamePrice and math.min(gamePrice, priced.value) or priced.value
+end
+
 local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
   if not ShouldShowBlock() then return end
@@ -198,7 +214,8 @@ local function AddBlock(tooltip, data)
     not entry and Core.Item.TooltipIsWorn(data))
   for _, priced in ipairs(pricedLines) do
     local line = priced.line
-    local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
+    local text = priced.text
+      or M.FormatValue(line, ValueForCopy(priced, entry, data), quantity, priced.reference)
     if priced.isSuggest then
       suggestLine, suggestAt = line, #rows + 1
     elseif priced.section then

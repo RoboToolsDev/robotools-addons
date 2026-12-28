@@ -159,6 +159,7 @@ TSM.KEYS = {
   customTheme = "appearanceOptions@customThemeRamps", -- global: the Custom theme's ramps
   money = "internalData@money",                       -- per character: "s@<name> - <realm + faction>@<key>"
   scopeKeys = "_scopeKeys",                           -- top level: { sync = { "Name - Faction - Realm", ... },
+                                                      --   char = { "Name - Realm", this account's only },
                                                       --   profile = { every TSM profile's name } }
   syncOwner = "_syncOwner",                           -- top level: { ["Name - Faction - Realm"] = account key }
   version = "_version",                               -- top level: the layout's number (TSM.DBVersion)
@@ -455,6 +456,28 @@ end
 function TSM.CharacterNames(realmFaction)
   local names = {}
   for _, name in pairs(TSM.Characters(realmFaction) or {}) do names[#names + 1] = name end
+  return Core.SortNames(names)
+end
+
+--- List the characters TSM saw logged in on this account, on every realm, a-z (nil when TSM's data isn't there)
+---@return string[]|nil
+function TSM.OwnCharacterNames()
+  local db = TSM.DB()
+  local scopes = db and db[TSM.KEYS.scopeKeys]
+  if type(scopes) ~= "table" or type(scopes.char) ~= "table" then
+    return nil
+  end
+
+  -- Each one is "Name - Realm". A name twice is on two realms.
+  local names, seen = {}, {}
+  for _, nameAndRealm in ipairs(scopes.char) do
+    local name = type(nameAndRealm) == "string" and nameAndRealm:match("^(.-) %- ")
+    if name and not seen[name] then
+      seen[name] = true
+      names[#names + 1] = name
+    end
+  end
+
   return Core.SortNames(names)
 end
 
