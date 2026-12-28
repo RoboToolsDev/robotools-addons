@@ -304,6 +304,22 @@ function Item.TooltipIsBound(data)
   return info and info.isBound and true or false
 end
 
+--- Read the game's own sell price for the copy an item tooltip shows, or nil when it shows none
+---@param data table|nil what the game hands an item tooltip's hooks
+---@return number|nil copper
+function Item.TooltipSellPrice(data)
+  local lineTypes = Enum and Enum.TooltipDataLineType
+  if not (lineTypes and type(data) == "table" and type(data.lines) == "table") then
+    return nil
+  end
+
+  for _, line in ipairs(data.lines) do
+    if Core.Readable(line.type) == lineTypes.SellPrice then
+      return tonumber((Core.Readable(line.price)))
+    end
+  end
+end
+
 -- Whether this character can disenchant (knows Enchanting's Disenchant spell). Asked each time, so learning
 -- Enchanting counts right away. true when the client can't say (then nothing changes because of it).
 local DISENCHANT_SPELL = 13262

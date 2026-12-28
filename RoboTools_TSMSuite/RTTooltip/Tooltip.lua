@@ -173,6 +173,18 @@ function M.SuggestRow(line, suggest, hasValue)
   return { label = name .. ": " .. Core.Suggest.Text(suggest), flag = true, color = line.color or ownColor }
 end
 
+--- Get a line's value for the copy in a bag slot: with used charges the game pays less than TSM's Vendor Sell says
+local function ValueForCopy(priced, entry, data)
+  -- (one item only: the game's price is for the whole stack, and items with charges don't stack)
+  local isVendorSell = priced.source:lower() == Core.Config.NET_SOURCES.vendorSell
+  if not (isVendorSell and priced.value and entry and entry.count == 1) then
+    return priced.value
+  end
+
+  local gamePrice = Core.Item.TooltipSellPrice(data)
+  return gamePrice and math.min(gamePrice, priced.value) or priced.value
+end
+
 local function AddBlock(tooltip, data)
   if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
   if not ShouldShowBlock() then return end
@@ -202,7 +214,8 @@ local function AddBlock(tooltip, data)
     not entry and Core.Item.TooltipIsWorn(data))
   for _, priced in ipairs(pricedLines) do
     local line = priced.line
-    local text = priced.text or M.FormatValue(line, priced.value, quantity, priced.reference)
+    local text = priced.text
+      or M.FormatValue(line, ValueForCopy(priced, entry, data), quantity, priced.reference)
     if priced.isSuggest then
       suggestLine, suggestAt = line, #rows + 1
     elseif priced.section then

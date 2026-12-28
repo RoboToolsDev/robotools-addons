@@ -369,13 +369,21 @@ function DNSGroup.Strays()
   return strays
 end
 
--- Why an item that can't be worn isn't Equipment, in plain words (pointing to Do Not Sell). One line for a drop on the
--- Equipment group here and for the RT Group Picker's Equipment entry.
+--- Say how to keep an item Equipment or Keys won't take, or that it is kept already
+local function KeepAdvice(itemString)
+  if FileSystem.IsDNS(itemString) then
+    return "It's Do Not Sell already, so RoboTools keeps it."
+  end
+
+  return "To keep it, put it in a Do Not Sell group."
+end
+
+--- Say why an item that can't be worn isn't Equipment: the one line for a drop on that group and the picker's entry
 ---@param name string the item's link or name
+---@param itemString string
 ---@return string
-function DNSGroup.NotWearableLine(name)
-  return ("%s can't be worn, so it isn't %s. To keep it, put it in a Do Not Sell group."):format(
-    name, Config.EQUIPMENT_NAME)
+function DNSGroup.NotWearableLine(name, itemString)
+  return ("%s can't be worn, so it isn't %s. %s"):format(name, Config.EQUIPMENT_NAME, KeepAdvice(itemString))
 end
 
 -- Equipment and Keys take only what fits them: real gear in Equipment (or a group inside it), a key in Keys. Returns
@@ -402,12 +410,11 @@ function DNSGroup.RefuseItem(itemString, path, name)
   if FileSystem.FolderAttr(path, FileSystem.ROLE_ATTR) == "equipment" and itemID and Item.IsInEquipmentSet(itemID) then
     return ("%s is already in %s."):format(name, Config.EQUIPMENT_NAME)
   end
-  if role == "equipment" and not Item.IsWearable(itemString) then return DNSGroup.NotWearableLine(name) end
+  if role == "equipment" and not Item.IsWearable(itemString) then return DNSGroup.NotWearableLine(name, itemString) end
   if role == "key" then
     local classID = Item.ClassID(itemID or itemString)
     if classID ~= nil and not Item.IsKey(nil, classID) then
-      return ("%s isn't a key, so it can't go in %s. To keep it, put it in a Do Not Sell group."):format(
-        name, Config.DNS_SUBTYPES.key)
+      return ("%s isn't a key, so it can't go in %s. %s"):format(name, Config.DNS_SUBTYPES.key, KeepAdvice(itemString))
     end
   end
   return nil

@@ -11,7 +11,7 @@ local SIZE = Theme.SIZE
 local WINDOW_NAME = "RoboTools_RTGroupPickerProperties"
 local WINDOW = SIZE.windows.properties
 local HEAD_ICON = 32 -- the big icon beside the name
-local LABEL_WIDTH = 104 -- the labels' column: "Synced with TSM"
+local LABEL_WIDTH = 104 -- the labels' column, wider when a label needs it ("Synced with TSM" in a big font)
 local ROW_HEIGHT, BOX_ROW_HEIGHT = SIZE.row, SIZE.button
 local RULES = 2 -- the lines across: under the name, and over the checkboxes
 
@@ -56,7 +56,6 @@ local function FactRow(index)
   row.label = Theme.Text(row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"), "dim")
   row.label:SetPoint("LEFT", row, "LEFT", 0, 0)
   row.value = AddText(row, "text")
-  row.value:SetPoint("LEFT", row, "LEFT", LABEL_WIDTH, 0)
   row.value:SetPoint("RIGHT", row, "RIGHT", 0, 0)
   win.facts[index] = row
   return row
@@ -95,6 +94,20 @@ local function BoxRow(index)
   return row
 end
 
+--- Start every value right of the widest label
+local function PlaceValues(count)
+  local column = LABEL_WIDTH
+  for index = 1, count do
+    local labelWidth = tonumber(win.facts[index].label:GetStringWidth()) or 0
+    column = math.max(column, labelWidth + SIZE.pad)
+  end
+
+  for index = 1, count do
+    local row = win.facts[index]
+    row.value:SetPoint("LEFT", row, "LEFT", column, 0)
+  end
+end
+
 -- Draws what Read() says now; a box the player touched keeps their choice. Shut when what it's about is gone.
 local function Draw()
   local facts = Read()
@@ -112,6 +125,7 @@ local function Draw()
     PlaceAcross(row, top)
     top = top + ROW_HEIGHT
   end
+  PlaceValues(#facts.rows)
   for index = #facts.rows + 1, #win.facts do win.facts[index]:Hide() end
   top = top + SIZE.pad
   PlaceAcross(win.rules[2], top)

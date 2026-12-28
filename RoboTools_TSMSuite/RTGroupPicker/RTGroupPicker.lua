@@ -385,7 +385,7 @@ local function EquipmentBox(itemString, link, name)
     box.on, box.can, box.note = true, false, "in an equipment set"
     box.why = "It's in one of your equipment sets, so RoboTools keeps it. Take it out of the set to change this."
   elseif not isMarked and not Core.Item.IsWearable(itemString) then
-    box.can, box.why = false, Core.DNSGroup.NotWearableLine(name)
+    box.can, box.why = false, Core.DNSGroup.NotWearableLine(name, itemString)
   elseif flag.inGroup(itemString) then
     box.tip = "Off takes it out of the Equipment group, into no group."
   end
