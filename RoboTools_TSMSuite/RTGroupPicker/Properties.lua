@@ -1,10 +1,4 @@
---[[
-  RT Group Picker: a group's or an item's Properties, laid out like a file browser's: its icon and name on top, the
-  facts under it, then what the player can set as checkboxes, and OK and Cancel.
-  Nothing changes until OK, and then only the boxes the player touched. What goes to TSM waits for Sync like any other
-  change. A group's eye and the Equipment list change at once.
-  What it says comes from the module's logic (M.GroupProperties, M.ItemProperties).
-]]
+--- RT Group Picker: a group's or an item's Properties window. Nothing changes until OK, and then only what was touched
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
@@ -16,21 +10,20 @@ local WINDOW = SIZE.windows.properties
 local HEAD_ICON = 32 -- the big icon beside the name
 local LABEL_WIDTH = 104 -- the labels' column, wider when a label needs it
 local ROW_HEIGHT, BOX_ROW_HEIGHT = SIZE.row, SIZE.button
-local RULES = 2 -- the lines across: under the name, and over the checkboxes
+local RULES = 2 -- under the name, and over the checkboxes
 
--- The window, made at its first use (also M.properties)
+-- The window, made at its first use
 local win
 
--- fn() that gets the open window's facts, in M.GroupProperties' shape, or nil once its group is gone
+-- fn() that gets the open window's facts, or nil once its group is gone
 local Read
 
--- The path of the group it's about, kept in step with a rename or a move. An item has none
+-- The path of the group it's about. An item has none
 local groupPath
 
 -- The boxes the player changed: [key] = what it should be
 local touched = {}
 
---- Add a line across the window
 local function AddRule()
   local rule = win:CreateTexture(nil, "ARTWORK")
   rule:SetHeight(1)
@@ -48,7 +41,7 @@ local function PlaceAcross(region, top)
   region:Show()
 end
 
---- Add one line of text. When it's cut, resting the mouse on it shows it in full
+--- Add one line of text. When it's cut, its hover shows it in full
 local function AddText(parent, role)
   local text = Theme.Text(parent:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), role)
   text:SetJustifyH("LEFT")
@@ -57,7 +50,7 @@ local function AddText(parent, role)
   return text
 end
 
---- Get the row of a fact, its dim label and its value, made the first time
+--- Get the row of a fact, made the first time
 local function FactRow(index)
   local row = win.facts[index]
   if row then
@@ -77,11 +70,7 @@ local function FactRow(index)
   return row
 end
 
---[[
-  Get the row of a checkbox, made the first time: the box, its label and a dim note.
-  The whole row takes the click, so its tip can say why a box can't be changed (a disabled button of the game's shows
-  no tip of its own).
-]]
+--- Get the row of a checkbox. The whole row takes the click, since a disabled button of the game's shows no tip
 local function BoxRow(index)
   local row = win.boxes[index]
   if row then
@@ -147,7 +136,7 @@ local function PlaceValues(count)
   end
 end
 
---- Draw what Read() says now, keeping the boxes the player touched. Shuts when what it's about is gone
+--- Draw what Read() says now, keeping the boxes the player touched
 local function Draw()
   local facts = Read()
   if not facts then
@@ -201,10 +190,7 @@ local function Draw()
   for index = #facts.boxes + 1, #win.boxes do win.boxes[index]:Hide() end
 end
 
---[[
-  Do what the player changed, each through the same call as its menu entry.
-  The window shuts first, so what those calls redraw finds it closed.
-]]
+--- Do what the player changed. The window shuts first, so what those calls redraw finds it closed
 local function Accept()
   local facts, changes = Read(), {}
   for _, box in ipairs(facts and facts.boxes or {}) do
@@ -219,7 +205,7 @@ local function Accept()
     Core.SafeCall(change.box.module or M, "changing " .. change.box.label, change.box.set, change.on)
   end
 
-  -- The tree is drawn again too: not every change is one TSM waits for
+  -- Not every change is one TSM waits for, so the tree is drawn here too
   if #changes > 0 then
     M.PendingChanged()
   end
@@ -271,7 +257,7 @@ local function CreateWindow()
   win:SetSize(win.grip:SavedSize())
 end
 
---- Open the window on what read() says, with nothing touched yet
+--- Open the window on what read() says
 local function Open(path, read)
   if not win then
     CreateWindow()
@@ -283,7 +269,7 @@ local function Open(path, read)
   Draw()
 end
 
---- Build the checkbox for a group's eye in the bags, or nil when no module offers that or the group has no eye
+--- Build the checkbox for a group's eye in the bags
 local function InBagsBox(path)
   local toggle = UI.groupToggle
   if not toggle then
@@ -309,7 +295,6 @@ local function InBagsBox(path)
   }
 end
 
---- Open a group's Properties
 ---@param path string
 function M.ShowGroupProperties(path)
   Open(path, function()
@@ -321,18 +306,13 @@ function M.ShowGroupProperties(path)
   end)
 end
 
---- Open an item's Properties
 ---@param itemString string
 ---@param link string|nil
 function M.ShowItemProperties(itemString, link)
   Open(nil, function() return M.ItemProperties(itemString, link) end)
 end
 
---[[
-  Show the facts again after something changed while it's open.
-  A group that's gone may only have a new name, which the sidebar says right after the change (M.MovePropertiesGroup).
-  So it's asked again on the next frame, and the window shuts if the group really is gone.
-]]
+--- Show the facts again. A group that's gone may only have a new name, which comes right after, so it asks next frame
 function M.RefreshProperties()
   if not (win and win:IsShown()) then
     return
@@ -352,7 +332,7 @@ function M.RefreshProperties()
   )
 end
 
---- Follow groups that were renamed or moved: newPathOf(path) gives a path's new one. What the player ticked stays
+--- Follow groups that were renamed or moved: newPathOf(path) gives a path's new one
 ---@param newPathOf fun(path: string): string
 function M.MovePropertiesGroup(newPathOf)
   if not groupPath then
@@ -366,7 +346,7 @@ UI.OnGroupToggleChanged(Core.Guard(M, "following a group's switch", function()
   M.RefreshProperties()
 end))
 
---- Shut it with the sidebar, changing nothing
+--- Shut it, changing nothing
 function M.HideProperties()
   if win then
     win:Hide()

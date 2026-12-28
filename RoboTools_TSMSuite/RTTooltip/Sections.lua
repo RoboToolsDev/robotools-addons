@@ -1,21 +1,12 @@
 --[[
-  RT Tooltip: the player's own headers and dividers. Each is one line in the player's list, added, moved and taken off
-  like any other, and there can be many.
-  A header is a title over the lines under it, drawn like the block's own heading. A divider splits the lines above it
-  from those below, as a thin line or a blank one.
-  This file says what they are and which ones show, and Drawing.lua draws them. No frames here.
-
-  In the saved list a header is { source = "rt:header", label = its title, format = "header", color }, and a divider
-  { source = "rt:divider", format = "line" or "blank" }. A version without them has no such source and leaves them out.
+  RT Tooltip: the player's own headers and dividers. In the saved list a header is { source = "rt:header", label = its
+  title, format = "header", color }, and a divider { source = "rt:divider", format = "line" or "blank" }.
 ]]
 
 local _, ns = ...
 local M = ns.RTTooltip
 
---[[
-  What each is, by source. name: what the page calls it. label: its title until the player types one.
-  formats: the looks its line can have. A new line gets the first.
-]]
+-- What each is, by source. A new line gets the first of its formats
 M.SECTIONS = {
   ["rt:header"] = { kind = "header", name = "Header", label = "New Header", formats = { "header" } },
   ["rt:divider"] = { kind = "divider", name = "Divider", label = "", formats = { "line", "blank" } },
@@ -24,7 +15,7 @@ M.SECTIONS = {
 -- The page's two buttons, in order
 M.SECTION_SOURCES = { "rt:header", "rt:divider" }
 
---- Get which of M.SECTIONS a line's source names, or nil for a price, a flag or a block
+--- Get which of M.SECTIONS a line's source names
 ---@param source string|nil
 ---@return table|nil
 function M.SectionOf(source)
@@ -39,7 +30,7 @@ function M.NewSection(source)
   return { source = source, label = section.label, format = section.formats[1], on = true, hideZero = true }
 end
 
---- Make the block's own heading a header line for the page, always the first one there. The saved list never has it
+--- Make the block's own heading a header line for the page. The saved list never has it
 ---@param heading string
 ---@param color number[]|nil
 ---@param isOn boolean
@@ -50,17 +41,15 @@ function M.TopHeader(heading, color, isOn)
   return line
 end
 
--- The block's own heading while it's off, as an entry of the page's Add sources table: + shows it again
+-- The block's own heading while it's off, as an entry of the page's Add sources table
 M.HEADING_SOURCE = "rt:heading"
 
---- Make that entry
 ---@param heading string
 ---@return table source
 function M.HeadingSource(heading)
   return { key = M.HEADING_SOURCE, name = heading, variable = "rtheading", custom = false }
 end
 
---- Check whether a line is a header
 ---@param line table
 ---@return boolean
 function M.IsHeader(line)
@@ -68,7 +57,6 @@ function M.IsHeader(line)
   return section ~= nil and section.kind == "header"
 end
 
---- List the lines that are on, in tooltip order
 ---@param lines table[]
 ---@return table[]
 function M.ShownLines(lines)
@@ -82,10 +70,7 @@ function M.ShownLines(lines)
   return shown
 end
 
---[[
-  List what moves when a line is dragged: the line, and with a header every line under it, up to the next header.
-  Empty for a line that isn't in the list. shown is what M.ShownLines gives.
-]]
+--- List what moves when a line is dragged: the line, and with a header every line under it
 ---@param shown table[]
 ---@param line table
 ---@return table[]
@@ -109,11 +94,7 @@ function M.MovesWith(shown, line)
   return moving
 end
 
---[[
-  Find where a line dropped at slot lands: before the slot-th shown line, or at the bottom past the end.
-  A header that brings lines of its own goes to the nearest spot between two headers, so it never cuts another one's
-  lines in two. One with none lands anywhere, and what follows it is under it from then on.
-]]
+--- Find where a line dropped at slot lands. A header with lines goes between two headers, so it never splits another's
 ---@param shown table[]
 ---@param line table
 ---@param slot number
@@ -133,12 +114,7 @@ function M.LandingSlot(shown, line, slot)
   return nearest
 end
 
---[[
-  Pick the rows to draw, of everything the item could show. A row with row.section is a heading ("header", the block's
-  own first) or a "divider".
-  A header with nothing under it before the next one is left out. So is a divider with nothing above or nothing below
-  it, and of several in a row only the first shows.
-]]
+--- Pick the rows to draw. A header with nothing under it is left out, and so is a divider with nothing on one side
 ---@param rows table[]
 ---@return table[]
 function M.RowsToDraw(rows)
@@ -152,7 +128,7 @@ function M.RowsToDraw(rows)
     end
   end
 
-  -- waiting is a divider that shows once something follows it
+  -- A divider that shows once something follows it
   local drawn, waiting = {}, nil
   for _, row in ipairs(rows) do
     if row.section == "divider" then

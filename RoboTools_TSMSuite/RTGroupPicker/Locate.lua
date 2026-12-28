@@ -1,7 +1,6 @@
 --[[
-  RT Group Picker: rest the mouse on an item in the bags or the bank, and its nearest row in the open sidebar glows.
-  RT Bags says which item it is through the core (UI.OnHoveredItem), so the two modules never call each other.
-  Nothing is clicked in the bags and nothing opens by itself in the tree. The glow goes when the mouse leaves the item.
+  RT Group Picker: rest the mouse on an item in the bags or the bank, and its nearest row in the sidebar glows. RT Bags
+  says which item through the core (UI.OnHoveredItem), so the two modules never call each other.
 ]]
 
 local _, ns = ...
@@ -11,10 +10,7 @@ local PanelIsOpen = M.pickerParts.PanelIsOpen
 
 local REST_SECONDS = 0.5 -- how long the mouse rests on an item before its row glows
 
---[[
-  Find where an item is in the tree, nearest first, as tree:Locate wants it: its group, then the groups above that.
-  An item in no group gets the rows its box in the bags stands for (boxPaths, from RT Bags).
-]]
+--- Find where an item is in the tree, nearest first: its group, then the groups above that
 local function SpotOf(itemString, boxPaths)
   local group = M.CurrentGroup(itemString)
   local paths
@@ -26,7 +22,7 @@ local function SpotOf(itemString, boxPaths)
   return { itemString = itemString, paths = paths or boxPaths and boxPaths() or {} }
 end
 
---- Light the row of an item the sidebar just moved, for a while, since the mouse is on no bag item then
+--- Light the row of an item the sidebar just moved
 ---@param itemString string
 function M.LocateMoved(itemString)
   local tree = M.panel.tree
@@ -34,10 +30,10 @@ function M.LocateMoved(itemString)
   tree:LetGoSoon()
 end
 
--- The hovered item the wait is for, so a wait that's over can check the mouse is still on it
+-- The hovered item the wait is for
 local restingOn
 
---- Start the wait when the mouse goes onto a bag item, and drop the glow when it leaves one (nil)
+--- Start the wait when the mouse goes onto a bag item, and drop the glow when it leaves one
 local function OnHover(item)
   restingOn = item
   if not PanelIsOpen() then
@@ -51,7 +47,7 @@ local function OnHover(item)
   C_Timer.After(
     REST_SECONDS,
     Core.Guard(M, "finding a bag item's group", function()
-      -- The mouse moved on, the sidebar shut, or something is being dragged, which lights the rows its own way
+      -- The mouse moved on, the sidebar shut, or something is being dragged, which lights rows its own way
       if restingOn ~= item or not PanelIsOpen() then
         return
       end
@@ -66,7 +62,7 @@ local function OnHover(item)
   )
 end
 
---- Start following the bag item under the mouse (M.EnableUI calls this)
+--- Start following the bag item under the mouse
 function M.EnableLocate()
   UI.OnHoveredItem(Core.Guard(M, "following the bag item under the mouse", OnHover))
 end

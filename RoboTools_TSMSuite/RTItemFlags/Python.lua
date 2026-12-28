@@ -1,25 +1,17 @@
 --[[
-  The Flag Editor's language layer, second part: TSM's tree to lines of Python, and a source as a notebook cell.
-  Core's Logic/Lang.lua has the tree and TSM's own strings, Compile.lua reads Python back.
-  No game calls in here, so it's tested offline.
-
-  ifgte(a, b, x, y) reads "x if a >= b else y", check(a, x, y) reads "x if a > 0 else y", and 90%x reads 0.9 * x.
-  TSM's money stays as TSM writes it (1c).
+  The Flag Editor: writes TSM's tree (Core's Logic/Lang.lua) as Python. No game calls, so it's tested offline. TSM's
+  ifgte and check calls read "x if a >= b else y", and 90%x reads 0.9 * x.
 ]]
 
 local _, ns = ...
 local Lang = ns.Core.Logic.Lang
 local IsItemParam, NEGATION_PRECEDENCE = Lang.parts.IsItemParam, Lang.parts.negationPrecedence
 
--- width: the longest line the view writes before it breaks one into several
+-- the longest line the view writes before it breaks one into several
 local Python = { width = 72 }
 Lang.Python = Python
 
---[[
-  List an if-function's comparisons, { { left, operator, right, value }, ... }, and its else node or nil.
-  A chain can be folded into one call: ifgte(a, b1, x1, b2, x2, z) is a >= b1 -> x1, a >= b2 -> x2, else z.
-  TSM does that inside. A source's text never has one, since Lang.Parse takes 4 arguments at most.
-]]
+--- List an if-function's comparisons, { { left, operator, right, value }, ... }, and its else node
 function Lang.Chain(node)
   local name, args = node.value, node.args
   if name == "check" then
@@ -45,27 +37,23 @@ end
 
 Lang.IsIf = IsIf
 
---- Write a number as text with no trailing zeros: 0.9, 12, 0.025
+--- Write a number as text with no trailing zeros
 local function NumberText(number)
   return (("%.6f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
 end
 
--- How tightly each operator binds in Python, the higher the tighter. A percent is written as * or / 100 *
+-- How tightly each operator binds in Python, the higher the tighter
 local PYTHON_PRECEDENCE = { ["+"] = 1, ["-"] = 1, ["*"] = 2, ["/"] = 2, ["%"] = 2, ["^"] = 3 }
 local PERCENT_PRECEDENCE = PYTHON_PRECEDENCE["%"]
 
--- fn(name) gives the name to show: a cell shows uvars without their prefix. With nil, names show as they are
+-- fn(name) gives the name to show, nil shows names as they are
 Python.rename = nil
 
 local function ShownName(name)
   return Python.rename and Python.rename(name) or name
 end
 
---[[
-  Write a node as one line of Python.
-  context: "if" for a part of a condition, "cond" for a side of its comparison, "op" under an operator, or nil.
-  precedence, side: the operator it sits under and on which side, for the fewest parentheses.
-]]
+--- Write a node as one line of Python, with the fewest parentheses
 function Python.Inline(node, context, precedence, side)
   local kind = node.kind
   if kind == "num" or kind == "money" then
@@ -132,14 +120,7 @@ function Python.Inline(node, context, precedence, side)
   return node.value .. "(" .. table.concat(args, ", ") .. ")"
 end
 
---[[
-  Break a node into lines: { text, depth, node, cond, guards }.
-  node: the part whose value shows on the line. cond: a comparison, { segment, owner, branch }.
-  guards: { { node, branch }, ... }. The line only counts when each of those (an if or a first) takes that branch.
-
-  Also returns chains[ifNode]: every comparison shown under that node, in branch order, flattened chains included.
-  Branch n is comparison n, and the else is one past the last.
-]]
+--- Break a node into lines: { text, depth, node, cond, guards }
 function Python.Lines(root)
   local lines, chains = {}, {}
   local function Add(text, depth, node, guards, cond)
@@ -147,7 +128,6 @@ function Python.Lines(root)
     return lines[#lines]
   end
 
-  --- Copy the guards and add one
   local function With(guards, guard)
     local extended = {}
     for guardIndex, existing in ipairs(guards) do
@@ -159,10 +139,7 @@ function Python.Lines(root)
   end
 
   local Emit
-  --[[
-    Add a node's lines. context is "if" for a condition's value: a condition in there needs its own parentheses, or
-    Python reads "x if a else None if b else None" differently than TSM means it.
-  ]]
+  --- Add a node's lines. A condition inside a condition needs its own parentheses, or Python reads it another way
   function Emit(node, depth, prefix, suffix, guards, context)
     local inline = prefix .. Python.Inline(node, context) .. suffix
     if #inline + depth * 2 <= Python.width or (node.kind ~= "call" and node.kind ~= "op") then
@@ -251,14 +228,9 @@ function Python.Lines(root)
   return lines, chains
 end
 
--- One level of a formula's lines in a cell: Python's four spaces
 local CELL_INDENT = "    "
 
---[[
-  Write a source as a notebook cell: its uvars as assignments, a blank line, then its formula over as many lines as it
-  needs. The uvars come in the order given, each before anything that uses it.
-  rename(name) gives how a name reads in the cell: uvars without their prefix, when that's clear.
-]]
+--- Write a source as a notebook cell: its uvars as assignments, then its formula
 function Python.CellText(result, uvars, rename)
   Python.rename = rename
   local ok, text = pcall(function()

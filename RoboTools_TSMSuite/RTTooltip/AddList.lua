@@ -1,9 +1,4 @@
---[[
-  RT Tooltip: the options page's "Add sources" table: every source that isn't on the player's lines, by name, with its
-  variable name and where its data comes from. + adds one to the lines, and so does dragging its row there (Drag.lua).
-  The table scrolls on its own, in a box under its search box, and fills the room the page has left.
-  It's part of the line editor in Options.lua, which owns the working copy and says when to refill the table.
-]]
+--- RT Tooltip: the options page's "Add sources" table, every source that isn't on the player's lines
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
@@ -11,7 +6,7 @@ local Options, UI, Theme = Core.Options, Core.UI, Core.Theme
 
 local LAYOUT = M.EDITOR_LAYOUT -- from Drag.lua
 local ROW_HEIGHT = 22
-local MIN_ROWS = 6 -- the table keeps room for this many rows even when the window is short
+local MIN_ROWS = 6 -- kept even when the window is short
 local EMPTY_NOTE_HEIGHT = 22 -- the "No sources found." line
 local HEADER_GAP, HEADER_HEIGHT = 18, 52 -- above the "Add sources" title, and the title with the search box under it
 local SEARCH_GAP = 8 -- the title to the search box
@@ -20,7 +15,7 @@ local COLUMN_NAMES_HEIGHT = 20 -- the line with the columns' names, over the row
 -- The table's box: its edge to the rows, and the room on their right for the scrollbar
 local BOX_PAD, BOX_GUTTER = Theme.SIZE.pad, Theme.SIZE.gutter
 
--- The columns, left to right, right of the + button. field is the key of the column's text on a row and in an entry
+-- field is the key of the column's text on a row and in an entry
 local COLUMNS = {
   { field = "name", title = "Name", left = 28, width = 200 },
   { field = "variable", title = "Variable Name", left = 238, width = 150 },
@@ -34,11 +29,11 @@ local onAdd, onSearch
 
 local filter = "" -- the search text, lowercase
 
--- The row frames, reused (M.sourceRows is for anything outside this file)
+-- The row frames, reused
 local sourceRows = {}
 M.sourceRows = sourceRows
 
---- List what the dev tooltip says about a source row: its key and TSM's description, if any
+--- List what the dev tooltip says about a source row
 function M.SourceDevFields(source)
   if not source then
     return {}
@@ -47,7 +42,7 @@ function M.SourceDevFields(source)
   return { { "Source", tostring(source.key) }, { "TSM's description", tostring(description) } }
 end
 
---- Get the row of a source to add: [+], its name, variable name and data source. row.source is the one it shows
+--- Get the row of a source to add
 local function SourceRow(index)
   if sourceRows[index] then
     return sourceRows[index]
@@ -100,15 +95,9 @@ local function SourceRow(index)
   return row
 end
 
---[[
-  Build the table's entries, { { source, name, variable, dataSource }, ... }, by name: the sources that aren't on the
-  player's lines and match the search, which looks at what the three columns show.
-  A block goes by the page's name for it (M.BLOCKS), not its line's. Any other source that was on the lines keeps the
-  name the player gave it, but a label that's only the variable name isn't one: older versions put that on a new line.
-  A source with no readable name goes by its variable name.
-]]
+--- Build the table's entries by name: the sources that aren't on the player's lines and match the search
 local function Entries(lines, sources)
-  -- Both by source name, lowercase
+  -- Both by source name, lowercase. Older versions put the variable name in the label, so that isn't a given name
   local isShown, givenName = {}, {}
   for _, line in ipairs(lines) do
     local key = (line.source or ""):lower()
@@ -149,11 +138,7 @@ local function Entries(lines, sources)
   return entries
 end
 
---[[
-  Size the table to the room the page has left under it, never under MIN_ROWS and never taller than its rows, so the
-  page doesn't scroll and Your lines stays in view. Then size its box and the editor to end with it.
-  Before the page is laid out it shows every row. The page runs this each time it re-fits (page.beforeFit).
-]]
+--- Size the table to the room the page has left under it, so the page doesn't scroll and Your lines stays in view
 local function FitAddList()
   if not editor.listTop then
     return
@@ -163,7 +148,6 @@ local function FitAddList()
   local listHeight = scroll.contentHeight or 0
   local room = page:RoomBelow(scroll)
 
-  -- The box's padding under the rows comes out of the room too
   local height = room and math.min(listHeight, math.max(room - BOX_PAD, MIN_ROWS * ROW_HEIGHT)) or listHeight
   scroll:SetHeight(math.max(height, 1))
 
@@ -175,12 +159,12 @@ local function FitAddList()
   editor:SetHeight(editor.listTop + boxHeight)
 end
 
---- Refill the table and put it at y, under the player's lines (counted down from the editor's top, so negative)
+--- Refill the table and put it at y, under the player's lines
 ---@param y number
 ---@param lines table[] the working copy's lines
 ---@param sources table[] M.AllSources()
 function M.FillAddList(y, lines, sources)
-  -- SECTION_SPACE is room for the boxes' edges, since Add sources is a section of its own
+  -- SECTION_SPACE is room for the boxes' edges
   y = y - HEADER_GAP - Options.SECTION_SPACE
   editor.addTop = -y
   editor.addHeader:ClearAllPoints()
@@ -210,10 +194,7 @@ function M.FillAddList(y, lines, sources)
   FitAddList()
 end
 
---[[
-  Build the section on the line editor: its title, the search box under it, then the box with the columns' names over
-  the rows. add(source) puts a source on the player's lines, refresh() refills the page's lists after a search.
-]]
+--- Build the section on the line editor
 ---@param editorPage RoboTools.Page
 ---@param editorFrame Frame
 ---@param add fun(source: table)
@@ -225,7 +206,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
   editor.addHeader:SetText("Add sources")
   page:AddSection(editor.addHeader)
 
-  -- The box leaves the scrollbar's gutter on the rows' right, so the scrollbar sits inside its edge
+  -- The box leaves room for the scrollbar inside its edge
   editor.addBox = CreateFrame("Frame", nil, editor, UI.BACKDROP_TEMPLATE)
   UI.SectionBox(editor.addBox)
   editor.addBox:SetWidth(LAYOUT.rowWidth + BOX_PAD * 2 + BOX_GUTTER)
@@ -250,7 +231,6 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
     context = "searching TSM sources",
     onChange = function(text)
       filter = strtrim(text):lower()
-      -- A new search starts at the top of what it found
       editor.addScroll:SetVerticalScroll(0)
       onSearch()
     end,
@@ -270,7 +250,7 @@ function M.CreateAddList(editorPage, editorFrame, add, refresh)
   editor.noSources:SetText("No sources found.")
   editor.noSources:SetPoint("TOPLEFT", editor.addBox, "TOPLEFT", BOX_PAD, -BOX_PAD - COLUMN_NAMES_HEIGHT)
 
-  -- The table fills the room left each time the page re-fits, and the page re-fits when the window resizes
+  -- The table fills the room left each time the page re-fits
   page.beforeFit = FitAddList
   page.scroll:HookScript("OnSizeChanged", function() page:Relayout() end)
 end

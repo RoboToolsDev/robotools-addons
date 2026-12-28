@@ -1,16 +1,13 @@
 --[[
-  RT Tooltip: its blocks, Crafting and Disenchant. A block is one line in the player's list, added, moved, renamed and
-  switched off like any other, that draws a table: a title, a row per mat and a total.
-  This file says what each one holds, and Drawing.lua turns that into text. No frames here.
-  A block of ours has nothing to show while TSM's own is on, so there are never both. RoboTools' setup turns TSM's off
-  (TSM.OwnBlocksOff).
+  RT Tooltip: its blocks, Crafting and Disenchant. A block is one line in the player's list that draws a table. It has
+  nothing to show while TSM's own is on, so there are never both.
 ]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
 local TSM = Core.TSM
 
-M.BLOCK_FORMAT = "block" -- the one format a block's line has
+M.BLOCK_FORMAT = "block"
 
 --- Get a mat's name in its quality's color, or nil until the game or TSM knows it
 local function MatName(item)
@@ -19,7 +16,7 @@ local function MatName(item)
   return name and Core.Item.QualityText(name, info and info.quality)
 end
 
---- Get what crafting one takes, { total, profit, isCrafting, mats = { { name, quantity, price }, ... } }, or nil
+--- Get what crafting one takes
 local function CraftingBlock(itemString)
   local craft = Core.Recipes.For(itemString)
   if not craft then
@@ -39,12 +36,7 @@ local function CraftingBlock(itemString)
   return block
 end
 
---[[
-  Get what disenchanting one gives, { total, isSum, isUnknown, mats }, or nil.
-  total: TSM's destroy value, or nil when a mat has no price. isUnknown: no guide says which mats.
-  isSum: every row has a value, so the total shown is theirs.
-  mats: { { name, chance, least, most, isAbout, isUnder, price, worth }, ... }
-]]
+--- Get what disenchanting one gives. isUnknown means no guide says which mats, isSum that every row has a value
 local function DisenchantBlock(itemString)
   local result = Core.Disenchant.For(itemString)
   if not result then
@@ -83,11 +75,7 @@ local function DisenchantBlock(itemString)
   return block
 end
 
---[[
-  Get what a block's total row says for this many of the item, or nil.
-  A recipe's is its cost. A disenchant's is the sum of its rows as they read, each rounded so they add up on screen, or
-  TSM's destroy value where a row has no value. The Suggest goes by TSM's value either way (rules.md section 8).
-]]
+--- Get what a block's total row says for this many of the item. A disenchant's rows are rounded first, so they add up
 ---@param block table what M.ReadBlock gives
 ---@param quantity number
 ---@return number|nil
@@ -104,13 +92,7 @@ function M.BlockTotal(block, quantity)
   return sum
 end
 
---[[
-  The blocks, by source key
-  name: what the page calls it under Add sources (its line's own name is in M.BLOCK_LABELS)
-  variable: the variable name the page shows for it
-  tsm: the one of TSM's own tooltip blocks it stands in for (TSM.OwnBlocks)
-  read(itemString): gets its rows, or nil
-]]
+-- The blocks, by source key. tsm is the one of TSM's own tooltip blocks it stands in for
 M.BLOCKS = {
   ["rt:crafting"] = { name = "Crafting block", variable = "rtcraftingblock", tsm = "crafting", read = CraftingBlock },
   ["rt:disenchant"] = {
@@ -121,7 +103,7 @@ M.BLOCKS = {
   },
 }
 
---- List the blocks as sources to add, from A to Z (for M.AllSources)
+--- List the blocks as sources to add
 ---@return table[]
 function M.BlockSources()
   local list = {}
@@ -134,14 +116,14 @@ function M.BlockSources()
   return list
 end
 
---- Get the block a line's source names, or nil for any other source
+--- Get the block a line's source names
 ---@param source string|nil
 ---@return table|nil
 function M.BlockOf(source)
   return M.BLOCKS[strtrim(source or ""):lower()]
 end
 
---- Get the variable name the page shows for a source: a block's own, the Suggest's, else the source as it is
+--- Get the variable name the page shows for a source
 ---@param source string|nil
 ---@return string
 function M.VariableName(source)
@@ -149,14 +131,14 @@ function M.VariableName(source)
   return block and block.variable or M.IsSuggest(source) and "rtsuggest" or source or ""
 end
 
---- Check whether TSM shows its own version of a block, so ours stays out. A TSM that adds nothing to tooltips doesn't
+--- Check whether TSM shows its own version of a block, so ours stays out
 ---@param block table one of M.BLOCKS
 ---@return boolean
 function M.TSMShowsBlock(block)
   return TSM.ShowsTooltips() and TSM.OwnBlocks()[block.tsm]
 end
 
---- Read what a block's line shows for an item, or nil when TSM shows its own or there's nothing to show
+--- Read what a block's line shows for an item
 ---@param block table one of M.BLOCKS
 ---@param itemString string
 ---@return table|nil
@@ -167,7 +149,7 @@ function M.ReadBlock(block, itemString)
   return block.read(itemString)
 end
 
---- Check which of TSM's blocks have one of ours on the player's lines: { crafting = bool, disenchant = bool }
+--- Check which of TSM's blocks have one of ours on the player's lines
 local function BlocksOnLines()
   local isOn = { crafting = false, disenchant = false }
   for _, line in ipairs(M.Lines()) do
@@ -193,17 +175,13 @@ function M.IsBlockHidden()
   return false
 end
 
---[[
-  Tell the core which of TSM's blocks have one of ours to take their place, so RoboTools' setup turns only those off.
-  There are none while RT Tooltip is switched off. That goes by its switch, not by whether it runs yet: a module ticked
-  on or off follows at the next reload, and setup's own reload is that one.
-]]
+-- So RoboTools' setup turns off only the blocks ours replace. By the module's switch, which counts after setup's reload
 TSM.SetBlockStandIns(function()
   local isOn = M.db ~= nil and (not Core.enabledCheck or Core.enabledCheck(M))
   return isOn and BlocksOnLines() or { crafting = false, disenchant = false }
 end)
 
---- Check whether RoboTools' setup would turn off a block of TSM's (it can't when TSM keeps the setting another way)
+--- Check whether RoboTools' setup would turn off a block of TSM's
 ---@return boolean
 function M.CanSetupTurnOff()
   return next(TSM.OwnBlocksOff()) ~= nil

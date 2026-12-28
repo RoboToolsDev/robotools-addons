@@ -1,8 +1,6 @@
 --[[
-  RT Item Flags: the logic behind every RoboTools flag, shown as Python, and the player's own sources written the
-  same way. Its window is the Flag Editor.
-  Values come from TSM itself, so they always match it. The defaults are read-only: a player copies one to change it.
-  This file has the settings, the defaults, the values and the test item, and makes no frames.
+  RT Item Flags: the logic behind every RoboTools flag, shown as Python in the Flag Editor, and the player's own
+  sources. The defaults are read-only: a player copies one to change it.
 ]]
 
 local _, ns = ...
@@ -11,11 +9,11 @@ local TSM = Core.TSM
 local Lang = ns.Core.Logic.Lang
 
 --[[
-  Saved settings, through M.db: account-wide, like TSM's custom sources
+  Saved settings, account-wide
   global.testItem: the last test item's link
-  global.sizes: { [window name] = { width, height } }, kept by the window's grip
-  global.report: the chat line to say after the reload that wrote into TSM, said once
-  global.backupsToMove: the old undo list, until a login can move it to Core.Backups' sources shelf
+  global.sizes: { [window name] = { width, height } }
+  global.report: the chat line to say after the reload that wrote into TSM
+  global.backupsToMove: the old undo list, until a login can move it to Core.Backups
   global.undo: that list's name before schema 3. Never reuse it
 ]]
 
@@ -27,7 +25,7 @@ local M = Core:NewModule("RTItemFlags", {
   description = "Read the logic behind every RoboTools flag, and write your own, in Python.",
   schema = 3,
   migrations = {
-    -- The window's saved size moves to its new frame name, unless one is there. A new install has no global yet
+    -- The window's saved size moves to its new frame name
     [2] = function(saved)
       local sizes = type(saved.global) == "table" and saved.global.sizes
       if type(sizes) ~= "table" or sizes[OLD_SIZE_KEY] == nil then
@@ -40,7 +38,7 @@ local M = Core:NewModule("RTItemFlags", {
 
       sizes[OLD_SIZE_KEY] = nil
     end,
-    -- Undo last save's backups are set aside until a login moves them to Core.Backups (M:OnSettingsLoaded, Edit.lua)
+    -- The old undo list is set aside until a login moves it to Core.Backups
     [3] = function(saved)
       local global = saved.global
       if type(global) ~= "table" then
@@ -55,20 +53,16 @@ local M = Core:NewModule("RTItemFlags", {
     end,
   },
   profiles = false,
-  devOnly = true, -- only the dev copy runs it for now (Core.IsHidden)
+  devOnly = true, -- only the dev copy runs it for now
   defaults = { global = { sizes = {} }, profile = {} },
-  -- Undo last save's older backups stay through a settings reset while they wait to move (Core/Engine/Reset.lua)
+  -- The old undo list stays through a settings reset while it waits to move
   keepGlobal = { Core.Backups.WAITING_KEY },
 })
 ns.RTItemFlags = M
 
--- The ways TSM shows a source's value
 local FORMAT_KINDS = { gold = true, number = true, pct = true }
 
---[[
-  Get the default logic's formulas TSM doesn't keep, as TSM text with the levers typed in: { [name] = text }.
-  RT Setup writes only a short list into TSM, and the Suite has the rest (Core.Prices). Also returns TSM's own sources.
-]]
+--- Get the default logic's formulas that TSM doesn't keep, { [name] = text }, and TSM's own sources
 local function SuiteOnly()
   local tsmSources, only = TSM.CustomSourceStrings(), {}
   for name, text in pairs(Core.Prices.FormulaTexts()) do
@@ -80,7 +74,7 @@ local function SuiteOnly()
   return only, tsmSources
 end
 
---- Get every custom source, { [name] = text }: TSM's, and the default logic's that TSM doesn't keep
+--- Get every custom source, { [name] = text }, TSM's and the default logic's
 function M.Sources()
   local only, tsmSources = SuiteOnly()
   local sources = {}
@@ -92,13 +86,13 @@ end
 -- New sources not saved yet: [name] = true, or the cell text it was copied from
 M.drafts = {}
 
--- This session's edited cell text per source, kept while the player switches between sources
+-- This session's edited cell text per source
 M.cells = {}
 
 -- [source text] = { tree } or { err, position }
 local parsedByText = {}
 
---- Parse a source's text, once a session: { tree }, or { err, position } when it doesn't read
+--- Parse a source's text: { tree }, or { err, position } when it doesn't read
 function M.Tree(text)
   local entry = parsedByText[text]
   if not entry then
@@ -110,7 +104,7 @@ function M.Tree(text)
   return entry
 end
 
---- List the sources that read this one directly, from A to Z
+--- List the sources that read this one directly
 function M.UsedBy(name)
   local users = {}
   for other, text in pairs(M.Sources()) do
@@ -124,14 +118,13 @@ function M.UsedBy(name)
   return users
 end
 
---- Defaults: the RoboTools flags, everything they read all the way down, and the rest of the default logic
+--- Defaults
 
 --- Find every default source: { [name] = "flag" or "helper" }
 function M.Defaults()
   local sources = M.Sources()
   local defaults, queue = {}, {}
 
-  -- The flags, under their new or old names
   for _, flagKey in ipairs(Core.Flags.Keys()) do
     for _, name in ipairs(Core.Flags.Names(flagKey)) do
       if sources[name] and not defaults[name] then
@@ -157,7 +150,7 @@ function M.Defaults()
     index = index + 1
   end
 
-  -- The default logic's other formulas, whether a flag reads them or not
+  -- The default logic's other formulas
   for name in pairs(Core.Prices.FormulaTexts()) do
     if sources[name] and not defaults[name] then
       defaults[name] = "helper"
@@ -167,15 +160,11 @@ function M.Defaults()
   return defaults
 end
 
---- Check whether a source is a default, which is read-only
 function M.IsDefault(name)
   return M.Defaults()[name] ~= nil
 end
 
---[[
-  List the window's sources: { defaults, yours }.
-  defaults: the flags in suggestion order, then the helpers from A to Z. yours: the rest from A to Z, new ones included.
-]]
+--- List the window's sources: { defaults, yours }
 function M.Listing()
   local kinds, sources = M.Defaults(), M.Sources()
   local flags, helpers, yours = {}, {}, {}
@@ -210,12 +199,7 @@ end
 
 --- Values
 
---[[
-  Get fn(name), which gives the TSM text to use in place of a source, or nil to leave that source as it is.
-  With nothing to replace at all, there's no fn: this returns nil.
-  It covers unsaved text (extra = { [name] = TSM text }), the default formulas TSM doesn't keep, and every source that
-  reads one of those, all the way down. So TSM can work out values before anything is saved.
-]]
+--- Get fn(name), the TSM text to put in for a source TSM doesn't have yet, so it can work out values before a save
 function M.Subst(extra)
   local pending = SuiteOnly()
   for name, text in pairs(extra or {}) do pending[name] = text end
@@ -264,7 +248,7 @@ end
 -- A source with one of these in its name shows as a number when it has no TSM format
 local NUMBER_SOURCE_WORDS = { "num", "rate", "sold", "quality", "level", "pct", "qty", "count" }
 
---- Work out what kind of value a part gives, for showing it: "gold", "pct" or "number"
+--- Work out what kind of value a part gives: "gold", "pct" or "number"
 function M.Kind(node, formats)
   local kind = node.kind
   if kind == "money" then
@@ -327,11 +311,10 @@ function M.Kind(node, formats)
     return M.Kind(node.args[1], formats)
   end
 
-  -- A source with an item argument
   return M.Kind({ kind = "var", value = node.value }, formats)
 end
 
---- Write a value as text: whole, or two decimals with no trailing zeros (Python.lua's own keeps six, for code)
+--- Write a number whole, or with up to two decimals
 local function NumberText(number)
   if number == math.floor(number) then
     return tostring(number)
@@ -339,7 +322,7 @@ local function NumberText(number)
   return (("%.2f"):format(number):gsub("0+$", ""):gsub("%.$", ""))
 end
 
---- Get every source's TSM format ("gold", "number" or "pct"), with extra = { [name] = format } on top
+--- Get every source's TSM format, with extra on top
 function M.Formats(extra)
   local formats = TSM.CustomSources()
   local suiteFormats = Core.Prices.Formats()
@@ -351,10 +334,7 @@ function M.Formats(extra)
   return formats
 end
 
---[[
-  Get a source's format: TSM's, or the Suite's for a default TSM doesn't keep, and gold when it has none.
-  A new source takes what its formula gives when its tree is passed ("30" is a number), else gold like TSM.
-]]
+--- Get a source's format, gold when it has none
 function M.FormatOf(name, tree)
   if M.Sources()[name] then
     return M.Formats()[name] or "gold"
@@ -372,7 +352,7 @@ end
 
 local NO_VALUE_TEXT = "-"
 
---- Write a value as text for its kind: 12g 34s, 93% or 30, and "-" when there's none
+--- Write a value as text for its kind
 function M.Format(value, kind)
   if type(value) ~= "number" then
     return NO_VALUE_TEXT
@@ -397,15 +377,7 @@ local COMPARE = {
   ["=="] = function(a, b) return a == b end,
 }
 
---[[
-  Build a source's lines for the window, or return nil, the error and its position when it can't be read.
-  text: the source's text, or a cell's compiled tree. extra: a cell's unsaved text (M.Subst).
-  rename: how names read (Python.rename). extraFormats: a cell's formats for names TSM doesn't have yet.
-
-  With a test item, a line that shows a part (its node) also gets value (as text), and empty = true when TSM has none.
-  An "if" line gets its comparison as the value, and verdict = "yes", "no" or "none" (a side has no value).
-  A line in a branch TSM didn't take gets dim = true.
-]]
+--- Build a source's lines for the window, each with its value for the test item
 function M.View(text, itemString, extra, rename, extraFormats)
   local tree
   if type(text) == "table" then
@@ -491,7 +463,7 @@ function M.View(text, itemString, extra, rename, extraFormats)
       local segment = line.cond.segment
       local left, right = ValueOf(segment.left), ValueOf(segment.right)
 
-      -- A plain number on either side wins over gold: a uvar with no TSM format shows as gold, so 30 would read "30c"
+      -- A plain number wins over gold: a uvar with no TSM format shows as gold, so 30 would read "30c"
       local leftKind, rightKind = M.Kind(segment.left, formats), M.Kind(segment.right, formats)
       local kind = (leftKind ~= "gold" and leftKind) or (rightKind ~= "gold" and rightKind) or "gold"
       if not (left and right) then
@@ -509,7 +481,7 @@ end
 
 --- Test item
 
---- Get the test item's link and its TSM item string, or nil
+--- Get the test item's link and its TSM item string
 function M.TestItem()
   local link = M.db.global.testItem
   if type(link) ~= "string" then
@@ -518,7 +490,7 @@ function M.TestItem()
   return link, TSM.ItemString(link)
 end
 
---- Set the test item, or clear it when link isn't an item's, and refresh the window
+--- Set the test item, or clear it when link isn't an item's
 function M.SetTestItem(link)
   if Core.Item.LinkItemID(link) then
     M.db.global.testItem = link

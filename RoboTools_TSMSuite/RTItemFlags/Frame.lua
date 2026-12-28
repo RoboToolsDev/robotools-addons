@@ -1,9 +1,4 @@
---[[
-  The Flag Editor's frames: this file builds the window once, lays it out and hands each click or key to the module.
-  Window.lua says what it shows, and makes the rows of the list and of Run's lines as they're needed.
-  Left: search, the list, + New source. Right: the picked source's name and buttons, its cell, the test item, Run's
-  output with each line's value, and the bottom row that writes into TSM.
-]]
+--- The Flag Editor: builds the window once. Window.lua says what it shows
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTItemFlags
@@ -16,11 +11,11 @@ local WINDOW_WIDTH, WINDOW_HEIGHT = WINDOW.width, WINDOW.height
 local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = WINDOW.minWidth, WINDOW.minHeight
 local EDGE = SIZE.edge -- the window's edge to what's in it
 local LIST_WIDTH = 200
-local BOX_PAD = SIZE.pad -- in from a box's outline to what's in it
+local BOX_PAD = SIZE.pad -- a box's outline to what's in it
 local BOX_GAP = SIZE.pad -- between the list's box and the pane's box
-local BODY_TOP = UI.WINDOW_BODY_TOP -- the window's top edge to the boxes (under the title strip)
+local BODY_TOP = UI.WINDOW_BODY_TOP -- the window's top edge to the boxes
 local LIST_BOX_WIDTH = LIST_WIDTH + 2 * BOX_PAD
-local PANE_LEFT = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- the window's left edge to where the pane starts
+local PANE_LEFT = EDGE + LIST_BOX_WIDTH + BOX_GAP + BOX_PAD -- the window's left edge to the pane
 local CELL_HEIGHT = 190
 local TEST_SLOT_SIZE = 26
 
@@ -88,7 +83,7 @@ local function AddList(win)
   win.listScroll:SetPoint("BOTTOMRIGHT", win.new, "TOPRIGHT", -SIZE.gutter, 6)
 end
 
---- Add the line shown while nothing is picked, then the pane for the picked source, with its name and buttons
+--- Add the pane for the picked source, with its name and buttons
 local function AddPane(win)
   win.empty = Theme.Text(win.paneBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "dim")
   win.empty:SetPoint("TOPLEFT", win.paneBox, "TOPLEFT", BOX_PAD + 4, -(BOX_PAD + 8))
@@ -203,7 +198,7 @@ local function AddCell(win)
     end)
   )
 
-  -- Tab indents four spaces, like a Python editor, instead of leaving the box
+  -- Tab indents four spaces instead of leaving the box
   cell:SetScript(
     "OnTabPressed",
     Core.Guard(M, "indenting a cell", function(self)
@@ -255,10 +250,7 @@ local function AddTestItem(win)
   )
 end
 
---[[
-  Add the bottom row, which writes into TSM. Each button asks first, saying what changes, but Delete drops a source that
-  was never saved straight away. Save and Delete keep a backup, and Undo last save puts the newest one back.
-]]
+--- Add the bottom row, which writes into TSM
 local function AddBottomRow(win)
   local pane = win.pane
   win.save = SmallButton(pane, "Save & Reload", 110)
@@ -297,7 +289,7 @@ local function AddBottomRow(win)
   })
 end
 
---- Add Run's output, then each line's value, between the test item and the bottom row
+--- Add Run's output, then each line's value
 local function AddOutput(win)
   local pane = win.pane
   win.output = Theme.Text(pane:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"), "text")
@@ -316,11 +308,7 @@ local function AddOutput(win)
   end)
 end
 
---[[
-  Make the window, hidden (M.Open asks once, then shows it). It's M.win before any of its parts are made.
-  The order of the parts matters: each anchors to an earlier one, and of frames on the same level the game draws the
-  later one on top, so the boxes come before what sits in them.
-]]
+--- Make the window, hidden. The parts go in this order: each anchors to an earlier one, and later ones draw on top
 function M.CreateWindow()
   UI.Window(WINDOW_NAME, {
     width = WINDOW_WIDTH,

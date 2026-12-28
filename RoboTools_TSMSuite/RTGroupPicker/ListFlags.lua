@@ -1,27 +1,17 @@
---[[
-  RT Group Picker: the flag a player sets by hand on one item, Equipment. The sidebar's item menu asks M.LIST_FLAGS.
-  A marked item is on the Equipment list, or in the Equipment group once the kept-item groups are built.
-  Do Not Sell isn't one of these: it comes from Blizzard or the item's group.
-]]
+--- RT Group Picker: the flag a player sets by hand on one item, Equipment
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTGroupPicker
 local EquipmentList, Config = Core.EquipmentList, Core.Config
 
---- Check whether an item is marked Equipment by hand: on the list, or in the Equipment group
+--- Check whether an item is marked Equipment by hand
 ---@param itemString string
 ---@return boolean
 local function IsMarked(itemString)
   return EquipmentList.Has(itemString) or Core.DNSGroup.ItemRole(itemString) == "equipment"
 end
 
---[[
-  Mark an item Equipment: it's kept, and never suggested for the auction house. Returns true when this marked it.
-  RT Mail mails it only when a mail line picks its group.
-  Only an item that can be worn can be marked. Anything else gets a chat line pointing to Do Not Sell.
-  With the kept-item groups built (Core.DNSGroup) it moves into the Equipment group, a waiting move. Without them it
-  goes on the Equipment list and keeps its TSM group.
-]]
+--- Mark an item Equipment. It moves into the Equipment group, or goes on the Equipment list while that isn't built
 ---@param itemString string TSM's item string
 ---@param link string|nil
 ---@return boolean
@@ -67,10 +57,7 @@ function M.AddToEquipment(itemString, link)
   return true
 end
 
---[[
-  Take an item off the Equipment list, or out of the Equipment group. Returns true when it was marked.
-  An item in one of the player's equipment sets still counts as equipment.
-]]
+--- Take an item off the Equipment list, or out of the Equipment group
 ---@param itemString string TSM's item string
 ---@param link string|nil
 ---@return boolean
@@ -95,7 +82,7 @@ function M.RemoveFromEquipment(itemString, link)
   return true
 end
 
---- Mark an item Equipment, or unmark it when it's marked already. Returns whether it's marked now
+--- Mark an item Equipment, or unmark it when it's marked already
 ---@param itemString string
 ---@param link string|nil
 ---@return boolean
@@ -107,11 +94,7 @@ function M.ToggleEquipment(itemString, link)
   return M.AddToEquipment(itemString, link)
 end
 
---[[
-  Check whether an item is in the Equipment group already: moved there, or in one of Blizzard's equipment sets, which
-  puts it there by default (Core.DNSGroup.RefuseItem).
-  A menu doesn't offer a group the item is in. Take out of group takes it out.
-]]
+--- Check whether an item is in the Equipment group already. One in Blizzard's equipment sets is, by default
 ---@param itemString string
 ---@return boolean
 local function IsInGroup(itemString)
@@ -121,11 +104,7 @@ local function IsInGroup(itemString)
   return Core.Item.IsInEquipmentSet(Core.Item.ItemID(itemString))
 end
 
---[[
-  The flags the sidebar's item menu offers.
-  name: what the player reads. has: whether an item has the flag. toggle: turns it on or off.
-  inGroup: whether the item is in the flag's group already, which leaves the flag out of the menu.
-]]
+-- The flags the sidebar's item menu offers. inGroup leaves the flag out of the menu
 M.LIST_FLAGS = {
   equipment = {
     name = Config.EQUIPMENT_NAME,

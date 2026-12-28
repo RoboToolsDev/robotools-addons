@@ -1,38 +1,29 @@
 --[[
-  RT Tooltip: puts the rows Tooltip.lua made on the game's tooltip: headers, dividers, plain lines, and the Crafting and
-  Disenchant blocks as tables.
-  The game's tooltip has only lines with a left and a right text. The rest is ours, laid over its lines and reused: a
-  divider's thin line, and a table's columns after the names.
+  RT Tooltip: puts the rows Tooltip.lua made on the game's tooltip. That has only lines with a left and a right text, so
+  dividers and table columns are ours, laid over its lines and reused.
 ]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTTooltip
 local Theme = Core.Theme
 
-local INDENT = "  " -- lines sit indented under the heading, like TSM's own sections
-local TEXT_INSET = 10 -- from the edge of the game's tooltip to its text, each side (the game's own number)
+local INDENT = "  "
+local TEXT_INSET = 10 -- the game's own number, from the tooltip's edge to its text
 local COLUMN_GAP = 8 -- between two columns of a table
-local PAIR_GAP = 4 -- between a mat's name and the price of one beside it, and a chance and how many drop
-local SMALLER = 2 -- how much smaller the price of one is than the tooltip's own text
+local PAIR_GAP = 4 -- between a mat's name and the price of one, and a chance and how many drop
+local SMALLER = 2 -- how much smaller the price of one is
 local SECRET_WIDTH = 150 -- a thin line's width where the game keeps the tooltip's secret and no table says how wide
 
 --- What we lay over the game's lines
 
---[[
-  overlays[tooltip] = { thinLines = { textures }, cells = { font strings }, minWidth }
-  Both lists have used, how many of them show. minWidth is the width our tables asked for, or nil.
-]]
+-- overlays[tooltip] = { thinLines, cells, minWidth }. used is how many of a list show
 local overlays = {}
 
---[[
-  Fit our parts to the tooltip's width. It's as wide as its longest line, known only once the game lays it out.
-  A thin line spans it. A table's columns keep their distance from its right edge, so names get the room to spare.
-  Where the game keeps its size secret, the width our tables asked for stands in: it's never narrower than that.
-]]
+--- Fit our parts to the tooltip's width. Where the game keeps that secret, the width our tables asked for stands in
 local function FitOverlay(tooltip)
   local overlay = overlays[tooltip]
 
-  -- With nothing of ours on it, a tooltip's size is none of our business, and the game may keep it secret
+  -- With nothing of ours on it, the game may keep a tooltip's size secret
   if not overlay or (overlay.thinLines.used == 0 and overlay.cells.used == 0) then
     return
   end
@@ -57,10 +48,7 @@ local function FitOverlay(tooltip)
   for index = 1, overlay.cells.used do
     local cell = overlay.cells[index]
 
-    --[[
-      Never left of where the table needs it: the tooltip still has its old width while it fills.
-      A price of one has no fromRight, so it stays beside its name.
-    ]]
+    -- Never left of where the table needs it: the tooltip still has its old width while it fills
     if cell.fromRight then
       cell:SetPoint("RIGHT", cell.line, "LEFT", math.max(width, cell.tableWidth) - cell.fromRight, 0)
     end
@@ -89,7 +77,7 @@ local function ClearOverlay(tooltip)
   end
 end
 
---- Get a tooltip's overlay, made the first time. Ours go when the game clears the tooltip's own lines to fill it again
+--- Get a tooltip's overlay, made the first time
 local function OverlayOf(tooltip)
   if not overlays[tooltip] then
     overlays[tooltip] = { thinLines = { used = 0 }, cells = { used = 0 } }
@@ -100,7 +88,7 @@ local function OverlayOf(tooltip)
   return overlays[tooltip]
 end
 
---- Get the next free one of our parts, made when there's none to reuse
+--- Get the next free one of our parts
 local function NextPart(parts, create)
   parts.used = parts.used + 1
   parts[parts.used] = parts[parts.used] or create()
@@ -140,40 +128,32 @@ local function AddDivider(tooltip, format)
   FitOverlay(tooltip)
 end
 
---- The Crafting and Disenchant blocks (Blocks.lua says what they hold), as tables
+--- The Crafting and Disenchant blocks, as tables
 
 local MATS_UNKNOWN = "Mats not known for this item level"
-local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it (a cast that makes 200 takes 0.01 of a mat)
+local COUNT_STEP = 1000 -- a mat's count to three decimals, as TSM has it
 
--- The material with the price of one beside it, how many or how likely, and what the row comes to
 local CRAFTING_COLUMNS = { "Material (Per Item)", "Qty", "Cost" }
 local DISENCHANT_COLUMNS = { "Material (Per Item)", "Chance [Qty]", "Value" }
 
---- Write a count with no zeros to spare: "20", or "0.01" for 0.0100
+--- Write a count with no zeros to spare
 local function CountText(count)
   return ("%.10g"):format(math.floor(count * COUNT_STEP + 0.5) / COUNT_STEP)
 end
 
---- Write a mat's chance ("75%", "about 20%" where the guides disagree, "under 1%") and how many drop ("[2-5]")
+--- Write a mat's chance and how many drop: "75%" and "[2-5]"
 local function ChanceTexts(mat)
   local lead = mat.isUnder and "under " or mat.isAbout and "about " or ""
   local range = mat.least == mat.most and tostring(mat.least) or ("%d-%d"):format(mat.least, mat.most)
   return lead .. CountText(mat.chance) .. "%", "[" .. range .. "]"
 end
 
---- Write an amount in a table: "7s 08c", so the coins line up under each other, or a dash for none
+--- Write an amount in a table: "7s 08c", so the coins line up under each other
 local function Amount(copper)
   return copper and Core.Item.MoneyColumns(copper, true) or M.NO_VALUE
 end
 
---[[
-  Make a block's line one row to draw: { table = its lines, label = its title, color }.
-  The lines are the column names, one per mat, then the totals: { left, perItem, chance, middle, right, color }.
-  perItem: the price of one, beside the name. middle: the count, or how many drop with the chance before it.
-  right: what the row comes to.
-  quantity, the stack being priced, multiplies what a row comes to and a recipe's mat counts, never the price of one, a
-  chance or how many one item can drop.
-]]
+--- Make a block's line one row to draw: { table, label, color }. quantity never multiplies the price of one or a chance
 ---@param priced table a block's entry in M.BuildLines' list
 ---@param quantity number
 ---@return table
@@ -230,7 +210,7 @@ function M.TableRow(priced, quantity)
   return { table = lines, label = label, color = M.LineColor(line) }
 end
 
---- Add one of our texts in a column of the tooltip's last line, in that line's own font
+--- Add one of our texts in a column of the tooltip's last line
 local function AddCell(tooltip, lineText, text, color, isSmall)
   local cell = NextPart(OverlayOf(tooltip).cells, function()
     return tooltip:CreateFontString(nil, "ARTWORK")
@@ -259,10 +239,7 @@ end
 -- A text of our own on no tooltip, made when a width is first secret
 local measurer
 
---[[
-  Measure how wide a text on the tooltip is. The game can keep that secret, so then its words, in its font, are measured
-  on a text of ours that sits on nothing secret.
-]]
+--- Measure how wide a text on the tooltip is. The game can keep that secret, so then its words are measured on our own
 local function WidthOf(text, words)
   if not (text and text.GetStringWidth) then
     return 0
@@ -288,11 +265,7 @@ local function WidthOf(text, words)
   return tonumber(Core.Readable(measurer:GetStringWidth())) or 0
 end
 
---[[
-  Draw a table's lines. The first and the last column are the game's own left and right text, the rest ours.
-  The price of one sits small and dim right after its name, and every column after that lines up by its right edge.
-  The tooltip is asked to be wide enough for all of it.
-]]
+--- Draw a table's lines. The first and the last column are the game's own left and right text, the rest ours
 local function AddTable(tooltip, lines)
   local dimColor = { Theme.Color("textDim") }
   local cells, widths = {}, { left = 0, chance = 0, count = 0, heading = 0, right = 0 }
@@ -344,20 +317,13 @@ local function AddTable(tooltip, lines)
 
   local overlay = OverlayOf(tooltip)
 
-  -- Only the text's width: the game adds its own inset on each side
+  -- The game adds its own inset on each side
   overlay.minWidth = math.max(overlay.minWidth or 0, math.ceil(tableWidth))
   tooltip:SetMinimumWidth(overlay.minWidth)
   FitOverlay(tooltip)
 end
 
---- The rows
-
---[[
-  Draw the rows, laid out like a TSM section: a gap, a heading, then the lines indented under it. The gap comes first
-  with no heading too. A table is a section as well: its title, its lines, and a gap before a plain line that follows
-  it.
-  There's no gap where a divider already made one, or between a header and the table right under it.
-]]
+--- Draw the rows, laid out like a TSM section: a gap, a heading, then the lines indented under it
 ---@param tooltip GameTooltip
 ---@param rows table[] M.RowsToDraw's
 function M.DrawRows(tooltip, rows)

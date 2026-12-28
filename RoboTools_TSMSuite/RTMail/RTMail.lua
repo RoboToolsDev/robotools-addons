@@ -1,7 +1,6 @@
 --[[
-  RT Mail: one click at the mailbox sends one mail of bag items to the right character. TSM has the prices, the core's
-  Suggest says what an item is, and the mail lines (Core.MailTargets) which character gets it.
-  This file has the settings and the mail lines, and makes no frames.
+  RT Mail: one click at the mailbox sends one mail of bag items to the right character. This file has the settings and
+  the mail lines, and makes no frames.
 ]]
 
 local _, ns = ...
@@ -14,17 +13,13 @@ local KINDS = {
   { key = "de" },
 }
 
--- The mailbox's one tab while nobody gets mail: it has nothing to send, and its button opens the page
+-- The mailbox's one tab while nobody gets mail
 local NOBODY = { key = "nobody", label = "", nobody = true }
 
 local LEGACY_PROFILE = "Default" -- the shared profile of 1.4 to 1.6, for the migrations
 local OLD_OPACITY = 0.75 -- a migration's panel background (frozen: a migration never changes)
 
---[[
-  Make the mail lines a new profile starts with: one blank row, so nobody has to pick who gets mail.
-  A row keeps its key for good ("t3", "t4"..., and "ah" and "de" from older versions), so its tab and what + moved there
-  stay with it.
-]]
+--- Make the mail lines a new profile starts with. A row keeps its key for good, so its tab and what + moved there stay
 local function DefaultTargets()
   return {
     { name = "", picks = {} },
@@ -37,7 +32,7 @@ local function FillProfile(profile)
   return Core.Fill(profile, DEFAULT_PROFILE)
 end
 
---- Check whether a profile is set up: at least one line has a character
+--- Check whether at least one line has a character
 local function IsSetUp(profile)
   for _, row in ipairs(profile.targets or {}) do
     if type(row.name) == "string" and row.name ~= "" then
@@ -49,22 +44,20 @@ local function IsSetUp(profile)
 end
 
 --[[
-  Saved settings, through M.db
+  Saved settings
   profiles["Horde - Roleplay PvP"].targets: that realm and faction's mail lines, { { key, name, picks }, ... }
-    A pick is { group = "Sell`Mats" }, or { role = "ah" } for one of the Suggest's groups, saved by its job.
+  A pick is { group = "Sell`Mats" }, or { role = "ah" } for one of the Suggest's groups, saved by its job
   global.panel.collapsed: true while the whole panel is shut
   global.panel.tab: the last tab used, by its row's key
-  global.panel.split: the Grouped Items box's share of the room the two boxes share, 0 to 1, or nil for half
-  global.showJunk: true when grey items show at the mailbox and follow the lines like any other. Off by default
-  oldProfiles[name]: profiles no realm used when every realm got its own lines. Kept so nothing a player made is lost,
-    and nothing reads them
-  A profile's flags and alts are the older shape. Only migrations read them, and [5] needs the empty alts a new profile
-  gets (DEFAULT_PROFILE).
+  global.panel.split: the Grouped Items box's share of the room, 0 to 1, or nil for half
+  global.showJunk: true when grey items show at the mailbox
+  oldProfiles[name]: profiles no realm used, kept so nothing a player made is lost
+  A profile's flags and alts are the older shape. Only migrations read them, and [5] needs the empty alts
 ]]
 
---- The migrations, which take this module's saved settings as stored (RoboTools_TSMSuiteDB.modules.RTMail)
+--- The migrations, which take this module's saved settings as stored
 
---- Fill in profiles from 1.1 and 1.2, which were { ah, de }, with the flags and skipped groups saved beside them
+--- Fill in profiles from 1.1 and 1.2, which were { ah, de }
 local function MigrateOldSettings(saved)
   for name, profile in pairs(saved.profiles) do
     if not profile.alts then
@@ -79,10 +72,7 @@ local function MigrateOldSettings(saved)
   saved.flags, saved.skipGroups = nil, nil
 end
 
---[[
-  Name the profile this character had in 1.1 to 1.3 "Default", so the characters set in it carry over.
-  Profiles were named "<realm> - <faction>" then, with a blank realm in 1.3.0.
-]]
+--- Name the profile this character had in 1.1 to 1.3 "Default". In 1.3.0 its realm was blank
 local function MigrateToDefaultProfile(saved)
   if saved.assign == nil then
     return
@@ -134,10 +124,7 @@ local function MigrateToDefaultProfile(saved)
 end
 
 local migrations = {
-  --[[
-    Profiles go by realm and faction, no longer by character. The realm and faction you're on get the profile this
-    character was using, so a setup carries over.
-  ]]
+  -- Profiles go by realm and faction, no longer by character
   [2] = function(saved)
     MigrateOldSettings(saved)
 
@@ -154,10 +141,7 @@ local migrations = {
 
     saved.charProfile = nil
   end,
-  --[[
-    A carried over "Default" takes its realm and faction's name. Only when no other one uses it, and the realm's own
-    profile isn't set up.
-  ]]
+  -- A carried over "Default" takes its realm and faction's name, when no other one uses it
   [3] = function(saved)
     -- The realms and factions that use "Default"
     local realmsOnDefault = {}
@@ -178,14 +162,11 @@ local migrations = {
       saved.assign[home] = nil
     end
   end,
-  -- The mailbox panel gets account-wide settings: collapsed columns and its opacity
+  -- The mailbox panel gets account-wide settings
   [4] = function(saved)
     saved.panel = Core.Fill(saved.panel or {}, { collapsed = {}, opacity = OLD_OPACITY })
   end,
-  --[[
-    Account-wide settings live under global. The AH and the DE character 1.0 kept for everyone go in this realm and
-    faction's profile, where it has none.
-  ]]
+  -- Account-wide settings live under global, and the characters 1.0 kept for everyone go in this realm's profile
   [5] = function(saved)
     local home = Core.RealmFaction()
     local name = saved.assign[home] and saved.profiles[saved.assign[home]] and saved.assign[home] or home
@@ -209,10 +190,7 @@ local migrations = {
     saved.global.panel = saved.panel
     saved.minimap, saved.panel = nil, nil
   end,
-  --[[
-    Three columns became one window with tabs. It starts shut only if every column was, and Ignored Items counts as shut
-    when it was never touched, its default then.
-  ]]
+  -- Three columns became one window with tabs. It starts shut only if every column was
   [6] = function(saved)
     local panel = saved.global and saved.global.panel
     if not panel then
@@ -228,10 +206,7 @@ local migrations = {
     panel.collapsed = (columns.ah == true and columns.de == true and ignoredCollapsed) and true or false
     panel.tab = "ah"
   end,
-  --[[
-    The minimap button and the panel's background are the Suite's settings now. The old addon's are handed over, which
-    works since the Suite's own settings load first.
-  ]]
+  -- The minimap button and the panel's background are the Suite's now. That works since the Suite's settings load first
   [7] = function(saved)
     local global = saved.global or {}
     if saved.fromOldAddon and ns.Suite and ns.Suite.db then
@@ -252,10 +227,7 @@ local migrations = {
 
     saved.fromOldAddon = nil
   end,
-  --[[
-    The mail lines are rows. Each profile's Banker and Disenchanter become the first two, with their flags picked, and a
-    blank row follows. alts stays as it was.
-  ]]
+  -- The mail lines are rows. Each profile's Banker and Disenchanter become the first two
   [8] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and profile.targets == nil then
@@ -268,10 +240,7 @@ local migrations = {
       end
     end
   end,
-  --[[
-    The panel starts shut on a new install. The older migrations leave a new install's panel open, so the default alone
-    never reached it. Anyone who had RT Mail keeps theirs.
-  ]]
+  -- The panel starts shut on a new install, where the older migrations left it open
   [9] = function(saved, startedAt)
     if (startedAt or 0) ~= 0 then
       return
@@ -284,11 +253,7 @@ local migrations = {
 
     saved.global.panel.collapsed = true
   end,
-  --[[
-    The two rows every profile started with ("ah" and "de") go where nobody put a character on them, whatever they pick,
-    since they sent nothing. A row with a character keeps everything, and so does one the player added.
-    Each profile ends with one blank row.
-  ]]
+  -- The two rows every profile started with go where nobody put a character on them, since they sent nothing
   [10] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
@@ -310,10 +275,7 @@ local migrations = {
       end
     end
   end,
-  --[[
-    Only the lines' picks decide what mails now, so Do Not Mail groups, Skip ungrouped and the vendor hold go.
-    clearedTargets, an old setup's copy of the mail names, goes too.
-  ]]
+  -- Only the lines' picks decide what mails now, so the older rules go
   [11] = function(saved)
     if type(saved.global) == "table" then
       saved.global.clearedTargets = nil
@@ -329,13 +291,7 @@ local migrations = {
       end
     end
   end,
-  --[[
-    A line picks groups only now, so a flag pick becomes its Suggest group, saved by the group's job. That takes the
-    same items, so nothing that mails changes.
-    A Suggest group sits on one line only: where a line higher up has it, or the same line has it twice, the later one
-    goes. Picks of the player's own groups stay as they are.
-    No TSM names are read, so this works before RoboTools' groups are built.
-  ]]
+  -- A flag pick becomes its Suggest group. No TSM names are read, so this works before RoboTools' groups are built
   [12] = function(saved)
     for _, profile in pairs(saved.profiles or {}) do
       if type(profile) == "table" and type(profile.targets) == "table" then
@@ -361,19 +317,13 @@ local migrations = {
       end
     end
   end,
-  -- Asking before mailing a character that isn't yours can't be turned off any more, so the saved "don't ask" goes
+  -- Asking before mailing a character that isn't yours can't be turned off any more
   [13] = function(saved)
     if type(saved.global) == "table" then
       saved.global.trustAllRecipients = nil
     end
   end,
-  --[[
-    Every realm and faction has its own lines, with no profile to pick. One that used a profile by another name (the
-    Suite kept which, and in an older build this module) gets a copy of it, so what mails stays the same. Profiles
-    nobody used are set aside in oldProfiles.
-    The Suite's list and picks are cleared here and not in a migration of its own: the Suite's run first, and this needs
-    them.
-  ]]
+  -- Every realm and faction has its own lines. The Suite's old list is cleared here, since its own migrations run first
   [14] = function(saved)
     local suite = Core.root and Core.root.modules.Suite
     if type(suite) ~= "table" then
@@ -395,7 +345,7 @@ local migrations = {
       if type(old[name]) == "table" then
         own[realmFaction], used[name] = Core.Copy(old[name]), true
       elseif listed[name] ~= nil then
-        own[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines, not even its older ones
+        own[realmFaction] = {} -- it used one RT Mail had nothing for, so no lines
       end
     end
 
@@ -424,7 +374,7 @@ local migrations = {
   end,
 }
 
---- List the mail lines that hold something, or nil for none. The blank one at the end is no change of the player's
+--- List the mail lines that hold something, or nil for none
 local function FilledLines(rows)
   local filled = {}
   for _, row in ipairs(type(rows) == "table" and rows or {}) do
@@ -436,16 +386,16 @@ local function FilledLines(rows)
   return #filled > 0 and filled or nil
 end
 
---- Turn that list back into what's saved: a copy, with the blank line at the end
+--- Turn that list back into what's saved
 local function WithBlankLine(filled)
   local rows = Core.Copy(filled)
   rows[#rows + 1] = DefaultTargets()[1]
   return rows
 end
 
-local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes in a name, a line's key or a pick's job, and in a group's path
+local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes
 
---- Check whether mail lines from a linked account have the right shape, not whether their characters or groups exist
+--- Check whether mail lines from a linked account have the right shape
 local function AreMailLines(rows)
   local IsText = Core.AccountSync.IsText
   if type(rows) ~= "table" or #rows == 0 then
@@ -485,7 +435,6 @@ end
 local M = Core:NewModule("RTMail", {
   title = "RT Mail",
   order = 4, -- its place in every module list
-  -- Shown on its page, in the setup and in its tips
   description = "RT Mail allows you to quickly mail groups of items to any character.",
   schema = 14,
   migrations = migrations,
@@ -493,9 +442,9 @@ local M = Core:NewModule("RTMail", {
     global = { panel = { collapsed = true, tab = "ah" }, showJunk = false },
     profile = DEFAULT_PROFILE,
   },
-  -- The page's Reset button says this when it asks. A Reset clears every realm's lines
+  -- The page's Reset button says this when it asks
   resetNote = "That clears who gets your mail, on every realm.",
-  -- What linked accounts share (Core/Engine/AccountSync.lua)
+  -- What linked accounts share
   crosses = { { "profiles.*.targets", check = AreMailLines, counts = FilledLines, saves = WithBlankLine } },
 })
 ns.RTMail = M
@@ -507,7 +456,7 @@ M.IsSetUp = IsSetUp
 
 --- The mail lines of the realm and faction you're on
 
--- The core reads the lines for every window (Core.MailTargets), and they're saved in this module's profile
+-- The core reads the lines for every window (Core.MailTargets)
 Core.MailTargets.UseStore(function()
   return M.db and M.db.profile and M.db.profile.targets
 end)
@@ -525,7 +474,7 @@ local function NextRowKey(rows)
   return "t" .. (highest + 1)
 end
 
---- Keep one blank row at the end and none elsewhere, and give every filled row its key. Returns the rows
+--- Keep one blank row at the end and none elsewhere, and give every filled row its key
 function M.NormalizeTargets()
   local rows = Core.MailTargets.Normalize()
   for _, row in ipairs(rows) do
@@ -537,7 +486,7 @@ function M.NormalizeTargets()
   return rows
 end
 
---- Get the row a kind is for, or nil
+--- Get the row a kind is for
 function M.RowOf(kind)
   for _, row in ipairs(Core.MailTargets.Rows()) do
     if row.key == kind.key then
@@ -546,7 +495,7 @@ function M.RowOf(kind)
   end
 end
 
---- Get the character a kind's mail goes to, or nil
+--- Get the character a kind's mail goes to
 function M.GetAlt(kind)
   local row = M.RowOf(kind)
   local alt = row and row.name
@@ -570,7 +519,6 @@ function M.SetAlt(kind, name)
   M.NormalizeTargets()
 end
 
---- Check whether TSM is loaded
 function M.TSMLoaded()
   return TSM.HasSavedData()
 end
@@ -580,10 +528,7 @@ function M.TSMMailOpen()
   return TSM.IsUIVisible("MAILING") and true or false
 end
 
---[[
-  List the characters the pick lists offer, from A to Z: yours on this realm and faction that TSM knows, but not the one
-  you're on, since a mail can't go to yourself. Any other name can still be typed.
-]]
+--- List the characters the pick lists offer: yours on this realm and faction, but not the one you're on
 ---@return string[]
 function M.TargetChoices()
   local current = Core.PlayerFullName():lower()
@@ -597,10 +542,7 @@ function M.TargetChoices()
   return names
 end
 
---[[
-  Check whether a character is one of yours: on a linked account, or on this realm and faction in TSM's list, which has
-  the accounts linked in TSM too. Returns nil when TSM can't say.
-]]
+--- Check whether a character is one of yours, or nil when TSM can't say
 function M.IsOwnCharacter(name)
   -- "Name-Realm" counts as the name
   local character = strtrim(strtrim(name or ""):match("^[^%-]+") or "")
@@ -622,22 +564,17 @@ function M.IsOwnCharacter(name)
   return myCharacters[character:lower()] ~= nil
 end
 
---- Check whether to ask before mailing this kind's character: it isn't one of yours. When TSM can't say, it's no
+--- Check whether to ask before mailing this kind's character, which isn't one of yours
 function M.ShouldConfirmRecipient(kind)
   local alt = M.GetAlt(kind)
   return alt ~= nil and M.IsOwnCharacter(alt) == false
 end
 
---- Get the mailbox panel's settings, the same on every realm
 function M.Panel()
   return M.db.global.panel
 end
 
---[[
-  List TSM's groups by name: { { path, label, mailsNothing }, ... }
-  mailsNothing: it's a group of RoboTools' that no item sits in and no pick stands for (Other, Junk, Full Inventory), so
-  the picks list leaves it out. The Suggest's groups are picked by their job, so they mail.
-]]
+--- List TSM's groups by name. mailsNothing is one of RoboTools' that no item sits in and no pick stands for
 function M.GroupChoices()
   local paths = TSM.GroupPaths()
   table.sort(paths)
@@ -653,12 +590,7 @@ function M.GroupChoices()
   return choices
 end
 
---[[
-  Make a row's kind, what the scan, the tabs and Send work on: { key, label, heldBoEOnly }. label is its character.
-  heldBoEOnly: the row picks only the Suggest's Disenchant group, so its tab lists only Bind on Equip items as held
-  back.
-  A disenchanter only takes those, and anything else there is noise.
-]]
+--- Make a row's kind, what the scan, the tabs and Send work on: { key, label, heldBoEOnly }
 local function KindOf(row)
   local onlyDisenchant = #(row.picks or {}) > 0
   for _, pick in ipairs(row.picks or {}) do
@@ -670,7 +602,7 @@ local function KindOf(row)
   return { key = row.key, label = row.name or "", heldBoEOnly = onlyDisenchant }
 end
 
---- List every row's kind, top to bottom. The blank row at the end has no key, so it isn't one
+--- List every row's kind, top to bottom
 function M.Kinds()
   local kinds = {}
   for _, row in ipairs(Core.MailTargets.Rows()) do
@@ -682,7 +614,7 @@ function M.Kinds()
   return kinds
 end
 
---- Get a tab's text: its character, or "Nobody set"
+--- Get a tab's text
 function M.TabLabel(kind)
   local row = M.RowOf(kind)
   if row and row.name ~= "" then
@@ -691,7 +623,7 @@ function M.TabLabel(kind)
   return "Nobody set"
 end
 
---- List the kinds with a tab at the mailbox: the ones with a character, or only M.NOBODY when there are none
+--- List the kinds with a tab at the mailbox
 function M.ShownKinds()
   local shown = {}
   for _, kind in ipairs(M.Kinds()) do
@@ -721,7 +653,7 @@ end
 
 --- Start up
 
---- Build the settings page and listen for the mailbox. Nothing opens at login, so players who never mail see nothing
+--- Build the settings page and listen for the mailbox
 function M:OnEnable()
   M.CreateOptions()
   M.EnablePanel()

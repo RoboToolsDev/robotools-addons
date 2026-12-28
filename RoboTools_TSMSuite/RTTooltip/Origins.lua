@@ -1,8 +1,4 @@
---[[
-  RT Tooltip: where a source comes from, for the options page: who (the Data Source column, and "From: <who>" in its
-  hover), and a line of 5 to 10 words.
-  Looked up by the source's lowercase key, never by TSM's label, since TSM translates its labels. No frames here.
-]]
+--- RT Tooltip: where a source comes from, for the options page. By its key, since TSM translates its labels
 
 local _, ns = ...
 local Core = ns.Core
@@ -13,12 +9,7 @@ local NET_SOURCES = Core.Config.NET_SOURCES
 local FROM_RT = Core.Config.TITLE:match("^[^:]+") -- the Suite's own name, before the ": TSM ..."
 local FROM_TSM, FROM_GAME = "TradeSkillMaster", "Blizzard"
 
---[[
-  [key] = { from, line }
-  RoboTools' are the default logic's names, the settings an older setup left in TSM (uvar...), and the tooltip's own
-  lines. The flags are added below, with each one's meaning from Core.Flags. An add-on's say which add-on, since TSM
-  reads their prices for it.
-]]
+-- [key] = { from, line }. The flags are added below
 local SOURCE_ORIGINS = {
   [NET_SOURCES.ahNet] = { FROM_RT, "What you'd net selling it on the AH." },
   ["rt:heading"] = { FROM_RT, "The title over your lines." }, -- M.HEADING_SOURCE
@@ -56,7 +47,7 @@ local SOURCE_ORIGINS = {
   ["rt:header"] = { FROM_RT, "Your own title for the lines under it." },
   ["rt:divider"] = { FROM_RT, "Splits the lines above it from those below." },
   ["rt:tsmgroup"] = { FROM_RT, "Debug: the TSM group this item sits in." },
-  -- TSM's own: AuctionDB, Accounting, Crafting, its operations and the player's inventory
+  -- TSM's own
   dbmarket = { FROM_TSM, "Your realm's market value, from TSM's AuctionDB data." },
   dbminbuyout = { FROM_TSM, "Lowest buyout on your realm's AH in TSM's data." },
   dbrecent = { FROM_TSM, "Your realm's market value from the most recent data." },
@@ -109,7 +100,7 @@ local SOURCE_ORIGINS = {
   ahdbmedianbuyout = { "AHDB", "Median buyout the AHDB add-on saw." },
 }
 
--- The flags, under their names now and from before their rename, which a TSM setup from then still has
+-- The flags, under their names now and from before their rename, which an older TSM setup still has
 for _, key in ipairs(Flags.Keys()) do
   local row = Flags.Row(key)
   if row.source and row.meaning then
@@ -123,12 +114,7 @@ end
 
 M.SOURCE_ORIGINS = SOURCE_ORIGINS
 
---[[
-  Find where a source comes from: who ("Blizzard", "TradeSkillMaster", "RoboTools" or the add-on's name), and a short
-  line about it.
-  tsmLabel is TSM's description of it, nil for a custom source. isCustom says it's one of the player's custom sources.
-  One that isn't in the table is the player's own custom source, or another of TSM's with its description as the line.
-]]
+--- Find where a source comes from: who, and a short line about it
 ---@return string from
 ---@return string line
 function M.SourceOrigin(source, tsmLabel, isCustom)

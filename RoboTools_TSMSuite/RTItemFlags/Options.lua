@@ -1,10 +1,10 @@
--- RT Item Flags: options page (a child of the Suite's page)
+--- RT Item Flags: options page
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTItemFlags, ns.Suite
 local Options = Core.Options
 
---- Build the settings page (M:OnEnable calls this)
+--- Build the settings page
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page
@@ -20,7 +20,7 @@ function M.CreateOptions()
   page.openButton = open
   anchor = page:Header(open, "How to use it")
 
-  -- The key words' color. It comes from the player's TSM theme, so it's read as the page is built
+  -- From the player's TSM theme, so it's read as the page is built
   local GOLD = Options.Code("key")
   local howTo = page:Text(
     anchor,
