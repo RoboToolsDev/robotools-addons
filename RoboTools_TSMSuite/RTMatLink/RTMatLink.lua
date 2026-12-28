@@ -20,9 +20,7 @@ local M = Core:NewModule("RTMatLink", {
   description = "RT Mat Link allows you to Shift-click a craft and link its mats in chat.",
   schema = 3,
   migrations = {
-    [1] = function(saved)
-      saved.collapsed = saved.collapsed or false
-    end,
+    [1] = function(saved) saved.collapsed = saved.collapsed or false end,
     -- Account-wide settings live under global
     [2] = function(saved)
       saved.global = saved.global or {}
@@ -179,9 +177,7 @@ local function CollectMats(craft, crafts)
     end
   end
 
-  table.sort(mats, function(a, b)
-    return a.name:lower() < b.name:lower()
-  end)
+  table.sort(mats, function(a, b) return a.name:lower() < b.name:lower() end)
 
   return mats, loading
 end

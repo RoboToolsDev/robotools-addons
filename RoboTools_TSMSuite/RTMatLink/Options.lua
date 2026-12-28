@@ -24,9 +24,7 @@ function M.CreateOptions()
   page:CheckRow(
     anchor,
     "Shift-click links mats instead of the recipe",
-    function()
-      return M.LinkMatsOn()
-    end,
+    function() return M.LinkMatsOn() end,
     function(on)
       -- On is how it starts, so nothing is saved for it
       if on then
