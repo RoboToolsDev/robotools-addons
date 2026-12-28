@@ -1,27 +1,35 @@
--- Flag Editor: the language layer, third part: reading Python back (a notebook cell -> TSM's tree). The core's
--- Logic/Lang.lua has the tree and TSM's own strings, Python.lua the view (tree -> Python). Pure Lua (no game calls),
--- so it's tested offline.
--- A cell is assignments, then the source's value on its last line:
---   # comments
---   saleratemin = 30                        every assignment becomes a uvar (uvar prefix added if missing)
---   floor = max(dbminbuyout, vendorsell * 1.1)
---   ahprofit if saleratepct >= saleratemin else floor
--- Supported: numbers, TSM money (1g50s), "i:123" item arguments, names, calls, + - * / ** and unary minus,
--- "x if a OP b else y" (OP: >= > <= < == !=; else None = no else), parentheses (lines inside them join).
--- Anything TSM can't do is refused with its line number.
+--[[
+  The Flag Editor's language layer, third part: a cell of Python to TSM's tree.
+  Core's Logic/Lang.lua has the tree and TSM's own strings, Python.lua turns a tree into Python.
+  No game calls in here, so it's tested offline.
+
+  A cell is assignments, then the source's value on its last line:
+    # comments
+    saleratemin = 30
+    floor = max(dbminbuyout, vendorsell * 1.1)
+    ahprofit if saleratepct >= saleratemin else floor
+  Every assignment becomes a uvar, with the uvar prefix added when it's missing.
+
+  It reads numbers, TSM money (1g50s), names, calls, "i:123" item arguments, + - * / **, unary minus, parentheses
+  (lines inside them join) and "x if a OP b else y" (OP: >= > <= < == !=, and else None for no else).
+  Anything TSM can't do is refused with its line number.
+]]
 
 local _, ns = ...
 local Lang = ns.Core.Logic.Lang
 local Python = Lang.Python
 local ArgumentCountText, IsItemParam, Money = Lang.parts.ArgumentCountText, Lang.parts.IsItemParam, Lang.parts.Money
 
-local PYTHON_COMPARE = {} -- a Python comparison -> TSM's function for it (">=" -> "ifgte")
+-- TSM's function for each Python comparison: [">="] = "ifgte"
+local PYTHON_COMPARE = {}
 for functionName, operator in pairs(Lang.COMPARE) do
   PYTHON_COMPARE[operator] = functionName
 end
 
--- Splits a cell's text into tokens: { kind = "nl" / "num" / "money" / "str" / "name" / "if" / "else" / "None" /
--- "op" / "=" / "(" / ")" / ",", value, raw, line }. Throws { message, line } on anything not supported.
+--[[
+  Split a cell's text into tokens, { kind, value, raw, line }, or throw { message, line } on anything not supported.
+  kind: "nl", "num", "money", "str", "name", "if", "else", "None", "op", "=", "(", ")" or ","
+]]
 local function PythonTokens(text)
   local tokens, position, line, depth, length = {}, 1, 1, 0, #text
   local function Add(kind, value, raw)
@@ -29,6 +37,7 @@ local function PythonTokens(text)
   end
 
   local function Fail(message) error({ message = message, line = line }, 0) end
+
   while position <= length do
     local char = text:sub(position, position)
     if char == "\n" then
@@ -40,9 +49,11 @@ local function PythonTokens(text)
     elseif char:match("%s") then
       position = position + 1
     elseif char == "#" then
-      position = text:find("\n", position, true) or (length + 1) -- (a comment runs to the end of its line)
+      -- A comment runs to the end of its line
+      position = text:find("\n", position, true) or (length + 1)
     elseif char == "\\" and text:sub(position + 1, position + 1) == "\n" then
-      line, position = line + 1, position + 2 -- explicit line continuation
+      -- A backslash carries the line on
+      line, position = line + 1, position + 2
     elseif char:match("[%d%.]") then
       local money, moneyEnd, copper = Money(text, position)
       if money then
@@ -121,23 +132,30 @@ local function PythonTokens(text)
   return tokens
 end
 
--- The compiler reads the tokens with one function per rule of the grammar, each named for its rule:
---   statements  = { assignment | blank line } condition { blank line }
---   assignment  = name "=" condition
---   condition   = sum [ "if" sum OP sum "else" ( "None" | condition ) ]
---   sum         = product { ("+" | "-") product }
---   product     = unary { ("*" | "/") unary }
---   unary       = "-" unary | power
---   power       = atom [ "**" unary ]
---   atom        = number | money | name | call | "(" condition ")"
---   call        = name "(" argument { "," argument } ")"
---   argument    = "i:123" in quotes | baseitem | condition
--- (Inside parentheses a line break is only a space: the tokenizer leaves it out.)
--- Every rule takes the `parser`, reads its tokens and moves parser.index on, or throws { message, line }. From
--- Condition down a rule returns a tree node; Assignment adds a uvar to the result; Statements returns the result.
--- parser = { tokens, index (the next token), line (of the statement being read, for an error with no token of its
--- own), resolve (Python.Compile's), assigned = { [name, as a TSM name] = its uvar } for the names assigned earlier
--- in the cell, defining = { plain, uvar } while an assignment's right side is read }.
+--[[
+  The compiler reads the tokens with one function per rule of the grammar, each named for its rule:
+    statements  = { assignment | blank line } condition { blank line }
+    assignment  = name "=" condition
+    condition   = sum [ "if" sum OP sum "else" ( "None" | condition ) ]
+    sum         = product { ("+" | "-") product }
+    product     = unary { ("*" | "/") unary }
+    unary       = "-" unary | power
+    power       = atom [ "**" unary ]
+    atom        = number | money | name | call | "(" condition ")"
+    call        = name "(" argument { "," argument } ")"
+    argument    = "i:123" in quotes | baseitem | condition
+  Inside parentheses a line break is only a space: the tokenizer leaves it out.
+
+  Every rule takes the parser, reads its tokens and moves parser.index on, or throws { message, line }.
+  From Condition down a rule returns a tree node. Assignment adds a uvar to the result, Statements returns the result.
+
+  The parser holds:
+    tokens, and index, the next one
+    line: where the statement being read is, for an error with no token of its own
+    resolve: Python.Compile's
+    assigned: { [name, as a TSM name] = its uvar }, for the names assigned earlier in the cell
+    defining: { plain, uvar }, while an assignment's right side is read
+]]
 
 local function Peek(parser, ahead)
   return parser.tokens[parser.index + (ahead or 0)]
@@ -147,7 +165,7 @@ local function Fail(parser, message, token)
   error({ message = message, line = token and token.line or parser.line }, 0)
 end
 
---- The next token, which has to be of this kind (else the message)
+--- Take the next token, which has to be of this kind, or fail with the message
 local function Expect(parser, kind, message)
   local token = Peek(parser)
   if not token or token.kind ~= kind then
@@ -158,7 +176,7 @@ local function Expect(parser, kind, message)
   return token
 end
 
---- Nothing more may follow on this line
+--- Fail when anything more follows on this line
 local function ExpectLineEnd(parser)
   local token = Peek(parser)
   if token and token.kind ~= "nl" then
@@ -166,12 +184,12 @@ local function ExpectLineEnd(parser)
   end
 end
 
---- Whether a token is one of these operators
+--- Check whether a token is one of these operators
 local function IsOperator(token, first, second)
   return token ~= nil and token.kind == "op" and (token.value == first or token.value == second)
 end
 
---- The TSM name a name in the cell stands for
+--- Find the TSM name that a name in the cell stands for
 local function SourceName(parser, token)
   local tsmName, why = Lang.TSMName(token.value)
   if not tsmName then
@@ -199,10 +217,10 @@ local function SourceName(parser, token)
   return resolved
 end
 
--- (the grammar loops back: an argument or a parenthesis holds a whole condition, and a power's exponent is a unary)
+-- The grammar loops back: an argument or a parenthesis holds a whole condition, and a power's exponent is a unary
 local Condition, Unary
 
---- One argument of a call: an item in quotes ("i:123"), baseitem, or any formula
+--- Read one argument of a call: an item in quotes ("i:123"), baseitem, or any formula
 local function Argument(parser)
   local token = Peek(parser)
   if token and token.kind == "str" then
@@ -221,8 +239,10 @@ local function Argument(parser)
   return Condition(parser)
 end
 
--- A call, from just after its "(": one of TSM's functions with the number of arguments it allows, or a source with
--- one item argument. nameToken = the name before the "("
+--[[
+  Read a call from just after its "(", where nameToken is the name before it.
+  It's one of TSM's functions with as many arguments as that allows, or a source with one item argument.
+]]
 local function Call(parser, nameToken)
   local functionName = nameToken.value:lower()
   local node = { kind = "call", value = functionName, raw = functionName, args = {} }
@@ -289,7 +309,8 @@ local function Power(parser)
   local base = Atom(parser)
   if IsOperator(Peek(parser), "**") then
     parser.index = parser.index + 1
-    return { kind = "op", operator = "^", left = base, right = Unary(parser) } -- Python: right to left
+    -- Python reads powers from right to left
+    return { kind = "op", operator = "^", left = base, right = Unary(parser) }
   end
 
   return base
@@ -325,12 +346,12 @@ local function Sum(parser)
   return left
 end
 
---- Whether a token compares two things: one of TSM's comparisons, or != (written as == with the sides swapped)
+--- Check whether a token compares two things. TSM has no !=, so Condition writes it as == with the results swapped
 local function IsComparison(token)
   return token ~= nil and token.kind == "op" and (PYTHON_COMPARE[token.value] ~= nil or token.value == "!=")
 end
 
--- "value if left OP right else other" becomes TSM's ifgte(left, right, value, other); without an "if" it is the sum
+--- Read a condition ("x if a >= b else y" becomes TSM's ifgte(a, b, x, y)), or only its sum when there's no if
 function Condition(parser)
   local value = Sum(parser)
   local token = Peek(parser)
@@ -376,7 +397,7 @@ function Condition(parser)
   return { kind = "call", value = functionName, raw = functionName, args = { left, right, value, elseNode } }
 end
 
---- An assignment line, "name = formula": the formula becomes a uvar of the result. nameToken = the name
+--- Read an assignment, "name = formula", from its name on, and add the formula to the result as a uvar
 local function Assignment(parser, result, nameToken)
   parser.index = parser.index + 2
   local uvar, why = Lang.UvarName(nameToken.value)
@@ -389,6 +410,7 @@ local function Assignment(parser, result, nameToken)
   local tree = Condition(parser)
   parser.defining = nil
   ExpectLineEnd(parser)
+
   for _, earlier in ipairs(result.uvars) do
     if earlier.name == uvar then
       Fail(parser, ("%s is assigned twice"):format(nameToken.value), nameToken)
@@ -404,7 +426,7 @@ local function Assignment(parser, result, nameToken)
   result.uvars[#result.uvars + 1] = { name = uvar, written = nameToken.value, tree = tree, line = nameToken.line }
 end
 
---- The whole cell: assignments, then the source's value on the last line that has anything on it
+--- Read the whole cell: assignments, then the source's value on the last line that has anything on it
 local function Statements(parser)
   local result = { uvars = {} }
   while Peek(parser) do
@@ -434,9 +456,11 @@ local function CompileCell(text, resolve)
   return Statements({ tokens = PythonTokens(text or ""), index = 1, line = 1, resolve = resolve, assigned = {} })
 end
 
--- Compiles a cell. resolve(name) -> the TSM name a plain name means (an existing source, a built-in, or
--- "uvar" .. name), or nil when it's unknown. Returns { result = TSM tree, uvars = { { name, written (the name
--- as the cell has it), tree, line }, ... } in cell order, resultLine }, or nil + message + line.
+--[[
+  Compile a cell to { result, uvars, resultLine }, or return nil, the message and its line.
+  result: TSM's tree. uvars: { { name, written, tree, line }, ... } in cell order, written as the cell has the name.
+  resolve(name) gives the TSM name a plain name means (a source, a built-in or "uvar" .. name), or nil when unknown.
+]]
 function Python.Compile(text, resolve)
   local ok, compiled = pcall(CompileCell, text, resolve)
   if not ok then

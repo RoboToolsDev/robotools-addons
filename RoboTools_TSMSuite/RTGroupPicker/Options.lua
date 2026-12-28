@@ -1,11 +1,10 @@
--- RT Group Picker: options page (a child of the Suite's page). It explains how it works. Keep the player-facing
--- text short.
+-- RT Group Picker: options page (a child of the Suite's page). Keep the text players read short
 
 local _, ns = ...
 local Core, M, S = ns.Core, ns.RTGroupPicker, ns.Suite
 local Options = Core.Options
 
--- How to use it, one bullet each
+-- One bullet each
 local HOW_TO_USE = {
   "Click Groups on the top left of your bags to open the Group Picker.",
   "Drag and drop Items from your bags onto Groups.",
@@ -15,6 +14,7 @@ local HOW_TO_USE = {
     .. "The UI will reload when you Sync.",
 }
 
+--- Build the settings page (M:OnEnable calls this)
 function M.CreateOptions()
   local page = Options.NewPage(M, { parent = S.page })
   M.optionsPage = page

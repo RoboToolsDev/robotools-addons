@@ -1,11 +1,12 @@
--- RT Mail, logic: the mail lines' helpers for the page: a copy of the rows (M.CopyTargets, M.WithoutLine) and how a
--- line reads (M.LineState: good, bad or neither, side by side).
--- Part of RTMail.lua (loads right after it).
+--[[
+  RT Mail: the options page's help with the mail lines: a copy of them to edit, one taken out, and whether a line reads
+  as good, bad or neither, side by side.
+]]
 
 local _, ns = ...
 local Core, M = ns.Core, ns.RTMail
 
--- A copy of some rows: every filled row (its key, character and picks, each pick copied), then one blank row
+--- Copy every filled row, its picks too, with one blank row after them
 ---@param rows table[]|nil the rows to copy (nil = the saved ones)
 ---@return table[]
 function M.CopyTargets(rows)
@@ -25,13 +26,16 @@ function M.CopyTargets(rows)
   return copy
 end
 
--- A copy of some rows with one line taken out (the line's minus); the others keep their keys and order. The line goes
--- by its place in the rows as given, before any line left blank above it drops out (so it's never its neighbor).
+--[[
+  Copy the rows with one line taken out (its minus). The others keep their keys and order.
+  slot is its place in the rows as given, so it's found before a blank line above it drops out of the copy.
+]]
 ---@param rows table[]
 ---@param slot integer
 ---@return table[]
 function M.WithoutLine(rows, slot)
   local kept = {}
+
   for index, row in ipairs(rows) do
     if index ~= slot then
       kept[#kept + 1] = row
@@ -43,8 +47,10 @@ end
 
 --- How a line reads on the page: each side good, bad or neither
 
--- Whether another line than this one already has this pick (a group sits on one line only, the Suggest's groups
--- too). Matched as the scan matches it (Core.MailTargets.PickId: numbers aside, a Suggest group by its job).
+--[[
+  Check whether another line already has a pick, since a group sits on one line only, the Suggest's groups too.
+  Matched the way the scan matches (Core.MailTargets.PickId): a group without its numbers, a Suggest group by its job.
+]]
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
 ---@param pick table the pick ({ group = path } or { role = job }; Core.MailTargets.PickOfGroup)
@@ -64,25 +70,31 @@ function M.PickOnOtherLine(lines, slot, pick)
   return false
 end
 
--- What a line says, side by side. { picks = state, character = state, badGroups = { "Name", ... }, characterWhy }
--- with state "good" (the whole line will mail: every group it picks exists and its character is one of yours,
--- M.IsOwnCharacter), "bad" (that side is wrong) or nil (neither yet: half filled in, or TSM can't say). Each group is
--- checked on its own: only the ones TSM doesn't have (renamed or deleted since) are bad. characterWhy = "notSeen" (it
--- isn't one of yours, as far as TSM and the linked accounts know). The character you're on is never bad: the lines are
--- shared by every character of the realm, so its line is fine on any of the others, and the pick list never offers it.
+--[[
+  Work out how a line reads, side by side: { picks, character, badGroups = { name, ... }, characterWhy }
+  picks and character are each "good", "bad" or nil. Good is for the whole line at once: it will mail. Bad is for that
+  side alone. nil is neither yet: half filled in, or TSM can't say.
+  badGroups: the groups TSM doesn't have, renamed or deleted since they were picked.
+  characterWhy: "notSeen" when it isn't one of the player's, as far as TSM and the linked accounts know.
+  The character you're on is never bad. Every character on the realm shares the lines, so its line is fine on the
+  others, and the pick list never offers it.
+]]
 ---@param line table|nil { name, picks }
 ---@return table
 function M.LineState(line)
   local state, picks = { badGroups = {} }, line and line.picks or {}
+
+  -- No groups at all means TSM isn't there yet, so there's nothing to call bad
   local paths = M.GroupChoices()
-  if #paths > 0 then -- (no groups at all = TSM isn't there yet: nothing to call bad)
-    local known = {} -- (by Core.MailTargets.GroupKey: a group TSM numbered since it was picked still mails)
+  if #paths > 0 then
+    -- By GroupKey, since a group TSM numbered after it was picked still mails
+    local known = {}
     for _, choice in ipairs(paths) do
       known[Core.MailTargets.GroupKey(choice.path)] = true
     end
 
     for _, pick in ipairs(picks) do
-      -- (a Suggest group's pick is never bad: it's saved by its job and works before RoboTools' groups are built)
+      -- A Suggest group's pick is never bad: it's saved by its job, and works before RoboTools' groups are built
       if pick.group and not Core.MailTargets.PickRole(pick) and not known[Core.MailTargets.GroupKey(pick.group)] then
         state.badGroups[#state.badGroups + 1] = Core.MailTargets.PickLabel(pick)
       end
@@ -90,7 +102,7 @@ function M.LineState(line)
   end
 
   local name = strtrim(line and line.name or "")
-  local own = nil -- (true / false, or nil when TSM can't say or there's no name)
+  local own = nil -- true or false, or nil when there's no name or TSM can't say
   if name ~= "" then
     own = M.IsOwnCharacter(name)
   end

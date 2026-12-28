@@ -1,19 +1,21 @@
--- Flag Editor: names, cells, running, saving and undo (RTItemFlags.lua is the module; this is part of it).
+-- RT Item Flags: names, cells, running, saving and undo
 
 local _, ns = ...
 local TSM, Prices, Backups = ns.Core.TSM, ns.Core.Prices, ns.Core.Backups
 local M, Lang = ns.RTItemFlags, ns.Core.Logic.Lang
 local UVAR_PREFIX = Lang.UVAR_PREFIX
-local SOURCES = Backups.SOURCES -- the shelf this module offers (Undo last save's backups)
-local COPY_PREFIX = "my" -- a copy of a default is named my<name> (letters only, like every TSM name)
-local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when my<name> is taken
-local MAX_UNDO = 10 -- backups kept for "Undo last save" (the oldest goes first)
+local SOURCES = Backups.SOURCES -- the shelf for Undo last save's backups
+local COPY_PREFIX = "my" -- a copy is named my<name>
+local COPY_SUFFIXES = "abcdefghijklmnopqrstuvwxyz" -- tried one by one when that's taken (TSM names are letters only)
+local MAX_UNDO = 10 -- backups kept for Undo last save, the oldest goes first
 local NOTHING_TO_UNDO = "There's nothing to undo."
 
 --- Names
 
-local builtIns -- TSM's built-in price source names, as a set (read once a session; TSM's only: a source here is
---- written into TSM, so another price provider's columns are no names here)
+-- A set, read once a session
+local builtIns
+
+--- Get TSM's built-in source names. No other price provider's: a source here is written into TSM
 function M.BuiltIns()
   if not builtIns then
     builtIns = {}
@@ -25,8 +27,7 @@ function M.BuiltIns()
   return builtIns
 end
 
--- What a plain name in a cell means: an existing (or new, unsaved) source, a TSM built-in, or the uvar of that
--- name ("saleratemin" -> "uvarsaleratemin"). nil when it's none of those.
+--- Find what a name in a cell means: a source, a draft, a TSM built-in or its uvar ("min" is "uvarmin"), or nil
 function M.Resolve(name)
   local sources = M.Sources()
   if sources[name] or M.drafts[name] or M.BuiltIns()[name] then
@@ -39,7 +40,7 @@ function M.Resolve(name)
   end
 end
 
---- How a name reads in a cell: uvars without their prefix, unless that would mean something else
+--- Get a uvar's name without its prefix, or nil when that means something else (or the name isn't a uvar's)
 function M.Rename(name)
   if not Lang.IsUvar(name) or #name <= #UVAR_PREFIX then
     return nil
@@ -53,7 +54,7 @@ function M.Rename(name)
   return short
 end
 
---- Whether a new source can have this name: the TSM name, or nil + why
+--- Check a new source's name: returns the TSM name, or nil and why not
 function M.CheckNewName(name)
   local typed = Lang.Trim(name or "")
   if typed == "" then
@@ -76,9 +77,9 @@ function M.CheckNewName(name)
   return tsmName
 end
 
---- The notebook: a cell per source (Python), Run
+--- The notebook: a cell of Python per source, and Run
 
---- The uvars a source reads, all the way down, each before anything that uses it: { { name, tree }, ... }
+--- List the uvars a source reads, all the way down, each before anything that uses it: { { name, tree }, ... }
 function M.UvarsOf(name)
   local sources, order, seen = M.Sources(), {}, {}
   local function Visit(current)
@@ -108,7 +109,7 @@ function M.UvarsOf(name)
   return order
 end
 
---- The source as a cell: this session's edits, or built from TSM's string (its uvars on top)
+--- Get a source as a cell: this session's edits, a draft's text, or TSM's text as Python with its uvars on top
 function M.Cell(name)
   if M.cells[name] then
     return M.cells[name]
@@ -127,7 +128,7 @@ function M.Cell(name)
   return Lang.Python.CellText(entry.tree, M.UvarsOf(name), M.Rename)
 end
 
---- Keeps the cell's text for this session (only when it differs from the source's own)
+--- Keep a cell's text for this session, when it differs from the source's own
 function M.SetCell(name, text)
   M.cells[name] = nil
   if text ~= M.Cell(name) then
@@ -135,16 +136,18 @@ function M.SetCell(name, text)
   end
 end
 
---- Back to what TSM has (a new source goes back to empty, a copy to what it was copied from)
+--- Go back to what TSM has (to an empty cell for a new source, to what it was copied from for a copy)
 function M.Revert(name)
   M.cells[name] = nil
 end
 
--- Runs a cell: compiles it, checks it with TSM (everything unsaved folded in), and with a test item works
--- out the values. Returns { result, text (the TSM string it saves), format, uvars = { { name, written, tree, text,
--- status = "new" / "changed" / "same", old, usedBy, value, format, line }, ... }, valid, why (TSM's), canSave,
--- whyNot (why it can't be saved: a default, or a change to a default's variable), value, lines } or nil + why +
--- line.
+--[[
+  Run a cell: compile it, check it with TSM with everything unsaved put in, and work out its values for a test item.
+  Returns nil, why and the line, or { result, text, format, value, lines, uvars, valid, why, canSave, whyNot }:
+  text: the TSM text it saves. valid, why: what TSM says.
+  uvars: { { name, written, tree, text, status = "new", "changed" or "same", old, usedBy, value, format, line }, ... }
+  whyNot: why it can't be saved, for a default or a change to a default's variable.
+]]
 function M.Run(name, cell, itemString)
   local compiled, err, line = Lang.Python.Compile(cell, M.Resolve)
   if not compiled then
@@ -177,15 +180,20 @@ function M.Run(name, cell, itemString)
       format = format,
     }
     run.formats[uvar.name] = format
+
+    -- TSM already has an unchanged one
     if status ~= "same" then
       run.pending[uvar.name] = text
-    end -- unchanged ones TSM already has
+    end
   end
 
   run.pending[name] = run.text
-  run.format = M.FormatOf(name) -- the source itself: Gold unless TSM says otherwise
+
+  -- The source itself is gold unless TSM says otherwise
+  run.format = M.FormatOf(name)
   run.formats[name] = run.format
-  -- TSM checks the formula with every unsaved value in place (a new uvar isn't in TSM yet)
+
+  -- TSM checks the formula with every unsaved value in place, since a new uvar isn't in TSM yet
   local substitute = M.Subst(run.pending)
   local expanded = Lang.ToTSM(compiled.result, function(other)
     if other ~= name then
@@ -232,7 +240,7 @@ function M.Run(name, cell, itemString)
   return run
 end
 
---- Starts a new source (a draft: nothing is written until it's saved). The TSM name, or nil + why.
+--- Start a new source, a draft until it's saved. Returns its TSM name, or nil and why
 function M.NewSource(name)
   local tsmName, why = M.CheckNewName(name)
   if not tsmName then
@@ -243,8 +251,7 @@ function M.NewSource(name)
   return tsmName
 end
 
--- Copies a source into a draft of your own, with the same cell: my<name>, or my<name>a, b, ... when that's taken.
--- The new source's name, or nil + why. (Nothing is written until it's saved.)
+--- Copy a source's cell into a draft, my<name> (or my<name>a, b... when taken). Returns its name, or nil and why
 function M.Copy(name)
   if not (M.Sources()[name] or M.drafts[name]) then
     return nil, ("%s isn't a source"):format(name)
@@ -265,15 +272,14 @@ function M.Copy(name)
   return copyName
 end
 
--- ============================================================================
--- Writing into TSM: Save, Delete, Undo last save. Each one is checked whole before its ask (the window's popup,
--- saying what changes) and again before it writes; Save and Delete keep a backup of what they replace on this
--- module's shelf of Core.Backups, write, and the window reloads (TSM reads its sources when it loads). A refused
--- write leaves the shelf and TSM exactly as they were.
--- ============================================================================
+--[[
+  Writing into TSM: Save, Delete and Undo last save.
+  Each is checked whole before its popup asks, and again before it writes. A refused write leaves the shelf and TSM as
+  they were. Save and Delete keep a backup of what they replace on this module's shelf of Core.Backups.
+  The window reloads after, because TSM reads its sources when it loads.
+]]
 
--- A backup of what each named source holds now (text and format, or gone), not on the shelf yet: opts = { label,
--- names }
+--- Make a backup, not on the shelf yet, of what each source in opts.names holds now: its text and format, or gone
 local function CaptureSources(_, opts)
   local sources, formats = M.Sources(), TSM.CustomSources()
   local kept = {}
@@ -284,9 +290,11 @@ local function CaptureSources(_, opts)
   return { label = opts.label, date = date and date("!%Y-%m-%d %H:%M:%S UTC") or "?", sources = kept }
 end
 
--- Undo last save's backups: newest first, 10 kept, in the backups' own saved table (Core.Backups). Not ready while
--- this module runs on defaults (its saved settings are from a newer version or failed to upgrade), nor while its older
--- list still waits to move in.
+--[[
+  Undo last save's backups, newest first, in the backups' own saved table.
+  Not ready while this module runs on defaults (its settings are from a newer version or failed to upgrade), or while
+  its older list still waits to move in.
+]]
 Backups.AddShelf(SOURCES, {
   owner = M,
   ready = function()
@@ -308,7 +316,7 @@ Backups.AddShelf(SOURCES, {
   capture = CaptureSources,
 })
 
---- At login: the undo list RT Item Flags' upgrade (schema 3) set aside moves onto the shelf, as it was
+--- Move the undo list that schema 3 set aside onto the shelf, at login
 function M:OnSettingsLoaded()
   if M.newerSettings or M.brokenSettings then
     return
@@ -316,7 +324,7 @@ function M:OnSettingsLoaded()
   Backups.AdoptWaiting(SOURCES, M.db.global)
 end
 
---- Whether a write into TSM of these sources can go through, backup and all: true, or false + why. Changes nothing.
+--- Check whether these sources can be written into TSM, backup and all: true, or false and why. Changes nothing
 local function CanWrite(names)
   local ready, why = Backups.Ready(SOURCES)
   if not ready then
@@ -325,7 +333,7 @@ local function CanWrite(names)
   return TSM.CanWriteCustomSources(names)
 end
 
---- A backup's source names, in order
+--- List a backup's source names, from A to Z
 local function NamesOf(backup)
   local names = {}
   for name in pairs(backup.sources) do names[#names + 1] = name end
@@ -333,8 +341,11 @@ local function NamesOf(backup)
   return names
 end
 
--- What saving a run writes: { { name, text, format, old (nil = new) }, ... } the source first, then each
--- variable that's new or changed. nil + why when it can't be saved (checked whole: TSM and the backup included).
+--[[
+  Plan what saving a run writes: { { name, text, format, old (nil when new), usedBy }, ... }, the source first, then
+  each new or changed variable. Also returns their names.
+  Returns nil and why when any of it can't be saved, with TSM and the backup checked too.
+]]
 function M.SavePlan(name, run)
   if type(run) ~= "table" then
     return nil, "Run it first."
@@ -371,8 +382,7 @@ function M.SavePlan(name, run)
   return writes, names
 end
 
--- The plan in plain words, one line each, for the popup that asks: "mysrc (new)", "uvarmin: 30 -> 50, also
--- changes testsrc"
+--- Write a plan in plain words for the popup, a line each: "uvarmin: 30 -> 50, also changes testsrc"
 function M.PlanText(writes)
   local lines = {}
   for _, write in ipairs(writes) do
@@ -388,9 +398,11 @@ function M.PlanText(writes)
   return table.concat(lines, "\n")
 end
 
--- Saves a run into TSM (after backing up what it replaces). true, or false + why. The caller reloads. The plan was
--- checked whole, so the writes can't be refused; one refused after another went in anyway stops as an error, which
--- keeps the backup (part of the save is in).
+--[[
+  Save a run into TSM after backing up what it replaces: true, or false and why. The caller reloads.
+  The plan was checked whole, so TSM shouldn't refuse. If it does after another went in, that stops as an error, which
+  keeps the backup, since part of the save is in.
+]]
 function M.Save(name, run)
   local writes, names = M.SavePlan(name, run)
   if not writes then
@@ -427,8 +439,11 @@ function M.Save(name, run)
   return true
 end
 
--- Whether a source can be deleted: true, or false + why. A new one (not saved) always can; a default never; a
--- source other sources read can't (they'd stop working in TSM); a saved one needs TSM and the backup ready
+--[[
+  Check whether a source can be deleted: true, or false and why.
+  A new one always can, a default never, and one that others read can't, since they'd stop working in TSM.
+  A saved one needs TSM and the backup ready.
+]]
 function M.CanDelete(name)
   if M.drafts[name] and not M.Sources()[name] then
     return true
@@ -450,13 +465,15 @@ function M.CanDelete(name)
   return CanWrite({ name })
 end
 
---- Whether deleting it needs TSM (and a reload): false for a new one that was never saved
+--- Check whether TSM has a source. A new one that was never saved can go without a reload
 function M.IsSaved(name)
   return M.Sources()[name] ~= nil
 end
 
--- Deletes a source: a new one is just dropped; a saved one is taken out of TSM after a backup (the caller
--- reloads). true, or false + why. The session's cell goes only once the delete went in.
+--[[
+  Delete a source: true, or false and why. A new one is just dropped.
+  A saved one is taken out of TSM after a backup, and the caller reloads. Its cell goes only once that worked.
+]]
 function M.Delete(name)
   local ok, why = M.CanDelete(name)
   if not ok then
@@ -481,12 +498,12 @@ function M.Delete(name)
   return true
 end
 
---- The newest backup, or nil
+--- Get the newest backup, or nil
 function M.LastBackup()
   return Backups.Get(SOURCES, 1)
 end
 
---- Whether Undo last save can put the newest backup back now: true, or false + why. Changes nothing.
+--- Check whether the newest backup can go back into TSM now: true, or false and why. Changes nothing
 function M.CanUndo()
   local backup = M.LastBackup()
   if not backup then
@@ -495,7 +512,7 @@ function M.CanUndo()
   return CanWrite(NamesOf(backup))
 end
 
---- What undoing the newest backup puts back, in plain words (one line per source), or nil when there's none
+--- Write what undoing the newest backup puts back, a line per source, or nil when there's none
 function M.UndoText()
   local backup = M.LastBackup()
   if not backup then
@@ -512,9 +529,11 @@ function M.UndoText()
   return ('Undo "%s" (%s):\n%s'):format(backup.label, backup.date, table.concat(lines, "\n"))
 end
 
--- Puts the newest backup back into TSM and takes it off the shelf (the one before it is next). true, or false +
--- why. The caller reloads. Checked whole first, so nothing is refused part-way; if TSM still refuses one, the
--- backup stays, and Undo last save again finishes it.
+--[[
+  Put the newest backup back into TSM and take it off the shelf: true, or false and why. The caller reloads.
+  It's checked whole first, so nothing is refused part-way. If TSM still refuses one, the backup stays, and another
+  Undo last save finishes it.
+]]
 function M.Undo()
   local ok, why = M.CanUndo()
   if not ok then
@@ -540,7 +559,7 @@ function M.Undo()
   return true
 end
 
---- After the reload that wrote into TSM: one chat line saying what was done
+--- Say in chat, once, what was done before the reload that wrote into TSM
 function M.SayReport()
   local report = M.db.global.report
   if type(report) ~= "string" then
