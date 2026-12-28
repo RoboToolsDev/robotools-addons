@@ -1,6 +1,6 @@
 --[[
-  RT Mail: the options page's help with the mail lines: a copy of them to edit, one taken out, and whether a line reads
-  as good, bad or neither, each side on its own.
+  RT Mail: the options page's help with the mail lines: a copy of them to edit, one taken out, and whether each side of
+  a line reads as good, bad or neither.
 ]]
 
 local _, ns = ...
@@ -49,7 +49,8 @@ end
 
 --[[
   Check whether another line already has a pick, since a group sits on one line only, the Suggest's groups too.
-  Compared by Core.MailTargets.PickId: a group without its numbers, in any case, and a Suggest group by its job.
+  Compared by Core.MailTargets.PickId: a group by its path without the numbers, upper or lower case alike, and a Suggest
+  group by its job.
 ]]
 ---@param lines table[] the lines (saved or a draft)
 ---@param slot integer the line asking
@@ -71,9 +72,9 @@ function M.PickOnOtherLine(lines, slot, pick)
 end
 
 --[[
-  Work out how a line reads, each side on its own: { picks, character, badGroups = { name, ... }, characterWhy }
+  Work out how a line reads, both sides: { picks, character, badGroups = { name, ... }, characterWhy }
   picks and character are each "good", "bad" or nil. Good is for the whole line at once: it will mail. Bad is for that
-  side alone. nil is neither: the line is half filled in, the other side is bad, or TSM can't say.
+  side alone. nil is neither: the line is empty or half filled in, the other side is bad, or TSM can't say.
   badGroups: the groups TSM doesn't have, renamed or deleted since they were picked.
   characterWhy: "notSeen" when it isn't one of the player's, as far as TSM and the linked accounts know.
   The character you're on is never bad. Every character on the realm and faction shares the lines, so its line is fine

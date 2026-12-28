@@ -58,13 +58,13 @@ end
   global.showJunk: true when grey items show at the mailbox and follow the lines like any other. Off by default
   oldProfiles[name]: profiles no realm used when every realm got its own lines. Kept so nothing a player made is lost,
     and nothing reads them
-  A profile's flags and alts are the older shape. Only migrations read them, and they need the empty ones a new profile
+  A profile's flags and alts are the older shape. Only migrations read them, and [5] needs the empty alts a new profile
   gets (DEFAULT_PROFILE).
 ]]
 
 --- The migrations, which take this module's saved settings as stored (RoboTools_TSMSuiteDB.modules.RTMail)
 
---- Fill in profiles from 1.1 and 1.2, which were { ah, de }, with the flags and skipped groups, then account-wide
+--- Fill in profiles from 1.1 and 1.2, which were { ah, de }, with the flags and skipped groups saved beside them
 local function MigrateOldSettings(saved)
   for name, profile in pairs(saved.profiles) do
     if not profile.alts then
@@ -443,7 +443,7 @@ local function WithBlankLine(filled)
   return rows
 end
 
-local MAX_NAME, MAX_GROUP = 100, 1000 -- characters in a name, a line's key or a pick's job, and in a group's path
+local MAX_NAME, MAX_GROUP = 100, 1000 -- bytes in a name, a line's key or a pick's job, and in a group's path
 
 --- Check whether mail lines from a linked account have the right shape, not whether their characters or groups exist
 local function AreMailLines(rows)

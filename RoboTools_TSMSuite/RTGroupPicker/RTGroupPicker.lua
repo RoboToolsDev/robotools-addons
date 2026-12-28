@@ -7,7 +7,7 @@
   (Core/Engine/TSM/Moves.lua).
   TSM reads its groups only when it loads, so a change waits: the Suite shows it at once, Sync writes it and reloads,
   and Cancel throws it away. A plain /reload, a logout or a quit cancels it too, and the next login says how many. Do
-  Not Sell changes aren't cancelled (DoNotSell.lua).
+  Not Sell changes aren't cancelled (DoNotSell.lua), except on a new group that's cancelled itself.
   This file has the settings, the calls into the core and the chat lines, and makes no frames.
 ]]
 
@@ -238,7 +238,8 @@ end
 
 --[[
   Take an item out of its group, into none. Returns true when something was done.
-  It's a waiting move like the others, so it gets no chat line. Only an item that wasn't in a group gets one.
+  It's a waiting move like the others, so it gets no chat line. An item that's in no group already, or a move that can't
+  be made, gets one that says so.
 ]]
 ---@param itemString string TSM's item string
 ---@param link string|nil the item's link, for the chat line and the after-reload message
@@ -282,10 +283,10 @@ local lastCarried
 
 --[[
   Build the tree the sidebar shows, in Core.FileSystem.Tree's shape: the groups, and in each its items that are in the
-  bags, grey junk left out. Items waiting for Sync are in it too, with a gray sync mark, so every one has its menu and
-  can be dragged.
-  A group that lists items starts shut, unless one of them waits (TSM.CollapsedGroups). The tree draws only the rows in
-  view, so a big profile stays cheap.
+  bags. An item moving to a group is listed there until Sync, in the bags or not, with a gray sync mark, so it has its
+  menu and can be dragged. Gray junk and items in no group are left out.
+  A group is folded or open as it is in the bags. One the bags have no fold for starts shut, unless the picked group or
+  a waiting item is in it (TSM.CollapsedGroups). The tree draws only the rows in view, so a big profile stays cheap.
   M.namesLoading: { [item ID] = true } for its items with no name yet, or nil. The sidebar draws it again once one
   comes.
 ]]
@@ -612,7 +613,7 @@ end
 
 function M:OnEnable()
   M.CreateOptions()
-  -- The open sidebar draws its tree again whenever the core says the waiting changes did
+  -- The open sidebar draws its tree again whenever what's waiting changes
   TSM.OnWaitingChanged(function() M.PendingChanged() end)
 
   -- Sync's reload writes the changes. Any other exit cancels them first, all but the Do Not Sell ones

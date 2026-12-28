@@ -1,7 +1,8 @@
 --[[
   RT Mail: the panel beside the mailbox, docked to the right of whichever mail window shows, the game's or TSM's.
   It has a tab per character that gets mail (M.ShownKinds), and two boxes over the Send button. Grouped Items is what
-  the tab mails. Ungrouped Items is what no tab mails: held back with -, not on any line, or in no group.
+  the tab mails. Ungrouped Items is every item that could be mailed but no tab mails: held back with -, not on any line,
+  or in no group.
   - on a row holds the item back. + sends it with the open tab, or puts one that - held back in its own tab again.
   Each box folds and gives its room to the other. While both are open they share it half and half, or where the player
   dragged the line between them.
@@ -21,8 +22,8 @@ local BOXES_TOP = 34 -- the window's top to the first box, with the tabs between
 local PANEL_DEFAULT_HEIGHT = SIZE.windows.mailPanel.height -- its height until the window it's docked on says its own
 
 --[[
-  The core's name for the mail window the panel docks on. The core looks for that window the whole time the mailbox is
-  open (UI.WatchDockWindow), since neither the game nor TSM says when one of them shows.
+  The name the core watches the mail window under, for the panel to dock on. The core looks for that window the whole
+  time the mailbox is open (UI.WatchDockWindow), since neither the game nor TSM says when one of them shows.
 ]]
 local DOCK_NAME = "mail"
 local DOCK_CONTEXT = "docking its window to the mailbox"

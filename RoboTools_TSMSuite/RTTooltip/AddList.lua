@@ -103,9 +103,9 @@ end
 --[[
   Build the table's entries, { { source, name, variable, dataSource }, ... }, by name: the sources that aren't on the
   player's lines and match the search, which looks at what the three columns show.
-  A block goes by its own name. Any other source that was on the lines keeps the name the player gave it, but a label
-  that's only the variable name isn't one: older versions put that on a new line. A source with no readable name goes by
-  its variable name.
+  A block goes by the page's name for it (M.BLOCKS), not its line's. Any other source that was on the lines keeps the
+  name the player gave it, but a label that's only the variable name isn't one: older versions put that on a new line.
+  A source with no readable name goes by its variable name.
 ]]
 local function Entries(lines, sources)
   -- Both by source name, lowercase

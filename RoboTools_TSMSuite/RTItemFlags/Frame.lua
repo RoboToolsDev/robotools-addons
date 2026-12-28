@@ -256,8 +256,8 @@ local function AddTestItem(win)
 end
 
 --[[
-  Add the bottom row, which writes into TSM. Each button asks first, saying what changes, but a source that was never
-  saved is dropped straight away. Save and Delete keep a backup, and Undo last save puts the newest one back.
+  Add the bottom row, which writes into TSM. Each button asks first, saying what changes, but Delete drops a source that
+  was never saved straight away. Save and Delete keep a backup, and Undo last save puts the newest one back.
 ]]
 local function AddBottomRow(win)
   local pane = win.pane

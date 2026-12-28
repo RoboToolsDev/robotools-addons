@@ -345,8 +345,8 @@ local function NamesOf(backup)
 end
 
 --[[
-  Plan what saving a run writes: { { name, text, format, old (nil when new), usedBy }, ... }, the source first, then
-  each new or changed variable. Also returns their names.
+  Plan what saving a run writes: { { name, text, format, old (nil when new), usedBy }, ... }, the source first if it
+  changed, then each new or changed variable. Also returns their names.
   Returns nil and why when nothing changed or any of it can't be saved, with TSM and the backup checked too.
 ]]
 function M.SavePlan(name, run)
@@ -468,7 +468,7 @@ function M.CanDelete(name)
   return CanWrite({ name })
 end
 
---- Check whether a source is more than a new one. One that was never saved can go without a reload
+--- Check whether a source is in TSM or the default logic, not only a draft. A draft can go without a reload
 function M.IsSaved(name)
   return M.Sources()[name] ~= nil
 end

@@ -656,7 +656,8 @@ function M.PanelChanged()
 end
 
 --[[
-  Cancel the changes still waiting when the bags close (Esc too), with a chat line and no popup left on the screen.
+  Cancel the changes still waiting when the bags close (Esc too), and leave no popup on the screen. Chat says so, but
+  not when all that's left waiting is a group's own Do Not Sell change.
   Do Not Sell changes stay waiting: cancelling them would leave TSM free to post the item, and the bags close when the
   auction house opens.
   This runs one frame after the bags close. A reload or logout hides the bags on its way out too, and no frame runs

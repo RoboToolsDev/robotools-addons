@@ -137,8 +137,8 @@ local M = Core:NewModule("RTTooltip", {
   schema = 3,
   migrations = {
     --[[
-      Shift wasn't offered as a Show key back then, so whoever had it got Ctrl. It's offered again now, and a newer save
-      keeps it.
+      Shift stopped being a Show key back then, since it prices the whole stack, so whoever had it got Ctrl. It's
+      offered again now, and a newer save keeps it.
     ]]
     [2] = function(saved)
       if saved.global and saved.global.show == "shift" then
@@ -395,7 +395,7 @@ end
 
 --[[
   List the sources to add: { { key, label, custom, format }, ... }
-  label: TSM's description, our own name for the Suggest and the blocks, or nil.
+  label: TSM's description, our own name for the Suggest, a block or an info line, or nil.
   format: the one a new line starts with, unless TSM shows a trend for the source (M.NewLine).
   The Suggest and the blocks come first, then the player's custom sources from A to Z, then TSM's built-in ones from A
   to Z. Debug mode adds the info lines at the end, and sorts all the others by key.
@@ -547,7 +547,7 @@ end
 
 --[[
   Get what every line that's on has for the item, in tooltip order: { { line, source, value, reference }, ... }
-  A line whose source is gone is left out.
+  A line whose source is gone is left out, and so is one with nothing to say for this item.
   reference is a Gold + trend line's reference value, false when TSM has none for this item.
   Some have something else in place of a value: text for an info line, block for a block's rows (M.ReadBlock), section
   for a header or a divider (M.SECTIONS), and isSuggest for the Suggest, whose words are the copy's, not the item's

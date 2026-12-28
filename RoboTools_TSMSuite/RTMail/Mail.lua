@@ -82,8 +82,8 @@ function M.Scan(fresh)
 
             --[[
               An item that binds as you get it can never be mailed, even where the slot doesn't say it's bound.
-              Grey goes by quality, since the switch is about grey items. The Suggest doesn't call one the player keeps
-              junk.
+              Grey goes by quality, not by the Suggest: the switch is about every grey item, and to the Suggest a grey
+              item the player keeps isn't junk.
             ]]
             local mailable = not (info and Item.BindsOnPickup(info.bindType))
             if mailable and (showJunk or not Item.IsJunk(itemString, facts.quality)) then
