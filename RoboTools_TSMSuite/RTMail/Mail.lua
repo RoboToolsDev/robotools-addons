@@ -188,6 +188,28 @@ local function Subject(kind)
   return first and (M.title .. " " .. Core.MailTargets.PickLabel(first)) or M.title
 end
 
+-- What chat says once our last mail really went
+local sentLine
+
+--- Say in chat that our mail went
+function M.SaySent()
+  if sentLine then
+    M:Print(sentLine)
+    sentLine = nil
+  end
+end
+
+--- Forget our last mail as any mail goes out, so a mail of the player's own is never called ours
+function M.ForgetSent()
+  sentLine = nil
+end
+
+--- Take our mail's items back out of the window, once the player didn't want to send it
+function M.TakeBack()
+  M.pending = false
+  ClearSendMail()
+end
+
 --- Send one mail to this kind's character, with as many of its stacks as fit
 function M.SendBatch(kind)
   if M.pending then
@@ -256,9 +278,12 @@ function M.SendBatch(kind)
 
   SendMail(alt, Subject(kind), "")
 
+  -- After SendMail, which forgets the line before
   local stacksLeft = #toSend - attached
-  M:Print(
-    ("Sent %d to %s.%s"):format(attached, alt, stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or "")
+  sentLine = ("Sent %d to %s.%s"):format(
+    attached,
+    alt,
+    stacksLeft > 0 and (" %d left, click again."):format(stacksLeft) or ""
   )
 end
 
