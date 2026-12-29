@@ -3,8 +3,9 @@
   An edit made in TSM just counts. A check point (login, the bags or the settings opening, the watcher below) reads it
   and redraws our windows.
   An edit made in one of our windows waits, and so does a repair of our groups. Sync writes them in one reload, after a
-  backup. Cancel drops them all. Closing the bags, any other reload, a logout or a quit does too, but keeps the Do Not
-  Sell changes. An edit whose group TSM renamed or deleted since is skipped and named in chat.
+  backup. Cancel drops every edit, but a repair still waits. Closing the bags, any other reload, a logout or a quit
+  drops the edits too, all but the Do Not Sell ones. An edit whose group TSM renamed or deleted since is skipped and
+  named in chat.
   RT Group Picker's exit hook does the write (Core.Sync.SetExitWriter).
 ]]
 

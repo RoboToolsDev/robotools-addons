@@ -207,7 +207,7 @@ local function Names(from)
   return copy
 end
 
---- Give an off edit's groups their kept operations back. One with none kept follows the group above again
+--- Give an off edit's groups their kept operations back. With none kept, its kinds set to none follow the group above
 local function GiveBack(groups, paths, stash)
   for _, path in ipairs(paths) do
     local operations = groups[path]

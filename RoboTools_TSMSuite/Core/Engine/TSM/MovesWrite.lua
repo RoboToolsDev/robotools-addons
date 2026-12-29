@@ -148,7 +148,7 @@ function TSM.CancelWaiting(keep)
   local undone, kept, keptGroups = 0, {}, {}
   for key, move in pairs(items and store.pending or {}) do
     if keep and keep(key, move) then
-      -- The group moves are dropped below, so rev starts over. A path that a waiting rename gave isn't turned back here
+      -- The group moves are dropped below, so rev starts over. After a waiting rename, move.to has a path TSM doesn't
       move.rev = 0
       kept[key] = move
       -- Keep the new groups it goes into too, or TSM gets an item in a group that doesn't exist
@@ -287,8 +287,8 @@ end
 
 --[[
   Close the last session's batch at login. TSM has it by now, so nothing waits, and the item moves are kept for
-  VerifyMoves. Only the first call does it, and gives true when there's something to say in chat. A later one leaves
-  cancelled changes out.
+  VerifyMoves. Only the first call does it. True when chat has something to say. A later call only counts item moves
+  that are still to check.
 ]]
 ---@return boolean
 function TSM.StartMoves()

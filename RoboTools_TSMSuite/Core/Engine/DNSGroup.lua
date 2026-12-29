@@ -191,7 +191,7 @@ end
   write all ask here, so they agree on which group is ours. A kept one can't have an operation anywhere in its branch,
   since Do Not Sell would take it. A blank one can't have its own operations, or items.
   waitingToo: a waiting group may take a blank job. Only for a caller that writes both in the same reload, like Sync's
-    build. Anywhere else a Cancel would leave the job on the wrong group
+    build. Anywhere else a Cancel would leave the job on the wrong group. No effect on a saved group
   profile: read that profile's saved groups as they are, with nothing waiting laid over
   heldToo: a group that already has a job can take it too
 ]]

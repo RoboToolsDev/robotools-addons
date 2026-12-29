@@ -1,7 +1,7 @@
 --[[
   The waiting group moves: every change to TSM's groups made in a RoboTools window goes through here (RT Setup's Apply
-  and Restore write whole tables instead, after cancelling these). TSM reads its saved groups only when it loads or
-  changes profile, so a change waits for Sync. A reload or logout without it cancels all but the Do Not Sell changes.
+  and Restore write whole tables instead, after cancelling these). TSM doesn't see a write to its saved groups until it
+  loads them again, so a change waits for Sync. A reload or logout without it cancels all but the Do Not Sell changes.
   Nothing in here prints. A call that can't do it returns why.
 ]]
 --
@@ -613,7 +613,7 @@ function TSM.RenameWaitingGroup(from, name, exact)
   return path
 end
 
---- Delete a group and those in it, waiting for the reload. Its items go to the group above (TSM's delete ungroups them)
+--- Delete a group and those in it, waiting for the reload. Its items go to the group above, or to none from the top
 ---@param path string the group's path as shown now
 ---@return boolean deleted, string|nil why
 function TSM.DeleteWaitingGroup(path)

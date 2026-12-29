@@ -38,7 +38,7 @@ end
 
 --[[
   Get the same for a backup. With nothing saved it's an empty one, so a Restore puts "nothing" back too. Nil when our
-  settings can't be read, so a Restore leaves them alone.
+  settings can't be read, so a Restore puts none of ours back.
 ]]
 ---@param profile string
 ---@return RoboTools.ProfileData|nil

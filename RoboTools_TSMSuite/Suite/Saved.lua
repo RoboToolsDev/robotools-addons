@@ -77,7 +77,7 @@ Core.SetSavedRoot("RoboTools_TSMSuiteDB", {
   assign, and what's in profiles (both beside global): an older build's, until RT Mail's schema 14 clears them
   global.dns: the older hand-set Do Not Sell list. Nothing reads it
 
-  A new key needs no new schema, with or without a default. These old ones are never used again: global.dns,
+  A new key needs no new schema, with or without a default. Never reuse these old names: global.dns,
   global.imported, global.matchTheme, global.welcomed, global.setupSkipped, global.setupReopen, global.resetUndo,
   assign, global.sync["numbering:<profile>"], global.moves.lastMoves and lastProfile, and
   global.fileSystem.dnsGroup.declined and shapeDeclined.

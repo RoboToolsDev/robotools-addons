@@ -247,7 +247,7 @@ local NAME_LOADING = "Loading..."
 --[[
   Build the group tree, with what a file browser shows. Every node has name, path, children, isDNS, synced, kind and
   groupType. A group's also has:
-  synced: nothing in its whole branch waits for Sync. ownSynced is for the group alone
+  ownSynced: nothing on the group itself waits for Sync. Its synced covers its whole branch
   itemCount: the items in its whole branch. ownItemCount is for the group alone
   ownDNS: the group itself makes it Do Not Sell, not a waiting edit above it
   With withFiles, a group's items (in your bags, or waiting to move) come before its subgroups, with isFile, itemString,

@@ -48,7 +48,7 @@ function DNSGroup.PlanInto(profile)
   table.sort(paths)
   local plan = { take = {}, make = {}, clash = {}, left = {}, items = {}, pathOf = {} }
   local pathOf, ROLE = plan.pathOf, FileSystem.ROLE_ATTR
-  -- A group with a job keeps it. Where the shape was never built, an older build or TakeBack gave it, so it has to fit
+  -- A group with a job keeps it. Where the shape isn't marked built, the job can be a leftover, so it has to fit
   local section = parts.Section()
   local built = section ~= nil and section.profiles[profile] ~= nil
   --- Get a saved group's job. A waiting move carries the job to the new path at once, while TSM still has the old one

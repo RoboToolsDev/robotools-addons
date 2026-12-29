@@ -2,8 +2,8 @@
   Keeps what RoboTools saves for a TSM profile when the player renames or copies it in TSM. TSM's rename is a copy with
   the old one deleted after, and it tells no addon. We save by the profile's name, so without this a renamed one looks
   new. Run it first at login and at every check point, before anything reads by the profile's name, writes, or cancels
-  what waits. Nothing is written into TSM. When it can't tell what a new one was, nothing moves. When several could be
-  the renamed one, each gets a copy.
+  what waits. Nothing is written into TSM. When it can't tell what a new one was, nothing moves. When several match the
+  gone one exactly, each gets a copy.
   Seen: TSM listed it at the last run. Gone: seen, but not listed now. New: listed, but not seen
   Base: a profile's groups as last read
   Reused: a seen name whose groups don't match its base, so it may be another profile now
@@ -39,8 +39,9 @@ function ProfileMatch.OnRenamed(fn)
 end
 
 --[[
-  Run fn(name) for every TSM profile that's gone and matched no other, also when another one has its name now, and also
-  those found earlier this session. Sign up here before OnRenamed: a deleted profile's name can be a renamed one's next.
+  Run fn(name) for every TSM profile that's gone and wasn't moved to a new name (one that was only copied counts), also
+  when another one has its name now, and also those found earlier this session. Sign up here before OnRenamed: a deleted
+  profile's name can be a renamed one's next.
 ]]
 ---@param fn fun(name: string)
 function ProfileMatch.OnGone(fn)

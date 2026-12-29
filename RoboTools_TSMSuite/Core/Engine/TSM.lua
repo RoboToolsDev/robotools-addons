@@ -143,7 +143,8 @@ end
 
 --[[
   TSM's saved data (TradeSkillMasterDB), for what TSM_API has no call for. When a TSM update moves a key, change it here
-  and in RT Setup's own lists of TSM settings (RTSetup.lua and Data.lua). In full they are "g@ @<key>" (account),
+  and in RT Setup's own lists of TSM settings (RTSetup.lua and Data.lua). For a setup part, first give the old key its
+  own entry in KEY_MAPS (TSM/Setup.lua), or older backups won't restore. In full they are "g@ @<key>" (account),
   "p@<profile>@<key>", "f@<faction - realm>@<key>" and "s@..." (a character).
 ]]
 
@@ -431,7 +432,7 @@ end
 
 local CHARACTER_PREFIX = "s@" -- TSM's per-character keys start with it: "s@<name> - <realm + faction>@<key>"
 
---- Get the "<name> - <realm + faction>" from a character's saved value of this key, or nil for any other
+--- Get the "<name> - <realm + faction>" from a full saved key that ends in this key, or nil for any other
 local function CharacterOf(savedKey, key)
   if type(savedKey) ~= "string" or savedKey:sub(1, #CHARACTER_PREFIX) ~= CHARACTER_PREFIX then
     return nil

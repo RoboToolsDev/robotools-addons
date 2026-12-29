@@ -1,6 +1,6 @@
 --[[
   The writes into TSM's saved data that aren't a group change: profiles, settings, operations and custom sources.
-  TSM_API can't do these, and TSM loads them at the next reload, so every caller backs up first and reloads after.
+  TSM_API can't do these, and TSM loads them at the next reload. The caller has to have a backup, and reload after.
 ]]
 
 local _, ns = ...
@@ -256,8 +256,8 @@ function TSM.SetCustomSource(name, text, format)
 end
 
 --[[
-  Take a custom source out of TSM, its tooltip line too. The caller checks first that nothing in TSM reads it, backs up,
-  and reloads after.
+  Take a custom source out of TSM, its tooltip line too. The caller has to check first that nothing in TSM reads it,
+  have a backup, and reload after.
 ]]
 ---@param name string
 ---@return boolean ok, string|nil why

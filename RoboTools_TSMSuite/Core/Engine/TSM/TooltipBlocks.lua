@@ -1,7 +1,8 @@
 --[[
   TSM's own Crafting and Disenchant blocks on item tooltips. They're two of its settings, and TSM reads both live (it
   keeps an item's finished lines for a few seconds). RT Tooltip shows its own block only while TSM's is off. RT Setup's
-  "Keep my TSM groups" turns one off only where ours shows instead. Start fresh and an imported setup don't check that.
+  "Keep my TSM groups" turns one off only where ours shows instead. Start fresh into a new profile and an imported setup
+  don't check that.
 ]]
 
 local _, ns = ...

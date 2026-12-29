@@ -86,7 +86,7 @@ end
 
 S.setupRowFrames = {}
 
---- Draw a setup row. A page calls it once per row, and Finish skips a row that isn't drawn. Nil when it can't be
+--- Draw a setup row. Call it once per row: Finish skips one with a build until it's drawn. Nil with nothing to draw
 ---@param key string the row's key
 ---@param parent Frame
 ---@param onChange fun()
@@ -246,8 +246,8 @@ S.AddCommand("runsetup", S, "set up RoboTools", function()
 end, true)
 
 --[[
-  Login lines: what the modules say in chat at login, together. Nothing of ours pops up on its own. Not through here:
-  settings from a newer version, the Do Not Sell upgrade, a failed TSM profile switch and the dev lines.
+  Login lines: what the modules say in chat at login, together. Nothing of ours pops up on its own. A few lines print
+  without this, like settings from a newer version, or a TSM profile switch that failed.
   Two logins are quiet: one while the setup is still to do, and the one after the tour's reload. A line with
   skipWhenQuiet isn't asked for there. That's for a line that comes at every login until the player acts, or one the
   setup's own line covers. Any other line is news, said once. Held back, it'd come a login late, about the wrong reload.

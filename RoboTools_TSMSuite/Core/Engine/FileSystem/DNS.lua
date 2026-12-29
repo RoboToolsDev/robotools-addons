@@ -144,7 +144,7 @@ function FileSystem.CanSetDNS(path, on)
     )
 end
 
---- Turn Do Not Sell on or off, waiting for Sync. When the group reads that way without its own edit, that's dropped
+--- Turn Do Not Sell on or off, waiting for Sync. An edit the group doesn't need to read that way is dropped
 ---@param path string
 ---@param on boolean
 ---@return boolean done, string|nil why
